@@ -44,7 +44,7 @@
   (-> (domains/build-initial-state)
       (tg/set-cues {[0 0] cue-chain
                                        [1 0] {:items [{:type :preset :preset-id :line}]}})
-      (assoc-in [:chains :effect-chains] {[0 0] {:name "FX"
+      (tg/set-fxs {[0 0] {:name "FX"
                                                  :active? true
                                                  :items [{:type :effect :effect-id :scale}
                                                          {:type :effect :effect-id :rotate}]}})
@@ -158,7 +158,7 @@
                    [4 0] {:active? true :items [{:type :group :items [{:type :group :enabled? false
                                                                          :items [P {:effect-id :scale}]}]}]}
                    [0 3] (faders/master-cell)}
-            ctx (context (update-in base-state [:chains :effect-chains] merge cells))
+            ctx (context (tg/with-fxs base-state cells))
             stored (fn [col row]
                      (select-keys (fx/sub-ctx ctx subs/effect-cell-display-data col row)
                                   [:effect-count :first-effect-id :effect-ids :has-effects? :has-content? :display-text]))
@@ -189,45 +189,42 @@
 (deftest effects-grid-empty-sub-test
   (testing "no effects cell, or none with an effect in it"
     (is (true? (fx/sub-ctx (context (domains/build-initial-state)) subs/effects-grid-empty?)))
-    (is (true? (fx/sub-ctx (context (assoc-in base-state [:chains :effect-chains] {[2 1] {:active? true :items []}}))
+    (is (true? (fx/sub-ctx (context (tg/set-fxs base-state {[2 1] {:active? true :items []}}))
                            subs/effects-grid-empty?)))
-    (is (true? (fx/sub-ctx (context (assoc-in base-state [:chains :effect-chains]
-                                              {[2 1] {:items [{:type :group :items []}]}}))
+    (is (true? (fx/sub-ctx (context (tg/set-fxs base-state {[2 1] {:items [{:type :group :items []}]}}))
                            subs/effects-grid-empty?))
         "an empty group is no effect"))
   (testing "one effect, on or off, anywhere"
     (is (false? (fx/sub-ctx (context base-state) subs/effects-grid-empty?)))
-    (is (false? (fx/sub-ctx (context (assoc-in base-state [:chains :effect-chains [0 0] :active?] false))
+    (is (false? (fx/sub-ctx (context (tg/assoc-fx-in base-state [0 0] [:active?] false))
                             subs/effects-grid-empty?))))
   (testing "the Master alone doesn't count: a new project's grid is still a fresh one (05 §11)"
     (let [mastered (starter/apply-starter-effects (domains/build-initial-state))
           empty? #(fx/sub-ctx (context %) subs/effects-grid-empty?)]
       (is (true? (empty? mastered)))
-      (is (true? (empty? (assoc-in mastered [:chains :effect-chains [0 3] :active?] false))) "switched off")
-      (is (true? (empty? (assoc-in mastered [:chains :effect-chains [5 0]] (get-in mastered [:chains :effect-chains [0 3]]))))
+      (is (true? (empty? (tg/assoc-fx-in mastered [0 3] [:active?] false))) "switched off")
+      (is (true? (empty? (tg/with-fx mastered [5 0] (get-in mastered (tg/fx-path mastered [0 3])))))
           "moved, or copied: Masters only")
-      (is (false? (empty? (assoc-in mastered [:chains :effect-chains [2 1]] {:items [{:effect-id :scale}]})))
+      (is (false? (empty? (tg/with-fx mastered [2 1] {:items [{:effect-id :scale}]})))
           "with another cell that has an effect")
-      (is (false? (empty? (update-in mastered [:chains :effect-chains [0 3] :items] conj {:effect-id :scale :enabled? true})))
+      (is (false? (empty? (tg/update-fx-in mastered [0 3] [:items] conj {:effect-id :scale :enabled? true})))
           "with another effect in its own chain")
-      (is (false? (empty? (assoc-in mastered [:chains :effect-chains [0 3] :items 0 :params :amount] 0.5)))
+      (is (false? (empty? (tg/assoc-fx-in mastered [0 3] [:items 0 :params :amount] 0.5)))
           "its Intensity on a fixed amount: an effect cell like any")
       (testing "a disabled effect is a stored one (plan 11 §7)"
-        (is (false? (empty? (update-in mastered [:chains :effect-chains [0 3] :items] conj {:effect-id :scale :enabled? false})))
+        (is (false? (empty? (tg/update-fx-in mastered [0 3] [:items] conj {:effect-id :scale :enabled? false})))
             "a disabled effect beside the Master")
-        (is (false? (empty? (assoc-in mastered [:chains :effect-chains [0 3] :items 0 :enabled?] false)))
+        (is (false? (empty? (tg/assoc-fx-in mastered [0 3] [:items 0 :enabled?] false)))
             "the Master's Intensity disabled")
-        (is (false? (empty? (update-in mastered [:chains :effect-chains [0 3] :items] #(vector {:type :group :enabled? false :items %}))))
+        (is (false? (empty? (tg/update-fx-in mastered [0 3] [:items] #(vector {:type :group :enabled? false :items %}))))
             "or in a disabled group")
-        (is (false? (empty? (assoc-in mastered [:chains :effect-chains [3 0]]
-                                      {:active? true :items [{:effect-id :hue-shift :enabled? false}]})))
+        (is (false? (empty? (tg/with-fx mastered [3 0] {:active? true :items [{:effect-id :hue-shift :enabled? false}]})))
             "a disabled effect alone")
-        (is (false? (empty? (assoc-in mastered [:chains :effect-chains [4 0]]
-                                      {:active? true :items [{:type :group :items [{:type :group :enabled? false
+        (is (false? (empty? (tg/with-fx mastered [4 0] {:active? true :items [{:type :group :items [{:type :group :enabled? false
                                                                                     :items [(zone-patterns/preset-instance :chase :cell)
                                                                                             {:effect-id :scale}]}]}]})))
             "a pattern and a scale in a disabled group")
-        (is (true? (empty? (assoc-in mastered [:chains :effect-chains [2 0]] {:items [{:type :group :items []}]})))
+        (is (true? (empty? (tg/with-fx mastered [2 0] {:items [{:type :group :items []}]})))
             "a group alone: no effect yet")))))
 
 (deftest grid-content-selectors-read-only-the-cells-that-change-test
@@ -239,7 +236,7 @@
                      #'subs/zone-patterns-in-use? (counted :patterns? #'subs/zone-patterns-in-use?)
                      #'chains/stored-effect-content (fn [items] (swap! walks inc) (stored-effect-content items))}
       #(let [s (-> (starter/apply-starter-effects (domains/build-initial-state))
-                   (assoc-in [:chains :effect-chains [1 0]] {:active? true :items [{:id :sc :effect-id :scale :enabled? true
+                   (tg/with-fx [1 0] {:active? true :items [{:id :sc :effect-id :scale :enabled? true
                                                                                     :params {:x-scale 1.0}}]})
                    (tg/with-cue [0 0] {:name "Intro" :items [{:id :c :type :preset :preset-id :circle}]}))
              shown (fn [ctx] [(fx/sub-ctx ctx subs/effects-grid-empty?)
@@ -251,11 +248,11 @@
                       [ctx' {:shown (shown ctx') :runs @runs :walks @walks}]))
              ctx0 (context s)
              _ (is (= [false false] (shown ctx0)) "an effect stored, no pattern")
-             [ctx1 switched] (step ctx0 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :active?] false)))
-             [ctx2 tuned] (step ctx1 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.5)))
+             [ctx1 switched] (step ctx0 (fn [s] (tg/assoc-fx-in s [1 0] [:active?] false)))
+             [ctx2 tuned] (step ctx1 (fn [s] (tg/assoc-fx-in s [1 0] [:items 0 :params :x-scale] 1.5)))
              [ctx3 renamed] (step ctx2 (fn [s] (tg/assoc-cue-in s [0 0] [:name] "Verse")))
              [ctx4 patterned] (step ctx3 (fn [s] (tg/assoc-cue-in s [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :alternate :cue) :id :zp)])))
-             [_ emptied] (step ctx4 (fn [s] (update-in s [:chains :effect-chains] dissoc [1 0])))]
+             [_ emptied] (step ctx4 (fn [s] (tg/without-fx s [1 0])))]
          (testing "a cell switched off: no selector runs, no cell is walked"
            (is (= {:shown [false false] :runs {} :walks 0} switched)))
          (testing "an effect's parameter: that cell walked again, no selector runs"
@@ -284,7 +281,7 @@
 (def ^:private grid-state
   (-> base-state
       (assoc-in [:effects :selected-cell] [0 0])
-      (assoc-in [:chains :effect-chains [2 0]] {:items [{:type :group :items [{:type :effect :effect-id :hue-shift}]}]})))
+      (tg/with-fx [2 0] {:items [{:type :group :items [{:type :effect :effect-id :hue-shift}]}]})))
 
 (defn- rebuilt
   [counts ctx]
@@ -336,7 +333,7 @@
 (def ^:private key-h {:source :keyboard :id :h})
 (def ^:private note-60 {:source :midi :channel 0 :note 60})
 (def ^:private cue-a2 {:type :trigger-cue :target (tg/ck 1 0)})
-(def ^:private fx-a2 {:type :trigger-effect :target [1 0]})
+(def ^:private fx-a2 {:type :trigger-effect :target (tg/fk 1 0)})
 (def ^:private vibe-hit {:type :vibe :role :hit})
 
 (defn- cells-with-trigger
@@ -353,7 +350,7 @@
      (let [walks #(get @counts [:index []] 0)
            asked (fn [ctx] (let [n (walks) cells (cells-with-trigger ctx)] [cells (- (walks) n)]))
            bindings (fn [m] #(assoc-in % [:config :input :trigger-map] m))
-           ctx (comparison-context base-state)]
+           ctx (comparison-context (tg/with-fx base-state [1 0] {:items [] :active? false}))]
        (testing "the 64 cells' first look walks the bindings once"
          (is (= [#{} 1] (asked ctx))))
        (let [last-ctx
@@ -529,7 +526,7 @@
         (is (some? (in-state ctx' :vibe-runtime :voices :hit)))
         (is (nil? (:playing (fx/sub-ctx ctx' subs/vibe-pad :hit))))))
     (testing "the grid starts the cell again: a run that isn't HIT's"
-      (let [ctx' (handle ctx {:event/type :grid/activate-cell :col (first (tg/->slot cell)) :row (second (tg/->slot cell))})]
+      (let [ctx' (handle ctx {:event/type :grid/activate-key :key cell})]
         (is (some? (in-state ctx' :playback :active-cues cell)))
         (is (nil? (:playing (fx/sub-ctx ctx' subs/vibe-pad :hit))))))))
 
@@ -539,8 +536,8 @@
                   (handle {:event/type :vibe/press :role :hit :time 1000})
                   (handle {:event/type :vibe/press :role :blackout :time 1100}))
           banner #(:banner (fx/sub-ctx % subs/vibe-header))
-          one (handle ctx {:event/type :grid/activate-cell :col 7 :row 0})
-          two (handle one {:event/type :grid/activate-cell :col 5 :row 0})]
+          one (handle ctx {:event/type :grid/activate-key :key (tg/ck 7 0)})
+          two (handle one {:event/type :grid/activate-key :key (tg/ck 5 0)})]
       (is (= "BLACKOUT · hold BLACKOUT 1 s to bring the light back" (banner ctx)))
       (is (true? (in-state one :vibe-runtime :blackout?)) "the vibe keys stay off")
       (is (false? (in-state one :playback :playing?)) "and the room stays dark")
@@ -600,8 +597,8 @@
 
 (deftest vibe-cell-index-follows-a-move-test
   (let [ctx (context (-> (vibe-state)
-                         (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})
-                         (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])))
+                         (tg/with-fx [0 3] {:items [{:effect-id :scale}] :active? false})
+                         (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])))
         moved (handle ctx {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 2 :to-row 3})]
     (is (= [{:vibe :vibe-1 :color "#4A90D9" :role :hit :pos 1}] (fx/sub-ctx moved subs/cell-vibes :cue 2 3))
         "invariant 5: the cell's place in the pool, at its new place on the grid")
@@ -618,8 +615,8 @@
   (let [ctx (context (-> (vibe-state)
                          (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 5 0))
                          (tg/assoc-cue-in [3 0] [:target] :crowd)
-                         (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})
-                         (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])))
+                         (tg/with-fx [0 3] {:items [{:effect-id :scale}] :active? false})
+                         (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])))
         pick (fn [ctx col row] (fx/sub-ctx ctx subs/vibe-pick-cell col row))]
     (is (= {:in? true :pos 1 :roles [] :others [] :blocked nil} (pick ctx 0 0)) "Shapes is edited, its HIT: the first of the pool")
     (is (= {:in? false :pos nil :roles [:bed] :others ["#9B59B6"] :blocked nil} (pick ctx 5 0))
@@ -677,7 +674,7 @@
                               (first (fx/sub-ctx (fx/swap-context ctx grid-layout/delete :cues [3 3])
                                                  subs/vibe-checklist))))
             "gone: no cue on the grid")
-        (is (identical? steps (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :effect-chains [0 3]]
+        (is (identical? steps (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :effect-chains (tg/fid 0 3)]
                                                            (assoc (reactions/reaction-cell :punch-size nil) :active? true))
                                           subs/vibe-checklist))
             "an effect cell is none of its business")))))
@@ -707,14 +704,14 @@
   (let [ctx (context (-> (vibe-state)
                          (reactions/add-to-vibe :vibe-1 :punch-size)
                          (reactions/add-to-vibe :vibe-2 :flip)
-                         (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :swell nil) :active? true))))
+                         (tg/with-fx [7 3] (assoc (reactions/reaction-cell :swell nil) :active? true))))
         playing (-> ctx (press :hit 1000) (release :hit 1050))
         moves (fx/sub-ctx playing subs/vibe-edited-reactions)]
-    (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]} moves)
+    (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]} (tg/fx-slots (in-state playing) moves))
         "the vibe edited (the first): its own cells, not one switched on on the Effects tab")
-    (is (true? (in-state playing :chains :effect-chains [0 3] :active?)) "Shapes plays, its Punch on")
+    (is (true? (:active? (tg/fx-at (in-state playing) [0 3]))) "Shapes plays, its Punch on")
     (is (= {:accent [{:grid :effects :cell [1 3] :name "Flip"}]}
-           (fx/sub-ctx (handle playing {:event/type :vibe/select-for-edit :vibe :vibe-2}) subs/vibe-edited-reactions))
+           (tg/fx-slots (in-state playing) (fx/sub-ctx (handle playing {:event/type :vibe/select-for-edit :vibe :vibe-2}) subs/vibe-edited-reactions)))
         "it follows the selection")
     (is (identical? moves (fx/sub-ctx (-> playing (press :hit 2000) (status-write)) subs/vibe-edited-reactions))
         "a press and the show clock's status leave it alone")
@@ -728,8 +725,8 @@
     (testing "the vibe that plays changes, which switches both vibes' cells, and the vibe edited doesn't: the same reactions"
       (let [lines-play (handle playing {:event/type :vibe/select :vibe :vibe-2 :time 3000})]
         (is (= :vibe-2 (fx/sub-ctx lines-play subs/vibe-current-id)))
-        (is (= [false true] [(in-state lines-play :chains :effect-chains [0 3] :active?)
-                             (in-state lines-play :chains :effect-chains [1 3] :active?)])
+        (is (= [false true] [(:active? (tg/fx-at (in-state lines-play) [0 3]))
+                             (:active? (tg/fx-at (in-state lines-play) [1 3]))])
             "Shapes' Punch off, Lines' Flip on")
         (is (= :vibe-1 (fx/sub-ctx lines-play subs/vibe-edited-id)))
         (is (identical? moves (fx/sub-ctx lines-play subs/vibe-edited-reactions)))))))
@@ -745,7 +742,7 @@
       (is (= {:learn-id #uuid "00000000-0000-0000-0000-0000000024c1" :document-id doc}
              (fx/sub-ctx waiting subs/learn-for-target cue)))
       (is (nil? (fx/sub-ctx waiting subs/learn-for-target {:type :trigger-cue :target (tg/ck 1 0)})))
-      (is (nil? (fx/sub-ctx waiting subs/learn-for-target {:type :trigger-effect :target [0 0]}))))
+      (is (nil? (fx/sub-ctx waiting subs/learn-for-target {:type :trigger-effect :target (tg/fk 0 0)}))))
     (testing "Settings' identify is no control's learn: it is its card's"
       (let [l #uuid "00000000-0000-0000-0000-0000000024c3"
             identify (fx/swap-context ctx assoc-in [:ui :input-learn :active] {:learn-id l :owner :settings :capture :observe :source :midi})
@@ -807,8 +804,8 @@
         (is (= (fx/sub-ctx morphed subs/vibe-meter :slider-2) (fx/sub-ctx (press morphed :hit 2000) subs/vibe-meter :slider-2))
             "a press changes nothing a meter shows")))
     (testing "the buttons: where the Master is, a free cell, and the vibe the tab edits"
-      (is (= {:master [0 3] :free? true :vibe :vibe-1 :vibe-name "Shapes"} (fx/sub-ctx ctx subs/vibe-fader-actions)))
-      (is (nil? (:master (fx/sub-ctx (fx/swap-context ctx update-in [:chains :effect-chains] dissoc [0 3]) subs/vibe-fader-actions)))))))
+      (is (= {:master (tg/fk 0 3) :free? true :vibe :vibe-1 :vibe-name "Shapes"} (fx/sub-ctx ctx subs/vibe-fader-actions)))
+      (is (nil? (:master (fx/sub-ctx (fx/swap-context ctx tg/without-fx [0 3]) subs/vibe-fader-actions)))))))
 
 (deftest pad-names-its-reactions-sub-test
   (let [ctx (context (-> (vibe-state)
@@ -1109,8 +1106,7 @@
                           :aud {:enabled? false :exclude-from-all? true :tags #{:crowd-scanning} :zone-groups [:balcony]}})
       (assoc-in [:zone-groups :balcony] {:name "Balcony"})
       (tg/with-cue [0 0] balcony-cue)
-      (assoc-in [:chains :effect-chains [2 1]]
-                {:active? false :items [(assoc-in (zone-patterns/preset-instance :alternate :cell) [:params :zones] balcony-lane)]})
+      (tg/with-fx [2 1] {:active? false :items [(assoc-in (zone-patterns/preset-instance :alternate :cell) [:params :zones] balcony-lane)]})
       (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 1 0)])
       (reactions/add-to-vibe :vibe-1 :energy-size)))
 
@@ -1166,7 +1162,7 @@
 (defn- expected-fx-blocked
   [s cell]
   (when-let [groups (edited-groups s)]
-    (when (library/audience-fx? s cell groups) :crowd)))
+    (when (library/audience-fx? s (tg/fx-key-at s cell) groups) :crowd)))
 
 (defn- agree
   [s ctx msg]
@@ -1220,7 +1216,7 @@
       (let [s (naming (audience-state) :hit [[0 0]])
             cell (first (get-in s [:config :vibes :library :vibe-1 :fx]))
             [_ [out out-ctx] [on on-ctx]] (successors s [#(assoc-in % [:config :vibes :library :vibe-1 :fx] [])
-                                                         #(assoc-in % [:chains :effect-chains cell :active?] true)])]
+                                                         #(tg/assoc-fx-in % cell [:active?] true)])]
         (is (= [false true false :crowd] (display out-ctx :hit)) "no reaction names it: not effects only")
         (is (= [false true true :crowd] (display on-ctx :hit)) "on, it reacts to every press: effects only, still no mark")
         (is (= ["Energy size"] (:reactions (fx/sub-ctx on-ctx subs/vibe-pad :hit))))
@@ -1231,7 +1227,7 @@
               :let [s (-> (audience-state)
                           (allowing)
                           (naming :hit [[0 0]])
-                          (assoc-in [:config :vibes :library :vibe-1 :flash] {:cue (some-> flash-cue tg/k) :fx [[2 1]] :solo? true}))
+                          (assoc-in [:config :vibes :library :vibe-1 :flash] {:cue (some-> flash-cue tg/k) :fx [(tg/fk 2 1)] :solo? true}))
                     ctx (context s)
                     msg (str "FLASH's cue " flash-cue)]]
         (is (= {:hit true :accent false :flash false :vibe false :blackout false} (update-vals (shown-pads ctx) :mark?)) msg)
@@ -1374,13 +1370,13 @@
   (-> (domains/build-initial-state)
       (assoc-in [:config :vibes] {:order [:groove] :next-id 2 :library {:groove (library/new-vibe :groove 1 "Groove")}})
       (tg/set-cues {})
-      (assoc-in [:chains :effect-chains] {[7 3] (reactions/reaction-cell :punch-size "Groove")})))
+      (tg/set-fxs {[7 3] (reactions/reaction-cell :punch-size "Groove")})))
 
 (deftest vibes-badge-skips-live-cell-switches-test
   (let [lint library/lint
         [lints counted] (counted-calls #'library/lint)
-        switch (fn [on?] #(assoc-in % [:chains :effect-chains [7 3] :active?] on?))
-        envelope-off (fn [k] #(assoc-in % [:chains :effect-chains [7 3] :items 0 :params k :active?] false))
+        switch (fn [on?] #(tg/assoc-fx-in % [7 3] [:active?] on?))
+        envelope-off (fn [k] #(tg/assoc-fx-in % [7 3] [:items 0 :params k :active?] false))
         shown (fn [ctx] {:label (fx/sub-ctx ctx subs/vibes-tab-label)
                          :rows (fx/sub-ctx ctx subs/vibe-lint)
                          :lints @lints
@@ -1390,7 +1386,7 @@
         moves {:level :info :vibe :groove :text "Groove: HIT moves effects only (Punch size)"}]
     (with-redefs [library/lint counted]
       (let [walk (edit-steps groove shown [(switch true)
-                                           #(assoc-in % [:config :vibes :library :groove :fx] [[7 3]])
+                                           #(assoc-in % [:config :vibes :library :groove :fx] [(tg/fk 7 3)])
                                            (switch false)
                                            (switch true)
                                            (envelope-off :x-scale)
@@ -1412,7 +1408,7 @@
           (is (= [[] ["Punch size"]] [(:perform start) (:perform on-grid)]))
           (is (= [{} {}] [(:edited start) (:edited on-grid)]))
           (let [[s] (second walk)]
-            (is (= {:hit [{:grid :effects :cell [7 3] :name "Punch size"}]} (reactions/reactions s :groove)))
+            (is (= {:hit [{:grid :effects :cell (tg/fk 7 3) :name "Punch size"}]} (reactions/reactions s :groove)))
             (is (= {} (reactions/reactions s :groove :own? true))))
           (is (identical? (:edited assigned) (:edited off)) "in the FX set: switched off, the same reactions"))
         (doseq [[s _ {:keys [perform edited]}] walk]
@@ -1456,12 +1452,12 @@
     (let [walk (edit-steps (-> (lint-rig)
                                (update :zone-groups dissoc :graphics)
                                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0)])
-                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:auto/left :graphics] :step-on :zone-step))
-                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1]]))
+                               (tg/with-fx [2 1] (pattern-cell :zones [:auto/left :graphics] :step-on :zone-step))
+                               (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 2 1)]))
                            vibes-shown
                            [#(assoc-in % [:zone-groups :graphics] {:name "Graphics"})
                             #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step})
-                            #(update-in % [:chains :effect-chains [2 1] :items] (fn [items] [{:type :group :enabled? false :items items}]))])
+                            #(tg/update-fx-in % [2 1] [:items] (fn [items] [{:type :group :enabled? false :items items}]))])
           [missing defined learned grouped] (map lint-rows walk)
           two "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"
           dark "Shapes: B3 (Zone pattern): Graphics has no laser, so the picture vanishes on that step"
@@ -1488,9 +1484,9 @@
       (is (false? (:done? (nth (:checklist (peek (second walk))) 2))) "the checklist: Shapes has no HIT cue to play")))
   (testing "the order and the library, cues that can't play, a virtual projector"
     (let [walk (edit-steps (-> (lint-rig)
-                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:auto/left]))
-                               (assoc-in [:chains :effect-chains [3 1]] (pattern-cell :zones [:auto/left :auto/right]))
-                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1] [3 1]]))
+                               (tg/with-fx [2 1] (pattern-cell :zones [:auto/left]))
+                               (tg/with-fx [3 1] (pattern-cell :zones [:auto/left :auto/right]))
+                               (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 2 1) (tg/fk 3 1)]))
                            vibes-shown
                            [#(update-in % [:config :vibes :order] conj :vibe-1)
                             #(assoc-in % [:config :vibes :order] [:vibe-1])
@@ -2045,32 +2041,31 @@
         cue-pattern (tg/with-cue s [0 0] {:items [] :zone-patterns [(zone-patterns/preset-instance :alternate :cue)]})]
     (is (false? (in-use? s)) "a new show has none")
     (is (true? (in-use? cue-pattern)) "a cue's")
-    (is (true? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})))
+    (is (true? (in-use? (tg/with-fx s [1 1] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})))
         "a cell's, off too: it can be switched on")
-    (is (false? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [{:effect-id :scale :params {}}]}))))
+    (is (false? (in-use? (tg/with-fx s [1 1] {:active? true :items [{:effect-id :scale :params {}}]}))))
     (is (false? (in-use? (tg/with-cue s [0 0] {:items [] :zone-patterns [{:effect-id :reroute :params {:table {}}}]})))
         "a cue's Reroute alone: the pads switch no Reroute")
     (testing "stored, though disabled: the pads show for what can be switched back on (plan 11 §7)"
-      (let [nested (assoc-in s [:chains :effect-chains [1 1]]
-                             {:active? true :items [{:type :group :items [{:type :group :enabled? false
+      (let [nested (tg/with-fx s [1 1] {:active? true :items [{:type :group :items [{:type :group :enabled? false
                                                                            :items [(zone-patterns/preset-instance :chase :cell)
                                                                                    {:effect-id :scale}]}]}]})
-            gone (update-in nested [:chains :effect-chains] dissoc [1 1])]
+            gone (tg/without-fx nested [1 1])]
         (is (true? (in-use? nested)) "a pattern in a disabled group")
         (is (false? (in-use? gone)) "the last one gone: none")))))
 
 (deftest effect-ref-inputs-ignore-switching-test
   (let [s (-> (domains/build-initial-state)
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false
+              (tg/with-fx [2 1] {:active? false
                                                         :items [{:effect-id :zone-pattern :enabled? true
                                                                  :params {:zones [:auto/odd :auto.laser/gone]}}]})
-              (assoc-in [:chains :effect-chains [3 1]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]}))
+              (tg/with-fx [3 1] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]}))
         ctx (context s)
         inputs (fx/sub-ctx ctx subs/effect-ref-inputs)
-        ctx' (fx/swap-context ctx assoc-in [:chains :effect-chains [2 1] :active?] true)]
+        ctx' (fx/swap-context ctx tg/assoc-fx-in [2 1] [:active?] true)]
     (testing "switching the cell on or off isn't a structural edit"
-      (is (= {[2 1] {:items (get-in s [:chains :effect-chains [2 1] :items])}
-              [3 1] {:items (get-in s [:chains :effect-chains [3 1] :items])}}
+      (is (= {(tg/fid 2 1) {:items (get-in s (tg/fx-path s [2 1] :items))}
+              (tg/fid 3 1) {:items (get-in s (tg/fx-path s [3 1] :items))}}
              inputs))
       (is (= inputs (fx/sub-ctx ctx' subs/effect-ref-inputs))))))
 
@@ -2107,7 +2102,7 @@
                                              :tracks [{:id :t1 :type :track :name "T" :target :auto/odd}]
                                              :items [{:type :preset :id :c1 :preset-id :circle :track-id :t1
                                                       :timeline/start 0.0 :timeline/duration 4.0}]})
-      (assoc-in [:chains :effect-chains [2 1]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]})
+      (tg/with-fx [2 1] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]})
       (assoc-in [:grid :column-targets] {6 :auto/even 7 :graphics})
       (assoc-in [:config :default-target] :crowd)))
 
@@ -2129,8 +2124,8 @@
                           #(fx/sub-ctx % subs/ref-usage :graphics)
                           [#(tg/assoc-cue-in % [7 0] [:items 0 :params :length] 0.9)
                            #(tg/assoc-cue-in % [1 0] [:name] "Box")
-                           #(assoc-in % [:chains :effect-chains [2 1] :items 0 :params :x-scale] 1.2)
-                           #(update-in % [:chains :effect-chains [2 1] :active?] not)
+                           #(tg/assoc-fx-in % [2 1] [:items 0 :params :x-scale] 1.2)
+                           #(tg/update-fx-in % [2 1] [:active?] not)
                            #(tg/assoc-cue-in % [1 0] [:target] :beams)]))
         "a preset's parameter, a cue's name, an effect's parameter, a cell's switch; then a new target: it runs")))
 
@@ -2143,9 +2138,9 @@
                  (tg/assoc-cue-in s [1 0] [:effects] [{:effect-id :scale :enabled? true :params {:x-scale fader}}])
                  (tg/assoc-cue-in s [7 0] [:effects] [{:effect-id :scale :enabled? true :params {:x-scale fader}}])
                  (tg/assoc-cue-in s [6 0] [:items 0 :effects] [{:effect-id :scale :enabled? true :params {:x-scale fader}}])
-                 (assoc-in s [:chains :effect-chains [2 1]] {:active? false :items [{:effect-id :scale :enabled? true :params {:x-scale fader}}]})
-                 (assoc-in s [:chains :effect-chains [2 1]] {:active? true :items [{:effect-id :scale :enabled? true :params {:x-scale fader}}]})
-                 (update-in s [:chains :effect-chains] dissoc [0 3])
+                 (tg/with-fx s [2 1] {:active? false :items [{:effect-id :scale :enabled? true :params {:x-scale fader}}]})
+                 (tg/with-fx s [2 1] {:active? true :items [{:effect-id :scale :enabled? true :params {:x-scale fader}}]})
+                 (tg/without-fx s [0 3])
                  (assoc-in s [:vibe-runtime :current] :vibe-2)
                  (domains/build-initial-state)]
               slot faders/slots]
@@ -2170,7 +2165,7 @@
                           s
                           #(fx/sub-ctx % subs/projector-effect-chain :p1)
                           [#(tg/assoc-cue-in % [1 0] [:name] "Box")
-                           #(assoc-in % [:chains :effect-chains [0 3] :active?] false)
+                           #(tg/assoc-fx-in % [0 3] [:active?] false)
                            #(assoc-in % [:chains :projector-effects :p1 :items 0 :enabled?] false)]))
         "a cue's name, a cell's switch: no; its own chain: yes")
     (is (= [] (fx/sub-ctx (context s) subs/projector-effect-chain :p2)) "a projector without a chain")))
@@ -2179,10 +2174,10 @@
   (let [s (-> (vibe-starter/state)
               (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups [] :enabled? true}
                                   :p5 {:name "P5" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning} :enabled? true}})
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})
-              (assoc-in [:chains :effect-chains [3 1]] {:active? false :items [(assoc-in (zone-patterns/preset-instance :chase :cell)
+              (tg/with-fx [2 1] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})
+              (tg/with-fx [3 1] {:active? false :items [(assoc-in (zone-patterns/preset-instance :chase :cell)
                                                                                          [:params :zones] [:auto.laser/p1 :auto/left])]})
-              (assoc-in [:chains :effect-chains [4 1]] {:active? false :items [{:effect-id :scale :params {}}]}))
+              (tg/with-fx [4 1] {:active? false :items [{:effect-id :scale :params {}}]}))
         ctx (context s)
         blocked (fn [ctx col] (:blocked (fx/sub-ctx ctx subs/vibe-pick-fx col 1)))]
     (is (= :crowd (blocked ctx 2)) "Every laser reaches the scanner")
@@ -2193,7 +2188,7 @@
     (testing "Perform says why a vibe left one off"
       (is (nil? (fx/sub-ctx ctx subs/vibe-refused-text)))
       (is (= "B3 (Zone pattern) can reach the crowd: tick Allow audience cells in this vibe"
-             (fx/sub-ctx (fx/swap-context ctx assoc-in [:vibe-runtime :problem] {:why :audience-fx :cell [2 1]})
+             (fx/sub-ctx (fx/swap-context ctx assoc-in [:vibe-runtime :problem] {:why :audience-fx :cell (tg/fk 2 1)})
                          subs/vibe-refused-text))))))
 
 (deftest vibe-tap-hints-sub-test
@@ -2379,14 +2374,14 @@
                   (update :params merge {:zones [:auto/left] :steps [[] [:auto/left]]}))
             q (-> (zone-patterns/preset-instance :steps :cell) (assoc :id q-id)
                   (update :params merge {:zones [:auto/right] :steps [[:auto/right] [:auto/right] []]}))
-            t {:domain :effect-chains :entity-key [2 1] :effect-instance-id p-id}
-            items #(fx/swap-context %1 assoc-in [:chains :effect-chains [2 1] :items] %2)
+            t {:domain :effect-chains :entity-key (tg/fid 2 1) :effect-instance-id p-id}
+            items #(fx/swap-context %1 assoc-in [:chains :effect-chains (tg/fid 2 1) :items] %2)
             c0 (context (-> (domains/build-initial-state)
-                            (assoc-in [:chains :effect-chains [2 1]] {:active? true :items [p q]})
+                            (tg/with-fx [2 1] {:active? true :items [p q]})
                             (assoc-in [:ui :dialogs :step-grid-editor] {:open? true :target t :cursor [0 1]})))
             c1 (items c0 [q {:type :group :id #uuid "00000000-0000-0000-0000-0000000013b3" :items [p]}])
             c2 (items c1 [q])
-            c3 (fx/swap-context c2 assoc-in [:chains :effect-chains [3 1]] {:active? true :items [p]})
+            c3 (fx/swap-context c2 assoc-in [:chains :effect-chains (tg/fid 3 1)] {:active? true :items [p]})
             c4 (items c3 [q p])]
         (doseq [[why c] [["at first" c0] ["in a group behind Q" c1] ["back in its cell, after Q" c4]]]
           (let [sg (fx/sub-ctx c subs/step-grid t)]
@@ -2450,16 +2445,15 @@
   (let [envelope (reg/get-modulator :envelope)
         default-source (fn [source] (update envelope :params (fn [ps] (mapv #(cond-> % (= :source (:key %)) (assoc :default source)) ps))))
         s (-> groove
-              (assoc-in [:chains :effect-chains [7 3]]
-                        {:name "Groove · Swell" :active? false
+              (tg/with-fx [7 3] {:name "Groove · Swell" :active? false
                          :items [{:effect-id :scale :enabled? true
                                   :params {:x-scale {:type :envelope :active? true :min 1.0 :max 1.25}}}]})
-              (assoc-in [:config :vibes :library :groove :fx] [[7 3]]))
+              (assoc-in [:config :vibes :library :groove :fx] [(tg/fk 7 3)]))
         shown (fn [ctx] {:pads (into {} (for [role [:hit :accent]] [role (:reactions (fx/sub-ctx ctx subs/vibe-pad role))]))
                          :edited (fx/sub-ctx ctx subs/vibe-edited-reactions)
                          :badge (fx/sub-ctx ctx subs/vibes-tab-label)
                          :lint (fx/sub-ctx ctx subs/vibe-lint)})
-        swell {:grid :effects :cell [7 3] :name "Swell"}
+        swell {:grid :effects :cell (tg/fk 7 3) :name "Swell"}
         ctx (published (context s))
         before (shown ctx)]
     (is (= {:hit ["Swell"] :accent []} (:pads before)) "an envelope follows HIT, its type's default source")

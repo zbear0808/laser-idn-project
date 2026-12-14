@@ -27,17 +27,17 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
-(defn- vibes [& ks] (get-in (state/get-raw-state) (into [:config :vibes] ks)))
-(defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
+(defn- vibes [& ks] (let [s (state/get-raw-state)] (tg/fx-slots s (get-in s (into [:config :vibes] ks)))))
+(defn- rt [& ks] (let [s (state/get-raw-state)] (tg/fx-slots s (get-in s (into [:vibe-runtime] ks)))))
 (defn- edited [] (get-in (state/get-raw-state) [:ui :vibes :selected]))
 (defn- undo-stack [] (get-in (state/get-raw-state) [:history :undo-stack]))
 (defn- undo-label [] (:description (peek (undo-stack))))
 (defn- learning-target [] (:target (learn-attempt/binding-attempt (state/get-raw-state))))
-(defn- fx-on? [cell] (true? (get-in (state/get-raw-state) [:chains :effect-chains cell :active?])))
+(defn- fx-on? [cell] (true? (:active? (tg/fx-at (state/get-raw-state) cell))))
 
 (defn- with-effect-cell
   [cell]
-  (events/write-state! assoc-in [:chains :effect-chains cell]
+  (events/write-state! tg/with-fx cell
                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]}))
 
 (defn- note-key [n] {:source :midi :channel 0 :note n})
@@ -306,26 +306,26 @@
     (fixtures/open-vibes! robot)
     (ui/assert-visible! "#vibe-add-master")
     (ui/assert-disabled! "#vibe-add-master")
-    (is (= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])) "a new project has its Master already")
+    (is (= "Master" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))) "a new project has its Master already")
     (ui/assert-text! "#vibe-add-morph" "Add Morph to Shapes")
     (ui/click! robot "#vibe-add-morph")
     (ui/click! robot "#vibe-add-morph-size")
     (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
-    (is (= "Shapes · Morph: Size" (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name])))
+    (is (= "Shapes · Morph: Size" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :name))))
     (is (= "Add Morph" (undo-label)))
     (testing "the Master gone, Add master intensity puts one back"
-      (events/write-state! update-in [:chains :effect-chains] dissoc [0 3])
+      (events/write-state! tg/without-fx [0 3])
       (ui/assert-enabled! "#vibe-add-master")
       (ui/click! robot "#vibe-add-master")
-      (ui/wait-for! #(= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])))
-      (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])))
+      (ui/wait-for! #(= "Master" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))))
+      (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :active?))))
       (is (= "Add Master Intensity" (undo-label)))
       (ui/assert-disabled! "#vibe-add-master"))))
 
 (deftest deleting-the-current-vibe-keeps-perform-working-test
   (let [robot (ui/robot)]
     (with-effect-cell [0 3])
-    (events/write-state! assoc-in [:config :vibes :library :vibe-1 :fx] [[0 3]])
+    (events/write-state! assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 0 3)])
     (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
     (ui/wait-for! #(fx-on? [0 3]))
     (fixtures/open-vibes! robot)
@@ -385,7 +385,7 @@
     (ui/click! robot "#vibe-tap-menu-hit")
     (ui/click! robot "#vibe-tap-punch-size")
     (ui/wait-for! #(= [[1 3]] (fx)))
-    (is (= (:name (reactions/reaction-cell :punch-size "Shapes")) (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name]))
+    (is (= (:name (reactions/reaction-cell :punch-size "Shapes")) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :name)))
         "the first empty effect cell")
     (ui/wait-for! #(fx-on? [1 3]))
     (is (fx-on? [1 3]) "Shapes plays: on at once")
@@ -437,8 +437,8 @@
         (ui/click! robot "#vibe-tap-menu-accent")
         (ui/click! robot "#vibe-tap-zone-swap")
         (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
-        (is (= (:name (reactions/reaction-cell :zone-swap "Shapes")) (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name])))
-        (is (= [:zone-pattern] (mapv :effect-id (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :items]))))
+        (is (= (:name (reactions/reaction-cell :zone-swap "Shapes")) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :name))))
+        (is (= [:zone-pattern] (mapv :effect-id (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :items)))))
         (ui/wait-for! #(fx-on? [1 3]))
         (is (= "Add Tap Reaction" (undo-label)))
         (ui/assert-text! "#vibe-reactions-accent" "Zone swap"))

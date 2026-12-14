@@ -140,7 +140,7 @@
           {:id #uuid "00000000-0000-4000-8000-000000000601" :type :fx :name "Groove · Punch size"
            :effects [{:id #uuid "00000000-0000-4000-8000-000000000611" :effect-id :scale :enabled? true
                       :params {:x-scale 1.2 :y-scale 1.2}}]
-           :fx/cell [4 1] :fx/beat-offset 3.0
+           :fx/cell [:fx #uuid "66780000-0000-0000-0000-000000000fa1"] :fx/beat-offset 3.0
            :track-id #uuid "00000000-0000-4000-8000-0000000000a3"
            :take-id #uuid "00000000-0000-4000-8000-0000000000c6"
            :timeline/start 4.0 :timeline/duration 28.0

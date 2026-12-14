@@ -1,5 +1,5 @@
 (ns laser-show.events.timing-handlers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
@@ -9,6 +9,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap]))
 

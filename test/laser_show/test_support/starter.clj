@@ -60,9 +60,9 @@
     state))
 
 (defn create-starter-effects
-  "The effect cells a new project starts with, for [:chains :effect-chains]:
-   the Master at [0 3] (vibes.faders/master-cell), on, whose Intensity
-   follows fader 1 and is full until the fader first moves (V5 A)."
+  "The effect cells a new project starts with, {[col row] chain}: the Master
+   at [0 3] (vibes.faders/master-cell), on, whose Intensity follows fader 1
+   and is full until the fader first moves (V5 A)."
   []
   {[0 3] (faders/master-cell)})
 
@@ -71,7 +71,7 @@
    empty: a new project. A loaded one keeps its own (even none)."
   [state]
   (if (empty? (get-in state [:chains :effect-chains]))
-    (assoc-in state [:chains :effect-chains] (create-starter-effects))
+    (tg/with-fxs state (create-starter-effects))
     state))
 
 (defn starter-state

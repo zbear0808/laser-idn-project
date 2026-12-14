@@ -1,9 +1,10 @@
 (ns laser-show.ui-test.preview-test
   "Preview panel: layout selector, the per-cell group picker, and the cells
    drawing the show clock's newest tick (plans/2026-11-17-show-clock/03@779b0cf8 §8)."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.clock-view :as clock-view])

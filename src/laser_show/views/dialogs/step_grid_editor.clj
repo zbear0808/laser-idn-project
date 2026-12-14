@@ -4,7 +4,8 @@
    paint, ⌘Z / ⇧⌘Z / ⌘Y undo and redo. Greyed out while the pattern's keyframes or the
    show lock are on; the playhead and Now line come from the show clock's newest tick,
    never app state."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.state.grid :as grid]
+            [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -112,7 +113,7 @@
   (let [{:keys [target editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
         entity-key (:entity-key target)
         effects? (= :effect-chains (:domain target))
-        slot (if effects? entity-key (fx/sub-ctx context subs/key-slot entity-key))
+        slot (fx/sub-ctx context subs/key-slot (if effects? (grid/fx-key entity-key) entity-key))
         [col row] slot
         chain-name (cond
                      effects? (:name (fx/sub-ctx context subs/effect-cell-chain col row))

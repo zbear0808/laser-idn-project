@@ -1,7 +1,8 @@
 (ns laser-show.views.components.trigger-bank-test
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is]]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.trigger-bank :as trigger-bank]))
 
 (deftest binding-label-test

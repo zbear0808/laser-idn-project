@@ -1,9 +1,10 @@
 (ns laser-show.events.history-handlers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -24,7 +25,7 @@
                   :preset-id :test-preset
                   :enabled? true
                   :params {:size 1.0}}])
-      (assoc-in [:chains :effect-chains [1 0]] {:active? false :items []})
+      (tg/with-fx [1 0] {:active? false :items []})
       (assoc :history {:undo-stack []
                        :redo-stack []
                        :transaction nil})))
@@ -130,13 +131,13 @@
 (deftest effect-toggle-is-not-undoable-test
   (let [s0 (clean-state)
         s1 (pipeline/run-event s0 {:event/type :effects/toggle-cell :col 1 :row 0})]
-    (is (true? (get-in s1 [:chains :effect-chains [1 0] :active?])))
+    (is (true? (get-in s1 (tg/fx-path s1 [1 0] :active?))))
     (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))
     (testing "undoing a later content edit keeps the effect on"
       (let [s3 (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
         (is (= 1.0 (size-of s3)))
-        (is (true? (get-in s3 [:chains :effect-chains [1 0] :active?])))))
+        (is (true? (get-in s3 (tg/fx-path s3 [1 0] :active?))))))
     (testing "undoing an edit made before the toggle keeps the effect on, and BPM"
       (let [s (-> s0
                   (pipeline/run-event edit-size)
@@ -144,7 +145,7 @@
                   (pipeline/run-event {:event/type :timing/set-bpm :bpm 99.0})
                   (pipeline/run-event {:event/type :edit/undo}))]
         (is (= 1.0 (size-of s)))
-        (is (true? (get-in s [:chains :effect-chains [1 0] :active?])))
+        (is (true? (get-in s (tg/fx-path s [1 0] :active?))))
         (is (= 99.0 (get-in s [:timing :bpm])))))))
 
 (deftest preview-change-is-dirty-but-not-undoable-test
@@ -482,18 +483,18 @@
 
 (deftest empty-effect-cell-toggle-is-a-no-op-test
   (let [s (pipeline/run-event (clean-state) {:event/type :effects/toggle-cell :col 5 :row 3})]
-    (is (nil? (get-in s [:chains :effect-chains [5 3]])))
+    (is (nil? (get-in s (tg/fx-path s [5 3]))))
     (is (= 0 (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest moved-effect-cell-keeps-on-state-after-undo-test
   (let [s (-> (clean-state)
-              (assoc-in [:chains :effect-chains [1 0] :items] [{:id #uuid "66666666-6666-6666-6666-666666666666" :effect-id :scale}])
+              (tg/assoc-fx-in [1 0] [:items] [{:id #uuid "66666666-6666-6666-6666-666666666666" :effect-id :scale}])
               (pipeline/run-event {:event/type :effects/move-cell :from-col 1 :from-row 0 :to-col 2 :to-row 0})
               (pipeline/run-event {:event/type :effects/toggle-cell :col 2 :row 0})
               (pipeline/run-event {:event/type :edit/undo}))]
-    (is (some? (get-in s [:chains :effect-chains [1 0]])))
-    (is (true? (get-in s [:chains :effect-chains [1 0] :active?])))))
+    (is (some? (get-in s (tg/fx-path s [1 0]))))
+    (is (true? (get-in s (tg/fx-path s [1 0] :active?))))))
 
 (deftest stored-effect-actions-use-the-current-cell-test
   (let [tree {:active? true
@@ -502,7 +503,7 @@
                                 :items [(assoc (zone-patterns/preset-instance :chase :cell)
                                                :id #uuid "77777777-0000-0000-0000-000000000003")
                                         {:id #uuid "77777777-0000-0000-0000-000000000004" :effect-id :scale}]}]}]}
-        cell #(get-in %1 [:chains :effect-chains %2])
+        cell tg/fx-at
         kept (fn [s] {:cells (get-in s [:chains :effect-chains])
                       :selected (get-in s [:effects :selected-cell])
                       :editor (get-in s [:ui :dialogs :effect-chain-editor])
@@ -510,7 +511,7 @@
                       :dirty? (get-in s [:project :dirty?])})
         reaction {:event/type :effects/new-reaction :col 2 :row 1 :kind :step-colour}
         pattern {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase}
-        seeded #(history/mark-clean (assoc-in (clean-state) [:chains :effect-chains [2 1]] %))]
+        seeded #(history/mark-clean (tg/with-fx (clean-state) [2 1] %))]
     (testing "both New menus, chosen while [2 1] was empty, find a disabled tree there: nothing happens"
       (let [s0 (seeded tree)]
         (doseq [intent [reaction pattern]]
@@ -524,11 +525,11 @@
         (is (= [:zone-pattern 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (pipeline/undo-depth patterned)]))
         (is (true? (get-in patterned [:ui :dialogs :effect-chain-editor :open?])))))
     (testing "a move takes the whole stored tree, its ids and the vibe that names it, in one step"
-      (let [fx #(get-in % [:config :vibes :library :vibe-1 :fx])
+      (let [fx #(tg/fx-slots % (get-in % [:config :vibes :library :vibe-1 :fx]))
             s0 (-> (clean-state)
                    (starter/apply-starter-vibes)
-                   (assoc-in [:chains :effect-chains [2 1]] tree)
-                   (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1]])
+                   (tg/with-fx [2 1] tree)
+                   (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 2 1)])
                    (history/mark-clean))
             move {:event/type :effects/move-cell :from-col 2 :from-row 1 :to-col 3 :to-row 1}
             moved (pipeline/run-event s0 move)
@@ -537,7 +538,7 @@
         (is (= [tree nil [[2 1]]] [(cell undone [2 1]) (cell undone [3 1]) (fx undone)]) "Undo puts both back")
         (is (false? (get-in undone [:project :dirty?])) "the saved show again")
         (testing "; its source emptied before the drop, it moves nothing"
-          (let [emptied (pipeline/run-event s0 {:event/type :chain/set-items :domain :effect-chains :entity-key [2 1] :items []})
+          (let [emptied (pipeline/run-event s0 {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 2 1) :items []})
                 dropped (pipeline/run-event emptied move)]
             (is (= [] (:items (cell emptied [2 1]))))
             (is (= (kept emptied) (kept dropped)))
@@ -550,10 +551,10 @@
                                                                 {:position 1.0 :params {:amount 0.9}}]}}
         after (-> before (assoc-in [:keyframe-modulator :enabled?] false)
                          (assoc-in [:params :amount :active?] true))
-        path [:chains :effect-chains [1 0] :items 0]
+        path [:chains :effect-chains (tg/fid 1 0) :items 0]
         initial (assoc-in (test-state) path before)
         {:keys [state dispatch dispatch-later]}
-        (pipeline {:event/type :modulator/toggle :state initial :domain :effect-chains :entity-key [1 0]
+        (pipeline {:event/type :modulator/toggle :state initial :domain :effect-chains :entity-key (tg/fid 1 0)
                    :effect-instance-id item-id :param-key :amount :param-spec {:min 0.0 :max 1.0}
                    :current-value 0.3 :fx/event true})
         toggled (cond-> (or state initial) dispatch (pipeline/run-event dispatch))
@@ -568,8 +569,8 @@
     (is (= after (get-in (pipeline/run-event undone {:event/type :edit/redo}) path)))))
 
 (deftest typed-number-is-one-undo-step-test
-  (let [path [:chains :effect-chains [1 0] :items 0]
-        field {:domain :effect-chains :entity-key [1 0] :effect-path [0] :param-key :amount
+  (let [path [:chains :effect-chains (tg/fid 1 0) :items 0]
+        field {:domain :effect-chains :entity-key (tg/fid 1 0) :effect-path [0] :param-key :amount
                :min 0.0 :max 3.0 :is-int? false}
         config {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}
         effect {:id #uuid "77777777-7777-7777-7777-777777777777" :effect-id :intensity :enabled? true}]
@@ -599,12 +600,12 @@
           (is (= 0.42 (read (pipeline/run-event refused {:event/type :edit/redo})))))))))
 
 (deftest modulator-field-undo-boundaries-test
-  (let [path [:chains :effect-chains [1 0] :items 0]
+  (let [path [:chains :effect-chains (tg/fid 1 0) :items 0]
         id #uuid "88888888-8888-8888-8888-888888888888"
         triangle {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         initial (history/mark-clean (assoc-in (test-state) path {:id id :effect-id :intensity :enabled? true
                                                                  :params {:amount triangle}}))
-        field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key [1 0]
+        field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key (tg/fid 1 0)
                          :effect-instance-id id :param-key :amount :mod-param-key k :fx/event v})
         amount #(get-in % (conj path :params :amount))
         edited (-> initial (pipeline/run-event (field :min 0.3)) (pipeline/run-event (field :max 0.9)))

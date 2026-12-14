@@ -3,14 +3,15 @@
    File > Open opens it, else the default show, with a notice when the
    remembered show couldn't be opened (plans/2026-12-04-default-project.md
    phase 2). No app is mounted."
-  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.app :as app]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.state.settings-file :as settings-file]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg])
   (:import [java.io File]))
 
 (defn- default-show []
@@ -78,9 +79,9 @@
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             show (str (io/file dir "newer.zip"))
-            s (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]]
-                        {:items [{:type :preset :id (random-uuid) :preset-id :star
-                                  :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})]
+            s (tg/with-cue (domains/build-initial-state) [0 0]
+                           {:items [{:type :preset :id (random-uuid) :preset-id :star
+                                     :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})]
         (is (:saved? (persistent/write-project! show (persistent/project-files s))))
         (recent-file/write! recent [show])
         (let [{:keys [reopened? notice]} (app/startup-show (default-show) recent)]

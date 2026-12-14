@@ -4,7 +4,7 @@
    NO OUTPUT, audience marks, a stuck pad). The pads leave out the headless robot's
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
-  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
+  (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
@@ -17,6 +17,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -192,7 +193,7 @@
       (is (ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim") role))
     (is (not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-dim")))
     (testing "a cue started from the grid during blackout waits held: the banner counts it"
-      (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+      (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
       (ui/assert-text! "#vibe-banner" "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back")
       (is (true? (rt :blackout?))))
     (testing "a tap while on: still dark; the pad says how"
@@ -401,7 +402,7 @@
     (ui/wait-for! #(= {:id 1 :held? true :src :pad} (pulse :accent)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-accent" "vibe-pad-held"))
     (is (empty? (get-in (state/get-raw-state) [:playback :active-cues])) "it plays no cue")
-    (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :active?])) "the vibe's reactions are on (the Master has [0 3])")
+    (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :active?))) "the vibe's reactions are on (the Master has [0 3])")
     (ui/assert-text! "#vibe-pad-accent-now" "Effects only")
     (ui/release-node! robot "#vibe-pad-accent")
     (ui/wait-for! #(= {:id 1 :held? false} (pulse :accent)))
@@ -543,9 +544,9 @@
                               (tg/with-cue [0 0] {:target :auto.laser/main
                                                                      :items (with-ids [{:type :preset :preset-id :circle}])
                                                                      :zone-patterns (with-ids [pattern])})
-                              (assoc-in [:chains :effect-chains [1 3]] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
+                              (tg/with-fx [1 3] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
                               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0)])
-                              (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])))
+                              (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 1 3)])))
     (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
     (open-perform! robot)

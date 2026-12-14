@@ -489,22 +489,39 @@
           (fx/sub-ctx context cue-cells-in-grid-order))
     []))
 
+(defn fx-key-at
+  "The key of the effect cell at [col row] ([:fx id], state.grid), or nil
+   when the slot is empty."
+  [context col row]
+  (fx/sub-val context grid/key-at :effects [col row]))
+
+(defn fx-chain-of
+  "The effect cell key k names, or nil when there is none."
+  [context k]
+  (when-let [p (grid/path k)]
+    (fx/sub-val context get-in p)))
+
 (defn effect-cell-chain
   "Effect chain stored at [col row], or nil when the cell is empty.
    Only depends on this cell's entry, not the whole :chains domain."
   [context col row]
-  (fx/sub-val context get-in [:chains :effect-chains [col row]]))
+  (fx/sub-ctx context fx-chain-of (fx/sub-ctx context fx-key-at col row)))
+
+(defn- effect-cell-items
+  [context col row]
+  (when-let [p (grid/path (fx/sub-ctx context fx-key-at col row) :items)]
+    (fx/sub-val context get-in p)))
 
 (defn stored-effect-cell
   "What the effects cell at [col row] stores, on or off
    (chains/stored-effect-content of its saved :items): {:has-content?
    :leaves}. Only depends on that cell's items."
   [context col row]
-  (chains/stored-effect-content (fx/sub-val context get-in [:chains :effect-chains [col row] :items])))
+  (chains/stored-effect-content (fx/sub-ctx context effect-cell-items col row)))
 
 (defn- effect-cells
   [context]
-  (set (keys (fx/sub-val context get-in [:chains :effect-chains]))))
+  (set (keys (fx/sub-val context get-in [:grid :effects]))))
 
 (defn- effect-cell-stores
   [context col row]
@@ -513,7 +530,7 @@
     {:effect? (boolean (and (seq leaves)
                             (not (and (= 1 (count leaves))
                                       (faders/master-only?
-                                       {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))
+                                       {:items (fx/sub-ctx context effect-cell-items col row)})))))
      :zone-pattern? (contains? ids :zone-pattern)}))
 
 (defn- some-effect-cell?
@@ -1764,7 +1781,8 @@
   (assoc (fx/sub-ctx context audience-rig-inputs)
          :zone-groups (fx/sub-val context :zone-groups)
          :grid {:column-targets (fx/sub-val context get-in [:grid :column-targets])
-                :cues (fx/sub-val context grid/layout :cues)}
+                :cues (fx/sub-val context grid/layout :cues)
+                :effects (fx/sub-val context grid/layout :effects)}
          :config {:default-target (fx/sub-val context get-in [:config :default-target])}))
 
 (defn- slot-chains
@@ -1781,6 +1799,7 @@
     (if-let [vibe (fx/sub-val context library/vibe id)]
       (reactions/reactions (with-modulators context
                              {:config {:vibes {:library {id vibe}}}
+                              :grid {:effects (fx/sub-val context grid/layout :effects)}
                               :chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
                                        :cue-chains (slot-chains context (u/mapcatv #(library/slot-cells vibe %) library/cue-slots))}})
                            id)
@@ -1866,7 +1885,7 @@
   (library/cell-index (fx/sub-ctx context vibe-config) grid))
 
 (defn- indexed-cell-vibes [context grid col row]
-  (let [k (if (= :cue grid) (fx/sub-ctx context cue-key-at col row) [col row])]
+  (let [k (if (= :cue grid) (fx/sub-ctx context cue-key-at col row) (fx/sub-ctx context fx-key-at col row))]
     (get (fx/sub-ctx context vibe-cell-index grid) k [])))
 
 (defn cell-vibes
@@ -1912,11 +1931,12 @@
 (defn- fx-blocked
   [context col row]
   (when-not (fx/sub-val context edited-allows-audience?)
-    (when (library/audience-fx? (assoc (fx/sub-ctx context vibe-audience-routing)
-                                       :chains {:effect-chains {[col row] (fx/sub-ctx context effect-cell-chain col row)}})
-                                [col row]
-                                (fx/sub-ctx context vibe-audience-groups))
-      :crowd)))
+    (when-let [k (fx/sub-ctx context fx-key-at col row)]
+      (when (library/audience-fx? (assoc (fx/sub-ctx context vibe-audience-routing)
+                                         :chains {:effect-chains {(grid/key-id k) (fx/sub-ctx context fx-chain-of k)}})
+                                  k
+                                  (fx/sub-ctx context vibe-audience-groups))
+        :crowd))))
 
 (defn vibe-pick-fx
   "An effect cell of the Vibes tab's picker: {:in? :pos :roles :others
@@ -1930,9 +1950,8 @@
    reach the crowd (zones plan Z5), naming the cell; nil otherwise."
   [context]
   (let [{:keys [why cell]} (fx/sub-val context get-in [:vibe-runtime :problem])]
-    (when (and (= :audience-fx why) cell)
-      (let [[col row] cell
-            kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context effect-cell-chain col row)))))]
+    (when-let [[col row] (and (= :audience-fx why) (fx/sub-ctx context key-slot cell))]
+      (let [kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context fx-chain-of cell)))))]
         (str (u/cell-label col row) (when (contains? kinds :zone-pattern) " (Zone pattern)")
              " can reach the crowd: tick Allow audience cells in this vibe")))))
 
@@ -1969,8 +1988,8 @@
      :library (some-> library (update-vals lint-vibe))}))
 
 (defn- vibe-fx-content
-  [context col row]
-  (let [chain (fx/sub-ctx context effect-cell-chain col row)]
+  [context k]
+  (let [chain (fx/sub-ctx context fx-chain-of k)]
     (if (map? chain) (dissoc chain :active?) chain)))
 
 (defn- vibe-owned-chains
@@ -1978,7 +1997,7 @@
   (let [vibe (fx/sub-val context library/vibe vibe-id)
         cells (fn [slots] (into [] (comp (mapcat #(library/slot-cells vibe %)) (distinct)) slots))]
     {:cue-chains (slot-chains context (cells library/cue-slots))
-     :effect-chains (into {} (map (fn [[col row :as cell]] [cell (fx/sub-ctx context vibe-fx-content col row)]))
+     :effect-chains (into {} (keep (fn [k] (when-let [id (grid/key-id k)] [id (fx/sub-ctx context vibe-fx-content k)])))
                           (cells library/fx-slots))}))
 
 (defn- lint-world
@@ -2101,7 +2120,7 @@
 
 (defn- fader-cells [state]
   {:chains {:effect-chains (get-in state [:chains :effect-chains])}
-   :grid {:size (get-in state [:grid :size])}})
+   :grid {:size (get-in state [:grid :size]) :effects (get-in state [:grid :effects])}})
 
 (defn vibe-fader-actions
   "What the Controls panel's fader buttons can do: {:master (the cell of

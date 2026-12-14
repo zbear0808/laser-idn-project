@@ -128,11 +128,10 @@
   "The first empty effect cell from the bottom row up, each row left to
    right: where a new reaction goes; nil when the grid is full."
   [state]
-  (let [[cols rows] (get-in state [:grid :size])
-        chains (get-in state [:chains :effect-chains])]
+  (let [[cols rows] (get-in state [:grid :size])]
     (first (for [row (range (dec rows) -1 -1)
                  col (range cols)
-                 :when (nil? (get chains [col row]))]
+                 :when (nil? (grid/id-at state :effects [col row]))]
              [col row]))))
 
 (defn add-to-vibe
@@ -146,12 +145,11 @@
          made (when (and vibe (nil? (zone-hint state groups kind)))
                 (reaction-cell kind (:name vibe) (lane state groups kind)))]
      (if (and made cell)
-       (-> state
-           (assoc-in [:chains :effect-chains cell] (update made :items #(mapv chains/ensure-item-fields %)))
-           (update-in [:config :vibes :library vibe-id]
-                      #(if (= :flash-fx (:into (template kind)))
-                         (update-in % [:flash :fx] (fnil conj []) cell)
-                         (update % :fx (fnil conj []) cell))))
+       (let [[state k] (grid/put state :effects cell (update made :items #(mapv chains/ensure-item-fields %)))]
+         (update-in state [:config :vibes :library vibe-id]
+                    #(if (= :flash-fx (:into (template kind)))
+                       (update-in % [:flash :fx] (fnil conj []) k)
+                       (update % :fx (fnil conj []) k))))
        state))))
 
 (defn effects-in
@@ -218,16 +216,15 @@
    vibe-id plays (with :own? only its own); {} for no such vibe."
   [state vibe-id & {:keys [own?]}]
   (if-let [vibe (get-in state [:config :vibes :library vibe-id])]
-    (let [effect-chains (get-in state [:chains :effect-chains])
-          on-grid (when-not own?
-                    (sort-by (fn [[col row]] [row col]) (keep (fn [[cell c]] (when (:active? c) cell)) effect-chains)))
+    (let [on-grid (when-not own?
+                    (filter #(:active? (grid/chain state %)) (grid/reading-order state :effects)))
           cells (distinct (concat (for [cell (concat (:fx vibe) (get-in vibe [:flash :fx]) on-grid)] [:effects cell])
                                   (for [cell (concat (get-in vibe [:hit :cells]) (get-in vibe [:accent :cells])
                                                      [(get-in vibe [:flash :cue]) (:bed vibe)])
                                         :when cell]
                                     [:cues cell])))]
       (reduce (fn [acc [grid cell]]
-                (let [chain (if (= :effects grid) (get effect-chains cell) (grid/chain state cell))
+                (let [chain (grid/chain state cell)
                       entry {:grid grid :cell cell :name (display-name grid chain (:name vibe))}]
                   (reduce (fn [acc role] (update acc role (fnil conj []) entry))
                           acc

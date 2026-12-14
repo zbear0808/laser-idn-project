@@ -49,8 +49,8 @@
    :vibe-4 {:id :vibe-4 :name "Allowed" :color "#D94A4A" :energy 4 :allow-audience? true
             :hit {:cells [(tg/ck 2 1) (tg/ck 5 0) (tg/ck 5 1)] :select :shuffle :mode :gate :beats 1.0}
             :accent {:cells [(tg/ck 1 1)] :select :sequence :mode :sustain :beats 1.0}
-            :flash {:cue (tg/ck 2 1) :fx [[2 3]] :solo? true}
-            :bed (tg/ck 0 1) :fx [[2 3] [0 3]]}})
+            :flash {:cue (tg/ck 2 1) :fx [(tg/fk 2 3)] :solo? true}
+            :bed (tg/ck 0 1) :fx [(tg/fk 2 3) (tg/fk 0 3)]}})
 
 (defn- world-state []
   (-> (vibe-starter/state)
@@ -59,15 +59,15 @@
       (tg/with-cues extra-cues)
       (assoc-in [:projectors :crowd-beam] {:name "Crowd beam" :host "10.0.0.9" :port 7255 :enabled? false
                                            :tags #{:crowd-scanning}})
-      (assoc-in [:chains :effect-chains] {[0 3] {:items [{:effect-id :scale}] :active? false}
+      (tg/set-fxs {[0 3] {:items [{:effect-id :scale}] :active? false}
                                           [1 3] {:items [{:effect-id :hue-shift}] :active? false}
                                           [2 3] {:items [{:effect-id :rotation}] :active? false}})
-      (update-in [:config :vibes :library :vibe-1] merge {:fx [[0 3]] :bed (tg/ck 0 1)})
+      (update-in [:config :vibes :library :vibe-1] merge {:fx [(tg/fk 0 3)] :bed (tg/ck 0 1)})
       (update-in [:config :vibes :library :vibe-2] merge
                  {:hit {:cells [(tg/ck 5 0) (tg/ck 7 0)] :select :sequence :mode :sustain :beats 1.0}
                   :accent {:cells [(tg/ck 6 0)] :select :shuffle :mode :gate :beats 2.0}
-                  :flash {:cue nil :fx [[1 3] [0 3]] :solo? false}
-                  :fx [[1 3]] :bed (tg/ck 1 1)})
+                  :flash {:cue nil :fx [(tg/fk 1 3) (tg/fk 0 3)] :solo? false}
+                  :fx [(tg/fk 1 3)] :bed (tg/ck 1 1)})
       (update-in [:config :vibes :library] merge extra-vibes)
       (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
       (assoc-in [:config :vibes :next-id] 5)
@@ -161,7 +161,7 @@
             role #(one-of rng [:hit :hit :accent :flash :vibe])
             cell #(one-of rng cue-cells)
             vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
-            voice-cells (vec (distinct (keep #(grid-layout/slot-of state (:cell %)) (vals (get-in state [:vibe-runtime :voices])))))]
+            voice-keys (vec (distinct (filter #(grid-layout/slot-of state %) (map :cell (vals (get-in state [:vibe-runtime :voices]))))))]
         (cond
           (< (.nextInt rng 100) (if blackout? 20 1))
           (if blackout?
@@ -205,9 +205,9 @@
                                  4 {:event/type :vibe/remove :vibe (vibe)})}
               (< r 78) {:kind :vibe :event {:event/type :vibe/select :vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :gone])}}
               (< r 80) {:kind :vibe :event {:event/type :vibe/release-all :only (one-of rng [nil :pad :input])}}
-              (< r 84) (if (and (seq voice-cells) (.nextBoolean rng))
-                         (let [[c r] (one-of rng voice-cells)]
-                           (cond-> {:kind :grid :event {:event/type :grid/activate-cell :col c :row r}}
+              (< r 84) (if (and (seq voice-keys) (.nextBoolean rng))
+                         (let [k (one-of rng voice-keys)]
+                           (cond-> {:kind :grid :event {:event/type :grid/activate-key :key k}}
                              (.nextBoolean rng) (assoc :next {:kind :vibe :event {:event/type :vibe/press :role :blackout}})))
                          (let [[c r] (cell)] {:kind :grid :event {:event/type :grid/trigger-cell :col c :row r}}))
               (< r 86) (let [[fc fr] (cell) [tc tr] (cell)]
@@ -233,9 +233,12 @@
                      (-> state
                          (assoc-in [:chains :cue-chains id] (get-in original (tg/cue-path original arg) shape))
                          (grid-layout/place :cues arg id))))
-    :restore-fx (cond-> state
-                  (nil? (get-in state [:chains :effect-chains arg]))
-                  (assoc-in [:chains :effect-chains arg] {:items [{:effect-id :scale}] :active? false}))
+    :restore-fx (if (grid-layout/id-at state :effects arg)
+                  state
+                  (let [id (java.util.UUID. 8 (hash [arg (sort-by str (keys (get-in state [:chains :effect-chains])))]))]
+                    (-> state
+                        (assoc-in [:chains :effect-chains id] {:items [{:effect-id :scale}] :active? false})
+                        (grid-layout/place :effects arg id))))
     :delete-vibe (-> state
                      (update-in [:config :vibes :library] dissoc arg)
                      (update-in [:config :vibes :order] #(filterv (complement #{arg}) %)))
@@ -250,7 +253,7 @@
 (defn- live? [state {:keys [cell run]}]
   (and (some? run) (= run (get-in state [:playback :active-cues cell :run]))))
 
-(defn- fx-on? [state cell] (true? (get-in state [:chains :effect-chains cell :active?])))
+(defn- fx-on? [state k] (true? (:active? (grid-layout/chain state k))))
 
 (defn- doc [state] (history/extract-document-state state))
 
@@ -671,11 +674,11 @@
         old (library/vibe before current)
         new (library/vibe after current)
         refreshed? (and old new (= current (vr after :current)) (not (vr before :blackout?)))
-        existing (fn [state cells] (set (filter #(get-in state [:chains :effect-chains %]) cells)))
+        existing (fn [state cells] (set (filter #(grid-layout/chain state %) cells)))
         was (existing before (:fx old))
         now (existing after (:fx new))
         touched (into was now)
-        on (fn [state] (update-vals (get-in state [:chains :effect-chains]) #(true? (:active? %))))]
+        on (fn [state] (into {} (map (fn [[id c]] [(grid-layout/fx-key id) (true? (:active? c))])) (get-in state [:chains :effect-chains])))]
     (concat
      (for [[cell {:keys [run]}] (get-in before [:playback :active-cues])
            :when (and (not (contains? ours run)) (nil? (get-in after [:playback :active-cues cell])))]
@@ -711,23 +714,19 @@
                 (fn [vibe] {:hit (get-in vibe [:hit :cells]) :accent (get-in vibe [:accent :cells])
                             :flash [(get-in vibe [:flash :cue])] :bed [(:bed vibe)]})
                 (fn [vibe] {:fx (:fx vibe) :flash-fx (get-in vibe [:flash :fx])}))
-        grid (if grid? :cue-chains :effect-chains)
+        layout (if grid? :cues :effects)
         move? (#{:grid/move-cell :effects/move-cell} type)
         from (if move? [from-col from-row] [col row])
         to [to-col to-row]
-        gone (cond (not grid?) from
-                   (not move?) (grid-layout/key-at before :cues from)
-                   (and (grid-layout/id-at before :cues from) (not= from to)) (grid-layout/key-at before :cues to))
-        expected (fn [xs] (if (and move? (not grid?))
-                            (vec (distinct (map (rename from to) xs)))
-                            (mapv #(when (not= gone %) %) xs)))]
-    (when (if (and move? (not grid?)) (and (get-in before [:chains grid from]) (not= from to)) true)
-      (for [[id vibe] (get-in before [:config :vibes :library])
-            [k xs] (cells vibe)
-            :let [now (get (cells (get-in after [:config :vibes :library id])) k)
-                  want (if (#{:flash :bed} k) (expected xs) (vec (remove nil? (expected xs))))]
-            :when (not= (vec (remove nil? now)) (vec (remove nil? want)))]
-        (bad "inv 10: " type " left " id " " k " as " (pr-str now) ", not " (pr-str want))))))
+        gone (cond (not move?) (grid-layout/key-at before layout from)
+                   (and (grid-layout/id-at before layout from) (not= from to)) (grid-layout/key-at before layout to))
+        expected (fn [xs] (mapv #(when (not= gone %) %) xs))]
+    (for [[id vibe] (get-in before [:config :vibes :library])
+          [k xs] (cells vibe)
+          :let [now (get (cells (get-in after [:config :vibes :library id])) k)
+                want (if (#{:flash :bed} k) (expected xs) (vec (remove nil? (expected xs))))]
+          :when (not= (vec (remove nil? now)) (vec (remove nil? want)))]
+      (bad "inv 10: " type " left " id " " k " as " (pr-str now) ", not " (pr-str want)))))
 
 (defn- check-clock
   [rt]

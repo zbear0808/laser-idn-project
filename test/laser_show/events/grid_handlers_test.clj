@@ -6,6 +6,8 @@
    [clojure.tools.logging.test :as log-test]
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
+   [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.pipeline :as pipeline]
    [laser-show.state.history :as history]
    [laser-show.state.core :as state]
    [laser-show.subs :as subs]
@@ -297,3 +299,32 @@
         (is (identical? s0 (:state (grid/handle (assoc bad :event/type :grid/set-size :state s0)))) (pr-str bad))))
     (testing "the same size: nothing"
       (is (identical? s0 (:state (grid/handle {:event/type :grid/set-size :cols 8 :state s0})))))))
+
+(deftest every-new-cell-gets-an-id-of-its-own-test
+  (let [shown (persistent/default-show-state (build-initial-state))
+        clip {:type :cue-chain :data {:items [{:id (random-uuid) :type :preset :preset-id :circle}]} :copied-at 1}
+        fx-clip {:type :effects-cell :data {:items [{:id (random-uuid) :effect-id :scale :enabled? true}]} :copied-at 1}
+        made (reduce pipeline/run-event
+                     (-> shown (assoc-in [:ui :clipboard] clip) (tg/set-fxs {}))
+                     [{:event/type :cue-chain/open-editor :col 0 :row 2}
+                      {:event/type :cue-chain/add-preset :col 0 :row 2 :item-id :circle}
+                      {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}
+                      {:event/type :grid/paste-cell :col 1 :row 2}
+                      {:event/type :grid/paste-cell :col 2 :row 2}
+                      {:event/type :grid/copy-cell :col 0 :row 0}
+                      {:event/type :grid/paste-cell :col 3 :row 2}
+                      {:event/type :vibe/add-master}
+                      {:event/type :effects/new-reaction :col 1 :row 1 :kind :punch-size}
+                      {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase}])
+        made (pipeline/run-event (assoc-in made [:ui :clipboard] fx-clip) {:event/type :effects/paste-cell :col 3 :row 1})
+        ids (fn [state grid] (vals (get-in state [:grid grid])))
+        default-ids (set (ids shown :cues))]
+    (is (= 4 (- (count (ids made :cues)) (count default-ids))) "a new cue, two pastes of one clip and a paste of a copied cue")
+    (doseq [grid [:cues :effects]
+            :let [placed (ids made grid)]]
+      (is (apply distinct? placed) (str (name grid) ": no two cells share an id"))
+      (is (= (set placed) (set (keys (get-in made [:chains (if (= :cues grid) :cue-chains :effect-chains)]))))
+          (str (name grid) ": each id names one chain")))
+    (is (= 4 (count (ids made :effects))) "the Master, a reaction, a pattern and a pasted cell")
+    (is (not-any? default-ids (remove #(= % (get-in shown [:grid :cues [0 0]])) (map (get-in made [:grid :cues]) [[0 2] [1 2] [2 2] [3 2]])))
+        "none takes a default cue's fixed id")))

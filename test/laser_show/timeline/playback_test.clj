@@ -1,6 +1,7 @@
 (ns laser-show.timeline.playback-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.playback :as playback]))
 
 (deftest clip-timing-ctx-test

@@ -3,7 +3,7 @@
    window's pattern by id where it is now, is one \"Edit Step Grid\" step (a drag
    too), and does nothing with keyframes on, another pattern shown or it gone.
    A drag is one press by its id; nothing of an ended press reaches a later one."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.modulation :as mod]
@@ -12,6 +12,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.subs :as subs]
             [laser-show.views.components.step-grid :as step-grid-view]
@@ -33,7 +34,7 @@
 (def ^:private cell-grid-id #uuid "00000000-0000-0000-0000-0000000006b2")
 
 (def ^:private cue-target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id cue-grid-id})
-(def ^:private cell-target {:domain :effect-chains :entity-key [2 1] :effect-instance-id cell-grid-id})
+(def ^:private cell-target {:domain :effect-chains :entity-key (tg/fid 2 1) :effect-instance-id cell-grid-id})
 
 (defn- grid-pattern
   [steps & {:as more}]
@@ -46,7 +47,7 @@
   ([steps]
    (-> (fresh)
        (tg/assoc-cue-in [0 0] [:zone-patterns] [(grid-pattern steps)])
-       (assoc-in [:chains :effect-chains [2 1]] {:active? true :items [(assoc (grid-pattern steps) :id cell-grid-id)]})
+       (tg/with-fx [2 1] {:active? true :items [(assoc (grid-pattern steps) :id cell-grid-id)]})
        (history/mark-clean))))
 
 (def ^:private session
@@ -290,10 +291,10 @@
         (is (= rows (get-in s [:ui :dialogs :step-grid-editor :every-laser])))))
     (testing "a target that names no zone pattern opens nothing"
       (let [s1 (fresh)
-            master-id (:id (get-in s1 [:chains :effect-chains [0 3] :items 0]))]
+            master-id (:id (get-in s1 (tg/fx-path s1 [0 3] :items 0)))]
         (is (uuid? master-id))
-        (doseq [[why target] [["the Master is a point effect" {:domain :effect-chains :entity-key [0 3] :effect-instance-id master-id}]
-                              ["a place, not an id" {:domain :effect-chains :entity-key [5 2] :effect-path [0]}]]]
+        (doseq [[why target] [["the Master is a point effect" {:domain :effect-chains :entity-key (tg/fid 0 3) :effect-instance-id master-id}]
+                              ["a place, not an id" {:domain :effect-chains :entity-key (tg/fid 5 2) :effect-path [0]}]]]
           (let [s (pipeline/run-event s1 {:event/type :step-grid/open :target target})]
             (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])) why)
             (is (= (:chains s1) (:chains s)) why)))))))
@@ -331,7 +332,7 @@
 
 (deftest paste-from-another-grid-test
   (let [s0 (-> (with-grids)
-               (assoc-in [:chains :effect-chains [2 1] :items 0 :params] (:params (grid-pattern [[C] [A C] [] [B] [A]] :zones [C A :graphics])))
+               (tg/assoc-fx-in [2 1] [:items 0 :params] (:params (grid-pattern [[C] [A C] [] [B] [A]] :zones [C A :graphics])))
                (history/mark-clean)
                (open cell-target))
         copy-effects (pipeline/event-effects s0 {:event/type :step-grid/copy :target cell-target})
@@ -400,7 +401,7 @@
 (def ^:private Q #uuid "00000000-0000-0000-0000-0000000005b2")
 (def ^:private G #uuid "00000000-0000-0000-0000-0000000005c3")
 
-(defn- cell-key [domain] (if (= :cue-zone-patterns domain) (tg/ck 0 0) [2 1]))
+(defn- cell-key [domain] (if (= :cue-zone-patterns domain) (tg/ck 0 0) (tg/fid 2 1)))
 
 (defn- target-of
   [domain id]
@@ -412,7 +413,7 @@
     (-> (fresh)
         (cond->
           (= :cue-zone-patterns domain) (tg/assoc-cue-in [0 0] [:zone-patterns] items)
-          (= :effect-chains domain) (assoc-in [:chains :effect-chains [2 1]] {:active? true :items items}))
+          (= :effect-chains domain) (tg/with-fx [2 1] {:active? true :items items}))
         (history/mark-clean))))
 
 (defn- set-items
@@ -433,7 +434,7 @@
   (testing "the toolbar's controls name the window's pattern, and the window"
     (let [s (open (two-grids :effect-chains [[] []] [[B] [C]]) (target-of :effect-chains P))
           {:keys [on-change-event modulator-event-base]} (rate-control s (target-of :effect-chains P))]
-      (is (= {:event/type :chain/update-param :domain :effect-chains :entity-key [2 1] :effect-instance-id P
+      (is (= {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 2 1) :effect-instance-id P
               :dialog-id :step-grid-editor}
              on-change-event))
       (is (= (dissoc on-change-event :event/type) modulator-event-base))))
@@ -587,14 +588,14 @@
       (unchanged? "retargeted" (open (set-items s0 domain [q p]) q-target)))
     (testing "example 5: P gone from its cell, into another: neither Q nor that P changes"
       (let [gone (-> (set-items s0 domain [q])
-                     (assoc-in [:chains :effect-chains [3 1]] {:active? true :items [p]}))]
+                     (tg/with-fx [3 1] {:active? true :items [p]}))]
         (unchanged? "gone" gone)
         (testing "only P back in its own cell makes the window's paste land, there"
           (let [back (set-items gone domain [q p])
                 s (pipeline/run-event back reply)]
             (is (= [[A]] (steps-at s p-target)))
             (is (= q (instance-at s q-target)))
-            (is (= p (get-in s [:chains :effect-chains [3 1] :items 0])) "the P in another cell as it was")))))
+            (is (= p (get-in s (tg/fx-path s [3 1] :items 0))) "the P in another cell as it was")))))
     (testing "a Paste for a pattern the window doesn't show doesn't ask the OS clipboard"
       (let [retargeted (open s0 q-target)
             effects (pipeline/event-effects retargeted {:event/type :step-grid/paste :target p-target})]
@@ -605,8 +606,7 @@
 
 (defn- with-keyframed-amount
   [state]
-  (assoc-in state [:chains :effect-chains [5 3]]
-            {:active? false
+  (tg/with-fx state [5 3] {:active? false
              :items [{:id modulated-id :effect-id :intensity :enabled? true
                       :params {:amount {:type :triangle :period 7.0 :min 0.2 :max 0.8 :value 0.6 :active? false}}
                       :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:amount 0.3}}
@@ -617,7 +617,7 @@
 (def ^:private rename {:event/type :cue-chain/set-name :col 1 :row 0 :name "After"})
 
 (def ^:private modulate
-  {:event/type :modulator/toggle :domain :effect-chains :entity-key [5 3] :effect-instance-id modulated-id
+  {:event/type :modulator/toggle :domain :effect-chains :entity-key (tg/fid 5 3) :effect-instance-id modulated-id
    :param-key :amount :param-spec {:min 0.0 :max 1.0} :fx/event true})
 
 (deftest close-or-interrupt-paint-preserves-undo-order-test
@@ -625,7 +625,7 @@
         painted [[] [A] [A] [A] []]
         s0 (-> (with-grids rests) (with-keyframed-amount) (history/mark-clean) (open cue-target))
         name-of #(get-in % (tg/cue-path % [1 0] :name))
-        modulating? #(true? (get-in % [:chains :effect-chains [5 3] :items 0 :params :amount :active?]))
+        modulating? #(true? (get-in % (tg/fx-path % [5 3] :items 0 :params :amount :active?)))
         stroke! #(-> % (press cue-target g1 [0 1]) (drag-to cue-target g1 [0 3]))
         close {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session}]
     (doseq [[why act label value-of]

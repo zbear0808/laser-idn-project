@@ -3,7 +3,7 @@
    stepped by hand and its reports late or twice; after every step the
    recording invariants (numbered in each check) hold. RECORD_FUZZ_SEED=<seed>
    for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.color]
             [laser-show.animation.param-curves :as curves]
             [laser-show.animation.show-time :as show-time]
@@ -18,6 +18,7 @@
             [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]

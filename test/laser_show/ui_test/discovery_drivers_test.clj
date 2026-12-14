@@ -4,7 +4,7 @@
    output streaming. Discovery is faked, and streaming goes only to the loopback LSPS
    receiver."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
@@ -15,6 +15,7 @@
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]

@@ -286,12 +286,12 @@
                 :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:steps [[:group-balcony] []]}}]}}
         state (-> base-state
                   (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#FF0000"})
-                  (assoc-in [:chains :effect-chains [1 1]] {:active? false :items [{:id "g" :type :group :items [nested]}]}))
+                  (tg/with-fx [1 1] {:active? false :items [{:id "g" :type :group :items [nested]}]}))
         dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony :state state})
                        [:state :ui :dialogs :confirm])
         removed (fn [target] (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                                           :retarget-to target :state state})))
-        pattern-of (fn [s] (get-in s [:chains :effect-chains [1 1] :items 0 :items 0]))]
+        pattern-of (fn [s] (get-in s (tg/fx-path s [1 1] :items 0 :items 0)))]
     (testing "the question counts the effect cell, offers where its references go, and lists no cue"
       (is (= "1 effect cell uses it." (:message dialog)))
       (is (nil? (:details dialog)))

@@ -146,10 +146,20 @@
   [state k]
   (first (slot-of state k)))
 
+(defn- reading-compare
+  ^long [a b]
+  (let [[ca ra] (key a)
+        [cb rb] (key b)
+        by-row (compare ra rb)]
+    (if (zero? by-row) (compare ca cb) by-row)))
+
 (defn reading-order
   "The keys of grid's cells in state in reading order: by row, then column."
   [state grid]
-  (mapv #(grid-key grid (val %)) (sort-by (fn [[[col row]]] [row col]) (layout state grid))))
+  (let [lay (layout state grid)]
+    (if (empty? lay)
+      []
+      (mapv #(grid-key grid (val %)) (sort reading-compare lay)))))
 
 (defn place
   "state with id put at slot of grid, wherever it was before."
@@ -223,7 +233,6 @@
   [chain]
   (and (map? chain)
        (empty? (:items chain))
-       (not (:active? chain))
        (every? #{:items :active?} (keys chain))))
 
 (defn- named-keys
@@ -244,9 +253,9 @@
           (layout state grid))))
 
 (defn prune-empty
-  "state (or a document) without the cells holding nothing (no items, no
-   name, no setting) that no binding or vibe names, with their slots: what
-   opening an editor on an empty slot made, which is no edit."
+  "state (or a document) without the cells holding nothing (no items or
+   name; on or off is live) that no binding or vibe names, with their slots:
+   what opening an editor on an empty slot made, which is no edit."
   [state]
   (let [named (delay (named-keys state))]
     (reduce (fn [s grid]

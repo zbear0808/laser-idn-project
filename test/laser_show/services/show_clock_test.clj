@@ -1,7 +1,7 @@
 (ns laser-show.services.show-clock-test
   "The show clock thread and its tick (plans/2026-11-17-show-clock/01@779b0cf8–04 §8).
    Most tests tick by hand; the ones that need the thread start it."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [cljfx.event-handler :as event-handler]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -10,6 +10,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.test-support.grid :as tg]
             [laser-show.vibes.engine :as engine]
             [laser-show.app]
             [laser-show.backend.multi-engine :as me]
@@ -794,7 +795,7 @@
     (init! {[0 0] (cue :circle)
             [1 0] (assoc (cue :square) :target :left)
             [2 0] (cue :triangle)})
-    (state/swap-state! assoc-in [:chains :effect-chains [0 0]]
+    (state/swap-state! assoc-in [:chains :effect-chains (tg/fid 0 0)]
                            {:active? true
                             :items [{:id (random-uuid) :effect-id :rotation :enabled? true
                                      :params {:angle (sine 0.0 90.0 2.0)}}]})
@@ -824,10 +825,10 @@
 
 (deftest render-context-carries-pulses-test
   (init! {[0 0] {:items [(preset :circle [:scale {:x-scale (punch 1.0 1.5) :y-scale 1.0}])]}})
-  (state/swap-state! assoc-in [:chains :effect-chains [0 0]]
-                         {:active? true
-                          :items [{:id (random-uuid) :effect-id :scale :enabled? true
-                                   :params {:x-scale (punch 1.0 1.2) :y-scale 1.0}}]})
+  (state/swap-state! tg/with-fx [0 0]
+                     {:active? true
+                      :items [{:id (random-uuid) :effect-id :scale :enabled? true
+                               :params {:x-scale (punch 1.0 1.2) :y-scale 1.0}}]})
   (trigger! 0 0)
   (let [seen (atom [])
         render frame-service/generate-frames-by-zone]

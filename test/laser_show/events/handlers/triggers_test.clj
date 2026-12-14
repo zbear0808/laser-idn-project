@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.triggers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
@@ -14,6 +14,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
@@ -64,9 +65,10 @@
 
 (defn- momentary-state [action-type]
   (tg/placed {:config {:input {:trigger-map
-                               {note-key {:type action-type :target (if (= :trigger-cue action-type) (tg/ck 0 0) [0 0])
+                               {note-key {:type action-type :target (if (= :trigger-cue action-type) (tg/ck 0 0) (tg/fk 0 0))
                                           :behavior :momentary}}}}
-              :chains {:cue-chains {[0 0] {:items [P]}}}
+              :chains {:cue-chains {[0 0] {:items [P]}}
+                       :effect-chains {[0 0] {:items [P] :active? false}}}
               :playback {:active-cues {}}
               :trigger-runtime {}}))
 
@@ -120,7 +122,7 @@
     (is (no-trigger-holds? stopped))))
 
 (deftest keyboard-release-survives-remap-or-removal-test
-  (let [effect {:type :trigger-effect :behavior :momentary :target [2 1]}
+  (let [effect {:type :trigger-effect :behavior :momentary :target (tg/fk 2 1)}
         vibe {:type :vibe :role :hit}
         state {:config {:input {:trigger-map {{:source :keyboard :id :a} effect
                                               {:source :keyboard :id :b} vibe}}}}
@@ -129,7 +131,7 @@
         changed (assoc-in b-down [:config :input :trigger-map] {{:source :keyboard :id :a} vibe})
         a-up (keyboard-edge changed :a :released)
         b-up (keyboard-edge (:state a-up) :b :released)]
-    (is (= {:event/type :effects/toggle-cell :col 2 :row 1 :fx/event false :source-trigger effect}
+    (is (= {:event/type :effects/toggle-key :key (tg/fk 2 1) :fx/event false :source-trigger effect}
            (dissoc (:dispatch a-up) :source-input)) "release the effect, not the new role")
     (is (= {:event/type :vibe/release :role :hit :input-time 1400 :source-trigger vibe}
            (dissoc (:dispatch b-up) :source-input)) "release the role even though it is no longer mapped")
@@ -217,8 +219,8 @@
         pressed (input state :note-on)
         press (:dispatch pressed)
         release (:dispatch (input (:state pressed) :note-off))]
-    (is (= [:effects/toggle-cell true] [(:event/type press) (:fx/event press)]))
-    (is (= [:effects/toggle-cell false] [(:event/type release) (:fx/event release)]))))
+    (is (= [:effects/toggle-key (tg/fk 0 0) true] [(:event/type press) (:key press) (:fx/event press)]))
+    (is (= [:effects/toggle-key (tg/fk 0 0) false] [(:event/type release) (:key release) (:fx/event release)]))))
 
 (deftest non-momentary-release-does-nothing
   (let [state (assoc-in (momentary-state :trigger-cue)
@@ -420,8 +422,8 @@
     (-> (vibe-starter/state)
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
-        (assoc-in [:chains :effect-chains [1 3]] (fx-cell :scale))
-        (assoc-in [:chains :effect-chains [2 3]] (fx-cell :rotation))
+        (tg/with-fx [1 3] (fx-cell :scale))
+        (tg/with-fx [2 3] (fx-cell :rotation))
         (assoc-in [:config :input :trigger-map] bindings))))
 
 (defn- played
@@ -451,7 +453,7 @@
 (defn- keyboard [id edge] (key-event (input-events/trigger :keyboard id edge)))
 
 (defn- playing [s cell] (get-in s [:playback :active-cues (tg/k cell)]))
-(defn- effect-on? [s cell] (true? (get-in s [:chains :effect-chains cell :active?])))
+(defn- effect-on? [s cell] (true? (:active? (tg/fx-at s cell))))
 (defn- held-role [s role] (get-in s [:vibe-runtime :held role :src]))
 (defn- activations [s] (get-in s [:trigger-runtime :activations]))
 
@@ -467,7 +469,7 @@
     (is (empty? (activations released)))))
 
 (deftest midi-release-after-rebinding-ends-the-original-not-the-new-binding-test
-  (let [s0 (played (world {note-60 a1}) {:event/type :grid/activate-cell :col 1 :row 0})
+  (let [s0 (played (world {note-60 a1}) {:event/type :grid/activate-key :key (tg/ck 1 0)})
         b1-run (playing s0 [1 0])
         pressed (played s0 (midi-note 60 100))
         released (played (assoc-in pressed [:config :input :trigger-map note-60] b1) (midi-note 60 0))]
@@ -481,8 +483,8 @@
         (is (= {note-60 b1} (activations again)))))))
 
 (deftest osc-release-after-rebinding-ends-the-original-test
-  (let [fx-b4 {:type :trigger-effect :target [1 3] :behavior :momentary}
-        fx-c4 {:type :trigger-effect :target [2 3] :behavior :momentary}
+  (let [fx-b4 {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
+        fx-c4 {:type :trigger-effect :target (tg/fk 2 3) :behavior :momentary}
         s0 (played (world {push fx-b4}) {:event/type :effects/toggle-cell :col 2 :row 3})
         pressed (played s0 (osc-button "/1/push1" 1.0))
         released (played (assoc-in pressed [:config :input :trigger-map push] fx-c4) (osc-button "/1/push1" 0.0))]
@@ -567,7 +569,7 @@
       (is (nil? (playing released [0 0])) "and its note-off lets go of it")
       (is (empty? (activations released)))))
   (testing "a While-held effect cell: a click switches B4 off, the 0.0 is lost, the next 1.0 switches B4 on"
-    (let [b4 {:type :trigger-effect :target [1 3] :behavior :momentary}
+    (let [b4 {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
           pressed (played (world {push b4}) (osc-button "/1/push1" 1.0))
           clicked (played pressed {:event/type :effects/toggle-cell :col 1 :row 3})
           again (played clicked (osc-button "/1/push1" 1.0))]
@@ -627,7 +629,7 @@
         held (played (world {note-60 a1
                              hit-key {:type :vibe :role :hit}
                              toggle-key {:type :trigger-cue :target (tg/ck 2 0)}
-                             push {:type :trigger-effect :target [1 3] :behavior :momentary}
+                             push {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
                              h b1
                              j {:type :vibe :role :accent}})
                      (midi-note 60 100) (midi-note 36 100) (midi-note 62 100) (osc-button "/1/push1" 1.0)
@@ -649,7 +651,7 @@
         (midi-gone? s)
         (testing "and a note-off that comes later ends nothing, whatever the note is bound to now"
           (let [later (played (assoc-in s [:config :input :trigger-map note-60] {:type :trigger-cue :target (tg/ck 5 0) :behavior :momentary})
-                              {:event/type :grid/activate-cell :col 5 :row 0}
+                              {:event/type :grid/activate-key :key (tg/ck 5 0)}
                               (midi-note 60 0) (midi-note 36 0))]
             (is (some? (playing later [5 0])))
             (is (= :input (held-role later :accent)))))))
@@ -686,7 +688,7 @@
     (osc-started asked id port)))
 
 (deftest an-osc-server-moved-to-another-port-retires-its-holds-test
-  (let [b4 {:type :trigger-effect :target [1 3] :behavior :momentary}
+  (let [b4 {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
         listening (osc-listening (world {push b4 note-60 a1}) 9000)
         held (played listening (osc-button "/1/push1" 1.0) (midi-note 60 100))
         osc-port #(get-in % [:backend :input :osc :listening-port])]
@@ -718,7 +720,7 @@
 
 (deftest new-or-open-retires-every-hold-test
   (let [bindings {note-60 a1
-                  push {:type :trigger-effect :target [1 3] :behavior :momentary}
+                  push {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
                   {:source :gamepad :id [0 :a]} {:type :vibe :role :hit}
                   {:source :keyboard :id :h} b1}
         held (played (world bindings) (midi-note 60 100) (osc-button "/1/push1" 1.0) (pad-button :a true) (keyboard :h :pressed))
@@ -731,9 +733,9 @@
             "no key holds anything in the new show")
         (testing "and the old show's keys' releases play nothing in it"
           (let [s (played (world {note-60 b1
-                                  push {:type :trigger-effect :target [2 3] :behavior :momentary}
+                                  push {:type :trigger-effect :target (tg/fk 2 3) :behavior :momentary}
                                   {:source :keyboard :id :h} b1})
-                          {:event/type :grid/activate-cell :col 1 :row 0}
+                          {:event/type :grid/activate-key :key (tg/ck 1 0)}
                           {:event/type :effects/toggle-cell :col 2 :row 3})
                 s (played (merge s (select-keys next-show [:trigger-runtime]))
                           (midi-note 60 0) (osc-button "/1/push1" 0.0) (pad-button :a false) (keyboard :h :released))]
@@ -741,7 +743,7 @@
             (is (effect-on? s [2 3]) "C4 stays on")))))))
 
 (def ^:private c-performer-events
-  #{:grid/trigger-key :grid/activate-key :grid/release-key :effects/toggle-cell
+  #{:grid/trigger-key :grid/activate-key :grid/release-key :effects/toggle-key
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :pattern-pads/press :pattern-pads/step
@@ -767,7 +769,7 @@
 
 (defn- c-actions
   []
-  (let [targets [nil [2 1] (tg/ck 2 1) [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
+  (let [targets [nil [2 1] (tg/ck 2 1) (tg/fk 2 1) [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
     (concat
      (for [type [:trigger-cue :trigger-effect :toggle-show :pattern-pad :zone-step :stop-all
                  :tap-tempo :record :capture :no-such-type]

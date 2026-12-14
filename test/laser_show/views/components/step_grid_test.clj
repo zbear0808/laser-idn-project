@@ -1,7 +1,8 @@
 (ns laser-show.views.components.step-grid-test
   "The step grid window's pure parts: its beat and bar lines, and the paint
    a drag makes."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.step-grid :as step-grid-view]))
 
 (deftest beat-lines-test

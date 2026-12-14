@@ -13,6 +13,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.modulator-param-control :as mod-param]
@@ -28,13 +29,12 @@
 
 (defn- amount
   []
-  (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :amount]))
+  (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :params :amount)))
 
 (defn- open-amount-editor!
   [modulator]
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
-                       {:active? false
-                        :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount modulator}}]})
+  (events/write-state! tg/with-fx [0 0] {:active? false
+                                         :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount modulator}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(= (:type modulator) (:id (some-> ^ComboBox (first (ui/query-all "#modulator-type-amount")) .getValue)))))
 
@@ -76,9 +76,8 @@
         "Redo restores the stored modulator and its controls")))
 
 (deftest new-keyframes-show-normalize-as-they-play-test
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
-                       {:active? false
-                        :items [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]})
+  (events/write-state! tg/with-fx [0 0] {:active? false
+                                         :items [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/first-node ".keyframe-panel-header .check-box")))
   (ui/on-fx-thread #(.fire ^CheckBox (ui/first-node ".keyframe-panel-header .check-box")))
@@ -86,20 +85,20 @@
   (choose! "#keyframe-driver" :radial)
   (is (ui/wait-for! #(and (some? (ui/first-node "#keyframe-normalize")) (ui/selected? "#keyframe-normalize")))
       "a new animation on the Radial driver shows Normalize ticked, as it plays")
-  (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :normalize?]))))
+  (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :normalize?)))))
 
 (deftest modulate-queued-behind-a-reorder-turns-on-its-own-effect-test
   (let [a (random-uuid)
         b (random-uuid)
         intensity (fn [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
-        cell-items #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items])
+        cell-items #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items))
         amount-of (fn [id] (some #(when (= id (:id %)) (get-in % [:params :amount])) (cell-items)))]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(intensity a) (intensity b)]})
+                              (tg/with-fx [0 0] {:active? false :items [(intensity a) (intensity b)]})
                               (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#modulate-amount")))
-    (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [0 0]
+    (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 0 0)
                                              :items [(intensity b) (intensity a)]})
                           (.fire ^ToggleButton (ui/first-node "#modulate-amount"))))
     (is (ui/wait-for! #(reg/active-modulator? (amount-of a))) "A's Amount is modulated, A now second")
@@ -153,7 +152,7 @@
 
 (defn- open-effect-editor!
   [effect]
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
+  (events/write-state! tg/with-fx [0 0] {:active? false :items [effect]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/first-node amount-field))))
 
@@ -217,13 +216,13 @@
 
 (deftest a-modulatable-slider-drag-is-one-step-test
   (doseq [[why params extra stored]
-          [["the grid's effect editor" {:amount 1.0} {} #(:amount (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params]))]
+          [["the grid's effect editor" {:amount 1.0} {} #(:amount (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :params)))]
            ["an inactive modulator's value" {:amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}} {}
             #(:value (amount))]
            ["a keyframe's value" {:amount 1.0}
             {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :selected-keyframe 0
                                   :keyframes [{:position 0.0 :params {:amount 0.3}} {:position 1.0 :params {:amount 0.9}}]}}
-            #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes 0 :params :amount])]]]
+            #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :keyframes 0 :params :amount))]]]
     (testing why
       (open-effect-editor! (merge {:id (random-uuid) :effect-id :intensity :enabled? true :params params} extra))
       (let [before (count (get-in (state/get-raw-state) [:history :undo-stack]))]
@@ -233,7 +232,7 @@
 
 (deftest keyframe-field-stores-a-typed-number-test
   (let [robot (ui/robot)
-        effect (fn [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
+        effect (fn [] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0)))
         frames (fn [] (mapv (comp :amount :params) (get-in (effect) [:keyframe-modulator :keyframes])))]
     (open-effect-editor! {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
                           :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats
@@ -260,13 +259,13 @@
 (defn- open-keyframed!
   [effect]
   (events/write-state! #(-> %
-                            (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
+                            (tg/with-fx [0 0] {:active? false :items [effect]})
                             (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
                             history/mark-clean))
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/first-node kf-actions))))
 
-(defn- cell-effect [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
+(defn- cell-effect [] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0)))
 (defn- frames [] (get-in (cell-effect) [:keyframe-modulator :keyframes]))
 (defn- dirty? [] (get-in (state/get-raw-state) [:project :dirty?]))
 
@@ -351,7 +350,7 @@
               (is (ui/wait-for! #(and (= [first-value after last-value] (values)) (= after (spinner-value spinner))
                                       (= "Selected: Keyframe 2 @ 50%" (selection-text))))))
             (events/flush!)
-            (is (= [{:event/type :keyframe/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]
+            (is (= [{:event/type :keyframe/update-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                      :keyframe-idx 1 :param-key param}]
                    (mapv address @edits))
                 "one edit for the step, none for mounting, selecting, Undo or Redo")
@@ -379,7 +378,7 @@
           (events/dispatch! {:event/type :edit/redo})
           (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (shown interp))))))
         (events/flush!)
-        (is (= [{:event/type :keyframe/set-interpolation :domain :effect-chains :entity-key [0 0] :effect-path [0]
+        (is (= [{:event/type :keyframe/set-interpolation :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                  :keyframe-idx 1}]
                (mapv #(dissoc (address %) :param-key) @edits))
             "one edit for the choice, none for mounting, Undo or Redo")
@@ -445,17 +444,16 @@
 
 (deftest keyframe-restart-on-combo-test
   (testing "a time-driven keyframe animation restarts on a press, chosen in its settings row"
-      (events/write-state! assoc-in [:chains :effect-chains [0 0]]
-                         {:active? false
-                          :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                                   :keyframe-modulator {:enabled? true :driver :time :period 2.0 :time-unit :beats
-                                                        :loop-mode :once :selected-keyframe 0
-                                                        :keyframes [{:position 0.0 :params {:amount 0.0}}
-                                                                    {:position 1.0 :params {:amount 1.0}}]}}]})
+      (events/write-state! tg/with-fx [0 0] {:active? false
+                                             :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
+                                                      :keyframe-modulator {:enabled? true :driver :time :period 2.0 :time-unit :beats
+                                                                           :loop-mode :once :selected-keyframe 0
+                                                                           :keyframes [{:position 0.0 :params {:amount 0.0}}
+                                                                                       {:position 1.0 :params {:amount 1.0}}]}}]})
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(= "Its cue's start" (shown "#keyframe-restart-on")))
     (choose! "#keyframe-restart-on" :accent)
-    (ui/wait-for! #(= :accent (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :restart-on])))
+    (ui/wait-for! #(= :accent (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :restart-on))))
     (ui/wait-for! #(= "ACCENT" (shown "#keyframe-restart-on")))))
 
 (deftest fader-type-follows-a-slot-test
@@ -519,17 +517,17 @@
 
 (deftest continuous-sliders-own-their-value-events-test
   (let [spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
-        amount-of (fn [cell] (get-in (state/get-raw-state) [:chains :effect-chains cell :items 0 :params :amount]))
+        amount-of (fn [cell] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) cell :items 0 :params :amount)))
         slider (fn [cell & {:keys [param-key value] :or {param-key :amount value 1.0}}]
                  {:fx/type param-controls/param-slider :label-width 80
                   :param-key param-key :param-spec (assoc spec :key param-key :label (str/capitalize (name param-key)))
                   :current-value value
-                  :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key cell :effect-path [0]}
-                  :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key cell :effect-path [0]}})
+                  :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key (apply tg/fid cell) :effect-path [0]}
+                  :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key (apply tg/fid cell) :effect-path [0]}})
         two (fn [& a-opts] {:fx/type :v-box :children [(apply slider [0 0] a-opts) (slider [1 0])]})]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}}]})
-                              (assoc-in [:chains :effect-chains [1 0]] {:active? false :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}}]})))
+                              (tg/with-fx [0 0] {:active? false :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}}]})
+                              (tg/with-fx [1 0] {:active? false :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}}]})))
     (testing "two sliders with the same parameter key, on two cells"
       (let [[stage render!] (mount-desc! (two))]
         (try
@@ -592,19 +590,19 @@
                 (ui/wait-for! #(settled? 5))
                 (is (= "Adjust Amount" (peek (fixtures/undo-labels))))
                 (is (< 0.1 (amount-of [0 0]) 0.6) "what it sent before stays")
-                (is (nil? (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :size]))
+                (is (nil? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :params :size)))
                     "the control it stands for now got nothing"))))
           (finally (ui/on-fx-thread #(.close stage))))))
     (testing "a modulator's field: each of its edits carries the press's id, so the drag is one step"
       (let [config {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
-            _ (events/write-state! assoc-in [:chains :effect-chains [0 0] :items 0 :params :amount] config)
-            id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
+            _ (events/write-state! assoc-in [:chains :effect-chains (tg/fid 0 0) :items 0 :params :amount] config)
+            id (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :id))
             before (count (fixtures/undo-labels))
             [stage _] (mount-desc! {:fx/type mod-param/modulator-param-control :label-width 80
                                     :param-key :amount :param-spec spec :current-value config
-                                    :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]}
-                                    :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key [0 0] :effect-path [0]}
-                                    :modulator-event-base {:domain :effect-chains :entity-key [0 0] :effect-path [0]
+                                    :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}
+                                    :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}
+                                    :modulator-event-base {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                                                            :effect-instance-id id}})]
         (try
           (let [period (ui/on-fx-thread #(.lookup (.getRoot (.getScene stage)) "#modulator-amount-period"))]
@@ -621,8 +619,8 @@
         spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
         wave {:type :sine :active? true :min 1.0 :max 2.0 :period 1.0}
         intensity (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
-        amount-of (fn [i] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items i :params :amount]))
-        address (fn [id i] {:domain :effect-chains :entity-key [0 0] :effect-path [i] :effect-instance-id id})
+        amount-of (fn [i] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items i :params :amount)))
+        address (fn [id i] {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [i] :effect-instance-id id})
         slider (fn [id i] {:fx/type param-controls/param-slider :label-width 80
                            :param-key :amount :param-spec spec :current-value 1.0
                            :on-change-event (assoc (address id i) :event/type :chain/update-param)
@@ -650,14 +648,14 @@
                             (mapv :event/type @sent))
                           (finally (ui/on-fx-thread #(.close ^Stage stage))))))]
     (testing "a parameter's slider, from A to B"
-      (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(intensity a 1.0) (intensity b 1.0)]})
+      (events/write-state! tg/with-fx [0 0] {:active? false :items [(intensity a 1.0) (intensity b 1.0)]})
       (is (= [:history/commit-transaction] (retargeted! (slider a 0) (slider b 1) "#param-amount-slider"))
           "its end, and nothing more")
       (is (ui/wait-for! #(nil? (open-press))))
       (is (< 0.1 (amount-of 0) 0.6) "A keeps what its press sent: 0.1 of 0 to 3")
       (is (= 1.0 (amount-of 1)) "B, the effect it stands for now, got nothing"))
     (testing "a modulator's Min slider, from A's Amount to B's"
-      (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(intensity a wave) (intensity b wave)]})
+      (events/write-state! tg/with-fx [0 0] {:active? false :items [(intensity a wave) (intensity b wave)]})
       (is (= [:history/commit-transaction] (retargeted! (modulator a 0) (modulator b 1) "#modulator-amount-min"))
           "its end, and nothing more")
       (is (ui/wait-for! #(nil? (open-press))))
@@ -729,14 +727,13 @@
       (is (ui/wait-for! #(and (= 7 (:steps (amount))) (= "7" (text-of field)) (== 7.0 (slider-value slider))))))))
 
 (deftest int-param-sliders-store-whole-numbers-test
-  (let [param-of (fn [k] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params k]))
+  (let [param-of (fn [k] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :params k)))
         sent-values (fn [sent k] (keep #(when (= k (:param-key %)) (:fx/event %)) @sent))
         whole? integer?
         value-of (fn [^Slider s] (ui/on-fx-thread #(.getValue s)))
         right-key! (fn [^Slider s] (ui/on-fx-thread #(Event/fireEvent s (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/RIGHT
                                                                                      false false false false))))]
-    (events/write-state! assoc-in [:chains :effect-chains [0 0]]
-                         {:active? false :items [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}]})
+    (events/write-state! tg/with-fx [0 0] {:active? false :items [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}]})
     (testing "the effect chain editor's Scan rate slider"
       (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
       (ui/wait-for! #(some? (ui/first-node "#param-kpps-slider")))
@@ -754,8 +751,8 @@
           (right-key! s)
           (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one"))))
     (testing "a parameter list's slider (param-slider, one press)"
-      (let [id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
-            address {:domain :effect-chains :entity-key [0 0] :effect-path [0] :effect-instance-id id}
+      (let [id (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :id))
+            address {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0] :effect-instance-id id}
             desc (fn [] {:fx/type param-controls/param-slider :label-width 80
                          :param-key :fps
                          :param-spec {:key :fps :label "Target fps" :type :int :default 30 :min 5 :max 120}

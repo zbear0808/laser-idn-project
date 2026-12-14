@@ -38,48 +38,61 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.zone]))
 
+(defn- lit-cells
+  [state]
+  (let [ks (grid/reading-order state :effects)]
+    (if (empty? ks)
+      []
+      (into [] (keep (fn [k] (let [chain (grid/chain state k)] (when (:active? chain) [k chain])))) ks))))
+
+(defn- global-effects
+  [lit except]
+  (when (seq lit)
+    (let [active-effects (effects/point-effects
+                          (into []
+                                (comp (remove (fn [[k]] (contains? except k)))
+                                      (mapcat (comp :items second)))
+                                lit))]
+      (when (seq active-effects)
+        {:effects active-effects}))))
+
 (defn get-active-global-effects
-  "The effects grid's active point effects in state as one chain, or nil;
-   without the cells in the set except. Zone patterns and Reroutes aren't
-   point effects (get-active-zone-effects)."
+  "The effects grid's active point effects in state as one chain, in reading
+   order (row, then column), or nil; without the cell keys in the set except.
+   Zone patterns and Reroutes aren't point effects (get-active-zone-effects)."
   ([state] (get-active-global-effects state nil))
   ([state except]
-   (let [effect-chains (get-in state [:chains :effect-chains] {})]
-     (when (seq effect-chains)
-       (let [active-effects (effects/point-effects
-                             (if (empty? except)
-                               (into []
-                                     (comp (filter :active?)
-                                           (mapcat :items))
-                                     (vals effect-chains))
-                               (into []
-                                     (comp (filter (fn [[cell chain]] (and (:active? chain) (not (contains? except cell)))))
-                                           (mapcat (comp :items val)))
-                                     effect-chains)))]
-         (when (seq active-effects)
-           {:effects active-effects}))))))
+   (global-effects (lit-cells state) except)))
+
+(defn- zone-effects
+  [lit]
+  (if (empty? lit)
+    []
+    (into []
+          (for [[k chain] lit
+                fx (chains/flatten-chain (:items chain))
+                :when (effects/zone-stage-effect? (effects/get-effect (:effect-id fx)))]
+            {:cell k :effect fx}))))
 
 (defn get-active-zone-effects
   "The effects grid's zone-stage effects that run (zone patterns and
-   Reroutes), [{:cell :effect} …], each enabled one in a cell that is on,
-   in reading order: row, then column, then chain order."
+   Reroutes), [{:cell :effect} …], :cell the cell's key, each enabled one in
+   a cell that is on, in reading order: row, then column, then chain order."
   [state]
-  (into []
-        (for [[cell chain] (sort-by (fn [[[col row]]] [row col]) (get-in state [:chains :effect-chains]))
-              :when (:active? chain)
-              fx (chains/flatten-chain (:items chain))
-              :when (effects/zone-stage-effect? (effects/get-effect (:effect-id fx)))]
-          {:cell cell :effect fx})))
+  (zone-effects (lit-cells state)))
+
+(defn- lit-show-grid
+  [state lit]
+  (let [except (into #{} (remove #(faders/holds-master? (grid/chain state %))) (get-in state [:vibe-runtime :fx-on]))]
+    {:live-cells (into #{} (comp (map first) (remove except)) lit)
+     :global-effects (global-effects lit except)}))
 
 (defn show-grid
   "The effects grid as a show that plays its own recorded look gets it:
    {:live-cells :global-effects}, the point chain without the live FX set's
    cells, except a cell holding a Master. Zone patterns stay as on every cue."
   [state]
-  (let [chains (get-in state [:chains :effect-chains] {})
-        except (into #{} (remove #(faders/holds-master? (get chains %))) (get-in state [:vibe-runtime :fx-on]))]
-    {:live-cells (into #{} (keep (fn [[cell chain]] (when (and (:active? chain) (not (contains? except cell))) cell))) chains)
-     :global-effects (get-active-global-effects state except)}))
+  (lit-show-grid state (lit-cells state)))
 
 (defn zone-ctx
   "What every cue's zone stage shares in one tick (zones plan Z5): the
@@ -97,18 +110,19 @@
    clock: {:input-values :pulses :global-effects :zone-effects :zone-ctx
    :column-targets :cue-layout :show-target :global-ctx :show-grid (a delay)}."
   [state input-values global-clock pulses zone-ctx]
-  {:input-values input-values
-   :show-grid (delay (show-grid state))
-   :pulses pulses
-   :column-targets (get-in state [:grid :column-targets])
-   :cue-layout (grid/layout state :cues)
-   :show-target (get-in state [:config :default-target])
-   :global-effects (get-active-global-effects state)
-   :zone-effects (get-active-zone-effects state)
-   :zone-ctx zone-ctx
-   :global-ctx (assoc (cue-timing/get-global-timing-context global-clock (ex/bpm state))
-                      :input-values input-values
-                      :pulses pulses)})
+  (let [lit (lit-cells state)]
+    {:input-values input-values
+     :show-grid (delay (lit-show-grid state lit))
+     :pulses pulses
+     :column-targets (get-in state [:grid :column-targets])
+     :cue-layout (grid/layout state :cues)
+     :show-target (get-in state [:config :default-target])
+     :global-effects (global-effects lit nil)
+     :zone-effects (zone-effects lit)
+     :zone-ctx zone-ctx
+     :global-ctx (assoc (cue-timing/get-global-timing-context global-clock (ex/bpm state))
+                        :input-values input-values
+                        :pulses pulses)}))
 
 (defn render-context
   "render-context-with-inputs from the input store's own values, each

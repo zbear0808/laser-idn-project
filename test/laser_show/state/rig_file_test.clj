@@ -2,12 +2,13 @@
   "The rig as a document of its own (plans/2026-11-19-zones/09@e842569c): what the
    rig file holds, and how a show's lasers and groups are matched onto this
    rig. Pure."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.safety :as safety]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]))
 
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 
@@ -26,7 +27,7 @@
       (assoc :rig {:order [:projector-10-0-0-5-1] :middle :both :split-width 0.6})
       (assoc-in [:chains :projector-effects :projector-10-0-0-5-1] {:items [{:effect-id :rgb-curves :id #uuid "11111111-1111-1111-1111-111111111111"}]})
       (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
-      (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}]})
+      (tg/with-fx [0 3] {:items [{:effect-id :scale}]})
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:zone-groups :group-beams] {:id :group-beams :name "Beams" :color "#123456"})))
 
@@ -102,7 +103,7 @@
   (let [s (rigged)]
     (is (false? (rig-file/rig-changed? s s)))
     (doseq [[label edit] [["a cue" #(tg/with-cue % [1 1] {:items []})]
-                          ["an effect cell" #(assoc-in % [:chains :effect-chains [0 3] :active?] false)]
+                          ["an effect cell" #(tg/assoc-fx-in % [0 3] [:active?] false)]
                           ["the tempo" #(assoc-in % [:timing :bpm] 99.0)]
                           ["the show's config" #(assoc-in % [:config :cue :trigger-mode] :toggle)]
                           ["a group no laser is in" #(assoc-in % [:zone-groups :group-beams :name] "Beams 2")]
@@ -359,7 +360,7 @@
                                              :zone-patterns [{:effect-id :zone-pattern :enabled? false
                                                               :params {:style :steps :from a :zones [a b]
                                                                        :steps [[b] [] [a]]}}]})
-      (assoc-in [:chains :effect-chains [6 1]] {:active? false
+      (tg/with-fx [6 1] {:active? false
                                                 :items [{:effect-id :zone-pattern
                                                          :params {:from b}
                                                          :keyframe-modulator {:enabled? false
@@ -368,8 +369,8 @@
 
 (defn- pattern-fields [s]
   [(get-in s (tg/cue-path s [6 1] :zone-patterns 0 :params))
-   (get-in s [:chains :effect-chains [6 1] :items 0 :params])
-   (mapv :params (get-in s [:chains :effect-chains [6 1] :items 0 :keyframe-modulator :keyframes]))])
+   (get-in s (tg/fx-path s [6 1] :items 0 :params))
+   (mapv :params (get-in s (tg/fx-path s [6 1] :items 0 :keyframe-modulator :keyframes)))])
 
 (defn- expected-fields [a b]
   [{:style :steps :from a :zones [a b] :steps [[b] [] [a]]}
@@ -420,7 +421,7 @@
                                                {:position 1.0 :params {:steps [[:group-upstage] [gone]]}}]}}
         s (-> (rig-here)
               (assoc-in [:zone-groups :group-upstage] {:id :group-upstage :name "Upstage" :color "#333333"})
-              (assoc-in [:chains :effect-chains] {[2 1] {:active? false :items [many]}
+              (tg/set-fxs {[2 1] {:active? false :items [many]}
                                                   [3 1] {:active? false :items [{:effect-id :zone-pattern :params {:zones [gone :group-undefined]}}]}
                                                   [4 1] {:active? false :items [{:effect-id :zone-pattern
                                                                                  :params {:zones [:auto.laser/projector-10-0-0-57-1]}}]}})

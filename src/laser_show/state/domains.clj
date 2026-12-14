@@ -122,6 +122,8 @@
           :doc "[cols rows] grid dimensions"}
    :cues {:default {}
           :doc "{[col row] cue-id}: where each cue of [:chains :cue-chains] sits (state.grid). Each cue is placed once. Show content: undoable, unsaved, saved"}
+   :effects {:default {}
+             :doc "{[col row] cell-id}: where each effect cell of [:chains :effect-chains] sits (state.grid). Each cell is placed once. Show content: undoable, unsaved, saved"}
    :column-targets {:default {}
                     :doc "{col target}: each column's default target (zones plan Z4, routing.targets), what a cue there without one of its own draws to. Positional: a cue moved to another column follows that one. Show content: undoable, unsaved, saved"}})
 
@@ -364,11 +366,11 @@
              :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
 
 (defstate chains
-  "Every chain, {:items [...] :active? bool}: :effect-chains by [col row],
-   :cue-chains by cue id (placed by [:grid :cues]), :projector-effects by projector (calibration), :shows the
-   timeline library {show-id show}."
+  "Every chain, {:items [...] :active? bool}: :effect-chains by effect cell id
+   (placed by [:grid :effects]), :cue-chains by cue id (placed by [:grid :cues]), :projector-effects by projector
+   (calibration), :shows the timeline library {show-id show}."
   {:effect-chains {:default {}
-                   :doc "Map of [col row] -> {:items [...] :active? bool}"}
+                   :doc "Map of effect cell id (uuid) -> {:items [...] :active? bool}, each placed on the effects grid by [:grid :effects]"}
    :cue-chains {:default {}
                 :doc "Map of cue id (uuid) -> {:items [...]}, each placed on the grid by [:grid :cues]. A new show starts with the default show's (state.persistent/default-show)"}
    :projector-effects {:default {}
@@ -497,8 +499,8 @@
     :keys show-config-keys :document show-config-keys}
    {:path [:config] :file :settings :owner :machine :merge-defaults? true :keys machine-config-keys}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
-   {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets :cues]
-    :document [:size :column-targets :cues] :undo? true}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets :cues :effects]
+    :document [:size :column-targets :cues :effects] :undo? true}
    {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}

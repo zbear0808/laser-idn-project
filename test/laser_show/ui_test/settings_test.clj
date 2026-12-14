@@ -2,7 +2,7 @@
   "The Settings tab's cards, the MIDI card's buttons and fields, the OSC, CDJ, keyboard and
    gamepad switches, which leave the show saved, and each Identify; no device or socket
    opens (fakes, a stand-in OSC server, the CDJ worker's requests caught)."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.devices :as devices]
             [laser-show.input.djlink :as djlink]
@@ -11,6 +11,7 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]

@@ -2,7 +2,7 @@
   "Every dialog through the one shell: opened by its event with its title, closed by its
    window; ⌘Z undoes in each editor; Enter and Escape on the questions' buttons; About;
    a style reload and a republished effect reach an open dialog."
-  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
@@ -16,6 +16,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as recovery-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -193,7 +194,7 @@
     :title "Effects Chain"
     :focus "Close"
     :edit {:event/type :effect-chain/set-name :col 0 :row 3}
-    :value #(get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])}
+    :value #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))}
    {:open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Zone Pattern"
     :focus "#zone-pattern-close"
@@ -362,7 +363,7 @@
 (deftest a-re-registered-effect-reaches-an-open-bank-test
   (let [robot (ui/robot)
         scale (effects/get-effect :scale)
-        added #(get-in (state/get-raw-state) [:chains :effect-chains [1 0] :items 0])]
+        added #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 0] :items 0))]
     (is (waited? #(= (:effects (registries/descriptors)) (get-in (state/get-raw-state) [:backend :registries :effects])))
         "start-test! published the registries")
     (try
@@ -408,9 +409,9 @@
     :name #(cue-name 0 0)
     :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#cue-chain-close")))}
    {:prefix "effect-chain" :dialog-id :effect-chain-editor :title "Effects Chain"
-    :open #(do (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:name "Opener" :active? false :items []})
+    :open #(do (events/write-state! tg/with-fx [0 0] {:name "Opener" :active? false :items []})
                (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0}))
-    :name #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :name])
+    :name #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :name))
     :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#effect-chain-close")))}
    {:prefix "timeline-show" :dialog-id :timeline-cue-editor :title "Timeline Editor"
     :open #(do (events/write-state! tg/assoc-cue-in [1 0] [:name] "Opener")

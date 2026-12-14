@@ -3,11 +3,12 @@
    editors, the grid's badges and column targets, the show's default on the
    Zone Groups tab. What a chip says for a state (where an inherited target
    comes from, the cue editor's footer) is laser-show.views.zones-desc-test's."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]

@@ -113,11 +113,11 @@
   (filterv #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))) (chains/flatten-chain items)))
 
 (defn audience-fx?
-  "Can the effects cell at cell send pictures to the audience through an
+  "Can the effect cell key cell send pictures to the audience through an
    enabled zone-stage effect? A point effect never does."
   [state cell groups]
   (boolean (some #(stage-reaches? state groups %)
-                 (stage-effects (get-in state [:chains :effect-chains cell :items])))))
+                 (stage-effects (:items (grid/chain state cell))))))
 
 (defn playable-fx
   "Those of cells (in order, each once) vibe may switch on: none that can
@@ -402,9 +402,7 @@
 
 (defn- cell-name
   [state k]
-  (if (grid/key-grid k)
-    (grid/label state k)
-    (let [[col row] k] (u/cell-label col row))))
+  (grid/label state k))
 
 (defn- heard-roles
   [state]
@@ -487,7 +485,7 @@
 (defn- fx-problems
   [state vibe-name cells groups]
   (let [cells (distinct cells)
-        stage (into [] (keep (fn [cell] (when-let [fxs (seq (stage-effects (get-in state [:chains :effect-chains cell :items])))]
+        stage (into [] (keep (fn [cell] (when-let [fxs (seq (stage-effects (:items (grid/chain state cell))))]
                                           [cell fxs])))
                     cells)
         names (when (seq stage) (fx-names state))]
@@ -507,8 +505,8 @@
 (defn- unheard
   [state vibe-name moves heard]
   (when (seq heard)
-    (for [{:keys [grid cell] reaction :name} (distinct (mapcat val moves))
-          :let [sources (reactions/listens-to (if (= :effects grid) (get-in state [:chains :effect-chains cell]) (grid/chain state cell)))]
+    (for [{:keys [cell] reaction :name} (distinct (mapcat val moves))
+          :let [sources (reactions/listens-to (grid/chain state cell))]
           source [:hit :accent :flash :vibe :any]
           :when (and (contains? sources source) (not-any? heard (reactions/roles-of source)))]
       {:level :warn

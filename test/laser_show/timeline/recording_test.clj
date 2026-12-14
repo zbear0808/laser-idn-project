@@ -4,11 +4,12 @@
    the starter cues and vibes with a bed for each vibe, and 02 §7.2's show:
    a 32-beat intro, a Performance folder with HIT (#{:hit}) and VIBE
    (#{:vibe :blackout}), both armed."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
@@ -201,13 +202,13 @@
 (defn- look-cause-world
   []
   (-> (a-fresh-world)
-      (assoc-in [:chains :effect-chains [0 3]] {:name "Scale" :items [{:effect-id :scale}] :active? false})
-      (assoc-in [:chains :effect-chains [1 3]] {:name "Hue" :items [{:effect-id :hue-shift}] :active? false})
-      (assoc-in [:chains :effect-chains [2 3]] {:name "Strobe" :items [{:effect-id :intensity}] :active? false})
-      (assoc-in [:chains :effect-chains [3 3]] {:name "Spin" :items [{:effect-id :rotation}] :active? false})
-      (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])
-      (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [[2 3]])
-      (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
+      (tg/with-fx [0 3] {:name "Scale" :items [{:effect-id :scale}] :active? false})
+      (tg/with-fx [1 3] {:name "Hue" :items [{:effect-id :hue-shift}] :active? false})
+      (tg/with-fx [2 3] {:name "Strobe" :items [{:effect-id :intensity}] :active? false})
+      (tg/with-fx [3 3] {:name "Spin" :items [{:effect-id :rotation}] :active? false})
+      (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 1 3)])
+      (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [(tg/fk 2 3)])
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
       (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:vibe :fx})))
 
 (defn- look-logged
@@ -223,44 +224,44 @@
         rec (a-recording w)
         flash-held (a-press rec :flash 100500)]
     (testing "the look set when Record starts, each cell with its chain then"
-      (is (= {[1 3] {:by :set :chain (get-in w [:chains :effect-chains [1 3]]) :vibe :vibe-1 :vibe-name "Shapes"}}
+      (is (= {(tg/fk 1 3) {:by :set :chain (get-in w (tg/fx-path w [1 3])) :label "D2" :vibe :vibe-1 :vibe-name "Shapes"}}
              (get-in rec [:recording :session :look]))))
     (testing "04 §12.1's causes, each entry naming the vibe the event left current"
       (doseq [[cause state event expected]
               [["HIT, which makes the first vibe current" (a-recording (look-cause-world))
                 {:event/type :vibe/press :role :hit :input-time 100500}
-                [[:fx-on [1 3] :set :vibe-1 "Shapes" :press]]]
+                [[:fx-on (tg/fk 1 3) :set :vibe-1 "Shapes" :press]]]
                ["FLASH held" rec {:event/type :vibe/press :role :flash :input-time 100500}
-                [[:fx-on [2 3] :flash :vibe-1 "Shapes" :press]]]
+                [[:fx-on (tg/fk 2 3) :flash :vibe-1 "Shapes" :press]]]
                ["FLASH let go" flash-held {:event/type :vibe/release :role :flash :input-time 100700}
-                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+                [[:fx-off (tg/fk 2 3) nil :vibe-1 "Shapes" :release]]]
                ["VIBE" (a-run rec {:event/type :vibe/press :role :vibe} 101950) {:event/type :vibe/release :role :vibe}
-                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-2 "Lines" :vibe-change] [:fx-on (tg/fk 0 3) :set :vibe-2 "Lines" :vibe-change]]]
                ["select" rec {:event/type :vibe/select :vibe :vibe-2}
-                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-2 "Lines" :vibe-change] [:fx-on (tg/fk 0 3) :set :vibe-2 "Lines" :vibe-change]]]
                ["auto-advance" (update rec :vibe-runtime assoc :rotation :armed :auto? true)
                 {:event/type :vibe/advance :reason :flash :from :vibe-1}
-                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-2 "Lines" :vibe-change] [:fx-on (tg/fk 0 3) :set :vibe-2 "Lines" :vibe-change]]]
                ["release-all" flash-held {:event/type :vibe/release-all}
-                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+                [[:fx-off (tg/fk 2 3) nil :vibe-1 "Shapes" :release]]]
                ["the watchdog" flash-held
                 {:event/type :vibe/release :role :flash :reason :watchdog :pulse (get-in flash-held [:playback :pulses :flash :id])}
-                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
-               ["reconcile, after an edit of the vibe's FX set" rec {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell [3 3]}
-                [[:fx-on [3 3] :set :vibe-1 "Shapes" :self]]]
+                [[:fx-off (tg/fk 2 3) nil :vibe-1 "Shapes" :release]]]
+               ["reconcile, after an edit of the vibe's FX set" rec {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell (tg/fk 3 3)}
+                [[:fx-on (tg/fk 3 3) :set :vibe-1 "Shapes" :self]]]
                [":effects/toggle-cell off" rec {:event/type :effects/toggle-cell :col 1 :row 3}
-                [[:fx-off [1 3] nil :vibe-1 "Shapes" :self]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-1 "Shapes" :self]]]
                [":effects/toggle-cell on again" (a-run rec {:event/type :effects/toggle-cell :col 1 :row 3} 101000)
                 {:event/type :effects/toggle-cell :col 1 :row 3}
-                [[:fx-on [1 3] :set :vibe-1 "Shapes" :self]]]
+                [[:fx-on (tg/fk 1 3) :set :vibe-1 "Shapes" :self]]]
                ["BLACKOUT" rec {:event/type :vibe/press :role :blackout}
-                [[:fx-off [1 3] nil :vibe-1 "Shapes" :blackout]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-1 "Shapes" :blackout]]]
                ["BLACKOUT's release" (-> rec (a-press :blackout 100000) (a-press :blackout 101000))
                 {:event/type :vibe/release :role :blackout}
-                [[:fx-on [1 3] :set :vibe-1 "Shapes" :blackout]]]]]
+                [[:fx-on (tg/fk 1 3) :set :vibe-1 "Shapes" :blackout]]]]]
         (is (= expected (look-logged state event 102000)) cause))))
   (testing "without a route that takes :fx, no look entries"
-    (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
+    (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
                                     {:event/type :vibe/select :vibe :vibe-1} 99000))
                 (a-run {:event/type :vibe/press :role :vibe} 101000)
                 (a-run {:event/type :vibe/release :role :vibe} 101050))]
@@ -857,10 +858,10 @@
 
 (deftest fader-samples-test
   (let [w0 (-> (c-world (-> (a-world)
-                            (assoc-in [:chains :effect-chains [0 3]] {:items [] :active? false})
+                            (tg/with-fx [0 3] {:items [] :active? false})
                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :fader-1 :fader-2})))
                (c-record 8.0))
-        w0 (assoc-in w0 [:state :recording :session :master-cell] [0 3])
+        w0 (assoc-in w0 [:state :recording :session :master-cell] (tg/fk 0 3))
         step (fn [w faders] (let [now (+ (:now w) tick-ms)
                                   {:keys [runtime reports]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
                               (-> (assoc w :rt runtime :now now)

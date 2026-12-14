@@ -233,8 +233,8 @@
                (refs/chain-ref-usage cues cells))
             "a cue with no target of its own still names All, as cue-refs says")
         (is (= #{[2 0]} (cues-using cues :auto.laser/a)) "cues-using: cues only")
-        (is (= #{[2 0]} (refs/effect-cells-using cells :auto.laser/a)))
-        (is (= #{} (refs/effect-cells-using cells :graphics)))
+        (is (= #{[2 0]} (refs/effect-cells-using cells (into {} (map (juxt key key)) cells) :auto.laser/a)))
+        (is (= #{} (refs/effect-cells-using cells (into {} (map (juxt key key)) cells) :graphics)))
         (is (contains? (refs/cue-refs (get cues [2 0])) :auto.laser/a))))
     (testing "a show: re-pointed in both grids, everything else as it was"
       (let [state {:chains {:cue-chains {[2 0] {:items [] :zone-patterns cue-patterns}
@@ -343,7 +343,7 @@
            (set (pattern-sites [(reroute {:a :b "text" :c :d [:e]})])))
         "a key or value that isn't a ref is no site")
     (is (= #{:auto/left :auto/odd} (refs/cue-refs {:target :auto/left :zone-patterns [(reroute {:auto/left :auto/odd})]})))
-    (is (= #{[0 0]} (refs/effect-cells-using {[0 0] {:items [(reroute {:auto/left :group/beams})]}} :group/beams)))
+    (is (= #{[0 0]} (refs/effect-cells-using {[0 0] {:items [(reroute {:auto/left :group/beams})]}} {[0 0] [0 0]} :group/beams)))
     (let [state {:chains {:cue-chains {[0 0] {:items [] :zone-patterns [(reroute {:group/beams :all})]}}
                           :effect-chains {[1 0] {:items [(reroute {:auto/left :group/beams})]}}}}
           after (refs/replace-refs state {:group/beams nil})]

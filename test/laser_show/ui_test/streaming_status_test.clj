@@ -3,7 +3,7 @@
    runtime reports is actually streaming, against the fake DAC (and with no
    projector enabled, that, with a link to the Projectors tab); the Host,
    Port and Scan rate fields apply on Enter or focus loss, not per keystroke."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.app :as app]
@@ -16,6 +16,7 @@
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.net UnknownHostException]

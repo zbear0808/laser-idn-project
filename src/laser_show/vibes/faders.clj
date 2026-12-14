@@ -99,11 +99,10 @@
   (boolean (some master-effect? (reactions/effects-in chain))))
 
 (defn master-at
-  "The effect cell holding a Master, an Intensity whose amount follows fader
-   1 (on or off on the effects grid), or nil."
+  "The key of the effect cell holding a Master, an Intensity whose amount
+   follows fader 1 (on or off on the effects grid), or nil."
   [state]
-  (some (fn [[cell chain]] (when (holds-master? chain) cell))
-        (get-in state [:chains :effect-chains])))
+  (some #(when (holds-master? (grid/chain state %)) %) (grid/reading-order state :effects)))
 
 (defn master-only?
   "Is chain a Master and nothing more: its one enabled effect an Intensity
@@ -119,7 +118,7 @@
   [state]
   (let [cell (reactions/first-empty-effect-cell state)]
     (if (and cell (nil? (master-at state)))
-      (assoc-in state [:chains :effect-chains cell] (master-cell))
+      (first (grid/put state :effects cell (master-cell)))
       state)))
 
 (defn add-morph
@@ -130,9 +129,8 @@
         cell (reactions/first-empty-effect-cell state)
         made (when vibe (morph-cell kind (:name vibe)))]
     (if (and made cell)
-      (-> state
-          (assoc-in [:chains :effect-chains cell] made)
-          (update-in [:config :vibes :library vibe-id :fx] (fnil conj []) cell))
+      (let [[state k] (grid/put state :effects cell made)]
+        (update-in state [:config :vibes :library vibe-id :fx] (fnil conj []) k))
       state)))
 
 (defn slot-wired?
@@ -143,6 +141,6 @@
         effect-chains (get-in state [:chains :effect-chains])]
     (boolean
      (some #(wires? % slot)
-           (concat (keep #(get effect-chains %) (concat (:fx vibe) (get-in vibe [:flash :fx])))
+           (concat (keep #(grid/chain state %) (concat (:fx vibe) (get-in vibe [:flash :fx])))
                    (filter :active? (vals effect-chains))
                    (keep #(grid/chain state %) (mapcat #(library/slot-cells vibe %) library/cue-slots)))))))

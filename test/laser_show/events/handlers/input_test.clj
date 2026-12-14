@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.input-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest testing is]]
+  (:require [clojure.test :refer [deftest testing is]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.helpers :as h]
@@ -14,6 +14,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.shows :as shows]))
 
@@ -378,14 +379,16 @@
   (try
     (let [hit {:type :vibe :role :hit}
           learn (fn [bound target]
-                  (let [s (-> (shown (tg/with-cue (initial-state) [0 0] {:items [{:type :preset :preset-id :circle}]}))
+                  (let [s (-> (shown (-> (initial-state)
+                                         (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
+                                         (tg/with-fx [2 1] {:items [{:effect-id :scale}] :active? false})))
                               (assoc-in [:config :input :trigger-map] (if bound {(note-key 36) bound} {}))
                               (history/mark-clean)
                               (learning target))
                         s' (captured s (note 36))]
                     [(get (trigger-map s') (note-key 36)) (history/undo-label (:history s'))]))]
       (is (= [hit "Learn Control (replaces cue A1)"] (learn {:type :trigger-cue :target (tg/ck 0 0)} hit)))
-      (is (= [hit "Learn Control (replaces effect B3)"] (learn {:type :trigger-effect :target [2 1]} hit)))
+      (is (= [hit "Learn Control (replaces effect B3)"] (learn {:type :trigger-effect :target (tg/fk 2 1)} hit)))
       (is (= [{:type :vibe :role :accent} "Learn Control (replaces HIT)"] (learn hit {:type :vibe :role :accent})))
       (is (= [{:type :trigger-cue :target (tg/ck 0 0)} "Learn Control (replaces tap tempo)"]
              (learn {:type :tap-tempo} {:type :trigger-cue :target (tg/ck 0 0)})))

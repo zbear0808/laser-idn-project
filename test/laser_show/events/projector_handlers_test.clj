@@ -682,13 +682,13 @@
   (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
                 :params {:zones [:auto.laser/p1 :auto/right] :from :auto.laser/p1 :steps [[:auto.laser/p1] [:auto/right]]}
                 :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:zones [:auto.laser/p1]}}]}}
-        state (assoc-in removable-state [:chains :effect-chains [3 2]] {:active? false :items [{:id "g" :type :group :items [nested]}]})
+        state (tg/with-fx removable-state [3 2] {:active? false :items [{:id "g" :type :group :items [nested]}]})
         ask (fn [event] (get-in (:state event) [:ui :dialogs :confirm]))
         removing (ask (projector-handlers/handle {:event/type :projectors/request-remove :projector-id :p1 :state state}))
         forgetting (ask (rig-handlers/handle {:event/type :rig/request-forget :projector-id :p1 :state state}))
         removed (fn [target] (:state (projector-handlers/handle {:event/type :projectors/remove :projector-id :p1
                                                                  :retarget-to target :state state})))
-        pattern-of (fn [s] (get-in s [:chains :effect-chains [3 2] :items 0 :items 0]))]
+        pattern-of (fn [s] (get-in s (tg/fx-path s [3 2] :items 0 :items 0)))]
     (testing "both questions count the effect cell, list no cue, and ask where its references go"
       (is (= "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. 1 effect cell refers to it."
              (:message removing)))

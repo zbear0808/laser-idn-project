@@ -146,7 +146,7 @@
 (defn- look-set
   [state]
   (let [vr (:vibe-runtime state)
-        on? #(true? (get-in state [:chains :effect-chains % :active?]))]
+        on? #(true? (:active? (grid/chain state %)))]
     (merge (into {} (comp (filter on?) (map #(vector % :flash))) (get-in vr [:voices :flash :fx-on]))
            (into {} (comp (filter on?) (map #(vector % :set))) (:fx-on vr)))))
 
@@ -155,7 +155,7 @@
   (let [current (get-in state [:vibe-runtime :current])]
     (into {}
           (map (fn [[cell by]]
-                 [cell {:by by :chain (get-in state [:chains :effect-chains cell])
+                 [cell {:by by :chain (grid/chain state cell) :label (grid/label state cell)
                         :vibe current :vibe-name (vibe-name state current)}]))
           (look-set state))))
 
@@ -205,7 +205,7 @@
                        [(for [cell (keys lb) :when (not (contains? la cell))]
                           {:kind :fx-off :cell cell :vibe current :vibe-name (vibe-name after current)})
                         (for [[cell by] la :when (not (contains? lb cell))]
-                          {:kind :fx-on :cell cell :by by :chain (get-in after [:chains :effect-chains cell])
+                          {:kind :fx-on :cell cell :by by :chain (grid/chain after cell) :label (grid/label after cell)
                            :vibe current :vibe-name (vibe-name after current)})]))]
     (u/concatv presses change releases blackout ends starts offs ons)))
 
@@ -720,7 +720,7 @@
 
 (defn- fader-value [state sess faders slot]
   (let [v (double (or (get faders slot) 0.0))]
-    (if (and (= :slider-1 slot) (not (true? (-> state :chains :effect-chains (get (:master-cell sess)) :active?))))
+    (if (and (= :slider-1 slot) (not (true? (:active? (grid/chain state (:master-cell sess))))))
       1.0
       v)))
 
@@ -987,7 +987,7 @@
     :press (assoc-in carry [:press role] (select-keys e [:src :vibe]))
     :release (update carry :press dissoc role)
     :blackout (assoc carry :dark? (boolean on?))
-    :fx-on (assoc-in carry [:look (:cell e)] (select-keys e [:by :chain :vibe :vibe-name]))
+    :fx-on (assoc-in carry [:look (:cell e)] (select-keys e [:by :chain :label :vibe :vibe-name]))
     :fx-off (update carry :look dissoc (:cell e))
     carry))
 
@@ -996,8 +996,8 @@
   (double (or (get stamps (:cause entry)) b)))
 
 (defn- look-change
-  [beat {:keys [cell by chain vibe vibe-name]}]
-  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by by
+  [beat {:keys [cell by chain label vibe vibe-name]}]
+  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain) :label label}} :by by
    :vibe vibe :vibe-name vibe-name})
 
 (defn pass-takes
@@ -1063,7 +1063,7 @@
                                         acc))
                           :fx-on (-> acc
                                      (update :changes conj (look-change (cause-beat stamps entry b) entry))
-                                     (assoc-in [:look (:cell entry)] (select-keys entry [:by :chain :vibe :vibe-name])))
+                                     (assoc-in [:look (:cell entry)] (select-keys entry [:by :chain :label :vibe :vibe-name])))
                           :fx-off (-> acc
                                       (update :changes conj {:beat (cause-beat stamps entry b) :off #{(:cell entry)}})
                                       (update :look dissoc (:cell entry)))
@@ -1231,8 +1231,8 @@
    :name (voice-name entry (:cue entry))})
 
 (defn- sp-look-info
-  [cell {:keys [chain vibe-name]}]
-  {:name (replay/fx-name vibe-name (:name chain) cell)
+  [{:keys [chain label vibe-name]}]
+  {:name (replay/fx-name vibe-name (:name chain) label)
    :effects (replay/look-effects (:items chain))})
 
 (defn- sp-add
@@ -1291,7 +1291,7 @@
      :dark (when (:dark? carry) s)
      :ended {}
      :look (or (:look carry) {})
-     :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info cell e) :start s)])) (:look carry))
+     :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info e) :start s)])) (:look carry))
      :pending []
      :short []
      :long []}))
@@ -1324,8 +1324,8 @@
                                                         :timeline/duration (- b (double d))}))
                             acc))
               :fx-on (-> acc
-                         (update :pending conj {:beat at-cause :on {cell (sp-look-info cell entry)}})
-                         (assoc-in [:look cell] (select-keys entry [:by :chain :vibe :vibe-name])))
+                         (update :pending conj {:beat at-cause :on {cell (sp-look-info entry)}})
+                         (assoc-in [:look cell] (select-keys entry [:by :chain :label :vibe :vibe-name])))
               :fx-off (-> acc
                           (update :pending conj {:beat at-cause :off #{cell}})
                           (update :look dissoc cell))

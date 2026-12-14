@@ -2,13 +2,14 @@
   "The subscription cache keeps what a Grid tab render with both chain editors open
    looks up, so a change no view reads runs no body and another cell's rename only that
    cell's."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.lifecycle :as lifecycle]
+  (:require [cljfx.lifecycle :as lifecycle]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.subscription-cache :as subscription-cache]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 

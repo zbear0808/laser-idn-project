@@ -18,13 +18,13 @@
 
 (defn- grid-addressing-target
   [state grid slot]
-  (if (= :cues grid) (grid/key-at state :cues slot) slot))
+  (grid/key-at state grid slot))
 
 (defn- grid-addressing-slot-of
   [state k]
   (cond
     (grid/key-grid k) (grid/slot-of state k)
-    (uuid? k) (grid/slot-of state (grid/cue-key k))
+    (uuid? k) (or (grid/slot-of state (grid/cue-key k)) (grid/slot-of state (grid/fx-key k)))
     :else k))
 
 (defn- grid-addressing-bind!
