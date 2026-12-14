@@ -1343,10 +1343,9 @@
       :else :set)))
 
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach
-   :service-id :driver :driver-installed? :host-label :address-lines :enabled? :excluded?
-   :tags :identity :selected? :found? :multi-output? :device-key :identifiable? :limit
-   :blocked-areas :audience? :zone :blocked}."
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :service-id
+   :driver :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
+   :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
   (let [projectors (fx/sub-val context :projectors)
         descriptors (fx/sub-ctx context driver-descriptors)
