@@ -53,3 +53,8 @@
   "The frame interval of fps, in nanoseconds: 33333333 at 30."
   ^long [^long fps]
   (quot 1000000000 fps))
+
+(defn current-time-ms
+  "The event's :time, else the system time in ms."
+  [event]
+  (or (:time event) (System/currentTimeMillis)))

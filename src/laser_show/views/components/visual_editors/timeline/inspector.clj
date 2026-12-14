@@ -10,7 +10,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
@@ -42,7 +42,7 @@
      :pref-width 80
      :style-class field-classes
      :on-commit (fn [typed]
-                  (when-let [beats (h/parse-number-text typed floor nil false)]
+                  (when-let [beats (phrases/parse-number-text typed floor nil false)]
                     (when (not= beats value)
                       (event-for beats))))}))
 

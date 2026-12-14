@@ -6,7 +6,8 @@
    same state and event give the same result. Each press also pulses."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
@@ -381,7 +382,7 @@
      :dispatch {:event/type :transport/stop :reason :blackout}}))
 
 (defn- event-time [event]
-  (or (:input-time event) (h/current-time-ms event)))
+  (or (:input-time event) (timing/current-time-ms event)))
 
 (defn- duration-words
   [gap-ms]
@@ -403,8 +404,8 @@
     {:state state}
     (let [dark (go-dark state)]
       (if (= :wake reason)
-        (merge dark (h/show-notice (:state dark)
-                                   (str "The computer was asleep for " (duration-words gap-ms) ": " h/blackout-hint)
+        (merge dark (notice/show-notice (:state dark)
+                                   (str "The computer was asleep for " (duration-words gap-ms) ": " notice/blackout-hint)
                                    :warning))
         dark))))
 
@@ -415,8 +416,8 @@
     (if (>= (- t at) restore-hold-ms)
       (bring-light-back state t)
       (let [id [:blackout-hint t]]
-        {:state (assoc-in state [:ui :notice] {:id id :text h/blackout-hint :level :info})
-         :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms h/notice-ms}}))))
+        {:state (assoc-in state [:ui :notice] {:id id :text notice/blackout-hint :level :info})
+         :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms notice/notice-ms}}))))
 
 (defn press
   "A role's press (:vibe/press). BLACKOUT off: it goes on; on: its hold

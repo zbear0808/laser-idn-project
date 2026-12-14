@@ -5,6 +5,8 @@
    takes in one change (\"Record Take n\")."
   (:require [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
@@ -19,7 +21,7 @@
     (let [effects (handler event)
           before (:state event)]
       (if-let [after (:state effects)]
-        (let [captured (recording/capture before after event (or (:input-time event) (h/current-time-ms event)))
+        (let [captured (recording/capture before after event (or (:input-time event) (timing/current-time-ms event)))
               captured (if (and (contains? (get-in captured [:recording :session :routes]) :fader-1)
                                 (not (identical? (get-in before [:chains :effect-chains]) (get-in captured [:chains :effect-chains]))))
                          (assoc-in captured [:recording :session :master-cell] (faders/master-at captured))
@@ -30,12 +32,12 @@
 (defn- handle-toggle
   [{:keys [state input-time] :as event}]
   (let [sess (recording/session state)
-        t (or input-time (h/current-time-ms event))
+        t (or input-time (timing/current-time-ms event))
         show-id (h/event-show event)]
     (cond
-      (and sess (:stop sess)) (h/show-notice state "Finishing the last take." :info)
+      (and sess (:stop sess)) (notice/show-notice state "Finishing the last take." :info)
       sess {:show-clock/read {:on-read {:event/type :recording/stop :input-time t}}}
-      (nil? show-id) (h/show-notice state "Open a show in the timeline editor to record." :warning)
+      (nil? show-id) (notice/show-notice state "Open a show in the timeline editor to record." :warning)
       :else {:show-clock/read (cond-> {:on-read (cond-> {:event/type :recording/start :show-id show-id :t t}
                                                   input-time (assoc :input-time input-time))}
                                 (recording/record-reads-position? state show-id) (assoc :capture? true))})))
@@ -47,12 +49,12 @@
                                                           :quantize (get-in state [:ui :timeline-prefs :quantize :record])
                                                           :master-cell (faders/master-at state)})]
     (if refusal
-      (h/show-notice state refusal :warning)
+      (notice/show-notice state refusal :warning)
       {:state (:state plan)})))
 
 (defn- handle-stop
   [{:keys [state clock input-time] :as event}]
-  {:state (recording/stop-session state clock (or input-time (h/current-time-ms event)))})
+  {:state (recording/stop-session state clock (or input-time (timing/current-time-ms event)))})
 
 (defn- recording-show? [state show-id]
   (= show-id (:show-id (recording/session state))))
@@ -122,21 +124,21 @@
 (defn- handle-capture
   [{:keys [state clock input-time] :as event}]
   (let [show-id (h/event-show event)
-        t (or input-time (h/current-time-ms event))]
+        t (or input-time (timing/current-time-ms event))]
     (cond
       (nil? clock)
       (if (nil? show-id)
-        (h/show-notice state "Open a show in the timeline editor to capture." :warning)
+        (notice/show-notice state "Open a show in the timeline editor to capture." :warning)
         {:show-clock/read {:capture? true
                            :on-read {:event/type :recording/capture :show-id show-id :input-time t}}})
 
       :else
       (let [{:keys [refusal label quantize notice] written :state} (recording/capture-plan state show-id clock {:t t})]
         (if refusal
-          (h/show-notice state refusal :info)
+          (notice/show-notice state refusal :info)
           (cond-> {:state written :history/description label}
             quantize (assoc :dispatch {:event/type :timeline/apply-op :show-id show-id :op quantize})
-            notice (h/merge-notice state notice :info)))))))
+            notice (notice/merge-notice state notice :info)))))))
 
 (defn- handle-pass-ended
   [{:keys [state] :as report}]
@@ -145,7 +147,7 @@
                     label (assoc :history/description label :history/recording-write (:session report))
                     quantize (assoc :dispatch {:event/type :timeline/apply-op :show-id (:show-id report) :op quantize}))]
       (if notice
-        (h/merge-notice effects state notice :info)
+        (notice/merge-notice effects state notice :info)
         effects))
     {}))
 

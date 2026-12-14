@@ -10,6 +10,7 @@
             [laser-show.common.util :as u]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.routing.rig :as rig]
             [laser-show.state.extractors :as ex]
             [laser-show.routing.targets :as targets]
@@ -116,7 +117,7 @@
       {:state state}
 
       (playback/chases? show)
-      (h/show-notice state (by-hand-refusal show) :info)
+      (notice/show-notice state (by-hand-refusal show) :info)
 
       :else
       {:state (cond-> state
@@ -229,7 +230,7 @@
   (if-let [show (shows/show-at state id)]
     (let [{show' :show problem :problem} (edited show column text)]
       (cond
-        problem (h/show-notice state problem :warning)
+        problem (notice/show-notice state problem :warning)
         (= show show') {:state state}
         :else {:state (assoc-in state (shows/show-path id) show')
                :history/description (edit-label column)}))
@@ -446,9 +447,9 @@
         state' (assoc-in state [:chains :shows] library)]
     (cond
       (and (empty? on) (empty? refused)) {:state state}
-      (empty? on) (h/show-notice state (refusal-text library refused sync) :warning)
+      (empty? on) (notice/show-notice state (refusal-text library refused sync) :warning)
       (empty? refused) {:state state' :history/description label}
-      :else (assoc (h/show-notice state' (refusal-text library refused sync) :warning)
+      :else (assoc (notice/show-notice state' (refusal-text library refused sync) :warning)
                    :history/description label))))
 
 (defn- disable-sync

@@ -8,8 +8,8 @@
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input :as input-handlers]
-            [laser-show.events.handlers.timing :as timing]
-            [laser-show.events.helpers :as h]
+            [laser-show.events.handlers.timing :as timing-handlers]
+            [laser-show.common.timing :as timing]
             [laser-show.state.extractors :as ex]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.faders :as faders]
@@ -74,7 +74,7 @@
       {:state (-> state
                   (assoc-in [:config :input :trigger-map]
                             ((fnil u/remove-vals {}) was #(library/binds-role? % role)))
-                  (engine/release-unbound was (h/current-time-ms event)))})))
+                  (engine/release-unbound was (timing/current-time-ms event)))})))
 
 (defn- handle-set-show-lock
   [{:keys [state locked?]}]
@@ -83,7 +83,7 @@
 
 (defn- handle-add-morph
   [{:keys [state vibe kind] :as event}]
-  {:state (engine/reconcile (faders/add-morph state vibe kind) (get-in state [:config :vibes]) (h/current-time-ms event))})
+  {:state (engine/reconcile (faders/add-morph state vibe kind) (get-in state [:config :vibes]) (timing/current-time-ms event))})
 
 (defn- edit
   [{:keys [state] :as event} f & args]
@@ -91,7 +91,7 @@
         vibes (apply f was args)]
     (if (= was vibes)
       state
-      (engine/reconcile (assoc-in state [:config :vibes] vibes) was (h/current-time-ms event)))))
+      (engine/reconcile (assoc-in state [:config :vibes] vibes) was (timing/current-time-ms event)))))
 
 (defn- handle-add
   [{:keys [state] :as event} f & args]
@@ -136,7 +136,7 @@
         state' (reactions/add-to-vibe state vibe kind (library/audience-groups state))]
     {:state (if (= was (get-in state' [:config :vibes]))
               state
-              (engine/reconcile state' was (h/current-time-ms event)))}))
+              (engine/reconcile state' was (timing/current-time-ms event)))}))
 
 (defn- handle-select-for-edit [{:keys [state vibe]}]
   {:state (cond-> state (library/vibe state vibe) (assoc-in [:ui :vibes :selected] vibe))})
@@ -156,7 +156,7 @@
 (defn- touch-look
   [touch? event result]
   (if (and touch? (:state result))
-    (update result :state timing/counted-request :look-touch (or (:input-time event) (h/current-time-ms event)))
+    (update result :state timing-handlers/counted-request :look-touch (or (:input-time event) (timing/current-time-ms event)))
     result))
 
 (defn handle

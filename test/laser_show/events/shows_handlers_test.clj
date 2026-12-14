@@ -7,7 +7,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.shows :as shows-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -740,7 +740,7 @@
         grow-a #(assoc-in % [:chains :shows sa :timeline/length] 604.0)
         wrapped (fn [handler] ((timeline-handlers/wrap-normalize-timelines handler) {:event/type :test/edit :state s0}))]
     (testing "the handler's fresh notice and its timer: one notice, one timer"
-      (let [result (wrapped #(h/show-notice (grow-a (:state %)) "Saved BPM." :info))
+      (let [result (wrapped #(notice/show-notice (grow-a (:state %)) "Saved BPM." :info))
             notice (get-in result [:state :ui :notice])]
         (is (nil? (chase-of (:state result) sa)))
         (is (= {:text "Saved BPM. Timecode off for 'A': it now overlaps 'B' (00:05:00:00–00:10:00:00)" :level :warning}

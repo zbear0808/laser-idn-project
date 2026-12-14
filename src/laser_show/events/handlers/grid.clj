@@ -3,6 +3,8 @@
    retrigger), content (clear, move), the clipboard (copy, paste), and cue files
    (state.cue-file): a cell saved to one, one loaded into a cell."
   (:require [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
+            [laser-show.common.timing :as timing]
             [laser-show.animation.chains :as chains]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
@@ -86,7 +88,7 @@
   (h/handle-copy-to-clipboard state
                               [:chains :cue-chains [col row]]
                               :cue-chain
-                              (h/current-time-ms event)))
+                              (timing/current-time-ms event)))
 
 (defn- handle-grid-paste-cell
   [{:keys [col row] :as event}]
@@ -94,7 +96,7 @@
     (fn [state clip]
       (cond
         (clipboard/timeline-clip? clip)
-        (h/show-notice state "Timeline shows live in the Shows tab. Paste it there with New Show from Cue." :info)
+        (notice/show-notice state "Timeline shows live in the Shows tab. Paste it there with New Show from Cue." :info)
 
         (clipboard/accepts? clip :cue-chain)
         {:state (assoc-in state [:chains :cue-chains [col row]]
@@ -115,7 +117,7 @@
   [state col row folder]
   (cond
     (cue-chains/timeline-cue? (get-in state [:chains :cue-chains [col row]]))
-    (h/show-notice state "Timeline shows live in the Shows tab: save the show to keep this one." :info)
+    (notice/show-notice state "Timeline shows live in the Shows tab: save the show to keep this one." :info)
 
     (cue-content? state col row)
     {:state state
@@ -129,7 +131,7 @@
   [{:keys [col row state]}]
   (if-let [folder (ex/project-folder state)]
     (save-cue state col row folder)
-    (h/show-notice state "Save the show first: a cue is saved in the show's folder." :info)))
+    (notice/show-notice state "Save the show first: a cue is saved in the show's folder." :info)))
 
 (defn- handle-grid-save-cue-file
   [{:keys [col row folder state]}]
@@ -140,10 +142,10 @@
 (defn- handle-grid-cue-file-saved
   [{:keys [state path name error]}]
   (if (string? error)
-    (h/show-notice state error :error)
+    (notice/show-notice state error :error)
     (let [file (.getAbsoluteFile (java.io.File. ^String path))
           folder (.getParentFile file)]
-      (assoc (h/show-notice state (str "Saved " name " as " (.getName file) " in " (.getName folder) ".") :info)
+      (assoc (notice/show-notice state (str "Saved " name " as " (.getName file) " in " (.getName folder) ".") :info)
              :dispatch {:event/type :browser/refresh :path (str folder)}))))
 
 (defn- handle-grid-load-cue-file
@@ -158,7 +160,7 @@
   [{:keys [col row cell error state] :as event}]
   (cond
     (not (h/same-document? state event)) {:state state}
-    (string? error) (h/show-notice state error :error)
+    (string? error) (notice/show-notice state error :error)
     (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
     :else {:state state}))
 

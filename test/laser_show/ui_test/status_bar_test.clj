@@ -5,7 +5,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.ui :as ui-handlers]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.state.core :as state]
             [laser-show.test-support.strict-events :as strict]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -66,12 +66,12 @@
                                        (when (= :ui/clear-notice type)
                                          (swap! clears conj [id (get-in state [:ui :notice :id])]))
                                        (handle event))]
-      (with-redefs [h/notice-ms 1500]
+      (with-redefs [notice/notice-ms 1500]
         (fail-to-open! "first.zip")
         (ui/assert-text! "#status-notice-text" "Could not open first.zip: it isn't there"))
       (let [first-id (:id (notice))]
         (testing "a later failure replaces it, and the first one's timer leaves it"
-          (with-redefs [h/notice-ms 2000]
+          (with-redefs [notice/notice-ms 2000]
             (fail-to-open! "second.zip")
             (ui/assert-text! "#status-notice-text" "Could not open second.zip: it isn't there"))
           (let [second-id (:id (notice))]
