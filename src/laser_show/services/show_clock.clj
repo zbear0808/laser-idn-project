@@ -3,7 +3,9 @@
    it owns show time. Each tick (tick!) steps show time, works out the
    routing, renders every playing cue once, publishes the snapshot that wakes
    the engines (show-time/publish!), then sends what it learned back as
-   events; it writes app state no other way. Only app requires it."
+   events; it writes app state no other way. A gap of
+   show-time/WAKE_GAP_MS while streaming (a sleep, a hang) turns BLACKOUT on,
+   with no tick until that is in state (iteration). Only app requires it."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -249,19 +251,65 @@
 (defonce ^:private !loop
   (atom nil))
 
+(defn- gap-ms
+  ^long [prev now]
+  (max (timing/nanos->ms (- (long (:nano-ns now)) (long (:nano-ns prev))))
+       (- (long (:wall-ms now)) (long (:wall-ms prev)))))
+
+(defn iteration
+  "What the clock does at now, {:nano-ns :wall-ms}, after prev, the last
+   iteration's clocks and :waiting?, from state: {:tick? true}, but while
+   streaming with BLACKOUT off: on a wake (show-time/woke?), no tick, BLACKOUT
+   on dispatched with the gap, and :waiting?; then no tick and no second
+   dispatch until BLACKOUT is in state or streaming is off. Pure."
+  [prev now state]
+  (cond
+    (not (and (true? (get-in state [:backend :streaming :running?]))
+              (not (true? (get-in state [:vibe-runtime :blackout?])))))
+    {:tick? true}
+
+    (:waiting? prev)
+    {:tick? false :waiting? true}
+
+    (show-time/woke? prev now)
+    {:tick? false :waiting? true
+     :dispatch {:event/type :vibe/blackout-on :reason :wake :gap-ms (gap-ms prev now)}}
+
+    :else
+    {:tick? true}))
+
+(def ^:private waiting-log-ms 1000)
+
+(defn- step!
+  [prev]
+  (let [now {:nano-ns (System/nanoTime) :wall-ms (System/currentTimeMillis)}]
+    (try
+      (let [{:keys [tick? waiting? dispatch]} (iteration prev now (state/get-raw-state))
+            log? (and waiting? (or (some? dispatch) (>= (- (long (:wall-ms now)) (long (:logged-ms prev))) waiting-log-ms)))]
+        (if dispatch
+          (do (log/warn "Show clock: a gap of" (:gap-ms dispatch) "ms while streaming; BLACKOUT on")
+              (events/dispatch! dispatch))
+          (when log?
+            (log/warn "Show clock: no tick until BLACKOUT is on or streaming stops")))
+        (when tick?
+          (tick! (:nano-ns now) (:wall-ms now)))
+        (output-errors/ok! [:show-clock])
+        (cond-> (assoc now :waiting? waiting?)
+          waiting? (assoc :logged-ms (if log? (:wall-ms now) (:logged-ms prev)))))
+      (catch Throwable t
+        (output-errors/report! [:show-clock] t)
+        (merge prev now)))))
+
 (defn- run-clock
   [running?]
   (let [interval (timing/fps->interval-nanos TICK_HZ)
         keep-running? #(deref running?)]
-    (loop [deadline (System/nanoTime)]
+    (loop [deadline (System/nanoTime)
+           prev nil]
       (timing/park-until deadline keep-running?)
       (when @running?
-        (try
-          (tick! (System/nanoTime))
-          (output-errors/ok! [:show-clock])
-          (catch Throwable t
-            (output-errors/report! [:show-clock] t)))
-        (recur (timing/next-deadline deadline (System/nanoTime) interval))))))
+        (let [prev (step! prev)]
+          (recur (timing/next-deadline deadline (System/nanoTime) interval) prev))))))
 
 (defn running?
   "Is the clock thread running?"
