@@ -113,7 +113,7 @@ Implements ILDA Digital Network Hello Protocol and IDN Stream Protocol:
 
 Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [`src/laser_show/idn/stream.clj`](src/laser_show/idn/stream.clj) (the IDN-Stream encoding) and [`src/laser_show/backend/streaming_engine.clj`](src/laser_show/backend/streaming_engine.clj) (one streaming thread per projector).
 
-Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from `~/LaserShowProjects/addons` (**Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
+Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from the `addons` folder in the app folder (see [Where your files are](#where-your-files-are); **Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
 
 ## Input System
 
@@ -237,10 +237,22 @@ the bar under a pad flashes on each press
 
 ## Saving Your Work
 
-- **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `~/LaserShowProjects/` by default. One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
-- **The rig** (your projectors, their order, calibration and safety zones) lives on its own in `~/LaserShowProjects/rig.edn` and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
+- **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `Documents/LaserShow` by default (your home folder's `LaserShow` when there's no Documents folder). One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
+- **The rig** (your projectors, their order, calibration and safety zones) lives on its own in `rig.edn` in the app folder and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
 - **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu.
 - **File → Import from rekordbox…**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
+
+### Where your files are
+
+Shows go where you save them. Everything else is this computer's, in the app folder, and no show carries it:
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Shows (the choosers start here) | `~/Documents/LaserShow` | `%USERPROFILE%\Documents\LaserShow` | `~/Documents/LaserShow` |
+| The app folder: `rig.edn`, `recent.edn`, `addons/`, `debug-output/` | `~/Library/Application Support/LaserShow` | `%LOCALAPPDATA%\LaserShow` | `$XDG_CONFIG_HOME/lasershow` (`~/.config/lasershow`) |
+| Logs | `~/Library/Logs/LaserShow` | `%LOCALAPPDATA%\LaserShow\logs` | `$XDG_STATE_HOME/lasershow/logs` (`~/.local/state/lasershow/logs`) |
+
+With no Documents folder, shows start in `~/LaserShow`. The JVM property `-Dlaser-show.app-dir=<path>` puts the app folder anywhere (a portable install), with the logs in its `logs` folder.
 
 ## Testing
 

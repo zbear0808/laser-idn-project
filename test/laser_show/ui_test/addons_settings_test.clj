@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.gamepad :as gamepad]
@@ -131,8 +132,8 @@
     (open-settings!)
     (is (= (.getAbsolutePath (addons/addons-dir)) (text "#addons-folder-path")))
     (is (not (str/starts-with? (text "#addons-folder-path")
-                               (.getAbsolutePath (io/file (System/getProperty "user.home") "LaserShowProjects"))))
-        "never the real ~/LaserShowProjects/addons")))
+                               (isolation/with-system-properties {"laser-show.app-dir" nil} app-dirs/app-dir)))
+        "never the real app folder's addons")))
 
 (deftest install-button-installs-and-shows-pending-test
   (let [staging (io/file *dir* "Downloads")

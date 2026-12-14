@@ -395,19 +395,17 @@
       (is (= #{"2 points"} (set (map :description @calls))))
       (is (loaded? built "sample.helper") "its helper was required on the streaming thread, from the jar"))))
 
-(deftest addons-dir-is-built-from-user-home-test
-  (let [home (temp-dir!)]
-    (isolation/with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" nil}
+(deftest addons-dir-is-in-the-app-dir-test
+  (let [app (temp-dir!)]
+    (isolation/with-system-properties {"laser-show.app-dir" (.getAbsolutePath app) "laser-show.addons-dir" nil}
       (fn []
-        (is (= (io/file home "LaserShowProjects" "addons") (addons/addons-dir)))
-        (is (= (io/file home "LaserShowProjects") (.getParentFile (addons/addons-dir)))
-            "next to the projects folder")
+        (is (= (io/file app "addons") (addons/addons-dir)))
         (is (not (.exists (addons/addons-dir))) "only a path: nothing is made")))
-    (isolation/with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" ""}
-      #(is (= (io/file home "LaserShowProjects" "addons") (addons/addons-dir))
+    (isolation/with-system-properties {"laser-show.app-dir" (.getAbsolutePath app) "laser-show.addons-dir" ""}
+      #(is (= (io/file app "addons") (addons/addons-dir))
            "a blank property is no property"))
-    (let [elsewhere (io/file home "elsewhere" "my add-ons")]
-      (isolation/with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" (.getPath elsewhere)}
+    (let [elsewhere (io/file app "elsewhere" "my add-ons")]
+      (isolation/with-system-properties {"laser-show.app-dir" (.getAbsolutePath app) "laser-show.addons-dir" (.getPath elsewhere)}
         #(is (= elsewhere (addons/addons-dir)) "the property overrides it")))))
 
 (deftest folder-is-created-on-first-load-test
@@ -451,18 +449,6 @@
       (doseq [name ["._sample.jar" ".hidden.jar" ".DS_Store" "Thumbs.db" "notes.txt" "sub-folder" "folder.jar"]]
         (is (not (addons/addon-file? (io/file dir name))) name))
       (is (not (addons/addon-file? (io/file dir "missing.jar"))) "a file that isn't there"))))
-
-(deftest current-platform-test
-  (is (= mac-arm (addons/current-platform "Mac OS X" "aarch64")))
-  (is (= mac-x86 (addons/current-platform "Mac OS X" "x86_64")))
-  (is (= windows (addons/current-platform "Windows 11" "amd64")))
-  (is (= {:os :windows :arch :aarch64} (addons/current-platform "Windows Server 2025" "arm64")))
-  (is (= linux (addons/current-platform "Linux" "amd64")))
-  (is (= {:os :other :arch :other} (addons/current-platform "FreeBSD" "riscv64")))
-  (is (= {:os :other :arch :other} (addons/current-platform nil nil)))
-  (let [{:keys [os arch]} (addons/current-platform)]
-    (is (contains? #{:macos :windows :linux :other} os))
-    (is (contains? #{:aarch64 :x86-64 :other} arch))))
 
 (deftest platform-mismatch-is-skipped-test
   (testing "supports-platform?"

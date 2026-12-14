@@ -658,11 +658,11 @@ and its `build.clj` copies `src` and `resources` into the jar with `b/copy-dir` 
 
 | OS | Folder |
 |---|---|
-| macOS | `/Users/<you>/LaserShowProjects/addons` |
-| Windows | `C:\Users\<you>\LaserShowProjects\addons` |
-| Linux | `/home/<you>/LaserShowProjects/addons` |
+| macOS | `/Users/<you>/Library/Application Support/LaserShow/addons` |
+| Windows | `C:\Users\<you>\AppData\Local\LaserShow\addons` (`%LOCALAPPDATA%\LaserShow\addons`) |
+| Linux | `/home/<you>/.config/lasershow/addons` (`$XDG_CONFIG_HOME/lasershow/addons`) |
 
-It is `LaserShowProjects/addons` in your home folder, made when Laser Show first starts. The JVM property `-Dlaser-show.addons-dir=<path>` puts it anywhere else. **Settings → Add-ons** shows its full path, and **Open add-ons folder** opens it in Finder, Explorer or your Linux file manager (if that can't be done, a notice shows the path).
+It is `addons` in the app folder (README § Where your files are), made when Laser Show first starts. The JVM property `-Dlaser-show.addons-dir=<path>` puts it anywhere else. **Settings → Add-ons** shows its full path, and **Open add-ons folder** opens it in Finder, Explorer or your Linux file manager (if that can't be done, a notice shows the path).
 
 **Installing.** Either:
 

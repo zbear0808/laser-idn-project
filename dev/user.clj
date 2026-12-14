@@ -153,12 +153,13 @@
 
 (defn save-state-debug!
   "Pretty-print the app state to a timestamped EDN file in
-   ~/LaserShowProjects/debug-output and return its absolute path."
+   debug-output in the app folder (app-dirs/app-dir) and return its
+   absolute path."
   []
   (if @!app-started?
     (do
       (require 'laser-show.state.core)
-      ((resolve 'laser-show.state.core/save-state-debug!) (str (System/getProperty "user.home") "/LaserShowProjects/debug-output")))
+      ((resolve 'laser-show.state.core/save-state-debug!) ((requiring-resolve 'laser-show.common.app-dirs/app-file) "debug-output")))
     (println "⚠️  App not started. Call (start) first.")))
 
 (comment

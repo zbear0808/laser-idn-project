@@ -1,7 +1,7 @@
 (ns laser-show.test-support.isolation
-  "Keeps tests and probes off the user's files: the rig file, the add-ons
-   folder and the recent shows go to fresh temp folders, each unless its JVM
-   property is set already. The runner and the probe isolate for good
+  "Keeps tests and probes off the user's files: the app folder (with the
+   logs), the rig file, the add-ons folder and the recent shows go to fresh
+   temp folders, each unless its JVM property is set already. The runner and the probe isolate for good
    (isolate!); ui-test.fixtures each test, then clears it (isolated)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -23,13 +23,14 @@
     (.deleteOnExit)))
 
 (def ^:private isolated-properties
-  [["laser-show.rig-file" "laser-show-test-rig" "rig.edn"]
+  [["laser-show.app-dir" "laser-show-test-app" "app"]
+   ["laser-show.rig-file" "laser-show-test-rig" "rig.edn"]
    ["laser-show.addons-dir" "laser-show-test-addons" "addons"]
    ["laser-show.recent-file" "laser-show-test-recent" "recent.edn"]])
 
 (defn isolate!
-  "Point each of laser-show.rig-file, laser-show.addons-dir and
-   laser-show.recent-file not set already at a file or folder (never made)
+  "Point each of laser-show.app-dir, laser-show.rig-file,
+   laser-show.addons-dir and laser-show.recent-file not set already at a file or folder (never made)
    in a fresh temp folder. {property path} of those it set."
   []
   (into {}
@@ -41,7 +42,7 @@
         isolated-properties))
 
 (defn isolated
-  "(f) with the rig file and the add-ons folder isolated (isolate!), then
+  "(f) with the app's files isolated (isolate!), then
    the properties that set cleared again."
   [f]
   (let [set-here (isolate!)]

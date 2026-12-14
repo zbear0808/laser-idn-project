@@ -9,8 +9,8 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
-            [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]))
 
@@ -23,12 +23,12 @@
 
 (defn default-path
   "Where recent.edn lives: the JVM property laser-show.recent-file when it is
-   set (the test runner points it at a temp folder), else beside the rig
-   file in persistent/default-projects-dir."
+   set (the test runner points it at a temp folder), else in the app folder
+   (app-dirs/app-dir), beside the rig file."
   []
   (let [property (System/getProperty "laser-show.recent-file")]
     (if (str/blank? property)
-      (str persistent/default-projects-dir "/recent.edn")
+      (app-dirs/app-file "recent.edn")
       property)))
 
 (defn- absolute
