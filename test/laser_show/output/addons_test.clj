@@ -80,7 +80,7 @@
 
 (defn- sample-descriptor
   [extra]
-  (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0"
+  (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0" :api 1
                   :drivers ['laser-show-test-addon.sample.driver/driver]}
                  extra)))
 
@@ -114,10 +114,10 @@
     (let [dir (temp-dir!)
           built (jar/build! dir "sample"
                             :replace {"(defonce frames (atom []))"
-                                      "(defonce frames (atom [laser-show.output.api/api-version]))"})]
+                                      "(defonce frames (atom [laser-show.output.api/X]))"})]
       (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
                :error (str "Could not load " (jar/fixture-ns built "sample.driver")
-                           ": No such var: laser-show.output.api/api-version")}]
+                           ": No such var: laser-show.output.api/X")}]
              (load! dir)))
       (is (nil? (driver/lookup :test/sample-stream)))))
   (testing "a driver map without what the contract needs"
@@ -126,7 +126,23 @@
       (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
                :error "Driver :test/sample-stream: missing :fields"}]
              (load! dir)))
-      (is (nil? (driver/lookup :test/sample-stream))))))
+      (is (nil? (driver/lookup :test/sample-stream)))))
+  (testing "a descriptor without :api"
+    (let [dir (temp-dir!)
+          built (jar/build! dir "sample" :replace {" :api 1\n" ""})]
+      (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
+               :error "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"}]
+             (load! dir)))
+      (is (not (loaded? built "sample.driver"))))))
+
+(deftest api-mismatch-is-not-loaded-test
+  (let [dir (temp-dir!)
+        built (jar/build! dir "api2")]
+    (is (= [{:id :test/api2 :name "API 2 add-on" :version "1.0.0" :source (path built)
+             :state :failed :error "Built for output API 2; this app has API 1"}]
+           (load! dir)))
+    (is (not (loaded? built "sample.driver")) "nothing is required")
+    (is (nil? (driver/lookup :test/sample-stream)))))
 
 (deftest missing-descriptor-test
   (let [dir (temp-dir!)
@@ -139,6 +155,9 @@
             [["[:test/sample]" "Bad laser-show-addon.edn in sample.jar: it must be a map"]
              ["" "Bad laser-show-addon.edn in sample.jar: it is empty"]
              [(sample-descriptor {:id :sample}) "Bad laser-show-addon.edn in sample.jar: :id must be a qualified keyword"]
+             [(sample-descriptor {:api nil}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
+             [(sample-descriptor {:api "1"}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
+             [(sample-descriptor {:api 1.0}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
              [(sample-descriptor {:drivers []}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:drivers '[driver]}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]]]
@@ -418,6 +437,18 @@
         ((:close! d) session)
         (.close receiver)))))
 
+(def ^:private frame-read-outside-the-api
+  #"\((?:count|nth|first|second|last|peek|get|seq|map|mapv|filter|remove|reduce|doseq) +frame\b|\(frame +\d|api/[XYRGB]\b|api/blanked\?")
+
+(deftest test-addons-read-frames-only-through-the-api-test
+  (let [sources (->> (file-seq (io/file "test-resources/addons"))
+                     (filter #(str/ends-with? (.getName ^File %) ".clj")))]
+    (is (seq sources))
+    (doseq [^File f sources
+            [line-no line] (map-indexed vector (str/split-lines (slurp f)))
+            :when (re-find frame-read-outside-the-api line)]
+      (is false (str (.getPath f) ":" (inc line-no) " reads a frame outside laser-show.output.api: " (str/trim line))))))
+
 (deftest addons-dir-is-in-the-app-dir-test
   (let [app (temp-dir!)]
     (isolation/with-system-properties {"laser-show.app-dir" (.getAbsolutePath app) "laser-show.addons-dir" nil}
@@ -598,6 +629,7 @@
         descriptor (str "{:id :test/sample\r\n"
                         " :name \"Zoë's output\"\r\n"
                         " :version \"1.0.0\"\r\n"
+                        " :api 1\r\n"
                         " :drivers [laser-show-test-addon.sample.driver/driver]}\r\n")
         built (jar/build! dir "sample" :descriptor descriptor)]
     (is (= [{:id :test/sample :name "Zoë's output" :version "1.0.0" :source (path built)
