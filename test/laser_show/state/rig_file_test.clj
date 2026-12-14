@@ -325,8 +325,8 @@
 (deftest report-lists-groups-without-lasers-test
   (let [report (rig-file/match-report (rig-here) friday-on-a-bigger-rig friday-calibration)]
     (is (= "friday.zip" (:file report)))
-    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1}
-            {:group-id :graphics :name "Graphics" :cues 2 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}]
+    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 0}
+            {:group-id :graphics :name "Graphics" :cues 2 :effect-cells 0 :shows 0 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}]
            (:groups-without-lasers report))
         "the show's groups its cues use that no laser here is in, by name")
     (is (= 3 (rig-file/warning-count report)) "two groups and one pinned laser")
@@ -346,7 +346,7 @@
 
 (deftest report-lists-missing-pins-test
   (let [report (rig-file/match-report (rig-here) friday-on-a-bigger-rig friday-calibration)]
-    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2}] (:missing-pins report))
+    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :effect-cells 0 :shows 0}] (:missing-pins report))
         "named as in the show, with the cues pinned to it; Laser L's pin found its unit")
     (is (= [:projector-10-0-0-9-1 :projector-10-0-0-10-1] (:new-lasers report)) "the show's lasers that aren't here")
     (is (= {:show-lasers 4 :rig-lasers 2} (select-keys report [:show-lasers :rig-lasers])))))
@@ -386,7 +386,7 @@
           renamed (rig-file/rename-pins (patterned here :auto.laser/projector-10-0-0-5-1 :auto.laser/projector-10-0-0-6-1) hardware)]
       (is (= (expected-fields :auto.laser/projector-10-0-0-5-1-2 :auto.laser/projector-10-0-0-57-1) (pattern-fields renamed))
           "the missing unit's pin goes free, the matched unit's follows it to .57, in both grids and every keyframe")
-      (is (= [{:ref :auto.laser/projector-10-0-0-5-1-2 :name "Gone" :cues 1 :effect-cells 1}]
+      (is (= [{:ref :auto.laser/projector-10-0-0-5-1-2 :name "Gone" :cues 1 :effect-cells 1 :shows 0}]
              (:missing-pins (rig-file/match-report renamed hardware {})))
           "and the report names it, by the show's name")))
   (testing "two lasers found since the show was opened, each at the other's id: set-up and import swap their pins once"
@@ -426,13 +426,13 @@
               (assoc-in [:chains :cue-chains [6 0]] {:items [{:id "i60" :type :preset :preset-id :circle :target :auto/left}]
                                                      :zone-patterns [{:effect-id :zone-pattern :params {:from :group-upstage}}]}))
         report (rig-file/match-report s hardware friday-calibration)]
-    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1}
-            {:group-id :graphics :name "Graphics" :cues 2 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}
-            {:group-id :group-upstage :name "Upstage" :cues 1 :effect-cells 1}]
+    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 0}
+            {:group-id :graphics :name "Graphics" :cues 2 :effect-cells 0 :shows 0 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}
+            {:group-id :group-upstage :name "Upstage" :cues 1 :effect-cells 1 :shows 0}]
            (:groups-without-lasers report))
         "Upstage: a cue's pattern source and one effect cell, however often it names it; the cue-only rows as they were")
-    (is (= [{:ref gone :name "Balcony" :cues 0 :effect-cells 2}
-            {:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2}]
+    (is (= [{:ref gone :name "Balcony" :cues 0 :effect-cells 2 :shows 0}
+            {:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :effect-cells 0 :shows 0}]
            (:missing-pins report))
         "one row per pin: two effect cells and no cue; a group the show doesn't define, or a laser that is here, is none")
     (is (= 5 (rig-file/warning-count report)))))
@@ -444,13 +444,13 @@
                      :tracks [{:id "t1" :type :track :target :auto.laser/projector-10-0-0-9-1}]
                      :items [{:id "c" :type :preset :preset-id :circle :track-id "t1"}]})
         report (rig-file/match-report s friday-on-a-bigger-rig friday-calibration)]
-    (is (= {:group-id :crowd :name "Crowd Scanning" :cues 1 :shows 1} (first (:groups-without-lasers report))))
-    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :shows 1}] (:missing-pins report)))
+    (is (= {:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 1} (first (:groups-without-lasers report))))
+    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :effect-cells 0 :shows 1}] (:missing-pins report)))
     (is (= 3 (rig-file/warning-count report)) "one row per ref, as before")
     (testing "a group only a show names is a row"
       (let [s (assoc-in s [:chains :shows id :target] :group-show-only)
             s (assoc-in s [:zone-groups :group-show-only] {:id :group-show-only :name "Show only"})]
-        (is (some #{{:group-id :group-show-only :name "Show only" :cues 0 :shows 1}}
+        (is (some #{{:group-id :group-show-only :name "Show only" :cues 0 :effect-cells 0 :shows 1}}
                   (:groups-without-lasers (rig-file/match-report s friday-on-a-bigger-rig {}))))))))
 
 (deftest report-is-empty-on-the-same-rig-test

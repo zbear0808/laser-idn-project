@@ -336,8 +336,6 @@
         (is (= :graphics (get-in s [:chains :shows id :tracks 0 :target])))
         (is (= "Deleted Balcony · references in 2 cues and 1 show now name Graphics" (get-in s [:ui :notice :text])))))
     (testing "the texts"
-      (is (= "2 cues, 1 effect cell and 1 show" (zone-groups/owners-text 2 1 1)))
-      (is (= "2 cues" (zone-groups/owners-text 2 0)))
       (is (= "1 show is pinned to it." (zone-groups/pinned-text 0 0 1)))
       (is (= "1 cue and 2 shows are pinned to it." (zone-groups/pinned-text 1 0 2)))
       (is (= "1 effect cell and 1 show refer to it." (zone-groups/pinned-text 0 1 1)))

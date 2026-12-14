@@ -44,14 +44,24 @@
       (when (Double/isFinite d)
         (if (instance? Double x) x d)))))
 
+(defn finite-or
+  "x as a double when it is a finite number, else default: (or (finite x)
+   default) with nothing boxed, for a read on every tick."
+  ^double [x ^double default]
+  (if (number? x)
+    (let [d (double x)]
+      (if (Double/isFinite d) d default))
+    default))
+
 (defn finite-in
   "x clamped to [lo, hi] (Math/clamp) when it is a finite number, else
    default (not clamped): how a saved or asked-for number with a range is
-   read."
+   read. Nothing is boxed."
   ^double [x ^double lo ^double hi ^double default]
-  (if-let [v (finite x)]
-    (Math/clamp (double v) lo hi)
-    default))
+  (let [d (finite-or x Double/NaN)]
+    (if (Double/isNaN d)
+      default
+      (Math/clamp d lo hi))))
 
 (defn positive
   "x as a double when it is a finite number above 0, else nil."
