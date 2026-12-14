@@ -4,8 +4,17 @@ A Clojure desktop app for running laser shows on several projectors over the ILD
 
 ![The Grid tab: three cues playing, each laser's output in the preview](docs/images/grid.png)
 
+## Laser safety
+
+**Lasers can blind people and start fires.** This is alpha software. It is not a safety system and has no audience-scanning safety: it does not calculate exposure limits, detect a stopped or slow beam, or know where your scanners really point. Its safety zone clips only what it sends.
+
+Use a projector with a hardware interlock, an emergency stop within reach, and scan-fail protection. Start at low power with a beam stop, and leave a margin around every zone. Stop streaming and BLACKOUT are software controls: if the app, the computer or the network stops, what the projector shows is up to the projector.
+
+Never scan an audience unless you are qualified and it is legal where you are (in the US it needs an FDA variance). Provided without warranty (GPL-3.0 §15–16); you are responsible for how you use it.
+
 ## Table of Contents
 
+- [Laser safety](#laser-safety)
 - [Installation](#installation)
 - [A Tour of the App](#a-tour-of-the-app)
 - [Animation System](#animation-system)
@@ -95,7 +104,7 @@ Select a card to configure it: its name, address and scan rate, the **Graphics**
 
 ![The Projectors tab: three lasers, with a safety zone and one blocked area on Stage Left](docs/images/projectors.png)
 
-The **Safety Zone** is the last stage before the wire, after calibration. Drag the green limit, and **+ Add blocked area** for red areas the light must never reach (up to 8). **Copy to…** and **Mirror to…** reuse a zone on other projectors. Every frame is clipped to it, whatever driver it goes out through, and a failure goes dark.
+The **Safety Zone** is the last stage before the wire, after calibration. Drag the green limit, and **+ Add blocked area** for red areas the light must never reach (up to 8). **Copy to…** and **Mirror to…** reuse a zone on other projectors. The app clips every frame it sends to it, whatever driver it goes out through, and sends dark when a stage fails. It can't see where the beam really goes: it doesn't replace a hardware interlock, an emergency stop, scan-fail protection or a qualified operator.
 
 ### Zone Groups
 
@@ -213,7 +222,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 **Safety:**
 - A cue that can reach the audience (the Crowd Scanning zone group, or a projector tagged crowd-scanning) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. Nor does a vibe switch on an effect cell whose zone pattern can send pictures there (Perform says which), and a new Zone hop or Zone chase leaves out a laser that scans the audience.
-- **BLACKOUT** is the one sure way to dark. A key bound to it presses it again only once that key's release has come: a release lost on the way (a TouchOSC 0.0 dropped over Wi-Fi) swallows the next press, and a control that sends presses with an argument and never a release (Companion's `/x 1`) presses BLACKOUT once a session. An OSC message without arguments is a press and its release, so each one toggles BLACKOUT, and a control that sends one when pressed and one when let go turns it on and off again. An OSC fader learned for it toggles it once each time it rises from 0. Bind BLACKOUT to a button that sends its release, or that sends one message without arguments per press.
+- **BLACKOUT** is the app's quickest way to dark. It's a software control: keep the projector's own emergency stop in reach. A key bound to it presses it again only once that key's release has come: a release lost on the way (a TouchOSC 0.0 dropped over Wi-Fi) swallows the next press, and a control that sends presses with an argument and never a release (Companion's `/x 1`) presses BLACKOUT once a session. An OSC message without arguments is a press and its release, so each one toggles BLACKOUT, and a control that sends one when pressed and one when let go turns it on and off again. An OSC fader learned for it toggles it once each time it rises from 0. Bind BLACKOUT to a button that sends its release, or that sends one message without arguments per press.
 - **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.
 - A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. BLACKOUT's key isn't: it holds until its release comes (above). MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
 - Playing while nothing streams shows **NO OUTPUT** on Perform.

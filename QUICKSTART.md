@@ -37,7 +37,7 @@ clj -M:mac:laser-show
 clj -M:linux:laser-show
 ```
 
-This launches a graphical interface.
+This launches a graphical interface. Read [Laser safety](README.md#laser-safety) before you connect a laser.
 
 **Usage:**
 1. The **Grid** tab is the performer's screen: 8 × 4 pads, one cue each (a new project starts with a row of shapes). Click a pad to play it and again to stop it; the preview beside the grid shows what goes out.

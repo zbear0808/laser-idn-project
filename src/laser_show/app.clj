@@ -173,8 +173,9 @@
 
 (defn start!
   "Starts the app: state on this machine's rig and the show last opened (else
-   the default show), add-ons loaded before the output runtime, the UI mounted,
-   a scan and :input/sync. Returns the app instance; ends test mode first."
+   the default show), add-ons loaded before the output runtime, the UI mounted
+   with the laser-safety notice open, a scan and :input/sync. Returns the app
+   instance; ends test mode first."
   []
   (reset! *test-mode false)
   (timbre/merge-config!
@@ -206,6 +207,8 @@
       (state/guard-writes! {:allowed? events/on-event-thread? :strict? (dev-config/dev-mode?)})
       (events/set-exit-fn! #(exit!))
       (input-mapper/set-dispatch-fn! events/dispatch!))
+
+    (events/dispatch! {:event/type :help/laser-safety})
 
     (after-rig-loaded! rig)
 
