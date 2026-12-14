@@ -106,5 +106,5 @@
 (deftest one-receiver-in-every-alias-test
   (let [coords (keep #(get-in % [:extra-deps 'io.github.zbear0808/idn-mock-receiver])
                      (vals (:aliases (edn/read-string (slurp "deps.edn")))))]
-    (is (<= 5 (count coords)) ":dev, :test, :test-all, :test-timing and :test-ui")
+    (is (<= 4 (count coords)) ":dev, :test, :test-timing and :test-ui")
     (is (= 1 (count (set coords))) (str "they differ: " (pr-str (set coords))))))

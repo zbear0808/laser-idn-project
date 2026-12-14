@@ -260,7 +260,6 @@ clj -M:win:test -n laser-show.events.grid-handlers-test
 Other test aliases:
 
 ```bash
-clj -M:win:test-all           # the unit tests, as :test
 clj -M:win:test-timing        # timing-precision tests (OS/load sensitive)
 ```
 
