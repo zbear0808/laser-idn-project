@@ -156,7 +156,7 @@
 (defn- touch-look
   [touch? event result]
   (if (and touch? (:state result))
-    (update result :state timing-handlers/counted-request :look-touch (or (:input-time event) (timing/current-time-ms event)))
+    (update result :state timing-handlers/counted-request :look-touch (timing/event-time event))
     result))
 
 (defn handle

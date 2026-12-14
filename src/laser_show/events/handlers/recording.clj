@@ -24,7 +24,7 @@
     (let [effects (handler event)
           before (:state event)]
       (if-let [after (:state effects)]
-        (let [captured (recording-capture/capture before after event (or (:input-time event) (timing/current-time-ms event)))
+        (let [captured (recording-capture/capture before after event (timing/event-time event))
               captured (if (and (contains? (get-in captured [:recording :session :routes]) :fader-1)
                                 (not (identical? (get-in before [:chains :effect-chains]) (get-in captured [:chains :effect-chains]))))
                          (assoc-in captured [:recording :session :master-cell] (faders/master-at captured))
@@ -35,7 +35,7 @@
 (defn- handle-toggle
   [{:keys [state input-time] :as event}]
   (let [sess (recording/session state)
-        t (or input-time (timing/current-time-ms event))
+        t (timing/event-time event)
         show-id (h/event-show event)]
     (cond
       (and sess (:stop sess)) (notice/show-notice state "Finishing the last take." :info)
@@ -56,8 +56,8 @@
       {:state (:state plan)})))
 
 (defn- handle-stop
-  [{:keys [state clock input-time] :as event}]
-  {:state (recording/stop-session state clock (or input-time (timing/current-time-ms event)))})
+  [{:keys [state clock] :as event}]
+  {:state (recording/stop-session state clock (timing/event-time event))})
 
 (defn- recording-show? [state show-id]
   (= show-id (:show-id (recording/session state))))
@@ -125,9 +125,9 @@
        :history/description (if (= :capture type) "Clear Capture Control" "Clear Record Control")})))
 
 (defn- handle-capture
-  [{:keys [state clock input-time] :as event}]
+  [{:keys [state clock] :as event}]
   (let [show-id (h/event-show event)
-        t (or input-time (timing/current-time-ms event))]
+        t (timing/event-time event)]
     (cond
       (nil? clock)
       (if (nil? show-id)

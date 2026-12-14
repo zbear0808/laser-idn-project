@@ -73,10 +73,9 @@
       (u/fmod (/ (time/get-loop-time-from-context context time-unit) period') 1.0))))
 
 (defn calculate-spatial-position
-  "The position in 0..1 of the context's point for a spatial driver
-   (:point-index, :pos-x, :pos-y, :radial, normalized by config's :normalize?).
-   A context without its point (a base context's nil :x) reads as the
-   origin, point 0: 0.5 on :pos-x and :pos-y, else 0.0."
+  "The 0..1 position of the context's point for a spatial driver (:point-index,
+   :pos-x, :pos-y, :radial; config's :normalize?). A context with no point reads
+   as point 0: 0.5 on :pos-x and :pos-y, else 0.0."
   (^double [driver context]
    (calculate-spatial-position driver context default-config))
   (^double [driver context config]
