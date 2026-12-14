@@ -1,12 +1,16 @@
 (ns laser-show.app
   "The app's entry point and lifecycle: start! (the full app), start-test!
    (the UI with no devices or services) and stop!, each making or retiring the
-   cljfx app, the state and its services. -main starts it."
+   cljfx app, the state and its services. -main starts it, logging to the
+   log file, and shows why when it can't."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [taoensso.timbre :as timbre]
+            [laser-show.common.build-info :as build-info]
+            [laser-show.common.log-file :as log-file]
+            [laser-show.common.util :as u]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
@@ -14,6 +18,7 @@
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
+            [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
@@ -32,7 +37,9 @@
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
             [laser-show.dev-config :as dev-config])
-  (:import [javafx.application Platform])
+  (:import [java.io PrintWriter StringWriter]
+           [javafx.application Platform]
+           [javafx.scene.control Alert Alert$AlertType TextArea])
   (:gen-class))
 
 (defonce ^{:private true} *app (atom nil))
@@ -178,8 +185,7 @@
   []
   (reset! *test-mode false)
   (timbre/merge-config!
-   {:min-level [["beat-carabiner.*" :info]
-                ["*" :debug]]})
+   {:min-level [["*" :info]]})
 
   (when (dev-config/dev-mode?)
     (Platform/setImplicitExit false)
@@ -230,7 +236,7 @@
   (gamepad/start! router/dispatch!
                   #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
 
-  (log/info "Laser Show application started.")
+  (log/info "Laser Show application started, JavaFX" (System/getProperty "javafx.runtime.version"))
   @*app)
 
 (defn- stop-streaming!
@@ -290,12 +296,16 @@
       (Platform/setImplicitExit false))
     nil))
 
+(defn- exit-jvm!
+  [code]
+  (System/exit code))
+
 (defn- exit!
   []
   (stop!)
   (when-not (dev-config/dev-mode?)
     (Platform/exit)
-    (System/exit 0)))
+    (exit-jvm! 0)))
 
 (defn start-test!
   "Mounts the UI with no hardware, network or show clock, writes off the event
@@ -335,9 +345,76 @@
   []
   @*test-mode)
 
+(defn- start-line
+  [log-path]
+  (str "Laser Show " (build-info/version)
+       " · " (System/getProperty "os.name") " " (System/getProperty "os.version") " " (System/getProperty "os.arch")
+       " · Java " (System/getProperty "java.version") " (" (System/getProperty "java.vendor") ")"
+       " · log " log-path))
+
+(defn- start-failure-text
+  [throwable log-dir]
+  (str (u/error-text throwable) "\n\nThe log is in " log-dir " (" (:file-name log-file/standard) ")."))
+
+(defn- stack-trace
+  [^Throwable throwable]
+  (let [out (StringWriter.)]
+    (.printStackTrace throwable (PrintWriter. out))
+    (str out)))
+
+(defn- start-failure-alert!
+  [text detail shown]
+  (try
+    (doto (Alert. Alert$AlertType/ERROR)
+      (.setTitle "Laser Show")
+      (.setHeaderText "Laser Show couldn't start")
+      (.setContentText text)
+      (-> .getDialogPane (.setExpandableContent (doto (TextArea. ^String detail) (.setEditable false))))
+      (.showAndWait))
+    (finally
+      (deliver shown true))))
+
+(defn- show-start-failure!
+  [text detail]
+  (let [shown (promise)
+        alert! #(start-failure-alert! text detail shown)]
+    (try
+      (try
+        (Platform/startup alert!)
+        (catch IllegalStateException _
+          (async/submit! (fn [_]) {:task :start-failure :on :fx :work alert!
+                                   :level :error :message "Couldn't show the start-up error"
+                                   :failed (fn [_] (deliver shown false))})))
+      (when-not @shown
+        (binding [*out* *err*] (println text)))
+      (catch Throwable t
+        (log/error t "Couldn't show the start-up error")
+        (binding [*out* *err*] (println text))))))
+
+(defn- stop-after-failed-start!
+  []
+  (try
+    (stop!)
+    (catch Throwable t
+      (log/error t "Couldn't stop after the failed start"))))
+
 (defn -main
-  "Main entry point for the application.
-   
-   Starts the GUI application."
+  "Starts the app (start!), logging to laser-show.log in the log folder
+   (log-file/attach!, persistent/default-log-dir) with timbre's records and
+   every thread's uncaught exception, its first line the version, the OS and
+   Java. When start! throws: logs it, stops what started, shows why and where
+   the log is, then exits the JVM with 1."
   [& _args]
-  (start!))
+  (let [log-dir (persistent/default-log-dir)
+        log-path (log-file/attach! (assoc log-file/standard :dir log-dir))]
+    (log-file/route-timbre!)
+    (log-file/log-uncaught!)
+    (log/info (start-line log-path))
+    (try
+      (start!)
+      (catch Throwable t
+        (log/error t "Laser Show couldn't start")
+        (Platform/setImplicitExit false)
+        (stop-after-failed-start!)
+        (show-start-failure! (start-failure-text t log-dir) (stack-trace t))
+        (exit-jvm! 1)))))

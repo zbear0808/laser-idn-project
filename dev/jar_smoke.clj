@@ -1,8 +1,10 @@
 (ns ^{:clojure.tools.namespace.repl/load false} jar-smoke
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
+            [clojure.tools.logging :as log]
             [laser-show.app :as app]
             [laser-show.common.build-info :as build-info]
+            [laser-show.common.log-file :as log-file]
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -84,6 +86,15 @@
                       {:expected expected :actual actual})))
     actual))
 
+(defn- check-log-file!
+  [^java.io.File dir]
+  (let [path (log-file/attach! (assoc log-file/standard :dir (str (io/file dir "logs"))))
+        line (str "Jar smoke: a line for the log file " (random-uuid))]
+    (log/info line)
+    (when-not (str/includes? (slurp path) line)
+      (throw (ex-info (str "The log file " path " doesn't hold the line just logged") {:path path})))
+    path))
+
 (defn- smoke!
   []
   (let [dir (isolate!)]
@@ -94,9 +105,10 @@
         (throw (ex-info "start-test! didn't leave the app in test mode" {})))
       (let [config (check-logging!)
             show (check-default-show!)
-            version (check-version!)]
+            version (check-version!)
+            log-path (check-log-file! dir)]
         (println "Jar smoke: the main window showed, and the app logs through logback, from" (str config))
-        (println "  Its version is" version)
+        (println "  Its version is" version "and it logged to" log-path)
         (println "  It started on the default show, from" (str show))
         (println "  The rig file and the add-ons folder were in" (str dir)))
       0

@@ -22,6 +22,7 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -83,6 +84,12 @@
   [state zip-path]
   (when-let [contents (persistent/read-project zip-path)]
     (persistent/apply-loaded-project state contents zip-path)))
+
+(deftest default-log-dir-test
+  (isolation/with-system-properties {"laser-show.log-dir" "/diag/logs"}
+    #(is (= "/diag/logs" (persistent/default-log-dir))))
+  (isolation/with-system-properties {"laser-show.log-dir" nil}
+    #(is (= (str persistent/default-projects-dir "/logs") (persistent/default-log-dir)))))
 
 (deftest test-file-structure
   (testing "Zip file structure uses 3 internal files"

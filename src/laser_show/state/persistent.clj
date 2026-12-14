@@ -35,6 +35,16 @@
       (str default-projects-dir "/rig.edn")
       property)))
 
+(defn default-log-dir
+  "This machine's log folder: the JVM property laser-show.log-dir when set
+   (the test runner points it at a temp folder), else logs in
+   default-projects-dir."
+  []
+  (let [property (System/getProperty "laser-show.log-dir")]
+    (if (str/blank? property)
+      (str default-projects-dir "/logs")
+      property)))
+
 (def zip-filenames
   "Filenames used inside the project zip file."
   {:project-metadata "project-metadata.edn"
