@@ -10,9 +10,9 @@
 
 (def clauses
   "The clauses of docs/OUTPUT_DRIVERS.md §1.7 a recording driver checks, the
-   keys of :unchecked: :c-1 is a frame's shape and its finite numbers, :c-2
-   the [] after a failed call (§1.4)."
-  #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12})
+   keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
+   [] after a failed call (§1.4), :c-13 the dark tail before a stop's close."
+  #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers
   [ready]
@@ -76,8 +76,16 @@
   (when (not= (expected-thread call id) thread)
     [[:c-7 (str "on " thread ", not " (expected-thread call id))]]))
 
+(defn- no-dark-tail?
+  [{:keys [last-sends in reopened? send-threw?]}]
+  (and (seq last-sends)
+       (not reopened?)
+       (empty? in)
+       (not send-threw?)
+       (boolean (some false? last-sends))))
+
 (defn- call-problems
-  [{:keys [id opened? closes in reopened? dark-next?]} {:keys [call thread frame]}]
+  [{:keys [id opened? closes in reopened? dark-next?] :as session} {:keys [call thread frame]}]
   (if-not opened?
     [[:c-3 "on a session its :open never returned"]]
     (concat
@@ -90,16 +98,19 @@
        [[:c-3 (str "while its " (first in) " runs")]])
      (thread-problems call id thread)
      (when (and (= :send call) dark-next? (seq frame))
-       [[:c-2 (str "sent " (count frame) " points after a call that threw, not []")]]))))
+       [[:c-2 (str "sent " (count frame) " points after a call that threw, not []")]])
+     (when (and (= :close call) (zero? (long closes)) (no-dark-tail? session))
+       [[:c-13 "closed after a lit frame with no dark tail"]]))))
 
 (defn- entered
-  [state {:keys [call session]}]
+  [state {:keys [call session frame]}]
   (if (get-in state [:sessions session :opened?])
     (update-in state [:sessions session]
                #(cond-> %
                   (= :close call) (update :closes inc)
                   (#{:send :ready?} call) (update :in conj call)
-                  (= :send call) (assoc :dark-next? false)))
+                  (= :send call) (-> (assoc :dark-next? false)
+                                     (update :last-sends conj-kept 3 (empty? frame)))))
     state))
 
 (defn- left
@@ -107,6 +118,7 @@
   (if (and (#{:send :ready?} call) (get-in state [:sessions session :opened?]))
     (update-in state [:sessions session]
                #(cond-> (update % :in disj call)
+                  (= :send call) (assoc :send-threw? (not= :ok outcome))
                   (= :reopen outcome) (assoc :reopened? true)
                   (and (= :error outcome) (not blank?)) (assoc :dark-next? true)))
     state))
@@ -115,7 +127,8 @@
   [state {:keys [session outcome]}]
   (cond-> (update state :opening dissoc session)
     (= :ok outcome) (assoc-in [:sessions session]
-                              {:id (get-in state [:opening session]) :opened? true :closes 0 :in #{}})))
+                              {:id (get-in state [:opening session]) :opened? true :closes 0 :in #{}
+                               :last-sends []})))
 
 (defn- step
   [state {:keys [call at session thread frame limit id] :as event}]

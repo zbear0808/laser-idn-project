@@ -9,7 +9,6 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.domains :as domains]
             [laser-show.animation.chains :as chains]
@@ -82,9 +81,9 @@
   (get-in inputs [:projector-effects projector-id :items]))
 
 (defn- stalled
-  [snapshot now-ns]
+  [snapshot now-ns now-wall-ms]
   (ex-info "Show clock stalled"
-           {:stale-ms (timing/nanos->ms (- (long now-ns) (long (:at-ns snapshot))))}))
+           {:stale-ms (show-time/snapshot-age-ms snapshot now-ns now-wall-ms)}))
 
 (defn- stamp
   [snapshot frame]
@@ -178,9 +177,10 @@
       (try
         (let [snapshot (show-time/latest)
               _ (when snapshot
-                  (let [now (System/nanoTime)]
-                    (when (show-time/stale? snapshot now)
-                      (throw (stalled snapshot now)))))
+                  (let [now (System/nanoTime)
+                        wall (System/currentTimeMillis)]
+                    (when (show-time/stale? snapshot now wall)
+                      (throw (stalled snapshot now wall)))))
               frame (projector-frame projector-id snapshot)
               fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
               frame (cond-> frame fit (vary-meta assoc :fit fit))]

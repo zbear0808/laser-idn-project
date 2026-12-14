@@ -424,7 +424,7 @@
       (is (dac/wait-for! #(<= 6 (count (dac/frames fake))) 5000))
       (test-engines/stop! engine)
       (is (empty? (dac/violations fake :commands fake-dac/app-commands)))
-      (dac/frames fake)
+      (filterv (comp seq :samples) (dac/frames fake))
       (finally
         (test-engines/stop! engine)
         (dac/stop! fake)))))

@@ -210,7 +210,8 @@
                            :title (str "Replace " n "'s " (what-text (:what row)) " with the show's?")
                            :message (str "This changes where " n " can draw.")
                            :confirm-label "Replace"
-                           :confirm-event {:event/type :rig/use-show-setup :projector-id projector-id}})}))))
+                           :confirm-event {:event/type :rig/use-show-setup :projector-id projector-id}
+                           :safety? true})}))))
 
 (defn- use-show-setup-after
   [state projector-id]

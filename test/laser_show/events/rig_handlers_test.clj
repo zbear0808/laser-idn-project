@@ -235,6 +235,7 @@
             :confirm-label "Replace" :confirm-event {:event/type :rig/use-show-setup :projector-id :a}}
            (select-keys (get-in asked [:ui :dialogs :confirm]) [:open? :title :message :confirm-label :confirm-event]))
         "Use the show's… asks first")
+    (is (true? (get-in asked [:ui :dialogs :confirm :safety?])) "a question that lets light out: Enter cancels it")
     (testing "off the air, Replace applies: one undo step, never unsaved"
       (let [effects (pipeline/event-effects s {:event/type :rig/use-show-setup :projector-id :a})
             used (:state effects)]
