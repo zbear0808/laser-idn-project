@@ -107,10 +107,9 @@
   '#{clojure.core/deftype clojure.core/defrecord})
 
 (defn graph
-  "The graph of analysis a over the files under root: :nodes by id, :edges
-  sorted by from and to (kinds, origin, sites), and :roots: :main (the
-  config's :roots), :app and each origin's but src. A type's constructors
-  reach the type, whose methods' uses kondo gives to the type."
+  "The graph of analysis a under root: :nodes by id, :edges sorted by from
+  and to (kinds, origin, sites), and :roots (:main, :app, each origin's but
+  src). A type's constructors reach the type, which holds its methods' uses."
   [root config a]
   (let [rel #(relative root %)
         origin #(origin-of (:paths config) (rel %))
