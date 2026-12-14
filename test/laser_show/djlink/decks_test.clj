@@ -122,6 +122,36 @@
           (is (nil? (:track d)))
           (is (false? (:playing? d))))))))
 
+(deftest metadata-before-its-status-test
+  (testing "beat-link can deliver a new track's metadata before the status that loads it"
+    (let [new-metadata (assoc fx/strobe-metadata :source [3 "USB_SLOT" 42])
+          before (-> decks/empty-snapshot
+                     (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)
+                     (decks/step-metadata 1 (assoc fx/strobe-metadata :title "Old" :source [1 "USB_SLOT" 41]))
+                     (decks/step-signature 1 "old-sig")
+                     (decks/step-metadata 1 new-metadata)
+                     (decks/step-signature 1 "new-sig"))]
+      (is (nil? (:track (get (decks/decks before {}) 1)))
+          "metadata for another track than the status's names no track")
+      (let [d (get (decks/decks (decks/step-status before (fx/status 1 :source [3 "USB_SLOT" 42]) 1) {}) 1)]
+        (is (= {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :signature "new-sig"} (:track d))
+            "the status for that track keeps its metadata and signature")
+        (is (= 128.0 (:bpm d))))))
+  (testing "new metadata drops the last track's signature"
+    (let [snapshot (-> decks/empty-snapshot
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)
+                       (decks/step-metadata 1 (assoc fx/strobe-metadata :source [1 "USB_SLOT" 41]))
+                       (decks/step-signature 1 "old-sig")
+                       (decks/step-metadata 1 (assoc fx/strobe-metadata :source [1 "USB_SLOT" 42]))
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 42]) 1))]
+      (is (= {:title "Strobe" :artist "deadmau5" :duration-ms 637000} (:track (get (decks/decks snapshot {}) 1))))))
+  (testing "a status for yet another track still drops metadata keyed to the last one"
+    (let [snapshot (-> decks/empty-snapshot
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)
+                       (decks/step-metadata 1 (assoc fx/strobe-metadata :source [1 "USB_SLOT" 41]))
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 43]) 1))]
+      (is (nil? (get-in snapshot [:players 1 :metadata]))))))
+
 (deftest started-at-test
   (let [s1 (decks/step-status decks/empty-snapshot (fx/status 1) 100)
         s2 (decks/step-status s1 (fx/status 1 :playing? true) 200)
