@@ -75,7 +75,7 @@ The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projecto
 
 ### Grid
 
-The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with a row of shapes. Column headers can give every cue in a column a default target, and when the project has zone patterns, the header shows their pads (the Pattern row).
+The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target, and when the project has zone patterns, the header shows their pads (the Pattern row).
 
 ### Cue chain editor
 

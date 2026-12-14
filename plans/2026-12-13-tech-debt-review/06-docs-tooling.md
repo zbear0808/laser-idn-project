@@ -17,7 +17,7 @@ The scripted doc checks are green: `laser-show.docs-test` passed 5/5, and `plans
 7. **`docs/CLJFX_STATE_MANAGEMENT.md` is 792 lines, mostly a generic tutorial.** 12-07 Q8 found that its async patterns write state from futures, which AGENTS forbids. AGENTS.md points agents at it as the state doc. **Med.** It is the most-linked state doc and it teaches a banned pattern. Status: open. Keep the `#reactive-state-in-this-app` anchor.
 8. **Done or mostly-done plans not deleted (planning guide rule 11, `.agents/rules/planning-guide.md:45`):**
    - `plans/2026-12-03-zones-revisions.md`: "In progress" since `426648c2`, last touched `d3831f7d` (12-11). Check it against git, then mark it done or narrow it.
-   - `plans/2026-12-04-default-project.md`: phases 1–2 are on master; `default-project/p3` is unmerged.
+   - `plans/2026-12-04-default-project.md@94b9a40d`: phases 1–2 are on master; `default-project/p3` is unmerged.
    - `plans/2026-12-04-frame-copying/`: phases 1–5 merged; 6–8 "Future", waiting on Q7–Q9.
    - `plans/2026-12-02-performance-recording/`: most phases merged; it already points to its deleted phase docs by sha.
    - **7 "Review" folders**: 12-03 improvement, 12-03 ux, 12-04 tech-debt, 12-07 consolidation (52 files, 5,167 lines, mostly as-built, verify and brief docs), 12-12 halve, 12-12 simple-ux, 12-13 alpha-readiness. Each later review re-reconciles the earlier ones, and nothing retires them.

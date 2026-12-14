@@ -16,41 +16,57 @@
   :pattern-pads {},
   :default-target nil,
   :vibes
-  {:order [:vibe-1 :vibe-2],
-   :next-id 3,
+  {:order [:vibe-1 :vibe-2 :vibe-3],
+   :next-id 4,
    :library
    {:vibe-1
     {:color "#4A90D9",
      :hit
-     {:cells [[0 0] [1 0] [2 0] [3 0]],
+     {:cells [[0 1] [1 1] [2 1] [3 1]],
       :select :shuffle,
       :mode :decay,
       :beats 1.0},
      :allow-audience? false,
      :name "Shapes",
-     :flash {:cue [6 0], :fx [], :solo? true},
+     :flash {:cue [5 0], :fx [], :solo? true},
      :energy 2,
      :id :vibe-1,
      :bed nil,
      :fx [],
      :accent
-     {:cells [[4 0]], :select :shuffle, :mode :decay, :beats 2.0}},
+     {:cells [[5 1]], :select :shuffle, :mode :decay, :beats 2.0}},
     :vibe-2
     {:color "#9B59B6",
      :hit
-     {:cells [[5 0] [7 0]],
+     {:cells [[0 3] [1 3] [2 3] [7 3]],
       :select :shuffle,
       :mode :decay,
       :beats 1.0},
      :allow-audience? false,
      :name "Lines",
-     :flash {:cue [4 0], :fx [], :solo? true},
+     :flash {:cue [6 3], :fx [], :solo? true},
      :energy 3,
      :id :vibe-2,
      :bed nil,
      :fx [],
      :accent
-     {:cells [[6 0]], :select :shuffle, :mode :decay, :beats 2.0}}},
+     {:cells [[4 3]], :select :shuffle, :mode :decay, :beats 2.0}},
+    :vibe-3
+    {:color "#E67E22",
+     :hit
+     {:cells [[0 2] [1 2] [2 2] [3 2]],
+      :select :shuffle,
+      :mode :decay,
+      :beats 1.0},
+     :allow-audience? false,
+     :name "Rings",
+     :flash {:cue [7 2], :fx [], :solo? true},
+     :energy 1,
+     :id :vibe-3,
+     :bed nil,
+     :fx [],
+     :accent
+     {:cells [[6 2]], :select :shuffle, :mode :decay, :beats 2.0}}},
    :settings
    {:quick-tap-ms 150,
     :lock-hold-ms 600,

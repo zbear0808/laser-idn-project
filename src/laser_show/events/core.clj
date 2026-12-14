@@ -13,6 +13,7 @@
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.state.recovery-store :as recovery-store]
@@ -218,6 +219,12 @@
       (run-inline (assoc on-loaded :file-path file-path :contents files) dispatch)
       (when on-failed
         (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
+
+(defn- effect-load-example
+  [{:keys [example on-loaded on-failed]} dispatch]
+  (if-let [contents (examples/read-example example)]
+    (run-inline (assoc on-loaded :example example :contents contents) dispatch)
+    (run-inline (assoc on-failed :example example) dispatch)))
 
 (defn- effect-remember-recent
   [{:keys [path file-path]} _dispatch]
@@ -836,6 +843,7 @@
     :output/release-dark-latch effect-release-dark-latch
     :project/save effect-save-project
     :project/load effect-load-project
+    :example/load effect-load-example
     :recent/remember effect-remember-recent
     :settings/write effect-settings-write
     :recent/read effect-read-recent

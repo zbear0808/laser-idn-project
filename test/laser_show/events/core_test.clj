@@ -42,7 +42,7 @@
 (deftest effects-and-co-effects-are-shared-maps-test
   (is (= #{:state :time} (set (keys events/co-effects))))
   (is (= #{:state :dispatch :dispatch-n :dispatch-later :history/gesture-alarm
-           :link/connect :show-clock/read :input/sync-learn
+           :link/connect :show-clock/read :input/sync-learn :example/load
            :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
            :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write
            :cue-file/read :cue-file/write :browser/list
