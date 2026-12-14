@@ -1,6 +1,6 @@
 # Machine settings leave the show; per-OS app folders; MIDI bindings name their controller
 
-**Status:** In progress (P1 `6909788b`, P3 `4a5a1ae9`, P2 `1a05252b` `7ae2205d` on `machine-settings/p1-p3`; as built: `as-built-p1-p3.md`)   **Last verified against:** ae55a75c (`src/` and `test/` unchanged at 2779e7f0)
+**Status:** Done (P1–P3, landed with alpha wave 1) progress (P1 `6909788b`, P3 `4a5a1ae9`, P2 `1a05252b` `7ae2205d` on `machine-settings/p1-p3`; as built: `as-built-p1-p3.md`)   **Last verified against:** ae55a75c (`src/` and `test/` unchanged at 2779e7f0)
 **Depends on:** none   **Supersedes:** none   **Related findings:** alpha-readiness 03 A4, A5, A6; 02 F9; 06 F10; consolidation-review 12 F-2 (`plans/2026-12-07-consolidation-review/12-dead-code-plan.md:231`, built as `as-built-w3-input-state.md`); improvement-review 05 #5, #7
 
 Tier 2: it changes the saved files (`persistent-state-mapping`, `[:config :input :trigger-map]`'s key shape, `rig.edn`'s and `recent.edn`'s place, a NEW `settings.edn`). The contract is `01-contract.md`.
