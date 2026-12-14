@@ -6,6 +6,7 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
@@ -214,8 +215,8 @@
         (is (nil? (:cue (at idx 3.2))) "nor its clips' origins")))
     (testing "a take lane's don't, until auditioned"
       (let [lane (-> (show [(press :p :hit 1.0 0.25)])
-                     (model/add-take :t {:id :k1 :span [0.0 4.0] :items [(press :q :hit 2.0 0.25)]})
-                     (model/add-take :t {:id :k2 :span [0.0 4.0] :items [(press :r :hit 3.0 0.25)]}))]
+                     (model/apply-op {:op :add-take :track-id :t :take {:id :k1 :span [0.0 4.0] :items [(press :q :hit 2.0 0.25)]}})
+                     (model/apply-op {:op :add-take :track-id :t :take {:id :k2 :span [0.0 4.0] :items [(press :r :hit 3.0 0.25)]}}))]
         (is (close? 0.5 (:beats (:hit (at (index-of lane) 3.5)))) "the main lane: Take 2's copy at 3.0")
         (is (close? 1.5 (:beats (:hit (at (index-of lane {:audition {:t :k1}}) 3.5)))) "Take 1 auditioned: its 2.0")))
     (testing "a pass quiets what it records"
@@ -266,7 +267,11 @@
         (is (= [[3.0 [:scale :intensity]]] (mapv (juxt :offset effect-ids) (replay/look-at (index-of f) 4.5 #{}))))))
     (testing "look-ctx: the show's beats and ms moved on by the offset"
       (let [ctx (replay/look-ctx {:accumulated-beats 2.0 :effective-beats 2.0 :accumulated-ms 1000.0 :time-ms 1000.0 :bpm 120.0} 3.0)]
-        (is (= [5.0 5.0 2500.0 2500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))))
+        (is (= [5.0 5.0 2500.0 2500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))
+    (testing "look-ctx of a just-started cue's clock: its constructor gives every field"
+      (let [cue-ctx (cue-timing/get-cue-timing-context (cue-timing/create-cue-timing-state 0 0.0) 120.0)
+            ctx (replay/look-ctx cue-ctx 1.0)]
+        (is (= [1.0 1.0 500.0 500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))))
 
 (defn- zone-hop [] (first (:items (reactions/reaction-cell :zone-hop nil))))
 

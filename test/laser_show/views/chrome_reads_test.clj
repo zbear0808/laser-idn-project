@@ -6,6 +6,8 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.harness :as harness]
@@ -14,11 +16,11 @@
             [laser-show.views.toolbar :as toolbar]))
 
 (def ^:private watched
-  {#'subs/vibe-lint :lint
-   #'subs/connection-status :connection
-   #'subs/low-fps-projectors :low-fps
+  {#'vibe-subs/vibe-lint :lint
+   #'projector-subs/connection-status :connection
+   #'projector-subs/low-fps-projectors :low-fps
    #'subs/playing-cues :playing-cues
-   #'subs/vibes-tab-label :tab-label})
+   #'vibe-subs/vibes-tab-label :tab-label})
 
 (defn- streaming
   [fps]

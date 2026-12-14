@@ -1,0 +1,60 @@
+(ns laser-show.subs.timeline-test
+  (:require
+   [cljfx.api :as fx]
+   [clojure.test :refer [deftest is testing]]
+   [laser-show.animation.effects.calibration]
+   [laser-show.animation.effects.color]
+   [laser-show.animation.effects.intensity]
+   [laser-show.animation.effects.points]
+   [laser-show.animation.effects.shape]
+   [laser-show.animation.effects.zone]
+   [laser-show.output.driver]
+   [laser-show.state.domains :as domains]
+   [laser-show.subs :as subs]
+   [laser-show.subs.timeline :as timeline-subs]
+   [laser-show.test-support.subs :refer [base-state context status-write dialog-u1]]
+   [laser-show.timeline.shows :as shows]))
+
+(def ^:private dialog-u2 #uuid "00000000-0000-0000-0000-00000000d1a2")
+
+(deftest timeline-dialog-subs-ignore-playback-and-other-shows-test
+  (let [ctx (context (assoc-in base-state [:chains :shows] {dialog-u1 {:editor-type :timeline :name "One" :items []}
+                                                            dialog-u2 {:editor-type :timeline :items []}}))
+        show (fx/sub-ctx ctx subs/show-cue dialog-u1)
+        ui (fx/sub-ctx ctx timeline-subs/timeline-ui dialog-u1)]
+    (is (= "One" (:name show)))
+    (is (= {:selection #{} :cursor-beat 0.0} ui))
+    (testing "the show clock's status doesn't invalidate the dialog's subs"
+      (let [ctx' (status-write ctx)]
+        (is (identical? show (fx/sub-ctx ctx' subs/show-cue dialog-u1)))
+        (is (identical? ui (fx/sub-ctx ctx' timeline-subs/timeline-ui dialog-u1)))))
+    (testing "another show's edits and view don't either"
+      (let [ctx' (-> ctx
+                     (fx/swap-context assoc-in [:chains :shows dialog-u2 :name] "Other")
+                     (fx/swap-context assoc-in [:ui :timeline-editor dialog-u2 :selection] #{:x}))]
+        (is (identical? show (fx/sub-ctx ctx' subs/show-cue dialog-u1)))
+        (is (identical? ui (fx/sub-ctx ctx' timeline-subs/timeline-ui dialog-u1)))))
+    (testing "a show that isn't there is nil, not an empty cue"
+      (is (nil? (fx/sub-ctx ctx subs/show-cue (random-uuid)))))))
+
+(deftest timeline-transport-reads-the-show-key-test
+  (let [ctx (context (-> base-state
+                         (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []})
+                         (assoc-in [:chains :cue-chains [0 0]] {:editor-type :timeline :items []})
+                         (assoc-in [:playback :active-cues [0 0]] {:run :r0 :timeline? true})))]
+    (is (= :stopped (fx/sub-ctx ctx timeline-subs/timeline-transport dialog-u1)) "a grid cell's run isn't the show's")
+    (is (= :playing (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
+                                                 {:run :r1 :timeline? true})
+                                timeline-subs/timeline-transport dialog-u1)))
+    (is (= :paused (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
+                                                {:run :r1 :timeline? true :paused? true})
+                               timeline-subs/timeline-transport dialog-u1)))))
+
+(deftest timecode-chip-names-the-source-test
+  (let [chip #(fx/sub-ctx (context (assoc-in (domains/build-initial-state) [:backend :timecode] %)) timeline-subs/timecode-chip)]
+    (is (= {:state :stopped :text "MTC —" :tooltip "No MIDI timecode coming in (Settings → Timecode)"}
+           (chip {:source :mtc :state :stopped})))
+    (is (= {:state :running :text "LTC 01:02:03:10" :tooltip "Following LTC (Settings → Timecode)"}
+           (chip {:source :ltc :state :running :text "01:02:03:10"})))
+    (is (= "Art-Net timecode dropped out: carrying on at the last speed"
+           (:tooltip (chip {:source :artnet :state :freewheel :text "00:00:01:00"}))))))

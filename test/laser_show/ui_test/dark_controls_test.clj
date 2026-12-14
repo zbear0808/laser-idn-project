@@ -6,6 +6,7 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -49,7 +50,7 @@
       (ui/wait-for! #(every? (fn [cell] (ui/has-style-class? cell "grid-cell-held")) ["#grid-cell-0-0" "#grid-cell-1-0"])))
     (testing "Play is refused, with the notice (R9)"
       (ui/click! robot "#play-btn")
-      (ui/wait-for! #(= h/blackout-hint (get-in (state/get-raw-state) [:ui :notice :text])))
+      (ui/wait-for! #(= notice/blackout-hint (get-in (state/get-raw-state) [:ui :notice :text])))
       (is (not (dark-controls-playing?)))
       (is (dark-controls-dark?)))))
 
@@ -83,7 +84,7 @@
     (ui/wait-for! dark-controls-dark?)
     (testing "a 0.3 s press: still dark, and the notice says how"
       (is (dark-controls-hold! robot 300))
-      (ui/wait-for! #(= h/blackout-hint (get-in (state/get-raw-state) [:ui :notice :text])))
+      (ui/wait-for! #(= notice/blackout-hint (get-in (state/get-raw-state) [:ui :notice :text])))
       (is (events/flush!))
       (is (dark-controls-dark?))
       (is (not (dark-controls-playing?))))

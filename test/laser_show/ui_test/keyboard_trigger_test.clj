@@ -3,7 +3,7 @@
    the input router and mapper, and the actions the musician actually plays."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]

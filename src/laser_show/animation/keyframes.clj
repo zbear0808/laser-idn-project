@@ -73,26 +73,25 @@
       (u/fmod (/ (time/get-loop-time-from-context context time-unit) period') 1.0))))
 
 (defn calculate-spatial-position
-  "The position in 0..1 of the context's point for a spatial driver
-   (:point-index, :pos-x, :pos-y, :radial, normalized by config's :normalize?)."
+  "The 0..1 position of the context's point for a spatial driver (:point-index,
+   :pos-x, :pos-y, :radial; config's :normalize?). A context with no point reads
+   as point 0: 0.5 on :pos-x and :pos-y, else 0.0."
   (^double [driver context]
    (calculate-spatial-position driver context default-config))
   (^double [driver context config]
-   (let [x (double (or (:x context) 0.0))
-         y (double (or (:y context) 0.0))
-         point-index (long (or (:point-index context) 0))
-         point-count (long (or (:point-count context) 1))
-         normalize? (:normalize? config)]
+   (let [{:keys [x y point-index point-count]} context]
      (case driver
-       :point-index (let [pc (double point-count)]
-                      (if (<= pc 1.0)
-                        0.0
-                        (double (/ (double point-index) (double (- pc 1.0))))))
-       :pos-x (/ (+ x 1.0) 2.0)
-       :pos-y (/ (+ y 1.0) 2.0)
-       :radial (let [dist (Math/sqrt (+ (* x x) (* y y)))
-                     max-dist (double (if normalize? sqrt-2 1.0))]
-                 (min 1.0 (/ dist max-dist)))
+       :point-index (if (and point-index point-count (> (double point-count) 1.0))
+                      (/ (double point-index) (- (double point-count) 1.0))
+                      0.0)
+       :pos-x (if (some? x) (/ (+ (double x) 1.0) 2.0) 0.5)
+       :pos-y (if (some? y) (/ (+ (double y) 1.0) 2.0) 0.5)
+       :radial (if (and (some? x) (some? y))
+                 (let [x (double x)
+                       y (double y)]
+                   (min 1.0 (/ (Math/sqrt (+ (* x x) (* y y)))
+                               (double (if (:normalize? config) sqrt-2 1.0)))))
+                 0.0)
        0.0))))
 
 (defn get-keyframe-position

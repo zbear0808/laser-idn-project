@@ -7,6 +7,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.dialogs.common :as common]))
@@ -40,7 +41,7 @@
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-pattern-editor)
         cue-key (:cue-key dialog-data)
         kind (edited-kind dialog-data)
-        {:keys [effect-path] pattern :effect} (fx/sub-ctx context subs/cue-stage-effect cue-key kind)
+        {:keys [effect-path] pattern :effect} (fx/sub-ctx context routing-subs/cue-stage-effect cue-key kind)
         {:keys [none remove-tip remove-event]} (kinds kind)
         close {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor}]
     {:fx/type :v-box

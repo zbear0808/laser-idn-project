@@ -12,6 +12,7 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
@@ -241,7 +242,7 @@
 (defn- timeline-automation
   [context base param-key]
   (when-let [show-id (chain-paths/show-of-edit (:domain base) (:entity-key base))]
-    (fx/sub-ctx context subs/param-automation show-id (:effect-instance-id base) param-key)))
+    (fx/sub-ctx context timeline-subs/param-automation show-id (:effect-instance-id base) param-key)))
 
 (defn- modulate-button
   [{:keys [fx/context desc base param-key modulated? toggle-event]}]

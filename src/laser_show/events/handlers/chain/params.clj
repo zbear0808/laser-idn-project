@@ -10,6 +10,7 @@
    [laser-show.animation.text :as text]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
+   [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.routing.zone-patterns :as zone-patterns]))
 
@@ -126,10 +127,10 @@
       state)))
 
 (defn handle-update-param-from-text
-  "Sets :param-key from its text field's :text (h/parse-number-text with
+  "Sets :param-key from its text field's :text (phrases/parse-number-text with
    :min, :max, :is-int?); unchanged when it isn't a number."
   [state config {:keys [effect-path param-key min max is-int? text]}]
-  (if-some [number (h/parse-number-text text min max is-int?)]
+  (if-some [number (phrases/parse-number-text text min max is-int?)]
     (let [items-path (:items-path config)
           items-vec (vec (get-in state items-path []))
           updated-items (assoc-in items-vec (conj (vec effect-path) :params param-key) number)]

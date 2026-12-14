@@ -22,6 +22,8 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-capture :as recording-capture]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.vibes.engine :as engine])
@@ -119,7 +121,7 @@
       (:show-clock/read effects)
       (let [[s' p] (w-run s (assoc (get-in effects [:show-clock/read :on-read])
                                    :clock (if (get-in effects [:show-clock/read :capture?])
-                                            (assoc (recording/capture-clock rt) :now-ms t)
+                                            (assoc (recording-capture/capture-clock rt) :now-ms t)
                                             {:beats (show-time/global-beats rt) :running? true :now-ms t}))
                           t rt)]
         [s' (or problem p)])
@@ -326,8 +328,8 @@
                                      log)
                      end (or (some #(when (and (= :voice-end (:kind %)) (= (:run v) (:run %))) (stamp %)) log) e)]
                :when (and (not-any? #(> (double (stamp %)) (double b)) earlier)
-                          (not (< (- (double end) (double b)) model/min-clip-length))
-                          (recording/voice-clip v b end 0.0 {}))
+                          (not (< (- (double end) (double b)) takes/min-clip-length))
+                          (recording-takes/voice-clip v b end 0.0 {}))
                t (get-in sess [:routes (:role v)])
                :when (contains? leaves t)
                :let [lane (filter #(and (= t (:track-id %)) (:take-id %)

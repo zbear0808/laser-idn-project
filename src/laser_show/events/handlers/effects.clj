@@ -5,6 +5,7 @@
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.events.helpers :as h]
+           [laser-show.common.timing :as timing]
            [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
            [laser-show.vibes.reactions :as reactions]
@@ -36,7 +37,7 @@
   (h/handle-copy-to-clipboard state
                               [:chains :effect-chains [col row]]
                               :effects-cell
-                              (h/current-time-ms event)))
+                              (timing/current-time-ms event)))
 
 (defn- handle-effects-paste-cell
   [{:keys [col row] :as event}]

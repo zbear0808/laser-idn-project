@@ -9,6 +9,8 @@
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as recovery-store])
@@ -83,7 +85,7 @@
                                     {:reason (u/error-text e)}))]
     (if opened
       (let [restored (assoc-in opened [:project :saved-document] (get-in state [:project :saved-document]))
-            effects (h/show-notice restored
+            effects (notice/show-notice restored
                                    (str "Restored your unsaved work"
                                         (when (number? written-at) (str " from " (clock-text written-at)))
                                         ". Save to keep it.")
@@ -94,8 +96,8 @@
 
 (defn- handle-load-failed
   [{:keys [state reason] :as event}]
-  (let [now (h/current-time-ms event)]
-    (with-set-aside (h/show-notice (close-offer state)
+  (let [now (timing/current-time-ms event)]
+    (with-set-aside (notice/show-notice (close-offer state)
                                    (str "The recovered copy couldn't be opened"
                                         (when (string? reason) (str ": " reason))
                                         ". It was kept in the recovery folder as "
@@ -106,7 +108,7 @@
 (defn- handle-decline
   [{:keys [state] :as event}]
   (if (get-in state (conj offer-path :open?))
-    (with-set-aside {:state (close-offer state)} state (h/current-time-ms event))
+    (with-set-aside {:state (close-offer state)} state (timing/current-time-ms event))
     {}))
 
 (defn handle

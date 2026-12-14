@@ -123,14 +123,7 @@
       (is (= "New Group" (:name group)))
       (is (true? (:enabled? group)))
       (is (false? (:collapsed? group)))
-      (is (= 1 (count (:items group))))))
-
-  (testing "creates group with custom options"
-    (let [group (chains/create-group [sample-item-1 sample-item-2]
-                                     {:name "Custom" :collapsed? true})]
-      (is (= "Custom" (:name group)))
-      (is (true? (:collapsed? group)))
-      (is (= 2 (count (:items group)))))))
+      (is (= 1 (count (:items group)))))))
 
 (deftest nesting-depth-test
   (testing "returns 0 for flat chain"

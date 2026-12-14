@@ -7,9 +7,11 @@
    every cue, effect and preview reference to it (routing.refs)."
   (:require [clojure.string :as str]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
+            [laser-show.state.domains :as domains]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]))
 
@@ -30,12 +32,11 @@
   [{:keys [state]}]
   {:state (-> state
               (update-in [:ui :dialogs :zone-group-editor] merge
-                         {:open? true
-                          :editing? false
-                          :group-id nil
-                          :name ""
-                          :description ""
-                          :color "#808080"}))})
+                         (assoc domains/new-zone-group
+                                :open? true
+                                :editing? false
+                                :group-id nil
+                                :name "")))})
 
 (defn unique-group-id
   "A new group's id from its name: :group- and the name lower-cased, each run
@@ -52,13 +53,11 @@
          first)))
 
 (defn- handle-zone-groups-create-new
-  [{:keys [name description color state]
-    :or {description "" color "#808080"}}]
+  [{:keys [name state] :as event}]
   (let [group-id (unique-group-id state name)
-        new-group {:id group-id
-                   :name name
-                   :description description
-                   :color color}]
+        new-group (merge domains/new-zone-group
+                         (select-keys event [:description :color])
+                         {:id group-id :name name})]
     {:state (-> state
                 (assoc-in [:zone-groups group-id] new-group)
                 (assoc-in [:zone-group-ui :selected-group] group-id)
@@ -214,7 +213,7 @@
                         (assoc-in [:zone-group-ui :selected-group] (when-not (= selected group-id) selected)))
           notice (str "Deleted " deleted-name
                       (when owners (str " · " (replaced-text state owners target))))]
-      (h/show-notice new-state notice :info))))
+      (notice/show-notice new-state notice :info))))
 
 (defn- handle-zone-groups-edit
   [{:keys [group-id state]}]
@@ -227,8 +226,8 @@
                               :editing? true
                               :group-id group-id
                               :name (:name group "")
-                              :description (:description group "")
-                              :color (:color group "#808080")}))})))
+                              :description (:description group (:description domains/new-zone-group))
+                              :color (:color group (:color domains/new-zone-group))}))})))
 
 (defn- handle-zone-groups-save-edit
   [{:keys [group-id name description color state]}]

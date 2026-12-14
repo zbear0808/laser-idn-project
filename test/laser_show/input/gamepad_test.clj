@@ -1,6 +1,6 @@
 (ns laser-show.input.gamepad-test
   (:require [clojure.test :refer [deftest testing is]]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]

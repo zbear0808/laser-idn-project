@@ -8,6 +8,8 @@
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -424,9 +426,9 @@
         {drawer-open? :open? preset-tab :preset-tab effect-tab :effect-tab} (:add-panel timeline-prefs)
         inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
-        explain (fx/sub-ctx context subs/target-explain (shows/play-key show-id))
+        explain (fx/sub-ctx context routing-subs/target-explain (shows/play-key show-id))
         global-bpm (fx/sub-ctx context subs/bpm)
-        transport (fx/sub-ctx context subs/timeline-transport show-id)
+        transport (fx/sub-ctx context timeline-subs/timeline-transport show-id)
         ruler-opts {:mode (:ruler-mode timeline-prefs)
                     :bpm (playback/cue-bpm cue global-bpm)
                     :tc-start (tc/tc-start cue)
@@ -519,7 +521,7 @@
                     :automation-edit automation-edit
                     :auto-selection (:auto-selection timeline-ui)
                     :draw-mode? (boolean (:draw-mode? timeline-ui))
-                    :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
+                    :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press input/on-press
             :on-drag input/on-drag

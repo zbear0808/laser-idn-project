@@ -10,7 +10,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.test-support.desc :as desc]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -38,7 +38,7 @@
 
 (def ^:private window-title "Zone Pattern — Cue A1 \"Beams\"")
 
-(defn- zone-names [] (subs/names-ctx (desc/context (state/get-raw-state))))
+(defn- zone-names [] (routing-subs/names-ctx (desc/context (state/get-raw-state))))
 
 (defn- style-item [style] (str (zone-patterns/style-names style) "   " (zone-pattern-editor/style-lanes style (zone-names))))
 

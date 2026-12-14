@@ -9,10 +9,11 @@
             [laser-show.events.core :as events]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -351,7 +352,7 @@
           _ (ui/wait-for! #(= n (count (mapcat :spans (tr-shown)))))
           _ (ui/sync-fx!)
           before (tr-pixels "#timeline-lanes")]
-      (events/write-state! (fn [s] (:state (recording/write-pass s report))))
+      (events/write-state! (fn [s] (:state (recording-takes/write-pass s report))))
       (tr-tick! show-id 2.0 nil)
       (ui/wait-for! #(some :take/source (get-in (lanes) [:cue :items])))
       (ui/wait-for! #(not (ui/visible? "#timeline-record-overlay")))
@@ -457,7 +458,7 @@
         session (get-in (tr-state) [:recording :session])
         rec {:session sid :key (shows/play-key show-id) :current 1 :state :recording :stamped-to 4
              :passes {1 {:start 0.5 :start-ms 0.0 :stamps {1 0.5 2 0.5 3 0.62 4 1.536} :offsets {}}}}
-        [_ passes] (recording/draw-passes nil {:session session :log (get-in (tr-state) [:recording :log]) :written #{}} rec 2.0)
+        [_ passes] (recording-takes/draw-passes nil {:session session :log (get-in (tr-state) [:recording :log]) :written #{}} rec 2.0)
         hit (:id (tr-track show-id "HIT"))
         row {:id hit :kind :track :y 0 :h 36}
         data {:session session :mode :replace :view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 400.0 :height 200.0}
@@ -533,7 +534,7 @@
               :items [{:id #uuid "00000000-0000-4000-8000-00000000c10e" :type :preset :preset-id :circle :enabled? true}]
               :recorded {:role :hit :voice :hit :cell [0 0] :vibe :vibe-1 :session :s :pass 1 :allow-audience? false}}]
     (events/write-state! update-in (conj (shows/show-path show-id) :items) conj clip)
-    (let [ids #(subs/audience-clip-ids (tr-state) (get-in (tr-state) (conj (shows/show-path show-id) :items)))
+    (let [ids #(timeline-subs/audience-clip-ids (tr-state) (get-in (tr-state) (conj (shows/show-path show-id) :items)))
           canvas-ids #(ui/on-fx-thread
                        (fn [] (get-in (.get (.getProperties ^javafx.scene.Node (ui/query "#timeline-canvas"))
                                             :laser-show.views.components.visual-editors.canvas-interaction/props)

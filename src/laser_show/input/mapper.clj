@@ -1,4 +1,4 @@
-(ns laser-show.events.handlers.input-mapper
+(ns laser-show.input.mapper
   "The input mapper, off cljfx's queue for latency: a continuous event (MIDI
    CC, OSC float) goes to input.store (CC 120 and 123 also release every vibe
    role and MIDI's held triggers); a discrete one looks up [:config :input
@@ -14,25 +14,6 @@
   "Sets the application event dispatcher used for discrete trigger events."
   [dispatch-fn]
   (reset! *dispatch-fn dispatch-fn))
-
-(defn store-keys
-  "The store keys an input event writes: a CC's [:midi device ch cc] (a fader's
-   learn takes it first) and [:midi ch cc] (the :midi modulator's), an OSC value's
-   [:osc path] and [:osc ch cc], another's [:input path] and [source ch control]."
-  [{:keys [type source device channel control path value] :as event}]
-  (cond
-    (input-events/control-change? event)
-    (case source
-      :midi (cond-> []
-              device (conj (store/device-store-key :midi device channel control))
-              :always (conj (store/store-key :midi channel control)))
-      :osc (cond-> [] path (conj [:osc path]) (some? control) (conj (store/store-key :osc channel control)))
-      (cond-> [] path (conj [:input path]) (some? control) (conj (store/store-key source channel control))))
-
-    (and (#{:note-on :note-off :trigger :trigger-release} type) (= :osc source) path (number? value))
-    [[:osc path]]
-
-    :else []))
 
 (defn- update-input-value!
   [source-key value]
@@ -50,7 +31,7 @@
   (cond
     (input-events/control-change? event)
     (let [val (double (:value event))]
-      (run! #(update-input-value! % val) (store-keys event))
+      (run! #(update-input-value! % val) (store/store-keys event))
       (when-let [dispatch (and (all-notes-off? event) @*dispatch-fn)]
         (dispatch {:event/type :vibe/release-all :input-time (:timestamp event)})
         (dispatch {:event/type :trigger/retire :source :midi})))

@@ -32,7 +32,7 @@
             [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -51,7 +51,7 @@
             [laser-show.state.cue-file :as cue-file]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.timeline.recording :as recording])
+            [laser-show.timeline.recording-capture :as recording-capture])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
            [javafx.application Platform]
            [javafx.scene.input Clipboard ClipboardContent]
@@ -188,7 +188,7 @@
   (let [text (failure-text type)]
     (if (or (not (map? state)) (= text (get-in state [:ui :notice :text])))
       {}
-      (h/show-notice state text :error))))
+      (notice/show-notice state text :error))))
 
 (defn- effect-failed!
   [k ^Throwable t dispatch]
@@ -378,7 +378,7 @@
                                         (contains? request :chase-cell)
                                         {:chase-id (show-time/chase-id (:chase-cell request))}
                                         (:capture? request)
-                                        (assoc (recording/capture-clock @show-time/!runtime)
+                                        (assoc (recording-capture/capture-clock @show-time/!runtime)
                                                :now-ms (System/currentTimeMillis))
                                         :else
                                         {:beats (show-time/global-beats)

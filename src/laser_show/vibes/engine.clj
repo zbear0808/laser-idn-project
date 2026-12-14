@@ -6,7 +6,8 @@
    same state and event give the same result. Each press also pulses."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
@@ -380,9 +381,6 @@
                 (assoc-in [:playback :playing?] false))
      :dispatch {:event/type :transport/stop :reason :blackout}}))
 
-(defn- event-time [event]
-  (or (:input-time event) (h/current-time-ms event)))
-
 (defn- duration-words
   [gap-ms]
   (let [s (quot (long gap-ms) 1000)
@@ -403,8 +401,8 @@
     {:state state}
     (let [dark (go-dark state)]
       (if (= :wake reason)
-        (merge dark (h/show-notice (:state dark)
-                                   (str "The computer was asleep for " (duration-words gap-ms) ": " h/blackout-hint)
+        (merge dark (notice/show-notice (:state dark)
+                                   (str "The computer was asleep for " (duration-words gap-ms) ": " notice/blackout-hint)
                                    :warning))
         dark))))
 
@@ -415,15 +413,15 @@
     (if (>= (- t at) restore-hold-ms)
       (bring-light-back state t)
       (let [id [:blackout-hint t]]
-        {:state (assoc-in state [:ui :notice] {:id id :text h/blackout-hint :level :info})
-         :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms h/notice-ms}}))))
+        {:state (assoc-in state [:ui :notice] {:id id :text notice/blackout-hint :level :info})
+         :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms notice/notice-ms}}))))
 
 (defn press
   "A role's press (:vibe/press). BLACKOUT off: it goes on; on: its hold
    begins (release). During blackout no other role does anything. HIT, ACCENT
    and FLASH pulse, and every HIT press is :last-hit-at, the phrase gap's start."
   [state {:keys [role] :as event}]
-  (let [t (event-time event)
+  (let [t (timing/event-time event)
         src (or (:src event) :input)
         dark? (get-in state [:vibe-runtime :blackout?])]
     (cond
@@ -447,7 +445,7 @@
 
 (defn- let-go-of-stuck
   [state {:keys [role] :as event}]
-  (let [t (event-time event)]
+  (let [t (timing/event-time event)]
     (if (watchdog/stuck? state event t)
       (-> (pulse-release state role)
           (cond-> (get-in state [:vibe-runtime :held role]) (let-go-of-hold role t))
@@ -463,7 +461,7 @@
     {:state (let-go-of-stuck state event)}
     (let [state (pulse-release state role)]
       (if (get-in state [:vibe-runtime :held role])
-        (let [t (event-time event)]
+        (let [t (timing/event-time event)]
           (case role
             (:hit :accent) {:state (release-pool state role t false)}
             :flash (let [state (let-go-of-flash-key state)]
@@ -482,7 +480,7 @@
    current and its look waits for blackout to end."
   [state {:keys [vibe] :as event}]
   {:state (if (and (library/vibe state vibe) (not= vibe (get-in state [:vibe-runtime :current])))
-            (change-vibe (forget-stale state) vibe (event-time event))
+            (change-vibe (forget-stale state) vibe (timing/event-time event))
             state)})
 
 (defn release-all
@@ -490,7 +488,7 @@
    when given: HIT and ACCENT stop unless they sustain, FLASH lets go, a held
    VIBE neither switches nor locks."
   [state {:keys [only roles] :as event}]
-  (let [t (event-time event)
+  (let [t (timing/event-time event)
         roles-held (sort-by #(= :flash %)
                             (for [[role {:keys [src]}] (get-in state [:vibe-runtime :held])
                                   :when (and (or (nil? only) (= only src))
@@ -512,7 +510,7 @@
   "The show clock's :vibe/arm {:from}: the rotation waits for a phrase gap or
    a FLASH release, if it still says so and :from still plays."
   [state {:keys [from] :as event}]
-  {:state (if (= {:event/type :vibe/arm :from from} (rotation/due state (event-time event) (ex/bpm state)))
+  {:state (if (= {:event/type :vibe/arm :from from} (rotation/due state (timing/event-time event) (ex/bpm state)))
             (assoc-in state [:vibe-runtime :rotation] :armed)
             state)})
 
@@ -520,7 +518,7 @@
   "A change to the next vibe nobody pressed (:vibe/advance {:reason :from}),
    while :from plays and the rotation still says so; it pulses :vibe."
   [state {:keys [reason from] :as event}]
-  (let [t (event-time event)
+  (let [t (timing/event-time event)
         go? (and (some? from)
                  (= from (get-in state [:vibe-runtime :current]))
                  (case reason
@@ -542,7 +540,7 @@
     {:state (cond
               (= was on?) state
               (not on?) (update-in state [:vibe-runtime :rotation] #(if (= :armed %) :active %))
-              (get-in state [:vibe-runtime :current]) (update state :vibe-runtime restart-rotation (event-time event))
+              (get-in state [:vibe-runtime :current]) (update state :vibe-runtime restart-rotation (timing/event-time event))
               :else state)}))
 
 (defn- refresh-fx

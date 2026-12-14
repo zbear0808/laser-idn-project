@@ -10,7 +10,8 @@
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.recording :as recording]))
+            [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-capture :as recording-capture]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
 (def ^:private t-hit #uuid "00000000-0000-4000-8000-0000000000a1")
@@ -516,8 +517,8 @@
   [state steps]
   (reduce (fn [[s cap] [t event]]
             (let [s' (rh-run s (assoc event :input-time t) t stopped-clock)]
-              [s' (recording/capture-step cap s' {:global {:effective-beats (cap-g t)}} t t)]))
-          [state (recording/capture-step nil state {:global {:effective-beats (cap-g 89000)}} 89000 89000)]
+              [s' (recording-capture/capture-step cap s' {:global {:effective-beats (cap-g t)}} t t)]))
+          [state (recording-capture/capture-step nil state {:global {:effective-beats (cap-g 89000)}} 89000 89000)]
           steps))
 
 (defn- cap-taps [& ts]
@@ -531,7 +532,7 @@
      (is (true? (:capture? read)) "it reads the capture stamps")
      (if read
        (rh-run (or (:state effects) state)
-               (assoc (:on-read read) :clock (recording/capture-clock {:capture cap :global {:effective-beats (cap-g t)} :runs runs}))
+               (assoc (:on-read read) :clock (recording-capture/capture-clock {:capture cap :global {:effective-beats (cap-g t)} :runs runs}))
                t stopped-clock)
        (or (:state effects) state)))))
 
@@ -588,11 +589,11 @@
 
 (deftest capture-the-windows-end-test
   (let [sc (cap-play (rh-world) (cap-taps 100750))
-        late (+ 100750 recording/capture-window-ms 1)
+        late (+ 100750 recording-capture/capture-window-ms 1)
         s (capture! sc late)]
     (is (= "Nothing to capture yet: play the pads, then Capture." (notice s))
         "a press older than the window is no longer kept")
-    (is (= [9.5] (lane-presses (capture! sc (+ 100750 recording/capture-window-ms -1000))))
+    (is (= [9.5] (lane-presses (capture! sc (+ 100750 recording-capture/capture-window-ms -1000))))
         "inside it, it is")))
 
 (deftest capture-with-record-quantization-and-the-lock-test
@@ -643,7 +644,7 @@
         _ (is (<= seq-before (get-in fresh [:recording :next-seq])) "seqs keep counting across New")
         [s2 cap2] (reduce (fn [[s c] [t event]]
                             (let [s' (rh-run s (assoc event :input-time t) t stopped-clock)]
-                              [s' (recording/capture-step c s' {:global {:effective-beats (cap-g t)}} t t)]))
+                              [s' (recording-capture/capture-step c s' {:global {:effective-beats (cap-g t)}} t t)]))
                           [(rh-with-show fresh) cap]
                           (cap-taps 104750))
         s (capture! [s2 cap2] 106000)]

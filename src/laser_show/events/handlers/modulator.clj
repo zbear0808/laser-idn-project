@@ -14,6 +14,7 @@
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
+   [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
@@ -97,7 +98,7 @@
 
 (defn- parse-text-value
   [text-value min-val max-val int?]
-  (h/parse-number-text (str text-value) min-val max-val int?))
+  (phrases/parse-number-text (str text-value) min-val max-val int?))
 
 (defn- parse-number-list
   [text]
@@ -147,7 +148,7 @@
 (defn- static-value
   [state {:keys [config effect-path]} {:keys [param-key] :as event}]
   (if (contains? event :text)
-    (h/parse-number-text (:text event) (:min event) (:max event) (:is-int? event))
+    (phrases/parse-number-text (:text event) (:min event) (:max event) (:is-int? event))
     (let [value (h/first-some (:value event) (:fx/event event))]
       (cond
         (cue-timing/finite value) (params/param-value (params/param-spec state config effect-path param-key) value)

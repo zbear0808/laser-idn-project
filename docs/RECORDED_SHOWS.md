@@ -82,19 +82,20 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 
 ## C-3. How a pass reaches a track, and what edits keep
 
-`laser-show.timeline.model/add-take` writes a pass onto one track, also as the op `{:op :add-take :track-id t :take {...}}` (labelled "Record " and the take's name):
+The op `{:op :add-take :track-id t :take {...}}` writes a pass onto one track (labelled "Record " and the take's name): `laser-show.timeline.model/apply-op` finds the track, `laser-show.timeline.takes/add-take` edits it and its items, and `apply-op` normalizes the show:
 
 ```edn
-(model/add-take cue t {:id k :name "Take 3" :span [s e] :mode :replace ; or :overdub
-                       :items [...] :recorded {...}
-                       :quiet {:fx? true :slots #{:slider-1} :bed? true :blackout? true}})
+(model/apply-op cue {:op :add-take :track-id t
+                     :take {:id k :name "Take 3" :span [s e] :mode :replace ; or :overdub
+                            :items [...] :recorded {...}
+                            :quiet {:fx? true :slots #{:slider-1} :bed? true :blackout? true}}})
 ```
 
 1. A track that isn't a leaf, or a span under 1/16 beat: the show comes back as it was.
-2. The pass's items get `:track-id t` and `:take-id k`, lose `:take/source`, keep their ids, and are cut to `[s e)` (`laser-show.timeline.model/clip-to`): a clip keeps the part inside, its content in place; a mark stays when its start is inside; a piece under 1/16 beat goes.
+2. The pass's items get `:track-id t` and `:take-id k`, lose `:take/source`, keep their ids, and are cut to `[s e)` (`laser-show.timeline.takes/clip-to`): a clip keeps the part inside, its content in place; a mark stays when its start is inside; a piece under 1/16 beat goes.
 3. `:overdub`: the take also gets copies (fresh ids, no source) of what you heard, the main lane's items in the span that `:quiet` didn't silence. `:quiet` is the pass's quiet layers (FX items while `:fx?`, the curves of `:slots`, bed clips while `:bed?`, BLACKOUTs while `:blackout?`); its `:tracks` is ignored here. The quiet ones go as in a replace.
 4. A new take `k` goes at the bottom, named by `:name` or the next "Take n" (`laser-show.timeline.takes/next-take-name`), spanning `[[s e]]`, with the pass's `:recorded`. A take `k` already on the track gains the span and the items instead, and keeps its name and `:recorded` (`laser-show.timeline.takes/reusable-take` finds one with nothing after the pass's start).
-5. What the main lane held in the span and no take backs (`laser-show.timeline.model/backed?`: a copy still its source cut to its own window), and in `:overdub` the quiet ones, is first copied, cut to the span, into a new take "Kept n" just above `k`, with no `:recorded`. So nothing is lost, even while the show lock refuses Undo. With nothing to keep, no Kept take is made.
+5. What the main lane held in the span and no take backs (`laser-show.timeline.takes/backed?`: a copy still its source cut to its own window), and in `:overdub` the quiet ones, is first copied, cut to the span, into a new take "Kept n" just above `k`, with no `:recorded`. So nothing is lost, even while the show lock refuses Undo. With nothing to keep, no Kept take is made.
 6. The track's main lane is cut out of the span (the parts outside stay, in time; a mark that starts inside goes), and a copy of each new lane item goes in, with a fresh id and `:take/source {:take-id k :item-id <its id>}`.
 7. The show comes back normalized.
 
