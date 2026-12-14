@@ -9,6 +9,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.settings-file :as settings-file]
             [laser-show.test-support.files :as test-files])
   (:import [java.io File]))
 
@@ -38,14 +39,20 @@
   (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
+            settings (str (io/file dir "settings.edn"))
             show (str (io/file dir "club set.zip"))
             other (str (io/file dir "older.zip"))
             saved (saved-show show)]
         (saved-show other)
         (recent-file/write! recent [show other])
-        (let [{:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
+        (settings-file/write! settings {:osc {:port 9123} :window {:width 1440.0 :height 900.0}})
+        (let [{settings-state :state} (app/load-settings (default-show) settings)
+              {:keys [state reopened? notice]} (app/startup-show settings-state recent)]
           (is (true? reopened?))
           (is (nil? notice))
+          (is (= 9123 (get-in state [:config :osc :port])) "this computer's settings, the show's own ignored")
+          (is (= {:width 1440.0 :height 900.0} (select-keys (get-in state [:config :window]) [:width :height]))
+              "and its window")
           (is (= show (get-in state [:project :current-file])) "the newest: Save writes it again")
           (is (= 97.0 (get-in state [:timing :bpm])))
           (is (= (get-in saved [:chains :cue-chains]) (get-in state [:chains :cue-chains])))

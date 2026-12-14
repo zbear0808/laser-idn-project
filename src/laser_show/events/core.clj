@@ -15,11 +15,13 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-store :as rig-store]
+            [laser-show.state.settings-file :as settings-file]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
+            [laser-show.events.handlers.settings-autosave :as settings-autosave]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
@@ -31,6 +33,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.input.devices :as devices]
@@ -213,6 +216,11 @@
 (defn- effect-remember-recent
   [{:keys [path file-path]} _dispatch]
   (recent-file/remember! path file-path))
+
+(defn- effect-settings-write
+  [{:keys [path doc]} dispatch]
+  (when-let [error (:error (settings-file/write! path doc))]
+    (run-inline {:event/type :settings/write-failed :path path :error error} dispatch)))
 
 (defn- effect-save-state-debug
   [{:keys [dir on-result]} dispatch]
@@ -406,7 +414,7 @@
 (def ^:private folder-opener
   {:desktop-open desktop-open!
    :xdg-open xdg-open!
-   :os #(:os (addons/current-platform))})
+   :os #(:os (app-dirs/platform))})
 
 (defonce ^{:private true}
   !folder-opener
@@ -649,7 +657,7 @@
 (def handle-event-pipeline
   "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase
    marker; inside history, which never sees [:recording]), history, dirty, safety versions,
-   output sync, rig autosave, learn lifetime, lost-update check, with-fresh-learn-id, :fx/event."
+   output sync, rig autosave, settings autosave, learn lifetime, lost-update check, with-fresh-learn-id, :fx/event."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -657,6 +665,7 @@
       guard/wrap-safety-versions
       output-sync/wrap-output-sync
       rig-autosave/wrap-rig-autosave
+      settings-autosave/wrap-settings-autosave
       input-handlers/wrap-learn-lifetime
       wrap-lost-update-check
       with-fresh-learn-id
@@ -752,6 +761,7 @@
     :project/save effect-save-project
     :project/load effect-load-project
     :recent/remember effect-remember-recent
+    :settings/write effect-settings-write
     :recent/read effect-read-recent
     :debug/save-state effect-save-state-debug
     :rig/write effect-rig-write

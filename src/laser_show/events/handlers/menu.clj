@@ -4,6 +4,7 @@
    Fullscreen) and Help (docs, About, logging and debug)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
@@ -14,7 +15,8 @@
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.history :as history-handlers]
-            [laser-show.events.handlers.rig-autosave :as rig-autosave]))
+            [laser-show.events.handlers.rig-autosave :as rig-autosave]
+            [laser-show.events.handlers.settings-autosave :as settings-autosave]))
 
 (def ^:private confirm-path [:ui :dialogs :unsaved-confirm])
 
@@ -106,14 +108,13 @@
 
 (defn new-project
   "File > New's effects once nothing waits or asks: state on the default
-   show from contents (nil: an empty show and a notice). The CDJ link and the
-   timecode source sync after."
+   show from contents (nil: an empty show and a notice). This machine's
+   settings and devices stay as they are."
   [state contents]
   (let [fresh (persistent/default-show-state state contents)]
-    (assoc (if contents
-             {:state fresh}
-             (h/show-notice fresh persistent/default-show-unreadable-text :error))
-           :dispatch-n [{:event/type :djlink/sync} {:event/type :timecode/sync}])))
+    (if contents
+      {:state fresh}
+      (h/show-notice fresh persistent/default-show-unreadable-text :error))))
 
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
@@ -208,10 +209,7 @@
                         (log/error "Project can't be opened:" file-path "-" (ex-message e))
                         nil))]
       (do (log/info "Project loaded:" file-path)
-          (h/remember-recent {:state opened
-                              :dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}
-                                           {:event/type :timecode/sync}]}
-                             state file-path))
+          (h/remember-recent {:state opened} state file-path))
       {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
 
 (defn- handle-file-project-load-failed
@@ -302,7 +300,9 @@
                                       (ask-again state event ask-about-the-rig)
                                       (ask-about-the-rig state event))
     (rig-wait-needed? state event) (wait-for-the-rig state event)
-    :else {:system/exit true}))
+    :else (if-let [request (settings-autosave/write-request state)]
+            (array-map :settings/write request :system/exit true)
+            {:system/exit true})))
 
 (defn- pending-action [state]
   (get-in state (conj confirm-path :pending)))
@@ -436,7 +436,7 @@
 (defn- handle-help-save-state-debug
   [_event]
   (log/info "Help > Save State Debug")
-  {:debug/save-state {:dir (str persistent/default-projects-dir "/debug-output")
+  {:debug/save-state {:dir (app-dirs/app-file "debug-output")
                       :on-result {:event/type :help/state-debug-saved}}})
 
 (defn- handle-help-state-debug-saved

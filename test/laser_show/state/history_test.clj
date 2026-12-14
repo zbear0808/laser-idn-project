@@ -6,8 +6,9 @@
 (def group-id #uuid "22222222-2222-2222-2222-222222222222")
 
 (def sample-state
-  {:config {:grid {:cols 8 :rows 4}
-            :preview {:grid-layout [2 2]}}
+  {:config {:cue {:trigger-mode :default}
+            :preview {:grid-layout [2 2]}
+            :osc {:enabled? false :port 9000}}
    :timing {:bpm 120.0
             :tap {:taps [100 600] :bpm 120.0 :last-tap 600}}
    :playback {:playing? true
@@ -41,7 +42,8 @@
 (deftest extract-document-state-test
   (testing "extracts only document fields and ignores runtime data"
     (let [d (doc sample-state)]
-      (is (= {:cols 8 :rows 4} (get-in d [:config :grid])))
+      (is (= {:trigger-mode :default} (get-in d [:config :cue])))
+      (is (not (contains? (:config d) :osc)) "this machine's settings are none of the document")
       (is (= 120.0 (get-in d [:timing :bpm])))
       (is (= [8 4] (get-in d [:grid :size])))
       (is (= "Main" (get-in d [:projectors :proj-1 :name])))
@@ -137,7 +139,7 @@
     (is (false? (changed? #(assoc-in % [:timing :bpm] 128.0))) "BPM is live")
     (is (false? (changed? #(assoc-in % [:chains :effect-chains [1 0] :active?] true))) "effect on/off is live")
     (is (true? (changed? #(assoc-in % [:config :preview :grid-layout] [3 3]))) "prefs mark unsaved")
-    (is (true? (changed? #(assoc-in % [:config :timecode :source] :ltc))) "the timecode source is prefs")
+    (is (false? (changed? #(assoc-in % [:config :timecode :source] :ltc))) "the timecode source is this machine's")
     (is (true? (changed? edit-content)))))
 
 (deftest restore-document-keeps-live-and-prefs-test
@@ -159,6 +161,22 @@
       (is (= true (get-in restored [:backend :streaming :running?])))
       (is (= 600 (get-in restored [:timing :tap :last-tap])))
       (is (nil? (get-in restored [:project :dirty?]))))))
+
+(deftest undo-never-changes-a-machine-setting-test
+  (let [osc-on (assoc-in sample-state [:config :osc :enabled?] true)
+        snapshot-doc (doc sample-state)
+        current (edit-content osc-on)
+        restored (history/restore-document current snapshot-doc)]
+    (is (= 1.0 (get-in restored [:chains :cue-chains [0 0] :items 0 :params :size])) "the cue edit is undone")
+    (is (true? (get-in restored [:config :osc :enabled?])) "OSC stays on")
+    (is (= (:osc (:config current)) (:osc (:config restored))) "every machine key as it is now")))
+
+(deftest machine-setting-change-is-not-unsaved-test
+  (doseq [[path v] [[[:config :osc :enabled?] true] [[:config :midi :devices] #{"Pad"}] [[:config :djlink :enabled?] true]
+                    [[:config :timecode :offset-ms] 40] [[:config :window :width] 1440.0]]]
+    (let [edited (assoc-in sample-state path v)]
+      (is (false? (history/persisted-changed? (doc sample-state) (doc edited))) (pr-str path))
+      (is (false? (boolean (history/undoable-changed? (doc sample-state) (doc edited)))) (pr-str path)))))
 
 (def ^:private balcony {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
 

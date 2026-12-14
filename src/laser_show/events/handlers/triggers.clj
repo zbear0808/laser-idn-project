@@ -147,9 +147,10 @@
                     input-event action)))))
 
 (defn- key-release
-  [{:keys [source channel note id] :as key} t]
+  [{:keys [source device channel note id] :as key} t]
   (if (contains? key :note)
-    {:type :note-off :source source :channel channel :note note :velocity 0.0 :timestamp t}
+    (cond-> {:type :note-off :source source :channel channel :note note :velocity 0.0 :timestamp t}
+      device (assoc :device device))
     {:type :trigger-release :source source :id id :state :released :timestamp t}))
 
 (defn- forget-holds

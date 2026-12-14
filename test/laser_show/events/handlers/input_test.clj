@@ -620,6 +620,35 @@
     (finally
       (stop-learning!))))
 
+(deftest learn-records-the-device-test
+  (try
+    (let [cue {:type :trigger-cue :target [0 0]}
+          sent (atom [])
+          handler (midi/create-midi-handler "APC40 mkII" #(swap! sent conj %)
+                                            (constantly {:enabled? true :connected-devices #{"APC40 mkII"}}))
+          _ (handler (input-fixtures/note-on 0 36 127))
+          s (captured (learning (shown) cue) (first @sent))]
+      (is (= {{:source :midi :device "APC40 mkII" :channel 0 :note 36} cue} (trigger-map s))
+          "the key names the input the press came from")
+      (is (= "APC40 mkII" (:device (:input-event (card (captured (piped (devices-up (shown)) {:event/type :input/midi-start-learn})
+                                                                  (first @sent))
+                                                        :midi))))
+          "Identify shows it"))
+    (finally
+      (stop-learning!))))
+
+(deftest fader-learn-records-the-device-key-test
+  (try
+    (let [[s p] (start-fader-learn (shown) slider-1)
+          handler (midi/create-midi-handler "APC40 mkII" router/dispatch!
+                                            (constantly {:enabled? true :connected-devices #{"APC40 mkII"}}))]
+      (handler (input-fixtures/control-change 0 7 10))
+      (handler (input-fixtures/control-change 0 7 60))
+      (is (= {[:midi "APC40 mkII" 0 7] :slider-1} (macro-map (piped s (sent p))))
+          "the controller's own key, not the any-device one"))
+    (finally
+      (stop-learning!))))
+
 (deftest learn-continuous-ignores-notes-test
   (try
     (let [[s p] (start-fader-learn (shown) slider-1)]

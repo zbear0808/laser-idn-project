@@ -47,7 +47,7 @@
            :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write
            :djlink/start :djlink/stop
            :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
-           :project/save :project/load :recent/remember :recent/read :debug/save-state
+           :project/save :project/load :recent/remember :recent/read :settings/write :debug/save-state
            :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
            :window/set-fullscreen :system/exit :system/open-url :system/open-folder
            :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
