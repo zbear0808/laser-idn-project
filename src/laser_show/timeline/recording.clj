@@ -189,9 +189,7 @@
         dark-after (true? (:blackout? va))
         blackout (cond
                    (and (not dark-before) dark-after) [{:kind :blackout :on? true}]
-                   (and dark-before (not dark-after)) [{:kind :blackout :on? false}]
-                   (and dark-before dark-after (not (true? (:playing? pb))) (true? (:playing? pa)))
-                   [{:kind :blackout :on? false}])
+                   (and dark-before (not dark-after)) [{:kind :blackout :on? false}])
         ends (for [[run cell] live
                    :when (not= run (get-in pa [:active-cues cell :run]))]
                {:kind :voice-end :run run})
