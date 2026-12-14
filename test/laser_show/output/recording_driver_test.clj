@@ -174,6 +174,22 @@
       (value! (call! rec :close! "output-close-p" s))
       (is (:thrown @stuck))
       (is (= [] (found rec)))))
+  (testing "a close under a streaming thread still running: the app gave up waiting (C-4)"
+    (let [rec (rd/recording-driver)
+          s (open! rec)
+          sent (promise)
+          release (promise)
+          sender (Thread. ^Runnable (fn []
+                                      ((get-in rec [:driver :send-frame!]) s good-frame)
+                                      (deliver sent true)
+                                      (deref release 5000 nil))
+                          ^String streaming)]
+      (.start sender)
+      (is (deref sent 2000 false))
+      (value! (call! rec :close! "output-close-p" s))
+      (deliver release true)
+      (.join sender 2000)
+      (is (= [] (found rec)))))
   (testing "what it says"
     (let [rec (rd/recording-driver)
           s (open! rec)]
