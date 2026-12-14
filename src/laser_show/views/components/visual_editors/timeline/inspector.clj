@@ -115,7 +115,7 @@
               (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
               (assoc (beats-field {:id "timeline-clip-length"
                                    :value (model/clip-length item)
-                                   :floor model/min-clip-length
+                                   :floor takes/min-clip-length
                                    :event-for (fn [v]
                                                 (op-event show-id {:op :trim-end :clip-id (:id item)
                                                                    :length v
@@ -346,7 +346,7 @@
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Length"))
-                 (cell 0 1 (beats-field {:id "timeline-length" :value length :floor model/min-clip-length
+                 (cell 0 1 (beats-field {:id "timeline-length" :value length :floor takes/min-clip-length
                                          :event-for #(op-event show-id {:op :set-length :beats % :snap? false})}))
                  (cell 0 2 {:fx/type :button
                             :id "timeline-length-auto"
@@ -397,7 +397,7 @@
                  (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
                                          :event-for #(op-event show-id {:op :set-loop :start %})}))
                  (cell 1 0 (field-label "Loop length"))
-                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor model/min-clip-length
+                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor takes/min-clip-length
                                          :event-for #(op-event show-id {:op :set-loop :duration %})}))]}
      {:fx/type :label
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "

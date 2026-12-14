@@ -700,11 +700,10 @@
     (is (not= (render cue 1.5) (render cue 3.0)) "the rotation does move")))
 
 (def ^:private takes-show
-  (model/add-take (timeline-cue {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
-                                          :timeline/start 0.0 :timeline/duration 4.0}]})
-                  :t {:id :k1 :span [0.0 8.0]
+  (model/apply-op (timeline-cue {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+                                          :timeline/start 0.0 :timeline/duration 4.0}]}) {:op :add-take :track-id :t :take {:id :k1 :span [0.0 8.0]
                       :items [{:id :sq :type :preset :preset-id :square :enabled? true :effects []
-                               :timeline/start 0.0 :timeline/duration 4.0}]}))
+                               :timeline/start 0.0 :timeline/duration 4.0}]}}))
 
 (defn- without-lanes [cue]
   (-> cue
@@ -712,9 +711,9 @@
       (update :tracks (fn [ts] (mapv #(dissoc % :takes) ts)))))
 
 (deftest lane-items-dont-play-test
-  (let [two-takes (model/add-take takes-show :t {:id :k2 :span [0.0 8.0] :mode :overdub
+  (let [two-takes (model/apply-op takes-show {:op :add-take :track-id :t :take {:id :k2 :span [0.0 8.0] :mode :overdub
                                                   :items [{:id :tri :type :preset :preset-id :triangle :enabled? true :effects []
-                                                           :timeline/start 1.0 :timeline/duration 2.0}]})
+                                                           :timeline/start 1.0 :timeline/duration 2.0}]}})
         render (fn [c b] (frame-service/generate-frames-by-zone c (beats-ctx b)))]
     (is (some :take-id (:items two-takes)))
     (doseq [b [0.5 1.5 3.0]]
@@ -726,7 +725,7 @@
 (deftest auditioned-take-plays-instead-of-the-main-lane-test
   (let [k1-alone (timeline-cue {:items [{:id :sq :type :preset :preset-id :square :track-id :t :enabled? true :effects []
                                          :timeline/start 0.0 :timeline/duration 4.0}]})
-        replaced (model/add-take takes-show :t {:id :k2 :span [0.0 8.0] :items []})
+        replaced (model/apply-op takes-show {:op :add-take :track-id :t :take {:id :k2 :span [0.0 8.0] :items []}})
         render (fn [c opts] (frame-service/generate-frames-by-zone c (beats-ctx 1.0) opts))]
     (is (= (render k1-alone {}) (render replaced {:audition {:t :k1}})) "k1's square, not the main lane")
     (is (= {} (render replaced {:audition {:t (take-id-of replaced "Take 2")}})) "an empty take: nothing on its track")
