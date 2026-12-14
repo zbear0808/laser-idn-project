@@ -71,8 +71,8 @@
   (test-files/with-temp-dir "controller-setup-test"
     (fn [^File dir]
       (let [show (str (io/file dir "theirs.zip"))
-            _ (is (persistent/write-project! show (todays-show)) "a show saved by today's build, setup and all")
-            contents (persistent/open-project show)
+            _ (is (:saved? (persistent/write-project! show (todays-show))) "a show saved by today's build, setup and all")
+            contents (:files (persistent/open-project show))
             before (in-use)
             effects (pipe before {:event/type :file/project-loaded :file-path show :contents contents})
             opened (:state effects)]

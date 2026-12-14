@@ -21,7 +21,7 @@
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:timing :bpm] 97.0)
               (assoc-in [:chains :cue-chains [5 5]] {:items [{:type :preset :id (random-uuid) :preset-id :star}]}))]
-    (is (persistent/write-project! path (persistent/project-files s)))
+    (is (:saved? (persistent/write-project! path (persistent/project-files s))))
     s))
 
 (deftest no-recent-file-starts-on-default-test
@@ -95,6 +95,6 @@
         (recent-file/write! recent [broken])
         (let [{:keys [state reopened? notice]} (app/startup-show (default-show) recent)]
           (is (false? reopened?))
-          (is (= "Couldn't reopen broken.zip. Started on the default show." notice))
+          (is (= "Couldn't reopen broken.zip: it isn't a show file (not a zip). Started on the default show." notice))
           (testing "the default show, as it was"
             (is (= (get-in (default-show) [:chains :cue-chains]) (get-in state [:chains :cue-chains])))))))))

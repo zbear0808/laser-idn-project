@@ -169,8 +169,8 @@
 (defn- failure-text
   [type]
   (if (keyword? type)
-    (str "Something went wrong with " (history-handlers/format-event-description type) "; see the log")
-    "Something went wrong; see the log"))
+    (str "Something went wrong with " (history-handlers/format-event-description type) ". Help › Open Log Folder has the details")
+    "Something went wrong. Help › Open Log Folder has the details"))
 
 (defn- strict-events?
   []
@@ -197,21 +197,21 @@
 
 (defn- effect-save-project
   [{:keys [file-path files on-saved on-failed]} dispatch]
-  (if (persistent/write-project! file-path files)
-    (run-inline (cond-> {:event/type :project/mark-clean :file-path file-path}
-                  on-saved (assoc :then on-saved))
-                dispatch)
-    (when on-failed
-      (run-inline (u/assoc-some (assoc on-failed :file-path file-path)
-                                :reason (persistent/save-problem files))
-                  dispatch))))
+  (let [{:keys [saved? reason]} (persistent/write-project! file-path files)]
+    (if saved?
+      (run-inline (cond-> {:event/type :project/mark-clean :file-path file-path}
+                    on-saved (assoc :then on-saved))
+                  dispatch)
+      (when on-failed
+        (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
 
 (defn- effect-load-project
   [{:keys [file-path on-loaded on-failed]} dispatch]
-  (if-let [contents (persistent/open-project file-path)]
-    (run-inline (assoc on-loaded :file-path file-path :contents contents) dispatch)
-    (when on-failed
-      (run-inline (assoc on-failed :file-path file-path) dispatch))))
+  (let [{:keys [files reason]} (persistent/open-project file-path)]
+    (if files
+      (run-inline (assoc on-loaded :file-path file-path :contents files) dispatch)
+      (when on-failed
+        (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
 
 (defn- effect-remember-recent
   [{:keys [path file-path]} _dispatch]

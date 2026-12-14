@@ -16,6 +16,7 @@ A Clojure desktop app for running laser shows on several projectors over the ILD
 - [Rekordbox and CDJs](#rekordbox-and-cdjs)
 - [Vibe Mode](#vibe-mode)
 - [Saving Your Work](#saving-your-work)
+- [Reporting a Problem](#reporting-a-problem)
 - [Testing](#testing)
 - [Current Work](#current-work)
 - [Non-Goals](#non-goals)
@@ -253,6 +254,12 @@ Shows go where you save them. Everything else is this computer's, in the app fol
 | Logs | `~/Library/Logs/LaserShow` | `%LOCALAPPDATA%\LaserShow\logs` | `$XDG_STATE_HOME/lasershow/logs` (`~/.local/state/lasershow/logs`) |
 
 With no Documents folder, shows start in `~/LaserShow`. The JVM property `-Dlaser-show.app-dir=<path>` puts the app folder anywhere (a portable install), with the logs in its `logs` folder.
+
+## Reporting a Problem
+
+- **Help → About** shows the version you're running.
+- **Help → Open Log Folder** opens the folder that holds `laser-show.log` (and up to four older `laser-show.1.log` … `laser-show.4.log`, 5 MB each). Each run adds to it, starting with a line that names the version, your OS and Java.
+- When something goes wrong, note the time, then attach `laser-show.log` to your report, with the version and what you did just before. If the app couldn't start at all, its message names the same folder.
 
 ## Testing
 
