@@ -243,5 +243,6 @@
      :dialog-id :rig-report
      :title (if set-up? "Set up rig" (str file " on this rig"))
      :modality :application-modal
+     :focus-default-button? true
      :resizable false
      :content {:fx/type (if set-up? set-up-content report-content)}}))
