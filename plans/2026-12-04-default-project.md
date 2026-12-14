@@ -1,6 +1,6 @@
 # A default show, and reopening the last show at start
 
-**Status:** In progress (p1 3d24ccef, p2 d5d273e3, review fixes 0c6398ac; phases 1–2 on master; p3 on default-project/p3, waiting for the owner's review)   **Last verified against:** d525081a
+**Status:** Done (p1 3d24ccef, p2 d5d273e3, review fixes 0c6398ac, p3 a59107ef with review fixes 26505810)   **Last verified against:** d525081a
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (no plan in `plans/` covers a default show, recent files or reopening at start)
 
 Tier 2: it adds two saved files, the default show (read on every start and every New) and `recent.edn`, and it changes what start and File > New load.
@@ -15,9 +15,9 @@ The owner answered all ★ on 2026-12-04, and added: **no starter in the app's c
 - **Phase 2: built** (`d5d273e3`). Not checked live with `start!` (it scans the network and opens devices); `app-startup-test` covers `startup-show`, which is all `start!` adds.
 - **Review** (a reviewer on the whole diff): Save's `:dispatch then` ran before `:recent/remember`, so Exit after Save quit before remembering, and a parked Open was put behind the saved show. Fixed in `0c6398ac`, seen red first. `default-show-files` also leaves the machine's `[:config]` (devices, learned controls) at its defaults now.
 - **Gate:** CI green on `e4df566d` (run 47474501880, 14 jobs). The run before, on `0c6398ac`, was red only in `rig-card-test/thumbnail-sampler-stops-with-its-node-test` (macOS 3/4), which passed 5 of 5 times locally and on the merged tree's CI. It's in code this plan doesn't touch.
-- **Phase 3: built** on `default-project/p3`, waiting for the owner's review of the screenshot and contact sheets (§8 Phase 3) before it lands. The owner changed Q1 on 2026-12-13: the default show is 32 cues converted from BEYOND's stock 5.8 workspace, hand-picked, with none of the starter shapes; all eight converted BEYOND pages ship as example shows behind a new **File > Open Example** menu; and the cues drop their BEYOND zone targets (Q6; Q7 built with ★, still open).
+- **Phase 3: built** (`a59107ef`), approved by the owner on 2026-12-14 from the screenshots and contact sheets (§8 Phase 3). The owner changed Q1 on 2026-12-13: the default show is 32 cues converted from BEYOND's stock 5.8 workspace, hand-picked, with none of the starter shapes; all eight converted BEYOND pages ship as example shows behind a new **File > Open Example** menu; and the cues drop their BEYOND zone targets (Q6; Q7 built with ★, still open).
 - **Local gate on `a2e9f440`** (mac-arm): kondo, the reflection check, the unit suite (3474 tests), the whole headless UI suite (586), the dev-mode unit and menu-bar suites, and the jar smoke on a local uberjar, all green. Fixed on the way: the UI gallery's empty-cell scenes empty B3 first (`dev/laser_show/ui_gallery.clj`), and `show-clock-test/new-and-open-give-a-full-master-test` measures the Master on the starter's circle. CI on the branch: run 49239295191.
-- Next is the owner's yes on the screenshots, CI's Linux and Windows jobs green, then a review of the whole diff and the land.
+- **Review** (a reviewer on the whole diff): Undo after Open Example brought back the replaced show, and the unsaved-changes question said "closing"; fixed in `26505810`, seen red first. Gate on the branch after merging master: every local suite and CI's Linux and Windows jobs (run 49360203953), green.
 
 - **Phase 1:** the default show is EDN shipped in `resources/` (so in the jar). Today's starter is exported into it unchanged, so nothing on screen changes. Start and File > New open it. `state/templates.clj` leaves `src/`: it becomes the test fixture `laser-show.test-support.starter`.
 - **Phase 2:** the app remembers the last show opened or saved (`recent.edn`), and start! reopens it. When it can't, the app starts on the default show and a notice says why.
