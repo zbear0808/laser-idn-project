@@ -144,7 +144,8 @@
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
-  "A handler calling dispatch-fn with each converted event; MTC goes to input.mtc, Clock
+  "A handler calling dispatch-fn with each converted event, its :device
+   device-name (the input's name as Java Sound gives it); MTC goes to input.mtc, Clock
    and transport to input.midi-clock, past the channel filter. get-state-fn gives :enabled?
    :channel-filter :connected-devices, and :mtc-input :clock-input (nil: any) :mmc-device-id."
   [device-name dispatch-fn get-state-fn]
@@ -167,7 +168,7 @@
             (when (or (nil? channel-filter)
                       (contains? channel-filter channel))
               (when-let [event (midi-msg->event msg)]
-                (dispatch-fn event)))))))))
+                (dispatch-fn (assoc event :device device-name))))))))))
 
 (defn create-sysex-handler
   "Creates a handler for SysEx messages: MTC full-frame (locate) messages go

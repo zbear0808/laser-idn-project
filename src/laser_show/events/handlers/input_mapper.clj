@@ -16,14 +16,18 @@
   (reset! *dispatch-fn dispatch-fn))
 
 (defn store-keys
-  "The input store keys an input event writes: a CC's [:midi ch cc], an
-   OSC value's [:osc path] and [:osc ch cc], another source's [:input path] and
-   [source ch control]; [] for a note or a button."
-  [{:keys [type source channel control path value] :as event}]
+  "The input store keys an input event writes: a CC's [:midi device ch cc]
+   (from an input, which a fader's learn takes first) and [:midi ch cc] (any
+   input's, which the :midi modulator reads), an OSC value's [:osc path] and
+   [:osc ch cc], another source's [:input path] and [source ch control]; []
+   for a note or a button."
+  [{:keys [type source device channel control path value] :as event}]
   (cond
     (input-events/control-change? event)
     (case source
-      :midi [(store/store-key :midi channel control)]
+      :midi (cond-> []
+              device (conj (store/device-store-key :midi device channel control))
+              :always (conj (store/store-key :midi channel control)))
       :osc (cond-> [] path (conj [:osc path]) (some? control) (conj (store/store-key :osc channel control)))
       (cond-> [] path (conj [:input path]) (some? control) (conj (store/store-key source channel control))))
 

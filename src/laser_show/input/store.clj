@@ -9,6 +9,12 @@
   [source channel control]
   [source (or channel 0) control])
 
+(defn device-store-key
+  "The key a control of one input stores its value under: [source device
+   channel control], a missing channel as 0."
+  [source device channel control]
+  [source device (or channel 0) control])
+
 (defonce ^:private !continuous-values
   (atom {}))
 
