@@ -115,12 +115,14 @@
  [["apply-op*" "(or (:params o) {})"]
   ["apply-op*" "(or (:start o) 0.0)"]]
 "src/laser_show/timeline/recording.clj"
+ [["fader-value" "(or (get faders slot) 0.0)"]
+  ["open-pass" "(or (:nil-stamps rec) {})"]]
+"src/laser_show/timeline/recording_capture.clj"
  [["capture-entries" "(or (get-in pa [:pulses r :src]) (:src event) :input)"]
-  ["draw-passes" "(or (:seq (peek log)) 0)"]
+  ["vibe-src" "(or (:src event) :input)"]]
+"src/laser_show/timeline/recording_takes.clj"
+ [["draw-passes" "(or (:seq (peek log)) 0)"]
   ["draw-passes" "(or (:stamped-to rec) (:limit cache) 0)"]
-  ["fader-value" "(or (get faders slot) 0.0)"]
-  ["open-pass" "(or (:nil-stamps rec) {})"]
-  ["vibe-src" "(or (:src event) :input)"]
   ["voice-name" "(or (:vibe-name entry) \"Vibe\")"]]
 "src/laser_show/timeline/replay.clj"
  [["look-ctx" "(or (:accumulated-beats timing-ctx) 0.0)"]

@@ -14,6 +14,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
+[laser-show.timeline.recording-capture :as recording-capture]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
@@ -468,7 +469,7 @@
                                                    :faders (:faders inputs) :live (:live inputs)})
                             [nil nil])
         rt (assoc rt :recording rec)
-        rt (assoc rt :capture (recording/capture-step (:capture rt) state rt (:wall-ms inputs) now-ms))
+        rt (assoc rt :capture (recording-capture/capture-step (:capture rt) state rt (:wall-ms inputs) now-ms))
         rt (-> (index-replays rt state)
                (fader-overrides state (:faders inputs)))
         [sent reports] (due-reports (:sent rt) (cond-> (pending-reports rt state (:failed runtime))
