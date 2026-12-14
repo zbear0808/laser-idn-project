@@ -203,9 +203,7 @@
 (defn- owner-counts
   [usage ref]
   (let [{:keys [cues effect-cells shows]} (get usage ref)]
-    (cond-> {:cues (count cues)}
-      (seq effect-cells) (assoc :effect-cells (count effect-cells))
-      (seq shows) (assoc :shows (count shows)))))
+    {:cues (count cues) :effect-cells (count effect-cells) :shows (count shows)}))
 
 (defn- by-name [k]
   (fn [row] [(or (name-key (:name row)) "") (str (get row k))]))

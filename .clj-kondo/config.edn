@@ -43,6 +43,7 @@
     laser-show.animation.modulator-evaluators mod-eval
     laser-show.animation.modulator-registry reg
     laser-show.animation.test-pattern test-pattern
+    laser-show.common.text words
     laser-show.backend.multi-engine me
     laser-show.backend.output-errors output-errors
     laser-show.backend.streaming-engine se
