@@ -67,6 +67,7 @@
                 :alignment :center-left
                 :style-class "dialog-header"
                 :children [{:fx/type inline-edit/inline-edit-text
+                            :id-prefix "effect-chain"
                             :dialog-id :effect-chain-editor
                             :value chain-name
                             :placeholder default-name
@@ -111,13 +112,14 @@
                 :spacing 12
                 :style-class "dialog-footer"
                 :children [{:fx/type :check-box
+                            :id "effect-chain-active"
                             :text "Active"
                             :selected active?
                             :on-selected-changed {:event/type :effects/toggle-cell
                                                   :col col :row row}}
-                           (common/controls-button col row :effects)
+                           (assoc (common/controls-button col row :effects) :id "effect-chain-triggers")
                            {:fx/type :region :h-box/hgrow :always}
-                           (common/close-button :effect-chain-editor)]}]}))
+                           (assoc (common/close-button :effect-chain-editor) :id "effect-chain-close")]}]}))
 
 (defn effect-chain-editor-dialog
   [{:keys [fx/context]}]
