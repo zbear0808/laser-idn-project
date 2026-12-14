@@ -1,5 +1,5 @@
 (ns laser-show.backend.streaming-engine-test
-  (:require [clojure.test :as test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
@@ -16,27 +16,7 @@
   (:import [java.net DatagramSocket URL URLClassLoader]
            [java.util.concurrent.locks LockSupport]))
 
-(defn- keeps-the-driver-contract
-  [f]
-  (let [made (atom [])
-        recording-driver rd/recording-driver
-        tested (volatile! nil)
-        report test/report]
-    (binding [test/report (fn [m]
-                            (when (= :begin-test-var (:type m))
-                              (vreset! tested (:var m)))
-                            (report m))]
-      (with-redefs [rd/recording-driver (fn [& args]
-                                          (let [rec (apply recording-driver args)]
-                                            (swap! made conj rec)
-                                            rec))]
-        (f)))
-    (binding [test/*testing-vars* (cond-> test/*testing-vars* @tested (conj @tested))]
-      (doseq [rec (distinct @made)]
-        (is (= [] (rd/violations rec))
-            (str "the app broke the driver contract calling " (get-in rec [:driver :id])))))))
-
-(use-fixtures :each keeps-the-driver-contract)
+(use-fixtures :each rd/keeps-the-contract)
 
 (deftest close-uses-engine-sequence-test
   (testing "Close packets continue the engine's own sequence and end with IDN-RT close"
@@ -883,7 +863,7 @@
 (deftest poll-driver-status-asks-only-a-running-session-test
   (let [loader (URLClassLoader. (into-array URL []) (.getContextClassLoader (Thread/currentThread)))
         loaders (atom #{})
-        rec (rd/recording-driver {:unchecked {:c-3 "it polls :status with a session made by hand, not one from :open"}
+        rec (rd/recording-driver {:unchecked {:c-7 "it opens a session and polls :status from the test's own thread"}
                                   :status (fn [_]
                                             (swap! loaders conj (.getContextClassLoader (Thread/currentThread)))
                                             {:level :warning :message "Interlock open" :info {:f inc :n 1}})})
@@ -894,7 +874,7 @@
       (reset! (:running? e) true)
       (is (nil? (se/poll-driver-status! e)))
       (reset! (:running? e) false)
-      (reset! (:session e) {:config {}})
+      (reset! (:session e) ((:open (:driver rec)) {} {:id :polled}))
       (is (nil? (se/poll-driver-status! e)))
       (is (zero? (asked))))
     (testing "running with a session: asked on the calling thread, with the driver's own loader, and kept sanitized"
@@ -911,7 +891,7 @@
 
 (deftest poll-driver-status-ignores-what-throws-test
   (let [mode (atom :ok)
-        rec (rd/recording-driver {:unchecked {:c-3 "it polls :status with a session made by hand, not one from :open"}
+        rec (rd/recording-driver {:unchecked {:c-7 "it opens a session and polls :status from the test's own thread"}
                                   :status (fn [_]
                                             (case @mode
                                               :ok {:level :warning :message "Interlock open"}
@@ -920,7 +900,7 @@
                                               :string "fine"))})
         e (polled-engine rec)
         warnings (atom [])]
-    (reset! (:session e) {:config {}})
+    (reset! (:session e) ((:open (:driver rec)) {} {:id :polled}))
     (reset! (:running? e) true)
     (output-errors/clear!)
     (with-redefs [log/log* (fn [_ level _ message]

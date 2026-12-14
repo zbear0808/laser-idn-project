@@ -539,7 +539,7 @@
                                     :block-send-ms (fn [i]
                                                      (when (= 5 i)
                                                        (deliver stuck-since (System/nanoTime))
-                                                       stuck-send-ms))})
+                                                       {:ms stuck-send-ms :ignores-close? true}))})
           ms-stuck #(/ (- (System/nanoTime) @stuck-since) 1e6)]
       (is (< (stop-returns-within-ms) (/ stuck-send-ms 2)) "the send stays stuck well past Stop's allowance")
       (with-driver rec
@@ -556,6 +556,7 @@
             (ui/wait-for! #(and (empty? (output-runtime/registry)) (nil? (ui/query "#projector-status-rec"))))
             (let [ms (/ (- (System/nanoTime) t0) 1e6)]
               (is (< (ms-stuck) stuck-send-ms) "Stop returned while the send was still stuck")
+              (is (= 1 @(:blocked rec)) "and the send is still in its block")
               (is (< ms (stop-returns-within-ms))
                   (str "Stop returned in " (long ms) " ms, not within " (stop-returns-within-ms)))))
           (ui/assert-text! "#stream-btn" "Stream"))))))
