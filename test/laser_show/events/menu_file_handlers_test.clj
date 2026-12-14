@@ -423,7 +423,7 @@
                  (assoc-in [:chains :effect-chains [3 0]] {:items [{:type :effect :effect-id :strobe-x}]}))
         result (menu/handle {:event/type :file/project-loaded :file-path test-file
                              :contents (zip-contents-of show) :state document-state})]
-    (is (= {:text "This show uses effects this version doesn't have: :acme/mask, :strobe-x. Cues with them stay dark."
+    (is (= {:text "This show uses effects this version doesn't have: :acme/mask, :strobe-x. Cues with them stay dark; a zone pattern this version doesn't have is left out of its cue."
             :level :warning}
            (select-keys (get-in result [:state :ui :notice]) [:text :level])))
     (is (= :ui/clear-notice (get-in result [:dispatch-later :event :event/type])) "it goes, as every notice does")
