@@ -339,14 +339,17 @@
         (max MIN_SCAN_RATE)
         (min MAX_SCAN_RATE))))
 
-(defn scan-duration-us
+(defn draw-duration-us
   "How long samples take to draw at scan-rate (pts/s), in µs: the first
    isn't timed (Stream §6.2), so round(10^6 × (samples − 1) / scan-rate),
-   at least 1 and at most the 24-bit duration field's."
+   at least 1."
   ^long [^long samples ^long scan-rate]
-  (-> (Math/round (/ (* 1e6 (dec samples)) scan-rate))
-      (max 1)
-      (min 0xFFFFFF)))
+  (max 1 (Math/round (/ (* 1e6 (dec samples)) scan-rate))))
+
+(defn scan-duration-us
+  "draw-duration-us, at most the 24-bit duration field's."
+  ^long [^long samples ^long scan-rate]
+  (min 0xFFFFFF (draw-duration-us samples scan-rate)))
 
 (defn frame-scan-duration-us
   "How long a frame of n points lasts, in µs: interval-us, one frame
