@@ -15,6 +15,8 @@ There are three places that edit which lasers are in which group, plus All and t
 
 ### C-1. The question and form dialogs each hand-build the same body, footer and buttons. **High** · ~100 net · S–M · *Read*
 
+**Verify (verify-a):** confirmed, overstated: ~80–95 net. Needs a `:primary` (not default) role for `confirm` OK and `hazard-ok`; making `hazard-ok` or editors' Close the default button changes Enter (hazard: owner's call, safety-adjacent).
+
 - **Body shell** `{:fx/type :v-box :id … :spacing 12|16 :padding 20 :pref-width … :style-class [container-primary|dialog-content] :children [header-label … footer]}`, at: `about.clj:12-17`, `confirm.clj:61-67`, `hazard.clj:38-43`, `recovery_offer.clj:29-35`, `unsaved_confirm.clj:28-34`, `quantize_settings.clj:57-63`, `ilda_export.clj:36-42`, `add_projector_manual.clj:78-82`, `rig_report.clj:40-46` and `:201-206`, `zone_group_editor.clj:85-89`.
   - Two class names do one job: `recovery_offer` and `unsaved_confirm` say `dialog-content`, the rest `container-primary`. The two CSS rules are the same background (`css/cue_chain_editor.clj:12`, `css/layout.clj:132`; 06 owns the CSS).
 - **Footer** `{:fx/type :h-box :alignment :center-right :spacing 8 :children [buttons]}`, at: `about.clj:44-58`, `confirm.clj:90-93`, `hazard.clj:48-61`, `recovery_offer.clj:50-65`, `unsaved_confirm.clj:44-64`, `quantize_settings.clj:91-106`, `ilda_export.clj:73-88`, `add_projector_manual.clj:120-134`, `rig_report.clj:60-74` and `:218-233`, `zone_group_editor.clj:127-150`, `rekordbox_import.clj:249-267`.
@@ -69,6 +71,8 @@ There are three places that edit which lasers are in which group, plus All and t
 - **Risk:** the id `projector-audience-exclude-button`; grep `rig_card_test` and `projectors_layout_test` before deleting it.
 
 ### C-6. Three surfaces edit the same group membership. **High** (UX) · ~110 if merged · L · *Read* · owner decision
+
+**Verify (verify-b):** confirmed, slightly overstated: ~100 net. Same decision as 07 U-1: don't add the two savings.
 
 - **Membership** in your groups, All, Crowd Scanning and Graphics is edited in three places:
   - the inspector's tag boxes and Exclude from All (`projectors.clj:234-296`);
