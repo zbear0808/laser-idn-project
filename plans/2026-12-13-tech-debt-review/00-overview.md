@@ -1,0 +1,65 @@
+# Tech-debt review: overview
+
+**Status:** Review (2026-12-13)   **Last verified against:** 801b24f4
+
+Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh reviewers then checked each High finding against the code.
+
+| # | Perspective | File | Highs | Verdicts |
+|---|---|---|---|---|
+| 01 | Dead code | `01-dead-code.md` | 0 | – |
+| 02 | Duplication | `02-duplication.md` | 0 | – |
+| 03 | Conventions | `03-conventions-slop.md` | 0 | – |
+| 04 | Architecture | `04-architecture.md` | 2 | 2 confirmed (A's counts are low: 284 defs, 214 commits) |
+| 05 | Test debt | `05-test-debt.md` | 1 | confirmed, but overstated: `busy-open-says-in-use-test` partly covers it |
+| 06 | Docs and tooling | `06-docs-tooling.md` | 0 | – |
+
+## Cross-cutting themes
+
+1. **Bad-number checks written by hand** (02, 03): `vibes/rotation.clj:19`, `animation/fit_guard.clj:19` and `animation/effects.clj:197` check finiteness themselves. Fix: use `cue-timing/finite`/`finite-in`. The copies in `safety.clj` and `frame_rules.clj` need the owner's yes.
+2. **Helpers left in view namespaces** (02, 04): `count-text`, `whole-long`, `owners-text`, `number-text` and `addon-title` are copied, and the copies disagree (`##Inf` → `Long/MAX_VALUE`). Fix: one shared `common/text` namespace. `events.helpers` moves to `common/` too, and kondo then bans it.
+3. **`or` defaults and copied colour palettes** (03, 02): 29 literal `or` defaults, 9 `:or` blocks in `generators.clj`, and 4 copies of the colour palette. Fix: put each default in a constructor or `state/domains`, keep one palette, and add a source test whose allowlist only shrinks.
+4. **Plans the 12-07 reviews made that nobody carried out or retired** (04, 06, 01): `survey-followups`, the protocols overview and `zones-revisions` are out of date. Fix: re-check them, then delete or shrink them.
+5. **Shared test helpers not used** (02, 05): private `eventually` loops, temp-dir helpers, `close?`/`near?` helpers, and 39 files that call `Thread/sleep`.
+
+## Ranked priorities
+
+**Phase 0: safety net**
+- Fix the output-lifecycle flake and untag `output_lifecycle_test.clj:817`. This needs an output walk step and a 200-seed sweep (05).
+- Add a test that compares `pass-takes` with the `sp-*` overlay fold before anything merges them (04).
+- Add a source test for `or`/`:or` defaults in the pure dirs (03).
+
+**Phase 1: quick correctness wins**
+- Theme 1, using the finite helpers (02, 03).
+- Theme 2: one `number-text` and one `owners-text`, with a test for Inf and NaN (02).
+- One port-range check, read from the driver's descriptor (02).
+- Make three vars private, and fix the call graph's handling of `deftype` (01).
+- Delete the leftover tooling: `prompts/`, `ai-code-review.yml`, `linux-install.sh`, and the dead keys in `deps.edn` (06).
+- Untag the dialogs flake, which is a real Enter-cancels bug (05).
+
+**Phase 2: structural**
+- Split `subs.clj` by domain, starting with `subs/vibes.clj` (04).
+- Split the boundary in `recording/boundary` into a classifier and an apply step, then use one fold, then split the file (04).
+- Move take editing out of `timeline/model.clj` into `takes.clj` (04).
+- Close the dependency gaps: `events.helpers` and `input/learn` (04).
+- Theme 3 defaults: `generators.clj`, `timeline/replay.clj` and `rig_file.clj`. Check frame contact sheets before and after (03).
+
+**Phase 3: polish and test speed**
+- Move pure rules out of the slow cross-OS UI tests: dialogs, clipboard, cue-chain and automation (05).
+- Add unit tables for `normalize-spans` and `crossed?` (05).
+- Move the shared test helpers in (theme 5).
+- Cut `CLJFX_STATE_MANAGEMENT.md` down to the app's own rules (06).
+- Retire stale plans and add a deleted-plan citation check to `plans_check` (06).
+
+## Dependencies
+
+- `subs.clj` split: run it when few lanes are open, because it conflicts with every UI lane.
+- Theme 2 comes before the `subs.clj` split, since `addon-title` lives in `subs`.
+- Merging the two recording folds waits for the Phase 0 comparison test.
+- The test-helper cleanup belongs to one lane, since it overlaps 02 and 05.
+
+## Open decisions
+
+- **Q1. Unconnected protocol code** (`dmx/`, and Art-Net timecode in `timecode_hub.clj:95-146`, about 105 call graph rows): connect it in the protocols plan, or mark it staged in the call graph config? *Recommend:* mark it staged now, and add a protocols step that connects it.
+- **Q2. Safety-stage finite copies** (`safety.clj`, `frame_rules.clj`): may they use `cue-timing/finite`? It's a refactor that leaves the safety assertions alone. *Recommend:* yes, with a `Safety-reviewed` trailer.
+- **Q3. Unmerged branches no plan names** (cue-browser ×3, journey-tests, ui-gallery and others, per 06): keep them or prune them? *Recommend:* prune, after a last `scripts/lanes` look.
+- **Q4. `services/rasterizer.clj`**: move it to `test_support` now, or keep it for NDI output? *Recommend:* move it; it can come back with the NDI phase.
