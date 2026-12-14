@@ -45,14 +45,16 @@
 
 (defn ask
   "state with the shared confirm dialog asking about a larger area: on yes it
-   continues with event, :confirmed? true."
+   continues with event, :confirmed? true. The question is :safety? true, so
+   Enter answers Cancel (views/dialogs/confirm.clj)."
   [state {:keys [title message confirm-label event]}]
   (assoc-in state [:ui :dialogs :confirm]
             {:open? true
              :title (or title "Allow light in a larger area?")
              :message message
              :confirm-label (or confirm-label "Allow")
-             :confirm-event (assoc (h/parked event) :confirmed? true)}))
+             :confirm-event (assoc (h/parked event) :confirmed? true)
+             :safety? true}))
 
 (defn growing
   "The outputting projectors (in before) whose safety zone after would let
