@@ -1,10 +1,9 @@
 (ns laser-show.backend.dark-latch
   "The kill latch: while it is engaged every engine sends dark, whatever the
-   event thread is doing. A BLACKOUT press or Stop streaming engages it on the
-   thread that dispatches it (events.latching); the event that brings the
-   light back releases it, with the generation it was stamped with when it
-   was dispatched, so a press made after that is never undone. One
-   AtomicLong: the generation times two, plus one while engaged."
+   event thread does. events.latching engages it on the dispatching thread;
+   it is released by a gen stamped at a release's dispatch, and only while
+   that is still the generation, so no later press is undone. One AtomicLong:
+   the generation times two, plus one while engaged."
   (:import [java.util.concurrent.atomic AtomicLong]))
 
 (defonce ^:private ^AtomicLong cell (AtomicLong. 0))

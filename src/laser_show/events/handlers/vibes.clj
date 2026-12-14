@@ -40,13 +40,22 @@
     (= :pad (get-in state [:playback :pulses role :src]))))
 
 (defn- handle-pointer
-  [{:keys [state role] e :fx/event}]
+  [{:keys [state role] e :fx/event :as event}]
   (case (pointer-action e)
     :press {:dispatch {:event/type :vibe/press :role role :src :pad}}
     :release (if (pad-holds? state role)
-               {:dispatch {:event/type :vibe/release :role role :src :pad}}
+               {:dispatch (cond-> {:event/type :vibe/release :role role :src :pad}
+                            (contains? event :dark-latch/gen) (assoc :dark-latch/gen (:dark-latch/gen event)))}
                {})
     {}))
+
+(defn- release
+  [state event]
+  (let [result (engine/release state event)]
+    (cond-> result
+      (and (true? (get-in state [:vibe-runtime :blackout?]))
+           (false? (get-in result [:state :vibe-runtime :blackout?])))
+      (assoc :output/release-dark-latch {:gen (:dark-latch/gen event)}))))
 
 (defn- handle-window-focus
   [{focused? :fx/event}]
@@ -159,7 +168,7 @@
                                  (not (get-in state [:vibe-runtime :blackout?])))
                             event
                             (engine/press state event))
-    :vibe/release (engine/release state event)
+    :vibe/release (release state event)
     :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
     :vibe/blackout-on (engine/blackout-on state event)

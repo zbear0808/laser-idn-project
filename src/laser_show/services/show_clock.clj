@@ -1,11 +1,9 @@
 (ns laser-show.services.show-clock
-  "The show clock: one daemon thread, show-clock, ticking 60 times a second;
-   it owns show time. Each tick (tick!) steps show time, works out the
-   routing, renders every playing cue once, publishes the snapshot that wakes
-   the engines (show-time/publish!), then sends what it learned back as
-   events; it writes app state no other way. A gap of
-   show-time/WAKE_GAP_MS while streaming (a sleep, a hang) turns BLACKOUT on,
-   with no tick until that is in state (iteration). Only app requires it."
+  "The show clock: one thread ticking 60 times a second; it owns show time.
+   A tick (tick!) steps it, renders every playing cue once, publishes the
+   snapshot that wakes the engines, then sends back events; it writes app
+   state no other way. A gap of show-time/WAKE_GAP_MS while streaming turns
+   BLACKOUT on first (iteration). Only app requires it."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -257,11 +255,9 @@
        (- (long (:wall-ms now)) (long (:wall-ms prev)))))
 
 (defn iteration
-  "What the clock does at now, {:nano-ns :wall-ms}, after prev, the last
-   iteration's clocks and :waiting?, from state: {:tick? true}, but while
-   streaming with BLACKOUT off: on a wake (show-time/woke?), no tick, BLACKOUT
-   on dispatched with the gap, and :waiting?; then no tick and no second
-   dispatch until BLACKOUT is in state or streaming is off. Pure."
+  "{:tick? :waiting? :dispatch} at now after prev ({:nano-ns :wall-ms}, and
+   :waiting?) from state: while streaming with BLACKOUT off, a wake dispatches
+   BLACKOUT on once, and no tick until it is in state. Else a tick. Pure."
   [prev now state]
   (cond
     (not (and (true? (get-in state [:backend :streaming :running?]))
