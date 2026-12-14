@@ -143,6 +143,22 @@
   (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
   (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
 
+(deftest help-menu-is-the-users-test
+  (is (= ["Documentation" "Open Log Folder" "About"] (ui/menu-texts "#help-menu"))
+      "no debug items outside dev mode"))
+
+(deftest open-log-folder-opens-it-test
+  (let [opened (atom [])]
+    (try
+      (events/set-folder-opener! {:desktop-open (fn [^File dir] (swap! opened conj (.getAbsolutePath dir)) true)
+                                  :os (constantly :macos)})
+      (ui/fire-menu-item! "#help-menu" {:text "Open Log Folder"})
+      (ui/wait-for! #(seq @opened))
+      (is (= [(.getAbsolutePath (io/file (persistent/default-log-dir)))] @opened) "the isolated log folder")
+      (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")
+      (finally
+        (events/set-folder-opener! nil)))))
+
 (deftest show-preview-hides-and-restores-the-preview-test
   (let [visible? #(get-in (state/get-raw-state) [:ui :preview-visible?] true)]
     (ui/assert-visible! "#preview-panel")

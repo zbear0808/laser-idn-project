@@ -416,8 +416,21 @@
 
 (deftest documentation-handler-test
   (let [result (menu/handle {:event/type :help/documentation :state (state/get-raw-state)})]
-    (is (= #{:system/open-url} (set (keys result))))
-    (is (re-find #"^https://" (:system/open-url result)))))
+    (is (= {:system/open-url "https://github.com/zbear0808/laser-idn-project#a-tour-of-the-app"} result)
+        "the README's tour, for users, not the developer docs in /tree/master/docs")))
+
+(deftest open-log-folder-opens-the-log-dir-test
+  (isolation/with-system-properties {"laser-show.log-dir" "/menu-system-test/logs"}
+    #(is (= {:system/open-folder {:path "/menu-system-test/logs"
+                                  :on-failed {:event/type :help/open-log-folder-failed}}}
+            (menu/handle {:event/type :help/open-log-folder :state (state/get-raw-state)})))))
+
+(deftest open-log-folder-failed-names-the-path-test
+  (let [notice (get-in (menu/handle {:event/type :help/open-log-folder-failed :path "/menu-system-test/logs"
+                                     :state (state/get-raw-state)})
+                       [:state :ui :notice])]
+    (is (= "Couldn't open the log folder. It is at /menu-system-test/logs" (:text notice)))
+    (is (= :info (:level notice)))))
 
 (deftest reload-handlers-return-effects-only-test
   (testing "no :state, so the reload can't be overwritten by a stale snapshot"

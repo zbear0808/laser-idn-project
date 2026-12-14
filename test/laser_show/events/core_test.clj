@@ -626,7 +626,7 @@
 
 (defn- a-notice [] (select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level]))
 
-(def ^:private a-failed-probe {:text "Something went wrong with Probe; see the log" :level :error})
+(def ^:private a-failed-probe {:text "Something went wrong with Probe. Help › Open Log Folder has the details" :level :error})
 
 (deftest a-throwing-handler-shows-a-notice-test
   (strict/with-strict-events false

@@ -166,8 +166,8 @@
 (defn- failure-text
   [type]
   (if (keyword? type)
-    (str "Something went wrong with " (history-handlers/format-event-description type) "; see the log")
-    "Something went wrong; see the log"))
+    (str "Something went wrong with " (history-handlers/format-event-description type) ". Help › Open Log Folder has the details")
+    "Something went wrong. Help › Open Log Folder has the details"))
 
 (defn- strict-events?
   []
