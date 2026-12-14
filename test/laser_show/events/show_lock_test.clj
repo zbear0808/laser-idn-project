@@ -219,6 +219,7 @@
     (doseq [event [{:event/type :vibe/press :role :hit}
                    {:event/type :vibe/release :role :hit}
                    {:event/type :vibe/press :role :blackout}
+                   {:event/type :vibe/blackout-on}
                    {:event/type :vibe/select :vibe :vibe-2}
                    {:event/type :vibe/release-all}
                    {:event/type :vibe/set-auto :auto? true}
@@ -233,6 +234,12 @@
                    {:event/type :pattern-pads/step :src :pad}
                    {:event/type :show-clock/pattern-due :id :x :style :off}]]
       (is (same? event) (str (:event/type event) " is the same locked or not")))
+    (testing "BLACKOUT's hold, and its release a second later, bring the light back (dark-means-dark R15)"
+      (let [dark (run s0 {:event/type :vibe/press :role :blackout} 1000)
+            back #(-> % (run {:event/type :vibe/press :role :blackout} 2000) (run {:event/type :vibe/release :role :blackout} 3000))]
+        (is (true? (get-in dark [:vibe-runtime :blackout?])))
+        (is (false? (get-in (back (lock dark)) [:vibe-runtime :blackout?])))
+        (is (= (norm (lock (back dark))) (norm (back (lock dark)))))))
     (testing "a grid click starts its cue (its run id is random)"
       (is (some? (get-in (run (lock s0) {:event/type :grid/trigger-cell :col 0 :row 0}) [:playback :active-cues [0 0]]))))
     (testing "Stream, Play, and learning a key"

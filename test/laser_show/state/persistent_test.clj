@@ -422,10 +422,11 @@
                  (assoc-in [:vibe-runtime :current] :vibe-2)
                  (assoc-in [:vibe-runtime :blackout?] true)
                  (assoc-in [:vibe-runtime :held :hit] {:at 1000 :src :input}))
-        initial (:vibe-runtime (domains/build-initial-state))]
-    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New")
+        initial (assoc (:vibe-runtime (domains/build-initial-state)) :blackout? true)]
+    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New: BLACKOUT stays on (dark-means-dark R16)")
     (is (= initial (:vibe-runtime (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")))
-        "File > Open")))
+        "File > Open")
+    (is (false? (:blackout? (:vibe-runtime (persistent/default-show-state (assoc-in busy [:vibe-runtime :blackout?] false))))))))
 
 (deftest vibe-switched-fx-cells-are-saved-off-test
   (let [fx {:items [{:effect-id :scale}] :active? false}
