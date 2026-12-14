@@ -188,6 +188,34 @@
       (is (= {:restart :k :seek :s2} (cue-timing/position-ids pb [1 0])) "each cell its own seek")
       (is (= {:restart :k :seek nil} (cue-timing/position-ids pb [2 0]))))))
 
+(deftest start-after-stop-lets-the-held-cues-go-test
+  (let [a [0 0] b [1 0] k [2 0]]
+    (testing "a stopped transport holding cues: only the start plays (dark-means-dark R3)"
+      (is (= {:playing? true :active-cell k :active-cues {k {:run :rk}}}
+             (cue-timing/activate-cue {:playing? false :active-cues {a {:run :ra} b {:run :rb}}} k :rk {}))))
+    (testing "a held show timecode drives is stopped for its episode, as a Toggle stops it"
+      (let [s [:show :s]]
+        (is (= {:playing? true :active-cell k :active-cues {k {:run :rk}} :chase-stopped {s :e}}
+               (cue-timing/activate-cue {:playing? false :active-cues {s {:chasing? true :timeline? true :chase-id :e}}}
+                                        k :rk {})))))
+    (testing "starting a held cue again restarts it alone"
+      (is (= {:playing? true :active-cell a :active-cues {a {:run :ra2}}}
+             (cue-timing/activate-cue {:playing? false :active-cell b :active-cues {a {:run :ra} b {:run :rb}}} a :ra2 {}))))
+    (testing "a playing transport, or an empty one, as before"
+      (is (= {:playing? true :active-cell k :active-cues {a {:run :ra} k {:run :rk}}}
+             (cue-timing/activate-cue {:playing? true :active-cues {a {:run :ra}}} k :rk {})))
+      (is (= {:playing? true :active-cell k :active-cues {k {:run :rk}}}
+             (cue-timing/activate-cue {:playing? false :active-cues {}} k :rk {}))))))
+
+(deftest start-in-the-dark-joins-the-held-cues-test
+  (let [a [0 0] k [2 0]]
+    (is (= {:playing? false :active-cell k :active-cues {a {:run :ra} k {:run :rk}}}
+           (cue-timing/activate-cue {:playing? false :active-cues {a {:run :ra}}} k :rk {:dark? true}))
+        "BLACKOUT: the start waits with the held cues, and the transport stays stopped (R8)")
+    (is (= {:playing? false :active-cell k :active-cues {k {:run :rk}}}
+           (cue-timing/activate-cue {:playing? false :active-cues {}} k :rk {:dark? true}))
+        "with nothing held too")))
+
 (deftest activate-cue-writes-decay-keys-test
   (is (= {:run :r :decay-beats 1.0 :hold? true}
          (get-in (cue-timing/activate-cue {} [1 0] :r {:decay-beats 1 :hold? true}) [:active-cues [1 0]])))

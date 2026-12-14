@@ -143,6 +143,18 @@
              :max-width 320}
    :style-class ["label-warning"]})
 
+(defn- scan-rate-warning
+  [row]
+  {:fx/type :label
+   :fx/key :scan-rate-warning
+   :grid-pane/row row
+   :grid-pane/column 1
+   :id "projector-scan-rate-warning"
+   :text "Above 40 000 pts/s most scanners overshoot: check yours are rated for it. The safety zone assumes the mirrors follow."
+   :wrap-text true
+   :max-width 320
+   :style-class ["label-warning"]})
+
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
@@ -206,6 +218,8 @@
                                               :style-class ["label-secondary"]}]
                                       (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
                                       (conj (runs-at-note descriptor runs-at)))})
+                   (cond-> (scan-rate/too-fast? runs-at)
+                     (conj (scan-rate-warning (inc rate-row))))
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
@@ -458,6 +472,9 @@
         projector-name (rig/display-name projector projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
+                blackout?
+                [(note "projector-pattern-note" "BLACKOUT is on: the test pattern and Identify stay off until the light comes back.")]
+
                 (and (not streaming?) calibrating?)
                 [(note "projector-pattern-note" "Not streaming: turn on Stream to see it on the laser")]
 
@@ -465,10 +482,7 @@
                 [(note "projector-identify-note" "Turn on Stream to see it on the laser")]
 
                 (not enabled?)
-                [(note "projector-identify-note" (str projector-name " is turned off"))]
-
-                (and calibrating? blackout?)
-                [(note "projector-pattern-note" "BLACKOUT is on (Perform), so the pattern stays dark")])]
+                [(note "projector-identify-note" (str projector-name " is turned off"))])]
     {:fx/type :v-box
      :spacing 6
      :children (vec
@@ -484,13 +498,14 @@
                                :text (if calibrating? "Hide test pattern" "Show test pattern")
                                :min-width :use-pref-size
                                :style-class [(if calibrating? "button-danger" "button-primary")]
+                               :disable (and blackout? (not calibrating?))
                                :on-action {:event/type :projectors/toggle-calibration
                                            :projector-id projector-id}}
                               {:fx/type :button
                                :id "projector-identify-button"
                                :text "Identify"
                                :min-width :use-pref-size
-                               :disable (or (not streaming?) (not enabled?))
+                               :disable (or blackout? (not streaming?) (not enabled?))
                                :style-class ["button-secondary"]
                                :tooltip {:fx/type :tooltip :text "Flash this projector's test pattern for 3 seconds"}
                                :on-action {:event/type :projectors/identify

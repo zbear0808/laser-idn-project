@@ -223,6 +223,44 @@
           (is (= {:state st} result) why)
           (is (identical? st (:state result)) why))))))
 
+(deftest play-is-refused-during-blackout-test
+  (let [dark {:playback {:playing? false :active-cues {[0 0] {:run :r}}}
+              :vibe-runtime {:blackout? true}
+              :ui {:notice nil}}
+        result (timing/handle {:event/type :transport/play :state dark :time 1000})]
+    (is (false? (get-in result [:state :playback :playing?])) "nothing lights (dark-means-dark R9)")
+    (is (= (:playback dark) (get-in result [:state :playback])))
+    (is (= {:text "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back." :level :info}
+           (select-keys (get-in result [:state :ui :notice]) [:text :level]))
+        "the notice says how")))
+
+(deftest stop-turns-the-test-pattern-and-identify-off-test
+  (let [state {:playback {:playing? true :active-cues {[0 0] {:run :r}}}
+               :projector-ui {:calibrating-projector-id :p1 :identify {:p2 15000}}}
+        after (:state (timing/handle {:event/type :transport/stop :state state}))]
+    (is (= {:calibrating-projector-id nil :identify {}} (:projector-ui after)) "dark-means-dark R1, decision 7")
+    (is (= {[0 0] {:run :r}} (get-in after [:playback :active-cues])) "the cues are still held")))
+
+(deftest the-pipeline-keeps-blackout-dark-test
+  (let [d #uuid "00000000-0000-0000-0000-0000000000d1"
+        c [2 0]
+        k [d c 3 1000 7]
+        dark (-> (domains/build-initial-state)
+                 (assoc-in [:project :document-id] d)
+                 (assoc-in [:chains :cue-chains c] {:editor-type :timeline :timeline/chase :mtc :items []})
+                 (update :playback assoc :playing? false :active-cues {} :chase-sources {:next 4 :cells {c 3}}
+                         :requests {:restart {:id :k-restart}})
+                 (assoc-in [:vibe-runtime :blackout?] true))
+        on {:event/type :show-clock/apply-chase :cell c :active? true :document-id d :source-version 3
+            :expected-owner :none :chase-id k :start {:restart :k-restart :allowed? true} :clock {:chase-id k}}
+        after (:state (events/handle-event-pipeline (assoc on :state dark :time 1000)))]
+    (is (= {:chasing? true :timeline? true :chase-id k} (get-in after [:playback :active-cues c]))
+        "timecode's show takes its cell")
+    (is (false? (get-in after [:playback :playing?])) "and waits held while BLACKOUT is on (R11)")
+    (is (true? (get-in (events/handle-event-pipeline (assoc on :state (assoc-in dark [:vibe-runtime :blackout?] false) :time 1000))
+                       [:state :playback :playing?]))
+        "without BLACKOUT it lights, as before")))
+
 (deftest chase-transition-requires-show-version-owner-and-clock-test
   (let [c [2 0]
         b [1 0]

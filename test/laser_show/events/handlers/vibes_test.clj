@@ -215,7 +215,9 @@
 
 (deftest unblackout-restarts-the-timer-test
   (let [dark (pipeline/run-event (armed) {:event/type :vibe/press :role :blackout :input-time 47000})
-        back (pipeline/run-event dark {:event/type :vibe/press :role :blackout :input-time 60000})]
+        back (-> dark
+                 (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 59000})
+                 (pipeline/run-event {:event/type :vibe/release :role :blackout :input-time 60000}))]
     (is (nil? (rotation/due dark 1000000 120.0)) "nothing changes by itself during blackout")
     (is (= [:vibe-1 :active 60000] [(rt back :current) (rt back :rotation) (rt back :entered-at)]))
     (is (nil? (rotation/due back 104999 120.0)))
@@ -511,7 +513,9 @@
                   (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1100})
                   (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))]
         (is (false? (get-in s [:chains :effect-chains [1 3] :active?])))
-        (is (true? (get-in (pipeline/run-event s {:event/type :vibe/press :role :blackout :input-time 1200})
+        (is (true? (get-in (-> s
+                               (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1200})
+                               (pipeline/run-event {:event/type :vibe/release :role :blackout :input-time 2200}))
                            [:chains :effect-chains [1 3] :active?])))))))
 
 (deftest add-reaction-is-one-undo-step-test
@@ -704,7 +708,9 @@
                          (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1100})
                          (pipeline/run-event {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))]
             (is (false? (get-in dark [:chains :effect-chains [1 3] :active?])))
-            (is (true? (get-in (pipeline/run-event dark {:event/type :vibe/press :role :blackout :input-time 1200})
+            (is (true? (get-in (-> dark
+                                   (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1200})
+                                   (pipeline/run-event {:event/type :vibe/release :role :blackout :input-time 2200}))
                                [:chains :effect-chains [1 3] :active?])))))))
     (testing "no such vibe or kind, or no free cell: nothing"
       (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-morph :vibe :gone :kind :size}))))

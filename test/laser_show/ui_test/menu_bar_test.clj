@@ -3,6 +3,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
@@ -108,22 +109,23 @@
 (deftest transport-menu-has-one-play-stop-item-test
   (let [robot (ui/robot)
         playing? #(get-in (state/get-raw-state) [:playback :playing?])]
-    (is (= ["Play" "Retrigger"] (transport-items)) "one item plays or stops, not Pause and Stop")
-    (testing "the open menu shows those two"
+    (is (= ["Play" "BLACKOUT" "Retrigger"] (transport-items)) "one item plays or stops, not Pause and Stop, and BLACKOUT")
+    (testing "the open menu shows those three"
       (ui/click! robot "#transport-menu")
       (ui/wait-for! #(some? (ui/query ".menu-item")))
-      (is (= 2 (count (filter #(.isVisible ^Node %) (ui/query-all ".menu-item")))))
+      (is (= 3 (count (filter #(.isVisible ^Node %) (ui/query-all ".menu-item")))))
       (ui/hide-context-menus!)
       (ui/wait-for! #(nil? (ui/query ".menu-item"))))
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! #(true? (playing?)))
-    (ui/wait-for! #(= ["Stop (blackout)" "Retrigger"] (transport-items)))
-    (is (= ["Stop (blackout)" "Retrigger"] (transport-items)))
-    (testing "Escape still stops, as the Stop item's shortcut did"
+    (ui/wait-for! #(= ["Stop (blackout)" "BLACKOUT" "Retrigger"] (transport-items)))
+    (is (= ["Stop (blackout)" "BLACKOUT" "Retrigger"] (transport-items)))
+    (testing "Escape is the BLACKOUT item's shortcut (dark-means-dark R4)"
       (press-in-main-window! KeyCode/ESCAPE)
       (ui/wait-for! #(false? (playing?)))
-      (is (some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])) "the blackout: the cue is held")
-      (ui/wait-for! #(= ["Play" "Retrigger"] (transport-items))))))
+      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
+      (is (some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])) "the cue is held")
+      (ui/wait-for! #(= ["Play" "BLACKOUT is on" "Retrigger"] (transport-items))))))
 
 (defn- view-item ^CheckMenuItem [text] (ui/menu-item "#view-menu" {:text text}))
 
@@ -142,6 +144,22 @@
   (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
   (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
+
+(deftest help-menu-is-the-users-test
+  (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"] (ui/menu-texts "#help-menu"))
+      "no debug items outside dev mode"))
+
+(deftest open-log-folder-opens-it-test
+  (let [opened (atom [])]
+    (try
+      (events/set-folder-opener! {:desktop-open (fn [^File dir] (swap! opened conj (.getAbsolutePath dir)) true)
+                                  :os (constantly :macos)})
+      (ui/fire-menu-item! "#help-menu" {:text "Open Log Folder"})
+      (ui/wait-for! #(seq @opened))
+      (is (= [(.getAbsolutePath (io/file (app-dirs/logs-dir)))] @opened) "the isolated log folder")
+      (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")
+      (finally
+        (events/set-folder-opener! nil)))))
 
 (deftest show-preview-hides-and-restores-the-preview-test
   (let [visible? #(get-in (state/get-raw-state) [:ui :preview-visible?] true)]
@@ -225,11 +243,12 @@
         (press-in-main-window! KeyCode/F11)
         (ui/wait-for! #(and (true? (flag)) (stage-full?)))
         (is (true? (ui/on-fx-thread #(.isSelected (view-item "Fullscreen"))))))
-      (testing "Escape is the blackout here: it stops the show and doesn't leave fullscreen"
+      (testing "Escape is BLACKOUT here: it goes dark and doesn't leave fullscreen"
         (ui/click! (ui/robot) "#grid-cell-0-0")
         (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
         (ui/press! (ui/robot) KeyCode/ESCAPE)
-        (ui/wait-for! #(false? (get-in (state/get-raw-state) [:playback :playing?])))
+        (ui/wait-for! #(and (false? (get-in (state/get-raw-state) [:playback :playing?]))
+                            (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
         (events/flush!)
         (ui/sync-fx!)
         (is (stage-full?))

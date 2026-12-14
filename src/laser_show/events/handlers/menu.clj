@@ -4,6 +4,7 @@
    Fullscreen) and Help (docs, About, logging and debug)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
@@ -14,7 +15,8 @@
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.history :as history-handlers]
-            [laser-show.events.handlers.rig-autosave :as rig-autosave]))
+            [laser-show.events.handlers.rig-autosave :as rig-autosave]
+            [laser-show.events.handlers.settings-autosave :as settings-autosave]))
 
 (def ^:private confirm-path [:ui :dialogs :unsaved-confirm])
 
@@ -106,14 +108,13 @@
 
 (defn new-project
   "File > New's effects once nothing waits or asks: state on the default
-   show from contents (nil: an empty show and a notice). The CDJ link and the
-   timecode source sync after."
+   show from contents (nil: an empty show and a notice). This machine's
+   settings and devices stay as they are."
   [state contents]
   (let [fresh (persistent/default-show-state state contents)]
-    (assoc (if contents
-             {:state fresh}
-             (h/show-notice fresh persistent/default-show-unreadable-text :error))
-           :dispatch-n [{:event/type :djlink/sync} {:event/type :timecode/sync}])))
+    (if contents
+      {:state fresh}
+      (h/show-notice fresh persistent/default-show-unreadable-text :error))))
 
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
@@ -202,45 +203,48 @@
         (ask-again state {:event/type :file/open-result :file-path file-path}))
 
     :else
-    (if-let [opened (try
-                      (prepare-open state contents file-path)
-                      (catch Exception e
-                        (log/error "Project can't be opened:" file-path "-" (ex-message e))
-                        nil))]
-      (do (log/info "Project loaded:" file-path)
-          (h/remember-recent {:state opened
-                              :dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}
-                                           {:event/type :timecode/sync}]}
-                             state file-path))
-      {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
+    (let [{:keys [opened reason]} (try
+                                    {:opened (prepare-open state contents file-path)}
+                                    (catch Exception e
+                                      (log/error "Project can't be opened:" file-path "-" (ex-message e))
+                                      {:reason (u/error-text e)}))]
+      (if opened
+        (do (log/info "Project loaded:" file-path)
+            (h/remember-recent {:state opened} state file-path))
+        {:dispatch {:event/type :file/project-load-failed :file-path file-path :reason reason}}))))
+
+(defn- with-reason
+  [text reason]
+  (str text (when (string? reason) (str ": " reason))))
 
 (defn- handle-file-project-load-failed
-  [{:keys [file-path state]}]
+  [{:keys [file-path reason state]}]
   (log/error "Failed to open project:" file-path)
-  (h/show-notice state (str "Could not open " (file-name file-path)) :error))
+  (h/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
 
 (defn- save-to
   [{:keys [state then]} file-path]
   (log/info "Saving project to:" file-path)
-  (if-let [files (try
-                   (let [files (persistent/project-files state)]
-                     (prepare-open state files file-path)
-                     files)
-                   (catch Exception e
-                     (log/error "Not saving" file-path "- this build couldn't open it again:" (ex-message e))
-                     nil))]
-    {:state state
-     :project/save (cond-> {:file-path file-path
-                            :files files
-                            :on-failed {:event/type :file/save-failed}}
-                     then (assoc :on-saved then))}
-    {:state state
-     :dispatch {:event/type :file/save-failed :file-path file-path}}))
+  (let [{:keys [files reason]} (try
+                                 (let [files (persistent/project-files state)]
+                                   (prepare-open state files file-path)
+                                   {:files files})
+                                 (catch Exception e
+                                   (log/error "Not saving" file-path "- this build couldn't open it again:" (ex-message e))
+                                   {:reason (str "this build couldn't open it again: " (u/error-text e))}))]
+    (if files
+      {:state state
+       :project/save (cond-> {:file-path file-path
+                              :files files
+                              :on-failed {:event/type :file/save-failed}}
+                       then (assoc :on-saved then))}
+      {:state state
+       :dispatch {:event/type :file/save-failed :file-path file-path :reason reason}})))
 
 (defn- handle-file-save-failed
   [{:keys [state file-path reason]}]
   (log/error "Failed to save project:" file-path)
-  (h/show-notice state (str "Could not save " (file-name file-path) (when (string? reason) (str ": " reason))) :error))
+  (h/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
 
 (defn- handle-project-mark-clean
   [{:keys [state file-path then] :as event}]
@@ -302,7 +306,9 @@
                                       (ask-again state event ask-about-the-rig)
                                       (ask-about-the-rig state event))
     (rig-wait-needed? state event) (wait-for-the-rig state event)
-    :else {:system/exit true}))
+    :else (if-let [request (settings-autosave/write-request state)]
+            (array-map :settings/write request :system/exit true)
+            {:system/exit true})))
 
 (defn- pending-action [state]
   (get-in state (conj confirm-path :pending)))
@@ -393,17 +399,30 @@
   {:state (assoc-in state [:ui :fullscreen?] (boolean fullscreen?))})
 
 (def ^:private documentation-url
-  "https://github.com/zbear0808/laser-idn-project/tree/master/docs")
+  "https://github.com/zbear0808/laser-idn-project#a-tour-of-the-app")
 
 (defn- handle-help-documentation
   [_event]
   (log/debug "Help > Documentation")
   {:system/open-url documentation-url})
 
+(defn- handle-help-open-log-folder
+  [_event]
+  {:system/open-folder {:path (app-dirs/logs-dir)
+                        :on-failed {:event/type :help/open-log-folder-failed}}})
+
+(defn- handle-help-open-log-folder-failed
+  [{:keys [path state]}]
+  (h/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
+
 (defn- handle-help-about
   [{:keys [state]}]
   (log/debug "Help > About")
   {:state (assoc-in state [:ui :dialogs :about :open?] true)})
+
+(defn- handle-help-laser-safety
+  [{:keys [state]}]
+  {:state (assoc-in state [:ui :dialogs :hazard :open?] true)})
 
 (defn- handle-help-toggle-idn-stream-logging
   [{:keys [state]}]
@@ -436,7 +455,7 @@
 (defn- handle-help-save-state-debug
   [_event]
   (log/info "Help > Save State Debug")
-  {:debug/save-state {:dir (str persistent/default-projects-dir "/debug-output")
+  {:debug/save-state {:dir (app-dirs/app-file "debug-output")
                       :on-result {:event/type :help/state-debug-saved}}})
 
 (defn- handle-help-state-debug-saved
@@ -480,7 +499,10 @@
     :view/fullscreen-changed (handle-view-fullscreen-changed event)
     
     :help/documentation (handle-help-documentation event)
+    :help/open-log-folder (handle-help-open-log-folder event)
+    :help/open-log-folder-failed (handle-help-open-log-folder-failed event)
     :help/about (handle-help-about event)
+    :help/laser-safety (handle-help-laser-safety event)
     :help/toggle-idn-stream-logging (handle-help-toggle-idn-stream-logging event)
     :help/toggle-zone-routing-debug (handle-help-toggle-zone-routing-debug event)
     :help/reload-styles (handle-help-reload-styles event)

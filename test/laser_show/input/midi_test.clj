@@ -69,6 +69,18 @@
     (handler (input-fixtures/note-on 2 61 100))
     (is (= 1 (count @sent)))))
 
+(deftest handler-events-name-their-input-test
+  (let [sent (atom [])
+        handler (midi/create-midi-handler "APC40 mkII" #(swap! sent conj %)
+                                          (constantly {:enabled? true :connected-devices #{"APC40 mkII"}}))]
+    (handler (input-fixtures/note-on 0 36 127))
+    (handler (input-fixtures/note-off 0 36))
+    (handler (input-fixtures/control-change 0 7 64))
+    (is (= [{:type :note-on :source :midi :device "APC40 mkII" :channel 0 :note 36 :velocity 1.0}
+            {:type :note-off :source :midi :device "APC40 mkII" :channel 0 :note 36 :velocity 0.0}]
+           (mapv #(dissoc % :timestamp) (take 2 @sent))))
+    (is (= "APC40 mkII" (:device (nth @sent 2))) "a CC too")))
+
 (defn- fake-midi-in
   [calls]
   {:name "Test Device"

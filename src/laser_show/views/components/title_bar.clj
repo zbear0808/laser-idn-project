@@ -134,18 +134,19 @@
 
 (defn- transport-menu-items
   [context]
-  (let [playing? (fx/sub-ctx context subs/playing?)]
+  (let [playing? (fx/sub-ctx context subs/playing?)
+        dark? (:on? (fx/sub-ctx context subs/blackout-control))]
     [{:fx/type :menu-item
       :text (if playing? "Stop (blackout)" "Play")
       :accelerator [:space]
       :on-action {:event/type (if playing? :transport/stop :transport/play)}}
      
      {:fx/type :menu-item
-      :text "Stop (blackout)"
-      :visible false
+      :id "transport-blackout-item"
+      :text (if dark? "BLACKOUT is on" "BLACKOUT")
       :accelerator [:escape]
-      :disable (not playing?)
-      :on-action {:event/type :transport/stop}}
+      :disable dark?
+      :on-action {:event/type :vibe/blackout-on}}
      
      {:fx/type :menu-item
       :text "Retrigger"
@@ -169,50 +170,56 @@
 
 (defn- help-menu-items
   [context]
-  (let [idn-logging? (boolean (fx/sub-val context get-in [:debug :idn-stream-logging?]))
-        zone-routing-debug? (boolean (fx/sub-val context get-in [:debug :zone-routing-debug?]))
-        dev-mode? (fx/sub-ctx context subs/dev-mode?)]
-    (into
-     [{:fx/type :menu-item
-       :text "Documentation"
-       :on-action {:event/type :help/documentation}}
-      
-      {:fx/type :separator-menu-item}
-      
-      {:fx/type :menu-item
-       :id "help-about"
-       :text "About"
-       :on-action {:event/type :help/about}}
-      
-      {:fx/type :separator-menu-item}
-      
+  (into
+   [{:fx/type :menu-item
+     :text "Documentation"
+     :on-action {:event/type :help/documentation}}
+
+    {:fx/type :menu-item
+     :id "help-open-log-folder"
+     :text "Open Log Folder"
+     :on-action {:event/type :help/open-log-folder}}
+
+    {:fx/type :separator-menu-item}
+
+    {:fx/type :menu-item
+     :id "help-laser-safety"
+     :text "Laser safety…"
+     :on-action {:event/type :help/laser-safety}}
+
+    {:fx/type :menu-item
+     :id "help-about"
+     :text "About"
+     :on-action {:event/type :help/about}}]
+
+   (when (fx/sub-ctx context subs/dev-mode?)
+     [{:fx/type :separator-menu-item}
+
       {:fx/type :check-menu-item
        :text "IDN Stream Logging"
-       :selected idn-logging?
+       :selected (boolean (fx/sub-val context get-in [:debug :idn-stream-logging?]))
        :on-action {:event/type :help/toggle-idn-stream-logging}}
-      
+
       {:fx/type :check-menu-item
        :text "Zone Routing Debug"
-       :selected zone-routing-debug?
-       :on-action {:event/type :help/toggle-zone-routing-debug}}]
-     
-     (concat
-      (when dev-mode?
-        [{:fx/type :menu-item
-          :text "Reload Styles"
-          :accelerator [:shortcut :shift :r]
-          :on-action {:event/type :help/reload-styles}}
-         
-         {:fx/type :menu-item
-          :text "Reload App Code"
-          :accelerator [:shortcut :shift :a]
-          :on-action {:event/type :help/reload-app}}])
-      
-      [{:fx/type :separator-menu-item}
-       
-       {:fx/type :menu-item
-        :text "Save State Debug..."
-        :on-action {:event/type :help/save-state-debug}}]))))
+       :selected (boolean (fx/sub-val context get-in [:debug :zone-routing-debug?]))
+       :on-action {:event/type :help/toggle-zone-routing-debug}}
+
+      {:fx/type :menu-item
+       :text "Reload Styles"
+       :accelerator [:shortcut :shift :r]
+       :on-action {:event/type :help/reload-styles}}
+
+      {:fx/type :menu-item
+       :text "Reload App Code"
+       :accelerator [:shortcut :shift :a]
+       :on-action {:event/type :help/reload-app}}
+
+      {:fx/type :separator-menu-item}
+
+      {:fx/type :menu-item
+       :text "Save State Debug..."
+       :on-action {:event/type :help/save-state-debug}}])))
 
 (defn- file-menu
   [{:keys [fx/context]}]

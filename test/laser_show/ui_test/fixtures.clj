@@ -13,7 +13,6 @@
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
@@ -147,8 +146,7 @@
 
 (defn- fitted
   [state]
-  (let [fit #(update-in % [:config :window] merge headless-window)]
-    (-> state fit (history/backfill-baseline fit))))
+  (update-in state [:config :window] merge headless-window))
 
 (defn- no-real-carabiner
   []
@@ -246,8 +244,9 @@
       (f))))
 
 (defn note
-  "A MIDI note event on channel 1, as the input router gets one now: type
-   is :note-on (velocity 1.0) or :note-off."
+  "A MIDI note event on channel 1 with no :device (an input's events name
+   it: input.midi/create-midi-handler): type is :note-on (velocity 1.0) or
+   :note-off."
   [type n]
   {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
    :timestamp (System/currentTimeMillis)})

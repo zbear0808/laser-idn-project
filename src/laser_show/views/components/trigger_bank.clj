@@ -33,11 +33,13 @@
       :description "The cue plays while the control is held down."}]))
 
 (defn binding-label
-  "A trigger-map key as the user knows the control: \"MIDI Ch 1 Note 36\",
-   \"OSC /x\", \"Key Space\", or the key itself."
+  "A trigger-map key as the user knows the control: \"APC40 mkII · Ch 1
+   Note 36\" (\"MIDI Ch 1 Note 36\" for a key with no input), \"OSC /x\",
+   \"Key Space\", or the key itself."
   [trigger-key]
   (case (:source trigger-key)
-    :midi (str "MIDI Ch " (inc (or (:channel trigger-key) 0))
+    :midi (str (if-let [device (:device trigger-key)] (str device " · ") "MIDI ")
+               "Ch " (inc (or (:channel trigger-key) 0))
                " Note " (:note trigger-key))
     :osc (str "OSC " (:id trigger-key))
     :keyboard (str "Key " (keyboard/label (:id trigger-key)))
@@ -114,10 +116,11 @@
 
 (defn fader-label
   "An input store key learned for a fader as the user knows the control:
-   \"MIDI Ch 1 CC 7\", \"OSC /fader/1\", \"OSC CC 5\" (a mapped address),
-   \"Gamepad 1 trigger left\", or the key itself."
-  [[source a b :as store-key]]
+   \"APC40 mkII · Ch 1 CC 7\", \"MIDI Ch 1 CC 7\" (any input), \"OSC /fader/1\",
+   \"OSC CC 5\" (a mapped address), \"Gamepad 1 trigger left\", or the key itself."
+  [[source a b c :as store-key]]
   (cond
+    (and (= :midi source) (string? a) (number? b)) (str a " · Ch " (inc (long b)) " CC " c)
     (and (= :midi source) (number? a)) (str "MIDI Ch " (inc (long a)) " CC " b)
     (and (= :osc source) (string? a)) (str "OSC " a)
     (= :osc source) (str "OSC CC " b)

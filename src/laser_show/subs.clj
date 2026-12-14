@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.build-info :as build-info]
             [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
@@ -396,6 +397,37 @@
    out, and the held cues' cells and the toolbar say so."
   [context]
   (pos? (fx/sub-ctx context held-cue-count)))
+
+(defn- cues-held-text [n]
+  (str n (if (= 1 n) " cue" " cues") " held"))
+
+(defn dark-status
+  "What keeps the show dark, for the toolbar's chip and Perform's banner: {:state
+   (:blackout or :stopped) :held n :chip :tooltip :line}; nil while the show plays and
+   BLACKOUT is off, or while it is stopped with nothing held."
+  [context]
+  (let [blackout? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+        held (fx/sub-ctx context held-cue-count)]
+    (cond
+      blackout?
+      {:state :blackout :held held
+       :chip (str "BLACKOUT · " (cues-held-text held))
+       :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."
+       :line (if (zero? held)
+               "BLACKOUT · hold BLACKOUT 1 s to bring the light back"
+               (str "BLACKOUT · " (cues-held-text held) " · hold BLACKOUT 1 s to bring them back"))}
+
+      (pos? held)
+      (let [chip (str "STOPPED · " (cues-held-text held))]
+        {:state :stopped :held held :chip chip :line chip
+         :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}))))
+
+(defn blackout-control
+  "The toolbar's BLACKOUT button: {:on? :held-at}, :held-at the ms the hold that
+   brings the light back began, nil while none is down."
+  [context]
+  {:on? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+   :held-at (fx/sub-val context get-in [:vibe-runtime :held :blackout :at])})
 
 (defn cue-label-data
   "The label of the cue at [col row]: cue-chains/grid-content's {:first-preset-id
@@ -1538,6 +1570,12 @@
   [_context]
   (dev-config/dev-mode?))
 
+(defn app-version
+  "This build's version (build-info/version): \"dev\" off the jar. Constant
+   for the life of the JVM, so it has no context dependencies."
+  [_context]
+  (build-info/version))
+
 (defn- vibe-config
   [context]
   (fx/sub-val context get-in [:config :vibes]))
@@ -1573,10 +1611,6 @@
                :current? (= id current) :next? (= id next-id)}))
           order)))
 
-(defn- lit-cue-count
-  [state]
-  (if (ex/playing? state) (count (ex/active-cues state)) 0))
-
 (defn- learning-role
   [context]
   (let [{:keys [type role]} (fx/sub-ctx context input-learning-target)]
@@ -1585,20 +1619,15 @@
 (defn vibe-header
   "The Perform header: the current vibe's {:name :color :energy},
    :rotation, :blackout?, :banner and :learning. :banner only while BLACKOUT
-   is on, saying dark only while nothing plays (V2 A)."
+   is on: dark-status's :line."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         {vibe-name :name :keys [color energy]} (get library (fx/sub-ctx context vibe-current-id))
-        blackout? (fx/sub-ctx context vibe-blackout?)
-        lit (when blackout? (fx/sub-val context lit-cue-count))]
+        blackout? (fx/sub-ctx context vibe-blackout?)]
     {:name vibe-name :color color :energy energy
      :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
      :blackout? blackout?
-     :banner (cond
-               (not blackout?) nil
-               (zero? lit) "BLACKOUT"
-               (= 1 lit) "BLACKOUT · vibe keys off · a grid cue is playing"
-               :else (str "BLACKOUT · vibe keys off · " lit " grid cues are playing"))
+     :banner (when blackout? (:line (fx/sub-ctx context dark-status)))
      :learning (fx/sub-ctx context learning-role)}))
 
 (defn vibe-rotation

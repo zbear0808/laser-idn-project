@@ -205,7 +205,10 @@
      :about "Export cue A1 as an .ild file"}
     {:file "dialog-about" :shot :dialog :dialog-id :about
      :setup #(dispatch! {:event/type :help/about})
-     :about "Help > About"}]))
+     :about "Help > About"}
+    {:file "dialog-hazard" :shot :dialog :dialog-id :hazard
+     :setup #(dispatch! {:event/type :help/laser-safety})
+     :about "Help > Laser safety…, the notice every start opens"}]))
 
 (def ^:private areas
   {:main "Main window" :popup "Menus" :dialog "Dialogs"})

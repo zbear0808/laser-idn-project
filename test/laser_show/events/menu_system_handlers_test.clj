@@ -5,6 +5,7 @@
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.app :as app]
+   [laser-show.common.app-dirs :as app-dirs]
    [laser-show.dev-config :as dev-config]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.menu :as menu]
@@ -325,7 +326,7 @@
               (is (= {:event/type :file/open :force? true} on-saved))
               (state/swap-state! (constantly (:state effects)))
               (is (empty? (waiting)) "the answer took it")
-              (is (true? (persistent/write-project! file-path files)))
+              (is (true? (:saved? (persistent/write-project! file-path files))))
               (events/event-handler {:event/type :project/mark-clean :file-path file-path})
               (events/event-handler exit)
               (is (= 1 @exits))))))
@@ -416,8 +417,21 @@
 
 (deftest documentation-handler-test
   (let [result (menu/handle {:event/type :help/documentation :state (state/get-raw-state)})]
-    (is (= #{:system/open-url} (set (keys result))))
-    (is (re-find #"^https://" (:system/open-url result)))))
+    (is (= {:system/open-url "https://github.com/zbear0808/laser-idn-project#a-tour-of-the-app"} result)
+        "the README's tour, for users, not the developer docs in /tree/master/docs")))
+
+(deftest open-log-folder-opens-the-log-dir-test
+  (isolation/with-system-properties {"laser-show.app-dir" "/menu-system-test"}
+    #(is (= {:system/open-folder {:path (app-dirs/logs-dir)
+                                  :on-failed {:event/type :help/open-log-folder-failed}}}
+            (menu/handle {:event/type :help/open-log-folder :state (state/get-raw-state)})))))
+
+(deftest open-log-folder-failed-names-the-path-test
+  (let [notice (get-in (menu/handle {:event/type :help/open-log-folder-failed :path "/menu-system-test/logs"
+                                     :state (state/get-raw-state)})
+                       [:state :ui :notice])]
+    (is (= "Couldn't open the log folder. It is at /menu-system-test/logs" (:text notice)))
+    (is (= :info (:level notice)))))
 
 (deftest reload-handlers-return-effects-only-test
   (testing "no :state, so the reload can't be overwritten by a stale snapshot"

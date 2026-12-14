@@ -538,7 +538,8 @@
                             (str/includes? (:detail %) "after the last configuration"))
                       found)
               (pr-str (take 3 found)))
-          (is (every? :has-config? (filter #(= 2 (:channel-id %)) (dac/frames *dac*)))))))))
+          (is (every? :has-config? (drop-last se/DARK_FRAMES (filter #(= 2 (:channel-id %)) (dac/frames *dac*))))
+              "each made frame; C-13's dark tail after them comes an interval apart, inside the 250 ms"))))))
 
 (deftest ^:timing every-projector-sends-every-tick-once-test
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"

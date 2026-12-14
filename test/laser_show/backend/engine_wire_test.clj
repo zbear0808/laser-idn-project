@@ -60,6 +60,7 @@
    [0.5 0.5 0.999 0.999 0.999]
    [1.0 1.0 1.0 1.0 1.0]])
 
+
 (deftest sequence-counts-up-including-close-test
   (let [engine (start-engine! (constantly frame))]
     (is (wait-for-frames! 5))
@@ -123,7 +124,7 @@
         (let [fs (mine)]
           (is (some :has-config? fs))
           (is (some (complement :has-config?) fs))
-          (is (every? #(= expected (:samples %)) fs)))))))
+          (is (every? #(= expected (:samples %)) (filterv (comp seq :samples) fs))))))))
 
 (deftest idle-provider-sends-empty-frames-test
   (state/init-state! (domains/build-initial-state))
@@ -137,12 +138,20 @@
       (is (seq fs))
       (is (every? #(= [] (:samples %)) fs) "every frame message has 0 samples"))))
 
-(deftest stop-sends-close-pair-then-silence-test
+(deftest stop-sends-three-dark-frames-then-the-close-pair-test
   (let [engine (start-engine! (constantly frame) :channel-id 2 :service-id 2)]
     (is (wait-for-frames! 3))
     (test-engines/stop! engine)
     (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
-    (let [[close rt-close] (take-last 2 (dac/messages *dac*))]
+    (let [msgs (dac/messages *dac*)
+          [lit & dark :as last-six] (take-last 6 msgs)
+          [close rt-close] (take-last 2 msgs)
+          dark (take 3 dark)]
+      (is (= [true true true true false false] (mapv (comp boolean :frame?) last-six)))
+      (is (= 4 (count (:samples lit))) "the last lit frame")
+      (is (= [[] [] []] (mapv :samples dark)) "C-13: then 3 frame messages with 0 samples")
+      (let [gaps-ms (mapv #(/ (- (long %2) (long %1)) 1e6) (map :ns dark) (rest (map :ns dark)))]
+        (is (every? #(<= 8.0 % 100.0) gaps-ms) (str gaps-ms " ms apart: about one frame interval at 60 fps")))
       (is (= {:cmd wire/cmd-channel-message :chunk-type wire/chunk-void :close? true :channel-id 2}
              (select-keys close [:cmd :chunk-type :close? :channel-id])))
       (is (= {:cmd wire/cmd-close :payload nil} (select-keys rt-close [:cmd :payload]))))

@@ -47,3 +47,14 @@
   [descriptor rate]
   (or (clamp descriptor rate)
       (clamp descriptor stream/DEFAULT_SCAN_RATE)))
+
+(def warn-above
+  "Above this scan rate (pts/s) the Projectors tab warns that most scanners
+   overshoot. A warning only: the 1 000–100 000 range stays."
+  40000)
+
+(defn too-fast?
+  "Is rate (pts/s) above warn-above? False unless rate is a finite number."
+  [rate]
+  (boolean (when-let [r (cue-timing/finite rate)]
+             (> (double r) (double warn-above)))))

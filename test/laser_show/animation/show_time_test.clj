@@ -1124,7 +1124,7 @@
             (handle! {:event/type :timeline/play :show-id cs})
             (let [r2 (run-id CS)
                   playback (:playback (state/get-raw-state))]
-              (is (= [true {a r CS r2} CS] (transport)) "Play is what plays")
+              (is (= [true {CS r2} CS] (transport)) "a start after Stop plays alone, and the held A is let go (dark-means-dark R1)")
               (deliver! rt3 (concat ends cleanup))
               (is (= playback (:playback (state/get-raw-state)))))))))))
 
@@ -1764,3 +1764,17 @@
               rt (b-ticks show-time/initial-runtime plain 0.0 100.0)]
           (is (= {} (get-in (b-ticks rt (assoc-in plain [:playback :requests :look-touch] {:id :t1}) 116.7 116.7)
                             [:automation :overridden]))))))))
+
+(deftest stale-by-either-clock-test
+  (let [snap {:at-ns 1000000000 :engine-inputs {:wall-ms 50000}}]
+    (is (false? (show-time/stale? snap 1016000000 50016)) "16 ms on both clocks")
+    (is (true? (show-time/stale? snap 1016000000 230016)) "a Mac asleep 3 min: nano time stopped, the wall clock didn't")
+    (is (true? (show-time/stale? snap 1300000000 50300)) "a stalled clock, as before")
+    (is (true? (show-time/stale? snap 1300000000 50016)) "the nano age alone")
+    (is (false? (show-time/stale? snap 1016000000 48000)) "a wall clock stepped back counts as fresh")
+    (is (false? (show-time/stale? snap 1016000000 50250)) "250 ms is not over STALE_MS")
+    (is (true? (show-time/stale? snap 1016000000 50251))))
+  (testing "no :wall-ms, or one that isn't a finite number: the nano age only"
+    (doseq [inputs [{} {:wall-ms nil} {:wall-ms ##NaN} {:wall-ms "50000"}]]
+      (is (false? (show-time/stale? {:at-ns 1000000000 :engine-inputs inputs} 1016000000 230016)) (pr-str inputs)))
+    (is (false? (show-time/stale? {:at-ns 1000000000} 1016000000 230016)))))

@@ -1,6 +1,6 @@
 # Machine settings leave the show; per-OS app folders; MIDI bindings name their controller
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c (`src/` and `test/` unchanged at 2779e7f0)
+**Status:** Done (P1 `6909788b`, P2 `1a05252b` `7ae2205d`, P3 `4a5a1ae9`, landed with alpha wave 1; as built: `as-built-p1-p3.md`)   **Last verified against:** ae55a75c
 **Depends on:** none   **Supersedes:** none   **Related findings:** alpha-readiness 03 A4, A5, A6; 02 F9; 06 F10; consolidation-review 12 F-2 (`plans/2026-12-07-consolidation-review/12-dead-code-plan.md:231`, built as `as-built-w3-input-state.md`); improvement-review 05 #5, #7
 
 Tier 2: it changes the saved files (`persistent-state-mapping`, `[:config :input :trigger-map]`'s key shape, `rig.edn`'s and `recent.edn`'s place, a NEW `settings.edn`). The contract is `01-contract.md`.
@@ -9,7 +9,7 @@ Tier 2: it changes the saved files (`persistent-state-mapping`, `[:config :input
 
 **Owner (2026-12-13):** every question in this plan is answered ★. 
 
-Nothing is built. Answer §11's questions first: Q1 reverses the owner's F-2 ★ of 2026-12-07, so P2 waits for it.
+P1, P2 and P3 are built on `machine-settings/p1-p3` (`as-built-p1-p3.md`), not merged. Next is the integrator's merge, the gate and the 200-seed trigger walk.
 
 - **P1 `machine-settings/p1-app-dirs`:** one place names every folder. `rig.edn`, `recent.edn`, `addons/` and `debug-output/` move to a per-OS app folder. Logs get a folder of their own, and shows default to `Documents/LaserShow`.
 - **P2 `machine-settings/p2-settings-file`:** the MIDI, OSC, DJ Link, timecode and window settings leave the show for `settings.edn`. Open and New no longer sync devices. The dead `[:config :grid]` and `[:config :idn]` go.
