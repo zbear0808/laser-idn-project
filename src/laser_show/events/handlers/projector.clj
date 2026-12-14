@@ -43,9 +43,7 @@
     :params shape/corner-pin-identity}])
 
 (defn- make-projector-config
-  [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?
-           driver driver-config]
-    :or {zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
+  [{:keys [name host port service-id service-name unit-id stable-id scan-rate driver driver-config]}]
   {:pre [(or (and (keyword? driver) (not= :idn driver) (vector? stable-id))
              (rig/idn-host? host))]}
   (if (and driver (not= :idn driver))
@@ -53,10 +51,10 @@
      :driver driver
      :driver-config driver-config
      :stable-id stable-id
-     :zone-groups zone-groups
+     :zone-groups []
      :exclude-from-all? false
-     :tags tags
-     :enabled? enabled?
+     :tags #{}
+     :enabled? false
      :scan-rate scan-rate}
     {:name name
      :host host
@@ -65,11 +63,11 @@
      :service-name service-name
      :unit-id unit-id
      :stable-id (or stable-id (rig/stable-id {:unit-id unit-id :service-id service-id :host host}))
-     :zone-groups zone-groups
+     :zone-groups []
      :exclude-from-all? false
-     :tags tags
-     :enabled? enabled?
-     :scan-rate scan-rate
+     :tags #{}
+     :enabled? false
+     :scan-rate stream/DEFAULT_SCAN_RATE
      :output-config {:color-bit-depth 8
                      :xy-bit-depth 16}}))
 
@@ -108,8 +106,7 @@
        :driver driver
        :driver-config (:driver-config output)
        :stable-id stable-id
-       :scan-rate (driver/default-scan-rate descriptor)
-       :enabled? false})))
+       :scan-rate (driver/default-scan-rate descriptor)})))
 
 (defn- discovered-idn-projector
   [device service stable-id]
@@ -125,8 +122,7 @@
        :service-id service-id
        :service-name service-name
        :unit-id unit-id
-       :stable-id stable-id
-       :enabled? false})))
+       :stable-id stable-id})))
 
 (defn- discovered-projector
   [state {:keys [device service stable-id] :as found}]
@@ -306,8 +302,7 @@
                              :driver driver
                              :driver-config (merge (driver/field-defaults (:fields descriptor)) config)
                              :stable-id (rig/manual-stable-id driver projector-id)
-                             :scan-rate (driver/default-scan-rate descriptor)
-                             :enabled? false})
+                             :scan-rate (driver/default-scan-rate descriptor)})
                 projector (cond-> projector
                             (or (not (string? name)) (str/blank? name))
                             (assoc :name (driver/default-projector-name (:projectors state) descriptor driver)))]
@@ -316,8 +311,7 @@
             projector-config (make-projector-config
                                {:name proj-name
                                 :host host
-                                :port port
-                                :enabled? false})]
+                                :port port})]
         (h/with-checks {:state (added state projector-id projector-config)} [projector-id] nil)))))
 
 (def ^:private manual-dialog-path [:ui :dialogs :add-projector-manual])
