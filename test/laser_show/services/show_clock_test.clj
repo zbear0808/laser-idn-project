@@ -1565,23 +1565,23 @@
         asleep {:nano-ns 16000000 :wall-ms 192000}
         next-one {:nano-ns 32000000 :wall-ms 192016}]
     (testing "no gap: a tick"
-      (is (= {:tick? true} (show-clock/iteration before {:nano-ns 16000000 :wall-ms 16} streaming)))
-      (is (= {:tick? true} (show-clock/iteration nil before streaming)) "the first iteration"))
+      (is (= {:tick? true} (show-clock/plan-iteration before {:nano-ns 16000000 :wall-ms 16} streaming)))
+      (is (= {:tick? true} (show-clock/plan-iteration nil before streaming)) "the first iteration"))
     (testing "a gap while streaming: BLACKOUT on, the gap by the clock that saw it, and no tick"
       (is (= {:tick? false :waiting? true :dispatch {:event/type :vibe/blackout-on :reason :wake :gap-ms 192000}}
-             (show-clock/iteration before asleep streaming)))
+             (show-clock/plan-iteration before asleep streaming)))
       (is (= {:event/type :vibe/blackout-on :reason :wake :gap-ms 6000}
-             (:dispatch (show-clock/iteration before {:nano-ns 6000000000 :wall-ms 6000} streaming)))))
+             (:dispatch (show-clock/plan-iteration before {:nano-ns 6000000000 :wall-ms 6000} streaming)))))
     (testing "waiting with BLACKOUT still off: no tick, and no second dispatch"
-      (is (= {:tick? false :waiting? true} (show-clock/iteration (assoc asleep :waiting? true) next-one streaming))))
+      (is (= {:tick? false :waiting? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one streaming))))
     (testing "waiting ends once BLACKOUT is in state, or streaming is off"
-      (is (= {:tick? true} (show-clock/iteration (assoc asleep :waiting? true) next-one dark)))
-      (is (= {:tick? true} (show-clock/iteration (assoc asleep :waiting? true) next-one idle))))
+      (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one dark)))
+      (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one idle))))
     (testing "a gap with Stream off, or with BLACKOUT already on: a tick, nothing dispatched"
-      (is (= {:tick? true} (show-clock/iteration before asleep idle)))
-      (is (= {:tick? true} (show-clock/iteration before asleep dark))))
+      (is (= {:tick? true} (show-clock/plan-iteration before asleep idle)))
+      (is (= {:tick? true} (show-clock/plan-iteration before asleep dark))))
     (testing "the dispatch, handled, puts BLACKOUT in state, which ends the wait"
       (state/init-state! streaming)
-      (events/event-handler (:dispatch (show-clock/iteration before asleep streaming)))
+      (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
-      (is (= {:tick? true} (show-clock/iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
+      (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
