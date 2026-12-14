@@ -1,5 +1,5 @@
 (ns laser-show.backend.streaming-engine-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :as test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
@@ -15,6 +15,28 @@
             [laser-show.output.recording-driver :as rd])
   (:import [java.net DatagramSocket URL URLClassLoader]
            [java.util.concurrent.locks LockSupport]))
+
+(defn- keeps-the-driver-contract
+  [f]
+  (let [made (atom [])
+        recording-driver rd/recording-driver
+        tested (volatile! nil)
+        report test/report]
+    (binding [test/report (fn [m]
+                            (when (= :begin-test-var (:type m))
+                              (vreset! tested (:var m)))
+                            (report m))]
+      (with-redefs [rd/recording-driver (fn [& args]
+                                          (let [rec (apply recording-driver args)]
+                                            (swap! made conj rec)
+                                            rec))]
+        (f)))
+    (binding [test/*testing-vars* (cond-> test/*testing-vars* @tested (conj @tested))]
+      (doseq [rec (distinct @made)]
+        (is (= [] (rd/violations rec))
+            (str "the app broke the driver contract calling " (get-in rec [:driver :id])))))))
+
+(use-fixtures :each keeps-the-driver-contract)
 
 (deftest close-uses-engine-sequence-test
   (testing "Close packets continue the engine's own sequence and end with IDN-RT close"
@@ -534,7 +556,7 @@
 (deftest driver-gets-sanitized-frames-test
   (testing "C-1: the driver gets the provider's frame after sanitize-frame: the NaN point is
             dropped, and a dark copy goes in front of the lit first point"
-    (let [rec (rd/recording-driver)
+    (let [rec (rd/recording-driver {:unchecked {:c-1-doubles "its provider's points have longs, which sanitize-frame keeps: it drops only nil and non-finite values"}})
           engine (start-driver-engine! rec (constantly [[0 0 1 1 1] [##NaN 0 1 1 1] [0.5 0.5 1 0 0]]))]
       (try
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
@@ -551,7 +573,7 @@
 (deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
   (with-redefs [se/STOP_JOIN_MS 100]
     (let [rec (rd/recording-driver {:block-send-ms {0 1500}})
-          engine (start-driver-engine! rec (constantly [[0 0 1 1 1]]) :id :stuck-send)
+          engine (start-driver-engine! rec (constantly [[0.0 0.0 1.0 1.0 1.0]]) :id :stuck-send)
           warnings (atom [])]
       (is (dac/wait-for! #(seq (calls-of :send @(:calls rec))) 1000) "the first send is under way")
       (with-redefs [log/log* (fn [_ level _ message] (when (= :warn level) (swap! warnings conj (str message))))]
@@ -657,7 +679,7 @@
 (deftest driver-result-defaults-test
   (let [frame-result #'se/frame-result
         engine (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :rec)
-        three [[0 0 0 0 0] [0.5 -0.5 1 0 0] [1 1 0 0 1]]
+        three [[0.0 0.0 0.0 0.0 0.0] [0.5 -0.5 1.0 0.0 0.0] [1.0 1.0 0.0 0.0 1.0]]
         warnings (atom 0)]
     (testing "01 §1.2: as given"
       (is (= [5 23960] (frame-result engine three {:transfers 5 :duration-us 23960}))))
@@ -861,7 +883,8 @@
 (deftest poll-driver-status-asks-only-a-running-session-test
   (let [loader (URLClassLoader. (into-array URL []) (.getContextClassLoader (Thread/currentThread)))
         loaders (atom #{})
-        rec (rd/recording-driver {:status (fn [_]
+        rec (rd/recording-driver {:unchecked {:c-3 "it polls :status with a session made by hand, not one from :open"}
+                                  :status (fn [_]
                                             (swap! loaders conj (.getContextClassLoader (Thread/currentThread)))
                                             {:level :warning :message "Interlock open" :info {:f inc :n 1}})})
         e (se/create-driver-engine (assoc (:driver rec) ::driver/loader loader) {} (constantly []) :id :polled)
@@ -888,7 +911,8 @@
 
 (deftest poll-driver-status-ignores-what-throws-test
   (let [mode (atom :ok)
-        rec (rd/recording-driver {:status (fn [_]
+        rec (rd/recording-driver {:unchecked {:c-3 "it polls :status with a session made by hand, not one from :open"}
+                                  :status (fn [_]
                                             (case @mode
                                               :ok {:level :warning :message "Interlock open"}
                                               :throw (throw (ex-info "test: status broke" {}))
