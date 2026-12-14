@@ -14,8 +14,9 @@
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.cue-browser :as cue-browser]
             [laser-show.views.components.drag-drop-cell :as dd])
-  (:import [javafx.scene.input MouseEvent MouseButton]))
+  (:import [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -48,6 +49,25 @@
   (cond
     (seq effect-lines) (str/join "\n" effect-lines)
     (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
+
+(defn- file-drag-over
+  [cell-over]
+  (fn [^DragEvent e]
+    (if (dd/has-payload? (.getDragboard e) cue-browser/drag-type)
+      (do (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY]))
+          (.consume e))
+      (cell-over e))))
+
+(defn- file-drag-dropped
+  [cell-dropped col row]
+  (fn [^DragEvent e]
+    (if (dd/has-payload? (.getDragboard e) cue-browser/drag-type)
+      (do (if-let [{:keys [path kind]} (dd/read-payload e cue-browser/drag-type cue-browser/file-payload?)]
+            (do (events/dispatch! {:event/type :grid/drop-file :path path :kind kind :col col :row row})
+                (.setDropCompleted e true))
+            (.setDropCompleted e false))
+          (.consume e))
+      (cell-dropped e))))
 
 (defn generic-grid-cell
   "A grid cell. :on-click and :on-right-click get only :col and :row (the handler reads
@@ -140,7 +160,11 @@
                                         {:drag-type drag-type
                                          :col col
                                          :row row
-                                         :on-drop on-drop})))]
+                                         :on-drop on-drop}))
+               (:file-drop? drag-config)
+               (update :on-drag-over file-drag-over)
+               (:file-drop? drag-config)
+               (update :on-drag-dropped file-drag-dropped col row))]
     (if has-context-menu?
       (cond-> {:fx/type :label
                :content-display :graphic-only
@@ -260,6 +284,7 @@
      :on-click {:event/type :grid/trigger-cell}
      :on-right-click open-editor-event
      :drag-config {:drag-type :grid-cell
+                   :file-drop? true
                    :on-drop {:event/type :grid/move-cell}}
      :label-fn cue-chains/label
      :tooltip-fn cue-tooltip

@@ -25,11 +25,12 @@
 (def ^:private isolated-properties
   [["laser-show.rig-file" "laser-show-test-rig" "rig.edn"]
    ["laser-show.addons-dir" "laser-show-test-addons" "addons"]
-   ["laser-show.recent-file" "laser-show-test-recent" "recent.edn"]])
+   ["laser-show.recent-file" "laser-show-test-recent" "recent.edn"]
+   ["laser-show.places-file" "laser-show-test-places" "places.edn"]])
 
 (defn isolate!
-  "Point each of laser-show.rig-file, laser-show.addons-dir and
-   laser-show.recent-file not set already at a file or folder (never made)
+  "Point each of laser-show.rig-file, laser-show.addons-dir, laser-show.recent-file
+   and laser-show.places-file not set already at a file or folder (never made)
    in a fresh temp folder. {property path} of those it set."
   []
   (into {}

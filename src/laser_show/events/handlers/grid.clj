@@ -142,7 +142,9 @@
   [{:keys [state path name error]}]
   (if (string? error)
     (h/show-notice state error :error)
-    (h/show-notice state (str "Saved " name " as " (file-name path) " in " (folder-name path) ".") :info)))
+    (assoc (h/show-notice state (str "Saved " name " as " (file-name path) " in " (folder-name path) ".") :info)
+           :dispatch {:event/type :browser/refresh
+                      :path (some-> (java.io.File. ^String path) .getAbsoluteFile .getParent)})))
 
 (defn- handle-grid-load-cue-file
   [{:keys [col row path state]}]
@@ -159,6 +161,22 @@
     (string? error) (h/show-notice state error :error)
     (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
     :else {:state state}))
+
+(defn- handle-grid-drop-file
+  [{:keys [col row path kind state] :as event}]
+  (case kind
+    :cue (handle-grid-load-cue-file event)
+    :ilda {:state state
+           :dispatch {:event/type :ilda/chosen :file-path path
+                      :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}}
+    {:state state}))
+
+(defn- handle-grid-ilda-dropped
+  [{:keys [col row item-id params state] :as event}]
+  (if (and (h/same-document? state event) (= :ilda item-id))
+    {:state (assoc-in state [:chains :cue-chains [col row]]
+                      {:items [(cue-chains/create-preset-instance :ilda {:params params})]})}
+    {:state state}))
 
 (defn- handle-grid-set-column-target
   [{:keys [col state] :as event}]
@@ -187,5 +205,7 @@
     :grid/cue-file-saved (handle-grid-cue-file-saved event)
     :grid/load-cue-file (handle-grid-load-cue-file event)
     :grid/cue-file-read (handle-grid-cue-file-read event)
+    :grid/drop-file (handle-grid-drop-file event)
+    :grid/ilda-dropped (handle-grid-ilda-dropped event)
     
     {}))

@@ -10,6 +10,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.places-file :as places-file]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
@@ -187,6 +188,8 @@
 
   (let [rig (load-rig (starter-state) (persistent/default-rig-file))
         {:keys [reopened? notice] show :state} (startup-show (:state rig) (recent-file/default-path))
+        show (let [path (places-file/default-path)]
+               (assoc show :places {:path path :folders (places-file/read-file path)}))
         rig (assoc rig
                    :state show
                    :notice (join-notices (:notice rig) notice (when-not reopened? (default-show-notice))))
