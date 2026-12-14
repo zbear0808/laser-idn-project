@@ -419,9 +419,9 @@
 
 (deftest open-names-unknown-effects-test
   (let [show (-> document-state
-                 (assoc-in [:chains :cue-chains [2 0]]
-                           {:items [{:type :preset :preset-id :circle
-                                     :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})
+                 (tg/with-cue [2 0]
+                              {:items [{:type :preset :preset-id :circle
+                                        :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})
                  (assoc-in [:chains :effect-chains [3 0]] {:items [{:type :effect :effect-id :strobe-x}]}))
         result (menu/handle {:event/type :file/project-loaded :file-path test-file
                              :contents (zip-contents-of show) :state document-state})]
