@@ -60,7 +60,7 @@
                             {:short raw
                              :text (if (str/starts-with? raw (str card-name ":")) raw (named card-name raw))
                              :fix nil}))]
-      (assoc words :raw (if (= :safety kind) (str (or detail raw)) raw)))))
+      (assoc words :raw (if (= :safety kind) (str detail) raw)))))
 
 (def ^:private clock-format
   (DateTimeFormatter/ofPattern "HH:mm"))
