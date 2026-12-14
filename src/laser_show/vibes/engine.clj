@@ -395,10 +395,9 @@
       :else (str big " " big-unit " " small " " small-unit))))
 
 (defn blackout-on
-  "BLACKOUT on (:vibe/blackout-on: Esc, Transport → BLACKOUT, a plugin, the
-   show clock after a sleep), as a press while it is off, with a notice that
-   names the gap for :reason :wake and its :gap-ms; while it is on, nothing:
-   it never turns it off."
+  "BLACKOUT on (:vibe/blackout-on), as a press while it is off; with :reason
+   :wake (the show clock), a notice names its :gap-ms. While it is on,
+   nothing: it never turns it off."
   [state {:keys [reason gap-ms]}]
   (if (get-in state [:vibe-runtime :blackout?])
     {:state state}
