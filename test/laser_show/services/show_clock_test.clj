@@ -18,7 +18,7 @@
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.events.handlers.timing :as timing]

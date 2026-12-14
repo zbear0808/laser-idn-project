@@ -6,7 +6,7 @@
    start, applies them, never disconnecting or stopping."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.store :as store]
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
@@ -396,7 +396,7 @@
 
 (defn- fader-captured
   [{:keys [state input-event]} attempt]
-  (let [k (some #{(:store-key input-event)} (input-mapper/store-keys input-event))
+  (let [k (some #{(:store-key input-event)} (store/store-keys input-event))
         slot (get-in attempt [:target-action :slot])]
     (if (and k slot (= :continuous (:capture attempt)))
       {:state (-> state
