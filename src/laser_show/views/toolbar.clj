@@ -13,7 +13,7 @@
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.vibes.engine :as engine]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene.control ProgressBar]))
@@ -51,7 +51,7 @@
         dark? (:on? (fx/sub-ctx context subs/blackout-control))
         tip (cond
               playing? "Stop · Space. The cues wait for ▶; a cue you start next plays on its own. Test patterns go off."
-              dark? h/blackout-hint
+              dark? notice/blackout-hint
               (pos? held) (str "Resume " (cues-text held) " · Space")
               :else "Play · Space")]
     {:fx/type :h-box

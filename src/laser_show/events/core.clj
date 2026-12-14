@@ -32,7 +32,7 @@
             [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -188,7 +188,7 @@
   (let [text (failure-text type)]
     (if (or (not (map? state)) (= text (get-in state [:ui :notice :text])))
       {}
-      (h/show-notice state text :error))))
+      (notice/show-notice state text :error))))
 
 (defn- effect-failed!
   [k ^Throwable t dispatch]

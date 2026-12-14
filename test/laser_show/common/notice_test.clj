@@ -1,18 +1,18 @@
-(ns laser-show.events.helpers-test
+(ns laser-show.common.notice-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.events.helpers :as h]))
+            [laser-show.common.notice :as notice]))
 
 (def n0 #uuid "00000000-0000-0000-0000-0000000000a0")
 (def n #uuid "00000000-0000-0000-0000-0000000000a1")
 
-(defn- clear [id] {:event {:event/type :ui/clear-notice :id id} :delay-ms h/notice-ms})
+(defn- clear [id] {:event {:event/type :ui/clear-notice :id id} :delay-ms notice/notice-ms})
 
 (def text "Timecode off for 'A': it needs a BPM")
 
 (defn- merged
   [effects before]
   (with-redefs [random-uuid (constantly n)]
-    (h/merge-notice effects before text :warning)))
+    (notice/merge-notice effects before text :warning)))
 
 (deftest merge-notice-examples-test
   (let [s {:chains {:shows {}} :ui {:notice nil}}

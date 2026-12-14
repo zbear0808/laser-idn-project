@@ -1,4 +1,4 @@
-(ns laser-show.events.handlers.input-mapper-test
+(ns laser-show.input.mapper-test
   "The input mapper: discrete inputs go to the trigger map as :trigger/input,
    continuous ones to the input store, and a learn keeps the press it
    catches (K-15) but not the releases. A control learned for a fader writes
@@ -6,7 +6,7 @@
    (plans/2026-11-18-vibe-mode/05@f4139d43 §11)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
@@ -192,9 +192,9 @@
       (with-macro-map {}
         (fn [_]
           (router/dispatch! event)
-          (is (= (set (input-mapper/store-keys event)) (set (keys (written)))) (pr-str event)))))
-    (is (= [] (input-mapper/store-keys (midi/midi-msg->event (input-fixtures/note-on 0 36 100)))) "a note writes none")
-    (is (= [[:gamepad 1 :right-x]] (input-mapper/store-keys (first (gamepad/diff-controller-states {} {1 {:buttons {} :axes {:right-x 0.9}}}))))
+          (is (= (set (store/store-keys event)) (set (keys (written)))) (pr-str event)))))
+    (is (= [] (store/store-keys (midi/midi-msg->event (input-fixtures/note-on 0 36 100)))) "a note writes none")
+    (is (= [[:gamepad 1 :right-x]] (store/store-keys (first (gamepad/diff-controller-states {} {1 {:buttons {} :axes {:right-x 0.9}}}))))
         "a gamepad's axis")))
 
 (deftest cc-writes-device-and-any-keys-test
@@ -203,7 +203,7 @@
                                           (constantly {:enabled? true :connected-devices #{"APC40 mkII"}}))
         _ (handler (input-fixtures/control-change 0 7 64))
         event (first @sent)]
-    (is (= [[:midi "APC40 mkII" 0 7] [:midi 0 7]] (input-mapper/store-keys event))
+    (is (= [[:midi "APC40 mkII" 0 7] [:midi 0 7]] (store/store-keys event))
         "the device's key first, which a fader's learn takes; the any-device key the :midi modulator reads")
     (is (= [:midi "APC40 mkII" 0 7] (store/device-store-key :midi "APC40 mkII" 0 7)))
     (with-macro-map {}

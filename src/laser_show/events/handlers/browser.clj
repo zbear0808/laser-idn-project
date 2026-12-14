@@ -3,7 +3,7 @@
    it, open folders in its tree and list them (:browser/list), pin and unpin Places
    ([:config :places], kept in settings.edn), and open a show from it. None changes the
    show; a cue dragged in or out is a :grid/* event."
-  (:require [laser-show.events.helpers :as h]
+  (:require [laser-show.common.notice :as notice]
             [laser-show.state.extractors :as ex]))
 
 (defn- list-folders
@@ -100,5 +100,5 @@
     :browser/unpin (handle-unpin event)
     :browser/open (handle-open event)
     :browser/show-in-folder (handle-show-in-folder event)
-    :browser/open-folder-failed (h/show-notice (:state event) (str "Couldn't open " (:path event) " in the file manager.") :info)
+    :browser/open-folder-failed (notice/show-notice (:state event) (str "Couldn't open " (:path event) " in the file manager.") :info)
     {}))
