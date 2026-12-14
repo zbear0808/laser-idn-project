@@ -42,13 +42,7 @@
                                  (.invokePrim ^IFn$DDO make-point-fn x y)))))))))
 
 (defn- generate-circle
-  [& {:keys [num-points radius center red green blue]
-      :or {num-points 64
-           radius 0.5
-           center [0 0]
-           red 1.0
-           green 1.0
-           blue 1.0}}]
+  [{:keys [num-points radius center red green blue]}]
   (let [[cx cy] center
         r (double red)
         g (double green)
@@ -68,13 +62,7 @@
                      (t/make-point x y r g b))))))
 
 (defn- generate-line
-  [& {:keys [num-points start end red green blue]
-      :or {num-points 32
-           start [-0.5 0]
-           end [0.5 0]
-           red 1.0
-           green 1.0
-           blue 1.0}}]
+  [{:keys [num-points start end red green blue]}]
   (let [[x1 y1] start
         [x2 y2] end
         r (double red)
@@ -93,13 +81,7 @@
                      (t/make-point x y r g b))))))
 
 (defn- generate-square
-  [& {:keys [num-points size center red green blue]
-      :or {num-points 16
-           size 0.5
-           center [0 0]
-           red 1.0
-           green 1.0
-           blue 1.0}}]
+  [{:keys [num-points size center red green blue]}]
   (let [[cx cy] center
         r (double red)
         g (double green)
@@ -120,13 +102,7 @@
           corners)))
 
 (defn- generate-triangle
-  [& {:keys [num-points size center red green blue]
-      :or {num-points 21
-           size 0.5
-           center [0 0]
-           red 1.0
-           green 1.0
-           blue 1.0}}]
+  [{:keys [num-points size center red green blue]}]
   (let [[cx cy] center
         r (double red)
         g (double green)
@@ -146,15 +122,7 @@
           corners)))
 
 (defn- generate-spiral
-  [& {:keys [num-points turns start-radius end-radius center red green blue]
-      :or {num-points 128
-           turns 3
-           start-radius 0.1
-           end-radius 0.5
-           center [0 0]
-           red 1.0
-           green 1.0
-           blue 1.0}}]
+  [{:keys [num-points turns start-radius end-radius center red green blue]}]
   (let [[cx cy] center
         r (double red)
         g (double green)
@@ -178,15 +146,7 @@
                      (t/make-point x y r g b))))))
 
 (defn- generate-star
-  [& {:keys [num-points spikes outer-radius inner-radius center red green blue]
-      :or {num-points 8
-           spikes 5
-           outer-radius 0.5
-           inner-radius 0.25
-           center [0 0]
-           red 1.0
-           green 1.0
-           blue 1.0}}]
+  [{:keys [num-points spikes outer-radius inner-radius center red green blue]}]
   (let [[cx cy] center
         r (double red)
         g (double green)
@@ -211,53 +171,18 @@
            (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           (range (inc vertex-count)))))
 
-(defn- shape-generator->frame-generator
-  [generator-fn]
-  (fn [params]
-    (->> (into [] cat params)
-         (apply generator-fn)
-         t/make-frame)))
-
-(def circle-frame
-  "Generate a circle frame. Params: :radius, :red, :green, :blue, :center, :num-points"
-  (shape-generator->frame-generator generate-circle))
-
-(def square-frame
-  "Generate a square frame. Params: :size, :red, :green, :blue, :center, :num-points"
-  (shape-generator->frame-generator generate-square))
-
-(def triangle-frame
-  "Generate a triangle frame. Params: :size, :red, :green, :blue, :center, :num-points"
-  (shape-generator->frame-generator generate-triangle))
-
-(def spiral-frame
-  "Generate a spiral frame. Params: :turns, :start-radius, :end-radius, :red, :green, :blue, :center, :num-points"
-  (shape-generator->frame-generator generate-spiral))
-
-(def star-frame
-  "Generate a star frame. Params: :spikes, :outer-radius, :inner-radius, :red, :green, :blue, :center, :num-points"
-  (shape-generator->frame-generator generate-star))
-
-(defn horizontal-line-frame
-  "Generate a horizontal line spanning the projection area.
-   Params: :length (default 1.0), :num-points (default 64), :red (1.0), :green (1.0), :blue (1.0)"
-  [{:keys [length num-points red green blue]
-    :or {length 1.0 num-points 64 red 1.0 green 1.0 blue 1.0}}]
+(defn- generate-horizontal-line
+  [{:keys [length num-points red green blue]}]
   (let [half-length (/ (double length) 2.0)]
-    (->> (generate-line :num-points num-points
-                        :start [(- half-length) 0]
-                        :end [half-length 0]
-                        :red red
-                        :green green
-                        :blue blue)
-         t/make-frame)))
+    (generate-line {:num-points num-points
+                    :start [(- half-length) 0]
+                    :end [half-length 0]
+                    :red red
+                    :green green
+                    :blue blue})))
 
-(defn wave-frame
-  "Generate a sine wave frame, starting with a blanked point where the wave starts.
-   Params: :amplitude (default 0.3), :frequency (default 2), :num-points (default 64, at least 2),
-           :red (1.0), :green (1.0), :blue (1.0)"
-  [{:keys [amplitude frequency num-points red green blue]
-    :or {amplitude 0.3 frequency 2 num-points 64 red 1.0 green 1.0 blue 1.0}}]
+(defn- generate-wave
+  [{:keys [amplitude frequency num-points red green blue]}]
   (let [r (double red)
         g (double green)
         b (double blue)
@@ -270,14 +195,10 @@
                  x (- t 0.5)
                  y (* amplitude' (Math/sin (* TWO-PI frequency' t)))]
              (t/make-point x y r g b)))
-         (into-points [(t/blanked-point -0.5 0.0)] num-pts)
-         t/make-frame)))
+         (into-points [(t/blanked-point -0.5 0.0)] num-pts))))
 
-(defn beam-fan-frame
-  "A horizontal fan of :num-points beams, snaking left to right and back, each
-   repeated :repeats-per-beam times (brighter), blanked between."
-  [{:keys [num-points repeats-per-beam red green blue]
-    :or {num-points 8 repeats-per-beam 1 red 1.0 green 1.0 blue 1.0}}]
+(defn- generate-beam-fan
+  [{:keys [num-points repeats-per-beam red green blue]}]
   (let [r (double red)
         g (double green)
         b (double blue)
@@ -298,5 +219,58 @@
          (u/mapcatv (fn [x]
                       (into [(t/blanked-point x y)]
                             (conj (vec (repeat visible-count (t/make-point x y r g b)))
-                                  (t/blanked-point x y)))))
-         t/make-frame)))
+                                  (t/blanked-point x y))))))))
+
+(def ^:private white
+  {:red 1.0 :green 1.0 :blue 1.0})
+
+(def ^:private shape-defaults
+  {:circle (merge white {:num-points 64 :radius 0.5 :center [0 0]})
+   :square (merge white {:num-points 16 :size 0.5 :center [0 0]})
+   :triangle (merge white {:num-points 21 :size 0.5 :center [0 0]})
+   :spiral (merge white {:num-points 128 :turns 3 :start-radius 0.1 :end-radius 0.5 :center [0 0]})
+   :star (merge white {:num-points 8 :spikes 5 :outer-radius 0.5 :inner-radius 0.25 :center [0 0]})
+   :wave (merge white {:num-points 64 :amplitude 0.3 :frequency 2})
+   :beam-fan (merge white {:num-points 8 :repeats-per-beam 1})
+   :horizontal-line (merge white {:num-points 64 :length 1.0})})
+
+(defn- frame-generator
+  [shape generate]
+  (let [defaults (shape-defaults shape)]
+    (fn [params]
+      (t/make-frame (generate (merge defaults params))))))
+
+(def circle-frame
+  "A circle frame of params :radius, :center, :num-points and :red :green :blue."
+  (frame-generator :circle generate-circle))
+
+(def square-frame
+  "A square frame of params :size, :center, :num-points and :red :green :blue."
+  (frame-generator :square generate-square))
+
+(def triangle-frame
+  "A triangle frame of params :size, :center, :num-points and :red :green :blue."
+  (frame-generator :triangle generate-triangle))
+
+(def spiral-frame
+  "A spiral frame of params :turns, :start-radius, :end-radius, :center, :num-points and :red :green :blue."
+  (frame-generator :spiral generate-spiral))
+
+(def star-frame
+  "A star frame of params :spikes, :outer-radius, :inner-radius, :center, :num-points and :red :green :blue."
+  (frame-generator :star generate-star))
+
+(def wave-frame
+  "A sine wave frame, starting with a blanked point where the wave starts, of
+   params :amplitude, :frequency, :num-points (at least 2) and :red :green :blue."
+  (frame-generator :wave generate-wave))
+
+(def beam-fan-frame
+  "A horizontal fan of :num-points beams, snaking left to right and back, each
+   repeated :repeats-per-beam times (brighter), blanked between."
+  (frame-generator :beam-fan generate-beam-fan))
+
+(def horizontal-line-frame
+  "A horizontal line across the projection area, of params :length,
+   :num-points and :red :green :blue."
+  (frame-generator :horizontal-line generate-horizontal-line))
