@@ -456,7 +456,7 @@ Each datagram is a 20-byte header followed by points: exactly `20 + 10 × count`
 | 14 | 2 | points in this packet |
 | 16 | 4 | frame duration, µs: how long the whole frame takes to draw |
 
-Both counters start at 0 each time the stream starts, so the first packet after a close has sequence 0 and frame number 0. Each stream has a socket of its own, so a new stream usually comes from a new source port (the OS picks it). Each number is taken just before its packet or frame is sent and never used again: a send that fails (the network is down, or Laser Show closed a stuck socket) leaves a gap, as a lost packet does. Nothing is sent twice, and the sender sends in order (the network may not). Every packet of a frame has the same frame number, total and duration.
+Both counters start at 0 each time the stream starts, so the first packet after a close has sequence 0 and frame number 0. Each stream has a socket of its own, so a new stream usually comes from a new source port (the OS picks it). Each number is taken just before its packet or frame is sent and never used again: a send that fails (the network is down, or Laser Show closed a stuck socket) leaves a gap, as a lost packet does. No packet is resent: a frame sent again gets new numbers. The sender sends in order (the network may not). Every packet of a frame has the same frame number, total and duration.
 
 **Points**, 10 bytes each:
 
@@ -477,7 +477,7 @@ This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s1
 **Special packets:**
 
 - **Empty frame** (go dark): one packet, flags `LAST`, total 0, index 0, count 0, the duration of one frame interval, and no points.
-- **Close** (the stream ends): one packet, flags `CLOSE`. Frame number, total, index, count and duration are all 0, and there are no points. It is the last packet of the stream. Laser Show sends it whenever it closes a stream: on Stop, and before it reopens one after an error (§1.4). A stream ends without one only when the app is killed or the packet is lost. If the stream's last send is stuck when Laser Show stops it, the close packet may come from a different source port, and the stuck packet's sequence number is skipped.
+- **Close** (the stream ends): one packet, flags `CLOSE`. Frame number, total, index, count and duration are all 0, and there are no points. It is the last packet of the stream. Laser Show sends it whenever it closes a stream: on Stop, and when the projector restarts because a setting its stream is built from changes (host, port, packet size, scan rate; `fingerprint` in `src/laser_show/backend/output_runtime.clj`). After a failed send the same stream goes on, with a gap in its sequence and no close. A stream ends without one only when the app is killed, or the close packet is lost or can't be sent (it is sent once). If the stream's last send is stuck when Laser Show stops it, the close packet may come from a different source port, and the stuck packet's sequence number may be skipped.
 
 Laser Show sends frames at its frame rate (60 fps by default), and sends the newest frame again when no new one comes, so a healthy stream is never quiet for much more than 200 ms (50 ms at 60 fps, §1.4). That holds while Laser Show makes each frame in time; a frame that takes longer to make holds the stream as long (§1.4). The 1 s in §3.4 is the bridge's timeout, with room to spare over those 200 ms.
 
