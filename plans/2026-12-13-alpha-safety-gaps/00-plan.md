@@ -1,11 +1,13 @@
 # Alpha safety gaps: Enter can't allow, a warning at start, dark before close, no relight on wake, a kill latch, a scan-rate warning
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** ae55a75c
+**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
 **Depends on:** dark-means-dark/P3 (this plan's P6 and P7 only)   **Supersedes:** none (it takes the safety half of improvement-review item 1.11)   **Related findings:** alpha-readiness 01 F3, F4; 07 F4, F5, F6, F7, F8, F9; improvement-review 1.11 and decision 10 (05 #13, 06 #8)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `docs/`. **NEW** marks what doesn't exist yet. The frozen part (data shapes, wire order, tables, pins) is [01-contract.md](01-contract.md).
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 **What this plan is:** the safety gaps the alpha review found that no other plan covers. Stop/BLACKOUT (dark-means-dark) and first light (safe-by-default) are planned elsewhere, and this plan doesn't repeat them. Nothing is built. **Next is** the owner's answers to the questions below, then P0 (docs only, needs none of them).
 

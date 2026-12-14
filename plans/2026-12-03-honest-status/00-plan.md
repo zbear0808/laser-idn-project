@@ -1,9 +1,11 @@
 # Status you can trust: one band, honest laser tiles, a problems list
 
-**Status:** Proposed (2026-12-03)   **Last verified against:** 426648c2
+**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 426648c2
 **Depends on:** none   **Supersedes:** none   **Related findings:** 08 ER-2, ER-3, ER-4, ER-5, ER-9, ER-10, ER-11; 04 LV-3, LV-7, LV-9; 01 FR-2, FR-3, FR-4, FR-11, FR-12; 05 RS-6, RS-12; 06 IN-8; 07 HX-1; 09 TA-9, TA-13
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. First-light Q1 ★: this plan's wording (P3, the plain-words part of P1, grey for off, P4's empty-pane text) is built first, as a phase of its own.
 
 One **status band** under the toolbar, on every tab, says the state of the whole show: BLACKOUT, NO OUTPUT, OUTPUT OFF, DEGRADED, STARTING, SHOW LOCK, LIVE or LASERS OFF. One pure function derives it from app state (§7.1), names what is wrong in plain words and links to where it is fixed. Failures stop being 6-second notices: they go into a **problems list** that stays, beside the live conditions that clear themselves (§7.2). Laser errors, Open, Save, the OSC port and the scan say what happened in sentences, with the raw text a hover away (§7.3). A **laser strip** in the preview header shows each laser's real state in rig order, "off" is grey everywhere, and a lost MIDI input, a dropped Link or a lost CDJ network turns the band amber.
 
