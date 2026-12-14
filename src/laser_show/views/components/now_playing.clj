@@ -9,6 +9,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.shows :as show-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
@@ -111,10 +112,10 @@
    :on-action on-action})
 
 (defn now-playing-bar
-  "The bar (subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
+  "The bar (show-subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
    the first selected show; a TC or CDJ n chip and the nudges while a chase drives it."
   [{:keys [fx/context]}]
-  (let [{:keys [show-id title artist source state held? deck approx? bpm] :as np} (fx/sub-ctx context subs/now-playing)
+  (let [{:keys [show-id title artist source state held? deck approx? bpm] :as np} (fx/sub-ctx context show-subs/now-playing)
         tc? (= :timecode source)
         cdj? (= :djlink source)
         chased? (or tc? cdj?)

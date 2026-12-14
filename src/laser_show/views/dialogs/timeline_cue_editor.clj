@@ -4,6 +4,8 @@
    took it)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.events.core :as events]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.inline-edit :as inline-edit]
@@ -48,8 +50,8 @@
         show (fx/sub-ctx context subs/show-cue show-id)]
     (if (nil? show)
       {:fx/type show-gone}
-      (let [timeline-ui (fx/sub-ctx context subs/timeline-ui show-id)
-            timeline-prefs (fx/sub-ctx context subs/timeline-prefs)
+      (let [timeline-ui (fx/sub-ctx context timeline-subs/timeline-ui show-id)
+            timeline-prefs (fx/sub-ctx context timeline-subs/timeline-prefs)
             play-key (shows/play-key show-id)
             editing-name? (:editing-name? dialog-data false)]
         {:fx/type :v-box
@@ -92,7 +94,7 @@
                        :from-id "target-from-cue"
                        :scope :cue
                        :own (:target show)
-                       :inherited (targets/cue-fallback nil nil (fx/sub-ctx context subs/default-target))
+                       :inherited (targets/cue-fallback nil nil (fx/sub-ctx context routing-subs/default-target))
                        :on-set {:event/type :timeline/set-cue-target :show-id show-id}
                        :tooltip "Where the show's content goes, unless a clip, a group or a track sets its own"}
                       {:fx/type zone-pattern-editor/pattern-field

@@ -3,7 +3,7 @@
    (identify_input.clj)."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
@@ -48,7 +48,7 @@
 
 (defn midi-settings-section
   [{:keys [fx/context]}]
-  (let [midi-config (fx/sub-ctx context subs/midi-config)
+  (let [midi-config (fx/sub-ctx context input-subs/midi-config)
         enabled? (:enabled? midi-config)
         connected-devices (:connected-devices midi-config #{})
         available-devices (:available-devices midi-config [])

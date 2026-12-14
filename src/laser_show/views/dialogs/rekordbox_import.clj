@@ -2,11 +2,11 @@
   "File → Import from rekordbox…: read a stick or an XML export, pick a playlist, a show
    per track and how they sync (timecode, back to back, the CDJs, or as they are), then
    Apply as one undo step. State: [:ui :dialogs :rekordbox-import], read through the
-   subs/rekordbox-import-* selectors."
+   rekordbox-subs/rekordbox-import-* selectors."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.subs :as subs]
+            [laser-show.subs.rekordbox :as rekordbox-subs]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.dialogs.common :as common]))
 
@@ -30,7 +30,7 @@
       :else "Choose a USB stick (its top folder) or a rekordbox XML export.")))
 
 (defn- source-bar [{:keys [fx/context]}]
-  (let [{:keys [reading? library error] :as d} (fx/sub-ctx context subs/rekordbox-import)
+  (let [{:keys [reading? library error] :as d} (fx/sub-ctx context rekordbox-subs/rekordbox-import)
         warnings (:warnings library)]
     {:fx/type :v-box
      :spacing 4
@@ -79,7 +79,7 @@
                  :on-action {:event/type :rekordbox-import/select-playlist :playlist-id id}})]})
 
 (defn- playlists-pane [{:keys [fx/context]}]
-  (let [entries (fx/sub-ctx context subs/rekordbox-import-playlists)]
+  (let [entries (fx/sub-ctx context rekordbox-subs/rekordbox-import-playlists)]
     {:fx/type :v-box
      :spacing 4
      :pref-width 230
@@ -162,8 +162,8 @@
               (sync-cell r)]})
 
 (defn- rows-pane [{:keys [fx/context]}]
-  (let [{:keys [playlist-id reading? library]} (fx/sub-ctx context subs/rekordbox-import)
-        rows (fx/sub-ctx context subs/rekordbox-import-rows)
+  (let [{:keys [playlist-id reading? library]} (fx/sub-ctx context rekordbox-subs/rekordbox-import)
+        rows (fx/sub-ctx context rekordbox-subs/rekordbox-import-rows)
         placeholder (cond
                       (and reading? playlist-id) "Reading the playlist's beat grids…"
                       (nil? library) "Read a library to see its playlists."
@@ -199,8 +199,8 @@
 (def ^:private gaps [0 2 5 10 15 30])
 
 (defn- sync-section [{:keys [fx/context]}]
-  (let [{{:keys [scheme gap-s fps]} :timecode} (fx/sub-ctx context subs/rekordbox-import)
-        {:keys [offsets?]} (fx/sub-ctx context subs/rekordbox-import-summary)
+  (let [{{:keys [scheme gap-s fps]} :timecode} (fx/sub-ctx context rekordbox-subs/rekordbox-import)
+        {:keys [offsets?]} (fx/sub-ctx context rekordbox-subs/rekordbox-import-summary)
         timecode? (contains? #{:hour-per-track :back-to-back} scheme)]
     {:fx/type :v-box
      :spacing 6
@@ -247,7 +247,7 @@
                                "Each track's TC start and title, to type into your timecode program.")]))}]}))
 
 (defn- footer [{:keys [fx/context]}]
-  (let [{:keys [text can-apply?]} (fx/sub-ctx context subs/rekordbox-import-summary)]
+  (let [{:keys [text can-apply?]} (fx/sub-ctx context rekordbox-subs/rekordbox-import-summary)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left

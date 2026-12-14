@@ -7,7 +7,7 @@
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
@@ -70,7 +70,7 @@
                   (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}))
             windows (fn [s] [(step-grid-window s) (pattern-window s)])]
         (with-redefs [fx/sub-ctx (fn [context f & args]
-                                   (when (= f subs/pattern-fold) (swap! lanes conj (first args)))
+                                   (when (= f routing-subs/pattern-fold) (swap! lanes conj (first args)))
                                    (apply sub-ctx context f args))]
           (let [[grid pattern] (windows s)]
             (is (= "This rig (3 lasers): Laser 1 is Laser 1; Laser 2 Laser 2; Laser 3 Laser 3."

@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
@@ -158,8 +159,8 @@
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
-        {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
-        descriptor (fx/sub-ctx context subs/driver-descriptor driver)
+        {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context projector-subs/projector-driver id)
+        descriptor (fx/sub-ctx context projector-subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
         runs-at (scan-rate/of-projector descriptor scan-rate)
         rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
@@ -431,7 +432,7 @@
 
 (defn- projector-effects-sidebar
   [{:keys [fx/context projector-id]}]
-  (let [effects (fx/sub-ctx context subs/projector-effect-chain projector-id)]
+  (let [effects (fx/sub-ctx context projector-subs/projector-effect-chain projector-id)]
     {:fx/type list-view/list-editor
      :items (or effects [])
      :component-id [:projector-effects projector-id]
@@ -464,9 +465,9 @@
 
 (defn- calibration-controls
   [{:keys [fx/context projector-id]}]
-  (let [calibrating-id (fx/sub-ctx context subs/calibrating-projector-id)
+  (let [calibrating-id (fx/sub-ctx context projector-subs/calibrating-projector-id)
         calibrating? (= calibrating-id projector-id)
-        brightness (fx/sub-ctx context subs/calibration-brightness)
+        brightness (fx/sub-ctx context projector-subs/calibration-brightness)
         projector (fx/sub-val context get-in [:projectors projector-id])
         streaming? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
         blackout? (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?]))
@@ -551,16 +552,16 @@
 
 (defn- projector-config-panel
   [{:keys [fx/context]}]
-  (let [projector (fx/sub-ctx context subs/active-projector)
+  (let [projector (fx/sub-ctx context projector-subs/active-projector)
         projector-id (:id projector)
         list-component-id (when projector-id [:projector-effects projector-id])
         list-ui-state (when list-component-id
                         (fx/sub-ctx context subs/list-ui-state list-component-id))
         selected-ids (:selected-ids list-ui-state #{})
         effect-ui-state (when projector-id
-                          (fx/sub-ctx context subs/projector-effect-ui-state projector-id))
+                          (fx/sub-ctx context projector-subs/projector-effect-ui-state projector-id))
         effects (when projector-id
-                  (fx/sub-ctx context subs/projector-effect-chain projector-id))
+                  (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :h-box
@@ -677,7 +678,7 @@
 
 (defn- card-selected?
   [context]
-  (some? (fx/sub-ctx context subs/active-projector)))
+  (some? (fx/sub-ctx context projector-subs/active-projector)))
 
 (defn projectors-tab
   "The rig strip over the inspector with a divider kept for the session at [:rig-ui

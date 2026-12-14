@@ -4,6 +4,7 @@
    and paste, drag to reorder and group."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
             [laser-show.events.core :as events]
@@ -90,7 +91,7 @@
 (defn- item-target-menu
   [{:keys [fx/context col row item-id]}]
   (let [{:keys [own group?] :as target} (fx/sub-ctx context item-menu-target col row item-id)
-        explain (fx/sub-ctx context subs/target-explain [col row])]
+        explain (fx/sub-ctx context routing-subs/target-explain [col row])]
     {:fx/type :context-menu
      :items (if target
               (let [rows (target-control/menu-model (assoc (target-control/menu-context context)
@@ -113,7 +114,7 @@
   [{:keys [fx/context col row active-preset-tab selected-item]}]
   (let [is-preset? (and selected-item (= :preset (:type selected-item)))
         is-group? (and selected-item (chains/group? selected-item))
-        explain (fx/sub-ctx context subs/target-explain [col row])
+        explain (fx/sub-ctx context routing-subs/target-explain [col row])
         item-target (fn [scope]
                       {:fx/type target-control/target-field
                        :id "target-chip-item"
@@ -196,8 +197,8 @@
 
         effect-dialog-data (merge dialog-data item-effects-ui {:item-effects-ui item-effects-ui})
 
-        label-ctx {:names (fx/sub-ctx context subs/names-ctx)
-                   :explain (fx/sub-ctx context subs/target-explain [col row])}
+        label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)
+                   :explain (fx/sub-ctx context routing-subs/target-explain [col row])}
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
 
         chain-name (:name cue-chain)
@@ -304,8 +305,8 @@
                              :from-id "target-from-cue"
                              :scope :cue
                              :own (:target cue-chain)
-                             :inherited (targets/cue-fallback nil (fx/sub-ctx context subs/column-target col)
-                                                              (fx/sub-ctx context subs/default-target) col)
+                             :inherited (targets/cue-fallback nil (fx/sub-ctx context routing-subs/column-target col)
+                                                              (fx/sub-ctx context routing-subs/default-target) col)
                              :on-set {:event/type :cue-chain/set-target :col col :row row}
                              :tooltip cue-target-tooltip}
                             {:fx/type zone-pattern-editor/pattern-field

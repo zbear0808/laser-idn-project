@@ -3,12 +3,12 @@
    switch, the connection's status and what went wrong, the decks on the
    network, and the latency setting. The connection is
    laser-show.input.djlink's; this shows [:config :djlink] and
-   [:backend :djlink] through subs/djlink-status and subs/djlink-decks."
+   [:backend :djlink] through input-subs/djlink-status and input-subs/djlink-decks."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]))
 
@@ -48,7 +48,7 @@
 
 (defn- deck-table
   [{:keys [fx/context]}]
-  (let [rows (fx/sub-ctx context subs/djlink-decks)]
+  (let [rows (fx/sub-ctx context input-subs/djlink-decks)]
     (if (empty? rows)
       {:fx/type :label
        :id "djlink-no-decks"
@@ -104,7 +104,7 @@
 (defn djlink-settings-section
   "The CDJ network (Pro DJ Link) section of the Settings tab."
   [{:keys [fx/context]}]
-  (let [{:keys [enabled? error warning simulated?] :as status} (fx/sub-ctx context subs/djlink-status)]
+  (let [{:keys [enabled? error warning simulated?] :as status} (fx/sub-ctx context input-subs/djlink-status)]
     (settings-card/card {:id "djlink-settings"} "CDJ network (Pro DJ Link)"
      [{:fx/type applied-value/applied-control
        :property :selected

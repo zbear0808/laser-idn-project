@@ -3,12 +3,12 @@
    Clock (the BPM follows the incoming clock; it and Link sync exclude each
    other), MIDI Clock transport (Start and Continue play, Stop stops) and
    MMC (Play plays, Stop and Pause stop), all off by default, and what the
-   clock reads now (subs/midi-clock-settings)."
+   clock reads now (input-subs/midi-clock-settings)."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.css.core :as css]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.settings-card :as settings-card]))
@@ -37,7 +37,7 @@
 
 (defn- input-row
   [{:keys [fx/context clock-input]}]
-  (let [names (fx/sub-ctx context subs/midi-input-names)
+  (let [names (fx/sub-ctx context input-subs/midi-input-names)
         item #(hash-map :name (if % % "Any input") :device %)]
     {:fx/type :h-box
      :spacing 8
@@ -59,7 +59,7 @@
 (defn midi-clock-settings-section
   "The MIDI Clock section of the Settings tab."
   [{:keys [fx/context]}]
-  (let [{:keys [switches clock]} (fx/sub-ctx context subs/midi-clock-settings)]
+  (let [{:keys [switches clock]} (fx/sub-ctx context input-subs/midi-clock-settings)]
     (settings-card/card
      {:id "midi-clock-settings" :spacing 10}
      "MIDI Clock"
