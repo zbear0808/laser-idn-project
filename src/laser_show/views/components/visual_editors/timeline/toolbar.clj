@@ -254,7 +254,7 @@
   [context]
   (:tooltip (fx/sub-ctx context timeline-subs/timecode-chip)))
 
-(defn- chase-tip
+(defn- chase-tooltip
   [context cue]
   (if (playback/chases-djlink? cue)
     "Follows the CDJs"
@@ -270,7 +270,7 @@
         bpm-text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))
         playing? (= :playing transport)
         chasing? (playback/chases? cue)
-        chase-tip (when chasing? (chase-tip context cue))
+        chase-tip (when chasing? (chase-tooltip context cue))
         time-ruler? (= :time (:mode ruler-opts))
         lock-tempo {:event/type :timeline/apply-op :show-id show-id
                     :op {:op :set-tempo :bpm (when-not locked global-bpm)}}
