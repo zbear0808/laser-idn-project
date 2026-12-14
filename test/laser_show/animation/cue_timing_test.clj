@@ -25,6 +25,12 @@
   (doseq [bad [nil ##NaN ##Inf ##-Inf "0.5"]]
     (is (= 0.5 (cue-timing/finite-in bad 0.0 1.0 0.5)) (pr-str bad))))
 
+(deftest finite-or-is-a-finite-number-or-the-default-test
+  (is (= 30.0 (cue-timing/finite-or 30 45.0)) "a long as a double")
+  (is (= -2.5 (cue-timing/finite-or -2.5 45.0)))
+  (doseq [bad [nil ##NaN ##Inf ##-Inf "30"]]
+    (is (= 45.0 (cue-timing/finite-or bad 45.0)) (pr-str bad))))
+
 (defn- timeline-at [beats]
   {:timeline? true :accumulated-beats beats :accumulated-ms 0.0
    :phase-offset 0.0 :phase-offset-target 0.0 :last-frame-time 0})
