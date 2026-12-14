@@ -304,8 +304,11 @@
                   [effect xf])))
         (chains/flatten-chain (:effects chain))))
 
+(defn- unknown-step [_ [_ xf]]
+  (if (identical? unknown-effect xf) (reduced true) false))
+
 (defn- unknown-in? [pairs]
-  (some #(identical? unknown-effect (second %)) pairs))
+  (reduce unknown-step false pairs))
 
 (defn unknown-effect-ids
   "The ids of every effect instance in chains, at any depth, enabled or
