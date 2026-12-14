@@ -3,7 +3,7 @@
    so a reorder or delete queued ahead of an input can't move it: a drop, a bank click
    and a typed parameter each land on their own item, one undo step, or on nothing once
    it is gone."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -19,7 +19,7 @@
 
 (def ^:private item-effects-list "#list-editor-item-effects-0-0")
 
-(defn- items [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items]))
+(defn- items [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))
 (defn- item [id] (some #(when (= id (:id %)) %) (items)))
 (defn- effect-ids [id] (mapv :id (:effects (item id))))
 (defn- amounts [id] (mapv #(get-in % [:params :amount]) (:effects (item id))))
@@ -33,7 +33,7 @@
         square-item {:type :preset :id square :preset-id :square :enabled? true
                      :params {:size 0.5 :num-points 16} :effects [(intensity c)]}]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0]] {:items [circle-item square-item]})
+                              (tg/with-cue [0 0] {:items [circle-item square-item]})
                               (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{circle} :last-selected-id circle})
                               (assoc-in [:list-ui [:item-effects 0 0]] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
@@ -43,7 +43,7 @@
 (defn- start-drag!
   [effect-id]
   (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0] :item-id effect-id
-                     :items-path [:chains :cue-chains [0 0] :items 0 :effects]})
+                     :items-path [:chains :cue-chains (tg/cid 0 0) :items 0 :effects]})
   (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
 
 (defn- drop-after!

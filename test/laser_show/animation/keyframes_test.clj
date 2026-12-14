@@ -1,5 +1,6 @@
 (ns laser-show.animation.keyframes-test
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulation :as mod]
@@ -25,9 +26,9 @@
             :keyframe-modulator {:enabled? true :driver :time
                                  :keyframes [{:position 0.2 :params {:x-scale 20.0}}
                                              {:position 0.8 :params {:x-scale 80.0}}]}}
-        files (assoc-in (rig-shows/show-file "starter") ["content.edn" :chains :cue-chains [0 0] :items 0 :effects] [fx])
+        files (assoc-in (rig-shows/show-file "starter") ["content.edn" :chains :cue-chains (tg/cid 0 0) :items 0 :effects] [fx])
         opened (persistent/apply-loaded-project (rig-shows/rig-state) files "kf.zip")
-        km (get-in opened [:chains :cue-chains [0 0] :items 0 :effects 0 :keyframe-modulator])]
+        km (get-in opened (tg/cue-path opened [0 0] :items 0 :effects 0 :keyframe-modulator))]
     (is (= kf/default-config (select-keys km (keys kf/default-config)))
         "opened with every setting the panel shows")
     (is (= 80.0 (:x-scale (kf/eval-keyframe km (mod/make-context {:accumulated-beats 3.6 :bpm 120.0}))))

@@ -5,6 +5,7 @@
    Pipeline tests run events through the wired events/event-handler, which
    applies effects synchronously when called directly."
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.animation.keyframes :as kf]
@@ -37,7 +38,7 @@
 (def document-state
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
       (assoc-in [:chains :effect-chains [1 1]] {:items [{:type :effect :effect-id :scale}]})
       (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
@@ -73,7 +74,7 @@
       (is (= test-file (get-in result [:project/save :file-path])))
       (is (= 140.0 (get-in result [:project/save :files "project-metadata.edn" :timing :bpm])))
       (is (= {:items [{:type :preset :preset-id :circle}]}
-             (get-in result [:project/save :files "content.edn" :chains :cue-chains [0 0]])))
+             (get-in result [:project/save :files "content.edn" :chains :cue-chains (tg/cid 0 0)])))
       (is (= {:event/type :file/save-failed} (get-in result [:project/save :on-failed]))))
     (testing "nothing was written by the handler itself"
       (is (not (.exists (io/file test-file)))))
@@ -162,11 +163,11 @@
 (deftest project-loaded-replaces-document-test
   (let [loaded-doc (-> (domains/build-initial-state)
                        (assoc-in [:timing :bpm] 90.0)
-                       (assoc-in [:chains :cue-chains [3 3]] {:items [{:type :preset :preset-id :star}]})
+                       (tg/with-cue [3 3] {:items [{:type :preset :preset-id :star}]})
                        (assoc :zone-groups {:all {:id :all :name "All"}}))
         current (-> document-state
                     with-runtime
-                    (assoc-in [:playback :active-cues [0 0]] {:trigger-time 1})
+                    (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1})
                     (assoc-in [:grid :selected-cell] [0 0])
                     (assoc-in [:history :undo-stack] [{:description "x"}]))
         result (menu/handle {:event/type :file/project-loaded
@@ -176,8 +177,9 @@
         new-state (:state result)]
     (testing "document is replaced, not merged"
       (is (= 90.0 (get-in new-state [:timing :bpm])))
-      (is (= {[3 3] {:items [{:type :preset :preset-id :star}]}}
+      (is (= {(tg/cid 3 3) {:items [{:type :preset :preset-id :star}]}}
              (get-in new-state [:chains :cue-chains])))
+      (is (= {[3 3] (tg/cid 3 3)} (get-in new-state [:grid :cues])))
       (is (= {} (get-in new-state [:chains :effect-chains])))
       (is (= #{:all} (set (keys (:zone-groups new-state))))))
     (testing "the projectors stay this machine's rig's (D-30): the show had none"
@@ -229,11 +231,11 @@
   (testing "Open through the wired pipeline replaces the document and skips undo"
     (persistent/write-project! test-file (zip-contents-of document-state))
     (state/swap-state! (constantly (-> (domains/build-initial-state)
-                                        (assoc-in [:chains :cue-chains [7 3]] {:items [{:type :preset :preset-id :old}]}))))
+                                        (tg/with-cue [7 3] {:items [{:type :preset :preset-id :old}]}))))
     (events/event-handler {:event/type :file/open-result :file-path test-file})
     (let [s (state/get-raw-state)]
       (is (= 140.0 (get-in s [:timing :bpm])))
-      (is (nil? (get-in s [:chains :cue-chains [7 3]])))
+      (is (nil? (get-in s (tg/cue-path s [7 3]))))
       (is (= test-file (get-in s [:project :current-file])))
       (is (= [] (get-in s [:history :undo-stack]))))))
 
@@ -292,7 +294,7 @@
           (finally (.setWritable dir true)))
         (is (= "Could not save B.zip: no permission to write B.zip" (notice))))
       (testing "a show this build couldn't open again"
-        (state/swap-state! #(assoc-in % [:chains :cue-chains [3 0]] {:tracks 42 :items []}))
+        (state/swap-state! #(tg/with-cue % [3 0] {:tracks 42 :items []}))
         (events/event-handler {:event/type :file/save-as-result :file-path a-path})
         (is (re-matches #"Could not save A\.zip: this build couldn't open it again: .+" (notice))))
       (finally
@@ -334,7 +336,7 @@
         (testing "A has a saved baseline, an unsaved cue and both Undo and Redo"
           (is (= a-path (get-in editing [:project :current-file])))
           (is (true? (get-in editing [:project :dirty?])))
-          (is (= "Unsaved" (get-in editing [:chains :cue-chains [2 0] :name])))
+          (is (= "Unsaved" (get-in editing (tg/cue-path editing [2 0] :name))))
           (is (= [1 1] (map #(count (get-in editing [:history %])) [:undo-stack :redo-stack]))))
         (testing "B.zip's content is a show, but its hardware.edn is broken: the whole Open is refused"
           (kept? "broken hardware" "Could not open B.zip: hardware.edn: EOF while reading"
@@ -366,7 +368,7 @@
   (let [current (-> document-state
                     with-runtime
                     (assoc-in [:project :current-file] test-file)
-                    (assoc-in [:playback :active-cues [0 0]] {:trigger-time 1}))
+                    (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1}))
         result (menu/handle {:event/type :file/new-project :force? true :state current})
         new-state (:state result)]
     (testing "document is fresh, with starter cues"
@@ -374,8 +376,8 @@
       (is (= [[0 3]] (keys (get-in new-state [:chains :effect-chains]))) "and the Master, the only effect cell")
       (is (= "Master" (get-in new-state [:chains :effect-chains [0 3] :name])))
       (is (seq (get-in new-state [:chains :cue-chains])))
-      (is (not= (get-in current [:chains :cue-chains [0 0]])
-                (get-in new-state [:chains :cue-chains [0 0]]))))
+      (is (not= (get-in current (tg/cue-path current [0 0]))
+                (get-in new-state (tg/cue-path new-state [0 0])))))
     (testing "the rig stays: the projectors are as they were"
       (is (identical? (:projectors current) (:projectors new-state))))
     (testing "project and session are reset"
@@ -491,8 +493,7 @@
                (:state (menu/handle {:event/type :file/project-loaded :file-path "shows/friday.zip"
                                      :contents (zip-contents-of show) :state document-state})))
         fits (open two-lasers)
-        pinned (open (assoc-in two-lasers [:chains :cue-chains [0 0]]
-                               {:items [] :target :auto.laser/p-r}))]
+        pinned (open (tg/with-cue two-lasers [0 0] {:items [] :target :auto.laser/p-r}))]
     (testing "a show that fits this rig: no report, but what it kept for one"
       (is (= {:open? false :mode :report :file "friday.zip"}
              (select-keys (get-in fits [:ui :dialogs :rig-report]) [:open? :mode :file]))))
@@ -693,7 +694,7 @@
             (is (= #{"A.zip"} (names-in dir)) "no temporary file left")))
         (testing "a cue with :tracks 42 (readable, but this build can't open it): nothing is written"
           (reset! during-write ::not-written)
-          (state/swap-state! (constantly (assoc-in dirty [:chains :cue-chains [3 0]] {:tracks 42 :items []})))
+          (state/swap-state! (constantly (tg/with-cue dirty [3 0] {:tracks 42 :items []})))
           (let [before (state/get-raw-state)]
             (with-redefs [ser/save-to-zip! (fn [& args]
                                              (reset! during-write (:project (state/get-raw-state)))
@@ -727,7 +728,7 @@
           (let [{:keys [state file]} (first @exits)]
             (is (= (persistent/project-files state) file) "at the exit, A.zip reads back as the show")
             (is (= 0.42 (get-in file ["content.edn" :chains :effect-chains [1 1] :items 0 :params :amount :value])))
-            (is (= "#object" (get-in file ["content.edn" :chains :cue-chains [2 0] :name])))
+            (is (= "#object" (tg/file-cue-in file [2 0] :name)))
             (is (= a-path (get-in state [:project :current-file])))
             (is (false? (get-in state [:project :dirty?])))
             (is (= (history/extract-document-state state) (get-in state [:project :saved-document])))
@@ -889,14 +890,14 @@
         (let [asking (now)]
           (testing ": nothing is replaced, and the question is asked again, for B.zip"
             (is (asked? asking))
-            (is (= "While choosing" (get-in asking [:chains :cue-chains [2 0] :name])))
+            (is (= "While choosing" (get-in asking (tg/cue-path asking [2 0] :name))))
             (is (= a-path (get-in asking [:project :current-file])))
             (is (true? (get-in asking [:project :dirty?])))
             (is (= (document-id clean) (document-id asking))))
           (testing "; Cancel keeps the show"
             (state/swap-state! (constantly asking))
             (events/event-handler {:event/type :file/confirm-cancel})
-            (is (= "While choosing" (get-in (now) [:chains :cue-chains [2 0] :name])))
+            (is (= "While choosing" (get-in (now) (tg/cue-path (now) [2 0] :name))))
             (is (false? (:open? (confirm-dialog (now))))))
           (testing "; Don't Save opens B.zip"
             (state/swap-state! (constantly asking))
@@ -906,7 +907,7 @@
             (state/swap-state! (constantly asking))
             (events/event-handler {:event/type :file/confirm-save})
             (is (b-open? (now)))
-            (is (= "While choosing" (get-in (persistent/read-project a-path) ["content.edn" :chains :cue-chains [2 0] :name]))))))
+            (is (= "While choosing" (tg/file-cue-in (persistent/read-project a-path) [2 0] :name))))))
       (testing "the show was replaced while choosing"
         (testing "by one with no unsaved changes: nothing to lose, B.zip opens"
           (state/swap-state! (constantly clean))
@@ -919,7 +920,7 @@
           (rename-cue! "In the new show")
           (events/event-handler (pick-b {:event/type :file/open} clean))
           (is (asked? (now)))
-          (is (= "In the new show" (get-in (now) [:chains :cue-chains [2 0] :name])))))
+          (is (= "In the new show" (get-in (now) (tg/cue-path (now) [2 0] :name))))))
       (testing "unsaved changes Don't Save had already let go"
         (state/swap-state! (constantly clean))
         (rename-cue! "Confirmed")
@@ -936,7 +937,7 @@
             (rename-cue! "Another show's")
             (events/event-handler confirmed)
             (is (asked? (now)))
-            (is (= "Another show's" (get-in (now) [:chains :cue-chains [2 0] :name]))))))
+            (is (= "Another show's" (get-in (now) (tg/cue-path (now) [2 0] :name)))))))
       (finally
         (test-files/delete-tree! dir)))))
 
@@ -977,7 +978,7 @@
             (is (zero? @exits))
             (is (asking? {:event/type :file/open-result :file-path b-path}))
             (is (empty? (waiting)))
-            (is (= "While choosing" (get-in (now) [:chains :cue-chains [2 0] :name])))
+            (is (= "While choosing" (get-in (now) (tg/cue-path (now) [2 0] :name))))
             (testing "; Don't Save opens it"
               (events/event-handler {:event/type :file/confirm-discard})
               (is (b-open? (now)))
@@ -992,7 +993,7 @@
         (b-back-while-asking! {:event/type :file/new-project})
         (events/event-handler {:event/type :file/confirm-save})
         (is (b-open? (now)))
-        (is (= "While choosing" (get-in (persistent/read-project a-path) ["content.edn" :chains :cue-chains [2 0] :name]))))
+        (is (= "While choosing" (tg/file-cue-in (persistent/read-project a-path) [2 0] :name))))
       (is (zero? @exits))
       (finally
         (events/set-exit-fn! nil)
@@ -1012,7 +1013,7 @@
     (testing "back in the same show, the read pastes"
       (state/swap-state! (constantly show))
       (events/event-handler (assoc parked :clipboard/system clip))
-      (is (= (:data clip) (get-in (now) [:chains :cue-chains [5 2]]))))
+      (is (= (:data clip) (get-in (now) (tg/cue-path (now) [5 2])))))
     (doseq [[label replace!] [["File > New" #(events/event-handler {:event/type :file/new-project})]
                               ["File > Open" #(events/event-handler {:event/type :file/project-loaded :file-path test-file
                                                                       :contents (zip-contents-of show)})]]
@@ -1028,15 +1029,15 @@
       (let [triangle {:type :cue-chain-items :copied-at 5
                       :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}
             parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-                                                          :items-path [:chains :cue-chains [0 0] :items]
+                                                          :items-path [:chains :cue-chains (tg/cid 0 0) :items]
                                                           :on-change-event :chain/set-items
-                                                          :on-change-params {:domain :cue-chains :entity-key [0 0]}
+                                                          :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
                                                           :state show})
                            [:clipboard/read :then])]
         (is (= (document-id show) (:document-id parked)))
         (state/swap-state! (constantly show))
         (events/event-handler (assoc parked :clipboard/system triangle))
-        (is (= [:circle :triangle] (mapv :preset-id (get-in (now) [:chains :cue-chains [0 0] :items])))
+        (is (= [:circle :triangle] (mapv :preset-id (get-in (now) (tg/cue-path (now) [0 0] :items))))
             "in the same show, pasted")
         (state/swap-state! (constantly show))
         (events/event-handler {:event/type :file/new-project})

@@ -4,7 +4,7 @@
    when it turns clean, never for a read-only rig or while the start offers a
    copy. Every event runs through events/handle-event-pipeline; only the effects
    are looked at, so nothing here writes a file."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -35,7 +35,7 @@
 
 (deftest a-dirty-show-edited-again-writes-the-copy-test
   (let [effects (pipeline/event-effects (rec-dirty) (assoc rec-edit :name "Again"))]
-    (is (= "Again" (get-in (:recovery/write effects) [:files "content.edn" :chains :cue-chains [2 0] :name])))))
+    (is (= "Again" (tg/file-cue-in (:files (:recovery/write effects)) [2 0] :name)))))
 
 (deftest a-dirty-show-whose-document-is-unchanged-writes-nothing-test
   (let [effects (pipeline/event-effects (rec-dirty) {:event/type :ui/set-active-tab :tab-id :projectors})]
@@ -89,7 +89,7 @@
       (assoc-in [:ui :dialogs :recovery-offer] {:open? true :zip "/r/recovery/show.zip" :source source :written-at 1000})))
 
 (def ^:private rec-contents
-  (persistent/project-files (assoc-in (domains/build-initial-state) [:chains :cue-chains [3 3] :name] "Recovered")))
+  (persistent/project-files (tg/assoc-cue-in (domains/build-initial-state) [3 3] [:name] "Recovered")))
 
 (deftest restore-opens-dirty-on-the-source-path-test
   (let [offering (rec-offering "/s/a.zip")
@@ -100,7 +100,7 @@
            load))
     (let [effects (pipeline/event-effects offering (assoc (:on-loaded load) :file-path (:file-path load) :contents rec-contents))
           s (:state effects)]
-      (is (= "Recovered" (get-in s [:chains :cue-chains [3 3] :name])))
+      (is (= "Recovered" (get-in s (tg/cue-path s [3 3] :name))))
       (is (= "/s/a.zip" (get-in s [:project :current-file])) "Save writes the source")
       (is (true? (get-in s [:project :dirty?])) "unsaved")
       (is (false? (get-in s [:ui :dialogs :recovery-offer :open?])))
@@ -143,4 +143,4 @@
                                  :file-path "/r/recovery/show.zip" :contents {"content.edn" {:chains 7}}})]
       (is (false? (get-in s [:ui :dialogs :recovery-offer :open?])))
       (is (re-find #"^The recovered copy couldn't be opened" (get-in s [:ui :notice :text])))
-      (is (nil? (get-in s [:chains :cue-chains [3 3]])) "the show as it was"))))
+      (is (nil? (get-in s (tg/cue-path s [3 3]))) "the show as it was"))))

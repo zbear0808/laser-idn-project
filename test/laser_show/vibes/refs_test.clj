@@ -21,31 +21,6 @@
 
 (defn- v [state] (get-in state [:config :vibes :library :v]))
 
-(deftest move-cue-rewrites-every-role-test
-  (let [moved (refs/move-cue state [0 0] [5 5])]
-    (is (= [[5 5] [1 0] [2 0]] (get-in (v moved) [:hit :cells])) "order kept")
-    (is (= [[5 5]] (get-in (v moved) [:accent :cells])))
-    (is (= [5 5] (get-in (v moved) [:flash :cue])))
-    (is (= [5 5] (:bed (v moved))))
-    (testing "the voices and what a flash ducked follow, so a release still finds its cue"
-      (is (= [[5 5] [5 5] [5 5]] (map #(get-in moved [:vibe-runtime :voices % :cell]) [:hit :bed :flash])))
-      (is (= [5 5] (get-in moved [:vibe-runtime :duck :accent :cell]))))
-    (testing "the bag keeps its cycle"
-      (is (= {:items [[5 5] [1 0] [2 0]] :remaining [[2 0] [5 5]] :last [1 0] :seed 1 :n 1}
-             (get-in moved [:vibe-runtime :bags [:v :hit]]))))
-    (is (= (refs/move-cue state [1 0] [1 2])
-           (assoc-in (assoc-in state [:config :vibes :library :v :hit :cells] [[0 0] [1 2] [2 0]])
-                     [:vibe-runtime :bags [:v :hit]]
-                     {:items [[0 0] [1 2] [2 0]] :remaining [[2 0] [0 0]] :last [1 2] :seed 1 :n 1})))))
-
-(deftest move-dedupes-test
-  (let [moved (refs/move-cue state [0 0] [2 0])]
-    (is (= [[2 0] [1 0]] (get-in (v moved) [:hit :cells])) "a pool that had [2 0] doesn't get it twice")
-    (is (= [[2 0] [1 0]] (get-in moved [:vibe-runtime :bags [:v :hit] :items])))
-    (is (= [[2 0]] (get-in moved [:vibe-runtime :bags [:v :hit] :remaining]))))
-  (testing "nothing names the cell: the vibes are the same map"
-    (is (identical? (get-in state [:config :vibes]) (get-in (refs/move-cue state [7 7] [6 6]) [:config :vibes])))))
-
 (deftest remove-cue-clears-every-role-test
   (let [cleared (refs/remove-cue state [0 0])]
     (is (= [[1 0] [2 0]] (get-in (v cleared) [:hit :cells])))
@@ -56,11 +31,6 @@
     (is (= [[0 0] [3 3]] (get-in (v cleared) [:flash :fx])) "an effect cell [0 0] is another cell")))
 
 (deftest cue-and-effect-grids-are-separate-test
-  (testing "move-cue never touches the effect cells"
-    (let [moved (refs/move-cue state [0 0] [5 5])]
-      (is (= [[0 0] [1 1]] (:fx (v moved))))
-      (is (= [[0 0] [3 3]] (get-in (v moved) [:flash :fx])))
-      (is (= [[0 0] [1 1]] (get-in moved [:vibe-runtime :fx-on])))))
   (testing "move-fx moves the FX set, the flash's effect cells and what was switched on, and never a cue"
     (let [moved (refs/move-fx state [0 0] [4 4])]
       (is (= [[4 4] [1 1]] (:fx (v moved))))
@@ -79,7 +49,6 @@
       (is (= [0 0] (:bed (v cleared))))))
   (testing "a state without vibes is left as it is"
     (let [bare {:chains {:cue-chains {[0 0] {:items [:preset]}}}}]
-      (is (= bare (refs/move-cue bare [0 0] [1 1])))
       (is (= bare (refs/remove-fx bare [0 0]))))))
 
 (deftest restore-fx-follows-the-restored-cells-test

@@ -2,7 +2,7 @@
   "What the always-on chrome (toolbar, tab bar, status bar) runs for a show's and
    set-up's writes: the vibe lint once per projector write or vibe cell edit, nothing
    for the clock or output runtime."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is]]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
@@ -76,7 +76,7 @@
 (deftest set-up-writes-rerun-the-lint-test
   (let [[dragged slid]
         (chrome-runs [#(assoc-in % [:projectors :p1 :safety :limit] [-0.85 -0.9 0.9 0.9])
-                      #(assoc-in % [:chains :cue-chains [0 0] :items 0 :params :radius] 0.6)])]
+                      #(tg/assoc-cue-in % [0 0] [:items 0 :params :radius] 0.6)])]
     (is (= {:views 0 :selectors {:lint 1 :connection 1 :low-fps 1 :playing-cues 0 :tab-label 0}} dragged)
         "a step of a safety-zone drag runs the lint once (W1), and what reads the projectors' names; no view")
     (is (= {:views 0 :selectors {:lint 1 :connection 0 :low-fps 0 :playing-cues 0 :tab-label 0}} slid)

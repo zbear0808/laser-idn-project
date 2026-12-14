@@ -22,13 +22,13 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.input.store :as store]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.pulses :as pulses]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
-            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]
             [laser-show.animation.effects.shape]
@@ -93,14 +93,15 @@
   (zone-ctx (rig/routing (rig/routing-inputs state)) (zone-patterns/live-style state beats)))
 
 (defn render-context-with-inputs
-  "What every cue's render in one tick shares, made once per tick by the
-   show clock: {:input-values :pulses :global-effects :zone-effects :zone-ctx
-   :column-targets :show-target :global-ctx :show-grid (a delay)}."
+  "What every cue's render in one tick shares, made once per tick by the show
+   clock: {:input-values :pulses :global-effects :zone-effects :zone-ctx
+   :column-targets :cue-layout :show-target :global-ctx :show-grid (a delay)}."
   [state input-values global-clock pulses zone-ctx]
   {:input-values input-values
    :show-grid (delay (show-grid state))
    :pulses pulses
    :column-targets (get-in state [:grid :column-targets])
+   :cue-layout (grid/layout state :cues)
    :show-target (get-in state [:config :default-target])
    :global-effects (get-active-global-effects state)
    :zone-effects (get-active-zone-effects state)
@@ -303,7 +304,8 @@
                            :pulses (:pulses render-ctx))
               driven (assoc :param-automation driven)
               touch (assoc :automation-touch touch))
-        rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
+        col (when (grid/cue-key? cell) (first (grid/slot-in (:cue-layout render-ctx) (nth cell 1))))
+        rc (assoc render-ctx :column-target (when (some? col) (get (:column-targets render-ctx) col)))]
     (if-let [index (:index replay)]
       (let [beat (:effective-beats timing-ctx)
             window (model/window-beat beat cue-chain)]

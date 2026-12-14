@@ -2,7 +2,7 @@
   "One clipboard: copy writes [:ui :clipboard] and the clip's EDN to the OS clipboard;
    paste reads the slot, and the OS clipboard only while it is empty. The OS clipboard
    is the headless platform's; a visible run puts the Mac's pasteboard back."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -35,7 +35,7 @@
 (defn- shortcut! [robot ^KeyCode code]
   (ui/press! robot KeyCode/SHORTCUT code))
 
-(def ^:private cue-items-path [:chains :cue-chains [0 0] :items])
+(def ^:private cue-items-path [:chains :cue-chains (tg/cid 0 0) :items])
 (defn- cue-items [] (get-in (raw) cue-items-path))
 (defn- selected [] (get-in (raw) [:list-ui [:cue-chain 0 0] :selected-ids]))
 
@@ -62,7 +62,7 @@
   {:event/type :list/paste-items :component-id [:cue-chain 0 0]
    :items-path cue-items-path
    :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key [0 0]}})
+   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
 
 (deftest copy-puts-edn-on-the-system-clipboard-test
   (let [robot (ui/robot)]
@@ -339,7 +339,7 @@
 
 (deftest menu-paste-agrees-with-the-clipboard-test
   (let [robot (ui/robot)
-        cell #(get-in (raw) [:chains :cue-chains %])]
+        cell #(get-in (raw) (tg/cue-path (raw) %))]
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                        :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
     (events/dispatch! (copy-event))
@@ -403,7 +403,7 @@
 
 (deftest cell-copy-pastes-into-a-list-test
   (let [robot (ui/robot)
-        cell-presets (mapv :preset-id (get-in (raw) [:chains :cue-chains [1 0] :items]))
+        cell-presets (mapv :preset-id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))
         fx-cell (mapv :effect-id (get-in (raw) [:chains :effect-chains [0 3] :items]))]
     (set-os-text! "")
     (testing "a grid cell's items into the cue list"
@@ -414,7 +414,7 @@
       (ui/wait-for! #(not (disabled? cue-paste)))
       (shortcut! robot KeyCode/V)
       (ui/wait-for! #(= (into [:circle] cell-presets) (mapv :preset-id (cue-items))))
-      (is (not-any? (set (map :id (get-in (raw) [:chains :cue-chains [1 0] :items]))) (map :id (cue-items)))
+      (is (not-any? (set (map :id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))) (map :id (cue-items)))
           "the pasted items have ids of their own"))
     (testing "an effects cell's effects into an item's effects"
       (is (seq fx-cell))
@@ -465,7 +465,7 @@
       (is (= [:square] (mapv :preset-id (:items (slot)))) "and the clip stays"))))
 
 (deftest step-grid-paste-follows-the-one-clipboard-test
-  (let [target {:domain :cue-zone-patterns :entity-key [0 0]}]
+  (let [target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0)}]
     (set-os-text! "")
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                        :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
@@ -476,7 +476,7 @@
     (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
     (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (ui/first-node "#step-grid-copy")))
     (ui/wait-for! #(= :step-grid (:type (slot))))
-    (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) [:chains :cue-chains [0 0] :zone-patterns 0 :params :steps])))
+    (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) (tg/cue-path (raw) [0 0] :zone-patterns 0 :params :steps))))
     (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
     (ui/wait-for! #(not (disabled? "#step-grid-paste")))
     (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own")))

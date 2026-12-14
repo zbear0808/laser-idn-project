@@ -12,6 +12,7 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]
@@ -307,14 +308,18 @@
 
       (= :trigger-editor owner)
       (if (= target (learn-attempt/editor-cell state))
-        (start event {:owner :trigger-editor :capture :press
-                      :target-action (assoc target :behavior (learn-attempt/cell-behavior state target))})
+        (let [[state target] (learn-attempt/resolved-target state target)]
+          (start (assoc event :state state)
+                 {:owner :trigger-editor :capture :press
+                  :target-action (assoc target :behavior (learn-attempt/cell-behavior state target))}))
         {})
 
       :else
-      (start event {:owner :binding
-                    :capture (if (or (= :continuous capture) (= :macro (:type target))) :continuous :press)
-                    :target-action target-action}))))
+      (let [[state target-action] (learn-attempt/resolved-target state target-action)]
+        (start (assoc event :state state)
+               {:owner :binding
+                :capture (if (or (= :continuous capture) (= :macro (:type target))) :continuous :press)
+                :target-action target-action})))))
 
 (defn- learn-lookup-key
   [input-event]
@@ -325,7 +330,7 @@
   [state {:keys [type target role]}]
   (let [cell (fn [[col row]] (u/cell-label col row))]
     (cond
-      (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
+      (and (= :trigger-cue type) (grid/cue-key? target)) (str "cue " (grid/label state target))
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
       (and (= :vibe type) role) (str/upper-case (name role))
       (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))

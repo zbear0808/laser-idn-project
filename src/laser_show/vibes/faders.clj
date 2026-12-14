@@ -6,6 +6,7 @@
    whether a vibe wires a fader."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
+            [laser-show.state.grid :as grid]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
@@ -139,10 +140,9 @@
    Fader on slot, on, in its FX set, flash effects or the cues it plays?"
   [state vibe-id slot]
   (let [vibe (library/vibe state vibe-id)
-        effect-chains (get-in state [:chains :effect-chains])
-        cue-chains (get-in state [:chains :cue-chains])]
+        effect-chains (get-in state [:chains :effect-chains])]
     (boolean
      (some #(wires? % slot)
            (concat (keep #(get effect-chains %) (concat (:fx vibe) (get-in vibe [:flash :fx])))
                    (filter :active? (vals effect-chains))
-                   (keep #(get cue-chains %) (mapcat #(library/slot-cells vibe %) library/cue-slots)))))))
+                   (keep #(grid/chain state %) (mapcat #(library/slot-cells vibe %) library/cue-slots)))))))

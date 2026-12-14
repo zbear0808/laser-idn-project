@@ -2,7 +2,7 @@
   "laser-show.vibes.reactions: the tap reaction templates, where a new one
    goes, and which cells react to which role
    (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.show-time :as show-time]
@@ -150,13 +150,12 @@
               (assoc-in [:chains :effect-chains [5 3]] (cell "Cue start" :x-scale (env :cue)))
               (assoc-in [:chains :effect-chains [6 3]] (cell "Unplugged" :x-scale (assoc (env :hit) :active? false)))
               (update-in [:config :vibes :library :vibe-1] merge {:fx [[0 3] [1 3] [5 3] [6 3]]
-                                                                  :flash {:cue [6 0] :fx [[2 3]] :solo? true}})
-              (assoc-in [:chains :cue-chains [1 0] :items 0 :effects]
-                        [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
+                                                                  :flash {:cue (tg/ck 6 0) :fx [[2 3]] :solo? true}})
+              (tg/assoc-cue-in [1 0] [:items 0 :effects] [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
         index (reactions/reactions s :vibe-1)]
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}
                   {:grid :effects :cell [1 3] :name "Energy"}
-                  {:grid :cues :cell [1 0] :name "square"}]
+                  {:grid :cues :cell (tg/ck 1 0) :name "square"}]
             :accent [{:grid :effects :cell [1 3] :name "Energy"}
                      {:grid :effects :cell [3 3] :name "On the grid"}]
             :flash [{:grid :effects :cell [1 3] :name "Energy"}
@@ -182,10 +181,9 @@
 (deftest reactions-read-every-cue-slot-test
   (let [s (-> (vibe-starter/state)
               (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
-              (assoc-in [:chains :cue-chains [5 0] :items 0 :effects]
-                        [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
-        in-slots (fn [slots] (reduce #(update-in %1 [:config :vibes] library/toggle-cell :vibe-1 %2 [5 0]) s slots))
-        hit [{:grid :cues :cell [5 0] :name "wave"}]]
+              (tg/assoc-cue-in [5 0] [:items 0 :effects] [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
+        in-slots (fn [slots] (reduce #(update-in %1 [:config :vibes] library/toggle-cell :vibe-1 %2 (tg/ck 5 0)) s slots))
+        hit [{:grid :cues :cell (tg/ck 5 0) :name "wave"}]]
     (is (= {} (reactions/reactions s :vibe-1 {:own? true})) "a vibe that names no cue")
     (doseq [slot library/cue-slots]
       (is (= {:hit hit} (reactions/reactions (in-slots [slot]) :vibe-1 {:own? true})) (str "its " slot)))
@@ -480,7 +478,7 @@
 
 (deftest a-text-cue-reacts-under-its-text-test
   (let [s (-> (vibe-starter/state)
-              (assoc-in [:chains :cue-chains [1 0] :items 0] {:type :preset :id :words :preset-id :text :params {:text "DROP"}
+              (tg/assoc-cue-in [1 0] [:items 0] {:type :preset :id :words :preset-id :text :params {:text "DROP"}
                                                              :effects [{:effect-id :rotation :enabled? true
                                                                         :params {:angle {:type :step :source :hit :min 0 :max 90}}}]}))]
-    (is (some #{{:grid :cues :cell [1 0] :name "“DROP”"}} (:hit (reactions/reactions s :vibe-1))))))
+    (is (some #{{:grid :cues :cell (tg/ck 1 0) :name "“DROP”"}} (:hit (reactions/reactions s :vibe-1))))))

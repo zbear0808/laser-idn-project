@@ -4,7 +4,7 @@
    output streaming. Discovery is faked, and streaming goes only to the loopback LSPS
    receiver."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
@@ -198,9 +198,9 @@
       (ui/check! robot (str "#rig-card-enable-" (name id)))
       (sbd-turn-on-anyway! robot "Turn on Bridge 1?")
       (ui/wait-for! #(true? (enabled? id)))
-      (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
+      (events/write-state! tg/with-cue [7 3] (fixtures/circle-cue 300 :zone-group-id :all))
       (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 7 3)])))
       (fixtures/with-clock
        (fn [_]
          (ui/click! robot "#stream-btn")

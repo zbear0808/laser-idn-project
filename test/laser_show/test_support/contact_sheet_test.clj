@@ -3,7 +3,7 @@
    (lit segments in their first point's colour, nothing for a blank or outside
    the cell); cue-sheet! sheets a fixture cue as rendered, sent and calibrated,
    writing no event, state, show time or tick."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -177,7 +177,7 @@
 (defn- line-on-the-rig
   []
   (-> (rig-shows/open-show "starter")
-      (assoc-in [:chains :cue-chains [0 0] :items 0 :preset-id] :horizontal-line)
+      (tg/assoc-cue-in [0 0] [:items 0 :preset-id] :horizontal-line)
       (assoc-in [:chains :projector-effects :p1 :items] [lift])
       (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.3 -1.0 0.0 1.0]]})))
 
@@ -238,7 +238,7 @@
 (deftest cue-sheet-sheets-a-show-test
   (let [opened (rig-shows/open-show "timeline")
         id (random-uuid)
-        with-show (assoc-in opened [:chains :shows id] (get-in opened [:chains :cue-chains [0 0]]))
+        with-show (assoc-in opened [:chains :shows id] (get-in opened (tg/cue-path opened [0 0])))
         by-key (temp-png "by-key")
         layout {:cell 16 :label-width 96}]
     (contact-sheet/cue-sheet! by-key [:show id] {:state with-show :cell 16})

@@ -13,11 +13,11 @@
 
 (defn window-title
   "\"Zone Pattern — Cue A1 \"Beams\"\": what it edits (\"Zone Pattern\", \"Reroute\"),
-   the cell and the cue's name; a show's key gives \"… — Show \"Intro\"\"."
-  [what cue-key cue-name]
+   the cue's slot [col row] and name; a show's key gives \"… — Show \"Intro\"\"."
+  [what cue-key slot cue-name]
   (if (shows/play-key? cue-key)
     (str what " — Show \"" (shows/title {:name cue-name}) "\"")
-    (let [[col row] cue-key]
+    (let [[col row] slot]
       (str what " — Cue " (u/cell-label col row)
            (when (seq cue-name) (str " \"" cue-name "\""))))))
 
@@ -93,10 +93,10 @@
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-pattern-editor)
         cue-key (:cue-key dialog-data)
-        cue-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
+        cue-name (when-let [p (shows/cue-path cue-key)] (fx/sub-val context get-in (conj p :name)))]
     {:fx/type common/dialog-stage
      :dialog-id :zone-pattern-editor
-     :title (window-title (:title (kinds (edited-kind dialog-data))) cue-key cue-name)
+     :title (window-title (:title (kinds (edited-kind dialog-data))) cue-key (fx/sub-ctx context subs/key-slot cue-key) cue-name)
      :min-width 640
      :min-height 480
      :content {:fx/type content}}))

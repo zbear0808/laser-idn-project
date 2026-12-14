@@ -3,7 +3,7 @@
    undo document's roots and what it takes of each, the rig file's paths,
    and which edits are undoable and which unsaved. Held as literals, so a
    change to any of them is a change to this file."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -14,7 +14,7 @@
           {:paths [{:path [:config] :owner :show :merge-defaults? true
                     :keys [:preview :input :cue :pattern-pads :default-target :vibes]}
                    {:path [:timing] :owner :show :keys [:bpm]}
-                   {:path [:grid] :owner :show :keys [:size :column-targets]}]}
+                   {:path [:grid] :owner :show :keys [:size :column-targets :cues]}]}
           :hardware
           {:paths [{:path [:projectors] :owner :rig}
                    {:path [:virtual-projectors] :owner :rig}
@@ -37,27 +37,27 @@
 (def ^:private every-root
   {:config {:vibes {:order [:v1]} :preview {:on? true} :osc {:port 9001} :extra 1}
    :timing {:bpm 128.0 :beat-index 3}
-   :grid {:size [8 4] :column-targets {0 :left} :selected-cell [1 1]}
+   :grid {:size [8 4] :column-targets {0 :left} :cues {[0 0] (tg/cid 0 0)} :selected-cell [1 1]}
    :projectors {:p {:name "P"}}
    :virtual-projectors {:v {:name "V"}}
    :zone-groups {:g {:name "G"}}
    :rig {:order [:p]}
-   :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
+   :chains {:cue-chains {(tg/cid 0 0) {:items [{:preset-id :circle}]}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
    :playback {:active-cues {}}})
 
 (deftest undo-document-test
   (testing "what the undo document takes of each root"
     (is (= {:config {:preview {:on? true} :input nil :cue nil :pattern-pads nil :default-target nil :vibes {:order [:v1]}}
             :timing {:bpm 128.0}
-            :grid {:size [8 4] :column-targets {0 :left}}
+            :grid {:size [8 4] :column-targets {0 :left} :cues {[0 0] (tg/cid 0 0)}}
             :projectors {:p {:name "P"}}
             :virtual-projectors {:v {:name "V"}}
             :zone-groups {:g {:name "G"}}
             :rig {:order [:p]}
-            :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
+            :chains {:cue-chains {(tg/cid 0 0) {:items [{:preset-id :circle}]}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
            (history/extract-document-state every-root)))
     (is (= {:config {:preview nil :input nil :cue nil :pattern-pads nil :default-target nil :vibes nil}
-            :timing {:bpm nil} :grid {:size nil :column-targets nil}
+            :timing {:bpm nil} :grid {:size nil :column-targets nil :cues nil}
             :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
             :chains nil}
            (history/extract-document-state {}))
@@ -87,7 +87,7 @@
              [[:virtual-projectors :v] {:name "V"} true false]
              [[:zone-groups :g] {:name "G"} true true]
              [[:rig :middle] :both true false]
-             [[:chains :cue-chains [0 0]] {:items []} true true]
+             [[:chains :cue-chains (tg/cid 0 0)] {:items []} true true]
              [[:chains :shows :s] {:tracks []} true true]
              [[:chains :effect-chains [0 0] :active?] true false false]
              [[:chains :effect-chains [0 1]] {:items []} true true]

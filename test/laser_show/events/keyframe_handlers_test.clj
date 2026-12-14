@@ -4,7 +4,7 @@
    Tests the keyframe modulator operations for effect chains.
    These handlers follow the re-frame pattern: pure functions that receive
    state as part of the event map and return effect maps with :state key."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
@@ -287,15 +287,14 @@
 (def ^:private panel-targets
   [[{:domain :effect-chains :entity-key [0 0] :effect-path [0]}
     [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes]]
-   [{:domain :cue-chains :entity-key [2 1] :effect-path [0 :effects 0]}
-    [:chains :cue-chains [2 1] :items 0 :effects 0 :keyframe-modulator :keyframes]]])
+   [{:domain :cue-chains :entity-key (tg/cid 2 1) :effect-path [0 :effects 0]}
+    [:chains :cue-chains (tg/cid 2 1) :items 0 :effects 0 :keyframe-modulator :keyframes]]])
 
 (defn- panel-state
   []
   (-> (domains/build-initial-state)
       (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [panel-effect]})
-      (assoc-in [:chains :cue-chains [2 1]]
-                {:name "Cue" :items [{:id #uuid "99999999-9999-9999-9999-999999999999" :type :preset
+      (tg/with-cue [2 1] {:name "Cue" :items [{:id #uuid "99999999-9999-9999-9999-999999999999" :type :preset
                                       :preset-id :circle :enabled? true :params {} :effects [panel-effect]}]})
       history/mark-clean))
 
@@ -550,9 +549,9 @@
       (is (= {} (keyframe/handle (assoc pick :state (assoc-in {} cell [(keyframed b)])))))
       (is (= {} (keyframe/handle (assoc (dissoc pick :effect-instance-id) :state (assoc-in {} cell [(keyframed a)]))))))
     (testing "a cue item's effect: the owner, then the effect among its own"
-      (let [root [:chains :cue-chains [0 0] :items]
+      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
             state (assoc-in {} root [{:id p :type :preset :preset-id :circle :effects [(keyframed b) (keyframed a)]}])
-            event (assoc pick :domain :cue-chains :owner-id p :state state)]
+            event (assoc pick :domain :cue-chains :entity-key (tg/cid 0 0) :owner-id p :state state)]
         (is (= {:red 0.0 :green 0.5 :blue 1.0} (frame-1 (:state (keyframe/handle event)) (conj root 0 :effects 1))))
         (is (= {} (keyframe/handle (dissoc event :owner-id))) "no owner named")))))
 

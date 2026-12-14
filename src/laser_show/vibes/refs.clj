@@ -1,7 +1,8 @@
 (ns laser-show.vibes.refs
-  "Every place that names a grid cell, kept naming the same content when a
-   cell moves and let go of when it is cleared: the vibes, what the engine
-   plays and switched on, and the trigger map. Pure. Cue cells and effect
+  "Every place that names a grid cell, let go of when it is cleared: the
+   vibes, what the engine plays and switched on, and the trigger map; an
+   effect cell's names also follow its move. A cue is named by its key
+   (state.grid), so a move leaves its names be. Pure. Cue cells and effect
    cells are separate grids.")
 
 (defn- rename
@@ -47,33 +48,6 @@
                    (dissoc acc k))
                  acc))
              m m))
-
-(defn- same-or [from to] #(if (= from %) to %))
-
-(defn move-cue
-  "state after the cue at from moved to to: the vibes and what the engine
-   plays name to where they named from, pools keeping order and bags cycling."
-  [state from to]
-  (if (= from to)
-    state
-    (-> state
-        (update-vibes (fn [vibe]
-                        (-> vibe
-                            (update-some [:hit :cells] rename from to)
-                            (update-some [:accent :cells] rename from to)
-                            (update-some [:flash :cue] (same-or from to))
-                            (update-some [:bed] (same-or from to)))))
-        (update-runtime
-         (fn [rt]
-           (-> rt
-               (update-some [:voices] update-cells (same-or from to))
-               (update-some [:duck] update-cells #(cond (= to %) nil (= from %) to :else %))
-               (update-some [:bags] update-vals
-                            (fn [bag]
-                              (-> bag
-                                  (update :items moved-in from to)
-                                  (update :remaining moved-in from to)
-                                  (update :last #(cond (= from %) to (= to %) nil :else %)))))))))))
 
 (defn remove-cue
   "state after the cue at cell was cleared: no pool names it, a flash cue or

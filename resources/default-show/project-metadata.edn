@@ -22,35 +22,53 @@
    {:vibe-1
     {:color "#4A90D9",
      :hit
-     {:cells [[0 0] [1 0] [2 0] [3 0]],
+     {:cells
+      [[:cue #uuid "63756500-0000-0000-0000-000000000000"]
+       [:cue #uuid "63756500-0000-0000-0000-0000000003e8"]
+       [:cue #uuid "63756500-0000-0000-0000-0000000007d0"]
+       [:cue #uuid "63756500-0000-0000-0000-000000000bb8"]],
       :select :shuffle,
       :mode :decay,
       :beats 1.0},
      :allow-audience? false,
      :name "Shapes",
-     :flash {:cue [6 0], :fx [], :solo? true},
+     :flash
+     {:cue [:cue #uuid "63756500-0000-0000-0000-000000001770"],
+      :fx [],
+      :solo? true},
      :energy 2,
      :id :vibe-1,
      :bed nil,
      :fx [],
      :accent
-     {:cells [[4 0]], :select :shuffle, :mode :decay, :beats 2.0}},
+     {:cells [[:cue #uuid "63756500-0000-0000-0000-000000000fa0"]],
+      :select :shuffle,
+      :mode :decay,
+      :beats 2.0}},
     :vibe-2
     {:color "#9B59B6",
      :hit
-     {:cells [[5 0] [7 0]],
+     {:cells
+      [[:cue #uuid "63756500-0000-0000-0000-000000001388"]
+       [:cue #uuid "63756500-0000-0000-0000-000000001b58"]],
       :select :shuffle,
       :mode :decay,
       :beats 1.0},
      :allow-audience? false,
      :name "Lines",
-     :flash {:cue [4 0], :fx [], :solo? true},
+     :flash
+     {:cue [:cue #uuid "63756500-0000-0000-0000-000000000fa0"],
+      :fx [],
+      :solo? true},
      :energy 3,
      :id :vibe-2,
      :bed nil,
      :fx [],
      :accent
-     {:cells [[6 0]], :select :shuffle, :mode :decay, :beats 2.0}}},
+     {:cells [[:cue #uuid "63756500-0000-0000-0000-000000001770"]],
+      :select :shuffle,
+      :mode :decay,
+      :beats 2.0}}},
    :settings
    {:quick-tap-ms 150,
     :lock-hold-ms 600,
@@ -58,4 +76,15 @@
     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
     :max-hold-secs 60}}},
  :timing {:bpm 120.0},
- :grid {:size [8 4], :column-targets {}}}
+ :grid
+ {:size [8 4],
+  :column-targets {},
+  :cues
+  {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+   [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+   [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+   [3 0] #uuid "63756500-0000-0000-0000-000000000bb8",
+   [4 0] #uuid "63756500-0000-0000-0000-000000000fa0",
+   [5 0] #uuid "63756500-0000-0000-0000-000000001388",
+   [6 0] #uuid "63756500-0000-0000-0000-000000001770",
+   [7 0] #uuid "63756500-0000-0000-0000-000000001b58"}}}

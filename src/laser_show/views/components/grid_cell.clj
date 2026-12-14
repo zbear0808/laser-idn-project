@@ -189,7 +189,7 @@
 
 (defn- cell-learn-items
   [context cell-type action-type col row]
-  (let [target {:type action-type :target [col row]}]
+  (let [target (fx/sub-ctx context subs/cell-target action-type col row)]
     (trigger-bank/learn-menu-items
      context
      {:id-prefix (format "%s-cell-%d-%d" (name cell-type) col row) :noun "Control" :target target
@@ -201,13 +201,14 @@
    chain editor, a right-click its menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
+        cue-key (fx/sub-ctx context subs/cue-key-at col row)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-cue col row)
         learning? (fx/sub-ctx context subs/cell-learning? :trigger-cue col row)
         held? (and (:active? display-data) (fx/sub-ctx context subs/output-held?))
         warning (fx/sub-ctx context subs/cue-warning col row)
         badge (fx/sub-ctx context subs/cell-target-badge col row)
-        pattern (fx/sub-ctx context subs/cue-zone-pattern [col row])
+        pattern (when cue-key (fx/sub-ctx context subs/cue-zone-pattern cue-key))
         pattern? (and pattern (not (false? (:enabled? pattern))))
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
@@ -235,7 +236,7 @@
                            {:fx/type :menu-item
                             :id "export-ild-menu-item"
                             :text "Export .ild…"
-                            :on-action {:event/type :ilda/export :key [col row]}}
+                            :on-action {:event/type :ilda/export :key cue-key}}
                            {:fx/type :separator-menu-item}
                            {:fx/type :menu-item
                             :text "Clear Cell"

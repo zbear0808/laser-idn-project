@@ -2,7 +2,7 @@
   "The rig as data: projector order, the automatic groups, the refs reaching
    each projector, stable identity and scan matching, and the routing each
    tick carries, worked out again only when the rig or a group changes."
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -613,7 +613,7 @@
                                                                                      :playback {:playing? true}))))))
       (let [state (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)])
             [cache r] (rig/cached-routing nil (rig/routing-inputs state))]
-        (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (assoc-in state [:chains :cue-chains [0 0]] {:items []})))))
+        (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (tg/with-cue state [0 0] {:items []})))))
             "a cue's chain isn't one")))))
 
 (deftest cached-routing-follows-an-edit-test

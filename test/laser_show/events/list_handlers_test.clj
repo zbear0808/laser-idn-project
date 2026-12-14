@@ -1,5 +1,5 @@
 (ns laser-show.events.list-handlers-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.list :as list-handlers]
@@ -23,7 +23,7 @@
   (let [items [{:id :item-1} {:id :item-2} {:id :item-3} {:id :item-4}
                {:id :item-5} {:id :item-6} {:id :item-7} {:id :item-8}
                {:id :item-9} {:id :item-10}]
-        base-state {:chains {:cue-chains {[0 0] {:items items}}}
+        base-state {:chains {:cue-chains {(tg/cid 0 0) {:items items}}}
                     :list-ui {[:cue-chain 0 0] {:selected-ids #{:item-10}
                                                 :last-selected-id :item-10}}}]
     (testing "Shift+click bottom-to-top resolves range from state items"
@@ -31,7 +31,7 @@
                    :component-id [:cue-chain 0 0]
                    :item-id :item-2
                    :mode :shift
-                   :items-path [:chains :cue-chains [0 0] :items]
+                   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
                    :state base-state}
             result (list-handlers/handle event)]
         (is (= #{:item-2 :item-3 :item-4 :item-5 :item-6 :item-7 :item-8 :item-9 :item-10}
@@ -46,7 +46,7 @@
                    :component-id [:cue-chain 0 0]
                    :item-id :item-5
                    :mode :shift
-                   :items-path [:chains :cue-chains [0 0] :items]
+                   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
                    :state top-anchor-state}
             result (list-handlers/handle event)]
         (is (= #{:item-1 :item-2 :item-3 :item-4 :item-5}
@@ -61,7 +61,7 @@
                    :component-id [:cue-chain 0 0]
                    :item-id :item-8
                    :mode :ctrl-shift
-                   :items-path [:chains :cue-chains [0 0] :items]
+                   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
                    :state multi-state}
             result (list-handlers/handle event)]
         (is (= #{:extra :item-8 :item-9 :item-10}
@@ -341,21 +341,21 @@
 
 (defn- cue-state
   [clip]
-  {:chains {:cue-chains {[0 0] {:items [{:id id-a :type :preset :preset-id :circle :effects []}
+  {:chains {:cue-chains {(tg/cid 0 0) {:items [{:id id-a :type :preset :preset-id :circle :effects []}
                                         {:id id-b :type :preset :preset-id :square :effects []}]}}}
    :list-ui {[:cue-chain 0 0] {:selected-ids #{id-a} :last-selected-id id-a}}
    :ui {:clipboard clip}})
 
 (defn- copy-event [state]
   {:event/type :list/copy-selected :component-id [:cue-chain 0 0]
-   :items-path [:chains :cue-chains [0 0] :items]
+   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
    :state state :time 1763650000000})
 
 (defn- paste-event [state & {:as more}]
   (merge {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-          :items-path [:chains :cue-chains [0 0] :items]
+          :items-path [:chains :cue-chains (tg/cid 0 0) :items]
           :on-change-event :chain/set-items
-          :on-change-params {:domain :cue-chains :entity-key [0 0]}
+          :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
           :state state :time 1763650000001 :fx/event :an-action-event}
          more))
 
@@ -424,7 +424,7 @@
 (defn- lists-state
   [clip]
   (-> (cue-state clip)
-      (assoc-in [:chains :cue-chains [0 0] :items 0 :effects] [{:id fx-id :effect-id :scale :enabled? true :params {}}])
+      (tg/assoc-cue-in [0 0] [:items 0 :effects] [{:id fx-id :effect-id :scale :enabled? true :params {}}])
       (assoc-in [:chains :effect-chains [0 0]] {:items [{:id #uuid "00000000-0000-0000-0000-0000000000ef"
                                                          :effect-id :rotate :enabled? true :params {}}]
                                                 :active? true})
@@ -436,7 +436,7 @@
          on-change))
 
 (def ^:private item-fx-paste
-  (effect-list-paste [:item-effects 0 0] {:domain :cue-chains :entity-key [0 0] :owner-id id-a}
+  (effect-list-paste [:item-effects 0 0] {:domain :cue-chains :entity-key (tg/cid 0 0) :owner-id id-a}
                      {:on-change-event :cue-chain/set-item-effects :on-change-params {:col 0 :row 0 :item-id id-a}}))
 
 (def ^:private fx-chain-paste
@@ -449,8 +449,8 @@
                (get-in (list-handlers/handle {:event/type :list/copy-selected :component-id component-id
                                               :items-path items-path :clipboard-type :cue-chain-items :state s})
                        [:state :ui :clipboard]))]
-    (is (= :cue-chain-items (:type (copy [:cue-chain 0 0] [:chains :cue-chains [0 0] :items]))))
-    (let [clip (copy [:item-effects 0 0] [:chains :cue-chains [0 0] :items 0 :effects])]
+    (is (= :cue-chain-items (:type (copy [:cue-chain 0 0] [:chains :cue-chains (tg/cid 0 0) :items]))))
+    (let [clip (copy [:item-effects 0 0] [:chains :cue-chains (tg/cid 0 0) :items 0 :effects])]
       (is (= :item-effects (:type clip)) "an item's effects copy as effects, whatever the event says")
       (is (= [:scale] (mapv :effect-id (:effects clip)))))))
 
@@ -463,7 +463,7 @@
             (str "cue items into " (:component-id paste) ": no paste, no read"))))
     (let [s (lists-state nil)
           fx-clip (get-in (list-handlers/handle {:event/type :list/copy-selected :component-id [:item-effects 0 0]
-                                                 :items-path [:chains :cue-chains [0 0] :items 0 :effects]
+                                                 :items-path [:chains :cue-chains (tg/cid 0 0) :items 0 :effects]
                                                  :state s})
                           [:state :ui :clipboard])
           s (assoc-in s [:ui :clipboard] fx-clip)]
@@ -472,7 +472,7 @@
 (deftest paste-between-effect-lists-test
   (let [s (lists-state nil)
         fx-clip (get-in (list-handlers/handle {:event/type :list/copy-selected :component-id [:item-effects 0 0]
-                                               :items-path [:chains :cue-chains [0 0] :items 0 :effects]
+                                               :items-path [:chains :cue-chains (tg/cid 0 0) :items 0 :effects]
                                                :state s})
                         [:state :ui :clipboard])
         result (list-handlers/handle (assoc fx-chain-paste :state (assoc-in s [:ui :clipboard] fx-clip)))]
@@ -519,11 +519,11 @@
                        :track-id t-id :timeline/start 4.0 :timeline/duration 2.0}]}
         s0 (-> (domains/build-initial-state)
                (merge (select-keys (cue-state clip) [:list-ui]))
-               (assoc-in [:chains :cue-chains [0 0]] (get-in (cue-state nil) [:chains :cue-chains [0 0]]))
+               (tg/with-cue [0 0] (get-in (cue-state nil) (tg/cue-path (cue-state nil) [0 0])))
                (assoc-in [:ui :clipboard] clip))
         effects (events/handle-event-pipeline (paste-event s0))
         s1 (:state (events/handle-event-pipeline (assoc (:dispatch effects) :state (:state effects))))
-        cell (get-in s1 [:chains :cue-chains [0 0]])
+        cell (get-in s1 (tg/cue-path s1 [0 0]))
         pasted (get-in cell [:items 1])]
     (is (= [:circle :circle :square] (mapv :preset-id (:items cell))) "pasted after the selection")
     (is (not= i-id (:id pasted)) "with an id of its own")
@@ -547,9 +547,9 @@
 
 (defn- cut-event [state]
   {:event/type :list/cut-selected :component-id [:cue-chain 0 0]
-   :items-path [:chains :cue-chains [0 0] :items]
+   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
    :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key [0 0]}
+   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
    :state state :time 1763650000002})
 
 (deftest cut-selected-is-one-state-update-test
@@ -562,7 +562,7 @@
     (is (= clip (:clipboard/write result)) "and on its way to the OS clipboard")
     (is (= {:selected-ids #{} :last-selected-id nil :renaming-id nil}
            (get-in result [:state :list-ui [:cue-chain 0 0]])) "the selection cleared in the same state")
-    (is (= {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0]
+    (is (= {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/cid 0 0)
             :items [{:id id-b :type :preset :preset-id :square :effects []}]
             :history/description "Cut Item(s)"}
            (:dispatch result)))))
@@ -578,17 +578,17 @@
 (deftest cut-selected-is-one-undo-step-test
   (let [s0 (-> (domains/build-initial-state)
                (merge (select-keys (cue-state nil) [:list-ui]))
-               (assoc-in [:chains :cue-chains [0 0]] (get-in (cue-state nil) [:chains :cue-chains [0 0]]))
+               (tg/with-cue [0 0] (get-in (cue-state nil) (tg/cue-path (cue-state nil) [0 0])))
                (assoc :history {:undo-stack [] :redo-stack [] :transaction nil}))
         effects (events/handle-event-pipeline (cut-event s0))
         s1 (:state effects)
         s2 (:state (events/handle-event-pipeline (assoc (:dispatch effects) :state s1)))]
-    (is (= [:square] (mapv :preset-id (get-in s2 [:chains :cue-chains [0 0] :items]))))
+    (is (= [:square] (mapv :preset-id (get-in s2 (tg/cue-path s2 [0 0] :items)))))
     (is (= [:circle] (mapv :preset-id (get-in s2 [:ui :clipboard :items]))))
     (is (= 1 (count (get-in s2 [:history :undo-stack]))) "one undo entry")
     (is (= "Cut Item(s)" (history/undo-label (:history s2))))
     (let [s3 (:state (events/handle-event-pipeline {:event/type :edit/undo :state s2}))]
-      (is (= [:circle :square] (mapv :preset-id (get-in s3 [:chains :cue-chains [0 0] :items])))
+      (is (= [:circle :square] (mapv :preset-id (get-in s3 (tg/cue-path s3 [0 0] :items))))
           "one undo brings the items back")
       (is (= [:circle] (mapv :preset-id (get-in s3 [:ui :clipboard :items]))) "and the clip stays"))))
 
@@ -598,7 +598,7 @@
 
 (defn- owned-state
   [clip]
-  {:chains {:cue-chains {[0 0] {:items [{:id id-b :type :preset :preset-id :square :effects [fx-3]}
+  {:chains {:cue-chains {(tg/cid 0 0) {:items [{:id id-b :type :preset :preset-id :square :effects [fx-3]}
                                         {:id id-a :type :preset :preset-id :circle :effects [fx-1 fx-2]}]}}}
    :list-ui {[:item-effects 0 0] {:selected-ids #{(:id fx-1)} :last-selected-id (:id fx-1)}}
    :ui {:clipboard clip}})
@@ -606,7 +606,7 @@
 (defn- a-effects-event
   [type state & {:as more}]
   (merge {:event/type type :component-id [:item-effects 0 0]
-          :items-path {:domain :cue-chains :entity-key [0 0] :owner-id id-a}
+          :items-path {:domain :cue-chains :entity-key (tg/cid 0 0) :owner-id id-a}
           :on-change-event :cue-chain/set-item-effects
           :on-change-params {:col 0 :row 0 :item-id id-a}
           :state state :time 1763650000003}
@@ -639,14 +639,14 @@
         (is (= [:scale :intensity :rotation] (mapv :effect-id pasted)))))
     (testing "a paste that waits for the OS clipboard pastes into A where A is when it goes on"
       (let [then (get-in (list-handlers/handle (a-effects-event :list/paste-items s)) [:clipboard/read :then])
-            moved-back (update-in s [:chains :cue-chains [0 0] :items] (comp vec reverse))
+            moved-back (tg/update-cue-in s [0 0] [:items] (comp vec reverse))
             clip (clipboard/list-clip :item-effects [fx-3] 1)
             result (list-handlers/handle (assoc then :state moved-back :clipboard/system clip))]
         (is (some? then))
         (is (= [:scale :intensity :rotation] (mapv :effect-id (get-in result [:dispatch :items]))))
         (is (= id-a (get-in result [:dispatch :item-id])))))
     (testing "once A is gone (B in its place): nothing ({})"
-      (let [gone (update-in s [:chains :cue-chains [0 0] :items] (comp vec butlast))
+      (let [gone (tg/update-cue-in s [0 0] [:items] (comp vec butlast))
             clip-state (assoc-in gone [:ui :clipboard] (clipboard/list-clip :item-effects [fx-3] 1))]
         (doseq [event [(a-effects-event :list/delete-selected gone)
                        (a-effects-event :list/cut-selected gone)

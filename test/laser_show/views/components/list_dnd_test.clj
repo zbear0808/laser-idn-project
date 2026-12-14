@@ -2,7 +2,7 @@
   "A list drop decides and dispatches from one read of app state, taken when the drop
    comes; a list takes only its own drags, and a drop that moves nothing doesn't
    complete."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -17,9 +17,9 @@
 
 (def ^:private address
   {:component-id component-id
-   :items-path [:chains :cue-chains [0 0] :items]
+   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
    :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key [0 0]}})
+   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
 
 (defn- dragging [ids] {:list-ui {component-id {:dragging-ids ids}}})
 

@@ -1,18 +1,19 @@
 (ns laser-show.state.history-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.state.history :as history]))
 
 (def item-id #uuid "11111111-1111-1111-1111-111111111111")
 (def group-id #uuid "22222222-2222-2222-2222-222222222222")
 
 (def sample-state
+  (tg/placed
   {:config {:cue {:trigger-mode :default}
             :preview {:grid-layout [2 2]}
             :osc {:enabled? false :port 9000}}
    :timing {:bpm 120.0
             :tap {:taps [100 600] :bpm 120.0 :last-tap 600}}
    :playback {:playing? true
-              :active-cues {[0 0] {:trigger-time 100}}}
+              :active-cues {(tg/ck 0 0) {:trigger-time 100}}}
    :grid {:size [8 4]
           :selected-cell [0 0]
           :column-targets {}}
@@ -33,11 +34,11 @@
             :projector-effects {}}
    :history {:undo-stack []
              :redo-stack []
-             :transaction nil}})
+             :transaction nil}}))
 
 (defn- doc [state] (history/extract-document-state state))
 
-(defn- edit-content [state] (assoc-in state [:chains :cue-chains [0 0] :items 0 :params :size] 2.0))
+(defn- edit-content [state] (tg/assoc-cue-in state [0 0] [:items 0 :params :size] 2.0))
 
 (deftest extract-document-state-test
   (testing "extracts only document fields and ignores runtime data"
@@ -47,7 +48,7 @@
       (is (= 120.0 (get-in d [:timing :bpm])))
       (is (= [8 4] (get-in d [:grid :size])))
       (is (= "Main" (get-in d [:projectors :proj-1 :name])))
-      (is (= 1 (count (get-in d [:chains :cue-chains [0 0] :items]))))
+      (is (= 1 (count (get-in d (tg/cue-path d [0 0] :items)))))
       (is (not (contains? d :playback)))
       (is (not (contains? d :backend)))
       (is (not (contains? d :ui)))
@@ -123,16 +124,15 @@
       (is (true? (changed? #(assoc-in % [:projectors :proj-1 :enabled?] false))))
       (is (true? (changed? #(assoc-in % [:grid :size] [4 4]))))
       (is (true? (changed? #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}}))))
-      (is (true? (changed? #(update-in % [:chains :cue-chains] dissoc [0 0])))))
+      (is (true? (changed? #(update-in % [:chains :cue-chains] dissoc (tg/cid 0 0))))))
     (testing "selected keyframe is live once a keyframe modulator exists"
-      (let [with-mod (assoc-in sample-state [:chains :cue-chains [0 0] :items 0 :keyframe-modulator]
-                               {:enabled? true :selected-keyframe 0 :keyframes []})]
+      (let [with-mod (tg/assoc-cue-in sample-state [0 0] [:items 0 :keyframe-modulator] {:enabled? true :selected-keyframe 0 :keyframes []})]
         (is (false? (history/undoable-changed?
                      (doc with-mod)
-                     (doc (assoc-in with-mod [:chains :cue-chains [0 0] :items 0 :keyframe-modulator :selected-keyframe] 2)))))
+                     (doc (tg/assoc-cue-in with-mod [0 0] [:items 0 :keyframe-modulator :selected-keyframe] 2)))))
         (is (true? (history/undoable-changed?
                     (doc with-mod)
-                    (doc (assoc-in with-mod [:chains :cue-chains [0 0] :items 0 :keyframe-modulator :enabled?] false)))))))))
+                    (doc (tg/assoc-cue-in with-mod [0 0] [:items 0 :keyframe-modulator :enabled?] false)))))))))
 
 (deftest persisted-changed?-policy-test
   (let [changed? #(history/persisted-changed? (doc sample-state) (doc (% sample-state)))]
@@ -151,7 +151,7 @@
                     edit-content)
         restored (history/restore-document current snapshot-doc)]
     (testing "content is restored"
-      (is (= 1.0 (get-in restored [:chains :cue-chains [0 0] :items 0 :params :size]))))
+      (is (= 1.0 (get-in restored (tg/cue-path restored [0 0] :items 0 :params :size)))))
     (testing "live state and prefs are kept"
       (is (= 140.0 (get-in restored [:timing :bpm])))
       (is (true? (get-in restored [:chains :effect-chains [1 0] :active?])))
@@ -167,7 +167,7 @@
         snapshot-doc (doc sample-state)
         current (edit-content osc-on)
         restored (history/restore-document current snapshot-doc)]
-    (is (= 1.0 (get-in restored [:chains :cue-chains [0 0] :items 0 :params :size])) "the cue edit is undone")
+    (is (= 1.0 (get-in restored (tg/cue-path restored [0 0] :items 0 :params :size))) "the cue edit is undone")
     (is (true? (get-in restored [:config :osc :enabled?])) "OSC stays on")
     (is (= (:osc (:config current)) (:osc (:config restored))) "every machine key as it is now")))
 
@@ -242,7 +242,7 @@
       (is (false? (history/derive-dirty clean (assoc-in clean [:timing :bpm] 99.0))))
       (is (true? (history/derive-dirty clean (assoc-in clean [:config :preview :grid-layout] [1 1]))))
       (let [edited (edit-content clean)
-            reverted (assoc-in edited [:chains :cue-chains [0 0] :items 0 :params :size] 1.0)]
+            reverted (tg/assoc-cue-in edited [0 0] [:items 0 :params :size] 1.0)]
         (is (false? (history/derive-dirty edited reverted)) "back to the saved content is clean")))
     (testing "without a baseline: already dirty, or changed this event"
       (is (true? (history/derive-dirty sample-state (edit-content sample-state))))
@@ -269,7 +269,7 @@
         (is (= 0 (count (:undo-stack history))))
         (is (= 1 (count (:redo-stack history))))
         (is (= "Edit" (:description snapshot)))
-        (is (= 1.0 (get-in snapshot [:document-state :chains :cue-chains [0 0] :items 0 :params :size])))))))
+        (is (= 1.0 (get-in snapshot [:document-state :chains :cue-chains (tg/cid 0 0) :items 0 :params :size])))))))
 
 (deftest coalesce-push-test
   (let [snap #(history/make-snapshot {:state sample-state :description %})
@@ -418,7 +418,7 @@
                      :vibe-runtime {:current :vibe-2 :entered-at 1000 :fx-on [[0 3]]
                                     :voices {:flash {:fx [[2 3]] :fx-on [[2 3]]}} :held {:flash {:at 1500}}}
                      :trigger-runtime {:activations {{:source :midi :channel 0 :note 40} {:type :trigger-effect :target [4 3]}
-                                                     {:source :midi :channel 0 :note 41} {:type :trigger-cue :target [4 3]}}})]
+                                                     {:source :midi :channel 0 :note 41} {:type :trigger-cue :target (tg/ck 4 3)}}})]
     (is (= {:fx-on [[0 3]] :look [:vibe-2 1000] :flash {:fx [[2 3]] :fx-on [[2 3]] :press 1500}
             :holds {{:source :midi :channel 0 :note 40} [4 3]}}
            (:effect-owners (history/make-snapshot {:state owned :description "Move"}))))
@@ -430,18 +430,18 @@
 (deftest restore-clamps-selected-keyframe-test
   (let [kf (fn [n sel] {:enabled? true :selected-keyframe sel
                         :keyframes (vec (for [i (range n)] {:position (/ i 4.0) :params {}}))})
-        with-kf (fn [s m] (assoc-in s [:chains :cue-chains [0 0] :items 0 :keyframe-modulator] m))
+        with-kf (fn [s m] (tg/assoc-cue-in s [0 0] [:items 0 :keyframe-modulator] m))
         snapshot-doc (doc (with-kf sample-state (kf 2 0)))]
     (testing "when the keyframes changed, the snapshot's own selection is used"
       (let [restored (history/restore-document (with-kf sample-state (kf 4 3)) snapshot-doc)]
-        (is (= 0 (get-in restored [:chains :cue-chains [0 0] :items 0 :keyframe-modulator :selected-keyframe])))))
+        (is (= 0 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))
     (testing "an out-of-range selection is clamped"
       (let [restored (history/restore-document (with-kf sample-state (kf 4 3))
                                                (doc (with-kf sample-state (kf 2 5))))]
-        (is (= 1 (get-in restored [:chains :cue-chains [0 0] :items 0 :keyframe-modulator :selected-keyframe])))))
+        (is (= 1 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))
     (testing "current selection is kept when the keyframes are unchanged"
       (let [restored (history/restore-document (with-kf sample-state (kf 2 1)) snapshot-doc)]
-        (is (= 1 (get-in restored [:chains :cue-chains [0 0] :items 0 :keyframe-modulator :selected-keyframe])))))))
+        (is (= 1 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))))
 
 (deftest duplicate-ids-keep-snapshot-live-fields-test
   (let [dup [{:id group-id :type :group :collapsed? true :items []}
@@ -484,8 +484,8 @@
           (is (true? (history/derive-dirty clean (edit clean))))))
       (testing "the column defaults sit in the document beside the grid's size, and undo puts them back"
         (let [edited (assoc-in clean [:grid :column-targets] {2 :auto/left})]
-          (is (= {:size [8 4] :column-targets {2 :auto/left}} (:grid (doc edited))))
-          (is (= {:size [8 4] :column-targets {}} (:grid (doc clean))) "none is {}")
+          (is (= {:size [8 4] :column-targets {2 :auto/left} :cues {[0 0] (tg/cid 0 0)}} (:grid (doc edited))))
+          (is (= {:size [8 4] :column-targets {} :cues {[0 0] (tg/cid 0 0)}} (:grid (doc clean))) "none is {}")
           (is (= {} (get-in (history/restore-document edited (doc clean)) [:grid :column-targets])))
           (is (= {2 :auto/left} (get-in (history/restore-document clean (doc edited)) [:grid :column-targets])))
           (is (= [0 0] (get-in (history/restore-document edited (doc clean)) [:grid :selected-cell]))
@@ -564,7 +564,7 @@
 (def ^:private hr-sid #uuid "00000000-0000-4000-8000-00000000b5e1")
 (def ^:private hr-g #uuid "00000000-0000-4000-8000-00000000b5d1")
 
-(defn- hr-size [state v] (assoc-in state [:chains :cue-chains [0 0] :items 0 :params :size] v))
+(defn- hr-size [state v] (tg/assoc-cue-in state [0 0] [:items 0 :params :size] v))
 
 (defn- hr-snap [state label] (history/make-snapshot {:state state :description label :timestamp 1}))
 

@@ -2,7 +2,7 @@
   "The cue chain editor's preset parameters name the item by id and the cue by cell, so
    a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
    colour land on their own preset, or on nothing."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -18,7 +18,7 @@
 
 (def ^:private white {:red 1.0 :green 1.0 :blue 1.0})
 
-(defn- items [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items]))
+(defn- items [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))
 (defn- params-of [id] (:params (some #(when (= id (:id %)) %) (items))))
 (defn- colour-of [id] (select-keys (params-of id) [:red :green :blue]))
 (defn- open-on-circle!
@@ -26,8 +26,7 @@
   (let [circle (random-uuid)
         square (random-uuid)]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0]]
-                                        {:items [{:type :preset :id circle :preset-id :circle :enabled? true :effects []
+                              (tg/with-cue [0 0] {:items [{:type :preset :id circle :preset-id :circle :enabled? true :effects []
                                                   :params (assoc white :radius 0.5 :num-points 64)}
                                                  {:type :preset :id square :preset-id :square :enabled? true :effects []
                                                   :params (assoc white :size 0.5 :num-points 16)}]})
@@ -86,7 +85,7 @@
                                                                  (dispatch (assoc (:on-result opts) :file-path path)))})]
       (app/start-test!))
     (ui/sync-fx!)
-    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/write-state! #(tg/with-cue % [0 0] {:items []}))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#ilda-tab")))
     (ui/click! (ui/robot) "#ilda-tab")
@@ -107,7 +106,7 @@
 
 (deftest text-preset-edit-test
   (let [robot (ui/robot)]
-    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/write-state! #(tg/with-cue % [0 0] {:items []}))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#text-tab")))
     (ui/click! robot "#text-tab")
@@ -127,7 +126,7 @@
             "the grid cell says it")))))
 
 (deftest ilda-test-pattern-test
-  (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+  (events/write-state! #(tg/with-cue % [0 0] {:items []}))
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/first-node "#ilda-tab")))
   (ui/click! (ui/robot) "#ilda-tab")

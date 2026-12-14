@@ -1,6 +1,6 @@
 (ns laser-show.input.trigger-test
   "Unit tests for external trigger mapping, conversion, and learning."
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest testing is]]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
@@ -60,7 +60,7 @@
     (let [initial-state {:config {:input {:trigger-map {}}}
                          :backend {:input {}}
                          :project {:document-id #uuid "00000000-0000-0000-0000-0000000024d1"}}
-          target-action {:type :trigger-cue :target [1 2]}
+          target-action {:type :trigger-cue :target (tg/ck 1 2)}
           start {:event/type :input/start-learn
                  :state initial-state
                  :target-action target-action
@@ -81,8 +81,8 @@
   (testing "Remove trigger removes entry from trigger-map"
     (let [key1 {:source :midi :channel 0 :note 60}
           key2 {:source :osc :id "/play"}
-          initial-state {:config {:input {:trigger-map {key1 {:type :trigger-cue :target [0 0]}
-                                                        key2 {:type :trigger-cue :target [0 1]}}}}}
+          initial-state {:config {:input {:trigger-map {key1 {:type :trigger-cue :target (tg/ck 0 0)}
+                                                        key2 {:type :trigger-cue :target (tg/ck 0 1)}}}}}
           res (input-handlers/handle {:event/type :input/remove-trigger
                                       :state initial-state
                                       :trigger-key key1})
@@ -94,28 +94,29 @@
     (let [key1 {:source :midi :channel 0 :note 60}
           key2 {:source :osc :id "/cue1"}
           key3 {:source :midi :channel 0 :note 62}
-          initial-state {:config {:input {:trigger-map {key1 {:type :trigger-cue :target [0 0]}
-                                                        key2 {:type :trigger-cue :target [0 0]}
-                                                        key3 {:type :trigger-cue :target [1 1]}}}}}
+          initial-state {:config {:input {:trigger-map {key1 {:type :trigger-cue :target (tg/ck 0 0)}
+                                                        key2 {:type :trigger-cue :target (tg/ck 0 0)}
+                                                        key3 {:type :trigger-cue :target (tg/ck 1 1)}}}}}
           res (input-handlers/handle {:event/type :input/clear-cell-triggers
                                       :state initial-state
-                                      :target-action {:type :trigger-cue :target [0 0]}})
+                                      :target-action {:type :trigger-cue :target (tg/ck 0 0)}})
           res-map (get-in (:state res) [:config :input :trigger-map])]
       (is (nil? (get res-map key1)))
       (is (nil? (get res-map key2)))
-      (is (= {:type :trigger-cue :target [1 1]} (get res-map key3))))))
+      (is (= {:type :trigger-cue :target (tg/ck 1 1)} (get res-map key3))))))
 
 (deftest trigger-behavior-update-test
   (let [key {:source :keyboard :id :space}
         doc #uuid "00000000-0000-0000-0000-0000000024d2"
-        initial-state {:config {:input {:trigger-map
-                                        {key {:type :trigger-cue
-                                              :target [0 0]}}}}
-                       :project {:document-id doc}
-                       :ui {:dialogs {:trigger-editor {:open? true :col 0 :row 0 :cell-mode :cue}}}}
+        initial-state (tg/with-cue {:config {:input {:trigger-map
+                                                     {key {:type :trigger-cue
+                                                           :target (tg/ck 0 0)}}}}
+                                    :project {:document-id doc}
+                                    :ui {:dialogs {:trigger-editor {:open? true :col 0 :row 0 :cell-mode :cue}}}}
+                                   [0 0] {:items []})
         update {:event/type :input/update-cell-trigger-action
                 :state initial-state
-                :target-action {:type :trigger-cue :target [0 0]}
+                :target-action {:type :trigger-cue :target (tg/ck 0 0)}
                 :document-id doc
                 :fx/event :momentary}
         result (input-handlers/handle update)
@@ -125,6 +126,6 @@
     (is (not (contains? result :dispatch)) "no follow-up to merge into the dialog")
     (testing "only a choice the editor has, for the cell it is open on, in the show open now"
       (is (= {} (input-handlers/handle (assoc update :fx/event :retrigger))))
-      (is (= {} (input-handlers/handle (assoc update :target-action {:type :trigger-cue :target [1 0]}))))
+      (is (= {} (input-handlers/handle (assoc update :target-action {:type :trigger-cue :target (tg/ck 1 0)}))))
       (is (= {} (input-handlers/handle (assoc update :document-id #uuid "00000000-0000-0000-0000-0000000024d3"))))
       (is (= {} (input-handlers/handle (assoc-in update [:state :ui :dialogs :trigger-editor :open?] false)))))))

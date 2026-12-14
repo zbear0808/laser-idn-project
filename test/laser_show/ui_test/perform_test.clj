@@ -4,7 +4,7 @@
    NO OUTPUT, audience marks, a stuck pad). The pads leave out the headless robot's
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
@@ -36,10 +36,10 @@
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (def ^:private starter-names
-  {[0 0] "circle" [1 0] "square" [2 0] "triangle" [3 0] "star"})
+  {(tg/ck 0 0) "circle" (tg/ck 1 0) "square" (tg/ck 2 0) "triangle" (tg/ck 3 0) "star"})
 
 (defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
-(defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues cell]))
+(defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues (tg/k cell)]))
 
 (defn- open-perform! [robot]
   (ui/click! robot "#perform-tab")
@@ -486,7 +486,7 @@
 (deftest show-lock-switch-blocks-a-cell-move-test
   (let [robot (ui/robot)
         move {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
-        cue-at #(get-in (state/get-raw-state) [:chains :cue-chains %])]
+        cue-at #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) %))]
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (open-perform! robot)
     (is (not (ui/selected? "#vibe-show-lock")) "unlocked in a new project")
@@ -540,11 +540,11 @@
                                                   :aud {:name "Aud" :host "10.0.0.2" :enabled? false :exclude-from-all? true
                                                         :tags #{:crowd-scanning} :zone-groups [:balcony]}})
                               (assoc-in [:zone-groups :balcony] {:id :balcony :name "Balcony" :color "#123456"})
-                              (assoc-in [:chains :cue-chains [0 0]] {:target :auto.laser/main
+                              (tg/with-cue [0 0] {:target :auto.laser/main
                                                                      :items (with-ids [{:type :preset :preset-id :circle}])
                                                                      :zone-patterns (with-ids [pattern])})
                               (assoc-in [:chains :effect-chains [1 3]] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
-                              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
+                              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0)])
                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])))
     (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-pick-0-0-roles" "audience")

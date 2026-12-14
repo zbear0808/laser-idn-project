@@ -4,13 +4,14 @@
    keeps intents, nothing plays during BLACKOUT, a start that opens the transport plays
    alone, loops and playheads stay inside, a bad show stops only itself.
    TRANSPORT_FUZZ_SEED=<seed> for one seed, TRANSPORT_FUZZ_SEEDS=<n> for 1 to n; shrunk."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.history :as history]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
@@ -53,7 +54,7 @@
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000d0c3")
-      (assoc-in [:chains :cue-chains] {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}
+      (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}
                                        [1 0] {:items [{:type :preset :preset-id :circle :enabled? true}] :trigger-mode :retrigger}
                                        [2 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3604.0
                                                         :timeline/tempo-bpm 120.0 :timeline/length 8.0})})
@@ -289,9 +290,9 @@
 (defn- dark? [state] (true? (get-in state [:vibe-runtime :blackout?])))
 
 (defn- own-key
-  [{:keys [event/type col row show-id]}]
+  [state {:keys [event/type col row show-id]}]
   (if (#{:grid/trigger-cell :grid/activate-cell} type)
-    [col row]
+    (grid-layout/key-at state :cues [col row])
     (shows/play-key show-id)))
 
 (defn- blackout-events
@@ -305,8 +306,8 @@
 (defn- quiet-events
   [state]
   (for [k (sort-by str (keys (intents state)))]
-    (if (shows/grid-cell? k)
-      {:event/type :grid/release-cell :col (first k) :row (second k)}
+    (if (grid-layout/cue-key? k)
+      {:event/type :grid/release-key :key k}
       {:event/type :timeline/stop :show-id (shows/key-show-id k)})))
 
 (defn- step!
@@ -357,7 +358,7 @@
                  (when (and (not (playing? before)) (playing? after) (not (openers type)))
                    [(str type " opened the stopped transport")])
                  (when (and (not (playing? before)) (playing? after) (not= :transport/play type)
-                            (not= #{(own-key event)} (set (keys (intents after)))))
+                            (not= #{(own-key before event)} (set (keys (intents after)))))
                    [(str type " opened the stopped transport and left " (vec (keys (intents after))) " in play, not only its own")])
                  (when (and (= :transport/stop type) (or (playing? after) (not= (intents before) (intents after))))
                    ["Stop didn't keep the intents and close the transport"])

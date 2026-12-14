@@ -2,7 +2,8 @@
   "Export .ild from a grid cell's menu or a show's row: the dialog picks the laser,
    format and beats, and Export… writes where the Save chooser says (the events are
    ilda-handlers-test's, the file offline-render-test's)."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -40,7 +41,7 @@
       (testing "the dialog opens on the cell, its first laser chosen"
         (ui/wait-for! #(ui/visible? "#ilda-export-dialog"))
         (ui/assert-text! "#ilda-export-title" "Export A1 as an ILDA file")
-        (is (ui/wait-for! #(= {:key [0 0] :projector :p1 :format 5 :beats 4.0} (select-keys (export-dialog) [:key :projector :format :beats])))))
+        (is (ui/wait-for! #(= {:key (tg/key-at (state/get-raw-state) [0 0]) :projector :p1 :format 5 :beats 4.0} (select-keys (export-dialog) [:key :projector :format :beats])))))
       (testing "the laser, the format and the beats are the operator's"
         (ui/select! (ui/robot) "#ilda-export-laser" ":p2")
         (ui/select! (ui/robot) "#ilda-export-format" "1")

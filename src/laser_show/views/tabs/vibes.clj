@@ -207,11 +207,11 @@
 (def ^:private slot-names
   {:hit "HIT" :accent "ACCENT" :flash-cue "FLASH cue" :bed "BED" :fx "FX set" :flash-fx "FLASH effects"})
 
-(defn- slot-text [vibe slot]
+(defn- slot-text [context vibe slot]
   (let [cells (library/slot-cells vibe slot)]
     (str (slot-names slot) "  "
          (if (#{:flash-cue :bed} slot)
-           (if-let [[col row] (first cells)] (u/cell-label col row) "–")
+           (if-let [[col row] (some->> (first cells) (fx/sub-ctx context subs/key-slot))] (u/cell-label col row) "–")
            (count cells)))))
 
 (defn- slot-tabs [{:keys [fx/context]}]
@@ -224,7 +224,7 @@
                         :id (str "vibe-slot-" (name s))
                         :style-class (cond-> ["vibe-slot"] (= s slot) (conj "vibe-slot-active"))
                         :focus-traversable false
-                        :text (slot-text vibe s)
+                        :text (slot-text context vibe s)
                         :on-action {:event/type :vibe/set-slot :slot s}})
                      library/slots)}))
 

@@ -2,7 +2,7 @@
   "The Settings tab's cards, the MIDI card's buttons and fields, the OSC, CDJ, keyboard and
    gamepad switches, which leave the show saved, and each Identify; no device or socket
    opens (fakes, a stand-in OSC server, the CDJ worker's requests caught)."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.devices :as devices]
             [laser-show.input.djlink :as djlink]
@@ -92,7 +92,7 @@
 (deftest keyboard-card-lists-overridden-shortcuts-test
   (open-settings!)
   (ui/assert-text! "#keyboard-overrides" "No built-in shortcuts overridden.")
-  (let [cue {:type :trigger-cue :target [0 0]}]
+  (let [cue {:type :trigger-cue :target (tg/ck 0 0)}]
     (events/write-state! assoc-in [:config :input :trigger-map] {{:source :keyboard :id :space} cue
                                                                  {:source :keyboard :id :digit1} cue
                                                                  {:source :keyboard :id :r} cue})

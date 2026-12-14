@@ -299,7 +299,7 @@
   [runtime state]
   (let [intents (ex/active-cues state)
         chase (:chase runtime)
-        ks (sort shows/key-order
+        ks (sort (shows/key-order state)
                  (distinct (concat (keys chase)
                                    (keep (fn [[k intent]]
                                            (when (or (:chasing? intent) (playback/chases? (shows/cue-at state k)))
@@ -320,9 +320,9 @@
           ks)))
 
 (defn- run-reports
-  [failed was]
+  [state failed was]
   (when (or (seq failed) (seq was))
-    (for [k (sort shows/key-order (distinct (concat (keys failed) (keys was))))]
+    (for [k (sort (shows/key-order state) (distinct (concat (keys failed) (keys was))))]
       {:event/type :show-clock/run-failed :cell k :message (get failed k)})))
 
 (defn- pending-reports
@@ -338,7 +338,7 @@
        {:event/type :show-clock/cue-ended :cell (:cell run) :run run-id
         :position-ids (cue-timing/position-ids (:playback state) (:cell run))})
      (chase-reports runtime state)
-     (run-reports (:failed runtime) failed-before))))
+     (run-reports state (:failed runtime) failed-before))))
 
 (defn due-reports
   "[sent' reports]: each of pending unless the same report went out less
@@ -544,7 +544,7 @@
          chased-later (keep (fn [k]
                               (when-not (or (:chasing? (get intents k)) (:stopped? (get chase k)))
                                 (entry k nil (get chase k))))
-                            (sort shows/key-order (keys chase)))
+                            (sort (shows/key-order state) (keys chase)))
          entries (into from-intents chased-later)
          bed-run (get-in state [:vibe-runtime :voices :bed :run])
          bed-off? (and (some? bed-run)
