@@ -2864,3 +2864,19 @@
            (chip {:source :ltc :state :running :text "01:02:03:10"})))
     (is (= "Art-Net timecode dropped out: carrying on at the last speed"
            (:tooltip (chip {:source :artnet :state :freewheel :text "00:00:01:00"}))))))
+
+(deftest answering-reach-counts-as-found-test
+  (let [state (-> (domains/build-initial-state)
+                  (assoc :projectors {:p {:name "Truss" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true}})
+                  (assoc-in [:rig-ui :scanned?] true)
+                  (assoc-in [:projector-ui :discovered-devices] []))
+        card #(first (subs/rig-cards (fx/create-context % state/cache-factory)))]
+    (is (false? (:found? (card state))) "not in the last scan")
+    (is (true? (:found? (card (assoc-in state [:rig-ui :reach :p] {:state :answering :address "10.0.0.5" :outputs []}))))
+        "but it answers when asked directly")
+    (is (= {:state :silent} (:reach (card (assoc-in state [:rig-ui :reach :p] {:state :silent})))))
+    (is (= {:p {:state :silent}}
+           (subs/projector-reach (fx/create-context (-> state (assoc-in [:rig-ui :reach :p] {:state :silent})
+                                                        (assoc-in [:rig-ui :reach :gone] {:state :silent}))
+                                                    state/cache-factory)))
+        "only the lasers that exist")))

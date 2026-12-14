@@ -102,3 +102,27 @@
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"} [])))
     (is (= "Scan at 14:02 failed."
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error nil} [])))))
+
+(deftest reach-line-test
+  (let [at (at-ms 14 2)]
+    (is (nil? (words/reach-line nil)) "never checked: nothing")
+    (is (= {:text "Checking 10.0.0.5…" :tooltip "Asking 10.0.0.5 whether it answers IDN-Hello" :tone nil}
+           (words/reach-line {:state :checking :host "10.0.0.5"})))
+    (is (= {:text "Answers · StageMate Truss" :tooltip "10.0.0.5 answered an IDN-Hello check at 14:02: 1 laser output"
+            :tone nil}
+           (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "StageMate Truss"
+                              :outputs [{:service-id 1 :name "Laser"}] :at-ms at})))
+    (is (= "Answers · 10.0.0.5"
+           (:text (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "" :outputs [] :at-ms at})))
+        "a unit without a name: its address")
+    (is (= {:text "Answers, but has no output 3" :tooltip "Its laser outputs: 1 Laser" :tone :attention}
+           (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "T" :at-ms at
+                              :outputs [{:service-id 1 :name "Laser"}] :missing-output 3})))
+    (is (= {:text "No answer from 10.0.0.5"
+            :tooltip (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
+                          "A firewall can block answers even when the laser receives.")
+            :tone :attention}
+           (words/reach-line {:state :silent :host "10.0.0.5" :address "10.0.0.5" :at-ms at})))
+    (is (= {:text "Couldn't check truss.local" :tooltip "truss.local: nodename nor servname provided" :tone :attention}
+           (words/reach-line {:state :failed :host "truss.local" :error "truss.local: nodename nor servname provided"
+                              :class "java.net.SocketException"})))))

@@ -3,6 +3,7 @@
    Based on ILDA Digital Network Hello Protocol Specification (Draft 2022-03-27)"
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket DatagramPacket InetAddress]
            [java.nio ByteBuffer ByteOrder]
@@ -326,3 +327,36 @@
               (assoc device
                      :services (or laser-services [])
                      :relays (get service-map :relays []))))))))
+
+(defn- await-reply
+  [socket ^InetAddress from command deadline-ns]
+  (loop []
+    (let [left-ms (quot (- (long deadline-ns) (System/nanoTime)) 1000000)]
+      (when (pos? left-ms)
+        (when-let [reply (receive-packet socket 1024 (int left-ms))]
+          (if (and (= from (:address reply))
+                   (= command (:command (parse-packet-header (:data reply)))))
+            reply
+            (recur)))))))
+
+(defn check-unit
+  "Whether host:port answers IDN-Hello, from a socket of its own: a unicast scan
+   request (§4.1, \"for reachability checks\"), then the service map request, each
+   awaited ≤ timeout-ms. {:state :answering|:silent|:failed …}, never a throw."
+  [host port timeout-ms]
+  (try
+    (let [address (InetAddress/getByName host)
+          ip (.getHostAddress address)
+          wait-ns (* (long timeout-ms) 1000000)]
+      (with-open [socket (create-udp-socket)]
+        (send-packet socket (create-packet-header CMD_SCAN_REQUEST 0 1) ip port)
+        (if-let [reply (await-reply socket address CMD_SCAN_RESPONSE (+ (System/nanoTime) wait-ns))]
+          (let [info (parse-scan-response (:data reply))
+                _ (send-packet socket (create-packet-header CMD_SERVICE_MAP_REQUEST 0 1) ip port)
+                services (some-> (await-reply socket address CMD_SERVICE_MAP_RESPONSE (+ (System/nanoTime) wait-ns))
+                                 :data parse-service-map-response :services filter-laser-services)]
+            {:state :answering :address ip :unit-name (:host-name info) :unit-id (:unit-id info)
+             :outputs (mapv #(select-keys % [:service-id :name]) services)})
+          {:state :silent :address ip})))
+    (catch Exception e
+      {:state :failed :error (u/error-text e) :class (.getName (class e))})))

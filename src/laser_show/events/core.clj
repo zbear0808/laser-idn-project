@@ -9,6 +9,7 @@
             [clojure.tools.logging :as log]
             [laser-show.dev-config :as dev-config]
             [laser-show.output.addons :as addons]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
@@ -321,6 +322,23 @@
                              :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (u/error-text t)}))
                              :level :error
                              :message "Device scan failed"})))
+
+(def ^:const CHECK_TIMEOUT_MS
+  "How long an address check awaits each IDN-Hello answer (hello/check-unit)."
+  1000)
+
+(defn- effect-projectors-check
+  [checks dispatch]
+  (doseq [{:keys [projector-id check-id host port]} checks]
+    (let [result (fn [reach] {:event/type :projectors/check-result :projector-id projector-id :check-id check-id
+                              :reach reach :os (:os (app-dirs/platform)) :networks (discovery/interfaces)})]
+      (async/submit! dispatch {:task :projectors/check
+                               :on :pool
+                               :work #(hello/check-unit host port CHECK_TIMEOUT_MS)
+                               :done result
+                               :failed (fn [t] (result {:state :failed :error (u/error-text t) :class (.getName (class t))}))
+                               :level :warn
+                               :message "Address check failed"}))))
 
 (defn- effect-link-connect
   [request dispatch]
@@ -782,7 +800,8 @@
     :dev/swap-state effect-dev-swap-state
     :clipboard/write effect-clipboard-write
     :clipboard/read effect-clipboard-read
-    :projectors/scan effect-projectors-scan}))
+    :projectors/scan effect-projectors-scan
+    :projectors/check effect-projectors-check}))
 
 (def event-handler
   "The ordered pipeline wrapped with co-effects and effects, run

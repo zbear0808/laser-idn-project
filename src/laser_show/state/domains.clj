@@ -348,6 +348,8 @@
           :doc "{:projector-id :side} while a dragged card is over another (:before or :after it), so a bar shows where it would land; nil otherwise"}
    :scanned? {:default false
               :doc "A device scan finished this session: until then, no card says the scan didn't find it"}
+   :reach {:default {}
+           :doc "{projector-id reach}: the last address check of each IDN laser (hello/check-unit's result with :check-id :batch :host :port :at-ms :os :networks, or {:state :checking …} while it runs). helpers/with-checks starts one; a result counts only under its :check-id"}
    :last-scan {:default nil
                :doc "The last scan's result, for the Projectors header's sentence (status.words/scan-summary): {:at-ms :failed? false :found n :new n :moved n :timeout-ms :networks [interface …]} or {:at-ms :failed? true :error s}; nil before one"}
    :divider {:default nil

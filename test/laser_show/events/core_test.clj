@@ -50,7 +50,7 @@
            :project/save :project/load :recent/remember :recent/read :settings/write :debug/save-state
            :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
            :window/set-fullscreen :system/exit :system/open-url :system/open-folder
-           :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
+           :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan :projectors/check}
          (set (keys events/effects))))
   (is (not-any? #(contains? events/effects %) [:clipboard/copy-effects :clipboard/paste-effects])
       "no effect copies or pastes behind the clipboard's handlers (keyboard plan Step 4a)")
@@ -1192,3 +1192,25 @@
       (is (= 30.0 (get-in inner [:chains :effect-chains [0 0] :items 0 :params :angle])))
       (is (= (:chains inner) (:chains full)))
       (is (= (:history s) (:history inner)) "no history of its own: the outer wrappers add it"))))
+
+(deftest check-effect-dispatches-each-result-test
+  (let [got (atom [])
+        done (java.util.concurrent.CountDownLatch. 2)]
+    (with-redefs [hello/check-unit (fn [host port timeout-ms]
+                                     (if (= "x.invalid" host)
+                                       (throw (java.net.UnknownHostException. "x.invalid"))
+                                       {:state :silent :address host :port port :timeout timeout-ms}))
+                  discovery/interfaces (constantly fake-interfaces)]
+      ((get events/effects :projectors/check) [{:projector-id :a :check-id :ca :host "10.0.0.5" :port 7300}
+                                              {:projector-id :b :check-id :cb :host "x.invalid" :port 7255}]
+                                             (fn [e] (swap! got conj e) (.countDown done)))
+      (is (.await done 5 java.util.concurrent.TimeUnit/SECONDS)))
+    (let [by-id (into {} (map (juxt :projector-id identity)) @got)]
+      (is (= {:event/type :projectors/check-result :projector-id :a :check-id :ca
+              :reach {:state :silent :address "10.0.0.5" :port 7300 :timeout 1000}
+              :networks fake-interfaces}
+             (dissoc (:a by-id) :os))
+          "one result per check, with its id, waiting 1 s for each answer")
+      (is (contains? #{:macos :windows :linux :other} (:os (:a by-id))) "the OS, read in the effect")
+      (is (= {:state :failed :error "x.invalid" :class "java.net.UnknownHostException"} (:reach (:b by-id)))
+          "a throw is a :failed result"))))
