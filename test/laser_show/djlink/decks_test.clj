@@ -74,7 +74,7 @@
   (testing "a CDJ-3000: precise positions, beats, metadata"
     (let [snapshot (-> decks/empty-snapshot
                        (decks/step-status (fx/status 1 :model "CDJ-3000") 0)
-                       (decks/step-metadata 1 fx/strobe-metadata)
+                       (decks/step-metadata 1 (fx/strobe-metadata 1))
                        (decks/step-beat 1)
                        (decks/step-precise 1))
           d (get (decks/decks snapshot {}) 1)]
@@ -83,7 +83,7 @@
   (testing "an NXS2: beats and metadata, positions from beats only"
     (let [snapshot (-> decks/empty-snapshot
                        (decks/step-status (fx/status 2 :model "CDJ-2000NXS2") 0)
-                       (decks/step-metadata 2 fx/strobe-metadata)
+                       (decks/step-metadata 2 (fx/strobe-metadata 2))
                        (decks/step-beat 2))
           d (get (decks/decks snapshot {2 (fx/position :ms 1000 :precise? false)}) 2)]
       (is (= {:precise? false :metadata? true :beats? true} (:caps d)))
@@ -96,7 +96,7 @@
   (testing "a precise position entry counts as precise before the listener noted it"
     (is (:precise? (decks/caps (fx/status 1) nil (fx/position :precise? true)))))
   (testing "the model name changes nothing"
-    (let [as (fn [model] (:caps (decks/deck-from-status (fx/status 1 :model model) fx/strobe-metadata nil nil)))]
+    (let [as (fn [model] (:caps (decks/deck-from-status (fx/status 1 :model model) (fx/strobe-metadata 1) nil nil)))]
       (is (= (as "CDJ-3000") (as "XDJ-RX2") (as "Something New"))))))
 
 (deftest unsupported-model-warning-test
@@ -109,18 +109,48 @@
 (deftest track-identity-and-new-track-test
   (testing "identity holds only what is known, and never the rekordbox id"
     (let [snapshot (-> decks/empty-snapshot
-                       (decks/step-status (fx/status 1 :source [1 :usb 41]) 0)
-                       (decks/step-metadata 1 fx/strobe-metadata)
+                       (decks/step-status (fx/status 1) 0)
+                       (decks/step-metadata 1 (fx/strobe-metadata 1))
                        (decks/step-signature 1 "a3f"))]
       (is (= {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :signature "a3f"}
              (:track (get (decks/decks snapshot {}) 1))))
       (testing "another track drops the old metadata and signature"
-        (let [d (get (decks/decks (decks/step-status snapshot (fx/status 1 :source [1 :usb 42]) 1) {}) 1)]
+        (let [d (get (decks/decks (decks/step-status snapshot (fx/status 1 :source [1 "USB_SLOT" 42]) 1) {}) 1)]
           (is (nil? (:track d)))))
       (testing "unloaded: no track, not playing"
-        (let [d (get (decks/decks (decks/step-status snapshot (fx/status 1 :source [1 :usb 41] :loaded? false :playing? true) 1) {}) 1)]
+        (let [d (get (decks/decks (decks/step-status snapshot (fx/status 1 :loaded? false :playing? true) 1) {}) 1)]
           (is (nil? (:track d)))
           (is (false? (:playing? d))))))))
+
+(deftest metadata-before-its-status-test
+  (testing "beat-link can deliver a new track's metadata before the status that loads it"
+    (let [new-metadata (assoc (fx/strobe-metadata 1) :source [3 "USB_SLOT" 42])
+          before (-> decks/empty-snapshot
+                     (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)
+                     (decks/step-metadata 1 (assoc (fx/strobe-metadata 1) :title "Old" :source [1 "USB_SLOT" 41]))
+                     (decks/step-signature 1 "old-sig")
+                     (decks/step-metadata 1 new-metadata)
+                     (decks/step-signature 1 "new-sig"))]
+      (is (nil? (:track (get (decks/decks before {}) 1)))
+          "metadata for another track than the status's names no track")
+      (let [d (get (decks/decks (decks/step-status before (fx/status 1 :source [3 "USB_SLOT" 42]) 1) {}) 1)]
+        (is (= {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :signature "new-sig"} (:track d))
+            "the status for that track keeps its metadata and signature")
+        (is (= 128.0 (:bpm d))))))
+  (testing "new metadata drops the last track's signature"
+    (let [snapshot (-> decks/empty-snapshot
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)
+                       (decks/step-metadata 1 (assoc (fx/strobe-metadata 1) :source [1 "USB_SLOT" 41]))
+                       (decks/step-signature 1 "old-sig")
+                       (decks/step-metadata 1 (assoc (fx/strobe-metadata 1) :source [1 "USB_SLOT" 42]))
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 42]) 1))]
+      (is (= {:title "Strobe" :artist "deadmau5" :duration-ms 637000} (:track (get (decks/decks snapshot {}) 1))))))
+  (testing "a status for yet another track still drops metadata keyed to the last one"
+    (let [snapshot (-> decks/empty-snapshot
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)
+                       (decks/step-metadata 1 (assoc (fx/strobe-metadata 1) :source [1 "USB_SLOT" 41]))
+                       (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 43]) 1))]
+      (is (nil? (get-in snapshot [:players 1 :metadata]))))))
 
 (deftest started-at-test
   (let [s1 (decks/step-status decks/empty-snapshot (fx/status 1) 100)

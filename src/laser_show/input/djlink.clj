@@ -15,7 +15,7 @@
            [org.deepsymmetry.beatlink Beat BeatFinder BeatListener CdjStatus DeviceAnnouncement
             DeviceAnnouncementListener DeviceFinder DeviceUpdateListener LifecycleListener
             MixerStatus PrecisePosition PrecisePositionListener VirtualCdj]
-           [org.deepsymmetry.beatlink.data BeatGridFinder CrateDigger MetadataFinder SearchableItem
+           [org.deepsymmetry.beatlink.data BeatGridFinder CrateDigger DataReference MetadataFinder SearchableItem
             SignatureFinder SignatureListener SignatureUpdate TimeFinder TrackMetadata TrackMetadataListener
             TrackMetadataUpdate TrackPositionListener TrackPositionUpdate WaveformFinder]))
 
@@ -239,7 +239,9 @@
   [^TrackMetadata md]
   (cond-> {:title (.getTitle md)
            :artist (label (.getArtist md))
-           :duration-ms (* 1000 (.getDuration md))}
+           :duration-ms (* 1000 (.getDuration md))
+           :source (let [^DataReference r (.-trackReference md)]
+                     [(.-player r) (str (.-slot r)) (.-rekordboxId r)])}
     (pos? (.getTempo md)) (assoc :bpm (/ (.getTempo md) 100.0))))
 
 (defn- position->map

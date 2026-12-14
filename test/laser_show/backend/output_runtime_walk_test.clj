@@ -2,8 +2,8 @@
   "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable,
    port and depth edits, failing or blocking opens, sends and closes, drain!
    on an interrupted thread, clock pauses) through the real output runtime,
-   to recording drivers and fake IDN DACs. After each settle it checks its
-   invariants (inv 1-8 in a failure). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+   to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
+   rd/violations after each settle. OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
@@ -72,17 +72,16 @@
 
 (defn- b-check-cut!
   [world id frame]
-  (when (= :b id)
-    (let [n (count frame)]
-      (when (or (> n B_MAX_POINTS) (and (= n B_MAX_POINTS) (b-lit? (peek frame))))
-        (problem! world (str "inv 8: :b was sent " n " points, ending " (if (b-lit? (peek frame)) "lit" "dark")
-                             ", over or at its limit of " B_MAX_POINTS " (C-12)"))))))
+  (when (and (= :b id) (= B_MAX_POINTS (count frame)) (b-lit? (peek frame)))
+    (problem! world (str "inv 8: :b was sent " B_MAX_POINTS " points ending lit: its frames are longer than its limit,"
+                         " so this one was cut, and a cut ends dark (C-12)"))))
 
 (defn- walk-driver
   [world id]
   (let [rec (rd/recording-driver
              {:id (recording id)
               :keep 1
+              :capabilities (when (= :b id) {:max-points-per-frame B_MAX_POINTS})
               :fail-open? (fn [_] (take-fault! world id :open-fail))
               :on-open (fn [_ _ {:keys [cancelled?]}]
                          (when-let [{:keys [ms gives-up?]} (take-fault! world id :open-block)]
@@ -90,50 +89,32 @@
                            (when (and gives-up? (cancelled?))
                              (throw (ex-info "test: open gave up" {})))))
               :block-send-ms (fn [i]
-                               (when-let [{:keys [ms then]} (take-fault! world id :send-block)]
-                                 (block! world ms nil)
+                               (when-let [{:keys [ms then ignores-close?]} (take-fault! world id :send-block)]
                                  (when then
-                                   (swap! (:faults world) assoc [id [:send-throw i]] (fault-data then))))
-                               nil)
+                                   (swap! (:faults world) assoc [id [:send-throw i]] (fault-data then)))
+                                 {:ms ms :ignores-close? ignores-close?}))
               :fail-send? (fn [i] (or (take-fault! world id [:send-throw i])
                                       (take-fault! world id :send-throw)))})
-        {:keys [open send-frame! close!]} (:driver rec)
-        opened (atom #{})
-        reopens (atom {})
-        sends (atom {})
+        {:keys [send-frame! close!]} (:driver rec)
         lit-at (atom {})]
     (assoc rec
-           :opened opened
-           :reopens reopens
-           :b-sends sends
            :b-lit-at lit-at
            :driver (assoc (:driver rec)
                           :fields [{:key :port :label "Port" :type :int :min 1 :max 65535}]
-                          :capabilities (when (= :b id) {:max-points-per-frame B_MAX_POINTS})
-                          :open (fn [config ctx]
-                                  (let [session (open config ctx)]
-                                    (swap! opened conj (:session (meta session)))
-                                    session))
                           :send-frame! (fn [session frame]
-                                         (let [s (:session (meta session))
-                                               sent! #(swap! sends update s (fnil conj []) [(count frame) %])]
-                                           (b-check-cut! world id frame)
-                                           (try
-                                             (let [result (send-frame! session frame)]
-                                               (sent! :ok)
-                                               (when (some b-lit? frame)
-                                                 (swap! lit-at assoc s (System/nanoTime)))
-                                               result)
-                                             (catch Throwable t
-                                               (let [reopen? (:reopen? (ex-data t))]
-                                                 (when reopen?
-                                                   (swap! reopens assoc s (count @(:calls rec))))
-                                                 (sent! (if reopen? :reopen :error)))
-                                               (throw t)))))
+                                         (b-check-cut! world id frame)
+                                         (let [result (send-frame! session frame)]
+                                           (when (some b-lit? frame)
+                                             (swap! lit-at assoc (:session (meta session)) (System/nanoTime)))
+                                           result))
                           :close! (fn [session]
                                     (close! session)
                                     (when-let [ms (take-fault! world id :close-block)]
                                       (block! world ms nil)))))))
+
+(defn- blocked
+  [world]
+  (reduce + @(:blocked world) (map (comp deref :blocked) (vals (:recs world)))))
 
 (defn- projectors [dac-port]
   {:a {:name "Walk A" :driver :test/walk-a :driver-config {:port 1} :enabled? true}
@@ -257,7 +238,7 @@
         (finally
           (output-runtime/drain! 2000)
           (run! (comp test-engines/stop! :engine) @(:engines world))
-          (dac/wait-for! #(zero? @(:blocked world)) 3000)
+          (dac/wait-for! #(zero? (blocked world)) 3000)
           (reset! (:clock-done? world) true)
           (.join clock 1000)
           (set-walk-clock! world false)
@@ -282,7 +263,8 @@
       (< r 49) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
       (< r 54) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
       (< r 61) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
-      (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
+      (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])
+                    :ignores-close? (.nextBoolean rng)}
       (< r 74) {:step :block-close :id (rec-id) :ms (ms)}
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000]) :interrupt (pick [nil :before :during])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
@@ -311,7 +293,7 @@
     :fail-open (swap! (:faults world) assoc [id :open-fail] (fault-data kind))
     :block-open (swap! (:faults world) assoc [id :open-block] (select-keys s [:ms :gives-up?]))
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
-    :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then]))
+    :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then :ignores-close?]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
     :drain (let [t0 (System/nanoTime)
                  {:keys [thrown interrupted?] :as result} (devices-kit/on-interrupted-thread #(output-runtime/drain! timeout-ms) interrupt 15000)]
@@ -355,7 +337,7 @@
                      @(:engines world))]
     (cond
       (:pending? status) "a command is queued or running"
-      (pos? @(:blocked world)) (str @(:blocked world) " injected block(s) still running")
+      (pos? (blocked world)) (str (blocked world) " injected block(s) still running")
       (seq left) (str "stopped engines' threads still run: " (mapv (comp :id :engine) left))
       (streaming?) (let [projectors (:projectors (state/get-raw-state))
                          want (output-runtime/wanted projectors)
@@ -442,40 +424,22 @@
            :when (seq ports)]
        (str "inv 2: fake DAC " n "'s senders " ports " sent no close pair, and none is :i's running engine")))))
 
-(defn- kinds-of [calls] (mapv (comp first second) calls))
-
 (defn- check-sessions
   [id rec current]
-  (let [by-session (group-by (comp :session meta second) (map-indexed vector @(:calls rec)))
-        reopened @(:reopens rec)]
-    (concat
-     (for [[s calls] (sort-by key by-session)
-           :let [kinds (kinds-of calls)
-                 closes (count (filter #{:close} kinds))
-                 after-close (rest (drop-while #(not= :close %) kinds))
-                 cut (get reopened s)
-                 after-reopen (when cut (remove #{:close} (kinds-of (filter #(<= cut (first %)) calls))))]
-           problem [(when (< 1 closes) (str "closed " closes " times (C-4)"))
-                    (when (seq after-close) (str "got " (vec (distinct after-close)) " after its close (C-3)"))
-                    (when (seq after-reopen) (str "got " (vec (distinct after-reopen)) " after its :reopen? error (C-8)"))]
-           :when problem]
-       (str "inv 3: " id "'s session " s " " problem))
-     (for [s (sort @(:opened rec))
-           :let [closes (count (filter #{:close} (kinds-of (get by-session s))))]
-           :when (not= closes (if (= s current) 0 1))]
-       (str "inv 3: " id "'s session " s (when (= s current) ", the running one,") " was closed " closes " times")))))
+  (for [[s {:keys [closes]}] (sort-by key (rd/sessions rec))
+        :when (if (= s current) (pos? closes) (zero? closes))]
+    (str "inv 3: " id "'s session " s (if (= s current) ", the running one, was closed" " was never closed"))))
 
-(defn- check-threads
+(defn- check-contract
   [world]
-  (concat
-   (for [[id rec] (:recs world)
-         :let [streaming (str "output-streaming-" (name id))
-               where {:open streaming :send streaming :on-error streaming :close (str "output-close-" (name id))}
-               wrong (distinct (remove (fn [[kind thread]] (= (where kind) thread)) @(:threads rec)))]
-         :when (seq wrong)]
-     (str "inv 4: " id "'s driver was called " (vec wrong) " (C-7)"))
-   (when (seq (devices-kit/live-objects))
-     ["inv 4: app state holds a thread, socket or engine"])))
+  (for [[id rec] (:recs world)
+        v (take 5 (rd/violations rec))]
+    (str "the app broke " (name (:clause v)) " calling " id "'s driver: " (pr-str v))))
+
+(defn- check-live-objects
+  []
+  (when (seq (devices-kit/live-objects))
+    ["inv 4: app state holds a thread, socket or engine"]))
 
 (defn- check-status
   []
@@ -525,18 +489,6 @@
                :when (not (lit? id))]
            (str "inv 2: the walk's clock ticks, but " id " sent no lit frame within " B_LIGHT_MS " ms")))))
 
-(defn- b-check-dark-after-error
-  [id rec]
-  (for [[s sends] (sort-by key @(:b-sends rec))
-        :let [points (loop [[[n outcome] & more] sends
-                            dark-next? false]
-                       (cond
-                         (nil? n) nil
-                         dark-next? (if (zero? (long n)) (recur more false) n)
-                         :else (recur more (= :error outcome))))]
-        :when points]
-    (str "inv 7: " id "'s session " s " was sent " points " points after a send that threw, not [] (C-2)")))
-
 (defn- check
   [world]
   (let [on? (streaming?)
@@ -548,9 +500,9 @@
      (when (and on? @(:clock-on? world))
        (b-check-light world current))
      (mapcat (fn [[id rec]] (check-sessions id rec (current id))) (:recs world))
-     (check-threads world)
-     (check-status)
-     (mapcat (fn [[id rec]] (b-check-dark-after-error id rec)) (:recs world)))))
+     (check-contract world)
+     (check-live-objects)
+     (check-status))))
 
 (defn- stream-rules
   [world]
