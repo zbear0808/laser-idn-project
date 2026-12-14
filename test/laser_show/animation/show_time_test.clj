@@ -1124,7 +1124,7 @@
             (handle! {:event/type :timeline/play :show-id cs})
             (let [r2 (run-id CS)
                   playback (:playback (state/get-raw-state))]
-              (is (= [true {a r CS r2} CS] (transport)) "Play is what plays")
+              (is (= [true {CS r2} CS] (transport)) "a start after Stop plays alone, and the held A is let go (dark-means-dark R1)")
               (deliver! rt3 (concat ends cleanup))
               (is (= playback (:playback (state/get-raw-state)))))))))))
 

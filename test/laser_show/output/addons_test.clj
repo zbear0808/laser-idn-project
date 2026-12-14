@@ -389,10 +389,11 @@
         (is (= {:config {:label "sample"}} @(:session engine)) "opened by the add-on's :open")
         (finally
           (test-engines/stop! engine)))
-      (is (every? #(= frame %) @frames))
+      (is (every? #(= frame %) (drop-last 3 @frames)) "every lit send is the frame")
+      (is (= [[] [] []] (take-last 3 @frames)) "then C-13's three empty frames before the close")
       (is (= #{"output-streaming-addon-test"} (set (map :thread @calls))) "on the engine's streaming thread")
       (is (= #{(::driver/loader d)} (set (map :loader @calls))) "with the add-on's loader as its context classloader")
-      (is (= #{"2 points"} (set (map :description @calls))))
+      (is (= #{"2 points" "0 points"} (set (map :description @calls))) "the frame, then the empty ones")
       (is (loaded? built "sample.helper") "its helper was required on the streaming thread, from the jar"))))
 
 (deftest addons-dir-is-in-the-app-dir-test

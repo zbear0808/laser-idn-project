@@ -403,6 +403,7 @@
                 :message "P1 is on. Light can reach places it couldn't before."
                 :confirm-label "Allow"
                 :confirm-event {:event/type :projectors/set-safety-coordinate :review-id id :confirmed? true}
+                :safety? true
                 :safety-review {:id id :geometry 0
                                 :intent {:event/type :projectors/set-safety-coordinate :projector-id :p1
                                          :path [:limit 2] :value 0.75}}}
