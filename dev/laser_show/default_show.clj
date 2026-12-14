@@ -1,5 +1,5 @@
 (ns laser-show.default-show
-  "Ship a show made in the app (plans/2026-12-04-default-project.md):
+  "Ship a show made in the app (plans/2026-12-04-default-project.md@94b9a40d):
    (export!) writes the open show into resources/default-show/, which start
    and File > New open; (export-example! id) into an example's folder, which
    File > Open Example opens. Dev only: the jar never writes its own
