@@ -443,13 +443,10 @@
       {:state (assoc-in state [:projectors projector-id :fit] fit)}
       {:state state})))
 
-(def ^:private group-tags
-  (into {} (map (fn [[t g]] [g t])) rig/tag-groups))
-
 (defn- toggled-membership
   [output group-id]
   (let [in? (boolean (some #{group-id} (:zone-groups output)))]
-    (if-let [tag (group-tags group-id)]
+    (if-let [tag (rig/group-tag group-id)]
       (rig/with-switch output tag (not in?))
       (update output :zone-groups #(if in? (u/removev #{group-id} %) (conj (vec %) group-id))))))
 

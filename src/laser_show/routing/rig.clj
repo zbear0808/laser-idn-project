@@ -37,6 +37,10 @@
   {:crowd-scanning :crowd
    :graphics :graphics})
 
+(def group-tag
+  "The tag whose switch a group is (tag-groups inverted), or nil."
+  (into {} (map (fn [[t g]] [g t])) tag-groups))
+
 (defn switch-on?
   "Is output's switch for tag on: the tag, or its group (tag-groups)?"
   [output tag]
