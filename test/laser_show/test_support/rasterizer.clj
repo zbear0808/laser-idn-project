@@ -1,4 +1,4 @@
-(ns laser-show.services.rasterizer
+(ns laser-show.test-support.rasterizer
   "Frames drawn into pictures off the FX thread with Java2D, as the preview
    draws them, for the contact sheet. draw! clears a canvas to black, draws
    each segment between drawn points in the first's colour, then a dot on
