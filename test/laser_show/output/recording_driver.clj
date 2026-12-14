@@ -10,9 +10,8 @@
 
 (def clauses
   "The clauses of docs/OUTPUT_DRIVERS.md §1.7 a recording driver checks, the
-   keys of :unchecked: :c-1 is a frame's shape and its finite numbers, :c-2
-   the [] after a failed call (§1.4), :c-13 the dark tail before a stop's
-   close."
+   keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
+   [] after a failed call (§1.4), :c-13 the dark tail before a stop's close."
   #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers

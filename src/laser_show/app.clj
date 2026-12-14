@@ -172,10 +172,9 @@
     (events/dispatch! {:event/type :rig/retry-write})))
 
 (defn start!
-  "Starts the app: state on this machine's rig and the show last opened (else
-   the default show), add-ons loaded before the output runtime, the UI mounted
-   with the laser-safety notice open, a scan and :input/sync. Returns the app
-   instance; ends test mode first."
+  "Starts the app: this machine's rig and the show last opened (else the
+   default), add-ons before the output runtime, the UI with the laser-safety
+   notice open, a scan and :input/sync. Returns the app; ends test mode first."
   []
   (reset! *test-mode false)
   (timbre/merge-config!

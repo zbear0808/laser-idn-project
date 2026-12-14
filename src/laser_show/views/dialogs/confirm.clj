@@ -3,8 +3,7 @@
    Confirm dispatches :ui/confirm, which continues with :confirm-event (plain data from
    the handler that asked) plus the :choice's value. A safety question's Cancel, confirm
    and close send its :safety-review :review-id, so they answer that question only.
-   A :safety? question (one that lets light out) has Cancel as its default
-   button as well as its first focus: Enter, Space and Esc all cancel it."
+   On a :safety? question (one that lets light out) Enter, Space and Esc all cancel."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.common.util :as u]
@@ -36,10 +35,9 @@
                             (fn [value] {:text (get text-of value "")}))]}))
 
 (defn buttons
-  "The question's [Cancel OK] button descs. Cancel is first, so it has the
-   first focus, and Esc answers it. Enter answers OK, except on a :safety?
-   question (one that lets light out): there Cancel is the default too, so
-   no key alone answers Allow."
+  "The question's [Cancel OK] button descs: Cancel first (the first focus, and
+   Esc's); Enter is OK's, except on a :safety? question, where Cancel is the
+   default too, so no key alone answers Allow."
   [{:keys [safety? danger? confirm-label safety-review]}]
   (let [review-id (:id safety-review)]
     [(cond-> {:fx/type :button
