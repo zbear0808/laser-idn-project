@@ -1,10 +1,13 @@
 (ns laser-show.app-logs-test
   "app's catches at start and stop log what they caught, its stack trace
-   with it, not only its message. No app is mounted."
+   with it, not only its message; -main's failed start is logged, stopped,
+   shown and exits 1. No app is mounted and no JVM exits."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.app :as app]
+            [laser-show.common.log-file :as log-file]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.input.devices :as devices]
@@ -14,8 +17,10 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.test-support.files :as test-files])
-  (:import [java.io File]))
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation])
+  (:import [java.io File]
+           [javafx.application Platform]))
 
 (defn- thrower [e]
   (fn [& _] (throw e)))
@@ -60,3 +65,52 @@
                       rig-store/unlock! (constantly nil)]
           (#'app/stop-rig-file!))
         (is (log-test/logged? 'laser-show.app :warn e #"Error writing the rig file"))))))
+
+(deftest a-failed-start-is-logged-stopped-shown-and-exits-1-test
+  (let [e (ex-info "The output runtime couldn't open: Address already in use" {})
+        calls (atom [])
+        implicit-exit? (Platform/isImplicitExit)]
+    (try
+      (isolation/with-system-properties {"laser-show.log-dir" "/app-logs-test/logs"}
+        (fn []
+          (log-test/with-log
+            (with-redefs [log-file/attach! (fn [{:keys [dir file-name]}] (str dir "/" file-name))
+                          log-file/route-timbre! #(swap! calls conj [:timbre])
+                          log-file/log-uncaught! #(swap! calls conj [:uncaught])
+                          app/start! (thrower e)
+                          app/stop! #(swap! calls conj [:stop])
+                          app/show-start-failure! (fn [text detail] (swap! calls conj [:shown text (str/includes? detail "Address already in use")]))
+                          app/exit-jvm! #(swap! calls conj [:exit %])]
+              (app/-main))
+            (is (= [[:timbre] [:uncaught] [:stop]
+                    [:shown "The output runtime couldn't open: Address already in use\n\nThe log is in /app-logs-test/logs (laser-show.log)." true]
+                    [:exit 1]]
+                   @calls)
+                "stopped before the dialog, and exit 1 after it")
+            (is (log-test/logged? 'laser-show.app :error e #"Laser Show couldn't start"))
+            (is (log-test/logged? 'laser-show.app :info #"^Laser Show dev · .* · log /app-logs-test/logs/laser-show\.log$")
+                "the run's first line"))))
+      (finally (Platform/setImplicitExit implicit-exit?)))))
+
+(deftest a-start-that-returns-shows-nothing-test
+  (let [calls (atom [])]
+    (with-redefs [log-file/attach! (constantly "/app-logs-test/logs/laser-show.log")
+                  log-file/route-timbre! (constantly nil)
+                  log-file/log-uncaught! (constantly nil)
+                  app/start! (constantly :app)
+                  app/show-start-failure! (fn [& _] (swap! calls conj :shown))
+                  app/exit-jvm! (fn [_] (swap! calls conj :exit))]
+      (app/-main))
+    (is (= [] @calls))))
+
+(deftest start-failure-text-test
+  (is (= "The output runtime couldn't open: Address already in use\n\nThe log is in /u/logs (laser-show.log)."
+         (#'app/start-failure-text (ex-info "The output runtime couldn't open: Address already in use" {}) "/u/logs")))
+  (is (= "NullPointerException\n\nThe log is in /u/logs (laser-show.log)."
+         (#'app/start-failure-text (NullPointerException.) "/u/logs"))))
+
+(deftest start-line-names-the-version-os-and-java-test
+  (is (= (str "Laser Show dev · " (System/getProperty "os.name") " " (System/getProperty "os.version")
+              " " (System/getProperty "os.arch") " · Java " (System/getProperty "java.version")
+              " (" (System/getProperty "java.vendor") ") · log /u/logs/laser-show.log")
+         (#'app/start-line "/u/logs/laser-show.log"))))
