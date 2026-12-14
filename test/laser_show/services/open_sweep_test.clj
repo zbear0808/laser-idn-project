@@ -5,6 +5,7 @@
    stops the status may fail. A saved field the fixture doesn't hold isn't swept;
    settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
   (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -21,6 +22,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.rigs :as rigs]
@@ -129,6 +131,12 @@
                             (range) x)
         :else []))
 
+(defn- swept-paths
+  [files]
+  (into (sorted-map)
+        (for [[f data] files [shape p] (number-paths data [] [])]
+          [(pr-str (into [f] shape)) (into [f] p)])))
+
 (defn- play
   [st]
   (reduce (fn [s [k opts]] (update s :playback cue-timing/activate-cue k (random-uuid) opts))
@@ -157,9 +165,7 @@
     (try
       (let [base (base-state)
             files (persistent/project-files base)
-            swept (into (sorted-map)
-                        (for [[f data] files [shape p] (number-paths data [] [])]
-                          [(pr-str (into [f] shape)) (into [f] p)]))
+            swept (swept-paths files)
             leaves (vals swept)
             failures (for [p leaves b bad-values
                            :let [r (trouble (play (persistent/apply-loaded-project base (assoc-in files p b) "/tmp/x.zip")))]
@@ -221,3 +227,16 @@
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))
+
+(deftest every-swept-show-saves-again-test
+  (let [dir (test-files/temp-dir! "sweep-saves")
+        base (base-state)
+        files (persistent/project-files base)
+        leaves (vals (swept-paths files))]
+    (try
+      (doseq [b [##NaN ##Inf]
+              :let [opened (persistent/apply-loaded-project base (reduce #(assoc-in %1 %2 b) files leaves) "/tmp/x.zip")]]
+        (is (= {:saved? true} (persistent/write-project! (str (io/file dir "swept.zip")) (persistent/project-files opened)))
+            (str "every swept number " b ", opened and saved again")))
+      (finally
+        (test-files/delete-tree! dir)))))
