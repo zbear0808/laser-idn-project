@@ -346,7 +346,7 @@
         repinned (:state effects)
         undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
         redone (:state (pipeline/event-effects undone {:event/type :edit/redo}))]
-    (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1}] (missing s)))
+    (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1 :shows 0}] (missing s)))
     (testing "Pin it to… B: the lane and the keyframe, in one undo step, an unsaved show edit and no rig write"
       (is (= [{:zones [:auto/even :auto.laser/b]} {:steps [[:auto/center] [:auto.laser/b] []]}] (fields repinned)))
       (is (empty? (missing repinned)) "the row goes")

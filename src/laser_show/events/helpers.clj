@@ -19,22 +19,17 @@
   [event]
   (or (:time event) (System/currentTimeMillis)))
 
-(defn finite-number?
-  "Is v a number a numeric parameter can hold: not NaN or an infinity?"
-  [v]
-  (some? (cue-timing/finite v)))
-
 (defn parse-number-text
   "The number in a numeric field's text, clamped to min and max (each
    ignored when nil) and rounded to a long when int?; nil for text that isn't a
    finite number, or no text (a field's ActionEvent)."
   [text min max int?]
   (let [parsed (when (string? text) (parse-double text))
-        clamped (when (finite-number? parsed)
+        clamped (when (cue-timing/finite parsed)
                   (cond-> (double parsed)
                     (number? min) (clojure.core/max (double min))
                     (number? max) (clojure.core/min (double max))))]
-    (when (finite-number? clamped)
+    (when (cue-timing/finite clamped)
       (if int? (Math/round (double clamped)) clamped))))
 
 (defn first-some

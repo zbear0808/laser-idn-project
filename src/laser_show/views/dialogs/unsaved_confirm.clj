@@ -81,6 +81,7 @@
      :dialog-id :unsaved-confirm
      :title (if (= :rig reason) "Rig not saved" "Unsaved changes")
      :modality :application-modal
+     :focus-default-button? true
      :resizable false
      :on-close-request {:event/type :file/confirm-cancel}
      :content {:fx/type unsaved-confirm-content}}))

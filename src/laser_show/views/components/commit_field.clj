@@ -3,7 +3,8 @@
    every keystroke."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.events.core :as events])
+            [laser-show.events.core :as events]
+            [laser-show.output.fields :as fields])
   (:import [javafx.animation PauseTransition]
            [javafx.event EventHandler]
            [javafx.scene.control TextField]
@@ -16,11 +17,10 @@
   (parse-long (str/trim (str text))))
 
 (defn parse-port
-  "The port typed into a Port field, or nil unless it is 1-65535."
+  "The port typed into a Port field, or nil unless it is in fields/port's
+   range."
   [text]
-  (let [port (parse-whole text)]
-    (when (and port (<= 1 port 65535))
-      port)))
+  (fields/whole-in-range fields/port (parse-whole text)))
 
 (def ^:private undo-keys
   (KeyCodeCombination. KeyCode/Z (into-array KeyCombination$Modifier [KeyCombination/SHORTCUT_DOWN])))

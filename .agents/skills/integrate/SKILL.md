@@ -55,7 +55,7 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
 
 ## Master moved
 
-Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `prompts/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, don't.
+Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, don't.
 
 ## Land, exactly
 
