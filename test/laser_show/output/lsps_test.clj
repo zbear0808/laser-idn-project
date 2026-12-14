@@ -255,14 +255,14 @@
         (is (= (conj (hand-wire 65534) [16384 -16384 0 0 0]) (:points (first (rx/frames packets))))
             "F-5 (C-12): the frame's first 65,534 points, then a dark copy of the last (point 65,533, the cycle's second), so the cut ends on a hold")))))
 
-(deftest duration-is-capped-at-24-bits-test
+(deftest duration-uses-all-32-bits-test
   (with-receiver [receiver (rx/start!)]
     (with-session [session (open! receiver {:max-packet-bytes 65507} {:scan-rate 1000})]
       (let [{:keys [transfers duration-us]} (send! session (hand-frame 65535))]
-        (is (= 16777215 duration-us) "65,534 / 1,000 s is 65,534,000 µs, over 0xFFFFFF")
+        (is (= 65534000 duration-us) "65,534 / 1,000 s, past IDN's 24-bit 0xFFFFFF")
         (let [packets (rx/wait-for-packets! receiver transfers)]
           (is (= 11 transfers (count packets)))
-          (is (every? #(= 16777215 (:duration-us %)) packets)))))))
+          (is (every? #(= 65534000 (:duration-us %)) packets)))))))
 
 (deftest packets-never-exceed-max-size-test
   (testing "L-1 to L-3 over 64 random frame sizes and packet sizes"

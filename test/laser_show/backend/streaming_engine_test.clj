@@ -536,7 +536,7 @@
 (deftest driver-gets-sanitized-frames-test
   (testing "C-1: the driver gets the provider's frame after sanitize-frame: the NaN point is
             dropped, and a dark copy goes in front of the lit first point"
-    (let [rec (rd/recording-driver {:unchecked {:c-1-doubles "its provider's points have longs, which sanitize-frame keeps: it drops only nil and non-finite values"}})
+    (let [rec (rd/recording-driver)
           engine (start-driver-engine! rec (constantly [[0 0 1 1 1] [##NaN 0 1 1 1] [0.5 0.5 1 0 0]]))]
       (try
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))

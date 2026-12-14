@@ -60,7 +60,7 @@
                                [[[0.0 0.0 0.0 0.0 0.0] [##Inf 0.0 1.0 0.0 0.0]] [[:c-1 :send]] "infinite"]
                                [[[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 0.0]] [[:c-1 :send]] "four values"]
                                [(list [0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 0.0 0.0]) [[:c-1 :send]] "not a vector"]
-                               [[[0 0 0 0 0] [0.5 0.0 1 0.0 0.0]] [[:c-1-doubles :send]] "longs"]
+                               [[[0 0 0 0 0] [0.5 0.0 1 0.0 0.0]] [] "longs: C-1 promises finite numbers, not doubles"]
                                [[[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 0.0 0.0]] [] "a good frame"]
                                [[[0.0 0.0 1e-7 0.0 -2.0] [0.5 0.0 1.0 0.0 0.0]] [] "dark: every colour below 1e-6"]
                                [[] [] "empty"]]]
@@ -166,9 +166,10 @@
         "the app reads the limit from the driver map")))
 
 (deftest unchecked-clauses-test
-  (let [rec (rd/recording-driver {:unchecked {:c-1-doubles "test: its points are longs" :c-7 "test: called by hand"}})
+  (let [rec (rd/recording-driver {:unchecked {:c-12 "test: it sends past the limit" :c-7 "test: called by hand"}
+                                  :capabilities {:max-points-per-frame 2}})
         s (value! (call! rec :open "main" {} ctx))]
-    (value! (call! rec :send-frame! streaming s [[0 0 0 0 0] [1 1 1 1 1]]))
+    (value! (call! rec :send-frame! streaming s [[0.0 0.0 0.0 0.0 0.0] [1.0 1.0 1.0 1.0 1.0] [1.0 1.0 1.0 1.0 1.0]]))
     (value! (call! rec :send-frame! streaming s [[0.0 0.0 0.0 0.0 0.0]]))
     (is (= [[:c-1 :send]] (found rec)) "only the clauses it names are off"))
   (is (thrown? AssertionError (rd/recording-driver {:unchecked {:c-99 "test"}})) "a clause it doesn't check")
