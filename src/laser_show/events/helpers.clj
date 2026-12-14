@@ -71,6 +71,11 @@
      :dispatch-later {:event {:event/type :ui/clear-notice :id id}
                       :delay-ms notice-ms}}))
 
+(def blackout-hint
+  "The one sentence that says how the light comes back while BLACKOUT is on:
+   the notice of a refused Play or a tap on BLACKOUT."
+  "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back.")
+
 (def ^:private level-rank {:info 0 :warning 1 :error 2})
 
 (defn merge-notice

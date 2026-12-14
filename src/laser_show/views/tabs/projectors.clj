@@ -458,6 +458,9 @@
         projector-name (rig/display-name projector projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
+                blackout?
+                [(note "projector-pattern-note" "BLACKOUT is on: the test pattern and Identify stay off until the light comes back.")]
+
                 (and (not streaming?) calibrating?)
                 [(note "projector-pattern-note" "Not streaming: turn on Stream to see it on the laser")]
 
@@ -465,10 +468,7 @@
                 [(note "projector-identify-note" "Turn on Stream to see it on the laser")]
 
                 (not enabled?)
-                [(note "projector-identify-note" (str projector-name " is turned off"))]
-
-                (and calibrating? blackout?)
-                [(note "projector-pattern-note" "BLACKOUT is on (Perform), so the pattern stays dark")])]
+                [(note "projector-identify-note" (str projector-name " is turned off"))])]
     {:fx/type :v-box
      :spacing 6
      :children (vec
@@ -484,13 +484,14 @@
                                :text (if calibrating? "Hide test pattern" "Show test pattern")
                                :min-width :use-pref-size
                                :style-class [(if calibrating? "button-danger" "button-primary")]
+                               :disable (and blackout? (not calibrating?))
                                :on-action {:event/type :projectors/toggle-calibration
                                            :projector-id projector-id}}
                               {:fx/type :button
                                :id "projector-identify-button"
                                :text "Identify"
                                :min-width :use-pref-size
-                               :disable (or (not streaming?) (not enabled?))
+                               :disable (or blackout? (not streaming?) (not enabled?))
                                :style-class ["button-secondary"]
                                :tooltip {:fx/type :tooltip :text "Flash this projector's test pattern for 3 seconds"}
                                :on-action {:event/type :projectors/identify

@@ -51,8 +51,10 @@
 
 (defn- handle-transport-play
   [{:keys [state]}]
-  (ze/reset-zone-debug!)
-  {:state (assoc-in state [:playback :playing?] true)})
+  (if (ex/blackout? state)
+    (h/show-notice state h/blackout-hint :info)
+    (do (ze/reset-zone-debug!)
+        {:state (assoc-in state [:playback :playing?] true)})))
 
 (defn- commit-pending-style
   [state]
@@ -69,7 +71,20 @@
                                          (nil? (get-in state [:recording :session :stop])))
                                   {:keep :all}
                                   {}))
-              (commit-pending-style))})
+              (commit-pending-style)
+              (update :projector-ui assoc :calibrating-projector-id nil :identify {}))})
+
+(defn wrap-blackout
+  "handler whose :state, while BLACKOUT is on, never plays: an opener that
+   didn't ask (timecode taking a show over, or one added later) leaves the
+   transport stopped and its intent held. Innermost in the pipeline."
+  [handler]
+  (fn [event]
+    (let [result (handler event)
+          s (:state result)]
+      (if (and (ex/blackout? s) (true? (get-in s [:playback :playing?])))
+        (assoc-in result [:state :playback :playing?] false)
+        result))))
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]

@@ -305,6 +305,8 @@
        (bad "inv 3: bag " k " is inconsistent " (pr-str (vr state :bags k))))
      (when (vr state :blackout?)
        (concat
+        (when (true? (get-in state [:playback :playing?]))
+          [(bad "dark-means-dark inv 1: the transport plays during blackout, " (count (get-in state [:playback :active-cues])) " cues lit")])
         (for [k [:voices :held :duck :fx-on]
               :when (seq (vr state k))]
           (bad "inv 6: during blackout " k " is " (pr-str (vr state k))))
