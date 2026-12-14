@@ -2,10 +2,10 @@
   "The gamepad input switch."
   (:require [cljfx.api :as fx]
             [laser-show.css.core :as css]
-            [laser-show.subs :as subs]))
+            [laser-show.subs.input :as input-subs]))
 
 (defn gamepad-settings-section [{:keys [fx/context]}]
-  (let [enabled? (fx/sub-ctx context subs/gamepad-enabled?)]
+  (let [enabled? (fx/sub-ctx context input-subs/gamepad-enabled?)]
     {:fx/type :v-box
      :id "gamepad-settings"
      :style-class "card"

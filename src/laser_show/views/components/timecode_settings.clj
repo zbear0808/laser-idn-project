@@ -6,7 +6,8 @@
             [cljfx.api :as fx]
             [laser-show.css.core :as css]
             [laser-show.input.status :as input-status]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]))
 
@@ -65,7 +66,7 @@
 
 (defn- mtc-input-row
   [{:keys [fx/context mtc-input]}]
-  (let [names (fx/sub-ctx context subs/midi-input-names)
+  (let [names (fx/sub-ctx context input-subs/midi-input-names)
         item #(hash-map :name (if % % "Any input") :device %)]
     (row "MTC input:"
          {:fx/type combo
@@ -77,8 +78,8 @@
 
 (defn- ltc-rows
   [{:keys [fx/context ltc]}]
-  (let [{:keys [devices open error]} (fx/sub-ctx context subs/ltc-devices)
-        {:keys [level]} (fx/sub-ctx context subs/timecode-status)
+  (let [{:keys [devices open error]} (fx/sub-ctx context input-subs/ltc-devices)
+        {:keys [level]} (fx/sub-ctx context timeline-subs/timecode-status)
         {:keys [device channel]} ltc
         listed (set (map :name devices))
         device-item #(hash-map :name (cond (nil? %) "None" (contains? listed %) % :else (str % " (not found)")) :device %)
@@ -141,8 +142,8 @@
 (defn timecode-settings-section
   "The Timecode section of the Settings tab."
   [{:keys [fx/context]}]
-  (let [{:keys [source offset-ms freewheel-ms ltc mtc-input] :as config} (fx/sub-ctx context subs/timecode-config)
-        status (fx/sub-ctx context subs/timecode-status)]
+  (let [{:keys [source offset-ms freewheel-ms ltc mtc-input] :as config} (fx/sub-ctx context timeline-subs/timecode-config)
+        status (fx/sub-ctx context timeline-subs/timecode-status)]
     {:fx/type :v-box
      :id "timecode-settings"
      :spacing 10

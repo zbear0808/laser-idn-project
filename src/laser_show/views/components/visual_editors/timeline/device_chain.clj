@@ -9,6 +9,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -45,10 +46,10 @@
 (defn- automate-menu
   [{:keys [fx/context show-id target idx effect effect-def]}]
   (let [params (effects/automatable-params effect-def)
-        automated (fx/sub-ctx context subs/automated-params show-id)
-        overridden (fx/sub-ctx context subs/overridden-params show-id)
+        automated (fx/sub-ctx context timeline-subs/automated-params show-id)
+        overridden (fx/sub-ctx context timeline-subs/overridden-params show-id)
         hidden? (and (= :clip (:kind target))
-                     (not (fx/sub-ctx context subs/clip-row-shown? show-id (:id (:entity target)))))]
+                     (not (fx/sub-ctx context timeline-subs/clip-row-shown? show-id (:id (:entity target)))))]
     {:fx/type :menu-button
      :id (str "timeline-device-automate-" idx)
      :text "Automate"

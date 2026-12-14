@@ -6,7 +6,8 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.routing.targets :as targets]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.views.components.applied-value :as applied-value]))
 
 (def ^:private every-row-scopes #{:item :group :track :clip :cue :column :show})
@@ -112,8 +113,8 @@
   "What menu-model reads besides the level (:names :audience), from the
    subs."
   [context]
-  {:names (fx/sub-ctx context subs/names-ctx)
-   :audience (fx/sub-ctx context subs/vibe-audience-groups)})
+  {:names (fx/sub-ctx context routing-subs/names-ctx)
+   :audience (fx/sub-ctx context vibe-subs/vibe-audience-groups)})
 
 (defn target-chip
   "The Target chip: what the target ends up as (dim and bracketed when inherited),
@@ -163,8 +164,8 @@
    :column scope."
   [{:keys [fx/context col id width height font-size]}]
   (let [{:keys [names] :as ctx} (menu-context context)
-        own (targets/normalize-target (fx/sub-ctx context subs/column-target col))
-        show-target (targets/normalize-target (fx/sub-ctx context subs/default-target))
+        own (targets/normalize-target (fx/sub-ctx context routing-subs/column-target col))
+        show-target (targets/normalize-target (fx/sub-ctx context routing-subs/default-target))
         text (when own (:text (or (targets/badge names #{own}) {:text "All"})))
         label (str/join " · " (remove nil? [(str (inc col)) text]))]
     {:fx/type :menu-button

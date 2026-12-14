@@ -88,6 +88,14 @@
     laser-show.state.clipboard clipboard
     laser-show.state.core state
     laser-show.state.serialization ser
+    laser-show.subs subs
+    laser-show.subs.input input-subs
+    laser-show.subs.projectors projector-subs
+    laser-show.subs.rekordbox rekordbox-subs
+    laser-show.subs.routing routing-subs
+    laser-show.subs.shows show-subs
+    laser-show.subs.timeline timeline-subs
+    laser-show.subs.vibes vibe-subs
     laser-show.test-support.strict-events strict
     laser-show.timeline.takes takes
     laser-show.triggers.tap-tempo tap
@@ -150,16 +158,16 @@
 
  ;; Filename patterns take / or \, so they match on Windows too.
  :ns-groups [{:filename-pattern "(^|[/\\\\])test[/\\\\]" :name test-code}
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name ui-code}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs(\\.clj$|[/\\\\])" :name ui-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](events|state|animation|timeline|routing|vibes|idn|backend|output|services|input|common|triggers|profiling|djlink|rekordbox|dmx|status)[/\\\\]" :name core-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|status)[/\\\\]" :name pure-code}
              ;; Pure code and the UI call the domain namespace a handler calls,
              ;; never the handler or events.helpers (survey-fixes C).
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name handler-free}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs(\\.clj$|[/\\\\])" :name handler-free}
              ;; The input reads subs and views require: kondo sees only direct
              ;; requires, so these must not load a device for them.
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\]input[/\\\\](learn_attempt|status)\\.clj$" :name ui-input-reads}
-             {:pattern "^laser-show\\.(views|css)\\.|^laser-show\\.subs$" :name ui-layer}
+             {:pattern "^laser-show\\.(views|css)\\.|^laser-show\\.subs($|\\.)" :name ui-layer}
              {:pattern "^laser-show\\.state\\.core$" :name app-state}
              {:pattern "^laser-show\\.events\\.handlers($|\\.)" :name handler-layer}
              {:pattern "^laser-show\\.events\\.helpers$" :name event-helpers}

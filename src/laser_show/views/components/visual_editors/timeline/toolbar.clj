@@ -6,7 +6,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.quantize :as quantize]
@@ -81,7 +81,7 @@
   [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue cursor-beat global-bpm)
         approx? (nil? (cue-timing/tempo (:timeline/tempo-bpm cue)))
-        {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
+        {:keys [session-id count-in-at]} (fx/sub-ctx context timeline-subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-readout!
      :desc {:fx/type :h-box
@@ -134,7 +134,7 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text tooltip]} (fx/sub-ctx context subs/timecode-chip)]
+  (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "timeline-mtc-chip"
      :style-class ["label" "tl-mtc-chip" (str "tl-mtc-" (name state))]

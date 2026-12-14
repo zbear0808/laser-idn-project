@@ -7,6 +7,8 @@
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.reactions :as reactions]
@@ -213,12 +215,12 @@
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         has-content? (:has-content? display-data)
-        has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-cue col row)
-        learning? (fx/sub-ctx context subs/cell-learning? :trigger-cue col row)
+        has-trigger? (fx/sub-ctx context input-subs/cell-has-trigger? :trigger-cue col row)
+        learning? (fx/sub-ctx context input-subs/cell-learning? :trigger-cue col row)
         held? (and (:active? display-data) (fx/sub-ctx context subs/output-held?))
         warning (fx/sub-ctx context subs/cue-warning col row)
-        badge (fx/sub-ctx context subs/cell-target-badge col row)
-        pattern (fx/sub-ctx context subs/cue-zone-pattern [col row])
+        badge (fx/sub-ctx context routing-subs/cell-target-badge col row)
+        pattern (fx/sub-ctx context routing-subs/cue-zone-pattern [col row])
         pattern? (and pattern (not (false? (:enabled? pattern))))
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
@@ -226,10 +228,10 @@
                                  :has-trigger? has-trigger?
                                  :learning? learning?
                                  :warning warning
-                                 :badge-line (when badge (fx/sub-ctx context subs/cell-target-tooltip col row))
+                                 :badge-line (when badge (fx/sub-ctx context routing-subs/cell-target-tooltip col row))
                                  :pattern-line (when pattern?
                                                  (str "Zone pattern: "
-                                                      (zone-pattern-editor/chip-text pattern (fx/sub-ctx context subs/names-ctx)))))
+                                                      (zone-pattern-editor/chip-text pattern (fx/sub-ctx context routing-subs/names-ctx)))))
         open-editor-event {:event/type :cue-chain/open-editor}
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
@@ -333,7 +335,7 @@
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
     (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
-      (let [names (fx/sub-ctx context subs/names-ctx)]
+      (let [names (fx/sub-ctx context routing-subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
                 (case effect-id
                   :zone-pattern (zone-pattern-editor/cell-tooltip params names)
@@ -348,8 +350,8 @@
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
         has-effects? (:has-effects? display-data)
         has-content? (:has-content? display-data)
-        has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-effect col row)
-        learning? (fx/sub-ctx context subs/cell-learning? :trigger-effect col row)
+        has-trigger? (fx/sub-ctx context input-subs/cell-has-trigger? :trigger-effect col row)
+        learning? (fx/sub-ctx context input-subs/cell-learning? :trigger-effect col row)
         adapted-data {:active? (:active? display-data)
                       :selected? (:selected? display-data)
                       :has-content? has-content?

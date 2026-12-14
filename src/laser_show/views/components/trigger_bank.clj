@@ -8,7 +8,8 @@
             [laser-show.css.core :as css]
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.subs :as subs])
+            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -68,7 +69,7 @@
    -cancel-learn, -clear): Learn into the open show, Cancel the learn waiting for
    target, Clear named with its bindings. Every learn menu uses it."
   [context {:keys [id-prefix noun target bindings clear]}]
-  (let [learn (fx/sub-ctx context subs/learn-for-target target)
+  (let [learn (fx/sub-ctx context input-subs/learn-for-target target)
         document-id (fx/sub-ctx context subs/document-id)]
   [{:fx/type :menu-item
     :id (str id-prefix "-learn")

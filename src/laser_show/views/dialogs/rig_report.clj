@@ -10,6 +10,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.text :as text]
             [laser-show.views.dialogs.common :as common]))
 
@@ -88,7 +89,7 @@
   (let [{:keys [file hardware chains]} (fx/sub-ctx context subs/dialog-data :rig-report)]
     (when file
       (rig-file/match-report (assoc-in (fx/sub-val context report-inputs) [:chains :effect-chains]
-                                       (fx/sub-ctx context subs/effect-ref-inputs))
+                                       (fx/sub-ctx context routing-subs/effect-ref-inputs))
                              hardware chains))))
 
 (defn warning-count
