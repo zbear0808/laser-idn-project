@@ -24,9 +24,7 @@
   [state]
   (true? (get-in state [:project :dirty?])))
 
-(defn recovery-effects
-  "What wrap-recovery adds for an event from old to new: {:recovery/write
-   {:rig-path :files :source}}, {:recovery/clear {:rig-path}} or nil."
+(defn- recovery-effects
   [old new]
   (when (and (rig-autosave/writable? new) (not (offer-open? new)))
     (let [rig-path (get-in new [:rig-file :path])]
@@ -40,7 +38,8 @@
         {:recovery/clear {:rig-path rig-path}}))))
 
 (defn wrap-recovery
-  "Middleware that adds recovery-effects to the event's effects."
+  "Middleware that adds :recovery/write {:rig-path :files :source} or
+   :recovery/clear {:rig-path} to the event's effects (contract § 3)."
   [handler]
   (fn [{:keys [state] :as event}]
     (let [effects (handler event)
