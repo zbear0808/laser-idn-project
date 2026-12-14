@@ -620,10 +620,25 @@
    (reset! !snapshot nil)
    nil))
 
+(defn snapshot-age-ms
+  "How long before now-ns and now-wall-ms snapshot was published, in ms: the
+   larger of its System/nanoTime age and its wall-clock age (its
+   :engine-inputs :wall-ms), as a long. The wall clock goes on while a
+   sleeping Mac's nano time stops; a wall age that is negative (the clock
+   stepped back), or a :wall-ms that isn't a finite number, counts as 0."
+  ^long [snapshot now-ns now-wall-ms]
+  (let [nano-ms (timing/nanos->ms (- (long now-ns) (long (:at-ns snapshot))))
+        wall-ms (cue-timing/finite (get-in snapshot [:engine-inputs :wall-ms]))
+        wall-age (if wall-ms (long (- (double now-wall-ms) (double wall-ms))) 0)]
+    (max nano-ms wall-age)))
+
 (defn stale?
-  "Was snapshot published more than STALE_MS before now-ns?"
-  [snapshot now-ns]
-  (> (- (long now-ns) (long (:at-ns snapshot))) (timing/ms->nanos STALE_MS)))
+  "Was snapshot published more than STALE_MS before now-ns (System/nanoTime)
+   or now-wall-ms (System/currentTimeMillis)? snapshot-age-ms's rule: a
+   wall clock stepped forward darkens one tick, one stepped back counts as
+   fresh."
+  [snapshot now-ns now-wall-ms]
+  (> (snapshot-age-ms snapshot now-ns now-wall-ms) STALE_MS))
 
 (defn global-beats-at
   "{:current :settled}, the global clock's effective beats at now-ns

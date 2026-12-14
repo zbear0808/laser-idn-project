@@ -118,7 +118,7 @@
 
 (defn- redraw-cell!
   [^Canvas canvas snapshot {:keys [target width height]}]
-  (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime))))
+  (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
         preview (when-not stale? (some-> snapshot :preview deref))
         points (cell-points preview {:target target})
         message (if stale? "Show clock stalled" "No Preview")
