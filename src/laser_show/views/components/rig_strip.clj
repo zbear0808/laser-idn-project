@@ -5,6 +5,7 @@
    A card's load section shows its thumbnail, load meter and fit guard; under its
    minimum fps it turns amber."
   (:require [cljfx.api :as fx]
+            [laser-show.common.text :as words]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
@@ -68,7 +69,7 @@
     (cond
       (zero? n) "No lasers yet: Scan finds them, or add one with Add Manual..."
       (zero? on) "Tick On on a card to send it output."
-      :else (str (text/count-text n "output" "outputs") " · " on " on"))))
+      :else (str (words/count-text n "output" "outputs") " · " on " on"))))
 
 (defn rig-header
   "Scan, Add Manual... and what the cards hold; at the right, the

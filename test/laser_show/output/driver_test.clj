@@ -367,3 +367,9 @@
   (is (= [] (driver/validate (test-driver {:short-name "TPS"}))))
   (is (= "LSPS" (get-in (driver/descriptors) [:lsps :short-name])))
   (is (= "IDN" (get-in (driver/descriptors) [:idn :short-name]))))
+
+(deftest addon-title-test
+  (is (= "Acme DAC 1.2" (driver/addon-title {:id :acme/dac :name "Acme DAC" :version "1.2"} "acme.jar")))
+  (is (= ":acme/dac 1.2" (driver/addon-title {:id :acme/dac :version "1.2"} "acme.jar")) "no :name: its :id")
+  (is (= "acme.jar" (driver/addon-title {} "acme.jar")) "neither: the fallback")
+  (is (= "" (driver/addon-title {} nil))))

@@ -3,6 +3,7 @@
    value, text and colour, a Reroute table's edits, and an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.curves :as curves]
    [laser-show.animation.presets :as presets]
@@ -165,7 +166,7 @@
    else as it is."
   [spec value]
   (cond
-    (and (= :int (:type spec)) (h/finite-number? value)) (Math/round (double value))
+    (and (= :int (:type spec)) (cue-timing/finite value)) (Math/round (double value))
     (text-spec? spec) (text/fold-text value (:max-length spec))
     :else value))
 
@@ -180,7 +181,7 @@
    0..1; nil for anything else (the picker's ActionEvent)."
   [event]
   (let [c (:color event)]
-    (when (and (vector? c) (= 3 (count c)) (every? h/finite-number? c))
+    (when (and (vector? c) (= 3 (count c)) (every? cue-timing/finite c))
       (mapv #(Math/clamp (double %) 0.0 1.0) c))))
 
 (defn write-color
