@@ -22,7 +22,6 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
             [laser-show.test-support.files :as test-files]
-            [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
