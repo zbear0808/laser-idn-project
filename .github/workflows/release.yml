@@ -92,6 +92,12 @@ jobs:
           path: target/*-standalone.jar
           retention-days: 7
 
+      # Start the app from each jar, headless, as build-and-test.yml does
+      # for the Linux one (dev/jar_smoke.clj).
+      - name: Start the JAR
+        shell: bash
+        run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
+
   # ==========================================================================
   # Build Native Executables (DISABLED - needs fixing)
   # ==========================================================================
