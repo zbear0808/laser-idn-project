@@ -9,9 +9,8 @@
 
 (defn lookup-key
   "The key a press's activation is kept under and its binding learned as:
-   {:source :device :channel :note} for a MIDI note (:device the input's name,
-   on every MIDI event from an input), {:source :id} for a trigger; nil for
-   any other event."
+   {:source :device :channel :note} for a MIDI note (:device, its input's name),
+   {:source :id} for a trigger; nil for any other event."
   [event]
   (cond
     (or (input-events/note-on? event)

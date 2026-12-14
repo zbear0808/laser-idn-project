@@ -2,9 +2,8 @@
   "Every folder the app keeps files in, per OS: the app folder (the rig,
    recent shows, settings, add-ons, Save State Debug), the logs and the
    shows' first folder. dirs is the pure table; app-dir, logs-dir and
-   shows-dir read this machine's properties and environment at each call.
-   The JVM property laser-show.app-dir puts the app folder anywhere, with
-   the logs in its logs folder (the test runner, portable installs)."
+   shows-dir read this machine's properties and environment at each call
+   (laser-show.app-dir moves the app folder and its logs)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]))
 
@@ -49,10 +48,9 @@
       {:app app :logs (join os app "logs")})))
 
 (defn dirs
-  "{:app :logs :shows} for os (platform's :os), the user's home, env
-   ({name value} of the environment), documents? (whether <home>/Documents
-   is a folder) and app-dir (the laser-show.app-dir property, or nil):
-   plans/2026-12-13-machine-settings/01-contract.md §1."
+  "{:app :logs :shows} for os (platform's :os), home, env ({name value}),
+   documents? (<home>/Documents is a folder) and app-dir (the laser-show.app-dir
+   property, or nil): plans/2026-12-13-machine-settings/01-contract.md §1."
   [{:keys [os home env documents? app-dir]}]
   (merge (if (str/blank? app-dir)
            (os-app-and-logs os home env)
