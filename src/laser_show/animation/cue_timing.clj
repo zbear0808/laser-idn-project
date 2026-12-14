@@ -268,20 +268,30 @@
              :paused? false)
       base)))
 
+(defn- let-go-of-held
+  [playback cell]
+  (reduce-kv (fn [pb k intent]
+               (cond-> (update pb :active-cues dissoc k)
+                 (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:chase-stopped k] (:chase-id intent))))
+             playback
+             (dissoc (:active-cues playback) cell)))
+
 (defn activate-cue
-  "playback with the cue at cell started as run run-id and :playing? set;
-   opts: :start-beat, :decay-beats with :hold?, :at-global-beat (a count-in).
-   The show clock starts its timing at its next tick."
-  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat]}]
-  (-> playback
+  "playback with cell's run-id started (opts :start-beat :decay-beats :hold? :at-global-beat
+   :dark?) and :playing? set, a stopped transport's held intents let go (a chased one stopped
+   for its episode); :dark? (BLACKOUT): it joins the held ones and :playing? stays."
+  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark?]}]
+  (-> (if (or dark? (true? (:playing? playback)))
+        playback
+        (let-go-of-held playback cell))
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
                                       timeline? (assoc :timeline? true
                                                        :start-beat (double (or start-beat 0.0)))
                                       decay-beats (assoc :decay-beats (double decay-beats))
                                       (some? hold?) (assoc :hold? (boolean hold?))
                                       (number? at-global-beat) (assoc :at-global-beat (double at-global-beat))))
-      (assoc :playing? true
-             :active-cell cell)))
+      (assoc :active-cell cell)
+      (cond-> (not dark?) (assoc :playing? true))))
 
 (defn deactivate-cue
   "playback without the cue at cell; the last one going sets :playing? false,

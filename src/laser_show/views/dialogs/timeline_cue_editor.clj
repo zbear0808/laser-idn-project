@@ -67,7 +67,7 @@
            :timeline-ui timeline-ui
            :timeline-prefs timeline-prefs
            :title {:fx/type inline-edit/inline-edit-text
-                   :id "timeline-show-name"
+                   :id-prefix "timeline-show"
                    :dialog-id :timeline-cue-editor
                    :value (:name show)
                    :placeholder "Untitled"

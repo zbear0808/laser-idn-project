@@ -84,7 +84,8 @@
                  :style-class ["header-primary"]}
                 {:fx/type :label
                  :id "add-projector-intro"
-                 :text "Choose the output type and enter its connection details."
+                 :text "Choose the output type and enter its connection details. It's added off: turn it on from its card."
+                 :wrap-text true
                  :style-class ["label-secondary"]}
                 {:fx/type :grid-pane
                  :id "add-projector-grid"

@@ -1,6 +1,6 @@
 (ns laser-show.vibes.engine
   "Vibe mode's five keys on the current vibe: HIT and ACCENT play their pools,
-   FLASH holds the big moment, VIBE switches or locks, BLACKOUT kills all.
+   FLASH holds the big moment, VIBE switches or locks, BLACKOUT kills all until held a second.
    Pure: each event's fn returns {:state} and a :dispatch; a release undoes
    exactly what its press started; picks come from seeded shuffle bags, so the
    same state and event give the same result. Each press also pulses."
@@ -353,38 +353,83 @@
         (problem state {:why :no-vibes}))
       (toggle-lock state t))))
 
-(defn- toggle-blackout
+(def restore-hold-ms
+  "How long BLACKOUT is held, while on, before its release brings the light back."
+  1000)
+
+(defn- bring-light-back
   [state t]
-  (if (get-in state [:vibe-runtime :blackout?])
-    (let [state (assoc-in state [:vibe-runtime :blackout?] false)
-          current (get-in state [:vibe-runtime :current])]
-      {:state (cond
-                (nil? current) state
-                (library/vibe state current) (-> (enter-look state (library/vibe state current) t)
-                                                 (update :vibe-runtime restart-rotation t))
-                :else (ensure-current state t))
-       :dispatch {:event/type :transport/play}})
-    (let [{:keys [voices fx-on]} (:vibe-runtime state)]
-      {:state (-> (reduce stop-voice state (vals voices))
-                  (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
-                  (release-pulses nil)
-                  (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on [])
-                  (assoc-in [:playback :playing?] false))
-       :dispatch {:event/type :transport/stop :reason :blackout}})))
+  (let [state (-> state
+                  (assoc-in [:vibe-runtime :blackout?] false)
+                  (assoc-in [:playback :playing?] true))
+        current (get-in state [:vibe-runtime :current])]
+    {:state (cond
+              (nil? current) state
+              (library/vibe state current) (-> (enter-look state (library/vibe state current) t)
+                                               (update :vibe-runtime restart-rotation t))
+              :else (ensure-current state t))
+     :dispatch {:event/type :transport/play}}))
+
+(defn- go-dark
+  [state]
+  (let [{:keys [voices fx-on]} (:vibe-runtime state)]
+    {:state (-> (reduce stop-voice state (vals voices))
+                (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
+                (release-pulses nil)
+                (update :vibe-runtime assoc :blackout? true :held {} :voices {} :duck {} :fx-on [])
+                (assoc-in [:playback :playing?] false))
+     :dispatch {:event/type :transport/stop :reason :blackout}}))
 
 (defn- event-time [event]
   (or (:input-time event) (h/current-time-ms event)))
 
+(defn- duration-words
+  [gap-ms]
+  (let [s (quot (long gap-ms) 1000)
+        [big big-unit small small-unit] (if (>= s 3600)
+                                          [(quot s 3600) "h" (quot (rem s 3600) 60) "min"]
+                                          [(quot s 60) "min" (rem s 60) "s"])]
+    (cond
+      (zero? big) (str small " " small-unit)
+      (zero? small) (str big " " big-unit)
+      :else (str big " " big-unit " " small " " small-unit))))
+
+(defn blackout-on
+  "BLACKOUT on (:vibe/blackout-on), as a press while it is off; with :reason
+   :wake (the show clock), a notice names its :gap-ms. While it is on,
+   nothing: it never turns it off."
+  [state {:keys [reason gap-ms]}]
+  (if (get-in state [:vibe-runtime :blackout?])
+    {:state state}
+    (let [dark (go-dark state)]
+      (if (= :wake reason)
+        (merge dark (h/show-notice (:state dark)
+                                   (str "The computer was asleep for " (duration-words gap-ms) ": " h/blackout-hint)
+                                   :warning))
+        dark))))
+
+(defn- release-blackout
+  [state t]
+  (let [{:keys [at]} (get-in state [:vibe-runtime :held :blackout])
+        state (update-in state [:vibe-runtime :held] dissoc :blackout)]
+    (if (>= (- t at) restore-hold-ms)
+      (bring-light-back state t)
+      (let [id [:blackout-hint t]]
+        {:state (assoc-in state [:ui :notice] {:id id :text h/blackout-hint :level :info})
+         :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms h/notice-ms}}))))
+
 (defn press
-  "A role's press (:vibe/press). During blackout only BLACKOUT does anything.
-   HIT, ACCENT and FLASH pulse, whatever they play, and every HIT press is
-   :last-hit-at, where the rotation's phrase gap counts from."
+  "A role's press (:vibe/press). BLACKOUT off: it goes on; on: its hold
+   begins (release). During blackout no other role does anything. HIT, ACCENT
+   and FLASH pulse, and every HIT press is :last-hit-at, the phrase gap's start."
   [state {:keys [role] :as event}]
   (let [t (event-time event)
-        src (or (:src event) :input)]
+        src (or (:src event) :input)
+        dark? (get-in state [:vibe-runtime :blackout?])]
     (cond
-      (= :blackout role) (toggle-blackout state t)
-      (get-in state [:vibe-runtime :blackout?]) {:state state}
+      (and (= :blackout role) dark?) {:state (assoc-in state [:vibe-runtime :held :blackout] {:at t :src src})}
+      (= :blackout role) (go-dark state)
+      dark? {:state state}
       :else (case role
               (:hit :accent) (update (press-pool state role t src) :state
                                      #(cond-> (pulse-press % role src)
@@ -411,8 +456,8 @@
 
 (defn release
   "A role's release (:vibe/release): what its press started stops; a FLASH
-   released while the rotation is armed goes on to the next vibe; with
-   :reason :watchdog, a stuck key's."
+   released while the rotation is armed goes on to the next vibe; BLACKOUT held
+   restore-hold-ms brings the light back; with :reason :watchdog, a stuck key's."
   [state {:keys [role reason] :as event}]
   (if (= :watchdog reason)
     {:state (let-go-of-stuck state event)}
@@ -428,6 +473,7 @@
                                    :from (get-in state [:vibe-runtime :current])}}
                        {:state (restore-ducked state t)}))
             :vibe {:state (release-vibe state t)}
+            :blackout (release-blackout state t)
             {:state state}))
         {:state state}))))
 

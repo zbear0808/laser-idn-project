@@ -279,6 +279,23 @@
       (ui/wait-for! #(= [rgb] (chain)))
       (is (= cells (grid)) "and no grid cell was cleared"))))
 
+(deftest scan-rate-warning-shows-above-40k-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(some? (ui/query "#projector-scan-rate-field")))
+    (is (not (ui/visible? "#projector-scan-rate-warning")) "25 000 pts/s: no warning")
+    (doseq [[rate warns?] [[40000 false] [40001 true] [60000 true] [30000 false]]]
+      (ui/fill! robot "#projector-scan-rate-field" (str rate))
+      (ui/submit! robot "#projector-scan-rate-field")
+      (ui/wait-for! #(= rate (get-in (state/get-raw-state) [:projectors :a :scan-rate])))
+      (if warns?
+        (do (ui/wait-for! #(ui/visible? "#projector-scan-rate-warning"))
+            (is (= "Above 40 000 pts/s most scanners overshoot: check yours are rated for it. The safety zone assumes the mirrors follow."
+                   (ui/on-fx-thread #(.getText ^Labeled (ui/query "#projector-scan-rate-warning"))))
+                (str rate)))
+        (ui/wait-for! #(not (ui/visible? "#projector-scan-rate-warning")))))))
+
 (deftest space-plays-after-leaving-the-projectors-tab-test
   (let [robot (ui/robot)
         playing? #(true? (get-in (state/get-raw-state) [:playback :playing?]))

@@ -88,6 +88,12 @@ jobs:
       if: ${{ !cancelled() }}
       run: clojure -X:callgraph callgraph-test/run
 
+    # build.clj's own test: the installers' version, the release JVM flags,
+    # the jpackage arguments and the JavaFX libs the jar leaves out.
+    - name: build test
+      if: ${{ !cancelled() }}
+      run: clojure -T:build build-test/run
+
     # scripts/test_pyramid.clj's own test, on test-resources/test-pyramid-fixture.
     - name: test-pyramid test
       if: ${{ !cancelled() }}

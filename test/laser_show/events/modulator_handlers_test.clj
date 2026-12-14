@@ -349,7 +349,7 @@
         path (.getPath file)]
     (try
       (is (= 2 (count (get-in after [:history :undo-stack]))) "one undo step for each typed number")
-      (is (true? (ser/save-to-zip! path (persistent/project-files after) {})))
+      (ser/save-to-zip! path (persistent/project-files after) {})
       (let [entries (ser/load-from-zip path)
             content (get entries (:content persistent/zip-filenames))
             reopened (persistent/apply-loaded-project before entries path)
@@ -395,7 +395,7 @@
       (is (= (assoc off :value 0.42) (off-in undone)))
       (is (= (assoc triangle :min 0.3 :max 0.9) (wave-in redone)) "Redo puts Max back")
       (is (true? (get-in redone [:project :dirty?])))
-      (is (true? (ser/save-to-zip! path (persistent/project-files redone) {})))
+      (ser/save-to-zip! path (persistent/project-files redone) {})
       (let [entries (ser/load-from-zip path)
             content (get entries (:content persistent/zip-filenames))
             reopened (persistent/apply-loaded-project before entries path)]
@@ -510,6 +510,25 @@
     (is (= [200.0 320.0] (typed "200 abc 320,,")) "what doesn't parse is left out")
     (is (= [-12.5 3.0] (typed " -12.5 ,3 ")))
     (is (= [] (typed "")) "empty clears the palette")))
+
+(deftest number-list-param-keeps-only-finite-numbers-test
+  (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values [1.0]}
+        typed (fn [text]
+                (:values (edited step (field-edit :modulator/update-param :mod-param-key :values
+                                                  :text-field? true :text text))))]
+    (is (= [200.0 320.0] (typed "200 NaN 320")))
+    (is (= [] (typed "Infinity, -Infinity")))
+    (is (= [5.0] (typed "1e400 5")) "a number too big for a double is infinite")
+    (is (= [200.0 215.0 320.0] (typed "200, 215 320")))))
+
+(deftest text-field-keeps-the-typed-text-test
+  (let [osc {:type :osc :path "/control" :min 0.0 :max 1.0}
+        typed (fn [text]
+                (:path (edited osc (field-edit :modulator/update-param :mod-param-key :path
+                                               :text-field? true :text text))))]
+    (is (= "[##NaN]" (typed "[##NaN]")) "text that reads as EDN stays text")
+    (is (= "/deck/1" (typed "/deck/1")))
+    (is (= ":fader" (typed ":fader")))))
 
 (deftest int-fields-store-whole-numbers-test
   (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values []}

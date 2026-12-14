@@ -235,6 +235,50 @@
     (ui/click! robot "#confirm-ok")
     (ui/wait-for! #(= 0.95 (get-in (zone) [:limit 2])))))
 
+(deftest copy-menu-marks-audience-lasers-test
+  (events/write-state! #(-> %
+                            (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :service-id 1 :enabled? true
+                                                    :safety {:limit [-0.8 -0.8 0.8 0.8] :blocked []}}
+                                                :b {:name "Truss 2" :host "127.0.0.2" :port 7255 :service-id 1 :enabled? true
+                                                    :zone-groups [:crowd]}
+                                                :c {:name "Stage 3" :host "127.0.0.3" :port 7255 :service-id 1 :enabled? true}})
+                            (assoc-in [:projector-ui :active-projector] :a)))
+  (ui/click! (ui/robot) "#projectors-tab")
+  (ui/wait-for! #(some? (ui/query "#safety-copy-menu")))
+  (testing "an audience laser's item says so, in Copy to… and Mirror to…"
+    (doseq [menu ["#safety-copy-menu" "#safety-mirror-menu"]]
+      (ui/wait-for! #(some #{"Truss 2 · audience"} (ui/menu-texts menu)))
+      (is (some #{"Stage 3"} (ui/menu-texts menu)) "a laser that isn't, by name only"))))
+
+(defn- safety-lane-front-question!
+  [^org.testfx.api.FxRobot robot ^String title]
+  (ui/wait-for! #(ui/window-showing? title))
+  (let [stage (ui/stage-titled title)]
+    (.interact robot (reify Runnable
+                       (run [_]
+                         (.toFront stage)
+                         (.requestFocus stage))))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isFocused stage))))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (= "confirm-cancel" (some-> stage .getScene .getFocusOwner .getId)))))))
+
+(deftest ^:os-specific enter-on-the-larger-area-question-cancels-test
+  (let [robot (ui/robot)
+        title "Allow light in a larger area?"
+        ask! (fn []
+               (ui/fill! robot "#safety-limit-x1" "0.95")
+               (ui/press! robot KeyCode/ENTER)
+               (safety-lane-front-question! robot title))]
+    (with-projector! {:limit [-0.8 -0.8 0.8 0.8] :blocked []} :running? true)
+    (ui/click! robot "#projectors-tab")
+    (doseq [k [KeyCode/ENTER KeyCode/SPACE]]
+      (testing (str k " on the question's first focus cancels it")
+        (ask!)
+        (ui/press! robot k)
+        (ui/wait-for! #(not (ui/window-showing? title)))
+        (events/flush!)
+        (is (= 0.8 (get-in (zone) [:limit 2])) "the zone stays as it was")
+        (ui/wait-for! #(not (get-in (app-state) [:ui :dialogs :confirm :open?])))))))
+
 (deftest cancelled-field-shows-the-stored-zone-test
   (let [robot (ui/robot)]
     (with-projector! {:limit [-0.8 -0.8 0.8 0.8] :blocked []} :running? true)

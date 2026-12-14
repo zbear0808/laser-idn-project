@@ -1,6 +1,6 @@
 # From install to first light: a scan that says what it found, an address that answers, a table of what works
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** 2779e7f0 (its `src/` is `ae55a75c`'s)
+**Status:** Done (FL0–FL3, alpha wave 2; as built: `as-built-fl0-fl3.md`)   **Last verified against:** a59fc769 (as-built-fl0-fl3.md re-finds the citations)
 **Depends on:** honest-status/P1, honest-status/P3, honest-status/P4, safe-by-default/P2, tech-debt/07-idn-hello/P3 (Q2), release-build/P3, release-build/P5, and the branch `license-exception/notices` (no plan folder)   **Supersedes:** none
 **Related findings:** alpha-readiness 04 F1, F6, F8; 05 #3, #6, #11; 01 F5, F6, F7; ux-review FR-2, FR-3, RS-6; 06 F7, F8
 
@@ -8,7 +8,9 @@ Tier 2: path rule 2 (IDN is a wire format). FL1 sends the scan request to more a
 
 ## Start here
 
-Nothing is built. Next come the owner's answers (below), then FL1, which waits on no other plan. FL0 (docs) follows once the README edits of `license-exception/notices` and release-build P5 are in.
+**Owner (2026-12-13):** every question in this plan is answered ★. 
+
+Built on `first-light/all` (as-built-fl0-fl3.md): honest-status's words first (its P0, Q1), then FL1, FL2, FL3 and FL0. FL0 went in before `license-exception/notices` and release-build P5 (wave 2's brief: the release lane owns README's install section, this lane the hardware table and First light), so the integrator resolves README where they meet.
 
 A stranger's first hour goes: install, launch, Scan, see a laser, tick On, Stream, see light. Today each step can fail without a word, or say the wrong thing (§1). Other plans already cover much of this, and this plan doesn't plan their parts again:
 
@@ -124,7 +126,7 @@ All confirmed at HEAD by reading the code. *Ran* marks what a reviewer reproduce
 | the scan's request id, `current-scan?` (`projector.clj:76-78`) | FL2's `:check-id`: a stale answer changes nothing |
 | `h/show-notice` (`events/helpers.clj:64`) | FL2's Stream-on notice |
 | `card-status-text`, `card-menu-items` (`rig_strip.clj:48-60`, `:264-284`) | FL2's card line and its menu item |
-| `addons/current-platform` (`output/addons.clj:68-80`), `{:os :macos\|:windows\|:linux\|:other}` | FL3's `:os`, read in the effects, never in a sub |
+| `app-dirs/platform` (`common/app_dirs.clj:10`; was `addons/current-platform`), `{:os :macos\|:windows\|:linux\|:other}` | FL3's `:os`, read in the effects, never in a sub |
 | idn-mock-receiver (`test/laser_show/test_support/fake_dac.clj`, pinned in `deps.edn:105`) | FL2's oracle: a real Hello server on loopback |
 | honest-status's `[:rig-ui :last-scan]`, `words/scan-summary`, `words/laser-error`, `:reply` slot (its §4 P3, §7.3, §7.5–7.6) | FL3 extends them; FL2 fills `:reply` |
 
@@ -144,7 +146,7 @@ All confirmed at HEAD by reading the code. *Ran* marks what a reviewer reproduce
 
 **FL2 (check an address)**
 - `laser-show.idn.hello`: NEW `(check-unit host port timeout-ms)` → §7.2's result map. It resolves host, sends `create-packet-header CMD_SCAN_REQUEST 0 1` to `host:port`, waits up to `timeout-ms` for a scan response from that address, then sends the service map request to it and waits as long again. A failed resolve or send is returned as `{:state :failed :error (u/error-text e) :class "<exception class>"}`, never thrown.
-- `laser-show.events.core` (existing): NEW effect `:projectors/check [{:projector-id :check-id :host :port} …]`, registered beside `:projectors/scan` (`:773`). For each entry it submits one pool task that runs `hello/check-unit host port CHECK_TIMEOUT_MS` (NEW const, 1000) and dispatches `:projectors/check-result` with the result, `:os` (`addons/current-platform`) and `:networks` (`discovery/interfaces`).
+- `laser-show.events.core` (existing): NEW effect `:projectors/check [{:projector-id :check-id :host :port} …]`, registered beside `:projectors/scan` (`:773`). For each entry it submits one pool task that runs `hello/check-unit host port CHECK_TIMEOUT_MS` (NEW const, 1000) and dispatches `:projectors/check-result` with the result, `:os` (`app-dirs/platform`) and `:networks` (`discovery/interfaces`).
 - `laser-show.events.handlers.projector` (existing):
   - `h/with-checks` (NEW, below) is called from `handle-projectors-add-manual` (`:202-230`), IDN branch, and from `handle-projectors-update-settings` (`:281-302`) when `:host` or `:port` was applied.
   - NEW `:projectors/check-address {:projector-id}` (the menu) and NEW `:projectors/check-result`: stores the result only when `:check-id` matches and the projector still exists. When the result's `:batch` is a Stream-on batch, the result is `:silent` or `:failed`, and output is running, it posts the notice of §7.3.
@@ -268,7 +270,7 @@ The README names no DAC as "working" until its manual-check row is ticked. It cl
 5. "No answer" is never shown as an error, and never claims the laser receives nothing (Q4).
 6. FL1: every scan address gets exactly one request, and each `[unit-id address]` is listed once.
 7. `[:rig-ui :reach]` is never saved or undone.
-8. The OS is read in effects only (`addons/current-platform`); subs and words get it as data.
+8. The OS is read in effects only (`app-dirs/platform`); subs and words get it as data.
 
 ## 8. Tests (named test vars + fixtures)
 

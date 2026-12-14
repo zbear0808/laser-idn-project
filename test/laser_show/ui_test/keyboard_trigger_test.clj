@@ -140,14 +140,16 @@
 
 (deftest escape-always-stops-test
   (bind! :escape {:type :trigger-cue :target [0 0]})
-  (let [robot (ui/robot)]
+  (let [robot (ui/robot)
+        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
     (doseq [selector ["#main-layout" "#bpm-input"]]
       (testing selector
+        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
         (events/dispatch! {:event/type :transport/play})
         (ui/wait-for! playing?)
         (ui/focus! robot selector)
         (ui/press! robot KeyCode/ESCAPE)
-        (ui/wait-for! #(not (playing?)))
+        (ui/wait-for! #(and (dark?) (not (playing?))))
         (is (nil? (cue [0 0])))
         (is (empty? @*key-edges*))))))
 
@@ -223,9 +225,12 @@
     (start-learn! target)
     (ui/wait-for! #(and (playing?) (= target (learning-target))))
     (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(and (nil? (learning-target)) (not (playing?))))
+    (ui/wait-for! #(nil? (learning-target)))
+    (is (events/flush!))
+    (is (playing?) "Escape cancels only the learn (dark-means-dark R5)")
+    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and turns no BLACKOUT on")
     (is (nil? (binding-for :escape)))
-    (is (empty? @*key-edges*) "Escape cancels the learn and reaches Stop, without becoming a trigger")))
+    (is (empty? @*key-edges*) "without becoming a trigger")))
 
 (deftest learn-captures-unbound-space-instead-of-play-test
   (let [robot (main-robot!)

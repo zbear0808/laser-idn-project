@@ -2,7 +2,7 @@
   "The rig file on disk (plans/2026-11-19-zones/09@e842569c §4, §7): read at startup
    whatever it holds, written atomically with a backup, one window at a
    time, and by a writer that keeps only the newest rig. Every test works in
-   a temp folder of its own: none reaches the user's ~/LaserShowProjects."
+   a temp folder of its own: none reaches the user's app folder."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -13,6 +13,7 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.wait :as wait])
   (:import [java.io File]
            [java.time LocalDateTime ZoneId]
@@ -352,17 +353,12 @@
         "Redo's: no Balcony")))
 
 (deftest default-rig-file-test
-  (let [home-rig (str (System/getProperty "user.home") File/separator "LaserShowProjects")]
-    (is (not (str/starts-with? (str (.getAbsoluteFile (io/file (persistent/default-rig-file)))) home-rig))
+  (let [tmp (.getAbsolutePath (io/file (System/getProperty "java.io.tmpdir")))]
+    (is (str/starts-with? (.getAbsolutePath (io/file (persistent/default-rig-file))) tmp)
         "under the test runner, laser-show.rig-file is a temp folder: no test reaches the user's rig")
-    (let [before (System/getProperty "laser-show.rig-file")]
-      (try
-        (System/setProperty "laser-show.rig-file" "/elsewhere/rig.edn")
-        (is (= "/elsewhere/rig.edn" (persistent/default-rig-file)) "the JVM property wins")
-        (System/clearProperty "laser-show.rig-file")
-        (is (= (str persistent/default-projects-dir "/rig.edn") (persistent/default-rig-file))
-            "else ~/LaserShowProjects/rig.edn, beside the shows (Q-ZR-1)")
-        (finally
-          (if before
-            (System/setProperty "laser-show.rig-file" before)
-            (System/clearProperty "laser-show.rig-file")))))))
+    (let [app (str (test-files/temp-dir! "rig-store-app"))]
+      (isolation/with-system-properties {"laser-show.rig-file" "/elsewhere/rig.edn" "laser-show.app-dir" app}
+        #(is (= "/elsewhere/rig.edn" (persistent/default-rig-file)) "the JVM property wins"))
+      (isolation/with-system-properties {"laser-show.rig-file" nil "laser-show.app-dir" app}
+        #(is (= (str (io/file app "rig.edn")) (persistent/default-rig-file))
+             "else rig.edn in the app folder, never among the shows")))))

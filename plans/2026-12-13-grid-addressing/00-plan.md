@@ -1,11 +1,13 @@
 # Cue grid addressing: stable cue ids, the grid a layout over them
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** 2779e7f0 (base ae55a75c)
+**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (base ae55a75c)
 **Depends on:** 2026-12-12-halve-review/H-1 (P1's timeline steps only), 2026-12-03-dark-means-dark (merge order only)   **Supersedes:** none   **Related findings:** alpha-readiness 04 F7, 05 #13; ux-review 02 BL-1, BL-10, F1, Q15; alpha-readiness 03 A1 (format versions)
 
 Tier 2: it changes saved files (`content.edn`'s `[:chains :cue-chains]` and `[:chains :effect-chains]`, `project-metadata.edn`'s `[:grid]`, `[:config :vibes]` and `[:config :input :trigger-map]`, and a show's recorded items).
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. Halve review H-1 is not answered: the Shows stack stays, so P1t runs.
 
 Nothing is built. **Next is** the owner's answers to G1–G3 below. Then P0 (the pins), P1, P2 and P3 in order, by one agent, because every phase changes the same state shape and `vibes/refs.clj`. The contract (`01-contract.md`) has the saved-file and binding examples, before and after.
 

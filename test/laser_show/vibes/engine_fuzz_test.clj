@@ -163,7 +163,12 @@
             voice-cells (vec (distinct (keep :cell (vals (get-in state [:vibe-runtime :voices])))))]
         (cond
           (< (.nextInt rng 100) (if blackout? 20 1))
-          {:kind :vibe :event {:event/type :vibe/press :role :blackout}}
+          (if blackout?
+            {:kind :vibe :event {:event/type :vibe/press :role :blackout :src (one-of rng [:input :pad])}
+             :next (if (.nextBoolean rng)
+                     {:kind :tick :ticks 61 :next {:kind :vibe :event {:event/type :vibe/release :role :blackout}}}
+                     {:kind :vibe :event {:event/type :vibe/release :role :blackout} :quick? true})}
+            {:kind :vibe :event {:event/type :vibe/press :role :blackout}})
 
           (< (.nextInt rng 100) 5)
           (let [from (if (.nextBoolean rng) (get-in state [:vibe-runtime :current]) (vibe))]
@@ -305,9 +310,12 @@
        (bad "inv 3: bag " k " is inconsistent " (pr-str (vr state :bags k))))
      (when (vr state :blackout?)
        (concat
+        (when (true? (get-in state [:playback :playing?]))
+          [(bad "dark-means-dark inv 1: the transport plays during blackout, " (count (get-in state [:playback :active-cues])) " cues lit")])
         (for [k [:voices :held :duck :fx-on]
-              :when (seq (vr state k))]
-          (bad "inv 6: during blackout " k " is " (pr-str (vr state k))))
+              :let [v (cond-> (vr state k) (= :held k) (dissoc :blackout))]
+              :when (seq v)]
+          (bad "inv 6: during blackout " k " is " (pr-str v)))
         (for [r [:hit :accent :flash]
               :when (:held? (pulse state r))]
           (bad "04 inv 9: during blackout " r "'s pulse is held")))))))
@@ -427,7 +435,7 @@
 (defn- check-stuck-holds
   [state now view]
   (concat
-   (for [[role {:keys [at]}] (select-keys (vr state :held) [:vibe])
+   (for [[role {:keys [at]}] (select-keys (vr state :held) [:vibe :blackout])
          :when (>= (- now at) hold-limit-ms)]
      (bad "07 inv 5: " role " is held " (- now at) " ms, past the limit, after a tick"))
    (for [r [:hit :accent :flash]
@@ -576,7 +584,8 @@
                                          (check-auto (-> before (update-in [:vibe-runtime :held] dissoc :flash) (let-go :flash))
                                                      {:event/type ::flash-release :reason :flash :from (vr before :current)}
                                                      after t))
-                       :else (when (and changed? (not= :vibe role))
+                       :else (when (and changed? (not= :vibe role)
+                                        (not (and (= :blackout role) (vr before :blackout?) (not (vr after :blackout?)))))
                                [(bad "06 inv 1: releasing " role " changed the vibe")]))
        :vibe/set-auto (concat
                        (when changed? ["06: AUTO's switch changed the vibe"])
@@ -592,7 +601,7 @@
        (restarted (str type " " role "'s change of the vibe")))
      (when (and (= [:vibe/release :vibe] [type role]) (= [:locked :active] [(vr before :rotation) (vr after :rotation)]))
        (restarted "unlocking"))
-     (when (and (= [:vibe/press :blackout] [type role]) (vr before :blackout?)
+     (when (and (= [:vibe/release :blackout] [type role]) (vr before :blackout?) (not (vr after :blackout?))
                 (get-in after [:config :vibes :library (vr after :current)]))
        (restarted "BLACKOUT going off")))))
 

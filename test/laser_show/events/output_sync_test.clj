@@ -15,7 +15,8 @@
 
 (def projector-a
   {:name "A" :host "10.0.0.1" :port 7255 :service-id 0 :enabled? true
-   :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+   :output-config {:color-bit-depth 8 :xy-bit-depth 16}
+   :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []}})
 
 (defn- streaming-state
   ([] (streaming-state true))
@@ -48,15 +49,17 @@
                          ["enable" {:event/type :projectors/set-enabled :projector-id :b :enabled? true}]
                          ["disable" {:event/type :projectors/set-enabled :projector-id :a :enabled? false}]
                          ["enable all by IP" {:event/type :projectors/enable-all-by-ip
-                                              :address "10.0.0.2"}]
-                         ["add manual" {:event/type :projectors/add-manual
-                                        :name "C" :host "10.0.0.3" :port 7255}]]]
+                                              :address "10.0.0.2"}]]]
     (testing label
       (let [effects (run (streaming-state) event)]
         (is (= (:projectors (:state effects)) (:projectors (refresh effects)))
             "the sync carries the new projector snapshot")))
     (testing (str label ", not streaming")
-      (is (nil? (refresh (run (streaming-state false) event)))))))
+      (is (nil? (refresh (run (streaming-state false) event))))))
+  (testing "Add Manual… adds a laser off: no engine to build, no sync"
+    (let [effects (run (streaming-state) {:event/type :projectors/add-manual :name "C" :host "10.0.0.3" :port 7255})]
+      (is (= 3 (count (get-in effects [:state :projectors]))))
+      (is (nil? (refresh effects))))))
 
 (deftest open-keeps-the-engines-test
   (let [other-show (persistent/project-files (-> (domains/build-initial-state)
@@ -153,9 +156,7 @@
 (deftest driver-config-edit-resyncs-test
   (doseq [[label event] [["its port" {:event/type :projectors/update-driver-config :projector-id :c :key :port :value "7300"}]
                          ["its host" {:event/type :projectors/update-driver-config :projector-id :c :key :host :value "10.0.0.20"}]
-                         ["its scan rate" {:event/type :projectors/update-settings :projector-id :c :updates {:scan-rate 30000}}]
-                         ["added by hand" {:event/type :projectors/add-manual :driver :lsps :name "D"
-                                           :driver-config {:host "127.0.0.1"}}]]]
+                         ["its scan rate" {:event/type :projectors/update-settings :projector-id :c :updates {:scan-rate 30000}}]]]
     (testing label
       (let [effects (run (with-bridge true) event)]
         (is (some? (refresh effects)))

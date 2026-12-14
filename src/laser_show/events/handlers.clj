@@ -6,6 +6,7 @@
    [laser-show.events.handlers.effects :as effects-handlers]
    [laser-show.events.handlers.cue-chain :as cue-chain]
    [laser-show.events.handlers.projector :as projector-handlers]
+   [laser-show.events.handlers.recovery :as recovery]
    [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
    [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
@@ -22,6 +23,7 @@
    [laser-show.events.handlers.input :as input-handlers]
    [laser-show.events.handlers.djlink :as djlink-handlers]
    [laser-show.events.handlers.rekordbox-import :as rekordbox-import-handlers]
+   [laser-show.events.handlers.settings-autosave :as settings-autosave]
    [laser-show.events.handlers.ilda :as ilda-handlers]
    [laser-show.events.handlers.triggers :as triggers]
    [laser-show.events.handlers.vibes :as vibes]
@@ -45,6 +47,7 @@
       "cue-chain" (cue-chain/handle event)
       "projectors" (projector-handlers/handle event)
       "rig" (rig-handlers/handle event)
+      "recovery" (recovery/handle event)
       "zone-groups" (zone-groups/handle event)
       "zone-patterns" (zone-patterns-handlers/handle event)
       "pattern-pads" (zone-patterns-handlers/handle event)
@@ -69,6 +72,7 @@
       "modulator" (modulator/handle event)
       "keyframe" (keyframe/handle event)
       "input" (input-handlers/handle event)
+      "settings" (settings-autosave/handle event)
       "djlink" (djlink-handlers/handle event)
       "rekordbox-import" (rekordbox-import-handlers/handle event)
       "ilda" (ilda-handlers/handle event)

@@ -10,10 +10,10 @@
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
@@ -147,13 +147,19 @@
 
 (defn- fitted
   [state]
-  (let [fit #(update-in % [:config :window] merge headless-window)]
-    (-> state fit (history/backfill-baseline fit))))
+  (update-in state [:config :window] merge headless-window))
 
 (defn- no-real-carabiner
   []
   (log/error "A UI test asked for a real Carabiner connection: refused (stand one in with input.fixtures/with-carabiner)")
   false)
+
+(defn- loopback-checks-only
+  [check-unit]
+  (fn [host port timeout-ms]
+    (if (or (= "localhost" host) (str/starts-with? (str host) "127."))
+      (check-unit host port timeout-ms)
+      {:state :silent :address host})))
 
 (defn- skip-unmounted
   [tests report error]
@@ -185,6 +191,7 @@
         tested (atom nil)]
     (isolation/isolated
      #(with-redefs [bc/connect no-real-carabiner
+                    hello/check-unit (loopback-checks-only hello/check-unit)
                     app/starter-state (fn [] (fitted (starter)))]
         (log-uncaught! (take-uncaught!) "between tests")
         (try
@@ -246,8 +253,9 @@
       (f))))
 
 (defn note
-  "A MIDI note event on channel 1, as the input router gets one now: type
-   is :note-on (velocity 1.0) or :note-off."
+  "A MIDI note event on channel 1 with no :device (an input's events name
+   it: input.midi/create-midi-handler): type is :note-on (velocity 1.0) or
+   :note-off."
   [type n]
   {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
    :timestamp (System/currentTimeMillis)})

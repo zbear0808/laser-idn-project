@@ -212,6 +212,7 @@
                  :alignment :center-left
                  :style-class "dialog-header"
                  :children [{:fx/type inline-edit/inline-edit-text
+                             :id-prefix "cue-chain"
                              :dialog-id :cue-chain-editor
                              :value chain-name
                              :placeholder default-name
@@ -317,11 +318,13 @@
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
                             (assoc (common/controls-button col row :cue)
+                                   :id "cue-chain-triggers"
                                    :tooltip {:fx/type :tooltip
                                              :text "The keys, MIDI and OSC messages that play this cue"})
                             {:fx/type :region
                              :h-box/hgrow :always}
                             {:fx/type :button
+                             :id "cue-chain-new-show"
                              :text "New Show from Cue"
                              :min-width :use-pref-size
                              :style-class "button-secondary"
@@ -333,7 +336,7 @@
                                           (events/dispatch! {:event/type :shows/new-from-cue
                                                              :col col
                                                              :row row}))}
-                            (common/close-button :cue-chain-editor)]}]}))
+                            (assoc (common/close-button :cue-chain-editor) :id "cue-chain-close")]}]}))
 
 (defn cue-chain-editor-dialog
   [{:keys [fx/context]}]

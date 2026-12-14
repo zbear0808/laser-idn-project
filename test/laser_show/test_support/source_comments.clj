@@ -13,7 +13,7 @@
 
 (def roots
   "The paths the rule covers, from the repo's root."
-  ["src" "test" "dev" "build.clj" "scripts" ".clj-kondo/hooks" ".agents/skills" "test-resources/addons"
+  ["src" "test" "dev" "build.clj" "build_test.clj" "scripts" ".clj-kondo/hooks" ".agents/skills" "test-resources/addons"
    "test-resources/callgraph-fixture" "test-resources/test-pyramid-fixture"])
 
 (def exempt

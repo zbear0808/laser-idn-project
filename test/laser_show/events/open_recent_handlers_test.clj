@@ -93,5 +93,5 @@
         (testing "one gone since the menu showed it: Open's notice, and the show stays"
           (let [gone (str (io/file dir "gone.zip"))]
             (events/event-handler {:event/type :file/open-recent :file-path gone})
-            (is (= "Could not open gone.zip" (get-in (state/get-raw-state) [:ui :notice :text])))
+            (is (= "Could not open gone.zip: it isn't there" (get-in (state/get-raw-state) [:ui :notice :text])))
             (is (= path (get-in (state/get-raw-state) [:project :current-file])))))))))

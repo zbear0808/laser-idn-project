@@ -4,6 +4,7 @@
    field's parser, the inspector's title, and a calibration box's event."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.state.domains :as domains]
+            [laser-show.status.words :as words]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.components.rig-strip :as rig-strip]
             [laser-show.views.tabs.projectors]))
@@ -29,50 +30,75 @@
       "a live fps to one decimal, then the scan-rate note, then the warning")
   (is (= "Streaming" (output-status-text {:state :streaming})))
   (is (= "Starting…" (output-status-text {:state :starting})))
-  (is (= "Error: no host" (output-status-text {:state :error :error "no host"})))
+  (is (nil? (output-status-text {:state :error :error "No host"})) "an error is card-status-text's, in words")
   (is (nil? (output-status-text nil)) "not streaming: no line")
   (is (= "Streaming · 59.8 fps · Corner Pin skipped"
          (output-status-text {:state :streaming :fps 59.8 :warning "Corner Pin skipped"}))
       "a skipped calibration effect is named")
-  (is (= "Safety error: output off"
-         (output-status-text {:state :error :kind :safety :error "Safety error: output off" :detail "boom"}))
-      "a safety error says the output is off, without \"Error: \""))
-
-(deftest driver-status-text-test
-  (is (= "In use by ShowCtl on 10.0.0.3"
-         (output-status-text {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true}))
-      "a device another program has says so, without \"Error: \"")
-  (is (= "Error: The output driver is not responding"
-         (output-status-text {:state :error :error "The output driver is not responding"})))
-  (is (= "Error: Output driver :acme/nova is not installed"
-         (output-status-text {:state :error :error "Output driver :acme/nova is not installed"})))
   (is (= "Streaming · 59.8 fps · Interlock open"
          (output-status-text {:state :streaming :fps 59.8 :warning "Interlock open" :driver-info {:interlock? true}}))
       "the driver's warning comes last"))
 
+(def ^:private nova {:name "Nova" :found? true :driver-installed? true})
+
 (deftest card-status-text-test
-  (is (= {:text "Driver not installed" :tooltip "Output driver :acme/nova is not installed"}
+  (is (= {:text "Driver not installed" :tone :fault
+          :tooltip "Nova: its driver, :acme/nova, isn't installed. Put its add-on in the Add-ons folder. (Output driver :acme/nova is not installed)"}
          (rig-strip/card-status-text {:state :error :error "Output driver :acme/nova is not installed"}
-                                     {:found? true :driver-installed? false}))
-      "short on the card, the whole message in its tooltip")
-  (is (= {:text "Driver not responding" :tooltip "The output driver is not responding"}
-         (rig-strip/card-status-text {:state :error :kind :stuck :error "The output driver is not responding"}
-                                     {:found? true :driver-installed? true})))
-  (is (= {:text "In use by ShowCtl on 10.0.0.3" :tooltip "In use by ShowCtl on 10.0.0.3"}
-         (rig-strip/card-status-text {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true}
-                                     {:found? true :driver-installed? true})))
-  (is (= {:text "Safety error: output off" :tooltip "boom"}
-         (rig-strip/card-status-text {:state :error :kind :safety :error "Safety error: output off" :detail "boom"}
-                                     {:found? true :driver-installed? true})))
-  (is (= {:text "Not found in the last scan" :tooltip "Not found in the last scan"}
-         (rig-strip/card-status-text nil {:found? false :driver-installed? true})))
-  (is (nil? (rig-strip/card-status-text nil {:found? true :driver-installed? true}))))
+                                     (assoc nova :driver-installed? false)))
+      "short on the card; the sentence, what to do and the raw text in its tooltip")
+  (is (= {:text "Driver not responding" :tone :fault
+          :tooltip "Nova: its driver isn't responding. Turn it off. (The output driver is not responding)"}
+         (rig-strip/card-status-text {:state :error :kind :stuck :error "The output driver is not responding"} nova)))
+  (is (= {:text "In use by ShowCtl on 10.0.0.3" :tooltip "Nova: in use by ShowCtl on 10.0.0.3." :tone :attention}
+         (rig-strip/card-status-text {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} nova)))
+  (is (= {:text "Safety: dark" :tone :fault :tooltip "Nova: its safety check failed, so it is dark. Open its card. (boom)"}
+         (rig-strip/card-status-text {:state :error :kind :safety :error "Safety error: output off" :detail "boom"} nova)))
+  (is (= {:text "Can't find host" :tone :fault
+          :tooltip "Nova: can't find nova.invalid on the network. Check its host name. (java.net.UnknownHostException: nova.invalid)"}
+         (rig-strip/card-status-text {:state :error :error "java.net.UnknownHostException: nova.invalid"}
+                                     (assoc nova :host "nova.invalid" :port 7255)))
+      "no Java class name on the card")
+  (is (= {:text "Streaming · 60.0 fps" :tooltip "Streaming · 60.0 fps" :tone nil}
+         (rig-strip/card-status-text {:state :streaming :fps 60.0} nova)))
+  (is (= {:text "Streaming · 60.0 fps · Interlock open" :tooltip "Streaming · 60.0 fps · Interlock open" :tone :attention}
+         (rig-strip/card-status-text {:state :streaming :fps 60.0 :warning "Interlock open"} nova)))
+  (is (= {:text "Not found in the last scan" :tooltip "Not found in the last scan" :tone :attention}
+         (rig-strip/card-status-text nil (assoc nova :found? false))))
+  (is (nil? (rig-strip/card-status-text nil nova))))
+
+(deftest card-status-shows-the-address-check-test
+  (let [truss {:name "Truss" :host "10.0.0.5" :port 7255 :service-id 1 :found? true :driver-installed? true}
+        silent {:state :silent :host "10.0.0.5" :address "10.0.0.5" :at-ms 0}
+        answering {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "Truss" :outputs [] :at-ms 0}]
+    (is (= "No answer from 10.0.0.5" (:text (rig-strip/card-status-text nil (assoc truss :reach silent))))
+        "not streaming: the check's line")
+    (is (= "Answers · Truss" (:text (rig-strip/card-status-text nil (assoc truss :reach answering :found? false))))
+        "an answer beats \"Not found in the last scan\"")
+    (is (= {:text "Streaming · 60.0 fps · no answer" :tone :attention}
+           (select-keys (rig-strip/card-status-text {:state :streaming :fps 60.0} (assoc truss :reach silent)) [:text :tone]))
+        "streaming, it says so, in amber, and never claims the laser gets nothing")
+    (is (= "Streaming · 60.0 fps" (:text (rig-strip/card-status-text {:state :streaming :fps 60.0} (assoc truss :reach answering)))))
+    (is (= "Can't find host"
+           (:text (rig-strip/card-status-text {:state :error :error "java.net.UnknownHostException: x"} (assoc truss :reach silent))))
+        "an error, as before")))
 
 (deftest rig-header-text-test
   (is (= "4 outputs · 3 on" (rig-strip/header-text [{:enabled? true} {:enabled? true} {:enabled? false} {:enabled? true}])))
   (is (= "1 output · 1 on" (rig-strip/header-text [{:enabled? true}])))
   (is (= "Tick On on a card to send it output." (rig-strip/header-text [{:enabled? false} {:enabled? false}])))
   (is (= "No lasers yet: Scan finds them, or add one with Add Manual..." (rig-strip/header-text []))))
+
+(deftest rig-header-lines-test
+  (let [scan {:at-ms 0 :timeout-ms 3000 :found 0 :new 0 :networks []}]
+    (is (= {:count "No lasers yet: Scan finds them, or add one with Add Manual..." :scan nil}
+           (rig-strip/header-lines [] nil))
+        "before a scan: what to do")
+    (is (= {:count nil :scan (words/scan-summary scan [])} (rig-strip/header-lines [] scan))
+        "after an empty scan, its sentence takes the place of the hint")
+    (is (= {:count "1 output · 1 on" :scan (words/scan-summary (assoc scan :found 1) [{:enabled? true :found? true}])}
+           (rig-strip/header-lines [{:enabled? true :found? true}] (assoc scan :found 1)))
+        "with cards, the count, then the scan")))
 
 (deftest parse-scan-rate-test
   (doseq [[text expected] [["25000" 25000] ["25 000" 25000] ["25,000" 25000] [" 30000 " 30000]

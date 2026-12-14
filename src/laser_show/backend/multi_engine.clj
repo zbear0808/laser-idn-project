@@ -1,15 +1,15 @@
 (ns laser-show.backend.multi-engine
   "Builds one streaming engine per projector, with a frame provider that
    takes the projector's frame composed from the tick's snapshot
-   (show-time/latest), applies its calibration effects and clips it to its
-   safety zone, on the engine's thread. No engine reads app state: a frame is
-   a function of its snapshot. Starting and stopping is output-runtime's."
+   (show-time/latest), applies its calibration and clips it to its safety
+   zone, on the engine's thread; dark while backend.dark-latch is engaged. No
+   engine reads app state. Starting and stopping is output-runtime's."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
-            [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.domains :as domains]
             [laser-show.animation.chains :as chains]
@@ -82,9 +82,9 @@
   (get-in inputs [:projector-effects projector-id :items]))
 
 (defn- stalled
-  [snapshot now-ns]
+  [snapshot now-ns now-wall-ms]
   (ex-info "Show clock stalled"
-           {:stale-ms (timing/nanos->ms (- (long now-ns) (long (:at-ns snapshot))))}))
+           {:stale-ms (show-time/snapshot-age-ms snapshot now-ns now-wall-ms)}))
 
 (defn- stamp
   [snapshot frame]
@@ -171,25 +171,31 @@
         (vary-meta out assoc :fit (cond-> (assoc record :regions regions)
                                     no-room? (assoc :no-room? true)))))))
 
+(def ^:private latched-frame
+  (with-meta [] {:latched? true}))
+
 (defn- create-projector-frame-provider
   [projector-id]
   (let [smoothed (volatile! nil)]
     (fn []
-      (try
-        (let [snapshot (show-time/latest)
-              _ (when snapshot
-                  (let [now (System/nanoTime)]
-                    (when (show-time/stale? snapshot now)
-                      (throw (stalled snapshot now)))))
-              frame (projector-frame projector-id snapshot)
-              fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
-              frame (cond-> frame fit (vary-meta assoc :fit fit))]
-          (output-errors/ok! [:provider projector-id])
-          frame)
-        (catch Throwable e
-          (output-errors/report! [:provider projector-id] e)
-          (vreset! smoothed nil)
-          nil)))))
+      (if (dark-latch/engaged?)
+        latched-frame
+        (try
+          (let [snapshot (show-time/latest)
+                _ (when snapshot
+                    (let [now (System/nanoTime)
+                          wall (System/currentTimeMillis)]
+                      (when (show-time/stale? snapshot now wall)
+                        (throw (stalled snapshot now wall)))))
+                frame (projector-frame projector-id snapshot)
+                fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
+                frame (cond-> frame fit (vary-meta assoc :fit fit))]
+            (output-errors/ok! [:provider projector-id])
+            frame)
+          (catch Throwable e
+            (output-errors/report! [:provider projector-id] e)
+            (vreset! smoothed nil)
+            nil))))))
 
 (defn create-engine-for-projector
   "An unstarted streaming engine for projector, through its driver at

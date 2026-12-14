@@ -2,8 +2,10 @@
   "Every number a saved show holds, one per path shape, made ##NaN, ##Inf,
    text or nil, opened as Open opens it and played on the show clock: no
    tick nor :input/sync may throw, and nothing that darkens every laser or
-   stops the status may fail. A saved field the fixture doesn't hold isn't swept."
+   stops the status may fail. A saved field the fixture doesn't hold isn't swept;
+   settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
   (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -15,12 +17,12 @@
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
-            [laser-show.input.osc :as osc]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.rigs :as rigs]
@@ -104,10 +106,6 @@
                                                                     :timeline/start 0.0 :timeline/duration 8.0)]})}
                                 (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
                                              model/normalize-timeline-cue)))
-               (assoc-in [:config :osc :address-mappings] (select-keys osc/default-mappings ["/fader1" "/xy/1" "/grid/1/1"]))
-               (assoc-in [:config :midi :channel-filter] #{0 9})
-               (assoc-in [:config :midi :mmc-device-id] 16)
-               (assoc-in [:config :timecode] {:source :mtc :offset-ms 40 :freewheel-ms 1000 :ltc {:device "In" :channel 1} :mtc-input nil})
                (assoc-in [:backend :djlink :session] session))
         decks {:event/type :djlink/decks :session session :mixer? false :state st :time 0
                :decks {1 {:player 1 :loaded? true :track strobe :playing? true :on-air? true :master? true
@@ -132,6 +130,12 @@
                                                                   :i))))
                             (range) x)
         :else []))
+
+(defn- swept-paths
+  [files]
+  (into (sorted-map)
+        (for [[f data] files [shape p] (number-paths data [] [])]
+          [(pr-str (into [f] shape)) (into [f] p)])))
 
 (defn- play
   [st]
@@ -161,9 +165,7 @@
     (try
       (let [base (base-state)
             files (persistent/project-files base)
-            swept (into (sorted-map)
-                        (for [[f data] files [shape p] (number-paths data [] [])]
-                          [(pr-str (into [f] shape)) (into [f] p)]))
+            swept (swept-paths files)
             leaves (vals swept)
             failures (for [p leaves b bad-values
                            :let [r (trouble (play (persistent/apply-loaded-project base (assoc-in files p b) "/tmp/x.zip")))]
@@ -181,10 +183,7 @@
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
-                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
-                     ":osc :address-mappings" ":osc :port" ":window :width"
-                     ":timecode :offset-ms" ":timecode :freewheel-ms" ":timecode :ltc :channel"
-                     ":midi :mmc-device-id"])
+                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
@@ -224,7 +223,20 @@
                                        (catch Exception e (str "Open: " (.getSimpleName (class e)))))]
                           :when r]
                       [b r]))
-            "a window that isn't a map opens"))
+            "a window a show still holds, of any kind, opens"))
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))
+
+(deftest every-swept-show-saves-again-test
+  (let [dir (test-files/temp-dir! "sweep-saves")
+        base (base-state)
+        files (persistent/project-files base)
+        leaves (vals (swept-paths files))]
+    (try
+      (doseq [b [##NaN ##Inf]
+              :let [opened (persistent/apply-loaded-project base (reduce #(assoc-in %1 %2 b) files leaves) "/tmp/x.zip")]]
+        (is (= {:saved? true} (persistent/write-project! (str (io/file dir "swept.zip")) (persistent/project-files opened)))
+            (str "every swept number " b ", opened and saved again")))
+      (finally
+        (test-files/delete-tree! dir)))))

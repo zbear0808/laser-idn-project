@@ -1,9 +1,9 @@
 (ns laser-show.backend.streaming-engine
   "One projector's streaming thread: it decides when a frame goes out,
-   sanitizes it and cuts it to the driver's limit, keeps stats and blanks
-   after an error. Drivers are called only on that thread and its
-   output-close-<id> thread, through driver/with-loader, except :status
-   (docs/OUTPUT_DRIVERS.md §1.4). Errors go under [:engine id] for the run."
+   sanitizes it and cuts it to the driver's limit, keeps stats, blanks
+   after an error, and sends DARK_FRAMES [] before a stop's close (C-13).
+   Drivers are called only on that thread and its output-close-<id> thread,
+   through driver/with-loader, except :status (docs/OUTPUT_DRIVERS.md §1.4). Errors go under [:engine id] for the run."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -33,6 +33,12 @@
   "How long stopping an engine waits for its driver's :close!, which runs on
    its own thread (01 §1.1). One that takes longer is logged and left behind."
   500)
+
+(def ^:const DARK_FRAMES
+  "How many [] a stopping projector's streaming thread sends, one frame
+   interval apart, before its :close!, so a lost close still leaves the DAC
+   dark (C-13)."
+  3)
 
 (def ^:private initial-stats
   {:frames-sent 0
@@ -103,6 +109,7 @@
      :busy? (atom false)
      :driver-status (atom nil)
      :status-warned? (atom false)
+     :stop-deadline (atom 0)
      :thumbnail (atom nil)}))
 
 (defonce ^:private ^AtomicLong owner-tokens (AtomicLong.))
@@ -276,6 +283,32 @@
                                #(if % (+ (* 0.9 (double %)) (* 0.1 (double tick-to-send-us)))
                                     (double tick-to-send-us)))))))
 
+(defn- dark-frame!
+  [engine session owner woke interval-ns in-time?]
+  (let [driver (:driver engine)]
+    (try
+      (when (or (nil? (:ready? driver))
+                (await-ready! driver session woke interval-ns in-time?))
+        (send-frame! engine (t/empty-frame) session owner :stop))
+      true
+      (catch Throwable e
+        (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
+                   (:id engine) "closed; closing it now")
+        false))))
+
+(defn- send-dark-tail!
+  [engine session owner interval-ns last-sent]
+  (let [cutoff (- (long @(:stop-deadline engine)) (quot (long interval-ns) 4))
+        in-time? (fn [] (and (< (System/nanoTime) cutoff)
+                             (identical? session @(:session engine))))]
+    (loop [i 0
+           at (+ (long last-sent) (quot (long interval-ns) 2))]
+      (when (< i DARK_FRAMES)
+        (timing/park-until (if (< at cutoff) at (System/nanoTime)) in-time?)
+        (let [woke (System/nanoTime)]
+          (when (and (in-time?) (dark-frame! engine session owner woke interval-ns in-time?))
+            (recur (inc i) (+ woke (long interval-ns)))))))))
+
 (defn- streaming-loop
   [engine session owner]
   (let [{:keys [frame-provider frame-signal fps running? stats driver max-points]} engine
@@ -290,6 +323,7 @@
         clock-paced? (fn [] (boolean (and frame-signal ((:running? frame-signal)))))
         deadline (volatile! (System/nanoTime))
         last-sent (volatile! nil)
+        last-threw (volatile! false)
         last-attempt (volatile! nil)
         seen (volatile! -1)
         reopen (volatile! false)
@@ -325,6 +359,7 @@
                       [packet-count duration-us] (send-frame! engine frame session owner :normal)
                       sent (System/nanoTime)]
                   (vreset! last-sent sent)
+                  (vreset! last-threw false)
                   (profiler/record-idn-streaming! (/ (+ (- produced produce-start) (- sent send-start)) 1000.0))
                   (swap! stats #(assoc (update-stats % sent duration-us packet-count target-us
                                                      (when (and new-tick? at-ns) (/ (- sent (long at-ns)) 1000.0)))
@@ -332,6 +367,7 @@
                   (report-ok! engine run)))
               
               (catch Throwable e
+                (vreset! last-threw true)
                 (record-outcome! engine owner :unknown)
                 (report-error! engine run e)
                 (cond
@@ -348,6 +384,7 @@
                       (await-gap!)
                       (send-frame! engine (t/empty-frame) session owner :recovery)
                       (vreset! last-sent (System/nanoTime))
+                      (vreset! last-threw false)
                       (catch Throwable e2
                         (report-error! engine run e2)
                         (when (and @running? (reopen? e2))
@@ -360,9 +397,12 @@
               (if paced?
                 (vreset! deadline (+ now interval-ns))
                 (vswap! deadline timing/next-deadline now interval-ns)))))))
-    (when @reopen
-      (log/info "Output driver" (:driver-id engine) "asked to reopen" (:id engine))
-      true)))
+    (if @reopen
+      (do (log/info "Output driver" (:driver-id engine) "asked to reopen" (:id engine))
+          true)
+      (do (when (and @last-sent (not @last-threw))
+            (send-dark-tail! engine session owner interval-ns @last-sent))
+          nil))))
 
 (defn- id-name [engine]
   (let [id (:id engine)]
@@ -488,12 +528,13 @@
   (log/info "Streaming engine stopped:" (:id engine)))
 
 (defn stop-all!
-  "Stop engines together: clear each running? flag first, end each run,
-   then join each thread (one STOP_JOIN_MS deadline) and close its session.
-   An interrupt ends the waits, never the closes. Returns the engines stopped."
+  "Stop engines together: clear each running? flag, end each run, join each
+   thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside
+   it), then close its session. An interrupt ends the waits, never the closes."
   [engines]
-  (let [stopping (filterv #(compare-and-set! (:running? %) true false) engines)
-        deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))]
+  (let [deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
+        _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
+        stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
     (run! revoke-run! stopping)
     (doseq [engine stopping]
       (when-let [^Thread thread @(:thread engine)]
