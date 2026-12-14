@@ -212,7 +212,7 @@
   (-> state
       (assoc :playback (:playback initial))
       (update :trigger-runtime clear-input-holds)
-      (assoc :vibe-runtime (:vibe-runtime initial))
+      (assoc :vibe-runtime (assoc (:vibe-runtime initial) :blackout? (true? (get-in state [:vibe-runtime :blackout?]))))
       (assoc :recording (assoc (:recording initial)
                                :settings (get-in state [:recording :settings] (get-in initial [:recording :settings]))
                                :next-seq (get-in state [:recording :next-seq] (get-in initial [:recording :next-seq]))))

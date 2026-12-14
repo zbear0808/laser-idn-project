@@ -1,5 +1,6 @@
 (ns laser-show.views.toolbar
-  "Toolbar component with transport controls, BPM, beat indicator, and connection status."
+  "Toolbar component with transport controls, BLACKOUT, BPM, beat indicator, and
+   connection status."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -11,7 +12,9 @@
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
-            [laser-show.views.components.text :as text]))
+            [laser-show.vibes.engine :as engine]
+            [laser-show.views.components.text :as text])
+  (:import [javafx.scene.control ProgressBar]))
 
 (defn- transport-button
   [{:keys [icon tooltip on-action active? context-menu]}]
@@ -74,6 +77,50 @@
                  :style (trigger-bank/learn-prompt-style)
                  :visible (some? learn)
                  :managed (some? learn)}]}))
+
+(defn- redraw-hold-bar!
+  [^ProgressBar bar _ held-at]
+  (.setProgress bar (if (number? held-at)
+                      (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/restore-hold-ms)))
+                      0.0)))
+
+(defn- blackout-button
+  [{:keys [fx/context]}]
+  (let [{:keys [on? held-at]} (fx/sub-ctx context subs/blackout-control)
+        held? (some? held-at)
+        pointer {:event/type :vibe/pointer :role :blackout}]
+    {:fx/type :v-box
+     :alignment :center
+     :children [{:fx/type :label
+                 :id "blackout-btn"
+                 :text (if on? "BLACKOUT ON · hold 1 s" "BLACKOUT")
+                 :focus-traversable false
+                 :max-height Double/MAX_VALUE
+                 :style-class (cond-> ["blackout-btn"]
+                                on? (conj "blackout-btn-on")
+                                held? (conj "blackout-btn-held"))
+                 :tooltip {:fx/type :tooltip
+                           :text (if on?
+                                   "Hold for 1 s, then let go: the held cues and the vibe's bed come back."
+                                   "BLACKOUT · Esc. Every laser dark now, test patterns too, and it stays dark: cue presses wait. Hold it for 1 s to bring the light back.")}
+                 :on-mouse-pressed pointer
+                 :on-mouse-released pointer
+                 :on-touch-pressed pointer
+                 :on-touch-released pointer}
+                {:fx/type clock-view/ext-clock-redraw
+                 :redraw! #'redraw-hold-bar!
+                 :every-ms 40
+                 :sample-every-interval? true
+                 :desc {:fx/type :progress-bar
+                        :id "blackout-hold-bar"
+                        :style-class ["progress-bar" "blackout-hold-bar"]
+                        :max-width Double/MAX_VALUE
+                        :focus-traversable false
+                        :mouse-transparent true
+                        :progress 0.0
+                        :user-data held-at
+                        :visible held?
+                        :managed held?}}]}))
 
 (def trigger-mode-options
   "Options for global trigger mode dropdown."
@@ -222,15 +269,15 @@
 
 (defn- output-held-chip
   [{:keys [fx/context]}]
-  (let [held (fx/sub-ctx context subs/held-cue-count)]
+  (let [{:keys [held chip tooltip]} (fx/sub-ctx context subs/dark-status)
+        shown? (boolean (and held (pos? held)))]
     {:fx/type :label
      :id "output-held-chip"
-     :text (str "OUTPUT OFF · " (cues-text held) " held")
+     :text (str chip)
      :style-class "output-held-chip"
-     :tooltip {:fx/type :tooltip
-               :text "Stop blacks the output out and keeps the cues. Play resumes them."}
-     :visible (pos? held)
-     :managed (pos? held)}))
+     :tooltip {:fx/type :tooltip :text (str tooltip)}
+     :visible shown?
+     :managed shown?}))
 
 (defn- low-fps-chip
   [{:keys [fx/context]}]
@@ -282,6 +329,9 @@
    :style-class "toolbar"
    :alignment :center-left
    :children [{:fx/type transport-controls}
+              {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
+              {:fx/type blackout-button}
+              {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
               {:fx/type trigger-mode-selector}
               {:fx/type :separator :orientation :vertical}
               {:fx/type bpm-controls}

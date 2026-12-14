@@ -636,7 +636,7 @@
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:vibe-runtime :blackout?] true)))
   (is (= lit-line (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])))
-      "BLACKOUT changes only the test pattern; a grid cue started by hand plays as today"))
+      "the render masks only the test pattern during BLACKOUT; the transport keeps the show dark (dark-means-dark R8)"))
 
 (deftest identify-flashes-then-stops-test
   (state/swap-state! #(assoc-in % [:projectors :p] {}))
