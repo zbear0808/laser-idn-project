@@ -131,10 +131,7 @@
   [value default]
   (vec (distinct (filter keyword? (if (sequential? value) value default)))))
 
-(defn edit-ref-list
-  "refs (a zone pattern's places) after one edit: :remove takes :ref out,
-   :toggle takes it out or puts it last, :set-pair puts it at :index 0 or 1
-   (Left and Right where refs has none); anything else changes nothing."
+(defn- edit-ref-list
   [refs {:keys [op ref index]}]
   (let [without (filterv #(not= ref %) refs)]
     (if (keyword? ref)
@@ -148,9 +145,9 @@
       refs)))
 
 (defn handle-edit-ref-list
-  "A place list's :edit (edit-ref-list) applied to the list the effect at
-   :effect-path has now (its param's default when it has none), so two edits
-   of one render both land."
+  "A place list's :edit on the list the effect has now, so two edits of one render
+   both land: :remove takes :ref out, :toggle takes it out or puts it last,
+   :set-pair puts it at :index 0 or 1 (of Left, Right when the list is short)."
   [state config {:keys [effect-path param-key edit]}]
   (let [items-path (:items-path config)
         items-vec (vec (get-in state items-path []))
