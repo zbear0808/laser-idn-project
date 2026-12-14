@@ -14,6 +14,10 @@
 (def default-window-width 1200)
 (def default-window-height 800)
 
+(def new-zone-group
+  "A new zone group's description and colour, until its editor gives others."
+  {:description "" :color "#808080"})
+
 (defstate timing
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
@@ -153,12 +157,11 @@
                                               :host nil
                                               :port nil
                                               :driver-config nil}
-                       :zone-group-editor {:open? false
-                                           :editing? false
-                                           :group-id nil
-                                           :name ""
-                                           :description ""
-                                           :color "#808080"}
+                       :zone-group-editor (assoc new-zone-group
+                                                 :open? false
+                                                 :editing? false
+                                                 :group-id nil
+                                                 :name "")
                        :trigger-editor {:open? false}
                        :unsaved-confirm {:open? false
                                          :pending nil}
