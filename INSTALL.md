@@ -46,7 +46,7 @@ To upgrade, drag the newer LaserShow over the old one. To uninstall, drag LaserS
 ## Linux
 
 1. Install the `.deb`: `sudo apt install ./laser-show-linux-deb-lasershow_<n>_amd64.deb` (the `./` matters).
-2. Start **Laser Show** from the menu (Sound & Video, or AudioVideo), or run `/opt/lasershow/bin/LaserShow`.
+2. Start **Laser Show** from the menu (Sound & Video, or AudioVideo), or run `/opt/lasershow/bin/LaserShow`. A system with no desktop menu (a server, WSL) gets no menu entry: run it from there.
 3. If a firewall runs, let in UDP from your laser network: port 7255 (IDN), 50000–50002 (Pro DJ Link, for CDJs) and the OSC port if you turn OSC on (9000 by default). With ufw: `sudo ufw allow 7255/udp`.
 
 A newer `.deb` installs over the old one. To uninstall: `sudo apt remove lasershow`.
