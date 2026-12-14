@@ -75,3 +75,10 @@ The old receiver, compared: it required `laser-show.output.lsps` (for `POINT_BYT
 2. **A size that isn't 20 + 10 × count.** The sender never sends one. Should §3.4 tell a bridge to ignore such a datagram, and §3.5's Python check `len(data)` before it unpacks (it raises `struct.error` on a short one today)?
 3. **A stream that restarts without CLOSE** (the app was killed). §3.4 leaves it to the 1 s timeout. Should it also tell a bridge that sequence 0 with frame 0 at index 0, from a new source port, is a new stream?
 4. **Unknown flag bits.** Should §3.4 say what a bridge does with one: ignore the packet, or ignore the bit?
+
+## Fix round 1 (the integrator's review)
+
+- `e98606fe` docs(lsps): §3.2 says CLOSE comes on Stop and when the projector restarts (its `fingerprint` in `output_runtime.clj` changes), not before a reopen: `lsps.clj` never throws `{:reopen? true}`, so after a failed send the same stream goes on with a sequence gap. A stream also ends without CLOSE when the close packet can't be sent (once, no retry). "Nothing is sent twice" is now "No packet is resent: a frame sent again gets new numbers". A stuck send's sequence number "may be" skipped. Table rows 6 and 7 above say the same.
+- `eaed9cf5` fix(test): `receive-loop` ended on any `SocketException`; it now ends only on a closed socket. Red first: `receiver-outlives-a-socket-error-test` (a proxied socket that throws once on an open socket) received `[]`, not `[[1 2 3]]`. The scan-rate and 24-bit-cap tests assert their packet count, so `every?` can't pass on none. `violations` binds `close-problems` once; the rule test's `rules` arities share one body.
+- `92c6d5b1` deslop: lsps-test imports `DatagramPacket`, `InetAddress`, `SocketException`.
+- Green: `lsps-test` (19 tests, 939 assertions), `output-lifecycle-test/lsps-projector-streams-test`, headless `projector-drivers-test/lsps-projector-streams-from-the-ui-test`, `docs-test`, `comments-test`, kondo on `src test scripts` at warning (0).
