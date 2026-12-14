@@ -284,6 +284,78 @@
   (testing "a late input's stamp can lie 250 ms behind: 4.16 beats at 999 BPM, a show's fastest locked tempo"
     (sp-agreement-checks 40 4.1)))
 
+(defn- sp-chain-steps
+  [^SplittableRandom rng passes events]
+  (let [cuts (into (sorted-set) (repeatedly (dec (long passes)) #(.nextInt rng (max 1 (count events)))))]
+    (first (reduce (fn [[out j] [i [b es]]]
+                     (let [j (if (contains? cuts i) (inc (long j)) j)]
+                       [(conj out [j b es]) j]))
+                   [[] 1]
+                   (map-indexed vector events)))))
+
+(defn- sp-chain-reports
+  [steps]
+  (let [by-pass (group-by first steps)
+        offsets (into {:c0 3.25 :c1 3.25} (comp (mapcat #(nth % 2)) (keep :run) (map (fn [r] [r 3.25]))) steps)]
+    (loop [j 1 s 8.0 out []]
+      (if (> j (reduce max 0 (keys by-pass)))
+        out
+        (let [mine (get by-pass j)
+              stamps (into {} (mapcat (fn [[_ b es]] (map (fn [e] [(:seq e) (when b (max s (double b)))]) es))) mine)
+              e (+ 0.5 (reduce max s (keep val stamps)))]
+          (recur (inc j) e (conj out {:session sp-rec :pass j :span [s e] :stamps stamps
+                                      :offsets offsets
+                                      :beat-offset 0.0 :samples {}})))))))
+
+(defn- sp-chain-written
+  [sess log reports]
+  (first (reduce (fn [[out sess log] report]
+                   (let [{:keys [by-role carry]} (recording/pass-takes sess log report)
+                         stamped (set (keys (:stamps report)))
+                         sess' (merge sess carry {:next-pass (inc (long (:pass report)))})]
+                     [(conj out {:pass (:pass report) :by-role (sp-by-role by-role) :carry (#'recording/carry-of sess')})
+                      sess'
+                      (filterv #(not (contains? stamped (:seq %))) log)]))
+                 [[] sess log]
+                 reports)))
+
+(defn- sp-chain-drawn
+  [sess log reports]
+  (let [[_ passes] (recording/draw-passes nil {:session sess :log log :written #{}}
+                                          {:session sp-rec :current nil :stamped-to (:seq (peek log) 0)
+                                           :reports (into {} (map (juxt :pass identity)) reports)}
+                                          nil)]
+    (mapv (fn [{:keys [pass acc end]}]
+            {:pass pass
+             :by-role (sp-by-role (group-by :role (recording/pass-view-spans acc ##-Inf ##Inf end)))
+             :carry (#'recording/sp-carry acc)})
+          passes)))
+
+(defn- sp-chain-disagreement
+  [carry steps]
+  (let [{:keys [sess log]} (sp-pass-of carry (mapv (fn [[_ b es]] [b es]) steps))
+        reports (sp-chain-reports steps)
+        want (sp-chain-written sess log reports)
+        got (sp-chain-drawn sess log reports)]
+    (when (not= want got)
+      (let [[w g] (first (remove (fn [[w g]] (= w g)) (map vector want got)))]
+        {:pass (or (:pass w) (:pass g)) :written w :drawn g :passes [(count want) (count got)]}))))
+
+(deftest consecutive-passes-agree-with-their-writes-test
+  (testing "each pass of a run of unwritten ones, folded from the one before's carry, draws what its write lays, and leaves the carry its write leaves; faders aside"
+    (doseq [seed (walk/seeds "RECORD_SPANS_FUZZ" [20261213 7 4242])]
+      (let [rng (SplittableRandom. (long seed))]
+        (dotimes [trial 30]
+          (let [carry (sp-random-carry rng)
+                steps (sp-chain-steps rng (+ 2 (.nextInt rng 3)) (sp-random-events rng (+ 5 (.nextInt rng 60))))
+                failure (sp-chain-disagreement carry steps)]
+            (is (nil? failure)
+                (when failure
+                  (let [{shrunk :steps} (walk/shrink steps #(sp-chain-disagreement carry %))]
+                    (str "seed " seed ", trial " trial ": a drawn pass and its write disagree\n"
+                         "carry " (pr-str carry) "\nsteps, shrunk " (pr-str shrunk)
+                         "\n" (pr-str (sp-chain-disagreement carry shrunk)) "\nfirst " (pr-str failure)))))))))))
+
 (deftest an-entry-kind-neither-knows-is-ignored-alike-test
   (let [{:keys [sess log report]} (sp-section-7-2)
         odd [{:seq 15 :t 0 :kind :no-such-kind :cell [0 0] :role :hit}
