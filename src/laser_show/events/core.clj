@@ -671,10 +671,9 @@
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase
-   marker; inside history, which never sees [:recording]), history, dirty, safety versions,
-   output sync, rig autosave, the show's recovery copy, settings autosave, learn lifetime, lost-update
-   check, with-fresh-learn-id, :fx/event."
+  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker;
+   inside history, which never sees [:recording]), history, dirty, safety versions, output sync,
+   rig autosave, recovery copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history

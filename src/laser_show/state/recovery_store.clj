@@ -1,11 +1,9 @@
 (ns laser-show.state.recovery-store
-  "The show's recovery copy on disk, beside the rig file (recovery-dir): while
-   the show has unsaved changes one recovery-writer thread writes show.edn
-   ({:source}) then show.zip (a show zip, persistent/write-project!), quiet-ms
-   after the last submit and never more than max-wait-ms after the first one
-   not yet written. clear!, set-aside! and discard! run on the same thread, so
-   they come after any write in flight. offer reads the copy at start.
-   plans/2026-12-13-show-recovery/01-contract.md § 2."
+  "The show's recovery copy beside the rig file (recovery-dir): one
+   recovery-writer thread writes show.edn ({:source}), then show.zip (a show zip),
+   quiet-ms after the last submit and within max-wait-ms of the first not written;
+   clear!, set-aside! and discard! run after any write in flight; offer reads it
+   at start. plans/2026-12-13-show-recovery/01-contract.md § 2."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
@@ -101,10 +99,9 @@
   (max 0 (min quiet-ms (- (+ first-at max-wait-ms) now))))
 
 (defn submit!
-  "Keeps files (persistent/project-files) as the show to copy for the rig at
-   rig-path, replacing one not written, source its [:project :current-file];
-   written quiet-ms after this submit, or sooner to stay within max-wait-ms of
-   the first submit not yet written."
+  "Keeps files (project-files) and source (its :current-file) as the copy for
+   rig-path, replacing one not written: written quiet-ms after this submit, or
+   sooner, within max-wait-ms of the first submit not yet written."
   [rig-path files source]
   (let [^ScheduledExecutorService writer @!writer
         now (System/currentTimeMillis)]
@@ -221,9 +218,8 @@
         nil))))
 
 (defn set-aside!
-  "On the writer thread: rig-path's show.zip moved to declined-<now>.zip
-   (declined-name, made unique), show.edn deleted, and only the newest
-   declined-kept declined copies kept (Q2 A). The Future of the name kept,
-   or nil."
+  "On the writer thread, rig-path's show.zip moved to declined-name (made
+   unique), show.edn deleted, the newest declined-kept copies kept (Q2 A): the
+   Future of the name it was kept as, or nil."
   ^Future [rig-path now]
   (on-writer #(set-copy-aside! rig-path now)))
