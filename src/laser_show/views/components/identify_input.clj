@@ -4,7 +4,7 @@
    in, or that nothing did. It binds nothing."
   (:require [cljfx.api :as fx]
             [laser-show.css.core :as css]
-            [laser-show.subs :as subs]))
+            [laser-show.subs.input :as input-subs]))
 
 (defn input-label
   "An identified input as the user knows it: \"MIDI Ch 2 Note 60\" (channels from 1),
@@ -34,7 +34,7 @@
 (defn identify-input
   "The Identify row of source's card (props :source, :midi or :osc)."
   [{:keys [fx/context source]}]
-  (let [{:keys [learn-id result available?]} (fx/sub-ctx context subs/settings-learn source)
+  (let [{:keys [learn-id result available?]} (fx/sub-ctx context input-subs/settings-learn source)
         waiting? (some? learn-id)
         id (str (name source) "-identify")
         source-name (if (= :osc source) "OSC" "MIDI")

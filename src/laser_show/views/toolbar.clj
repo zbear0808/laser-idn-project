@@ -6,6 +6,8 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
@@ -46,7 +48,7 @@
   [{:keys [fx/context]}]
   (let [playing? (fx/sub-ctx context subs/playing?)
         held (fx/sub-ctx context subs/held-cue-count)
-        learn (fx/sub-ctx context subs/learn-for-target stop-target)
+        learn (fx/sub-ctx context input-subs/learn-for-target stop-target)
         bindings (fx/sub-ctx context trigger-bank/target-bindings stop-target)
         dark? (:on? (fx/sub-ctx context subs/blackout-control))
         tip (cond
@@ -161,7 +163,7 @@
 (defn- bpm-display
   [{:keys [fx/context]}]
   (let [bpm (fx/sub-ctx context subs/bpm)
-        followed? (boolean (fx/sub-ctx context subs/tempo-followed?))]
+        followed? (boolean (fx/sub-ctx context input-subs/tempo-followed?))]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -183,7 +185,7 @@
   [{:keys [fx/context]}]
   {:fx/type :button
    :id "tap-tempo-btn"
-   :disable (boolean (fx/sub-ctx context subs/tempo-followed?))
+   :disable (boolean (fx/sub-ctx context input-subs/tempo-followed?))
    :pref-width 50
    :text "TAP"
    :graphic {:fx/type fa/icon
@@ -227,7 +229,7 @@
               {:fx/type tap-tempo-button}]})
 
 (defn link-button
-  "The toolbar's Link button for subs/link-status: :event connects Carabiner, then
+  "The toolbar's Link button for input-subs/link-status: :event connects Carabiner, then
    enables Link, then toggles tempo follow; :disable? while connecting, :active? while
    following, :tooltip."
   [{:keys [carabiner-connected? connecting link-enabled? sync-enabled? link-bpm link-peers]}]
@@ -248,7 +250,7 @@
 
 (defn- link-sync-button
   [{:keys [fx/context]}]
-  (let [{:keys [tooltip event disable? active?]} (link-button (fx/sub-ctx context subs/link-status))]
+  (let [{:keys [tooltip event disable? active?]} (link-button (fx/sub-ctx context input-subs/link-status))]
     {:fx/type :button
      :id "link-sync-btn"
      :disable disable?
@@ -286,7 +288,7 @@
 
 (defn- low-fps-chip
   [{:keys [fx/context]}]
-  (let [lows (fx/sub-ctx context subs/low-fps-projectors)
+  (let [lows (fx/sub-ctx context projector-subs/low-fps-projectors)
         text (load-warning/low-fps-text lows)]
     (text/optional-label text {:id "low-fps-chip"
                                :style-class "low-fps-chip"
@@ -295,7 +297,7 @@
 
 (defn- connection-status
   [{:keys [fx/context]}]
-  (let [{:keys [running? state status-text errors]} (fx/sub-ctx context subs/connection-status)]
+  (let [{:keys [running? state status-text errors]} (fx/sub-ctx context projector-subs/connection-status)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left

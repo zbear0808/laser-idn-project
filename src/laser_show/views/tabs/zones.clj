@@ -7,7 +7,8 @@
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
-            [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.text :as text]
@@ -49,8 +50,8 @@
 
 (defn- zone-groups-panel
   [{:keys [fx/context]}]
-  (let [groups (fx/sub-ctx context subs/zone-groups-tab-list)
-        selected-id (fx/sub-ctx context subs/selected-zone-group-id)
+  (let [groups (fx/sub-ctx context routing-subs/zone-groups-tab-list)
+        selected-id (fx/sub-ctx context routing-subs/selected-zone-group-id)
         item (fn [g] {:fx/type group-item :fx/key (:id g) :group g :selected? (= (:id g) selected-id)})
         of-kind (fn [& kinds] (filterv #((set kinds) (:kind %)) groups))
         lasers (of-kind :laser)
@@ -90,7 +91,7 @@
 
 (defn group-explanation
   "The sentence under a group's lasers, saying why they are in it (04 §7).
-   rig is subs/rig-settings ({:n :middle :split-width}); middle-name the
+   rig is projector-subs/rig-settings ({:n :middle :split-width}); middle-name the
    middle laser's name when there is one."
   [{:keys [id kind description] group-name :name} {:keys [n middle split-width]} middle-name]
   (let [middle? (and (odd? n) (<= 3 n))
@@ -192,15 +193,15 @@
 
 (defn- members-panel
   [{:keys [fx/context]}]
-  (let [group (fx/sub-ctx context subs/selected-target-group)]
+  (let [group (fx/sub-ctx context routing-subs/selected-target-group)]
     (if-not group
       {:fx/type :v-box
        :padding 16
        :children [{:fx/type :label
                    :text "Select a group to see its lasers"
                    :style-class ["label-hint"]}]}
-      (let [{:keys [lasers vps]} (fx/sub-ctx context subs/group-members (:id group))
-            settings (fx/sub-ctx context subs/rig-settings)]
+      (let [{:keys [lasers vps]} (fx/sub-ctx context routing-subs/group-members (:id group))
+            settings (fx/sub-ctx context projector-subs/rig-settings)]
         {:fx/type :v-box
          :spacing 8
          :padding 8
@@ -288,8 +289,8 @@
 
 (defn- zone-group-details-panel
   [{:keys [fx/context]}]
-  (let [group (fx/sub-ctx context subs/selected-target-group)
-        usage (when group (fx/sub-ctx context subs/ref-usage (:id group)))
+  (let [group (fx/sub-ctx context routing-subs/selected-target-group)
+        usage (when group (fx/sub-ctx context routing-subs/ref-usage (:id group)))
         crowd? (= :crowd (:id group))]
     (if group
       {:fx/type :v-box
@@ -379,7 +380,7 @@
               {:fx/type target-control/target-chip
                :id "target-chip-show"
                :scope :show
-               :own (fx/sub-ctx context subs/default-target)
+               :own (fx/sub-ctx context routing-subs/default-target)
                :on-set {:event/type :zone-groups/set-default-target}
                :tooltip "Where a cue goes when nothing in it, nor its column, says where"}]})
 

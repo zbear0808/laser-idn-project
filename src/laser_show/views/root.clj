@@ -7,6 +7,7 @@
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.subs :as subs]
+   [laser-show.subs.vibes :as vibe-subs]
    [laser-show.css.core :as css]
    [laser-show.views.components.title-bar :as title-bar]
    [laser-show.views.components.preview :as preview]
@@ -73,7 +74,7 @@
 (defn- tab-bar
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
-        vibes-label (fx/sub-ctx context subs/vibes-tab-label)]
+        vibes-label (fx/sub-ctx context vibe-subs/vibes-tab-label)]
     {:fx/type tabs/styled-tab-bar
      :tabs (mapv #(cond-> (select-keys % [:id :label]) (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
      :active-tab active-tab

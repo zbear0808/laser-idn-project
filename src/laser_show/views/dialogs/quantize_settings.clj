@@ -5,6 +5,7 @@
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.dialogs.common :as common]))
@@ -22,7 +23,7 @@
   (if (fx/sub-ctx context subs/dialog-open? :timeline-cue-editor)
     (let [{:keys [show-id]} (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)]
       (if show-id
-        (count (:selection (fx/sub-ctx context subs/timeline-ui show-id)))
+        (count (:selection (fx/sub-ctx context timeline-subs/timeline-ui show-id)))
         0))
     0))
 
@@ -47,7 +48,7 @@
 
 (defn- quantize-settings-content
   [{:keys [fx/context]}]
-  (let [prefs (fx/sub-ctx context subs/timeline-prefs)
+  (let [prefs (fx/sub-ctx context timeline-subs/timeline-prefs)
         {:keys [grid amount starts? ends?]} (quantize/normalize-settings (:quantize prefs))
         snap-value (get-in prefs [:snap :value] 0.25)
         text (partial grid-text snap-value)

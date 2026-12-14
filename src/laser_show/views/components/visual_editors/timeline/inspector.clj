@@ -11,7 +11,8 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.events.helpers :as h]
-            [laser-show.subs :as subs]
+            [laser-show.subs.shows :as show-subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -231,7 +232,7 @@
 
 (defn- mtc-rate-warning
   [{:keys [fx/context fps]}]
-  (let [incoming (:fps (fx/sub-ctx context subs/timecode-status))
+  (let [incoming (:fps (fx/sub-ctx context timeline-subs/timecode-status))
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
     {:fx/type :label
      :id "timeline-mtc-rate-warning"
@@ -259,7 +260,7 @@
 
 (defn- cdj-problem-hint
   [{:keys [fx/context show-id]}]
-  (let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
+  (let [problem (fx/sub-ctx context show-subs/show-cdj-problem show-id)]
     {:fx/type :label
      :id "timeline-cdj-problem"
      :style-class "tl-warning"
@@ -273,7 +274,7 @@
 
 (defn- alignment-section
   [{:keys [fx/context show-id]}]
-  (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context subs/show-alignment show-id)]
+  (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context show-subs/show-alignment show-id)]
     {:fx/type :v-box
      :spacing 4
      :children [(field-label "Alignment")
@@ -312,8 +313,8 @@
 
 (defn- tc-problem-hint
   [{:keys [fx/context show-id]}]
-  (let [problem (when-not (= :djlink (fx/sub-ctx context subs/show-sync show-id))
-                  (fx/sub-ctx context subs/show-timecode-problem show-id))
+  (let [problem (when-not (= :djlink (fx/sub-ctx context show-subs/show-sync show-id))
+                  (fx/sub-ctx context show-subs/show-timecode-problem show-id))
         with-title (when-let [w (:with problem)]
                      (shows/title (fx/sub-val context get-in [:chains :shows w])))]
     {:fx/type :label
@@ -407,7 +408,7 @@
 
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
-   resolve: subs/target-explain) :target (selection-target) :global-bpm"
+   resolve: routing-subs/target-explain) :target (selection-target) :global-bpm"
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"
