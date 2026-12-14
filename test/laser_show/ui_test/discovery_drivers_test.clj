@@ -97,7 +97,8 @@
         id :projector-acme-nova-NV-00123-0]
     (reset! nova-devices [(device "NV-00123" 0)])
     (scan! robot)
-    (is (= [["255.255.255.255" 3000 1000]] @idn-calls) "IDN's (replaced) discovery was asked, as before")
+    (is (= [[["255.255.255.255" "192.0.2.255"] 3000 1000]] @idn-calls)
+        "IDN's (replaced) discovery was asked, for the limited broadcast and each interface's")
     (ui/wait-for! #(some? (ui/query (card id))))
     (ui/assert-text! (str "#rig-card-name-" (name id)) "Nova NV-00123")
     (ui/assert-text! (str "#rig-card-address-" (name id)) "Nova")

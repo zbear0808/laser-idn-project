@@ -204,3 +204,47 @@
       (try
         (is (pos? (.getLocalPort socket)))
         (finally (.close socket))))))
+
+(defn- fl-hex [^bytes b] (apply str (map #(format "%02x" (bit-and % 0xFF)) b)))
+
+(defn- fl-scan
+  [addresses & {:keys [replies fail?] :or {replies [] fail? (constantly false)}}]
+  (let [sent (atom [])
+        queue (atom replies)]
+    (with-redefs [hello/send-packet (fn [_ data host port & _]
+                                      (when (fail? host) (throw (java.net.SocketException. (str "No route to " host))))
+                                      (swap! sent conj [host port (fl-hex data)]))
+                  hello/receive-packet (fn [& _] (let [[r] @queue] (swap! queue rest) r))]
+      (let [found (hello/discover-devices addresses 100)]
+        {:sent @sent :found found}))))
+
+(defn- fl-reply
+  [address]
+  {:data valid-scan-response :address (java.net.InetAddress/getByName address) :port 7255})
+
+(deftest scan-requests-as-before-test
+  (is (= [["255.255.255.255" 7255 "10000001"]] (:sent (fl-scan "255.255.255.255")))
+      "one address: one scan request to it, on IDN's port (IDN-Hello §4.1.1)"))
+
+(deftest every-address-gets-one-scan-request-test
+  (is (= [["255.255.255.255" 7255 "10000001"] ["192.168.1.255" 7255 "10000001"] ["10.0.0.255" 7255 "10000001"]]
+         (:sent (fl-scan ["255.255.255.255" "192.168.1.255" "192.168.1.255" "10.0.0.255"])))
+      "each distinct address once, in order, from one socket"))
+
+(deftest a-unit-heard-twice-is-listed-once-test
+  (let [{:keys [found]} (fl-scan ["255.255.255.255" "192.168.1.255"]
+                                 :replies [(fl-reply "192.168.1.50") (fl-reply "192.168.1.50") (fl-reply "10.0.0.50")])]
+    (is (= ["192.168.1.50" "10.0.0.50"] (mapv :address found))
+        "the same unit from the same address is one row; from another address (a second cable) it's another")))
+
+(deftest one-failing-address-skips-only-itself-test
+  (let [{:keys [sent found]} (fl-scan ["255.255.255.255" "10.0.0.255"]
+                                      :fail? #{"10.0.0.255"}
+                                      :replies [(fl-reply "192.168.1.50")])]
+    (is (= [["255.255.255.255" 7255 "10000001"]] sent))
+    (is (= ["192.168.1.50"] (mapv :address found)) "the scan doesn't fail")))
+
+(deftest every-address-failing-rethrows-test
+  (is (thrown-with-msg? java.net.SocketException #"No route to 255.255.255.255"
+                        (fl-scan ["255.255.255.255" "10.0.0.255"] :fail? (constantly true)))
+      "the first send's exception, as a scan with one address throws it"))
