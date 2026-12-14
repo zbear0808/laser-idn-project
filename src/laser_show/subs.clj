@@ -1573,10 +1573,6 @@
                :current? (= id current) :next? (= id next-id)}))
           order)))
 
-(defn- lit-cue-count
-  [state]
-  (if (ex/playing? state) (count (ex/active-cues state)) 0))
-
 (defn- learning-role
   [context]
   (let [{:keys [type role]} (fx/sub-ctx context input-learning-target)]
@@ -1585,20 +1581,19 @@
 (defn vibe-header
   "The Perform header: the current vibe's {:name :color :energy},
    :rotation, :blackout?, :banner and :learning. :banner only while BLACKOUT
-   is on, saying dark only while nothing plays (V2 A)."
+   is on, counting the cues it holds."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         {vibe-name :name :keys [color energy]} (get library (fx/sub-ctx context vibe-current-id))
         blackout? (fx/sub-ctx context vibe-blackout?)
-        lit (when blackout? (fx/sub-val context lit-cue-count))]
+        held (when blackout? (fx/sub-ctx context held-cue-count))]
     {:name vibe-name :color color :energy energy
      :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
      :blackout? blackout?
      :banner (cond
                (not blackout?) nil
-               (zero? lit) "BLACKOUT"
-               (= 1 lit) "BLACKOUT · vibe keys off · a grid cue is playing"
-               :else (str "BLACKOUT · vibe keys off · " lit " grid cues are playing"))
+               (zero? held) "BLACKOUT"
+               :else (str "BLACKOUT · " held (if (= 1 held) " cue" " cues") " held"))
      :learning (fx/sub-ctx context learning-role)}))
 
 (defn vibe-rotation

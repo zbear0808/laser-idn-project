@@ -743,6 +743,23 @@
                       [:state :projector-ui :identify :p1])]
     (is (<= (+ before 3000) until) "3 seconds from the wall clock, not from 1970")))
 
+(deftest blackout-refuses-the-test-pattern-and-identify-test
+  (let [dark (assoc-in outputting-state [:vibe-runtime :blackout?] true)
+        handle #(projector-handlers/handle (assoc % :state %2))]
+    (is (= {:state dark} (handle {:event/type :projectors/identify :projector-id :p1 :time 20000} dark))
+        "Identify changes nothing (dark-means-dark R13)")
+    (is (nil? (get-in (handle {:event/type :projectors/toggle-calibration :projector-id :p1} dark)
+                      [:state :projector-ui :calibrating-projector-id]))
+        "the test pattern doesn't turn on")
+    (is (nil? (get-in (handle {:event/type :projectors/toggle-calibration :projector-id :p1}
+                              (assoc-in dark [:projector-ui :calibrating-projector-id] :p1))
+                      [:state :projector-ui :calibrating-projector-id]))
+        "but it turns off")
+    (is (nil? (get-in (handle {:event/type :projectors/toggle-calibration :projector-id :p2}
+                              (assoc-in dark [:projector-ui :calibrating-projector-id] :p1))
+                      [:state :projector-ui :calibrating-projector-id]))
+        "another laser's press only turns it off")))
+
 (deftest identify-ended-clears-only-its-own-test
   (let [s (assoc-in outputting-state [:projector-ui :identify :p1] 6000)]
     (is (= 6000 (get-in (projector-handlers/handle {:event/type :projectors/identify-ended :projector-id :p1 :until 4000

@@ -128,8 +128,8 @@
     (is (= #{} (dc-lit after)) "nothing the show draws")
     (is (= #{[0 0] dc-s1-key} (dc-held after)) "the cues held for ▶")
     (is (some? (get-in after [:playback :requests :restart :id])) "a restart for ▶")
-    (is (= :p1 (get-in after [:projector-ui :calibrating-projector-id])) "the test pattern stays on")
-    (is (contains? (get-in after [:projector-ui :identify]) :p2) "Identify stays on")
+    (is (nil? (get-in after [:projector-ui :calibrating-projector-id])) "the test pattern goes off")
+    (is (= {} (get-in after [:projector-ui :identify])) "and Identify")
     (testing "Space and Transport → Stop are the same event"
       (is (= {:event/type :transport/stop} (:on-action (first (dc-menu before)))))
       (is (= "Stop (blackout)" (:text (first (dc-menu before))))))))
@@ -145,21 +145,23 @@
 
 (deftest r03-start-after-stop-test
   (let [stopped (dark-contract-run (dc-playing-world) [dc-stop])]
-    (is (= #{[0 0] dc-s1-key [1 0]} (dc-lit (dark-contract-run stopped [(dc-click 1 0)])))
-        "every held cue and the started one")
-    (is (= #{[0 0] dc-s1-key [1 0]} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}
-                                                                        (dc-click 1 0)])))
+    (let [s (dark-contract-run stopped [(dc-click 1 0)])]
+      (is (= #{[1 0]} (dc-lit s)) "the started one only")
+      (is (= #{[1 0]} (set (keys (get-in s [:playback :active-cues])))) "the held cues are let go"))
+    (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}])))
         "a show's start too")
+    (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-cell :col 0 :row 0}])))
+        "a momentary press on a held cell restarts it alone")
     (testing "a Toggle click on a held cell stops it and lights nothing"
       (let [s (dark-contract-run stopped [(dc-click 0 0)])]
         (is (= #{} (dc-lit s)))
         (is (= #{dc-s1-key} (dc-held s)))))
-    (testing "a held show that timecode drives lights with the start"
+    (testing "a held show that timecode drives is stopped for its episode"
       (let [held (assoc-in (dark-contract-world) [:playback :active-cues dc-tc-key]
                            {:chasing? true :timeline? true :chase-id [:mtc 1]})
             s (dark-contract-run held [(dc-click 1 0)])]
-        (is (= #{dc-tc-key [1 0]} (dc-lit s)))
-        (is (= {} (get-in s [:playback :chase-stopped])))))))
+        (is (= #{[1 0]} (dc-lit s)))
+        (is (= {dc-tc-key [:mtc 1]} (get-in s [:playback :chase-stopped])))))))
 
 (deftest r04-escape-test
   (let [playing (dc-playing-world)
@@ -194,7 +196,7 @@
     (is (= #{[2 0]} (dc-held dark)) "the grid cue held")
     (is (= {} (get-in dark [:vibe-runtime :voices])) "the vibe's voices off")
     (is (false? (get-in dark [:chains :effect-chains [0 3] :active?])) "its FX cells off")
-    (is (= :p1 (get-in dark [:projector-ui :calibrating-projector-id])) "a pattern stays on, masked")
+    (is (nil? (get-in dark [:projector-ui :calibrating-projector-id])) "the test pattern goes off")
     (testing "a second press: the light comes back (R12)"
       (let [back (dark-contract-run dark [(dc-press :blackout)] 3000)]
         (is (not (dc-dark? back)))
@@ -208,14 +210,20 @@
         (is (= #{[2 0]} (dc-held s)))))))
 
 (deftest r08-start-during-blackout-test
-  (let [s (dark-contract-run (dc-blackout-world) [(dc-click 1 0)] 3000)]
+  (let [dark (dc-blackout-world)
+        s (dark-contract-run dark [(dc-click 1 0)] 3000)]
     (is (dc-dark? s))
-    (is (= #{[2 0] [1 0]} (dc-lit s)) "the started cue and every held one")
+    (is (= #{} (dc-lit s)) "nothing")
+    (is (= #{[2 0] [1 0]} (dc-held s)) "the start joins the held cues")
+    (is (= (get-in dark [:playback :pulses :cue]) (get-in s [:playback :pulses :cue])) "and writes no :cue pulse")
     (is (= {} (get-in s [:vibe-runtime :voices])) "the vibe keys stay off")))
 
 (deftest r09-play-during-blackout-test
   (let [dark (dc-blackout-world)]
-    (is (= #{[2 0]} (dc-lit (dark-contract-run dark [dc-play] 3000))) "every held cue")
+    (let [s (dark-contract-run dark [dc-play] 3000)]
+      (is (= #{} (dc-lit s)) "nothing")
+      (is (= "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back." (get-in s [:ui :notice :text]))
+          "and the notice"))
     (is (= {:event/type :transport/play} (:on-action (first (dc-menu dark)))) "Space and Transport → Play")))
 
 (deftest r10-vibe-keys-during-blackout-test
@@ -236,12 +244,12 @@
    :clock {:chase-id [:mtc 7]}})
 
 (deftest r11-timecode-during-blackout-test
-  (testing "with nothing held, the show lights"
+  (testing "with nothing held, it waits held too"
     (let [dark (-> (dark-contract-world) (dark-contract-run [(dc-press :blackout)]))
           s (dark-contract-run dark [(dc-chase-on dark)])]
       (is (dc-dark? dark))
       (is (= #{} (dc-held dark)))
-      (is (= #{dc-tc-key} (dc-lit s)))))
+      (is (= #{dc-tc-key} (dc-held s)))))
   (testing "with cues held, it waits held"
     (let [dark (dc-blackout-world)
           s (dark-contract-run dark [(dc-chase-on dark)])]
@@ -257,7 +265,7 @@
     (is (not (dc-dark? back)))
     (is (= #{[0 1] [2 0]} (dc-lit back)) "the bed and every held cue")
     (is (true? (get-in back [:chains :effect-chains [0 3] :active?])) "and the FX set")
-    (is (= :p1 (get-in back [:projector-ui :calibrating-projector-id])) "the test pattern comes back too")
+    (is (nil? (get-in back [:projector-ui :calibrating-projector-id])) "no test pattern comes back")
     (testing "with a start and a Toggle off during BLACKOUT"
       (let [s (dark-contract-run dark [(dc-click 1 0) (dc-click 2 0) (dc-press :blackout)] 5000)]
         (is (= #{[0 1] [1 0]} (dc-lit s)) "the start comes back, the cell toggled off doesn't")))))
@@ -266,10 +274,14 @@
   (let [dark (dc-blackout-world)
         [on effects] (dark-contract-step dark {:event/type :projectors/toggle-calibration :projector-id :p1} 3000)
         [identified id-effects] (dark-contract-step dark {:event/type :projectors/identify :projector-id :p2} 20000)]
-    (is (= :p1 (get-in on [:projector-ui :calibrating-projector-id])) "the toggle turns it on (masked dark)")
+    (is (nil? (get-in on [:projector-ui :calibrating-projector-id])) "the toggle doesn't turn it on")
+    (is (nil? (get-in (dark-contract-run (assoc-in dark [:projector-ui :calibrating-projector-id] :p1)
+                                         [{:event/type :projectors/toggle-calibration :projector-id :p1}])
+                      [:projector-ui :calibrating-projector-id]))
+        "it only turns it off")
     (is (= [] (into [] (comp (map :dialog) (filter some?)) effects)) "without asking")
-    (is (= {:p2 23000} (get-in identified [:projector-ui :identify])) "Identify is taken")
-    (is (some :dispatch-later id-effects) "and ends 3 s later")))
+    (is (= {} (get-in identified [:projector-ui :identify])) "Identify changes nothing")
+    (is (not-any? :dispatch-later id-effects))))
 
 (deftest r14-stream-stop-test
   (let [playing (dc-playing-world)
@@ -297,7 +309,8 @@
               [(dc-vibe-world) [(dc-press :blackout)]]
               [(dc-blackout-world) [(dc-press :blackout)]]
               [(dc-blackout-world) [(dc-click 1 0)]]
-              [(dc-blackout-world) [{:event/type :projectors/toggle-calibration :projector-id :p1}]]
+              [(assoc-in (dc-blackout-world) [:projector-ui :calibrating-projector-id] :p1)
+               [{:event/type :projectors/toggle-calibration :projector-id :p1}]]
               [(dc-playing-world) [{:event/type :idn/stop-multi-streaming}]]]]
     (doseq [[state events] rows
             :let [free (dark-contract-run state events 5000)

@@ -191,9 +191,9 @@
     (doseq [role ["hit" "accent" "flash" "vibe"]]
       (is (ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim") role))
     (is (not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-dim")))
-    (testing "a cue started from the grid during blackout lights the room: the banner says so"
+    (testing "a cue started from the grid during blackout waits held: the banner counts it"
       (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
-      (ui/assert-text! "#vibe-banner" "BLACKOUT · vibe keys off · a grid cue is playing")
+      (ui/assert-text! "#vibe-banner" "BLACKOUT · 1 cue held")
       (is (true? (rt :blackout?))))
     (testing "pressed again: the banner goes and the pads come back"
       (ui/mouse-click! robot "#vibe-pad-blackout")

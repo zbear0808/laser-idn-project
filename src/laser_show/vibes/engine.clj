@@ -356,7 +356,9 @@
 (defn- toggle-blackout
   [state t]
   (if (get-in state [:vibe-runtime :blackout?])
-    (let [state (assoc-in state [:vibe-runtime :blackout?] false)
+    (let [state (-> state
+                    (assoc-in [:vibe-runtime :blackout?] false)
+                    (assoc-in [:playback :playing?] true))
           current (get-in state [:vibe-runtime :current])]
       {:state (cond
                 (nil? current) state
