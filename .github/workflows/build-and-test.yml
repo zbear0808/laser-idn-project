@@ -8,7 +8,6 @@ on:
     paths-ignore: &docs-only
       - 'plans/**'
       - 'docs/**'
-      - 'prompts/**'
       - '.agents/**'
       - '.opencode/**'
       - '.claude/**'
@@ -71,8 +70,9 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-clojure-kondo-
 
-    # Fails on kondo warnings as well as errors (agent practices 04 §5): fix
-    # the finding.
+    # Fails on kondo warnings as well as errors
+    # (plans/2026-12-01-agent-practices-review/04-static-gates.md@74a2ebef
+    # §5): fix the finding.
     - name: Lint (clj-kondo)
       run: clojure -M:kondo --lint src test scripts --parallel --fail-level warning
 
@@ -311,7 +311,8 @@ jobs:
     # run in the ui-tests jobs.
     # The reflection check loads every src/ namespace, headless too: no
     # reflection in the output path, no boxed math, no file over or under its
-    # count in test-resources/reflection-baseline.edn (agent practices 04 §5).
+    # count in test-resources/reflection-baseline.edn
+    # (plans/2026-12-01-agent-practices-review/04-static-gates.md@74a2ebef §5).
     - name: Reflection check
       run: clojure -M:linux:reflection
 

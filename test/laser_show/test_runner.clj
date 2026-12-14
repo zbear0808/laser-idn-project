@@ -1,5 +1,5 @@
 (ns laser-show.test-runner
-  "The :test, :test-all, :test-timing and :test-ui aliases' runner, around
+  "The :test, :test-timing and :test-ui aliases' runner, around
    cognitect.test-runner (-d -n -r -v -i -e) with name patterns, --list,
    --shard K/N, --skip-dir and --times-file; no tests selected or an unloadable
    namespace fails; quiet output with the log in a file; a Machine: line; the
