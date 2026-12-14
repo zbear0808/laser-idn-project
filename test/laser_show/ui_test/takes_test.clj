@@ -108,6 +108,22 @@
     (ui/wait-for! #(nil? (ui/query "#timeline-take-rename")))
     (is (= "Rename Take" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack])))))))
 
+(deftest a-take-rename-takes-the-focus-and-commits-on-blur-test
+  (let [robot (ui/robot)]
+    (setup-takes! true)
+    (ui/wait-for! #(some? (ui/query (lane-header 1))))
+    (.doubleClickOn ^org.testfx.api.FxRobotInterface robot ^javafx.scene.Node (ui/query (lane-header 1))
+                    (into-array MouseButton [MouseButton/PRIMARY]))
+    (ui/wait-for! #(some? (ui/query "#timeline-take-rename")))
+    (let [^javafx.scene.control.TextField field (ui/query "#timeline-take-rename")]
+      (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused field) (= (.getText field) (.getSelectedText field)))))))
+    (.write robot "Chorus")
+    (ui/wait-for! #(= "Chorus" (ui/node-text "#timeline-take-rename")))
+    (let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
+      (ui/on-fx-thread #(.requestFocus canvas)))
+    (ui/wait-for! #(= "Chorus" (:name (second (:takes (track))))))
+    (ui/wait-for! #(nil? (ui/query "#timeline-take-rename")))))
+
 (deftest audition-take-test
   (let [robot (ui/robot)]
     (setup-takes! true)
