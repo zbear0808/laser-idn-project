@@ -29,7 +29,7 @@
 (def sample-state-with-effects
   (-> base-state
       (assoc-in [:ui :active-tab] :effects)
-      (assoc-in [:chains :effect-chains [0 1]] {:items [{:effect-id :scale}] :active? true})
+      (tg/with-fx [0 1] {:items [{:effect-id :scale}] :active? true})
       (assoc-in [:effects :selected-cell] [0 1])))
 
 (deftest handle-edit-copy-grid-selected-test

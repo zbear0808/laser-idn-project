@@ -4,6 +4,7 @@
    it renders."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
             [laser-show.views.harness :as harness])
   (:import [javafx.scene.control ColorPicker Label]
@@ -11,7 +12,7 @@
            [javafx.scene.paint Color]))
 
 (def ^:private event-template
-  {:event/type :chain/update-color-param :domain :effect-chains :entity-key [0 0] :effect-path [0]})
+  {:event/type :chain/update-color-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]})
 
 (defn- desc [params]
   {:fx/type custom-renderers/set-color-picker-visual-editor

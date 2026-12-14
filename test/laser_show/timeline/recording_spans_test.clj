@@ -3,10 +3,11 @@
    gives, only what is in view, each entry folded once, each pass drawn until
    written. RECORD_SPANS_FUZZ_SEED=<seed> for one seed,
    RECORD_SPANS_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
@@ -55,8 +56,8 @@
       (assoc-in [:grid :column-targets 0] :auto/right)
       (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1))
       (assoc-in [:config :vibes :library :vibe-2 :bed] (tg/ck 1 1))
-      (assoc-in [:chains :effect-chains [0 3]] {:name "Grow" :items [{:id :grow :effect-id :scale :enabled? true :params {}}] :active? false})
-      (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
+      (tg/with-fx [0 3] {:name "Grow" :items [{:id :grow :effect-id :scale :enabled? true :params {}}] :active? false})
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
       (assoc-in [:chains :shows sp-s1] (model/normalize-timeline-cue sp-show))
       (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id sp-s1})
       (assoc-in [:recording :armed sp-s1] #{sp-hit sp-vibe sp-look})
@@ -71,7 +72,7 @@
         hit (-> (recording/voice-entry w :hit {:cell (tg/ck 2 0) :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
         bed2 (assoc (recording/voice-entry w :bed {:cell (tg/ck 1 1) :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
         bed3 (assoc bed2 :run :r3)
-        chain (get-in w [:chains :effect-chains [0 3]])
+        chain (get-in w (tg/fx-path w [0 3]))
         sess {:id sp-rec :show-id sp-s1 :key [:show sp-s1] :mode :replace
               :routes {:hit #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}}
               :open {:r0 (assoc bed0 :vibe :vibe-1 :vibe-name "Shapes")} :open-press {} :dark? false :look {} :next-pass 1}
@@ -82,13 +83,13 @@
              (sp-entry 5 101400 {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad})
              (sp-entry 6 101400 {:kind :voice-end :run :r0})
              (sp-entry 7 101400 (assoc bed2 :kind :voice-start :cause 5))
-             (sp-entry 8 101400 {:kind :fx-on :cell [0 3] :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 5})
+             (sp-entry 8 101400 {:kind :fx-on :cell (tg/fk 0 3) :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 5})
              (sp-entry 9 102300 {:kind :blackout :on? true})
              (sp-entry 10 102300 {:kind :voice-end :run :r2})
-             (sp-entry 11 102300 {:kind :fx-off :cell [0 3] :vibe :vibe-2 :vibe-name "Lines" :cause 9})
+             (sp-entry 11 102300 {:kind :fx-off :cell (tg/fk 0 3) :vibe :vibe-2 :vibe-name "Lines" :cause 9})
              (sp-entry 12 103300 {:kind :blackout :on? false})
              (sp-entry 13 103300 (assoc bed3 :kind :voice-start :cause 12))
-             (sp-entry 14 103300 {:kind :fx-on :cell [0 3] :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 12})]
+             (sp-entry 14 103300 {:kind :fx-on :cell (tg/fk 0 3) :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 12})]
         report {:event/type :recording/pass-ended :session sp-rec :show-id sp-s1 :pass 1
                 :span [8.0 16.0] :loop? false :ended :stop :last? true
                 :stamps {1 8.5 2 8.5 3 8.62 4 9.536 5 10.2 6 10.2 7 10.2 8 10.2 9 12.0 10 12.0 11 12.0 12 14.0 13 14.0 14 14.0}
@@ -541,7 +542,7 @@
 (defn- sp-three-passes
   []
   (let [w (sp-world)
-        chain (get-in w [:chains :effect-chains [0 3]])
+        chain (get-in w (tg/fx-path w [0 3]))
         bed (fn [run cell] (assoc (recording/voice-entry w :bed {:cell cell :run run}) :vibe :vibe-1 :vibe-name "Shapes"))
         look {:by :set :chain chain :vibe :vibe-2 :vibe-name "Lines"}
         sess {:id sp-rec :show-id sp-s1 :key [:show sp-s1] :mode :replace :next-pass 1

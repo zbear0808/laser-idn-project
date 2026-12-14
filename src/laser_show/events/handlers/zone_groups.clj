@@ -129,7 +129,7 @@
    ids whose content names ref (routing.refs' cues-using and the rest)."
   [state ref]
   [(refs/cues-using (get-in state [:chains :cue-chains]) (grid/layout state :cues) ref)
-   (refs/effect-cells-using (get-in state [:chains :effect-chains]) ref)
+   (refs/effect-cells-using (get-in state [:chains :effect-chains]) (grid/layout state :effects) ref)
    (refs/shows-using (get-in state [:chains :shows]) ref)])
 
 (defn pinned-text

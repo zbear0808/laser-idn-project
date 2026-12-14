@@ -63,9 +63,6 @@
   (ex-info (str member (when (seq path) (str " at " path)) " " problem)
            {:member member :path path}))
 
-(defn- grid-cell? [k]
-  (and (vector? k) (= 2 (count k)) (every? integer? k)))
-
 (defn- check-chain!
   [member at chain]
   (when-not (map? chain)
@@ -73,46 +70,39 @@
   (when-not (u/maps-or-nil? (:items chain))
     (throw (format-error member (conj at :items) "is not a sequence of maps"))))
 
-(defn- check-grid!
-  [member data path]
-  (let [cells (get-in data path)]
-    (when-not (map? cells)
-      (throw (format-error member path "is not a map")))
-    (doseq [[k cell] cells
-            :let [at (conj path k)]]
-      (when-not (grid-cell? k)
-        (throw (format-error member at "is not a [col row] cell")))
-      (check-chain! member at cell))))
+(def ^:private cell-nouns
+  {:cues "cue" :effects "effect cell"})
 
-(defn- check-cues!
-  [content-member content metadata-member metadata]
-  (let [chains-path (grid/chains-path :cues)
-        layout-path (grid/layout-path :cues)
-        cues (get-in content chains-path)
+(defn- check-cells!
+  [grid content-member content metadata-member metadata]
+  (let [noun (cell-nouns grid)
+        chains-path (grid/chains-path grid)
+        layout-path (grid/layout-path grid)
+        cells (get-in content chains-path)
         layout (get-in metadata layout-path)]
-    (when-not (map? cues)
+    (when-not (map? cells)
       (throw (format-error content-member chains-path "is not a map")))
-    (doseq [[id cue] cues
+    (doseq [[id cell] cells
             :let [at (conj chains-path id)]]
       (when-not (uuid? id)
-        (throw (format-error content-member at "is not a cue id (a uuid)")))
-      (check-chain! content-member at cue))
+        (throw (format-error content-member at (str "is not " (if (= :cues grid) "a" "an") " " noun " id (a uuid)"))))
+      (check-chain! content-member at cell))
     (when-not (or (nil? layout) (map? layout))
       (throw (format-error metadata-member layout-path "is not a map")))
     (reduce-kv (fn [seen slot id]
                  (let [at (conj layout-path slot)]
                    (when-not (grid/slot? slot)
                      (throw (format-error metadata-member at "is not a [col row] slot")))
-                   (when-not (contains? cues id)
-                     (throw (format-error metadata-member at "names no cue")))
+                   (when-not (contains? cells id)
+                     (throw (format-error metadata-member at (str "names no " noun))))
                    (when (contains? seen id)
-                     (throw (format-error metadata-member layout-path (str "places cue " id " twice"))))
+                     (throw (format-error metadata-member layout-path (str "places " noun " " id " twice"))))
                    (conj seen id)))
                #{}
-               (or layout {}))
+               layout)
     (let [placed (set (vals layout))]
-      (doseq [[id cue] (sort-by (comp str key) cues)
-              :when (and (seq (:items cue)) (not (contains? placed id)))]
+      (doseq [[id cell] (sort-by (comp str key) cells)
+              :when (and (seq (:items cell)) (not (contains? placed id)))]
         (throw (format-error content-member (conj chains-path id) "is not on the grid"))))))
 
 (defn- check-shows!
@@ -135,8 +125,8 @@
 
 (defn checked-project-files
   "files ({filename data}) when they hold a show, else throws ex-info
-   {:member :path}: :cue-chains {id cue}, each cue with items placed once by
-   [:grid :cues] {[col row] id}, :effect-chains by slot, each path a map."
+   {:member :path}: :cue-chains and :effect-chains {id chain}, each one with
+   items placed once by [:grid :cues] or [:grid :effects] {[col row] id}."
   [files]
   (let [content (:content zip-filenames)]
     (when-not (map? files)
@@ -154,9 +144,9 @@
           (throw (format-error member path "is not a map")))))
     (when-not (map? (get-in files [content :chains]))
       (throw (format-error content [:chains] "is not a map")))
-    (check-cues! content (get files content) (:project-metadata zip-filenames)
-                 (get files (:project-metadata zip-filenames)))
-    (check-grid! content (get files content) [:chains :effect-chains])
+    (doseq [grid [:cues :effects]]
+      (check-cells! grid content (get files content) (:project-metadata zip-filenames)
+                    (get files (:project-metadata zip-filenames))))
     (check-shows! content (get files content))
     files))
 
@@ -180,10 +170,10 @@
 (defn- vibe-switches-off
   [state]
   (let [{:keys [fx-on voices]} (:vibe-runtime state)]
-    (reduce (fn [s cell]
+    (reduce (fn [s k]
               (cond-> s
-                (get-in s [:chains :effect-chains cell])
-                (assoc-in [:chains :effect-chains cell :active?] false)))
+                (grid/chain s k)
+                (assoc-in (grid/path k :active?) false)))
             state
             (concat fx-on (get-in voices [:flash :fx-on])))))
 

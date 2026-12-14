@@ -1,10 +1,11 @@
 (ns ^:os-specific laser-show.ui-test.key-filter-test
   "A scene filter gets the key before the menu accelerator (keyboard Phase 5, step 0)."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.key-triggers :as key-triggers])

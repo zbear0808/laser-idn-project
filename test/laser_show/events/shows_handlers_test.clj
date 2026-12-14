@@ -1,5 +1,5 @@
 (ns laser-show.events.shows-handlers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.edn]
+  (:require [clojure.edn]
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
@@ -11,6 +11,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
@@ -1154,9 +1155,9 @@
         [_ copy] (first (dissoc (get-in s1 [:chains :shows]) id))
         takes (model/takes-by-track (:tracks copy))]
     (is (some? copy))
-    (is (empty? (set/intersection (uuids show) (set (remove (comp #{(.getMostSignificantBits (tg/cid 0 0))} #(.getMostSignificantBits ^java.util.UUID %))
+    (is (empty? (set/intersection (uuids show) (set (remove (comp #{(.getMostSignificantBits (tg/cid 0 0)) (.getMostSignificantBits (tg/fid 0 0))} #(.getMostSignificantBits ^java.util.UUID %))
                                                            (disj (uuids copy) #uuid "00000000-0000-4000-8000-0000000000e1")))))
-        "new ids throughout, but the recording session's and the grid cues the takes name")
+        "new ids throughout, but the recording session's and the grid cues and effect cells the takes name")
     (is (identical? copy (model/normalize-timeline-cue copy)) "normal form: every reference followed its take and item")
     (is (= (count (filter :take-id (:items show))) (count (filter :take-id (:items copy)))) "every lane item stays on a lane")
     (doseq [item (:items copy) :when (:take/source item)]

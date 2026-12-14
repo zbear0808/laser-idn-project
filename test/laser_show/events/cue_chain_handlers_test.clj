@@ -57,7 +57,7 @@
 (def ^:private curve-homes
   {:effect-chains {:chain {:items [{:id (random-uuid) :effect-id :rgb-curves :enabled? true :params {}}] :active? true}
                    :effect-path [0]
-                   :params-path [:chains :effect-chains [0 0] :items 0 :params]}
+                   :params-path [:chains :effect-chains (tg/fid 0 0) :items 0 :params]}
    :cue-chains {:chain {:items [{:preset-id :circle
                                  :effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true :params {}}]}]}
                 :effect-path [0 :effects 0]
@@ -67,9 +67,9 @@
   [domain points {:keys [channel] :as event}]
   (let [{:keys [chain effect-path params-path]} (curve-homes domain)
         path (conj params-path (keyword (str (name channel) "-curve-points")))
-        state (cond-> (if (= :cue-chains domain) (tg/with-cue base-state [0 0] chain) (assoc-in base-state [:chains domain [0 0]] chain))
+        state (cond-> (if (= :cue-chains domain) (tg/with-cue base-state [0 0] chain) (tg/with-fx base-state [0 0] chain))
                 points (assoc-in path points))]
-    (get-in (chain/handle (assoc event :domain domain :entity-key (if (= :cue-chains domain) (tg/cid 0 0) [0 0]) :effect-path effect-path :state state))
+    (get-in (chain/handle (assoc event :domain domain :entity-key (if (= :cue-chains domain) (tg/cid 0 0) (tg/fid 0 0)) :effect-path effect-path :state state))
             (into [:state] path))))
 
 (deftest curve-point-rules-test

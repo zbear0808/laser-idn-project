@@ -31,8 +31,7 @@
 (deftest grid-and-effects-tabs-show-no-vibe-marks-test
   (let [vibe-text? #(re-find #"(?i)vibe|\bHIT\b|ACCENT|FLASH|\bBED\b|Shapes|Lines" %)
         s (-> (desc/starter-state)
-              (assoc-in [:chains :effect-chains [1 0]]
-                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
+              (tg/with-fx [1 0] {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
               (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 0]])
               (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1)))]
     (testing "the Grid tab: cells in vibes (A1 in Shapes' HIT, A7 its FLASH cue, A5 in both vibes) look and read as any cell"

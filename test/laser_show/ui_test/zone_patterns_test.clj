@@ -2,7 +2,7 @@
   "Zone patterns: the Pattern chip, the pattern window and its fold, the Zone tab and an
    empty effects cell's menu, the pads and STEP; texts are asserted through the fns that
    make them."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -12,6 +12,7 @@
             [laser-show.state.history :as history]
             [laser-show.subs :as subs]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -147,7 +148,7 @@
   ^Labeled [col row]
   (ui/on-fx-thread #(.getParent ^Node (ui/query (format "#effects-cell-%d-%d" col row)))))
 
-(defn- effects-cell [col row] (get-in (state/get-raw-state) [:chains :effect-chains [col row]]))
+(defn- effects-cell [col row] (tg/fx-at (state/get-raw-state) [col row]))
 
 (deftest effects-zone-tab-lists-the-zone-pattern-test
   (let [robot (ui/robot)]
@@ -250,7 +251,7 @@
   (let [robot (ui/robot)]
     (new-reroute-cell! robot)
     (ui/wait-for! #(some? (ui/query "#reroute-table")))
-    (events/write-state! assoc-in [:chains :effect-chains [3 1] :items 0 :params :table]
+    (events/write-state! tg/assoc-fx-in [3 1] [:items 0 :params :table]
                          {:auto/left :auto/odd :auto/right :auto/even :auto/center :auto/center})
     (ui/wait-for! #(some? (ui/query "#reroute-from-2")))
     (testing "the editor reaches the bottom of its column, with no empty space under it"

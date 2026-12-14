@@ -2,7 +2,7 @@
   "laser-show.vibes.reactions: the tap reaction templates, where a new one
    goes, and which cells react to which role
    (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.show-time :as show-time]
@@ -10,6 +10,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.routing.rig :as rig]
@@ -90,11 +91,11 @@
 (deftest first-empty-effect-cell-test
   (let [s (vibe-starter/state)]
     (is (= [0 3] (reactions/first-empty-effect-cell s)) "the bottom row first, out of the way")
-    (is (= [1 3] (reactions/first-empty-effect-cell (assoc-in s [:chains :effect-chains [0 3]] {:name "Master" :items []}))))
+    (is (= [1 3] (reactions/first-empty-effect-cell (tg/with-fx s [0 3] {:name "Master" :items []}))))
     (is (= [0 2] (reactions/first-empty-effect-cell
-                  (update-in s [:chains :effect-chains] merge (into {} (for [c (range 8)] [[c 3] {:items []}]))))))
+                  (tg/with-fxs s (into {} (for [c (range 8)] [[c 3] {:items []}]))))))
     (is (nil? (reactions/first-empty-effect-cell
-               (update-in s [:chains :effect-chains] merge (into {} (for [c (range 8) r (range 4)] [[c r] {:items []}]))))))))
+               (tg/with-fxs s (into {} (for [c (range 8) r (range 4)] [[c r] {:items []}]))))))))
 
 (deftest reaction-cell-test
   (is (= {:name "Groove · Punch size" :active? false
@@ -110,10 +111,10 @@
 
 (deftest strobe-goes-into-flash-fx-test
   (let [s (reactions/add-to-vibe (vibe-starter/state) :vibe-1 :strobe)]
-    (is (= [[0 3]] (get-in s [:config :vibes :library :vibe-1 :flash :fx])))
+    (is (= [[0 3]] (tg/fx-slots s (get-in s [:config :vibes :library :vibe-1 :flash :fx]))))
     (is (= [] (get-in s [:config :vibes :library :vibe-1 :fx])))
-    (is (= "Shapes · Strobe" (get-in s [:chains :effect-chains [0 3] :name])))
-    (is (false? (get-in s [:chains :effect-chains [0 3] :active?])) "off until FLASH is held")))
+    (is (= "Shapes · Strobe" (get-in s (tg/fx-path s [0 3] :name))))
+    (is (false? (get-in s (tg/fx-path s [0 3] :active?))) "off until FLASH is held")))
 
 (deftest fade-in-starts-dark-and-returns-to-full-test
   (state/init-state! (assoc-in (vibe-starter/state) [:config :vibes :settings :hit-taps-tempo?] false))
@@ -125,11 +126,11 @@
     (let [ms 1000000
           full (points/snapshot-brightness (last (mapv #(show-clock/tick! (* % 16 ms)) (range 3))))]
       (is (pos? full))
-      (is (false? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])) "vibe-2's, off in vibe-1")
+      (is (false? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :active?))) "vibe-2's, off in vibe-1")
       (events/event-handler {:event/type :vibe/press :role :vibe :input-time 100})
       (events/event-handler {:event/type :vibe/release :role :vibe :input-time 200})
       (is (= :vibe-2 (get-in (state/get-raw-state) [:vibe-runtime :current])))
-      (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])))
+      (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :active?))))
       (let [dip (show-clock/tick! (* 48 ms))
             half (show-clock/tick! (* 298 ms))
             back (show-clock/tick! (* 548 ms))]
@@ -142,15 +143,15 @@
         cell (fn [name & params] {:name name :active? false
                                   :items [{:effect-id :scale :enabled? true :params (apply hash-map params)}]})
         s (-> (vibe-starter/state)
-              (assoc-in [:chains :effect-chains [0 3]] (cell "Shapes · Punch size" :x-scale (env :hit)))
-              (assoc-in [:chains :effect-chains [1 3]] (cell "Shapes · Energy" :x-scale {:type :energy :min 1.0 :max 1.4}))
-              (assoc-in [:chains :effect-chains [2 3]] (cell "Strobe" :x-scale {:type :square :restart-on :flash}))
-              (assoc-in [:chains :effect-chains [3 3]] (assoc (cell "On the grid" :y-scale (env :accent)) :active? true))
-              (assoc-in [:chains :effect-chains [4 3]] (assoc (cell "Off on the grid" :y-scale (env :accent)) :active? false))
-              (assoc-in [:chains :effect-chains [5 3]] (cell "Cue start" :x-scale (env :cue)))
-              (assoc-in [:chains :effect-chains [6 3]] (cell "Unplugged" :x-scale (assoc (env :hit) :active? false)))
-              (update-in [:config :vibes :library :vibe-1] merge {:fx [[0 3] [1 3] [5 3] [6 3]]
-                                                                  :flash {:cue (tg/ck 6 0) :fx [[2 3]] :solo? true}})
+              (tg/with-fx [0 3] (cell "Shapes · Punch size" :x-scale (env :hit)))
+              (tg/with-fx [1 3] (cell "Shapes · Energy" :x-scale {:type :energy :min 1.0 :max 1.4}))
+              (tg/with-fx [2 3] (cell "Strobe" :x-scale {:type :square :restart-on :flash}))
+              (tg/with-fx [3 3] (assoc (cell "On the grid" :y-scale (env :accent)) :active? true))
+              (tg/with-fx [4 3] (assoc (cell "Off on the grid" :y-scale (env :accent)) :active? false))
+              (tg/with-fx [5 3] (cell "Cue start" :x-scale (env :cue)))
+              (tg/with-fx [6 3] (cell "Unplugged" :x-scale (assoc (env :hit) :active? false)))
+              (update-in [:config :vibes :library :vibe-1] merge {:fx [(tg/fk 0 3) (tg/fk 1 3) (tg/fk 5 3) (tg/fk 6 3)]
+                                                                  :flash {:cue (tg/ck 6 0) :fx [(tg/fk 2 3)] :solo? true}})
               (tg/assoc-cue-in [1 0] [:items 0 :effects] [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
         index (reactions/reactions s :vibe-1)]
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}
@@ -160,16 +161,16 @@
                      {:grid :effects :cell [3 3] :name "On the grid"}]
             :flash [{:grid :effects :cell [1 3] :name "Energy"}
                     {:grid :effects :cell [2 3] :name "Strobe"}]}
-           index)
+           (tg/fx-slots s index))
         "its FX set (the vibe's name dropped), its flash FX, the grid's cells that are on and its pool cues; :any is
          all three roles, a cue start none, and a modulator that's off nothing")
-    (is (= {:accent [{:grid :effects :cell [3 3] :name "On the grid"}]} (reactions/reactions s :vibe-2))
+    (is (= {:accent [{:grid :effects :cell [3 3] :name "On the grid"}]} (tg/fx-slots s (reactions/reactions s :vibe-2)))
         "a grid cell that is on reacts whatever the vibe")
     (is (= {} (reactions/reactions s :gone)))
     (testing "listens-to: a pulse type's source, a Restart on, a keyframe's Restart on"
-      (is (= #{:hit} (reactions/listens-to (get-in s [:chains :effect-chains [0 3]]))))
-      (is (= #{:flash} (reactions/listens-to (get-in s [:chains :effect-chains [2 3]]))))
-      (is (= #{:any} (reactions/listens-to (get-in s [:chains :effect-chains [1 3]]))) "Energy's default")
+      (is (= #{:hit} (reactions/listens-to (get-in s (tg/fx-path s [0 3])))))
+      (is (= #{:flash} (reactions/listens-to (get-in s (tg/fx-path s [2 3])))))
+      (is (= #{:any} (reactions/listens-to (get-in s (tg/fx-path s [1 3])))) "Energy's default")
       (is (= #{} (reactions/listens-to {:items [{:effect-id :scale :enabled? false :params {:x-scale (env :hit)}}]}))
           "a disabled effect")
       (is (= #{:vibe} (reactions/listens-to {:items [{:effect-id :scale :enabled? true :params {}
@@ -197,10 +198,10 @@
 
 (deftest pattern-on-hit-is-a-hit-reaction-test
   (let [s (-> (vibe-starter/state)
-              (assoc-in [:chains :effect-chains [2 1]] (pattern-cell "Shapes · Run" :step-on :hit))
-              (update-in [:config :vibes :library :vibe-1] merge {:fx [[2 1]]}))]
-    (is (= #{:hit} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))) "its Step on, a plain parameter")
-    (is (= [{:grid :effects :cell [2 1] :name "Run"}] (:hit (reactions/reactions s :vibe-1)))
+              (tg/with-fx [2 1] (pattern-cell "Shapes · Run" :step-on :hit))
+              (update-in [:config :vibes :library :vibe-1] merge {:fx [(tg/fk 2 1)]}))]
+    (is (= #{:hit} (reactions/listens-to (get-in s (tg/fx-path s [2 1])))) "its Step on, a plain parameter")
+    (is (= [{:grid :effects :cell [2 1] :name "Run"}] (tg/fx-slots s (:hit (reactions/reactions s :vibe-1))))
         "one of HIT's tap reactions: the pad names it")
     (testing "a cue's own pattern: the cue listens"
       (is (= #{:flash} (reactions/listens-to {:items [{:type :preset :preset-id :circle}]
@@ -222,22 +223,22 @@
 
 (deftest zone-step-is-no-roles-test
   (let [s (-> (vibe-starter/state)
-              (assoc-in [:chains :effect-chains [2 1]] (pattern-cell "Run" :step-on :zone-step))
-              (update-in [:config :vibes :library :vibe-1] merge {:fx [[2 1]]}))]
-    (is (= #{:zone-step} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))))
+              (tg/with-fx [2 1] (pattern-cell "Run" :step-on :zone-step))
+              (update-in [:config :vibes :library :vibe-1] merge {:fx [(tg/fk 2 1)]}))]
+    (is (= #{:zone-step} (reactions/listens-to (get-in s (tg/fx-path s [2 1])))))
     (is (nil? (reactions/roles-of :zone-step)) "like a cue start, no role's")
     (is (= {} (reactions/reactions s :vibe-1)) "so no role's tap reaction")))
 
 (deftest own-reactions-leave-the-grid-out-test
   (let [s (-> (vibe-starter/state)
               (reactions/add-to-vibe :vibe-1 :punch-size)
-              (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :flip nil) :active? true)))]
+              (tg/with-fx [7 3] (assoc (reactions/reaction-cell :flip nil) :active? true)))]
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]
             :accent [{:grid :effects :cell [7 3] :name "Flip"}]}
-           (reactions/reactions s :vibe-1))
+           (tg/fx-slots s (reactions/reactions s :vibe-1)))
         "while it plays, the effects grid's cells that are on move too (the Perform pads)")
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]}
-           (reactions/reactions s :vibe-1 {:own? true}))
+           (tg/fx-slots s (reactions/reactions s :vibe-1 {:own? true})))
         "its own cells only: its FX set, its flash effects and its cues (the Vibes tab and its lint)")))
 
 (def ^:private three-lasers
@@ -321,7 +322,8 @@
           "one laser: its left half"))
     (testing "the chase is off: made off, in the flash FX, so it is on only while FLASH is held"
       (is (false? (:active? (reactions/reaction-cell :zone-chase nil))))
-      (is (= [[0 3]] (get-in (reactions/add-to-vibe s :vibe-1 :zone-chase) [:config :vibes :library :vibe-1 :flash :fx]))))
+      (let [added (reactions/add-to-vibe s :vibe-1 :zone-chase)]
+        (is (= [[0 3]] (tg/fx-slots added (get-in added [:config :vibes :library :vibe-1 :flash :fx]))))))
     (testing "what they don't move stays: the hop leaves the zones, the trades leave All"
       (is (= drawn (staged s (reactions/reaction-cell :zone-hop nil) zones-cue 4.0 (presses :hit 1))))
       (is (= {:all P} (staged s (reactions/reaction-cell :zone-swap nil) all-cue 4.0 (presses :accent 1)))))))
@@ -341,8 +343,8 @@
             hit! (fn [t]
                    (events/event-handler {:event/type :vibe/press :role :hit :input-time t})
                    (events/event-handler {:event/type :vibe/release :role :hit :input-time (+ t 50)}))]
-        (is (= "Shapes · Zone hop" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])))
-        (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])) "Shapes plays: on at once")
+        (is (= "Shapes · Zone hop" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))))
+        (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :active?))) "Shapes plays: on at once")
         (is (= #{:auto.laser/p1} (places 16)) "no HIT yet: the first laser, by design")
         (hit! 100)
         (is (= #{:auto.laser/p2} (places 200)) "a HIT: the next laser")

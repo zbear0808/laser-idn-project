@@ -4,11 +4,12 @@
    keyframes are on, and the fold beside the pattern window's.
    Clicking, dragging and typing a pattern is
    laser-show.ui-test.step-grid-test's."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs :as subs]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
 

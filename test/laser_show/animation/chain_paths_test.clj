@@ -2,7 +2,8 @@
   "Where chain-config puts each domain's chain, for a cue's key and a
    show's (plans/2026-11-25-timeline-shows/05@f4086ea1 §7)."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.chain-paths :as chain-paths]))
+            [laser-show.animation.chain-paths :as chain-paths]
+            [laser-show.test-support.grid :as tg]))
 
 (def ^:private u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
@@ -15,7 +16,7 @@
     (is (= [:chains :shows u :zone-patterns] (:items-path (chain-paths/chain-config :cue-zone-patterns [:show u]))))
     (is (= [:chains :cue-chains c :zone-patterns] (:items-path (chain-paths/chain-config :cue-zone-patterns [:cue c])))
         "a cue's key")
-    (is (= [:chains :effect-chains [0 0] :items] (:items-path (chain-paths/chain-config :effect-chains [0 0])))
+    (is (= [:chains :effect-chains (tg/fid 0 0) :items] (:items-path (chain-paths/chain-config :effect-chains (tg/fid 0 0))))
         "another domain, as today"))
   (testing "the cue's own path, and the entity-key as given"
     (is (= [:chains :shows u] (:metadata-path (chain-paths/chain-config :timeline-items [:show u]))))

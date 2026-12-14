@@ -2,7 +2,7 @@
   "An open chain editor follows its own cell, so another cell's edit runs no body in it,
    and a list renders only the rows whose item or own state changed; mounted with
    views.harness, which counts the bodies run."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.effects :as effects]
@@ -11,6 +11,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.state.domains :as domains]
             [laser-show.subs :as subs]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.list :as list-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
@@ -40,8 +41,8 @@
   [items]
   (-> (domains/build-initial-state)
       (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
-      (assoc-in [:chains :effect-chains [0 0]] {:items items})
-      (assoc-in [:chains :effect-chains [1 0]] {:items [(fx-item (random-uuid) :intensity "Other")]})))
+      (tg/with-fx [0 0] {:items items})
+      (tg/with-fx [1 0] {:items [(fx-item (random-uuid) :intensity "Other")]})))
 
 (defn- preset [preset-id name]
   (assoc (cue-chains/create-preset-instance preset-id) :name name))
@@ -63,12 +64,12 @@
   {:fx/type list-view/list-editor
    :items (:items (fx/sub-ctx context subs/effect-cell-chain 0 0) [])
    :component-id [:effect-chain 0 0]
-   :items-path [:chains :effect-chains [0 0] :items]
+   :items-path [:chains :effect-chains (tg/fid 0 0) :items]
    :item-id-key :effect-id
    :item-registry-fn effects/get-effect
    :fallback-label "Unknown Effect"
    :on-change-event :chain/set-items
-   :on-change-params {:domain :effect-chains :entity-key [0 0]}
+   :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
    :header-label "CHAIN"
    :empty-text "No effects"
    :scrollable? false})
@@ -91,9 +92,9 @@
           steps (harness/each-render (effects-editor-state [(fx-item a :intensity "A") (fx-item b :scale "B")
                                                             (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])])
                                      harness/lru-512 effects-editor
-                                     [#(assoc-in % [:chains :effect-chains [1 0] :name] "Another")
-                                      #(update-in % [:chains :effect-chains [1 0] :items] conj (fx-item (random-uuid) :scale "More"))
-                                      #(assoc-in % [:chains :effect-chains [0 0] :items 1 :enabled?] false)]
+                                     [#(tg/assoc-fx-in % [1 0] [:name] "Another")
+                                      #(tg/update-fx-in % [1 0] [:items] conj (fx-item (random-uuid) :scale "More"))
+                                      #(tg/assoc-fx-in % [0 0] [:items 1 :enabled?] false)]
                                      ran)]
       (is (= #{a b g c d} (:rows (first steps))) "every row rendered once")
       (testing ": [1 0]'s name, then a new effect in it, run no body in it"
@@ -155,7 +156,7 @@
 (deftest rows-run-for-their-own-changes-test
   (let [[a b g c d x] (repeatedly 6 random-uuid)
         items [(fx-item a :intensity "A") (fx-item b :scale "B") (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])]
-        at [:chains :effect-chains [0 0] :items]
+        at [:chains :effect-chains (tg/fid 0 0) :items]
         ui #(update-in %1 [:list-ui [:effect-chain 0 0]] merge %2)
         steps (harness/each-render (effects-editor-state items) harness/lru-512 {:fx/type cell-list}
                                    [#(harness/selected % [:effect-chain 0 0] #{a})

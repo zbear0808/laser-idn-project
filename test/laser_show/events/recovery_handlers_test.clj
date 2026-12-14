@@ -4,11 +4,12 @@
    when it turns clean, never for a read-only rig or while the start offers a
    copy. Every event runs through events/handle-event-pipeline; only the effects
    are looked at, so nothing here writes a file."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as recovery-store]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (def ^:private rig-path "/r/rig.edn")

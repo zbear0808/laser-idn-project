@@ -1,24 +1,12 @@
 (ns laser-show.vibes.refs
   "Every place that names a grid cell, let go of when it is cleared: the
-   vibes, what the engine plays and switched on, and the trigger map; an
-   effect cell's names also follow its move. A cue is named by its key
-   (state.grid), so a move leaves its names be. Pure. Cue cells and effect
-   cells are separate grids.")
-
-(defn- rename
-  [cells from to]
-  (if (some #{from} cells)
-    (into [] (comp (map #(if (= from %) to %)) (distinct)) cells)
-    cells))
+   vibes, what the engine plays and switched on, and the trigger map. A cell
+   is named by its key (state.grid), so a move leaves its names be. Pure.")
 
 (defn- without [cells cell]
   (if (some #{cell} cells)
     (filterv #(not= cell %) cells)
     cells))
-
-(defn- moved-in
-  [cells from to]
-  (rename (without cells to) from to))
 
 (defn- update-some
   [m ks f & args]
@@ -50,7 +38,7 @@
              m m))
 
 (defn remove-cue
-  "state after the cue at cell was cleared: no pool names it, a flash cue or
+  "state after the cue key cell was cleared: no pool names it, a flash cue or
    bed that was it is nil, and a solo flash won't start it again. A voice
    that played it is forgotten once its run is gone (laser-show.vibes.engine)."
   [state cell]
@@ -87,28 +75,8 @@
         (assoc-in state [:trigger-runtime :activations] activations')))
     state))
 
-(defn move-fx
-  "state after the effect cell at from moved to to: FX sets, flashes, the
-   engine's switched cells and held keys' follow; to's own cell is let go of."
-  [state from to]
-  (if (= from to)
-    state
-    (let [moved #(cond (= to %) nil (= from %) to :else %)]
-      (-> state
-          (update-vibes (fn [vibe]
-                          (-> vibe
-                              (update-some [:fx] rename from to)
-                              (update-some [:flash :fx] rename from to))))
-          (update-runtime (fn [rt]
-                            (-> rt
-                                (update-some [:fx-on] moved-in from to)
-                                (update-some [:voices :flash :fx] rename from to)
-                                (update-some [:voices :flash :fx-on] moved-in from to))))
-          (update-problem-cell moved)
-          (update-held-fx moved)))))
-
 (defn remove-fx
-  "state after the effect cell at cell was cleared: no FX set or flash names
+  "state after the effect cell key cell was cleared: no FX set or flash names
    it, and the engine has nothing there to switch off; its refusal goes, and
    a held key's release switches nothing there."
   [state cell]
@@ -174,8 +142,8 @@
       (and press? (in? (:fx flash))) (update-in [:vibe-runtime :voices :flash :fx] #(vec (distinct (conj (vec %) cell))))
       (and press? (in? (:fx-on flash))) (update-in [:vibe-runtime :voices :flash :fx-on] (fnil conj []) cell)
       key (assoc-in [:trigger-runtime :activations key :target] cell)
-      (and owned? (not kept?) (get-in state [:chains :effect-chains cell :active?]))
-      (assoc-in [:chains :effect-chains cell :active?] false))))
+      (and owned? (not kept?) (get-in state [:chains :effect-chains (nth cell 1) :active?]))
+      (assoc-in [:chains :effect-chains (nth cell 1) :active?] false))))
 
 (defn restore-fx
   "state after a restore (Undo, Redo, an abort) put effect cells back: each
@@ -192,19 +160,6 @@
                    (update-problem-cell #(restored-cell sources %))
                    (update-held-fx #(restored-cell sources %)))]
      (reduce #(give-back %1 %2 owners) state (sort replaced)))))
-
-(defn move-trigger-targets
-  "trigger-map with the target-type bindings to from-pos bound to to-pos."
-  [trigger-map from-pos to-pos target-type]
-  (if (seq trigger-map)
-    (into {}
-          (map (fn [[k v]]
-                 [k (if (and (= (:type v) target-type)
-                             (= (:target v) from-pos))
-                      (assoc v :target to-pos)
-                      v)]))
-          trigger-map)
-    trigger-map))
 
 (defn remove-trigger-targets
   "trigger-map without the target-type bindings to pos."

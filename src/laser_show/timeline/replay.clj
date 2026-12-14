@@ -431,10 +431,10 @@
       (chains/deep-copy-items out))))
 
 (defn fx-name
-  "An FX item's name: \"<vibe> · <cell>\", the cell's name, else the grid's
-   (u/cell-name), and only the cell's without a vibe name."
-  [vibe-name cell-name [col row]]
-  (let [n (u/cell-name cell-name col row)]
+  "An FX item's name: \"<vibe> · <cell>\", the cell's name, else label (what
+   the grid calls its slot, \"A1\"), and only the cell's without a vibe name."
+  [vibe-name cell-name label]
+  (let [n (or (not-empty cell-name) label)]
     (if (not-empty vibe-name) (str vibe-name " · " n) n)))
 
 (defn fx-items
@@ -449,10 +449,10 @@
                   acc))
         acc (reduce (fn [acc {:keys [beat on off by vibe vibe-name]}]
                       (let [acc (reduce #(close %1 %2 beat) acc (concat off (keys on)))]
-                        (reduce-kv (fn [acc cell {:keys [name items]}]
+                        (reduce-kv (fn [acc cell {:keys [name items label]}]
                                      (-> acc
                                          (assoc-in [:open cell] {:start (double beat) :order (:n acc)
-                                                                 :name name :items items :by (or by :set)
+                                                                 :name name :items items :label label :by (or by :set)
                                                                  :vibe vibe :vibe-name vibe-name})
                                          (update :n inc)))
                                    acc
@@ -461,9 +461,9 @@
                     changes)
         acc (reduce #(close %1 %2 e) acc (keys (:open acc)))]
     (into []
-          (keep (fn [{:keys [start end cell name items by vibe vibe-name]}]
+          (keep (fn [{:keys [start end cell name items label by vibe vibe-name]}]
                   (when-let [fx (look-effects items)]
-                    {:id (random-uuid) :type :fx :name (fx-name vibe-name name cell)
+                    {:id (random-uuid) :type :fx :name (fx-name vibe-name name label)
                      :effects fx :fx/cell cell :fx/beat-offset (double (or beat-offset 0.0))
                      :timeline/start (double start) :timeline/duration (- (double end) (double start))
                      :recorded {:vibe vibe :by by :session session :pass pass}})))

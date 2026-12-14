@@ -1,11 +1,12 @@
 (ns laser-show.views.zones-desc-test
   "What the Target chips say for a state, as descriptions; a menu item's event runs
    through the event pipeline, so its undo step is the app's."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.history :as history]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
 (defn- through-pipeline

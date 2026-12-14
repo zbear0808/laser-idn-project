@@ -3,13 +3,14 @@
    the middle laser and the split width. Undoable, never an unsaved change
    (the rig file saves itself, 09), and never an engine restart. And where
    the divider below the strip is left (13): UI state, for the session."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.rig :as rig]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (defn- rig-state []
@@ -333,14 +334,14 @@
                  :params {:zones [:auto/even :auto.laser/gone]}
                  :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/gone] []]}}]}}
         s (-> (rig-state)
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [pattern]})
+              (tg/with-fx [2 1] {:active? false :items [pattern]})
               (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
               (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
                                                     :hardware hardware :chains {} :pins {:gone :gone}})
               (history/mark-clean))
         missing #(:missing-pins (rig-file/match-report % hardware {}))
-        fields (fn [st] [(get-in st [:chains :effect-chains [2 1] :items 0 :params])
-                         (get-in st [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes 0 :params])])
+        fields (fn [st] [(get-in st (tg/fx-path st [2 1] :items 0 :params))
+                         (get-in st (tg/fx-path st [2 1] :items 0 :keyframe-modulator :keyframes 0 :params))])
         effects (pipeline/event-effects s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
         repinned (:state effects)
         undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
@@ -352,7 +353,7 @@
       (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
       (is (true? (get-in repinned [:project :dirty?])))
       (is (nil? (:rig/write effects)))
-      (is (false? (get-in repinned [:chains :effect-chains [2 1] :active?])) "the cell stays off"))
+      (is (false? (get-in repinned (tg/fx-path repinned [2 1] :active?))) "the cell stays off"))
     (testing "Undo: the fields and the row as they were, and clean"
       (is (= (fields s) (fields undone)))
       (is (= (missing s) (missing undone)))

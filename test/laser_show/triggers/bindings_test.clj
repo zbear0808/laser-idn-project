@@ -2,12 +2,13 @@
   "A MIDI binding names its controller (plans/2026-12-13-machine-settings/01-contract.md §4):
    two controllers on one channel play their own bindings, and the other
    sources' keys are as before."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.triggers.bindings :as bindings]))
 
 (def ^:private bt-apc "APC40 mkII")

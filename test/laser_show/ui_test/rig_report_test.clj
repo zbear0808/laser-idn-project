@@ -3,7 +3,7 @@
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
    own for its rig file, so none reaches the user's app folder."
-  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -13,6 +13,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -59,7 +60,7 @@
                          (assoc :projectors lasers)
                          (tg/set-cues cues))
                groups (update :zone-groups merge groups)
-               effects (assoc-in [:chains :effect-chains] effects))]
+               effects (tg/set-fxs effects))]
     (persistent/write-project! path (persistent/project-files show))
     path))
 
@@ -186,7 +187,7 @@
 
 (deftest effect-only-missing-pin-is-visible-and-repairable-test
   (let [robot (ui/robot)
-        keyframes #(get-in (state/get-raw-state) [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes])
+        keyframes #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :items 0 :keyframe-modulator :keyframes))
         show (show-zip! "balcony.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
                                        :gone (laser "Balcony" "10.0.0.66")}
                         {}
@@ -203,9 +204,9 @@
     (ui/click! robot "#rig-report-pin-to-gone")
     (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
     (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
-    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (state/get-raw-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
+    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :items 0 :params :zones))))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
-    (is (false? (get-in (state/get-raw-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
+    (is (false? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :active?))) "repinned, not switched on")
     (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")))
 
 (deftest closing-after-a-failed-rig-write-asks-test

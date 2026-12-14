@@ -3,9 +3,10 @@
    so a reorder or delete queued ahead of an input can't move it: a drop, a bank click
    and a typed parameter each land on their own item, one undo step, or on nothing once
    it is gone."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.list-dnd :as list-dnd])

@@ -1,9 +1,10 @@
 (ns laser-show.views.dialogs.registry-test
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.set :as set]
             [clojure.test :refer [deftest is]]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.rig-report :as rig-report]
             [laser-show.views.root :as root]))
 

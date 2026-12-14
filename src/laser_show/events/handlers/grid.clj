@@ -72,18 +72,6 @@
               (trigger-key state k)
               state)}))
 
-(defn- handle-grid-activate-cell
-  [{:keys [col row state]}]
-  {:state (if-let [k (grid/key-at state :cues [col row])]
-            (activate-key state k)
-            state)})
-
-(defn- handle-grid-release-cell
-  [{:keys [col row state]}]
-  {:state (if-let [k (grid/key-at state :cues [col row])]
-            (release-key state k)
-            state)})
-
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
   {:state (grid/move state :cues [from-col from-row] [to-col to-row])})
@@ -147,8 +135,6 @@
   [{:keys [event/type] :as event}]
   (case type
     :grid/trigger-cell (handle-grid-trigger-cell event)
-    :grid/activate-cell (handle-grid-activate-cell event)
-    :grid/release-cell (handle-grid-release-cell event)
     :grid/trigger-key {:state (trigger-key (:state event) (:key event))}
     :grid/activate-key {:state (activate-key (:state event) (:key event))}
     :grid/release-key {:state (release-key (:state event) (:key event))}

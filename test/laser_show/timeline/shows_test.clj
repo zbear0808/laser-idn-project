@@ -1,7 +1,8 @@
 (ns laser-show.timeline.shows-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
+  (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))

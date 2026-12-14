@@ -56,7 +56,7 @@
           :track-id :t-vibe :timeline/start 0.0 :timeline/duration 8.0 :timeline/offset 37.25
           :recorded {:role :vibe :voice :bed :cell [:cue #uuid "63756500-0000-0000-0000-000000000001"] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
           :items [{:id :bd-a :type :preset :preset-id :wave :enabled? true :params {:num-points 6} :effects []}]}
-         {:id :f1 :type :fx :name "Groove · Punch size" :fx/cell [0 1] :fx/beat-offset 3.0
+         {:id :f1 :type :fx :name "Groove · Punch size" :fx/cell [:fx #uuid "66780000-0000-0000-0000-000000000001"] :fx/beat-offset 3.0
           :effects [{:id :f1-e :effect-id :scale :enabled? true
                      :params {:x-scale {:type :envelope :active? true :source :hit :min 1.0 :max 1.25 :attack 0.0
                                         :release 0.5 :curve :exp :hold? false}
@@ -65,18 +65,18 @@
                               :uniform? false}}]
           :track-id :t-look :timeline/start 0.0 :timeline/duration 8.0
           :recorded {:vibe :v-1 :by :set :session :rec-1 :pass 2}}
-         {:id :f2 :type :fx :name "Storm · Hue" :fx/cell [1 1] :fx/beat-offset 3.0
+         {:id :f2 :type :fx :name "Storm · Hue" :fx/cell [:fx #uuid "66780000-0000-0000-0000-0000000003e9"] :fx/beat-offset 3.0
           :effects [{:id :f2-e :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}]
           :track-id :t-look :timeline/start 8.0 :timeline/duration 8.0
           :recorded {:vibe :v-2 :by :set :session :rec-1 :pass 2}}
-         {:id :f3 :type :fx :name "Groove · Strobe" :fx/cell [2 1] :fx/beat-offset 3.0
+         {:id :f3 :type :fx :name "Groove · Strobe" :fx/cell [:fx #uuid "66780000-0000-0000-0000-0000000007d1"] :fx/beat-offset 3.0
           :effects [{:id :f3-e :effect-id :intensity :enabled? true
                      :params {:amount {:type :square :active? true :min 0.0 :max 1.0 :period 0.125
                                        :time-unit :beats :loop-mode :loop :once-periods 1.0
                                        :duty-cycle 0.5 :phase 0.0 :restart-on :flash}}}]
           :track-id :t-look :timeline/start 4.0 :timeline/duration 1.0
           :recorded {:vibe :v-1 :by :flash :session :rec-1 :pass 2}}
-         {:id :f4 :type :fx :name "Storm · Hue'" :fx/cell [1 1] :fx/beat-offset 7.0
+         {:id :f4 :type :fx :name "Storm · Hue'" :fx/cell [:fx #uuid "66780000-0000-0000-0000-0000000003e9"] :fx/beat-offset 7.0
           :effects [{:id :f4-e :effect-id :hue-shift :enabled? true :params {:degrees -90.0}}]
           :track-id :t-look :timeline/start 10.0 :timeline/duration 2.0
           :recorded {:vibe :v-2 :by :set :session :rec-1 :pass 3}}

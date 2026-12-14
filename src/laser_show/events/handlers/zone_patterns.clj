@@ -4,7 +4,8 @@
    patterns are a chain edited on the :cue-zone-patterns domain. A pad press
    reads the show clock and switches the style at once, on the beat or the bar:
    live, never undone or saved; the clock reports a due switch."
-  (:require [laser-show.animation.chains :as chains]
+  (:require [laser-show.state.grid :as grid]
+            [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.vibes :as vibes]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -56,13 +57,12 @@
 (defn- handle-new-cell
   [{:keys [col row style state]}]
   (if (and (some? col) (some? row)
-           (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
+           (not (:has-content? (chains/stored-effect-content (:items (grid/chain-at state :effects [col row])))))
            (or (style? style) (= :reroute style)))
     (let [fx (chains/ensure-item-fields (if (= :reroute style)
                                           (zone-patterns/reroute-instance)
                                           (zone-patterns/preset-instance style :cell)))]
-      {:state (-> state
-                  (assoc-in [:chains :effect-chains [col row]] {:active? false :items [fx]})
+      {:state (-> (first (grid/put state :effects [col row] {:active? false :items [fx]}))
                   (assoc-in [:effects :selected-cell] [col row]))
        :dispatch {:event/type :effect-chain/open-editor :col col :row row}})
     {:state state}))

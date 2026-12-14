@@ -4,7 +4,7 @@
    tick nor :input/sync may throw, and nothing that darkens every laser or
    stops the status may fail. A saved field the fixture doesn't hold isn't swept;
    settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
-  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
+  (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -24,6 +24,7 @@
             [laser-show.state.grid :as grid-layout]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.rigs :as rigs]
@@ -92,8 +93,7 @@
                (tg/with-cue [2 2] {:items [(sweep-ilda-item :fps)]})
                (tg/with-cue [6 5] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
-               (assoc-in [:chains :effect-chains [1 3]]
-                         {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
+               (tg/with-fx [1 3] {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
                                                 (sweep-reroute cell-reroute-id)]})
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
@@ -177,7 +177,7 @@
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
                      ":zone-patterns :i :params :rate" ":zone-patterns :i :params :offset"
                      ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
-                     ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
+                     ":effect-chains :id :items :i :params :rate" ":effect-chains :id :items :i :params :offset"
                      ":zone-patterns :i :params :table :auto/right"
                      ":keyframe-modulator :period"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"

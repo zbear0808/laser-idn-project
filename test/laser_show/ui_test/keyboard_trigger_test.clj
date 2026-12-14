@@ -1,7 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.keyboard-trigger-test
   "Keyboard triggers through the mounted app: JavaFX focus and accelerators,
    the input router and mapper, and the actions the musician actually plays."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
@@ -9,6 +9,7 @@
             [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -91,7 +92,7 @@
   (let [robot (main-robot!)
         momentary (fn [cell] {:type :trigger-cue :target (tg/k cell) :behavior :momentary})]
     (bind! :h (momentary [0 0]))
-    (events/dispatch! {:event/type :grid/activate-cell :col 1 :row 0})
+    (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 1 0)})
     (ui/wait-for! #(some? (cue [1 0])))
     (let [other-run (cue [1 0])]
       (while-held! robot KeyCode/H (fn []
@@ -198,7 +199,7 @@
         target {:type :trigger-cue :target (tg/ck 1 0)}
         momentary (assoc target :behavior :momentary)]
     (bind! :j {:type :trigger-cue :target (tg/ck 0 0)})
-    (events/dispatch! {:event/type :grid/activate-cell :col 1 :row 0})
+    (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 1 0)})
     (ui/wait-for! #(some? (cue [1 0])))
     (let [already-playing (cue [1 0])]
       (events/dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor

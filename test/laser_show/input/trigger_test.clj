@@ -1,10 +1,11 @@
 (ns laser-show.input.trigger-test
   "Unit tests for external trigger mapping, conversion, and learning."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest testing is]]
+  (:require [clojure.test :refer [deftest testing is]]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
-            [laser-show.events.handlers.input :as input-handlers]))
+            [laser-show.events.handlers.input :as input-handlers]
+            [laser-show.test-support.grid :as tg]))
 
 (deftest midi-conversion-test
   (testing "MIDI note-on conversion creates unified event"

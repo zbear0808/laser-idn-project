@@ -9,9 +9,9 @@
    [laser-show.test-support.rig-shows :as rig-shows]))
 
 (deftest new-config-normalizes-as-shown-test
-  (let [path [:chains :effect-chains [0 0] :items]
-        state {:chains {:effect-chains {[0 0] {:items [{:id (random-uuid) :effect-id :scale :enabled? true
-                                                         :params {:x-scale 1.0 :y-scale 1.0}}]}}}}
+  (let [path [:chains :effect-chains (tg/fid 0 0) :items]
+        state (tg/placed {:chains {:effect-chains {[0 0] {:items [{:id (random-uuid) :effect-id :scale :enabled? true
+                                                         :params {:x-scale 1.0 :y-scale 1.0}}]}}}})
         km (get-in (keyframe/handle-toggle-enabled state {:items-path path} [0] true)
                    (conj path 0 :keyframe-modulator))]
     (is (true? (:normalize? km)) "stored ticked, as the panel shows it and the engine plays it")
@@ -49,17 +49,17 @@
   (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
         fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}
         chains {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [fx]}]}]}}
-                :effect-chains {[1 0] {:items [fx]}}
+                :effect-chains {(tg/fid 1 0) {:items [fx]}}
                 :shows {:s {:tracks [{:effects [fx]}]}}}
         filled (kf/filled chains)
         filled-km (merge kf/default-config km)]
     (is (= filled-km (get-in filled [:cue-chains [0 0] :items 0 :items 0 :effects 0 :keyframe-modulator]))
         "in a group's preset, every missing setting, and what it has kept")
-    (is (= filled-km (get-in filled [:effect-chains [1 0] :items 0 :keyframe-modulator])))
+    (is (= filled-km (get-in filled [:effect-chains (tg/fid 1 0) :items 0 :keyframe-modulator])))
     (is (= filled-km (get-in filled [:shows :s :tracks 0 :effects 0 :keyframe-modulator])))
-    (is (= :radial (get-in filled [:effect-chains [1 0] :items 0 :keyframe-modulator :driver])))
+    (is (= :radial (get-in filled [:effect-chains (tg/fid 1 0) :items 0 :keyframe-modulator :driver])))
     (is (identical? filled (kf/filled filled)) "safe to run twice")
-    (let [plain (assoc-in chains [:effect-chains [1 0] :items] [(dissoc fx :keyframe-modulator)])]
+    (let [plain (assoc-in chains [:effect-chains (tg/fid 1 0) :items] [(dissoc fx :keyframe-modulator)])]
       (is (identical? (:effect-chains plain) (:effect-chains (kf/filled plain)))
           "a chain with no animation comes back identical"))
     (testing "chains that aren't a map of chains: left as they are"

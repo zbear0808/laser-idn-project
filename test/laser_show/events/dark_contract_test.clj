@@ -43,7 +43,7 @@
    :hit {:cells [(tg/ck 0 0)] :select :shuffle :mode :decay :beats 1.0}
    :accent {:cells [] :select :shuffle :mode :decay :beats 2.0}
    :flash {:cue nil :fx [] :solo? false}
-   :bed (tg/ck 0 1) :fx [[0 3]]})
+   :bed (tg/ck 0 1) :fx [(tg/fk 0 3)]})
 
 (defn- dark-contract-world []
   (-> (domains/build-initial-state)
@@ -53,7 +53,7 @@
                                        [1 0] {:items [dc-circle] :trigger-mode :retrigger}
                                        [2 0] {:items [dc-circle]}
                                        [0 1] {:items [dc-circle]}})
-      (assoc-in [:chains :effect-chains] {[0 3] {:items [{:effect-id :scale}] :active? false}})
+      (tg/set-fxs {[0 3] {:items [{:effect-id :scale}] :active? false}})
       (assoc-in [:chains :shows] {dc-s1 (dc-timeline {:name "Show"})
                                   dc-tc (dc-timeline {:name "Timecode" :timeline/chase :mtc :timeline/tc-start 3600.0})})
       (update-in [:config :vibes] assoc :order [:vibe-1] :next-id 2 :library {:vibe-1 dc-vibe})
@@ -166,7 +166,7 @@
       (is (= #{[1 0]} (dc-intents s)) "the held cues are let go"))
     (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}])))
         "a show's start too")
-    (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-cell :col 0 :row 0}])))
+    (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-key :key (tg/ck 0 0)}])))
         "a momentary press on a held cell restarts it alone")
     (testing "a Toggle click on a held cell stops it and lights nothing"
       (let [s (dark-contract-run stopped [(dc-click 0 0)])]
@@ -236,12 +236,12 @@
                                         (dc-press :blackout)]
                                 2000)]
     (is (= #{[0 1] [0 0] [2 0]} (dc-lit before)) "the fixture plays the bed, a HIT and a grid cue")
-    (is (true? (get-in before [:chains :effect-chains [0 3] :active?])) "and the FX set")
+    (is (true? (get-in before (tg/fx-path before [0 3] :active?))) "and the FX set")
     (is (dc-dark? dark))
     (is (= #{} (dc-lit dark)) "the transport stopped")
     (is (= #{[2 0]} (dc-held dark)) "the grid cue held")
     (is (= {} (get-in dark [:vibe-runtime :voices])) "the vibe's voices off")
-    (is (false? (get-in dark [:chains :effect-chains [0 3] :active?])) "its FX cells off")
+    (is (false? (get-in dark (tg/fx-path dark [0 3] :active?))) "its FX cells off")
     (is (nil? (get-in dark [:projector-ui :calibrating-projector-id])) "the test pattern goes off")
     (testing "while on, a tap: nothing but the notice"
       (let [s (dark-contract-at dark [[(dc-press :blackout) 3000] [(dc-release :blackout) 3200]])]
@@ -319,7 +319,7 @@
         "the hold's release dispatches Play, run inline in the same turn")
     (is (not (dc-dark? back)))
     (is (= #{[0 1] [2 0]} (dc-lit back)) "the bed and every held cue")
-    (is (true? (get-in back [:chains :effect-chains [0 3] :active?])) "and the FX set")
+    (is (true? (get-in back (tg/fx-path back [0 3] :active?))) "and the FX set")
     (is (nil? (get-in back [:projector-ui :calibrating-projector-id])) "no test pattern comes back")
     (testing "with a start and a Toggle off during BLACKOUT"
       (let [s (dc-restore (dark-contract-run dark [(dc-click 1 0) (dc-click 2 0)] 5000) 6000)]

@@ -2,12 +2,13 @@
   "One clipboard: copy writes [:ui :clipboard] and the clip's EDN to the OS clipboard;
    paste reads the slot, and the OS clipboard only while it is empty. The OS clipboard
    is the headless platform's; a visible run puts the Mac's pasteboard back."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.application Platform]
@@ -262,7 +263,7 @@
 (deftest paste-button-and-shortcut-agree-test
   (let [robot (ui/robot)
         _ (two-projectors!)
-        fx-items #(get-in (raw) [:chains :effect-chains [0 3] :items])
+        fx-items #(get-in (raw) (tg/fx-path (raw) [0 3] :items))
         fx-row "#list-editor-effect-chain-0-3 .chain-item"
         fx-paste "#list-editor-effect-chain-0-3 #chain-paste-items"
         open-fx-editor! (fn []
@@ -404,7 +405,7 @@
 (deftest cell-copy-pastes-into-a-list-test
   (let [robot (ui/robot)
         cell-presets (mapv :preset-id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))
-        fx-cell (mapv :effect-id (get-in (raw) [:chains :effect-chains [0 3] :items]))]
+        fx-cell (mapv :effect-id (get-in (raw) (tg/fx-path (raw) [0 3] :items)))]
     (set-os-text! "")
     (testing "a grid cell's items into the cue list"
       (events/dispatch! {:event/type :grid/copy-cell :col 1 :row 0})

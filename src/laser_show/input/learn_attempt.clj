@@ -56,21 +56,23 @@
     (when (and (= :settings (:owner attempt)) (= source (:source attempt)))
       (:learn-id attempt))))
 
+(def ^:private action-grid
+  {:trigger-cue :cues :trigger-effect :effects})
+
 (defn cell-target
-  "{:type action-type :target} for the cell at [col row]: the cue's key, or
-   the slot while it is empty or on the effects grid, which a learn's start
-   resolves to a key (resolved-target)."
+  "{:type action-type :target} for the cell at [col row] (:trigger-cue or
+   :trigger-effect): its key, or the slot while it is empty, which a learn's
+   start resolves to a key (resolved-target)."
   [state action-type col row]
   {:type action-type
-   :target (or (when (= :trigger-cue action-type) (grid/key-at state :cues [col row]))
-               [col row])})
+   :target (or (grid/key-at state (action-grid action-type) [col row]) [col row])})
 
 (defn resolved-target
-  "[state target-action] with a :trigger-cue target that is a slot given
-   the key of the cue there, an empty one placed for it when there is none."
+  "[state target-action] with a cell target that is a slot given the key of
+   the cell there, an empty one placed for it when there is none."
   [state {:keys [type target] :as target-action}]
-  (if (and (= :trigger-cue type) (grid/slot? target))
-    (let [[state k] (grid/ensure-at state :cues target)]
+  (if-let [grid (and (grid/slot? target) (action-grid type))]
+    (let [[state k] (grid/ensure-at state grid target)]
       [state (assoc target-action :target k)])
     [state target-action]))
 
