@@ -1,6 +1,6 @@
 # Laser Show (i'm bad at naming things)
 
-A Clojure desktop app for running laser shows on several projectors over the ILDA Digital Network (IDN). It has a launchpad-style grid of cues, an effects grid, zone groups and zone effects that move pictures between lasers, a timeline editor for shows synced to timecode (MIDI timecode, or SMPTE LTC from an audio input) or Pioneer CDJs, and a vibe mode for busking with five keys and two faders. Keyboard, MIDI, OSC, gamepad and Ableton Link all work as inputs.
+A Clojure desktop app for running laser shows on several projectors over the ILDA Digital Network (IDN). It has a launchpad-style grid of cues, an effects grid, zone groups and zone effects that move pictures between lasers, a timeline editor for shows synced to timecode (MIDI timecode, or SMPTE LTC from an audio input) or Pioneer CDJs, and a vibe mode for busking with five keys and two faders. Keyboard, MIDI, OSC and Ableton Link all work as inputs; gamepad support is in the app but doesn't start in this alpha's builds (see Known issues in [`INSTALL.md`](INSTALL.md)).
 
 ![The Grid tab: three cues playing, each laser's output in the preview](docs/images/grid.png)
 
