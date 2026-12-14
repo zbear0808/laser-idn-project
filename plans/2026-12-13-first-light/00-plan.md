@@ -1,6 +1,6 @@
 # From install to first light: a scan that says what it found, an address that answers, a table of what works
 
-**Status:** In progress: FL1, FL2, FL3 and FL0 built on `first-light/all` (`406cb4b5`, `533c273e`, `198a7f26`, `2d4dd5c5`; [as-built-fl0-fl3.md](as-built-fl0-fl3.md)), not merged; the manual-check rows of §8 FL0 wait for the integrator   **Last verified against:** a59fc769 (as-built-fl0-fl3.md re-finds the citations)
+**Status:** Done (FL0–FL3, alpha wave 2; as built: `as-built-fl0-fl3.md`)   **Last verified against:** a59fc769 (as-built-fl0-fl3.md re-finds the citations)
 **Depends on:** honest-status/P1, honest-status/P3, honest-status/P4, safe-by-default/P2, tech-debt/07-idn-hello/P3 (Q2), release-build/P3, release-build/P5, and the branch `license-exception/notices` (no plan folder)   **Supersedes:** none
 **Related findings:** alpha-readiness 04 F1, F6, F8; 05 #3, #6, #11; 01 F5, F6, F7; ux-review FR-2, FR-3, RS-6; 06 F7, F8
 
