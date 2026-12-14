@@ -4,6 +4,7 @@
    cljfx app, the state and its services. -main starts it, logging to the
    log file, and shows why when it can't."
   (:require [cljfx.api :as fx]
+            [cljfx.event-handler :as event-handler]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -22,12 +23,14 @@
             [laser-show.events.core :as events]
             [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
+            [laser-show.events.latching :as latching]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.show-clock :as show-clock]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
@@ -88,16 +91,24 @@
 
 (defn- create-app
   []
-  (fx/create-app
-   (state/get-context-atom)
-   :event-handler (events/instance-handler (events/new-instance!))
-   :co-effects (assoc events/co-effects :fx/context (constantly nil))
-   :effects events/effects
-   :desc-fn (fn [_] {:fx/type root/root-view})
-   :renderer-middleware (get-renderer-middleware)
-   :renderer-error-handler default-error-handler
-   :async-agent-options {:error-handler agent-error-handler
-                         :fx/executor events/event-executor}))
+  (let [*context (state/get-context-atom)
+        handler (-> (events/instance-handler (events/new-instance!))
+                    (event-handler/wrap-co-effects (assoc events/co-effects :fx/context (constantly nil)))
+                    (event-handler/wrap-effects events/effects)
+                    (event-handler/wrap-async {:error-handler agent-error-handler
+                                               :fx/executor events/event-executor})
+                    latching/latching)
+        renderer (fx/create-renderer
+                  :error-handler default-error-handler
+                  :middleware (comp fx/wrap-context-desc
+                                    (fx/wrap-map-desc (fn [_] {:fx/type root/root-view}))
+                                    (get-renderer-middleware))
+                  :opts {:fx.opt/map-event-handler handler
+                         :fx.opt/type->lifecycle #(or (fx/keyword->lifecycle %)
+                                                      (fx/fn->lifecycle-with-context %))})]
+    (fx/mount-renderer *context renderer)
+    {:renderer renderer
+     :handler handler}))
 
 (declare stop! exit!)
 
@@ -195,6 +206,7 @@
    notice open, a scan and :input/sync. Returns the app; ends test mode first."
   []
   (reset! *test-mode false)
+  (dark-latch/release! (dark-latch/generation))
   (timbre/merge-config!
    {:min-level [["*" :info]]})
 
@@ -281,9 +293,9 @@
     (rig-store/unlock!)))
 
 (defn stop!
-  "Stops the app and every service it owns (UI, clock, inputs, engines, add-ons,
-   devices, Link, CDJs, learn, rig file, alarm, live edits), retiring the
-   instance before the rig's last write. Writes no state; idempotent."
+  "Stops the app and every service it owns (UI, clock, inputs, engines, kill
+   latch, add-ons, devices, Link, CDJs, learn, rig file, alarm, live edits),
+   retiring the instance before the rig's last write. Writes no state; idempotent."
   []
   (reset! *test-mode false)
   (let [[app] (reset-vals! *app nil)]
@@ -293,6 +305,7 @@
     (input-mapper/stop-mapper!)
     (gamepad/stop!)
     (stop-streaming!)
+    (dark-latch/release! (dark-latch/generation))
     (addons/unload-all!)
     (when app
       (events/flush! 1000)

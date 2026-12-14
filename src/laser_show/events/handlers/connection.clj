@@ -5,9 +5,10 @@
    live in the output runtime; output_sync.clj syncs edits while streaming.")
 
 (defn- handle-start-multi-streaming
-  [{:keys [state]}]
+  [{:keys [state] :as event}]
   {:state (assoc-in state [:backend :streaming :running?] true)
-   :multi-engine/start {:projectors (:projectors state)}})
+   :multi-engine/start {:projectors (:projectors state)}
+   :output/release-dark-latch {:gen (:dark-latch/gen event)}})
 
 (defn- handle-stop-multi-streaming
   [{:keys [state]}]
