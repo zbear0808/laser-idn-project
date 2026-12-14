@@ -27,6 +27,8 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H20 · Windows folders with OneDrive](#h20--windows-folders-with-onedrive-p2) | A Windows desktop whose Documents folder is redirected to OneDrive | ☐ |
 | P2 | [H21 · BLACKOUT's 1 s hold from real controls](#h21--blackouts-1-s-hold-from-real-controls-p2) | A touch screen, a MIDI pad controller and TouchOSC on a phone, with an IDN DAC and a projector | ☐ |
 | P2 | [H22 · Diagnostics on each OS](#h22--diagnostics-on-each-os-p2) | An installed build on macOS, Windows and Linux | ☐ |
+| P2 | [H23 · Installing the alpha](#h23--installing-the-alpha-p2) | A release's installers, downloaded through a browser onto a real Windows, macOS and Linux desktop; two builds in a row | ☐ |
+| P1 | [H24 · First light on each OS](#h24--first-light-on-each-os-p1) | An IDN DAC, a laptop with Wi-Fi and Ethernet, macOS and Windows, the packaged app | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -64,6 +66,7 @@ H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the sa
    - **Dark before close:** Stream → Stop. Dark at once, with no flash. After alpha-safety-gaps P3, a capture (Wireshark, UDP 7255) shows 3 empty frames and then the close pair.
    - **Quit, kill, cable:** quit the app; separately kill -9 the JVM; separately pull the DAC's network cable. Note the time to dark for each: the last two are the DAC's own timeout. Record it with the DAC's model and firmware.
    - **Sleep and wake:** stream a lit cue, then sleep the computer (close the lid) for a minute and wake it. Note what the DAC showed while asleep. The light doesn't come back on wake: after alpha-safety-gaps P5 no old frame flashes, and after its P6 BLACKOUT is on and the notice names the gap. Do it on macOS and on Windows. This also says whether `System/nanoTime` stopped during sleep (P5's premise).
+   - **BLACKOUT while the app is hung:** with the event thread stalled (a debugger pause, or a long Save of a big show), press BLACKOUT from the pad and from a bound key. The beam goes dark at once (the kill latch, alpha-safety-gaps P7); a 1 s hold and release brings it back once the app responds.
 
 **If not:** start from the source named in each step. For step 2, on Windows call `SetProcessInformation` with `PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION` (through FFM; the app already enables native access), and on macOS set `NSAppSleepDisabled` in the bundle's `Info.plist`. For Z1, light that bleeds in means `edge-dwell` (1 sample now, `animation/safety.clj`) is too short; if one count doesn't suit both rates or every projector, it becomes a time or a per-projector setting. For step 4, `send-frame!` and `should-resend-config?`.
 
@@ -282,6 +285,29 @@ With a projector streaming and BLACKOUT on: a 1 s hold and release brings the li
 On each OS, in an installed build: (a) make start fail (another app holding the OSC port, with OSC on): the Alert shows the reason with an expandable trace, and the app exits 1 after closing it; (b) Help → Open Log Folder opens the real folder in Finder, Explorer or the Linux file manager, and it holds `laser-show.log`.
 
 **If not:** `app.clj`'s `-main` and `show-start-failure!`, and `:system/open-folder`.
+
+## H23 · Installing the alpha (P2)
+
+**Why:** the release-build plan (`plans/2026-12-13-release-build/`) installs each installer on CI and starts it headless, but a CI runner never shows SmartScreen, Gatekeeper or a firewall prompt, and never installs one build over another. INSTALL.md's steps are written from what those prompts should say.
+
+On each OS, with the installer downloaded through a browser (so it carries the download mark):
+1. Follow INSTALL.md word for word: on Windows SmartScreen's **More info → Run anyway** and the Defender Firewall prompt (tick Private networks); on macOS **Open Anyway** in Privacy & Security, then the Local Network prompt, and the microphone prompt once an LTC input is picked; on Linux `sudo apt install ./…deb` and the menu entry. Each prompt reads as INSTALL.md says, and **Scan** then finds a DAC (or, without one, the firewall rule is there).
+2. Start menu, desktop shortcut (Windows) and menu entry (Linux) start the app; Help → About names the release's version and commit.
+3. Install the next build over this one: it replaces it (one entry in Installed apps, one app in Applications), and the rig, recent shows and settings are still there.
+4. Uninstall as INSTALL.md says: the app is gone, and the app folder, the logs and Documents/LaserShow are left as INSTALL.md's table says.
+
+**If not:** a prompt that reads otherwise goes into INSTALL.md; a second entry after an upgrade points at `build.clj`'s `upgrade-uuid` and `package-version`; a missing shortcut at `build.clj`'s `os-args`.
+
+## H24 · First light on each OS (P1)
+
+**Why:** first-light (`plans/2026-12-13-first-light/`) words what Scan and Check address found, by the OS's reason. Only real networks and OS prompts show whether the words are right.
+
+1. **macOS, the packaged app's first Scan:** the Local Network prompt appears. Don't Allow gives "macOS is keeping Laser Show off the local network…"; Allow, then Scan, finds the DAC.
+2. **Windows:** Cancel on the firewall prompt; Scan then finds nothing and **Check address** answers ("…a firewall is probably dropping the scan's answers"). Allowing the app fixes Scan.
+3. **Two networks:** a laptop on Wi-Fi with the DAC on Ethernet: Scan finds it, once (FL1).
+4. **A pulled cable:** unplug a DAC's cable and press Stream: the notice names it within 2 s (FL2).
+
+**If not:** `status/words.clj` for the sentence, `output/discovery.clj` for the broadcast addresses, `idn/hello.clj` for the check.
 
 ## H6 · GPU memory after start/stop (P3)
 

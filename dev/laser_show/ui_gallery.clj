@@ -102,6 +102,7 @@
   (doseq [[name host] [["Laser A" "10.0.0.1"] ["Laser B" "10.0.0.2"]]]
     (dispatch! {:event/type :projectors/add-manual :name name :host host :port 7255})
     (wait-for #(laser-id name)))
+  (events/write-state! update :projectors update-vals #(assoc % :enabled? true))
   (events/write-state! assoc-in [:projectors (laser-id "Laser A") :safety]
                        {:limit [-0.8 -0.6 0.8 0.9] :blocked [[-0.3 -0.6 0.3 -0.2]]})
   (doseq [col [0 1]]
@@ -192,6 +193,11 @@
      :setup #(do (events/write-state! assoc-in [:ui :dialogs :rig-report] rig-report-show)
                  (dispatch! {:event/type :rig/open-report}))
      :about "Rig report: what an opened show file needs of this rig"}
+    {:file "dialog-recovery-offer" :shot :dialog :dialog-id :recovery-offer
+     :setup #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
+                                  {:open? true :zip "/nowhere/recovery/show.zip" :source "/nowhere/friday.zip"
+                                   :written-at 1765746000000})
+     :about "At start: the unsaved work of the last session, offered back"}
     {:file "dialog-confirm" :shot :dialog :dialog-id :confirm
      :setup #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."

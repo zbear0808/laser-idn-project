@@ -75,8 +75,9 @@
     (ui/wait-for! #(some? (added-lsps)))
     (let [[id p] (added-lsps)]
       (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
-              :stable-id [:manual :lsps id] :enabled? true}
-             (select-keys p [:name :driver :driver-config :stable-id :enabled?])))
+              :stable-id [:manual :lsps id] :enabled? false}
+             (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
+          "added off, like a scanned one")
       (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (ui/wait-for! #(= "LSPS · 127.0.0.1:7266" (card-address id)))
       (testing "its settings: the driver, read only, and its fields"
@@ -88,7 +89,7 @@
 (deftest idn-fields-unchanged-test
   (let [robot (ui/robot)]
     (open-add-manual! robot)
-    (ui/assert-text! "#add-projector-intro" "Choose the output type and enter its connection details.")
+    (ui/assert-text! "#add-projector-intro" "Choose the output type and enter its connection details. It's added off: turn it on from its card.")
     (is (= :idn (ui/on-fx-thread #(.getValue ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))
         "IDN first, as before")
     (is (= [:idn :lsps] (ui/on-fx-thread #(vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))))
@@ -446,7 +447,9 @@
       (ui/click! robot "#stream-btn")
       (ui/assert-text! "#projector-status-nova" "Driver not installed")
       (assert-fits! "#projector-status-nova" :nova)
-      (is (= "Output driver :acme/nova is not installed" (ui/tooltip-text "#projector-status-nova")) "the whole message in its tooltip")
+      (is (= "Nova: its driver, :acme/nova, isn't installed. Put its add-on in the Add-ons folder. (Output driver :acme/nova is not installed)"
+             (ui/tooltip-text "#projector-status-nova"))
+          "the sentence, what to do and the whole message in its tooltip")
       (ui/click! robot "#stream-btn")
       (ui/wait-for! #(nil? (ui/query "#projector-status-nova"))))
     (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "kept as it was")))
@@ -477,7 +480,7 @@
         (ui/assert-text! "#projector-driver-info-rec" "buffer-ms 40 · firmware 4.1.2 · scan-rate 30303")
         (assert-fits! "#projector-driver-info-rec" :rec)
         (reset! says {:level :error :message "E-stop active" :info {:estop? true}})
-        (ui/assert-text! "#projector-status-rec" "Error: E-stop active")
+        (ui/assert-text! "#projector-status-rec" "E-stop active")
         (assert-fits! "#projector-status-rec" :rec)
         (ui/assert-text! "#projector-driver-info-rec" "estop? true")
         (reset! says {:level :ok})
@@ -513,8 +516,8 @@
           (ui/click! robot "#stream-btn")
           (ui/wait-for! #(str/starts-with? (str (status-text)) "Streaming"))
           (reset! failing true)
-          (ui/wait-for! #(str/starts-with? (str (status-text)) "Error: "))
-          (is (re-matches #"Error: test: send \d+ failed" (str (status-text)))
+          (ui/wait-for! #(str/starts-with? (str (status-text)) "test: send "))
+          (is (re-matches #"test: send \d+ failed" (str (status-text)))
               "the driver's own message, without the exception's class")
           (assert-fits! "#projector-status-rec" :rec)
           (let [n (opens)]
@@ -549,8 +552,8 @@
           (ui/click! robot "#stream-btn")
           (ui/assert-text! "#projector-status-rec" "Driver not responding")
           (assert-fits! "#projector-status-rec" :rec)
-          (ui/wait-for! #(= "The output driver is not responding" (ui/tooltip-text "#projector-status-rec")))
-          (is (= "The output driver is not responding" (ui/tooltip-text "#projector-status-rec")))
+          (ui/wait-for! #(str/includes? (str (ui/tooltip-text "#projector-status-rec")) "The output driver is not responding"))
+          (is (str/ends-with? (ui/tooltip-text "#projector-status-rec") "isn't responding. Turn it off. (The output driver is not responding)"))
           (let [t0 (System/nanoTime)]
             (ui/click! robot "#stream-btn")
             (ui/wait-for! #(and (empty? (output-runtime/registry)) (nil? (ui/query "#projector-status-rec"))))
@@ -576,6 +579,11 @@
       (ui/wait-for! #(some? (added-lsps)))
       (let [[id] (added-lsps)
             status-sel (str "#projector-status-" (id-text id))]
+        (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
+        (ui/check! robot (str "#rig-card-enable-" (id-text id)))
+        (ui/wait-for! #(ui/window-showing? "Turn on Bridge?"))
+        (ui/click! robot "#confirm-ok")
+        (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors id :enabled?])))
         (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
         (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))

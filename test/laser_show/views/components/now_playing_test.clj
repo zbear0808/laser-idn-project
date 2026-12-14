@@ -62,5 +62,8 @@
     (is (= "One More Time" (:text (desc/by-id (bar playing) "now-playing-title"))))
     (is (not (desc/visible? (bar playing) "now-playing-held")))
     (is (desc/visible? (bar stopped) "now-playing-held"))
+    (is (= "Stopped: ▶ resumes it." (desc/tooltip (bar stopped) "now-playing-held")))
+    (is (= "BLACKOUT holds it: hold BLACKOUT 1 s to bring it back."
+           (desc/tooltip (bar (assoc-in stopped [:vibe-runtime :blackout?] true)) "now-playing-held")))
     (is (some? (get-in stopped [:playback :active-cues (shows/play-key u)])) "Stop holds the show")
     (is (not (desc/visible? (bar (desc/run stopped {:event/type :transport/play})) "now-playing-held")))))

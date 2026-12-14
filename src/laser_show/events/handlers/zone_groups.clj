@@ -65,9 +65,12 @@
 
 (defn- strip-membership
   [state group-id]
-  (let [strip (fn [outputs]
+  (let [tag (rig/group-tag group-id)
+        strip (fn [outputs]
                 (reduce-kv (fn [m id output]
-                             (assoc m id (update output :zone-groups #(u/removev #{group-id} %))))
+                             (assoc m id (if tag
+                                           (rig/with-switch output tag false)
+                                           (update output :zone-groups #(u/removev #{group-id} %)))))
                            {}
                            outputs))]
     (-> state
@@ -91,15 +94,16 @@
 
 (defn- retarget-options
   [state ref]
-  (-> (into []
-            (comp (remove #(= ref (:id %)))
+  (-> (cond-> [] (rig/laser-of ref) (conj {:value :keep :text "Leave them pinned (they draw nowhere)"}))
+      (into (comp (remove #(= ref (:id %)))
                   (map (fn [g] {:value (:id g) :text (:name g)})))
             (rig/target-groups state))
       (conj {:value :inherit :text "Clear references"})))
 
 (defn retarget-choice
   "The confirm's choice of where the references to ref go, when a group or
-   a laser goes: retarget-options, kept in :retarget-to."
+   a laser goes: retarget-options (a laser's first: leave them pinned), kept
+   in :retarget-to."
   [state ref]
   {:key :retarget-to
    :label "Replace references with:"
@@ -141,12 +145,13 @@
 
 (defn replaced-text
   "What a notice says became of the references owners had to a group or
-   laser that went: \"references in 2 cues now name Graphics\", or for a nil
-   target \"… cleared: targets inherit, patterns drop it\"."
+   laser that went: \"references in 2 cues now name Graphics\", for :keep
+   \"… stay pinned to it: they draw nowhere\", for nil \"… cleared\"."
   [state owners target]
-  (if target
-    (str "references in " owners " now name " (rig/ref-name state target))
-    (str "references in " owners " cleared: targets inherit, patterns drop it")))
+  (case target
+    nil (str "references in " owners " cleared: targets inherit, patterns drop it")
+    :keep (str "references in " owners " stay pinned to it: they draw nowhere")
+    (str "references in " owners " now name " (rig/ref-name state target))))
 
 (defn- columns-using
   [state ref]
@@ -171,9 +176,14 @@
       (let [text (u/and-list parts)]
         (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it."))))))
 
+(def built-in-groups
+  "The groups that can't be deleted: All, and Crowd Scanning, the Scans the
+   audience switch's group."
+  #{:all :crowd})
+
 (defn- handle-zone-groups-request-remove
   [{:keys [group-id state]}]
-  (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
+  (if (or (contains? built-in-groups group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [[cues cells shows] (ref-users state group-id)
           cols (columns-using state group-id)
@@ -195,18 +205,19 @@
 
 (defn retarget-value
   "Where the references to ref (a group or laser that goes) go: :retarget-to
-   (All when absent, or when it is ref or no known ref), or nil (cleared) for
-   :inherit or an explicit nil."
+   (All when absent, or when it is ref or no known ref), :keep (a laser's
+   only: left pinned), or nil (cleared) for :inherit or an explicit nil."
   [state ref event]
   (let [target (get event :retarget-to :all)]
     (cond
       (or (nil? target) (= :inherit target)) nil
+      (and (= :keep target) (rig/laser-of ref)) :keep
       (or (= target ref) (not (rig/known-ref? state target))) :all
       :else target)))
 
 (defn- handle-zone-groups-remove
   [{:keys [group-id state] :as event}]
-  (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
+  (if (or (contains? built-in-groups group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [target (retarget-value state group-id event)
           owners (apply owners-text (map count (ref-users state group-id)))

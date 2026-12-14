@@ -1778,3 +1778,13 @@
     (doseq [inputs [{} {:wall-ms nil} {:wall-ms ##NaN} {:wall-ms "50000"}]]
       (is (false? (show-time/stale? {:at-ns 1000000000 :engine-inputs inputs} 1016000000 230016)) (pr-str inputs)))
     (is (false? (show-time/stale? {:at-ns 1000000000} 1016000000 230016)))))
+
+(deftest woke-test
+  (is (= 5000 show-time/WAKE_GAP_MS))
+  (is (false? (show-time/woke? {:nano-ns 0 :wall-ms 0} {:nano-ns 16000000 :wall-ms 16})) "a tick apart")
+  (is (true? (show-time/woke? {:nano-ns 0 :wall-ms 0} {:nano-ns 16000000 :wall-ms 192000})) "a Mac asleep: nano time stopped")
+  (is (true? (show-time/woke? {:nano-ns 0 :wall-ms 0} {:nano-ns 6000000000 :wall-ms 6000})) "both clocks ran: a sleep elsewhere, or a hang")
+  (is (false? (show-time/woke? {:nano-ns 0 :wall-ms 0} {:nano-ns 4900000000 :wall-ms 4900})) "under the gap")
+  (is (true? (show-time/woke? {:nano-ns 0 :wall-ms 0} {:nano-ns 5000000000 :wall-ms 16})) "the gap itself")
+  (is (false? (show-time/woke? {:nano-ns 0 :wall-ms 10000} {:nano-ns 16000000 :wall-ms 0})) "a wall clock stepped back")
+  (is (false? (show-time/woke? nil {:nano-ns 0 :wall-ms 0})) "the first iteration"))

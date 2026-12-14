@@ -27,6 +27,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.rig-check :as rig-check]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -1327,10 +1328,24 @@
                         :else [[address 0]])))
         devices))
 
+(defn projector-reach
+  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach])."
+  [context]
+  (select-keys (fx/sub-val context get-in [:rig-ui :reach]) (keys (fx/sub-val context :projectors))))
+
+(defn- card-zone
+  [p]
+  (let [zone (safety/readable (:safety p))]
+    (cond
+      (not (rig/zone-set? p)) :never-set
+      (nil? zone) :unreadable
+      (= safety/default-safety zone) :whole
+      :else :set)))
+
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host
-   :service-id :driver :driver-installed? :host-label :address-lines :enabled? :excluded?
-   :tags :identity :selected? :found? :multi-output? :device-key :identifiable? :limit}."
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :service-id
+   :driver :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
+   :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
   (let [projectors (fx/sub-val context :projectors)
         descriptors (fx/sub-ctx context driver-descriptors)
@@ -1339,17 +1354,22 @@
         selected (fx/sub-ctx context active-projector-id)
         found (when (fx/sub-val context get-in [:rig-ui :scanned?])
                 (found-outputs (fx/sub-ctx context discovered-devices)))
-        devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
+        devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))
+        reaches (fx/sub-ctx context projector-reach)]
     (mapv (fn [id]
-            (let [{:keys [host service-id tags] :as p} (get projectors id)
+            (let [{:keys [host port service-id tags] :as p} (get projectors id)
+                  zone (safety/readable (:safety p))
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
-                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))]
+                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))
+                  reach (get reaches id)]
               {:id id
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
+               :port (when idn port)
+               :reach reach
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))
@@ -1360,12 +1380,30 @@
                :tags (set tags)
                :identity (rig/identity-label p)
                :selected? (= id selected)
-               :found? (or (nil? found) (not looked-for?) (contains? found output))
+               :found? (or (nil? found) (not looked-for?) (contains? found output) (= :answering (:state reach)))
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))
-               :limit (:limit (safety/readable (:safety p)))}))
+               :limit (:limit zone)
+               :blocked-areas (:blocked zone)
+               :audience? (rig/audience? p)
+               :zone (card-zone p)
+               :blocked (count (:blocked zone))}))
           (:order inputs))))
+
+(defn- rig-check-inputs
+  [context]
+  {:projectors (fx/sub-val context :projectors)
+   :rig (fx/sub-val context :rig)
+   :projector-ui {:calibrating-projector-id (fx/sub-val context get-in [:projector-ui :calibrating-projector-id])}
+   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])}
+   :backend {:streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
+
+(defn rig-problems
+  "Check rig's rows (routing.rig-check/problems), worked out again only when
+   what it reads changes."
+  [context]
+  (rig-check/problems (fx/sub-ctx context rig-check-inputs)))
 
 (defn rig-matrix
   "The group rows under the cards (routing.rig/matrix): {:columns [id …]

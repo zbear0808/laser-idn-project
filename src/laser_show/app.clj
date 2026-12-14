@@ -4,6 +4,7 @@
    cljfx app, the state and its services. -main starts it, logging to the
    log file, and shows why when it can't."
   (:require [cljfx.api :as fx]
+            [cljfx.event-handler :as event-handler]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -16,18 +17,21 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.recovery-store :as recovery-store]
             [laser-show.state.settings-file :as settings-file]
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
             [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
+            [laser-show.events.latching :as latching]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.show-clock :as show-clock]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
@@ -88,16 +92,24 @@
 
 (defn- create-app
   []
-  (fx/create-app
-   (state/get-context-atom)
-   :event-handler (events/instance-handler (events/new-instance!))
-   :co-effects (assoc events/co-effects :fx/context (constantly nil))
-   :effects events/effects
-   :desc-fn (fn [_] {:fx/type root/root-view})
-   :renderer-middleware (get-renderer-middleware)
-   :renderer-error-handler default-error-handler
-   :async-agent-options {:error-handler agent-error-handler
-                         :fx/executor events/event-executor}))
+  (let [*context (state/get-context-atom)
+        handler (-> (events/instance-handler (events/new-instance!))
+                    (event-handler/wrap-co-effects (assoc events/co-effects :fx/context (constantly nil)))
+                    (event-handler/wrap-effects events/effects)
+                    (event-handler/wrap-async {:error-handler agent-error-handler
+                                               :fx/executor events/event-executor})
+                    latching/latching)
+        renderer (fx/create-renderer
+                  :error-handler default-error-handler
+                  :middleware (comp fx/wrap-context-desc
+                                    (fx/wrap-map-desc (fn [_] {:fx/type root/root-view}))
+                                    (get-renderer-middleware))
+                  :opts {:fx.opt/map-event-handler handler
+                         :fx.opt/type->lifecycle #(or (fx/keyword->lifecycle %)
+                                                      (fx/fn->lifecycle-with-context %))})]
+    (fx/mount-renderer *context renderer)
+    {:renderer renderer
+     :handler handler}))
 
 (declare stop! exit!)
 
@@ -182,6 +194,16 @@
            :reopened? false
            :notice (str "Couldn't reopen " (.getName (io/file file-path)) ": " reason ". Started on the default show.")})))))
 
+(defn startup-offer
+  "state with the recovery copy of its rig (recovery-store/offer) offered at
+   [:ui :dialogs :recovery-offer], when it has a rig file this window
+   locked; else state as it is, so a second window is offered nothing."
+  [state]
+  (let [{:keys [path read-only?]} (:rig-file state)
+        offer (when (and path (not read-only?)) (recovery-store/offer path))]
+    (cond-> state
+      offer (assoc-in [:ui :dialogs :recovery-offer] (assoc offer :open? true)))))
+
 (defn- after-rig-loaded!
   [{:keys [notice recovered?]}]
   (when notice
@@ -190,11 +212,12 @@
     (events/dispatch! {:event/type :rig/retry-write})))
 
 (defn start!
-  "Starts the app: this machine's rig and the show last opened (else the
-   default), add-ons before the output runtime, the UI with the laser-safety
-   notice open, a scan and :input/sync. Returns the app; ends test mode first."
+  "Starts the app: this machine's rig, the show last opened (else the default)
+   and its recovery copy's offer, add-ons before the output runtime, the UI with
+   the laser-safety notice open, a scan and :input/sync. Ends test mode first."
   []
   (reset! *test-mode false)
+  (dark-latch/release! (dark-latch/generation))
   (timbre/merge-config!
    {:min-level [["*" :info]]})
 
@@ -206,7 +229,7 @@
         settings (load-settings (:state rig) (settings-file/default-path))
         {:keys [reopened? notice] show :state} (startup-show (:state settings) (recent-file/default-path))
         rig (assoc rig
-                   :state show
+                   :state (startup-offer show)
                    :notice (join-notices (:notice rig) (:notice settings) notice (when-not reopened? (default-show-notice))))
         loaded-addons (load-addons {:dir (addons/addons-dir)})]
     (state/init-state! (:state rig))
@@ -281,9 +304,9 @@
     (rig-store/unlock!)))
 
 (defn stop!
-  "Stops the app and every service it owns (UI, clock, inputs, engines, add-ons,
-   devices, Link, CDJs, learn, rig file, alarm, live edits), retiring the
-   instance before the rig's last write. Writes no state; idempotent."
+  "Stops the app and every service it owns (UI, clock, inputs, engines, kill
+   latch, add-ons, devices, Link, CDJs, learn, rig file, alarm, live edits),
+   retiring the instance before the rig's last write. Writes no state; idempotent."
   []
   (reset! *test-mode false)
   (let [[app] (reset-vals! *app nil)]
@@ -293,6 +316,7 @@
     (input-mapper/stop-mapper!)
     (gamepad/stop!)
     (stop-streaming!)
+    (dark-latch/release! (dark-latch/generation))
     (addons/unload-all!)
     (when app
       (events/flush! 1000)
@@ -315,6 +339,7 @@
 
 (defn- exit!
   []
+  (recovery-store/discard! recovery-store/flush-ms)
   (stop!)
   (when-not (dev-config/dev-mode?)
     (Platform/exit)
@@ -322,8 +347,8 @@
 
 (defn start-test!
   "Mounts the UI with no hardware, network or show clock, writes off the event
-   thread throwing; a rig, settings or add-ons only when state names [:rig-file
-   :path], [:settings-file :path] or opts :addons-dir. nil state: the default show."
+   thread throwing; a rig (and its recovery copy's offer), settings or add-ons
+   only when state names [:rig-file :path], [:settings-file :path] or opts :addons-dir. nil state: the default show."
   ([]
    (start-test! (starter-state)))
   ([initial-state]
@@ -334,7 +359,7 @@
          settings-path (get-in initial-state [:settings-file :path])
          initial-state (if settings-path (:state (load-settings initial-state settings-path)) initial-state)
          path (get-in initial-state [:rig-file :path])
-         rig (if path (load-rig initial-state path) {:state initial-state})
+         rig (if path (update (load-rig initial-state path) :state startup-offer) {:state initial-state})
          loaded-addons (if addons-dir
                          (load-addons {:dir addons-dir :platform addons-platform :classpath-loader nil})
                          {:addons [] :dir (.getAbsolutePath (addons/addons-dir))})]

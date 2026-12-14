@@ -530,12 +530,13 @@
       (let [asked (run live (coord [:limit 2] 0.75))
             id (review-id asked)
             gone (run asked {:event/type :projectors/remove :projector-id :p1})
-            back (run gone {:event/type :edit/undo})
+            back (-> (run (assoc-in gone [:backend :streaming :running?] false) {:event/type :edit/undo})
+                     (assoc-in [:backend :streaming :running?] true))
             allowed-gone (run gone (allow id))
             allowed-back (run back (allow id))]
         (is (not (contains? (:projectors allowed-gone) :p1)) "nothing makes it again")
         (is (= {:open? false} (question allowed-gone)))
-        (is (= z (zone back)) "Undo puts it back")
+        (is (= z (zone back)) "Undo puts it back (off the air: on the air it would ask, and a question is open)")
         (is (= z (zone allowed-back)))
         (is (= {:open? false} (question allowed-back)))
         (is (= changed (get-in allowed-back [:ui :notice :text])))))))
@@ -634,7 +635,8 @@
 (deftest enable-device-is-refused-while-locked-test
   (let [s0 (-> (starter)
                (assoc-in [:projectors :n1] {:name "Nova 1" :driver :acme/nova :enabled? false :zone-groups []
-                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]})
+                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
+                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (history/mark-clean))
         event {:event/type :projectors/enable-device :driver :acme/nova :device-key "NV-1" :enabled? true}]
     (is (contains? show-lock/blocked-events :projectors/enable-device) "next to :projectors/enable-all-by-ip")

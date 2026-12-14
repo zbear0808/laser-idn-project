@@ -4,7 +4,8 @@
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
    (:trigger/retire); New and Open forget every one."
-  (:require [laser-show.common.util :as u]
+  (:require [laser-show.backend.dark-latch :as dark-latch]
+            [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -100,13 +101,13 @@
                key)
     state))
 
-(defn- run-action [state input-event action]
+(defn- run-action [state {:keys [input-event] :as trigger} action]
   (let [next-state (if (quiet-action? (:type action))
                      state
                      (update-runtime state input-event))]
     (if-let [event (and action (action-event action input-event))]
       {:state next-state
-       :dispatch (assoc event :source-trigger action :source-input input-event)}
+       :dispatch (dark-latch/carry-stamp (assoc event :source-trigger action :source-input input-event) trigger)}
       {:state next-state})))
 
 (defn- still-holds?
@@ -125,14 +126,14 @@
   "A press plays what its key is bound to now and keeps it as the key's
    activation; its release ends that. A press whose activation still holds (a
    repeat) plays nothing; any other plays as new, replacing a stale one."
-  [{:keys [state input-event]}]
+  [{:keys [state input-event] :as trigger}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
     (cond
       (bindings/released? input-event)
       (cond
-        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held)
-        (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil)
+        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) trigger held)
+        (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state trigger nil)
         :else {})
 
       (and held (still-holds? state held))
@@ -144,7 +145,7 @@
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
                       :else state)
-                    input-event action)))))
+                    trigger action)))))
 
 (defn- key-release
   [{:keys [source device channel note id] :as key} t]

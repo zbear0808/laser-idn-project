@@ -9,17 +9,20 @@
             [clojure.tools.logging :as log]
             [laser-show.dev-config :as dev-config]
             [laser-show.output.addons :as addons]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.recovery-store :as recovery-store]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.settings-file :as settings-file]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.input :as input-handlers]
+            [laser-show.events.handlers.recovery :as recovery-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.settings-autosave :as settings-autosave]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
@@ -31,6 +34,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
@@ -264,6 +268,18 @@
                        (if now? 0 rig-store/write-delay-ms)
                        (when then {:event then :instance instance}))))
 
+(defn- effect-recovery-write
+  [{:keys [rig-path files source]} _dispatch]
+  (recovery-store/submit! rig-path files source))
+
+(defn- effect-recovery-clear
+  [{:keys [rig-path]} _dispatch]
+  (recovery-store/clear! rig-path))
+
+(defn- effect-recovery-set-aside
+  [{:keys [rig-path now]} _dispatch]
+  (recovery-store/set-aside! rig-path now))
+
 (defn- effect-rig-flush
   [{:keys [then]} dispatch]
   (async/submit! dispatch {:task :rig/flush
@@ -315,12 +331,32 @@
                              :on :pool
                              :work #(discovery/scan (dissoc opts :scan-id))
                              :done (fn [result]
-                                     (tagged (assoc result :event/type (if (contains? result :error)
-                                                                         :projectors/scan-failed
-                                                                         :projectors/scan-complete))))
-                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (u/error-text t)}))
+                                     (tagged (assoc result
+                                                    :os (:os (app-dirs/platform))
+                                                    :event/type (if (contains? result :error)
+                                                                  :projectors/scan-failed
+                                                                  :projectors/scan-complete))))
+                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (u/error-text t)
+                                                      :os (:os (app-dirs/platform))}))
                              :level :error
                              :message "Device scan failed"})))
+
+(def ^:const CHECK_TIMEOUT_MS
+  "How long an address check awaits each IDN-Hello answer (hello/check-unit)."
+  1000)
+
+(defn- effect-projectors-check
+  [checks dispatch]
+  (doseq [{:keys [projector-id check-id host port]} checks]
+    (let [result (fn [reach] {:event/type :projectors/check-result :projector-id projector-id :check-id check-id
+                              :reach reach :os (:os (app-dirs/platform)) :networks (discovery/interfaces)})]
+      (async/submit! dispatch {:task :projectors/check
+                               :on :pool
+                               :work #(hello/check-unit host port CHECK_TIMEOUT_MS)
+                               :done result
+                               :failed (fn [t] (result {:state :failed :error (u/error-text t) :class (.getName (class t))}))
+                               :level :warn
+                               :message "Address check failed"}))))
 
 (defn- effect-link-connect
   [request dispatch]
@@ -597,6 +633,10 @@
   [_ dispatch]
   (output-runtime/submit-stop! dispatch))
 
+(defn- effect-release-dark-latch
+  [{:keys [gen]} _dispatch]
+  (dark-latch/release! gen))
+
 (defn- effect-output-error
   [{:keys [key message]} _dispatch]
   (if (some? message)
@@ -657,9 +697,9 @@
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase
-   marker; inside history, which never sees [:recording]), history, dirty, safety versions,
-   output sync, rig autosave, settings autosave, learn lifetime, lost-update check, with-fresh-learn-id, :fx/event."
+  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker;
+   inside history, which never sees [:recording]), history, dirty, safety versions, output sync,
+   rig autosave, recovery copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -667,6 +707,7 @@
       guard/wrap-safety-versions
       output-sync/wrap-output-sync
       rig-autosave/wrap-rig-autosave
+      recovery-handlers/wrap-recovery
       settings-autosave/wrap-settings-autosave
       input-handlers/wrap-learn-lifetime
       wrap-lost-update-check
@@ -760,6 +801,7 @@
     :multi-engine/refresh effect-output-sync
     :output/write-status effect-output-write-status
     :output/error effect-output-error
+    :output/release-dark-latch effect-release-dark-latch
     :project/save effect-save-project
     :project/load effect-load-project
     :recent/remember effect-remember-recent
@@ -768,6 +810,9 @@
     :debug/save-state effect-save-state-debug
     :rig/write effect-rig-write
     :rig/flush effect-rig-flush
+    :recovery/write effect-recovery-write
+    :recovery/clear effect-recovery-clear
+    :recovery/set-aside effect-recovery-set-aside
     :addons/install effect-addons-install
     :fx/show-file-chooser effect-show-file-chooser
     :rekordbox/read effect-rekordbox-read
@@ -782,7 +827,8 @@
     :dev/swap-state effect-dev-swap-state
     :clipboard/write effect-clipboard-write
     :clipboard/read effect-clipboard-read
-    :projectors/scan effect-projectors-scan}))
+    :projectors/scan effect-projectors-scan
+    :projectors/check effect-projectors-check}))
 
 (def event-handler
   "The ordered pipeline wrapped with co-effects and effects, run
