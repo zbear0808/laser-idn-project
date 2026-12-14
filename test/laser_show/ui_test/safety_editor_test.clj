@@ -235,6 +235,21 @@
     (ui/click! robot "#confirm-ok")
     (ui/wait-for! #(= 0.95 (get-in (zone) [:limit 2])))))
 
+(deftest copy-menu-marks-audience-lasers-test
+  (events/write-state! #(-> %
+                            (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :service-id 1 :enabled? true
+                                                    :safety {:limit [-0.8 -0.8 0.8 0.8] :blocked []}}
+                                                :b {:name "Truss 2" :host "127.0.0.2" :port 7255 :service-id 1 :enabled? true
+                                                    :zone-groups [:crowd]}
+                                                :c {:name "Stage 3" :host "127.0.0.3" :port 7255 :service-id 1 :enabled? true}})
+                            (assoc-in [:projector-ui :active-projector] :a)))
+  (ui/click! (ui/robot) "#projectors-tab")
+  (ui/wait-for! #(some? (ui/query "#safety-copy-menu")))
+  (testing "an audience laser's item says so, in Copy to… and Mirror to…"
+    (doseq [menu ["#safety-copy-menu" "#safety-mirror-menu"]]
+      (ui/wait-for! #(some #{"Truss 2 · audience"} (ui/menu-texts menu)))
+      (is (some #{"Stage 3"} (ui/menu-texts menu)) "a laser that isn't, by name only"))))
+
 (defn- safety-lane-front-question!
   [^org.testfx.api.FxRobot robot ^String title]
   (ui/wait-for! #(ui/window-showing? title))

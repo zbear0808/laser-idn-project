@@ -313,9 +313,9 @@
               :doc "Graphics-specific projectors group"}
    :crowd {:default {:id :crowd
                      :name "Crowd Scanning"
-                     :description "Audience scanning projectors"
+                     :description "Lasers set to Scans the audience"
                      :color "#E67E22"}
-           :doc "Audience scanning projectors group"}})
+           :doc "Crowd Scanning: the Scans the audience switch's group, built in"}})
 
 (defstate pattern-pads
   "The pattern pads' style for every zone pattern that follows them. Live:
@@ -353,6 +353,10 @@
            :doc "{projector-id reach}: the last address check of each IDN laser (hello/check-unit's result with :check-id :batch :host :port :at-ms :os :networks, or {:state :checking …} while it runs). helpers/with-checks starts one; a result counts only under its :check-id"}
    :last-scan {:default nil
                :doc "The last scan's result, for the Projectors header's sentence (status.words/scan-summary): {:at-ms :failed? false :found n :new n :moved n :timeout-ms :networks [interface …] :os} or {:at-ms :failed? true :error s :os}; :os app-dirs/platform's, read in the effect; nil before one"}
+   :looked-at {:default #{}
+               :doc "The ids of the lasers whose test pattern or Identify lit while outputting this session (Check rig's look at an audience laser); New and Open keep it"}
+   :check-open? {:default false
+                 :doc "Check rig's list is open above the cards (:rig/toggle-check)"}
    :divider {:default nil
              :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
 

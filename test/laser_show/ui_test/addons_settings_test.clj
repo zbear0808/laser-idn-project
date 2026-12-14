@@ -262,11 +262,16 @@
         (ui/wait-for! #(some (fn [p] (= :test/udp-stream (:driver p))) (vals (:projectors (state/get-raw-state))))))
       (let [[id p] (some (fn [[id p]] (when (= :test/udp-stream (:driver p)) [id p])) (:projectors (state/get-raw-state)))]
         (is (= {:name "UDP add-on" :driver :test/udp-stream :driver-config {:host "127.0.0.1" :port (:port receiver)}
-                :stable-id [:manual :test/udp-stream id] :enabled? true}
+                :stable-id [:manual :test/udp-stream id] :enabled? false}
                (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
-            "01 §5.1's shape, the host's default filled in")
+            "01 §5.1's shape, the host's default filled in, added off")
         (ui/wait-for! #(= "UDP test stream" (text (str "#rig-card-address-" (name id)))))
         (is (nil? (ui/query (str "#rig-card-address-detail-" (name id)))) "its fields have no :summary?, so the card has no second line")
+        (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
+        (ui/check! (ui/robot) (str "#rig-card-enable-" (name id)))
+        (ui/wait-for! #(ui/window-showing? "Turn on UDP add-on?"))
+        (ui/click! (ui/robot) "#confirm-ok")
+        (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors id :enabled?])))
         (fixtures/with-clock
          (fn [_]
            (ui/click! (ui/robot) "#stream-btn")

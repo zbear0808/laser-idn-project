@@ -118,9 +118,9 @@ In a geometric effect’s **Advanced** section, **Clamp after this transform** i
 
 ### Projectors
 
-**Scan** finds the IDN projectors on your network (and the devices of any installed output driver); **Add Manual...** adds one by its address. Each output is a card: tick **On** to use it, and drag the cards (or use ◀ ▶) into the order the lasers stand in, left to right. The automatic groups (Left, Right, Center, Odd, Even) follow that order, and **Middle laser** decides what happens to the one in the middle of an odd rig.
+**Scan** finds the IDN projectors on your network (and the devices of any installed output driver); **Add Manual...** adds one by its address. Each output is a card, off until you tick **On** (a laser whose safety zone was never drawn asks first, and keeps the whole range if you turn it on); lasers that Set up rig or Import bring in come in off too. Drag the cards (or use ◀ ▶) into the order the lasers stand in, left to right. The automatic groups (Left, Right, Center, Odd, Even) follow that order, and **Middle laser** decides what happens to the one in the middle of an odd rig.
 
-Select a card to configure it: its name, address and scan rate, the **Graphics** and **Scans the audience** tags, **Exclude from All**, the **Fit guard** (draw fewer points, then dim, when the frame won't fit the scan rate at the minimum fps), **Show test pattern** and **Identify** (with Stream on), calibration effects, and its **Safety Zone**.
+Select a card to configure it: its name, address and scan rate, the **Graphics** and **Scans the audience** boxes (each the same switch as its group's row under the cards: ticking one puts the laser in Graphics or Crowd Scanning), **Exclude from All**, the **Fit guard** (draw fewer points, then dim, when the frame won't fit the scan rate at the minimum fps), **Show test pattern** and **Identify** (with Stream on), calibration effects, and its **Safety Zone**.
 
 ![The Projectors tab: three lasers, with a safety zone and one blocked area on Stage Left](docs/images/projectors.png)
 
@@ -128,11 +128,11 @@ The **Safety Zone** is the last stage before the wire, after calibration. Drag t
 
 ### Zone Groups
 
-Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** and **Graphics** come with a new project, and **+** adds your own. A cue, an item or a column draws into one group or several (**Combine**). A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between groups on the beat, and a **Reroute** effect sends what is drawn into one group to another (Left to Odd, Right to Even, or everything to All). Either sits on a cue, or in an effects-grid cell, where it moves every cue that plays.
+Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** (built in: it can be renamed but not deleted) and **Graphics** come with a new project, and **+** adds your own. A cue, an item or a column draws into one group or several (**Combine**). A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between groups on the beat, and a **Reroute** effect sends what is drawn into one group to another (Left to Odd, Right to Even, or everything to All). Either sits on a cue, or in an effects-grid cell, where it moves every cue that plays.
 
 ![The Zone Groups tab: the Left group's lasers](docs/images/zone-groups.png)
 
-A cue that can reach the audience (one that draws on the Crowd Scanning group, or on a laser tagged **Scans the audience**) never plays from vibe mode unless the vibe allows it (see [Vibe Mode](#vibe-mode)).
+A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to **Scans the audience**) never plays from vibe mode unless the vibe allows it (see [Vibe Mode](#vibe-mode)).
 
 ## Output: IDN and Other Drivers
 
@@ -253,7 +253,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 **Auto-advance:** with **AUTO** on (Perform tab, off by default), a vibe that has played 45 s changes to the next at a phrase gap (no key down, two beats without a HIT), or when FLASH is let go. A locked vibe stays.
 
 **Safety:**
-- A cue that can reach the audience (the Crowd Scanning zone group, or a projector tagged crowd-scanning) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. Nor does a vibe switch on an effect cell whose zone pattern can send pictures there (Perform says which), and a new Zone hop or Zone chase leaves out a laser that scans the audience.
+- A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to Scans the audience) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. Nor does a vibe switch on an effect cell whose zone pattern can send pictures there (Perform says which), and a new Zone hop or Zone chase leaves out a laser that scans the audience.
 - **BLACKOUT** is the app's quickest way to dark, on every tab: Perform's pad, the red button in the toolbar, **Transport → BLACKOUT** and Esc are the same switch. It's a software control: keep the projector's own emergency stop in reach. While it is on nothing lights: a cue you start waits with the held cues, Play is refused, and a show that timecode or a CDJ takes over waits too. The light comes back only when BLACKOUT is held for 1 s and let go (the pad, the toolbar button or its learned key); Esc and the menu only turn it on, and New and Open leave it on. A key bound to it presses it again only once that key's release has come: a release lost on the way (a TouchOSC 0.0 dropped over Wi-Fi) swallows the next press, and a control that sends presses with an argument and never a release (Companion's `/x 1`) presses BLACKOUT once a session. An OSC message without arguments is a press and its release at once, so it turns BLACKOUT on but can't bring the light back. Bind BLACKOUT to a button that sends its press and, when let go, its release.
 - **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.
 - A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. A hold on BLACKOUT is let go of too, and brings nothing back; BLACKOUT's key itself holds until its release comes (above). MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
@@ -280,7 +280,7 @@ the bar under a pad flashes on each press
 
 - **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `Documents/LaserShow` by default (your home folder's `LaserShow` when there's no Documents folder). One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
 - **The rig** (your projectors, their order, calibration and safety zones) lives on its own in the app folder (rig.edn) and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
-- **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu.
+- **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu. An Undo or Redo that would let light out (turn a laser on while streaming, take an audience laser out of Crowd Scanning or put it back in All, or give a zone a larger area) asks first; one that turns a laser on or off says so.
 - **File → Import from rekordbox…**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
 
 ### Where your files are

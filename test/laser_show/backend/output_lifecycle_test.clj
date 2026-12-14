@@ -66,7 +66,8 @@
   ([service-id enabled?] (projector service-id enabled? (:port *dac*)))
   ([service-id enabled? port]
    {:name (str "Fake " service-id) :host "127.0.0.1" :port port
-    :service-id service-id :enabled? enabled? :output-config {:color-bit-depth 8 :xy-bit-depth 16}}))
+    :service-id service-id :enabled? enabled? :output-config {:color-bit-depth 8 :xy-bit-depth 16}
+    :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []}}))
 
 (defn- init-with-projectors! [projectors]
   (state/init-state! (assoc (domains/build-initial-state) :projectors projectors)))

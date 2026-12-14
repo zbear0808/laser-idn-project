@@ -18,6 +18,12 @@
   [p]
   (boolean (:enabled? p true)))
 
+(defn zone-set?
+  "Was p's safety zone ever set: does it hold :safety? A scanned or added
+   projector has none (it can draw anywhere it can reach) until one is written."
+  [p]
+  (contains? p :safety))
+
 (defn idn-host?
   "Is host one an IDN projector can stream to: a string, not blank?"
   [host]
@@ -25,6 +31,39 @@
 
 (defn- excluded? [p]
   (true? (:exclude-from-all? p)))
+
+(def tag-groups
+  "The tags that are a group's switch: the box and the group's row are one."
+  {:crowd-scanning :crowd
+   :graphics :graphics})
+
+(def group-tag
+  "The tag whose switch a group is (tag-groups inverted), or nil."
+  (into {} (map (fn [[t g]] [g t])) tag-groups))
+
+(defn switch-on?
+  "Is output's switch for tag on: the tag, or its group (tag-groups)?"
+  [output tag]
+  (boolean (or (some #{tag} (:tags output))
+               (when-let [g (tag-groups tag)] (some #{g} (:zone-groups output))))))
+
+(defn with-switch
+  "output with tag, and its group (tag-groups), both set to on?."
+  [output tag on?]
+  (let [g (tag-groups tag)
+        tags (set (:tags output))
+        groups (vec (:zone-groups output))]
+    (cond-> (assoc output :tags (if on? (conj tags tag) (disj tags tag)))
+      g (assoc :zone-groups (cond
+                              (not on?) (u/removev #{g} groups)
+                              (some #{g} groups) groups
+                              :else (conj groups g))))))
+
+(defn audience?
+  "Does output (a projector or virtual projector) scan the audience: its
+   Scans the audience switch (switch-on?: the tag or Crowd Scanning) is on?"
+  [output]
+  (switch-on? output :crowd-scanning))
 
 (defn laser-ref
   "The ref of one projector's own group: :auto.laser/<id>."
