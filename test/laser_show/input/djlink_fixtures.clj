@@ -6,9 +6,11 @@
   (:require [laser-show.djlink.decks :as decks]
             [laser-show.input.djlink :as djlink]))
 
-(def strobe-metadata
-  "A track's metadata as djlink's metadata->map makes it."
-  {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :bpm 128.0})
+(defn strobe-metadata
+  "Strobe's metadata as djlink's metadata->map makes it, keyed to the track
+   status gives player (:source)."
+  [player]
+  {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :bpm 128.0 :source [player "USB_SLOT" 41]})
 
 (def strobe
   "Strobe's identity, as a deck's :track."
@@ -33,7 +35,7 @@
    Strobe identified, exact positions, paused; kvs over it."
   [player & {:as kvs}]
   (merge (decks/deck-from-status (assoc (status player) :beats? true :precise? true)
-                                 strobe-metadata nil nil)
+                                 (strobe-metadata player) nil nil)
          kvs))
 
 (defn decks-event

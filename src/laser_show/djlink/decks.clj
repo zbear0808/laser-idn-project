@@ -34,19 +34,15 @@
 
 (defn- keyed-to?
   [status metadata]
-  (and (contains? metadata :source) (= (:source metadata) (:source status))))
-
-(defn- for-status?
-  [status metadata]
-  (or (not (contains? metadata :source)) (keyed-to? status metadata)))
+  (and (some? (:source metadata)) (= (:source metadata) (:source status))))
 
 (defn deck-from-status
   "One deck as the app keeps it, from a player's status, metadata, signature
-   and position entry (each nil when unknown); no :track when none is loaded,
-   or when the metadata's :source names another track than the status's."
+   and position entry (each nil when unknown); a :track only when one is
+   loaded and the metadata's :source is the status's."
   [status metadata signature position]
   (let [loaded? (boolean (:loaded? status))
-        metadata (when (for-status? status metadata) metadata)
+        metadata (when (keyed-to? status metadata) metadata)
         caps (caps status metadata position)]
     {:player (:player status)
      :model (:model status)
