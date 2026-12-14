@@ -25,6 +25,8 @@ The app has three UX duplications that cost real code: the **Zone Groups tab** r
 ## 2. Findings
 
 ### U-1 · The Zone Groups tab duplicates the Projectors strip's group matrix · High · *Read*, gallery
+
+**Verify (verify-b):** confirmed, ≈420. Also moves: custom group description, kind label, each laser's own group; missed sub `ref-reach`; six more tests (setup_dialogs :153 :183 :250 :263, rig_report :162, rig_strip :307).
 - **Where:** `views/tabs/zones.clj:1-418` (the whole tab), registered at `views/root.clj:39,63`. The matrix that already edits the same membership: `views/components/group_matrix.clj:78-159` (cells with the same `cell-event` as the tab's `member-event`, `zones.clj:125-131` vs `group_matrix.clj:78-84`, line for line), and "+ Group" at `group_matrix.clj:151-159` beside the tab's "+" (`zones.clj:75-81`), both `{:event/type :zone-groups/add}`. A matrix row name *sends you to* the tab (`group_matrix.clj:114` `:zone-groups/show`), and the tab's members panel sends you back ("Projectors tab", `zones.clj:232-241`).
 - **Problem:** two editors for one fact. `test/laser_show/ui_test/zone_groups_tab_test.clj:107` `both-tabs-show-the-same-membership-test` exists to check they agree. The tab opens ~75 % empty (`tab-zones-lasers.png`).
 - **What only the tab has, and where it goes instead:**
@@ -50,6 +52,8 @@ The app has three UX duplications that cost real code: the **Zone Groups tab** r
 - **Risk:** the divider is saved per session on purpose; `projectors_layout_test.clj` (9 refs), `rig_handlers_test.clj` (6), `ui_handlers_test.clj` (1). Owner question Q-U3.
 
 ### U-4 · Learning the five controls and two faders is on the Vibes tab; Perform's pads already learn · High · *Read*, gallery
+
+**Verify (verify-b):** confirmed, ≈85 (75 view + 12 dead CSS). `learn-menu-items` needs a `:capture` arg; meters don't show a fader's bindings; `vibes_test.clj:65` also breaks.
 - **Where:** `views/components/vibe_controls.clj:1-151`, mounted at `views/tabs/vibes.clj:366`; Perform's pads learn by right-click already (`views/components/vibe_pads.clj:78-79` `trigger-bank/learn-menu-items`; `tab-perform.png` prints "Right-click to learn a control" on each). The meters (`views/components/slider_meters.clj`) have no learn menu.
 - **Fix:** delete `learn-row`, `control-row`, `fader-row` (`vibe_controls.clj:15-58`, `:97-112`); give the Intensity and Morph meters the same `learn-menu-items` context menu the pads use (~12 lines, `{:type :macro :slot slot}` `:capture :continuous`); move "Learn all" (`:63-95`) and the two fader buttons (`:114-138`) to Perform's header or status line. Vibes keeps the vibe list, editor and checklist (its "Learn the five controls" step links to Perform).
 - **Lines saved:** ≈ **70** net (151 − ~65 moved − 12 new − the panel wrapper). Also retires consolidation F3's rows item.

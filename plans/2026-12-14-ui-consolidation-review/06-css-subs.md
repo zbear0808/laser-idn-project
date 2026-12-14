@@ -28,6 +28,8 @@ The CSS is mostly live now. The halve review's dead blocks are gone, and a class
 
 ### Y-2. `.group-header` drop rules are written twice, and the hash order lets the depth-0 border beat the drop target. High · *Ran*
 
+**Verify (verify-c):** confirmed bug (depth-0 drop-into/after border `#4A7B9D` not `#4992db`), but cosmetic: Med. 18 lines. No test covers these classes.
+
 - `css/list.clj:91-108` nests `.group-header-drop-into/-before/-after` under `.group-header`. cljfx.css writes that as `.group-header.group-header-drop-*`, and `:116-133` writes the same three selectors again with identical bodies.
 - Probe (*Ran*, the generated CSS of `list/list`): the six copies come out at lines 25, 31 and 50 (the top-level ones) and 68, 119 and 142 (the nested ones). `.group-header.group-depth-0` comes out at line 139, after both `drop-into` copies (25, 119) and both `drop-after` copies (31, 68). Both selectors have two classes, so the later one wins. Result: **a depth-0 group header's drop-into and drop-after border is cat-blue `#4A7B9D`, not the drop target's `#4992db`**.
 - This is why consolidation's verify found that deleting one copy "changes the colour": either deletion reshuffles the hash order.
@@ -35,6 +37,8 @@ The CSS is mostly live now. The halve review's dead blocks are gone, and a class
 - **Saved:** 18. **Risk:** low; `list_dnd.clj:77-92` adds and removes the same classes. The colour change is the fix. A TestFX test of the cue chain list's drop (`cue_chain_list_test`) covers the classes, not the colour.
 
 ### Y-3. ~50 module classes are copies of a typography role. High · *Ran* (dedup probe) + *Read*
+
+**Verify (verify-c):** confirmed matches, overstated: ~24 classes (not ~50), ~60–68 lines, Med. Risk: `step_grid_desc_test.clj:48` looks up `zone-pattern-hint`; it layers over `label-hint`, so check font-size precedence.
 
 The probe (`/tmp/yprobe/dups.clj`: every registered module's leaf rules grouped by property map) found these exact copies. Each could go in favour of one role class in `css/typography.clj`; the views swap a class name (0 net view lines):
 

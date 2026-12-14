@@ -32,6 +32,8 @@ The nine Settings cards are built from one shape: a card with a title, an on/off
 - **Risk:** ids kept (`gamepad-settings`, `keyboard-settings`, `timecode-settings`). Tests: `ui_test/settings_test` (`keyboard-card-has-its-switch-test`, `gamepad-card-has-its-switch-test`), `ui_test/timecode_settings_test`.
 
 ### S-2. The on/off control: six ways, with two that skip applied-value. **High** · ~15 lines · S (M with the UX part) · low · *Read*
+
+**Verify (verify-a):** confirmed, overstated: ~9–12 lines; `switch` needs `:disable`; `link_settings_test` is rewritten; Q-S1 also breaks `settings_test/osc-has-one-switch-test`.
 - There's a private applied-value check box at `midi_clock_settings.clj:23-34` (`switch`). The same shape is written inline at `djlink_settings.clj:107-117`, `midi_settings.clj:55-63`, and as `link_settings.clj:71-88` `setting-row` (with a description under it, and wired through `:on-selected-changed`, so no applied-value).
 - `gamepad_settings.clj:19-25` and `keyboard_settings.clj:37-43` are plain check boxes. Their `:on-action` event type is picked from the rendered `enabled?` (`(if enabled? :input/gamepad-disable :input/gamepad-enable)`): a value baked into the map when the card rendered, the stale-value pattern of `docs/STALE_CLOSURES.md`, and no applied-value snap-back.
 - Label colour drifts: `text-primary` (djlink, midi_clock, link) vs `text-secondary` (midi, gamepad, keyboard) for the same role.
@@ -41,6 +43,8 @@ The nine Settings cards are built from one shape: a card with a title, an on/off
 - **Risk:** `views/components/link_settings_test` reads `setting-row`'s own props (`:label :description :checked? :disabled? :on-change` under id `link-align-beats`). Its assertions would read the new fn's props instead: rename the keys or keep them. `settings_test` clicks `#keyboard-enabled` and `#gamepad-enabled` (ids kept). Link's and OSC's button → switch change is Q-S1.
 
 ### S-3. The labelled field row and the hint: one exact copy and ~9 near copies. **High** · ~50 lines · S · low · *Read*
+
+**Verify (verify-a):** confirmed, overstated: ~40–42 net (form.clj costs ~24); same as 05 C-3, count once; `row` sets no default min label width.
 - **Exact copy:** `dialogs/quantize_settings.clj:30-38` and `dialogs/ilda_export.clj:17-25` are the same 9-line `row` (h-box spacing 12, label `min-width 70` `label-secondary`, control).
 - **Near copies:** `timecode_settings.clj:38-48` `row` (spacing 8, min-width 110, text-secondary inline) and `:50-53` `hint` (muted, size 10) are the most general, and the best home for the rest:
   - `djlink_settings.clj:85-102` `latency-row`: label, field, muted 10 px hint, all inline (18 lines).
