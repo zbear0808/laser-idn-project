@@ -700,6 +700,7 @@
                              :style "-fx-text-fill: #808080; -fx-font-size: 11;"}]}
                 {:fx/type rig-file-status/rig-file-status}
                 {:fx/type rig-strip/rig-header}
+                {:fx/type rig-strip/rig-check-panel}
                 {:fx/type fx/ext-on-instance-lifecycle
                  :v-box/vgrow :always
                  :on-created (fn [split] (when-not divider (follow-default-divider! split)))

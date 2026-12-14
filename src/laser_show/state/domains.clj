@@ -348,6 +348,10 @@
           :doc "{:projector-id :side} while a dragged card is over another (:before or :after it), so a bar shows where it would land; nil otherwise"}
    :scanned? {:default false
               :doc "A device scan finished this session: until then, no card says the scan didn't find it"}
+   :looked-at {:default #{}
+               :doc "The ids of the lasers whose test pattern or Identify lit while outputting this session (Check rig's look at an audience laser); New and Open keep it"}
+   :check-open? {:default false
+                 :doc "Check rig's list is open above the cards (:rig/toggle-check)"}
    :divider {:default nil
              :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
 

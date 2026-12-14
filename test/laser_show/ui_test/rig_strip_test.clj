@@ -361,6 +361,34 @@
       (ui/wait-for! #(true? (:exclude-from-all? (projector))))
       (ui/wait-for! #(nil? (ui/query "#projector-audience-in-all"))))))
 
+(deftest check-rig-lists-and-fixes-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (events/write-state! #(-> %
+                              (update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
+                              (assoc-in [:projectors :b :tags] #{:crowd-scanning})
+                              (assoc-in [:projectors :b :zone-groups] [:crowd])
+                              (assoc-in [:projectors :c :tags] #{:graphics})))
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(= "Check rig (3)" (ui/node-text "#rig-check-button")))
+    (is (nil? (ui/query "#rig-check-panel")) "closed until asked")
+    (ui/click! robot "#rig-check-button")
+    (ui/wait-for! #(some? (ui/query "#rig-check-panel")))
+    (ui/assert-text! "#rig-check-title" "RIG CHECK · 3 things to look at")
+    (ui/assert-text! "#rig-check-row-audience-in-all-b"
+                     "Laser B scans the audience and is in All: every cue on All, Left, Right, Odd and Even reaches it.")
+    (testing "a row's fix applies, and the row goes"
+      (ui/click! robot "#rig-check-fix-audience-in-all-b-0")
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :b :exclude-from-all?])))
+      (ui/wait-for! #(nil? (ui/query "#rig-check-row-audience-in-all-b")))
+      (ui/wait-for! #(= "Check rig (2)" (ui/node-text "#rig-check-button"))))
+    (testing "Go there selects the laser"
+      (ui/click! robot "#rig-check-fix-audience-not-looked-at-b-0")
+      (ui/wait-for! #(= :b (get-in (state/get-raw-state) [:projector-ui :active-projector]))))
+    (testing "Close"
+      (ui/click! robot "#rig-check-close")
+      (ui/wait-for! #(nil? (ui/query "#rig-check-panel"))))))
+
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
         enabled? #(get-in (state/get-raw-state) [:projectors % :enabled?])]

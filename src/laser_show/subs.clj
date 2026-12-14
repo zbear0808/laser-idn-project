@@ -27,6 +27,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.rig-check :as rig-check]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -1327,10 +1328,19 @@
                         :else [[address 0]])))
         devices))
 
+(defn- card-zone
+  [p]
+  (let [zone (safety/readable (:safety p))]
+    (cond
+      (not (rig/zone-set? p)) :never-set
+      (nil? zone) :unreadable
+      (= safety/default-safety zone) :whole
+      :else :set)))
+
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host
-   :service-id :driver :driver-installed? :host-label :address-lines :enabled? :excluded?
-   :tags :identity :selected? :found? :multi-output? :device-key :identifiable? :limit}."
+  "One map per rig strip card, in rig order: {:id :position :name :host :service-id :driver
+   :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
+   :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
   (let [projectors (fx/sub-val context :projectors)
         descriptors (fx/sub-ctx context driver-descriptors)
@@ -1364,8 +1374,26 @@
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))
-               :limit (:limit (safety/readable (:safety p)))}))
+               :limit (:limit (safety/readable (:safety p)))
+               :blocked-areas (:blocked (safety/readable (:safety p)))
+               :audience? (rig/audience? p)
+               :zone (card-zone p)
+               :blocked (count (:blocked (safety/readable (:safety p))))}))
           (:order inputs))))
+
+(defn- rig-check-inputs
+  [context]
+  {:projectors (fx/sub-val context :projectors)
+   :rig (fx/sub-val context :rig)
+   :projector-ui {:calibrating-projector-id (fx/sub-val context get-in [:projector-ui :calibrating-projector-id])}
+   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])}
+   :backend {:streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
+
+(defn rig-problems
+  "Check rig's rows (routing.rig-check/problems), worked out again only when
+   what it reads changes."
+  [context]
+  (rig-check/problems (fx/sub-ctx context rig-check-inputs)))
 
 (defn rig-matrix
   "The group rows under the cards (routing.rig/matrix): {:columns [id …]

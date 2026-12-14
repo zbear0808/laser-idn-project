@@ -132,18 +132,26 @@
 (def ^:private limit-color
   (Color/rgb 70 70 70))
 
+(defn- stroke-area!
+  [^GraphicsContext gc w h [x0 y0 x1 y1]]
+  (let [w (double w)
+        h (double h)]
+    (.strokeRect gc (* (+ (double x0) 1.0) 0.5 w) (* (- 1.0 (double y1)) 0.5 h)
+                 (* (- (double x1) (double x0)) 0.5 w) (* (- (double y1) (double y0)) 0.5 h))))
+
 (defn- draw-thumbnail!
-  [^Canvas canvas points limit]
+  [^Canvas canvas points limit blocked]
   (let [gc (.getGraphicsContext2D canvas)
         w (.getWidth canvas)
         h (.getHeight canvas)]
     (.setFill gc Color/BLACK)
     (.fillRect gc 0 0 w h)
-    (when-let [[x0 y0 x1 y1] limit]
+    (when limit
       (.setStroke gc limit-color)
       (.setLineWidth gc 1.0)
-      (.strokeRect gc (* (+ (double x0) 1.0) 0.5 w) (* (- 1.0 (double y1)) 0.5 h)
-                   (* (- (double x1) (double x0)) 0.5 w) (* (- (double y1) (double y0)) 0.5 h)))
+      (stroke-area! gc w h limit)
+      (doseq [area blocked]
+        (stroke-area! gc w h area)))
     (when (seq points)
       (draw-lines! gc (as-vector points) w h))))
 
@@ -190,16 +198,16 @@
     [(.get children 0) (.get info 0) (.get info 1)]))
 
 (defn- redraw-thumbnail!
-  [^Pane row _snapshot {:keys [projector-id limit]}]
+  [^Pane row _snapshot {:keys [projector-id limit blocked]}]
   (let [observation (output-runtime/thumbnail-observation projector-id)
         {:keys [kind caption text points owner]} (thumbnail-presentation observation (timing/nanotime))
         [^Canvas canvas ^Labeled label ^Node slot] (thumbnail-parts row)
         props (.getProperties canvas)
-        k [projector-id owner kind limit (.getWidth canvas) (.getHeight canvas)]
+        k [projector-id owner kind limit blocked (.getWidth canvas) (.getHeight canvas)]
         {drawn-key :key drawn-points :points} (.get props ::drawn)]
     (when-not (and (= k drawn-key) (identical? points drawn-points))
       (.put props ::drawn {:key k :points points})
-      (draw-thumbnail! canvas points limit))
+      (draw-thumbnail! canvas points limit blocked))
     (clock-view/set-accessible-text! canvas text)
     (clock-view/set-text! label caption)
     (let [meter? (not= :off kind)]
@@ -209,9 +217,9 @@
 
 (defn output-thumbnail
   "A rig card's thumbnail: the frame its driver was last passed in a call that returned
-   normally (after calibration and safety, C-10) in its safety outline, a caption and
-   meter, sampled at most 10 times a second."
-  [{:keys [projector-id limit size meter]}]
+   normally (after calibration and safety, C-10) in its safety outline and blocked
+   areas, a caption and meter, sampled at most 10 times a second."
+  [{:keys [projector-id limit blocked size meter]}]
   (let [id (name projector-id)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-thumbnail!
@@ -221,7 +229,7 @@
             :id (str "rig-card-output-" id)
             :spacing 6
             :alignment :top-left
-            :user-data {:projector-id projector-id :limit limit}
+            :user-data {:projector-id projector-id :limit limit :blocked blocked}
             :children [{:fx/type :canvas
                         :id (str "rig-card-thumbnail-" id)
                         :width size
