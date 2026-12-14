@@ -14,7 +14,7 @@
 (def blocked-events
   "The events the show lock refuses, each a routed event
    (show-lock-test/blocked-events-name-real-events-test)."
-  #{:grid/move-cell :grid/clear-cell :grid/paste-cell
+  #{:grid/move-cell :grid/clear-cell :grid/paste-cell :grid/set-size
     :effects/move-cell :effects/clear-cell :effects/paste-cell
     :edit/clear-cell :edit/paste
     :edit/undo :edit/redo

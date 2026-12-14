@@ -14,7 +14,7 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene Group Node Scene]
-           [javafx.scene.control Labeled MenuItem SplitPane]
+           [javafx.scene.control Labeled MenuItem Spinner SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
            [javafx.stage Stage]
@@ -769,3 +769,31 @@
                 (ui/drag-node-to! robot (cell 7 3) (ui/first-node "#grid-hint") 5 5)
                 (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))))))))
+
+(defn- grid-size-step!
+  [selector n]
+  (ui/wait-for! #(some? (ui/query selector)))
+  (let [^Spinner node (ui/query selector)]
+    (ui/on-fx-thread #(if (pos? n) (.increment node (int n)) (.decrement node (int (- n))))))
+  (ui/sync-fx!))
+
+(deftest the-grid-grows-to-the-size-set-test
+  (let [size #(get-in (state/get-raw-state) [:grid :size])]
+    (ui/wait-for! #(ui/visible? "#grid-size-rows"))
+    (is (= [8 4] (size)))
+    (is (nil? (ui/query "#grid-cell-0-5")))
+    (testing "two more rows: the grid shows them"
+      (grid-size-step! "#grid-size-rows" 2)
+      (ui/wait-for! #(= [8 6] (size)))
+      (ui/wait-for! #(ui/visible? "#grid-cell-0-5")))
+    (testing "one more column"
+      (grid-size-step! "#grid-size-cols" 1)
+      (ui/wait-for! #(= [9 6] (size)))
+      (ui/wait-for! #(ui/visible? "#grid-cell-8-0")))
+    (testing "a shrink that would hide a cue is refused, with a notice, and the control shows the size that applies"
+      (events/write-state! tg/with-cue [0 5] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}]})
+      (grid-size-step! "#grid-size-rows" -1)
+      (ui/wait-for! #(= "The grid can't shrink to 9×5: F1 would be hidden. Move or clear it first."
+                        (get-in (state/get-raw-state) [:ui :notice :text])))
+      (is (= [9 6] (size)))
+      (ui/wait-for! #(= 6 (ui/on-fx-thread (fn [] (.getValue ^Spinner (ui/query "#grid-size-rows")))))))))

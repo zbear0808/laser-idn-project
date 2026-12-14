@@ -272,3 +272,28 @@
     (is (= (tg/ck 0 0) (tg/key-at after [1 1])) "the moved cue sits there, under its own id")
     (is (nil? (get-in after [:chains :cue-chains (tg/cid 1 1)])) "the cue that was there is gone")
     (is (= {} (get-in after [:config :input :trigger-map])) "its binding goes with it, and plays nothing")))
+
+(deftest set-size-refuses-to-hide-a-cue-test
+  (let [s0 (-> sample-state-with-content
+               (assoc-in [:grid :size] [8 4])
+               (tg/with-cue [5 3] {:items [{:preset-id :star}]}))
+        size (fn [s event] (get-in (:state (grid/handle (assoc event :event/type :grid/set-size :state s))) [:grid :size]))]
+    (testing "grown, up to 16×16"
+      (is (= [12 4] (size s0 {:cols 12})))
+      (is (= [8 16] (size s0 {:rows 16})))
+      (is (= [16 16] (size s0 {:cols 16 :rows 16}))))
+    (testing "shrunk while every cue still fits"
+      (is (= [6 4] (size s0 {:cols 6}))))
+    (testing "a shrink that would hide a cue: refused, with a notice naming it, the state as it was"
+      (let [result (grid/handle {:event/type :grid/set-size :rows 3 :state s0})]
+        (is (= [8 4] (get-in result [:state :grid :size])))
+        (is (= (dissoc (:state result) :ui) (dissoc s0 :ui)))
+        (is (= "The grid can't shrink to 8×3: D6 would be hidden. Move or clear it first."
+               (get-in result [:state :ui :notice :text]))))
+      (is (= "The grid can't shrink to 1×1: B2, D6 would be hidden. Move or clear them first."
+             (get-in (grid/handle {:event/type :grid/set-size :cols 1 :rows 1 :state s0}) [:state :ui :notice :text]))))
+    (testing "a size outside 1…16, or not a whole number: nothing"
+      (doseq [bad [{:cols 0} {:rows 17} {:cols 2.5} {:cols nil} {:rows "4"}]]
+        (is (identical? s0 (:state (grid/handle (assoc bad :event/type :grid/set-size :state s0)))) (pr-str bad))))
+    (testing "the same size: nothing"
+      (is (identical? s0 (:state (grid/handle {:event/type :grid/set-size :cols 8 :state s0})))))))
