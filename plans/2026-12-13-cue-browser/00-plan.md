@@ -1,6 +1,6 @@
 # A cue browser: project and pinned folders, and a grid that grows
 
-**Status:** Ready (owner: all ★, cue files are plain EDN, 2026-12-13)   **Last verified against:** ae55a75c
+**Status:** In progress (p1 3f420ef1)   **Last verified against:** ae55a75c
 **Depends on:** none   **Supersedes:** none   **Related findings:** ux-review 02 BL-1 and F1 (`plans/2026-12-03-ux-review/02-building-looks.md:63`, `:205`), 00 Q15
 
 Tier 2. It adds a saved file (a cue, as plain EDN), a machine file (`places.edn`), and it drops `[:grid :size]` from the show.
@@ -19,7 +19,9 @@ Read first: `views/components/grid_tab.clj`, `state/clipboard.clj`, `views/compo
 
 The owner answered all ★ (§11) and added: **every file we store is an EDN file of structured data, not a new file type.** A cue file is `Tunnel.edn`, readable and editable by hand. An ILDA file a cue plays stays the `.ild` it already is (an outside format), copied beside the cue.
 
-Next is P1, on branch `cue-browser/p1` (forked from `cue-browser/plan`).
+- **P1: built** (`3f420ef1`, branch `cue-browser/p1`). As built: the size is `extractors/cue-grid-size`, the rows past 4 scroll in `#grid-scroll` under a fixed header, and each of the 26 rows keeps a slot of its own in the grid's v-box. Without the slots a row coming or going re-set every row into the scene (cljfx sets a changed children list whole), which retired a drag in progress: `grid-test/hidden-cell-drop-requires-its-live-source-test` went red until them. Focused tests green: the unit namespaces of §8 P1 plus history, document-paths, persistent, refs, vibes handlers, open-sweep, comments; UI `grid-test`, `clipboard-test`, `vibes-test`, `zone-patterns-test`. The UI test is `grid-test/grid-grows-downward-test` (paste into the bottom row, scroll, undo).
+
+Next is P2 (cue files), on `cue-browser/p2` from `cue-browser/p1`.
 
 ## 1. Current behaviour
 
