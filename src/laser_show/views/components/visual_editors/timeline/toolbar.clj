@@ -250,8 +250,18 @@
           :tooltip {:fx/type :tooltip :text "The controls that don't fit"}
           :items (overflow-items units)}})
 
+(defn- timecode-tip
+  [context]
+  (:tooltip (fx/sub-ctx context timeline-subs/timecode-chip)))
+
+(defn- chase-tip
+  [context cue]
+  (if (playback/chases-djlink? cue)
+    "Follows the CDJs"
+    (fx/sub-ctx context timecode-tip)))
+
 (defn- toolbar-units
-  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
+  [{:keys [fx/context show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
            cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
@@ -259,9 +269,8 @@
         locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         bpm-text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))
         playing? (= :playing transport)
-        cdj? (playback/chases-djlink? cue)
         chasing? (playback/chases? cue)
-        chase-tip (if cdj? "Follows the CDJs" "Following MIDI timecode")
+        chase-tip (when chasing? (chase-tip context cue))
         time-ruler? (= :time (:mode ruler-opts))
         lock-tempo {:event/type :timeline/apply-op :show-id show-id
                     :op {:op :set-tempo :bpm (when-not locked global-bpm)}}
