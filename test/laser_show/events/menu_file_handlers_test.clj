@@ -415,6 +415,30 @@
                                       :state noticed})
                         [:state :ui :notice]))))))
 
+(deftest open-names-unknown-effects-test
+  (let [show (-> document-state
+                 (assoc-in [:chains :cue-chains [2 0]]
+                           {:items [{:type :preset :preset-id :circle
+                                     :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})
+                 (assoc-in [:chains :effect-chains [3 0]] {:items [{:type :effect :effect-id :strobe-x}]}))
+        result (menu/handle {:event/type :file/project-loaded :file-path test-file
+                             :contents (zip-contents-of show) :state document-state})]
+    (is (= {:text "This show uses effects this version doesn't have: :acme/mask, :strobe-x. Cues with them stay dark."
+            :level :warning}
+           (select-keys (get-in result [:state :ui :notice]) [:text :level])))
+    (is (= :ui/clear-notice (get-in result [:dispatch-later :event :event/type])) "it goes, as every notice does")
+    (is (= test-file (get-in result [:state :project :current-file])) "the show opens all the same")
+    (testing "a show whose effects this version has: no notice"
+      (is (nil? (get-in (menu/handle {:event/type :file/project-loaded :file-path test-file
+                                      :contents (zip-contents-of document-state) :state document-state})
+                        [:state :ui :notice]))))
+    (testing "the rig's own calibration isn't the show's: its card says so instead"
+      (is (nil? (get-in (menu/handle {:event/type :file/project-loaded :file-path test-file
+                                      :contents (zip-contents-of document-state)
+                                      :state (assoc-in document-state [:chains :projector-effects :proj-a :items]
+                                                       [{:effect-id :acme/keystone}])})
+                        [:state :ui :notice]))))))
+
 (def ^:private two-lasers
   (-> (domains/build-initial-state)
       (assoc :projectors {:p-l {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true :zone-groups []
