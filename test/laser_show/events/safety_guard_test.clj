@@ -28,3 +28,11 @@
       (is (= [-0.9 -0.9 0.5 0.9] (:limit (drag 1/2))))
       (is (= [-0.9 -0.9 0.5 0.9] (:limit (:after (typed 1/2)))))
       (is (= [-0.9 -0.9 1.0 0.9] (:limit (:after (typed 1))))))))
+
+(deftest ask-marks-a-safety-question-test
+  (let [asked (guard/ask {} {:message "Fake 1 is on." :event {:event/type :projectors/identify :projector-id :p}})]
+    (is (true? (get-in asked [:ui :dialogs :confirm :safety?])))
+    (is (= "Allow" (get-in asked [:ui :dialogs :confirm :confirm-label]))))
+  (let [reviewed (guard/ask-review {:projectors {:p {:safety guard-lane-zone}}}
+                                   {:message "Grows." :intent {:event/type :projectors/reset-safety :projector-id :p}})]
+    (is (true? (get-in reviewed [:ui :dialogs :confirm :safety?])) "ask-review asks through ask")))
