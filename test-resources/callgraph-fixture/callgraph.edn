@@ -8,4 +8,5 @@
  :api-namespaces [fixture.api]
  :keep {fixture.lib/kept "the fixture's REPL API"}
  :keep-regex {"fixture\\.lib/[A-Z][A-Z0-9_]*" "the fixture's spec values"}
+ :staged {"fixture\\.staged/.*" "the fixture's receiver, built before its caller"}
  :keep-public {"fixture\\.lib/expanded" "the fixture's macro expands to it"}}
