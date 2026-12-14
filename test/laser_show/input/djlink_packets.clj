@@ -76,7 +76,7 @@
 (def ^:private djm-number 0x21) ; Pro DJ Link Mixer Status Packets: a DJM-2000 nexus as the only mixer is device 21
 
 (def ^:private precise-kind 0x0b) ; Pro DJ Link Packet Types: port 50001 kind 0b, Absolute Position
-(def ^:private precise-length 0x3c) ; Pro DJ Link Absolute Position Packets: lenr and 38 bytes after it
+(def ^:private precise-length 0x3c) ; Pro DJ Link Absolute Position Packets: the packet ends after BPM at 38-3b
 (def ^:private precise-after-name 0x02) ; Pro DJ Link Absolute Position Packets: 02, not 01, after the name
 (def ^:private precise-track-length 0x24) ; Pro DJ Link Absolute Position Packets: TrackLength at 24-27, in whole seconds
 (def ^:private precise-playhead 0x28) ; Pro DJ Link Absolute Position Packets: Playhead at 28-2b, in ms
@@ -87,11 +87,11 @@
 (def ^:private keep-alive-length 0x36) ; Pro DJ Link CDJ Startup: keep-alive packets are 36 bytes
 (def ^:private keep-alive-subtype 0x02) ; Pro DJ Link CDJ Startup: 01 02 after the name, then lenp
 (def ^:private keep-alive-device 0x24) ; Pro DJ Link CDJ Startup: D at byte 24
-(def ^:private keep-alive-device-type 0x25) ; Pro DJ Link CDJ Startup: byte 25 is 01 for a CDJ, 02 for a mixer
+(def ^:private keep-alive-found-others 0x25) ; Pro DJ Link CDJ Startup: byte 25 on a CDJ is 01 when another device was there at startup, 02 when it was first; 02 on a mixer
 (def ^:private keep-alive-mac 0x26) ; Pro DJ Link CDJ Startup: MAC address at 26-2b
 (def ^:private keep-alive-ip 0x2c) ; Pro DJ Link CDJ Startup: IP address at 2c-2f
 (def ^:private keep-alive-peers 0x30) ; Pro DJ Link CDJ Startup: p at byte 30, the devices seen
-(def ^:private keep-alive-device-type-copy 0x34) ; Pro DJ Link CDJ Startup: byte 34 repeats 01 or 02
+(def ^:private keep-alive-device-type 0x34) ; Pro DJ Link CDJ Startup: byte 34 is 01 on a CDJ, 02 on a mixer
 
 (defn- put-bytes!
   [^bytes buf offset xs]
@@ -136,8 +136,7 @@
   [bpm]
   (Math/round (* 100.0 (double bpm))))
 
-(def cdj-defaults
-  "What a cdj-status packet says unless its opts say otherwise."
+(def ^:private cdj-defaults
   {:player 1 :name "CDJ-3000" :loaded? true :playing? false :master? false :synced? false :on-air? false
    :slot :usb :rekordbox-id 1 :bpm 128.0 :pitch 1.0 :beat 1 :beat-within-bar 1})
 
@@ -191,9 +190,8 @@
   {:player 1 :name "CDJ-3000" :bpm 128.0 :pitch 1.0 :beat-within-bar 1})
 
 (defn beat
-  "A beat packet (port 50001, 0x60 bytes) for Beat: over {:player 1
-   :name \"CDJ-3000\" :bpm 128.0 :pitch 1.0 :beat-within-bar 1}; the
-   upcoming beats and bars are spaced at bpm, 4 beats a bar."
+  "A beat packet (port 50001, 0x60 bytes) for Beat, opts over beat-defaults;
+   the upcoming beats and bars are spaced at bpm, 4 beats a bar."
   [opts]
   (let [{:keys [player name bpm pitch beat-within-bar]} (merge beat-defaults opts)
         beat-ms (/ 60000.0 (double bpm))
@@ -212,9 +210,8 @@
   {:player djm-number :name "DJM-900NXS2" :bpm 128.0 :master? false :beat-within-bar 1})
 
 (defn mixer-status
-  "A mixer's status packet (port 50002, 0x38 bytes) for MixerStatus: over
-   {:player 0x21 :name \"DJM-900NXS2\" :bpm 128.0 :master? false
-   :beat-within-bar 1}."
+  "A mixer's status packet (port 50002, 0x38 bytes) for MixerStatus, opts
+   over mixer-defaults."
   [opts]
   (let [{:keys [player name bpm master? beat-within-bar]} (merge mixer-defaults opts)
         buf (status-header! mixer-length mixer-kind after-name subtype-00 player name)]
@@ -232,9 +229,8 @@
   {:player 1 :name "CDJ-3000" :track-length-s 172 :ms 0 :pitch 1.0 :bpm 128.0})
 
 (defn precise-position
-  "An absolute position packet (port 50001, 0x3c bytes) for PrecisePosition:
-   over {:player 1 :name \"CDJ-3000\" :track-length-s 172 :ms 0 :pitch 1.0
-   :bpm 128.0}, bpm the effective tempo."
+  "An absolute position packet (port 50001, 0x3c bytes) for PrecisePosition,
+   opts over precise-defaults; :bpm is the effective tempo."
   [opts]
   (let [{:keys [player name track-length-s ms pitch bpm]} (merge precise-defaults opts)
         buf (status-header! precise-length precise-kind precise-after-name subtype-00 player name)]
@@ -249,11 +245,11 @@
 
 (defn device-announcement
   "A device's keep-alive packet (port 50000, 0x36 bytes) for
-   DeviceAnnouncement: over {:player 1 :name \"CDJ-3000\" :mixer? false
-   :mac [6 bytes] :ip [4 bytes] :peers 2}."
+   DeviceAnnouncement, opts over announcement-defaults (:mac 6 bytes, :ip 4)."
   [opts]
   (let [{:keys [player name mixer? mac ip peers]} (merge announcement-defaults opts)
-        device-type (if mixer? 0x02 0x01)]
+        device-type (if mixer? 0x02 0x01)
+        found-others (if mixer? 0x02 0x01)]
     (packet (doto (byte-array keep-alive-length)
               (put-bytes! 0 magic)
               (put-bytes! kind-offset [keep-alive-kind 0x00])
@@ -261,11 +257,11 @@
               (put-bytes! (+ announce-name-offset name-length) [after-name keep-alive-subtype])
               (put-number! (+ announce-name-offset name-length 2) 2 keep-alive-length)
               (put-bytes! keep-alive-device [player])
-              (put-bytes! keep-alive-device-type [device-type])
+              (put-bytes! keep-alive-found-others [found-others])
               (put-bytes! keep-alive-mac mac)
               (put-bytes! keep-alive-ip ip)
               (put-bytes! keep-alive-peers [peers])
-              (put-bytes! keep-alive-device-type-copy [device-type]))
+              (put-bytes! keep-alive-device-type [device-type]))
             announce-port)))
 
 (defn ->cdj-status
