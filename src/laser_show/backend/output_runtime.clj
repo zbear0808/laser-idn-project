@@ -191,10 +191,10 @@
     (:no-room? fit) (assoc :no-room? true)))
 
 (defn projector-status
-  "One projector's entry in status at now-ns, given output-errors' snapshot
-   errors. The first that holds: a safety error, a stuck driver, an engine
-   error, a driver :error, an ended thread, no frame yet (:starting), :streaming."
-  [{:keys [stats driver-status busy? thread] :as observation} errors id now-ns]
+  "One projector's entry in status at now-ns, given output-errors' snapshot errors. The first that
+   holds: a safety error, a stuck driver, an engine error, a driver :error, a running engine's ended
+   thread (not a stopping one's), no frame yet (:starting), :streaming."
+  [{:keys [stats driver-status busy? running? thread] :as observation} errors id now-ns]
   (let [safety-error (:message (get errors [:safety id]))
         engine-error (:message (get errors [:engine id]))
         error (some #(:message (get errors [% id])) [:engine :provider :projector-effects])
@@ -207,7 +207,7 @@
        error (cond-> {:state :error :error error}
                (and engine-error busy?) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
-       (= :ended thread) {:state :error :error "The streaming thread ended"}
+       (and running? (= :ended thread)) {:state :error :error "The streaming thread ended"}
        (zero? frames-sent) {:state :starting}
        :else (let [skipped (:message (get errors [:calibration id]))
                    warnings (cond-> []
@@ -231,11 +231,12 @@
 
 (defn- observe
   [e]
-  {:stats (se/get-stats e)
-   :driver-status (se/driver-status e)
-   :busy? (se/busy? e)
-   :running? (se/running? e)
-   :thread (thread-state @(:thread e))})
+  (let [thread (thread-state @(:thread e))]
+    {:stats (se/get-stats e)
+     :driver-status (se/driver-status e)
+     :busy? (se/busy? e)
+     :running? (se/running? e)
+     :thread thread}))
 
 (defn- engine-status [e errors id]
   (projector-status (observe e) errors id (System/nanoTime)))
