@@ -2,6 +2,7 @@
   "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
    indicator and the streaming status."
   (:require [beat-carabiner.core :as bc]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.fixtures :as input-fixtures]
@@ -49,7 +50,7 @@
     (ui/click! robot "#grid-cell-1-0")
     (ui/wait-for! #(all-have? "grid-cell-active"))
     (is (not (ui/visible? "#output-held-chip")))
-    (is (= "Stop (blackout)" (ui/tooltip-text "#stop-btn")))
+    (is (str/starts-with? (ui/tooltip-text "#stop-btn") "Stop · Space."))
     (click-then-rest! robot "#stop-btn")
     (ui/wait-for! #(false? (playing?)))
     (testing "Stop is the blackout: the cues stay in play, held, and the toolbar says so"
@@ -57,19 +58,19 @@
       (ui/assert-text! "#output-held-chip" "STOPPED · 2 cues held")
       (ui/wait-for! #(all-have? "grid-cell-held"))
       (is (none-has? "grid-cell-active") "held cells don't look like they play")
-      (is (= "Resume 2 cues" (ui/tooltip-text "#play-btn"))))
+      (is (= "Resume 2 cues · Space" (ui/tooltip-text "#play-btn"))))
     (testing "Play brings them back"
       (click-then-rest! robot "#play-btn")
       (ui/wait-for! #(true? (playing?)))
       (ui/wait-for! #(all-have? "grid-cell-active"))
       (is (none-has? "grid-cell-held"))
       (ui/wait-for! #(not (ui/visible? "#output-held-chip")))
-      (is (= "Stop (blackout)" (ui/tooltip-text "#stop-btn"))))
+      (is (str/starts-with? (ui/tooltip-text "#stop-btn") "Stop · Space.")))
     (testing "with nothing in play, Play is just Play"
       (ui/click! robot "#grid-cell-0-0")
       (ui/click! robot "#grid-cell-1-0")
       (ui/wait-for! #(false? (playing?)))
-      (ui/wait-for! #(= "Play" (ui/tooltip-text "#play-btn")))
+      (ui/wait-for! #(= "Play · Space" (ui/tooltip-text "#play-btn")))
       (is (not (ui/visible? "#output-held-chip"))))))
 
 (deftest bpm-input-commits-valid-value

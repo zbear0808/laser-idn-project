@@ -46,10 +46,12 @@
         held (fx/sub-ctx context subs/held-cue-count)
         learn (fx/sub-ctx context subs/learn-for-target stop-target)
         bindings (fx/sub-ctx context trigger-bank/target-bindings stop-target)
+        dark? (:on? (fx/sub-ctx context subs/blackout-control))
         tip (cond
-              playing? "Stop (blackout)"
-              (pos? held) (str "Resume " (cues-text held))
-              :else "Play")]
+              playing? "Stop · Space. The cues wait for ▶; a cue you start next plays on its own. Test patterns go off."
+              dark? "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back."
+              (pos? held) (str "Resume " (cues-text held) " · Space")
+              :else "Play · Space")]
     {:fx/type :h-box
      :spacing 4
      :alignment :center-left
@@ -314,7 +316,12 @@
                     :on-action {:event/type :ui/set-active-tab :tab-id :projectors}})
                  {:fx/type :button
                   :id "stream-btn"
-                  :text (if running? "Stop" "Stream")
+                  :text (if running? "Stop streaming" "Stream")
+                  :tooltip {:fx/type :tooltip
+                            :text (if running?
+                                    (str "Close every laser's stream. They go dark, and Stream opens them again. "
+                                         "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
+                                    "Open a stream to every laser that is on.")}
                   :graphic {:fx/type fa/icon
                             :name :network-wired
                             :size 12}
