@@ -71,7 +71,17 @@
       (let [applied (rig-file/apply-rig-document (rigged) {:rig {:order [:p]}})]
         (is (= {} (:projectors applied)))
         (is (= {} (get-in applied [:chains :projector-effects])))
-        (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))))))
+        (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))
+        (is (= {} (get-in applied [:rig-file :group-copy])) "no groups in the file: an empty copy")))))
+
+(deftest a-show-without-lasers-matches-nothing-test
+  (let [here (rigged)]
+    (doseq [hardware [nil {} {:rig {:order [:gone]}}]]
+      (testing (pr-str hardware)
+        (is (= {} (rig-file/pin-map here hardware)))
+        (is (nil? (rig-file/set-up-question here hardware)))
+        (is (= (select-keys here [:projectors :virtual-projectors])
+               (select-keys (rig-file/set-up-from-show here hardware {} {}) [:projectors :virtual-projectors])))))))
 
 (deftest valid-rig-document-checks-shape-only-test
   (testing "a map with :projectors, a map for each projector, and maps or nothing at the rig's other paths and its group copy"
