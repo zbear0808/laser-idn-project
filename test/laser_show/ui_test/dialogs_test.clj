@@ -447,3 +447,16 @@
     (is (= "Opener" (name)))
     (is (= before (sr-undo-count)) "no undo step")))
 
+
+(deftest a-chain-name-typed-then-clicked-away-is-kept-test
+  (let [robot (ui/robot)]
+    (doseq [{:keys [prefix name away dialog-id] :as d} sr-name-dialogs]
+      (testing prefix
+        (let [[stage _] (sr-name-field! robot d)
+              before (sr-undo-count)]
+          (away robot stage)
+          (is (waited? #(= "Closer" (name))) "the typed name is kept")
+          (events/flush!)
+          (is (= (inc before) (sr-undo-count)) "one undo step")
+          (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog-id})
+          (ui/wait-for! #(not (dialog-open? dialog-id))))))))
