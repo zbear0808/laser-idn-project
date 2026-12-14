@@ -137,7 +137,9 @@
         ^ByteBuffer buf (:buffer session)
         frame (frame-rules/cut-frame frame MAX_POINTS)
         total (count frame)
-        duration-us (stream/frame-scan-duration-us total (:scan-rate session) (:frame-interval-us session))
+        duration-us (if (zero? total)
+                      (long (:frame-interval-us session))
+                      (stream/draw-duration-us total (:scan-rate session)))
         per-packet (long (:points-per-packet session))
         frame-no (next-frame! session)]
     (.lock lock)
