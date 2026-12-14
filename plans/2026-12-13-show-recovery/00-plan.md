@@ -74,7 +74,7 @@ Reply all ★, or name the ids you'd change.
 - **The NaN:**
   - The read-back uses `=`, which isn't equality of values once a NaN is present.
   - Two text parsers skip the repo's finite rule (`cue-timing/finite`, `animation/cue_timing.clj:37-45`), which `h/parse-number-text` follows.
-- **The lost work:** the show has one writer, Save, by design (`plans/2026-12-04-default-project.md:176` put recovery out of scope because Exit asks).
+- **The lost work:** the show has one writer, Save, by design (`plans/2026-12-04-default-project.md@94b9a40d:176` put recovery out of scope because Exit asks).
 - **The rename:** blur was wired to cancel before `commit-field`'s rule (Enter or focus loss commits; `views/components/commit_field.clj:57-97`) existed.
 
 ## 3. Reuse / extend
