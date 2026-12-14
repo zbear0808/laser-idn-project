@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]))
@@ -49,8 +50,8 @@
                                                     :reset-event {:event/type :y}
                                                     :fx-key [0]
                                                     :param-spec {:key :angle :type :float :min -360.0 :max 360.0 :default 0.0}}))
-          a (readout-keys (rotate [0 0]))
-          b (readout-keys (rotate [1 0]))]
+          a (readout-keys (rotate (tg/fid 0 0)))
+          b (readout-keys (rotate (tg/fid 1 0)))]
       (is (= 1 (count a)) "the canvas and its readout share one key")
       (is (empty? (clojure.set/intersection a b)))
-      (is (= #{[:effect-chains [0 0] [0]]} a)))))
+      (is (= #{[:effect-chains (tg/fid 0 0) [0]]} a)))))

@@ -4,7 +4,7 @@
    held cell or show has a key or click holding it; I-2 no activation outlives
    its source's retire; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs. TRIGGER_FUZZ_SEED(S)."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
@@ -20,6 +20,7 @@
             [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
@@ -94,8 +95,8 @@
      (k :go) {:type :trigger-cue :target (tg/ck 3 1) :behavior :momentary}
      (k :key-h) {:type :trigger-cue :target (tg/ck 4 1) :behavior :momentary}
      (k :m61) {:type :trigger-cue :target (tg/ck 2 1)}
-     (k :push1) {:type :trigger-effect :target [1 3] :behavior :momentary}
-     (k :pad-x) {:type :trigger-effect :target [2 3]}
+     (k :push1) {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
+     (k :pad-x) {:type :trigger-effect :target (tg/fk 2 3)}
      (k :m64) {:type :toggle-show :target c-show :behavior :momentary}
      (k :hit) {:type :vibe :role :hit}
      (k :m36) {:type :vibe :role :accent}
@@ -118,8 +119,8 @@
         (assoc-in [:config :vibes :settings :max-hold-secs] (quot c-hold-limit-ms 1000))
         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
         (tg/with-cues (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
-        (assoc-in [:chains :effect-chains [1 3]] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
-        (assoc-in [:chains :effect-chains [2 3]] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
+        (tg/with-fx [1 3] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
+        (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
         (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
         (assoc-in [:config :input :trigger-map] c-bindings)
         (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device c-device-2})
@@ -374,7 +375,7 @@
 
 (defn- c-playing? [state k] (contains? (get-in state [:playback :active-cues]) (tg/k k)))
 
-(defn- c-fx-on? [state cell] (true? (get-in state [:chains :effect-chains cell :active?])))
+(defn- c-fx-on? [state cell] (true? (:active? (tg/fx-at state cell))))
 
 (defn- c-click
   [world {:keys [grid cell]}]
@@ -385,7 +386,7 @@
                                 {:event/type :effects/toggle-cell :col col :row row}
                                 {:event/type :grid/trigger-cell :col col :row row}))]
     (cond-> world
-      (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid (if (= :fx grid) cell (tg/k cell))]))))
+      (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
 
 (defn- c-pad-holds?
   [state role]
@@ -470,7 +471,7 @@
                                     (or down? lost?))))
                            activations))]
     (for [[grid type target on?] (concat (for [cell c-held-cues] [:cue :trigger-cue (tg/k cell) (c-playing? state cell)])
-                                         (for [cell c-held-fx] [:fx :trigger-effect cell (c-fx-on? state cell)])
+                                         (for [cell c-held-fx] [:fx :trigger-effect (tg/fxk cell) (c-fx-on? state cell)])
                                          [[:show :toggle-show c-show (c-playing? state c-show)]])
           :when (and on? (not (key-holds? type target)) (not (contains? clicked [grid target])))]
       (str "I-1: " (pr-str target) " plays with no key holding it and no click that started it"))))
@@ -486,7 +487,7 @@
   [{:keys [event/type col row show-id role] :as event}]
   (case type
     :grid/activate-key {:cell (:key event)}
-    :effects/toggle-cell (if (true? (:fx/event event)) {:fx [col row]} {})
+    :effects/toggle-key (if (true? (:fx/event event)) {:fx (:key event)} {})
     :timeline/play (if (contains? event :from) {:show [:show show-id]} {})
     :vibe/press {:role role}
     {}))

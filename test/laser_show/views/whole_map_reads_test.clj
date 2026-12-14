@@ -2,12 +2,13 @@
   "The Perform tab's meters and zone pattern row and a Target chip run only for what
    they show when a show edits cells, params or names; the selectors under them read a
    grid cell by cell."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.subs :as subs]
@@ -25,9 +26,9 @@
   (-> (vibe-starter/state)
       (starter/apply-starter-effects)
       (tg/assoc-cue-in [2 0] [:target] :auto/left)
-      (assoc-in [:chains :effect-chains [1 0]] {:name "Size" :active? true
+      (tg/with-fx [1 0] {:name "Size" :active? true
                                                 :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 1.0}}]})
-      (assoc-in [:chains :effect-chains [4 0]] {:active? true :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :zp)]})))
+      (tg/with-fx [4 0] {:active? true :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :zp)]})))
 
 (deftest live-views-and-their-selectors-for-unrelated-edits-test
   (let [runs (atom {})
@@ -42,8 +43,8 @@
                           :on-set {:event/type :cue-chain/set-item-target :col 2 :row 0 :item-id :probe}}]}
         steps (with-redefs-fn counted
                 #(harness/each-render show state/cache-factory root
-                                      [(fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
-                                       (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.2))
+                                      [(fn [s] (tg/update-fx-in s [1 0] [:active?] not))
+                                       (fn [s] (tg/assoc-fx-in s [1 0] [:items 0 :params :x-scale] 1.2))
                                        (fn [s] (tg/assoc-cue-in s [7 0] [:items 0 :params :length] 0.9))
                                        (fn [s] (tg/assoc-cue-in s [7 0] [:name] "Lines end"))
                                        (fn [s] (assoc-in s [:pattern-pads :style] :chase))]

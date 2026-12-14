@@ -3,7 +3,7 @@
    context in a child's description makes every render a new child and keeps old
    contexts reachable, as does a callback keeping the whole props map. Each test mounts
    on a context of its own (views.harness)."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.core.cache :as cache]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -15,6 +15,7 @@
             [laser-show.animation.registries :as registries]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -97,14 +98,14 @@
   [items]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
-      (assoc-in [:chains :effect-chains [0 0]] {:items items})))
+      (tg/with-fx [0 0] {:items items})))
 
 (deftest effect-editor-does-not-link-old-caches-test
   (let [u (random-uuid)
         state (effects-editor-state [(intensity u)])]
     (testing "600 names of cell [1 0], each rendered while the editor shows [0 0] and its effect: the newest cache leads to no older one"
       (is (= 1 (mounted state lru-512 effects-editor
-                        (for [i (range 600)] #(assoc-in % [:chains :effect-chains [1 0] :name] (str "Cell " i)))
+                        (for [i (range 600)] #(tg/assoc-fx-in % [1 0] [:name] (str "Cell " i)))
                         (comp harness/reachable-cache-atoms :ctx)))))
     (testing "its effect selected and not, by turns, so the list renders its rows each time"
       (is (= {:reachable 1 :shows "1 selected"}
@@ -158,9 +159,9 @@
    :params-map {:style {:key :style :label "Style" :type :choice :modulatable? true
                         :choices [:alternate :chase] :default :alternate}}
    :current-params {:style :alternate}
-   :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]}
-   :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key [0 0] :effect-path [0]}
-   :modulator-event-base {:domain :effect-chains :entity-key [0 0] :effect-path [0]}})
+   :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}
+   :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}
+   :modulator-event-base {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}})
 
 (defn- address-on
   [root id]
@@ -312,12 +313,12 @@
           desc {:fx/type list-view/list-editor
                 :items [(intensity u)]
                 :component-id [:effect-chain 0 0]
-                :items-path [:chains :effect-chains [0 0] :items]
+                :items-path [:chains :effect-chains (tg/fid 0 0) :items]
                 :item-id-key :effect-id
                 :item-registry-fn effects/get-effect
                 :fallback-label "Unknown Effect"
                 :on-change-event :chain/set-items
-                :on-change-params {:domain :effect-chains :entity-key [0 0]}
+                :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                 :header-label "CHAIN"
                 :empty-text "No effects"}
           state (assoc-in (effects-editor-state [(intensity u)]) [:ui :clipboard]
@@ -336,7 +337,7 @@
     (let [effect (assoc (zone-patterns/preset-instance :chase :cell) :id (random-uuid))
           desc {:fx/type param-editor/effect-parameter-editor
                 :domain :effect-chains
-                :entity-key [0 0]
+                :entity-key (tg/fid 0 0)
                 :effect-path [0]
                 :effect effect
                 :effect-def (effects/get-effect :zone-pattern)
@@ -344,7 +345,7 @@
           stage (volatile! nil)]
       (try
         (let [[before after]
-              (each-render (assoc-in (initial-state) [:chains :effect-chains [0 0]] {:items [effect]})
+              (each-render (tg/with-fx (initial-state) [0 0] {:items [effect]})
                            lru-512 desc
                            [#(assoc-in % [:zone-groups :probe] {:name "Probe group"})]
                            (fn [{:keys [^Parent root]}]

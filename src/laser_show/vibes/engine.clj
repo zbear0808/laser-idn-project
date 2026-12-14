@@ -4,7 +4,8 @@
    Pure: each event's fn returns {:state} and a :dispatch; a release undoes
    exactly what its press started; picks come from seeded shuffle bags, so the
    same state and event give the same result. Each press also pulses."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.state.grid :as grid]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.state.extractors :as ex]
@@ -44,22 +45,22 @@
              (get-in state [:vibe-runtime :voices])))
 
 (defn- existing-fx [state cells]
-  (filterv #(get-in state [:chains :effect-chains %]) (distinct cells)))
+  (filterv #(grid/chain state %) (distinct cells)))
 
 (defn- switch-on
   [state cells]
   (reduce (fn [[s on] cell]
-            (if (get-in s [:chains :effect-chains cell :active?])
+            (if (:active? (grid/chain s cell))
               [s on]
-              [(assoc-in s [:chains :effect-chains cell :active?] true) (conj on cell)]))
+              [(assoc-in s (grid/path cell :active?) true) (conj on cell)]))
           [state []]
           (existing-fx state cells)))
 
 (defn- switch-off [state cells]
   (reduce (fn [s cell]
             (cond-> s
-              (get-in s [:chains :effect-chains cell :active?])
-              (assoc-in [:chains :effect-chains cell :active?] false)))
+              (:active? (grid/chain s cell))
+              (assoc-in (grid/path cell :active?) false)))
           state
           cells))
 

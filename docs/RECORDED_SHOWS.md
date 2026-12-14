@@ -53,7 +53,7 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 {:type :press :role :vibe :press {:to :vibe-1 :from nil :src :input :pulse? false} ...}  ; one that pulsed nothing live
 
 ;; an FX item: one effect cell's point effects while the vibe had it on
-{:id f1 :type :fx :name "Groove · Punch size" :effects [...] :fx/cell [4 1] :fx/beat-offset 3.0
+{:id f1 :type :fx :name "Groove · Punch size" :effects [...] :fx/cell [:fx #e7] :fx/beat-offset 3.0
  :track-id t-look :take-id k6 :timeline/start 4.0 :timeline/duration 28.0
  :recorded {:vibe :vibe-1 :by :set :session rec-1 :pass 1}}
 

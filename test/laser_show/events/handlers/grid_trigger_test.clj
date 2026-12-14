@@ -173,22 +173,22 @@
       (is (some? (get-in st [:config :input :trigger-map other-key]))))))
 
 (deftest effects-cell-move-and-clear-triggers-test
-  (testing "Moving effects cell migrates effect triggers"
+  (testing "Moving an effects cell leaves its triggers: they name the cell, wherever it sits"
     (let [trigger-key {:source :osc :id "/effect/toggle"}
-          initial-state {:chains {:effect-chains {[0 0] {:items [:effect]}}}
-                         :config {:input {:trigger-map {trigger-key {:type :trigger-effect :target [0 0]}}}}}
+          initial-state (tg/placed {:chains {:effect-chains {[0 0] {:items [:effect]}}}
+                         :config {:input {:trigger-map {trigger-key {:type :trigger-effect :target (tg/fk 0 0)}}}}})
           res (effects-handlers/handle {:event/type :effects/move-cell
                                         :from-col 0 :from-row 0
                                         :to-col 1 :to-row 1
                                         :state initial-state})
           st (:state res)]
-      (is (= {:type :trigger-effect :target [1 1]}
-             (get-in st [:config :input :trigger-map trigger-key])))))
+      (is (identical? (get-in initial-state [:config :input]) (get-in st [:config :input])))
+      (is (= (tg/fk 0 0) (tg/fx-key-at st [1 1])))))
 
   (testing "Clearing effects cell removes effect triggers"
     (let [trigger-key {:source :osc :id "/effect/toggle"}
-          initial-state {:chains {:effect-chains {[0 0] {:items [:effect]}}}
-                         :config {:input {:trigger-map {trigger-key {:type :trigger-effect :target [0 0]}}}}}
+          initial-state (tg/placed {:chains {:effect-chains {[0 0] {:items [:effect]}}}
+                         :config {:input {:trigger-map {trigger-key {:type :trigger-effect :target (tg/fk 0 0)}}}}})
           res (effects-handlers/handle {:event/type :effects/clear-cell
                                         :col 0 :row 0
                                         :state initial-state})
@@ -226,14 +226,14 @@
 
 (deftest effects-cell-move-and-clear-follow-fx-sets-test
   (let [s0 (-> (starter-vibes)
-               (assoc-in [:chains :effect-chains [0 0]] {:items [:effect] :active? false})
-               (assoc-in [:config :vibes :library :vibe-1 :fx] [[0 0]])
-               (assoc-in [:config :vibes :library :vibe-2 :flash :fx] [[0 0]]))
+               (tg/with-fx [0 0] {:items [:effect] :active? false})
+               (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 0 0)])
+               (assoc-in [:config :vibes :library :vibe-2 :flash :fx] [(tg/fk 0 0)]))
         moved (:state (effects-handlers/handle {:event/type :effects/move-cell
                                                 :from-col 0 :from-row 0 :to-col 1 :to-row 1 :state s0}))
         cleared (:state (effects-handlers/handle {:event/type :effects/clear-cell :col 1 :row 1 :state moved}))]
-    (is (= [[1 1]] (vibe moved :vibe-1 :fx)) "the vibe's FX set")
-    (is (= [[1 1]] (vibe moved :vibe-2 :flash :fx)) "a flash's effect cells")
+    (is (identical? (get-in s0 [:config :vibes]) (get-in moved [:config :vibes])) "the FX sets and flashes name the cell, wherever it sits")
+    (is (= (tg/fk 0 0) (tg/fx-key-at moved [1 1])))
     (is (= [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)] (vibe moved :vibe-1 :hit :cells)) "cue cell [0 0] is another cell")
     (is (= [] (vibe cleared :vibe-1 :fx)))
     (is (= [] (vibe cleared :vibe-2 :flash :fx)))))

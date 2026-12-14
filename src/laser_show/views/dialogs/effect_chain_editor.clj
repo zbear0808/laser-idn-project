@@ -9,7 +9,15 @@
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.list :as list-view]
+            [laser-show.state.grid :as grid]
             [laser-show.views.dialogs.common :as common]))
+
+(defn- editor-cell
+  [context]
+  (let [{:keys [cell col row] :as dialog-data} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
+        k (if (uuid? cell) (grid/fx-key cell) (fx/sub-ctx context subs/fx-key-at col row))
+        [col row] (or (some->> k (fx/sub-ctx context subs/key-slot)) [col row])]
+    (assoc dialog-data :key k :col col :row row)))
 
 (defn- effect-bank-tabs
   [{:keys [col row active-bank-tab]}]
@@ -23,13 +31,13 @@
    :scope :global})
 
 (defn- parameter-editor
-  [{:keys [fx/context col row selected-effect-path selected-effect dialog-data]}]
+  [{:keys [fx/context cell-key selected-effect-path selected-effect dialog-data]}]
   (let [effect-def (when selected-effect
                      (fx/sub-ctx context subs/effect-descriptor (:effect-id selected-effect)))]
     (if selected-effect
       {:fx/type param-editor/effect-parameter-editor
        :domain :effect-chains
-       :entity-key [col row]
+       :entity-key (grid/key-id cell-key)
        :effect-path selected-effect-path
        :effect selected-effect
        :effect-def effect-def
@@ -46,8 +54,8 @@
 
 (defn- effect-chain-editor-content
   [{:keys [fx/context]}]
-  (let [dialog-data (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
-        {:keys [col row active-bank-tab]} dialog-data
+  (let [dialog-data (editor-cell context)
+        {:keys [col row active-bank-tab] cell-key :key} dialog-data
         list-state (fx/sub-ctx context subs/list-ui-state [:effect-chain col row])
         selected-ids (:selected-ids list-state #{})
         cell-data (fx/sub-ctx context subs/effect-cell-chain col row)
@@ -82,12 +90,12 @@
                             :h-box/hgrow :always
                             :items effect-chain
                             :component-id [:effect-chain col row]
-                            :items-path [:chains :effect-chains [col row] :items]
+                            :items-path (grid/path cell-key :items)
                             :item-id-key :effect-id
                             :item-registry-fn [get effect-descriptors]
                             :fallback-label "Unknown Effect"
                             :on-change-event :chain/set-items
-                            :on-change-params {:domain :effect-chains :entity-key [col row]}
+                            :on-change-params {:domain :effect-chains :entity-key (grid/key-id cell-key)}
                             :header-label "CHAIN"
                             :empty-text "No effects\nAdd from bank →"}
                                    
@@ -102,7 +110,7 @@
 
                                         {:fx/type parameter-editor
                                          :v-box/vgrow :always
-                                         :col col :row row
+                                         :cell-key cell-key
                                          :selected-effect-path first-selected-path
                                          :selected-effect selected-effect
                                          :dialog-data dialog-data}])}]}
@@ -123,7 +131,7 @@
 
 (defn effect-chain-editor-dialog
   [{:keys [fx/context]}]
-  (let [{:keys [col row]} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
+  (let [{:keys [col row]} (editor-cell context)
         chain-name (:name (fx/sub-ctx context subs/effect-cell-chain col row))]
     {:fx/type common/dialog-stage
      :dialog-id :effect-chain-editor

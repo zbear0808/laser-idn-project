@@ -2,12 +2,13 @@
   "The visual editors are compact unless the host gives :size :full (the pattern
    window), and each shows whole in every host. LASER_SHOW_VISUAL=1 also writes PNGs to
    test-output/compact-editors/."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -275,7 +276,7 @@
 
 (defn- open-effect-chain-on!
   [e]
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(effect-instance (:id e))]})
+  (events/write-state! tg/with-fx [0 0] {:active? false :items [(effect-instance (:id e))]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some-> (window-root "Effects Chain") host-editor))
   (ui/sync-fx!)

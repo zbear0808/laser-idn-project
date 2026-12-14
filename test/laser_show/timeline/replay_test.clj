@@ -12,6 +12,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.pulses :as pulses]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
@@ -252,12 +253,12 @@
     (is (true? (replay/look? idx)))
     (is (= [[3.0 [:scale]]] (look 2.0 #{})))
     (is (= [[3.0 [:scale :intensity]]] (look 4.5 #{})) "f1 and f3, one offset")
-    (is (= [[3.0 [:scale]]] (look 4.5 #{[2 1]})) "f3's cell applies live: left out")
+    (is (= [[3.0 [:scale]]] (look 4.5 #{(tg/fk 2 1)})) "f3's cell applies live: left out")
     (is (= [[7.0 [:hue-shift]]] (look 11.0 #{})) "one cell once: f4, the later start")
     (is (= -90.0 (get-in (first (replay/look-at idx 11.0 #{})) [:effects 0 :params :degrees])))
     (is (= [] (look 16.0 #{})) "the look ended with the pass")
     (testing "of two with one start, the later in the show's items"
-      (let [f (update (fixture) :items conj {:id :f5 :type :fx :fx/cell [1 1] :fx/beat-offset 1.0
+      (let [f (update (fixture) :items conj {:id :f5 :type :fx :fx/cell (tg/fk 1 1) :fx/beat-offset 1.0
                                               :effects [{:id :e5 :effect-id :rotation :enabled? true :params {:angle 10.0}}]
                                               :track-id :t-look :timeline/start 10.0 :timeline/duration 2.0})]
         (is (= [[1.0 [:rotation]]] (mapv (juxt :offset effect-ids) (replay/look-at (index-of f) 11.0 #{}))))))
@@ -308,9 +309,9 @@
     (is (not= :e1 (get-in (first items) [:effects 0 :id])) "the effects copied, with fresh ids")))
 
 (deftest an-unnamed-cell-s-fx-item-is-named-as-the-grid-names-it-test
-  (let [hue {:items [{:id :e3 :effect-id :hue-shift :enabled? true :params {:degrees 30.0}}]}
+  (let [hue {:items [{:id :e3 :effect-id :hue-shift :enabled? true :params {:degrees 30.0}}] :label "B3"}
         names (fn [vibe-name]
-                (mapv :name (replay/fx-items [{:beat 0.0 :on {[2 1] hue} :vibe :v1 :vibe-name vibe-name}]
+                (mapv :name (replay/fx-items [{:beat 0.0 :on {(tg/fk 2 1) hue} :vibe :v1 :vibe-name vibe-name}]
                                              {:span [0.0 4.0] :beat-offset 0.0 :session :rec-1 :pass 1})))]
     (is (= ["Groove · B3"] (names "Groove")))
     (is (= ["B3"] (names nil)))))

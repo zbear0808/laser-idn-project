@@ -1,5 +1,5 @@
 (ns laser-show.events.timeline-handlers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
             [laser-show.animation.presets :as presets]
@@ -9,6 +9,7 @@
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :refer [build-initial-state]]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -1454,11 +1455,11 @@
 (deftest grid-edits-never-override-test
   (let [fx {:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
             :automation {:x-scale [[0.0 0.6]]}}
-        s0 (-> (automated-state) (assoc-in [:chains :effect-chains [0 0] :items] [fx]))
-        s1 (pipeline/run-event s0 {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]
+        s0 (-> (automated-state) (tg/assoc-fx-in [0 0] [:items] [fx]))
+        s1 (pipeline/run-event s0 {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                          :effect-instance-id pa-e1 :param-key :x-scale :value 2.0})]
-    (is (= 2.0 (get-in s1 [:chains :effect-chains [0 0] :items 0 :params :x-scale])) "the value is written")
-    (is (nil? (get-in s1 [:chains :effect-chains [0 0] :items 0 :automation-off])) "never an override on the grid")
+    (is (= 2.0 (get-in s1 (tg/fx-path s1 [0 0] :items 0 :params :x-scale))) "the value is written")
+    (is (nil? (get-in s1 (tg/fx-path s1 [0 0] :items 0 :automation-off))) "never an override on the grid")
     (is (= #{} (off-keys s1)) "nor on the show that shares its id"))
   (testing "a grid cell's timeline cue, edited in the timeline's domain, is no show: no override"
     (let [cue (show-of (automated-state))

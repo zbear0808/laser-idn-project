@@ -328,15 +328,14 @@
 
 (defn- action-name
   [state {:keys [type target role]}]
-  (let [cell (fn [[col row]] (u/cell-label col row))]
-    (cond
-      (and (= :trigger-cue type) (grid/cue-key? target)) (str "cue " (grid/label state target))
-      (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
-      (and (= :vibe type) role) (str/upper-case (name role))
-      (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))
-      (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
-      (= :stop-all type) "Stop"
-      :else (str/replace (name (or type :binding)) "-" " "))))
+  (cond
+    (and (= :trigger-cue type) (grid/cue-key? target)) (str "cue " (grid/label state target))
+    (and (= :trigger-effect type) (grid/fx-key? target)) (str "effect " (grid/label state target))
+    (and (= :vibe type) role) (str/upper-case (name role))
+    (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))
+    (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
+    (= :stop-all type) "Stop"
+    :else (str/replace (name (or type :binding)) "-" " ")))
 
 (def ^:private one-key-types
   #{:vibe :pattern-pad :zone-step})

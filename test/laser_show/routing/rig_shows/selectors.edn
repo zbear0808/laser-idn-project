@@ -38,7 +38,9 @@
     [5 0] #uuid "63756500-0000-0000-0000-000000001388",
     [6 0] #uuid "63756500-0000-0000-0000-000000001770",
     [0 1] #uuid "63756500-0000-0000-0000-000000000001",
-    [4 0] #uuid "63756500-0000-0000-0000-000000000fa0"}}},
+    [4 0] #uuid "63756500-0000-0000-0000-000000000fa0"},
+   :effects
+   {[1 2] #uuid "66780000-0000-0000-0000-0000000003ea"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -230,13 +232,12 @@
      :target :graphics}},
    :shows {},
    :effect-chains
-   {[1 2]
+   {#uuid "66780000-0000-0000-0000-0000000003ea"
     {:active? true,
      :items
      [{:id "e12-fx",
        :effect-id :hue-shift,
        :enabled? true,
        :params
-       {:degrees {:type :sine, :min 0.0, :max 60.0, :period 2.0}}}]},
-    [2 2] {:active? false, :items []}},
+       {:degrees {:type :sine, :min 0.0, :max 60.0, :period 2.0}}}]}},
    :projector-effects {}}}}

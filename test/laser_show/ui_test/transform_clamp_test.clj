@@ -4,6 +4,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control TitledPane]))
@@ -13,7 +14,7 @@
 
 (deftest advanced-clamp-is-collapsed-and-edits-only-the-selected-transform-test
   (let [robot (ui/robot)
-        items-path [:chains :effect-chains [0 3] :items]
+        items-path [:chains :effect-chains (tg/fid 0 3) :items]
         items #(get-in (state/get-raw-state) items-path)
         first-scale {:id :up :effect-id :scale :enabled? true :params {:x-scale 2.0}}
         half {:id :down :effect-id :scale :enabled? true :params {:x-scale 0.5}}

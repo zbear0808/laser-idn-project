@@ -14,16 +14,15 @@
 (defn- momentary-event
   [{:keys [type target]} input-event]
   (when (vector? target)
-    (let [press? (bindings/pressed? input-event)
-          [col row] target]
+    (let [press? (bindings/pressed? input-event)]
       (case type
         :trigger-cue (when (grid/cue-key? target)
                        {:event/type (if press? :grid/activate-key :grid/release-key)
                         :key target})
-        :trigger-effect {:event/type :effects/toggle-cell
-                         :col col
-                         :row row
-                         :fx/event press?}
+        :trigger-effect (when (grid/fx-key? target)
+                          {:event/type :effects/toggle-key
+                           :key target
+                           :fx/event press?})
         :toggle-show (when-let [id (shows/key-show-id target)]
                        (if press?
                          {:event/type :timeline/play :show-id id :from 0.0}
@@ -80,10 +79,9 @@
         :trigger-cue (when (grid/cue-key? target)
                        {:event/type :grid/trigger-key
                         :key target})
-        :trigger-effect (when (vector? target)
-                          {:event/type :effects/toggle-cell
-                           :col (first target)
-                           :row (second target)})
+        :trigger-effect (when (grid/fx-key? target)
+                          {:event/type :effects/toggle-key
+                           :key target})
         :stop-all {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
         :toggle-show (when-let [id (shows/key-show-id target)]
@@ -117,8 +115,7 @@
     (case type
       :vibe (or (= :blackout role) (engine/holds? state role :input))
       :trigger-cue (and momentary? (grid/cue-key? target) (playing? target))
-      :trigger-effect (and momentary? (vector? target)
-                           (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))
+      :trigger-effect (and momentary? (grid/fx-key? target) (true? (:active? (grid/chain state target))))
       :toggle-show (and momentary? (some? (shows/key-show-id target)) (playing? target))
       false)))
 

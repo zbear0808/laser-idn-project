@@ -2,11 +2,12 @@
   "The vibes library: who plays what, the audience rule, the lint.
    audience-rule-matches-what-the-routing-reaches-test is seeded:
    ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.vibes.engine :as engine]
@@ -180,7 +181,7 @@
 
 (deftest audience-fx-test
   (let [s (sweep-rig)
-        fx? (fn [state cell] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] cell) [2 1]
+        fx? (fn [state cell] (library/audience-fx? (tg/with-fx state [2 1] cell) (tg/fk 2 1)
                                                    (library/audience-groups state)))]
     (is (false? (fx? s (pattern-fx :chase [:lane/lasers]))) "Every laser; p5 is out of All, so out of E")
     (is (true? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] false) (pattern-fx :chase [:lane/lasers])))
@@ -192,14 +193,14 @@
     (is (false? (fx? s (assoc-in (pattern-fx :chase [:auto/left :crowd]) [:items 0 :enabled?] false)))
         "a disabled pattern moves nothing")
     (is (false? (fx? s {:active? true :items [{:effect-id :scale :params {}}]})) "a point effect")
-    (is (false? (library/audience-fx? s [7 2] (library/audience-groups s))) "no cell")
+    (is (false? (library/audience-fx? s (tg/fk 7 2) (library/audience-groups s))) "no cell")
     (testing "a vibe never switches one on unless it allows the audience"
       (let [state (-> s
-                      (assoc-in [:chains :effect-chains [2 1]] (pattern-fx :chase [:auto/left :crowd]))
-                      (assoc-in [:chains :effect-chains [1 1]] {:active? false :items [{:effect-id :scale :params {}}]}))
+                      (tg/with-fx [2 1] (pattern-fx :chase [:auto/left :crowd]))
+                      (tg/with-fx [1 1] {:active? false :items [{:effect-id :scale :params {}}]}))
             vibe (library/vibe state :vibe-1)]
-        (is (= [[1 1]] (library/playable-fx state vibe [[1 1] [2 1] [1 1]])) "in order, each once")
-        (is (= [[1 1] [2 1]] (library/playable-fx state (assoc vibe :allow-audience? true) [[1 1] [2 1]])))))))
+        (is (= [(tg/fk 1 1)] (library/playable-fx state vibe [(tg/fk 1 1) (tg/fk 2 1) (tg/fk 1 1)])) "in order, each once")
+        (is (= [(tg/fk 1 1) (tg/fk 2 1)] (library/playable-fx state (assoc vibe :allow-audience? true) [(tg/fk 1 1) (tg/fk 2 1)])))))))
 
 (deftest cue-pattern-reach-is-audience-test
   (let [s (sweep-rig)
@@ -226,7 +227,7 @@
   (let [s (vibe-starter/learned-all (sweep-rig))
         left-cue (fn [& fxs] {:items [{:type :preset :preset-id :circle :target :auto/left}] :zone-patterns (vec fxs)})
         cell? (fn [cue] (library/audience-cell? (tg/with-cue s [0 1] cue) (tg/ck 0 1)))
-        fx? (fn [items] (library/audience-fx? (assoc-in s [:chains :effect-chains [2 1]] {:active? false :items items}) [2 1]
+        fx? (fn [items] (library/audience-fx? (tg/with-fx s [2 1] {:active? false :items items}) (tg/fk 2 1)
                                               (library/audience-groups s)))]
     (testing "on a cue"
       (is (true? (cell? (left-cue (reroute-fx {:auto/left :crowd})))) "Left rerouted to Crowd")
@@ -245,8 +246,8 @@
       (is (false? (fx? [(reroute-fx {:auto/left :auto/right})]))))
     (testing "the lint names it"
       (let [state (-> s
-                      (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(reroute-fx {:auto/left :crowd})]})
-                      (update-in [:config :vibes :library :vibe-1] #(update % :fx (fnil conj []) [2 1])))]
+                      (tg/with-fx [2 1] {:active? false :items [(reroute-fx {:auto/left :crowd})]})
+                      (update-in [:config :vibes :library :vibe-1] #(update % :fx (fnil conj []) (tg/fk 2 1))))]
         (is (contains? (set (mapv (juxt :level :text) (library/lint state)))
                        [:warn "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"]))
         (is (not-any? #(re-find #"\(Reroute\) needs" (:text %)) (library/lint state)) "a Reroute needs no places")))
@@ -414,7 +415,7 @@
       (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 6 0)) :error "Shapes: FLASH cue A7 can't be played (empty)")))
     (testing "warn: neither a flash cue nor flash effects"
       (is (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [] :solo? true}}) :warn "Shapes: FLASH does nothing in this vibe"))
-      (is (not (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [[0 3]] :solo? true}})
+      (is (not (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [(tg/fk 0 3)] :solo? true}})
                          :warn "Shapes: FLASH does nothing in this vibe"))
           "flash effects are something"))
     (testing "error: :order and the library disagree"
@@ -480,8 +481,7 @@
       (is (= [[:info "Shapes: HIT moves effects only (Energy size)"]] (rows-about (react no-hits :vibe-1 :energy-size) :vibe-1))
           "one that follows HIT, ACCENT or FLASH")
       (is (= [does-nothing] (rows-about (react no-hits :vibe-2 :punch-size) :vibe-1)) "Lines' reaction isn't Shapes'")
-      (is (= [does-nothing] (rows-about (assoc-in no-hits [:chains :effect-chains [7 3]]
-                                                  (assoc (reactions/reaction-cell :punch-size nil) :active? true))
+      (is (= [does-nothing] (rows-about (tg/with-fx no-hits [7 3] (assoc (reactions/reaction-cell :punch-size nil) :active? true))
                                         :vibe-1))
           "nor is a cell switched on on the Effects tab: it is in no vibe, and can be switched off"))
     (testing "ACCENT: an info row when only reactions follow it; nothing at all is no row, as before"
@@ -494,7 +494,7 @@
         (is (= [[:info "Shapes: FLASH moves effects only (Swell)"]] (rows-about (react no-flash :vibe-1 :swell) :vibe-1)))
         (is (= [[:info "Shapes: FLASH moves effects only (Strobe)"]] (rows-about (react no-flash :vibe-1 :strobe) :vibe-1))
             "the Strobe, in its flash effects")
-        (is (= [] (rows-about (with-vibe no-flash :vibe-1 {:flash {:cue nil :fx [[0 3]] :solo? true}}) :vibe-1))
+        (is (= [] (rows-about (with-vibe no-flash :vibe-1 {:flash {:cue nil :fx [(tg/fk 0 3)] :solo? true}}) :vibe-1))
             "flash effects that follow no press: no row, as before")))
     (is (= [] (rows-about (react s0 :vibe-1 :punch-size :flip :swell) :vibe-1)) "roles that play cues: no row")))
 
@@ -517,7 +517,7 @@
                                     :params {:angle {:type :step :source :accent :min 0.0 :max 90.0}}}]))))))
     (testing "a cell switched on on the Effects tab is no vibe's reaction"
       (is (= [] (warns (-> (unbind s0 :accent)
-                           (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :scatter nil) :active? true)))))))
+                           (tg/with-fx [7 3] (assoc (reactions/reaction-cell :scatter nil) :active? true)))))))
     (testing "while no key is bound at all, the controls' row says so, not one row a reaction"
       (let [s (react (vibe-starter/state) :vibe-1 :scatter :punch-size)]
         (is (= [] (warns s)))
@@ -532,9 +532,9 @@
 (defn- with-fx
   [state cell value & {:keys [flash?]}]
   (-> state
-      (assoc-in [:chains :effect-chains cell] value)
+      (tg/with-fx cell value)
       (update-in [:config :vibes :library :vibe-1]
-                 #(if flash? (assoc-in % [:flash :fx] [cell]) (update % :fx (fnil conj []) cell)))))
+                 #(if flash? (assoc-in % [:flash :fx] [(tg/fxk cell)]) (update % :fx (fnil conj []) (tg/fxk cell))))))
 
 (deftest lint-zone-pattern-rows-test
   (let [crowd (vibe-starter/learned-all (sweep-rig))
@@ -675,11 +675,11 @@
         s (-> state
               (tg/with-cue [0 1] cue)
               (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) (tg/ck 0 1))
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(fx-of :cell)]})
-              (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) [2 1]))
+              (tg/with-fx [2 1] {:active? false :items [(fx-of :cell)]})
+              (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) (tg/fk 2 1)))
         groups (library/audience-groups s)]
     {:cue? (library/audience-cell? s (tg/ck 0 1))
-     :fx? (library/audience-fx? s [2 1] groups)
+     :fx? (library/audience-fx? s (tg/fk 2 1) groups)
      :rows (into (sorted-set)
                  (comp (map :text) (filter #(re-find #"B1 reaches|B3 .*crowd" %)))
                  (library/lint s))}))
