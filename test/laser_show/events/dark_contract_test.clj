@@ -130,7 +130,7 @@
 (defn- dc-escape-item
   [state]
   (select-keys (some #(when (= [:escape] (:accelerator %)) %) (dc-menu state))
-               [:text :visible :accelerator :disable :on-action]))
+               [:text :accelerator :disable :on-action]))
 
 (deftest r01-stop-test
   (let [before (dc-playing-world)
