@@ -5,7 +5,6 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
-            [clojure.tools.logging :as log]
             [laser-show.common.util :as u])
   (:import [java.util.zip CRC32 Deflater ZipEntry ZipFile ZipOutputStream]
            [java.io PushbackReader StringReader]
@@ -29,26 +28,23 @@
 
 (defn save-to-zip!
   "Writes a zip at zip-path, in a folder that exists: files {name data}
-   as pretty EDN, binaries {name bytes} as they are. true, or false (logged)."
+   as pretty EDN, binaries {name bytes} as they are. nil; a failure throws,
+   for the caller to word."
   [zip-path files binaries]
-  (try
-    (with-open [file-out (io/output-stream zip-path)
-                zip-out (ZipOutputStream. file-out)]
-      (doseq [[filename data] files]
-        (let [entry (ZipEntry. ^String filename)
-              edn-str (serialize data :pretty? true)]
-          (.putNextEntry zip-out entry)
-          (.write zip-out (.getBytes edn-str "UTF-8"))
-          (.closeEntry zip-out)))
-      (.setLevel zip-out Deflater/BEST_SPEED)
-      (doseq [[filename ^bytes data] binaries]
-        (.putNextEntry zip-out (ZipEntry. ^String filename))
-        (.write zip-out data)
+  (with-open [file-out (io/output-stream zip-path)
+              zip-out (ZipOutputStream. file-out)]
+    (doseq [[filename data] files]
+      (let [entry (ZipEntry. ^String filename)
+            edn-str (serialize data :pretty? true)]
+        (.putNextEntry zip-out entry)
+        (.write zip-out (.getBytes edn-str "UTF-8"))
         (.closeEntry zip-out)))
-    true
-    (catch Exception e
-      (log/error "Error saving to zip" zip-path ":" (.getMessage e))
-      false)))
+    (.setLevel zip-out Deflater/BEST_SPEED)
+    (doseq [[filename ^bytes data] binaries]
+      (.putNextEntry zip-out (ZipEntry. ^String filename))
+      (.write zip-out data)
+      (.closeEntry zip-out)))
+  nil)
 
 (defn- utf-8-text
   ^String [^bytes bytes]

@@ -20,11 +20,11 @@
   (let [global-mode (get-in state [:config :cue :trigger-mode])
         cue-mode (get-in state [:chains :cue-chains [col row] :trigger-mode] :toggle)
         resolved-mode (if (= global-mode :default) cue-mode global-mode)]
-    (log/info "Trigger mode resolution:"
-              {:col col :row row
-               :global-mode global-mode
-               :cue-mode cue-mode
-               :resolved-mode resolved-mode})
+    (log/debug "Trigger mode resolution:"
+               {:col col :row row
+                :global-mode global-mode
+                :cue-mode cue-mode
+                :resolved-mode resolved-mode})
     resolved-mode))
 
 (defn- untrigger-cue
@@ -41,10 +41,10 @@
     (if (cue-content? state col row)
       (let [trigger-mode (resolve-trigger-mode state-with-selected col row)
             cue-active? (contains? (get-in state-with-selected [:playback :active-cues]) [col row])]
-        (log/info "Grid cell pressed:"
-                  {:col col :row row
-                   :trigger-mode trigger-mode
-                   :cue-active? cue-active?})
+        (log/debug "Grid cell pressed:"
+                   {:col col :row row
+                    :trigger-mode trigger-mode
+                    :cue-active? cue-active?})
         (case trigger-mode
           :toggle {:state (or (h/toggle-chase state-with-selected [col row])
                               (playback/start-cue state-with-selected col row))}

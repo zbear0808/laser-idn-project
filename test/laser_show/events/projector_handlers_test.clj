@@ -1368,7 +1368,7 @@
     (try
       (let [zip (str (io/file dir "show.zip"))
             rig-path (str (io/file dir "rig.edn"))
-            saved? (persistent/write-project! zip (persistent/project-files state))
+            saved? (:saved? (persistent/write-project! zip (persistent/project-files state)))
             contents (persistent/read-project zip)
             _ (rig-store/write! rig-path (rig-file/rig-document state))
             {:keys [status doc]} (rig-store/read! rig-path)]

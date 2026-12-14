@@ -1,5 +1,7 @@
 (ns laser-show.common.util
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str])
+  (:import [java.io File]
+           [java.nio.file AccessDeniedException FileAlreadyExistsException FileSystemException NoSuchFileException]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -235,6 +237,18 @@
    name (\"NoSuchFileException\")."
   [t]
   (or (not-empty (ex-message t)) (.getSimpleName (class t))))
+
+(defn file-error-text
+  "What a notice says of a file's throwable t, naming the file file-name (not
+   a staging file's): \"no permission to write friday.zip\", \"rig.edn doesn't
+   exist\", \"A.zip is in the way\", a file system's reason, else error-text."
+  [^Throwable t file-name]
+  (cond
+    (instance? AccessDeniedException t) (str "no permission to write " file-name)
+    (instance? NoSuchFileException t) (str file-name " doesn't exist")
+    (instance? FileAlreadyExistsException t) (str (.getName (File. (str (.getFile ^FileSystemException t)))) " is in the way")
+    (and (instance? FileSystemException t) (.getReason ^FileSystemException t)) (.getReason ^FileSystemException t)
+    :else (error-text t)))
 
 (defn cell-label
   "A grid cell's name, as the grid's row letters and column numbers read:

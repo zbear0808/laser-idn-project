@@ -372,12 +372,18 @@
   [data]
   (update-vals (ilda/files-in data) #(str (:name %))))
 
+(defn- read-reason
+  [^Exception e]
+  (if (instance? java.util.zip.ZipException (ex-cause e))
+    "it isn't a show file (not a zip)"
+    (u/error-text e)))
+
 (defn- read-project-and-ilda
   [zip-path]
   (try
     (if-not (.exists (java.io.File. ^String zip-path))
       (do (log/warn "Project file does not exist:" zip-path)
-          nil)
+          {:reason "it isn't there"})
       (let [files (checked-project-files (ser/load-from-zip zip-path :filenames member-names))
             refs (referenced-ilda files)]
         {:files files
@@ -385,7 +391,7 @@
                            refs (ilda-files/read-members zip-path refs))}))
     (catch Exception e
       (log/error "Could not read project" zip-path "-" (ex-message e))
-      nil)))
+      {:reason (read-reason e)})))
 
 (defn read-project
   "A project zip's {filename data}, each member read strictly and checked,
@@ -395,18 +401,20 @@
   (:files (read-project-and-ilda zip-path)))
 
 (defn open-project
-  "read-project, then each ILDA file the clips name put in the ILDA store
-   so they play. nil, logged, as read-project, or when one isn't a whole ILDA
-   file."
+  "read-project, then each ILDA file the clips name put in the ILDA store:
+   {:files {filename data}}, else {:reason} (logged) in the notice's words: \"it
+   isn't there\", \"it isn't a show file (not a zip)\", or what was refused."
   [zip-path]
-  (when-let [{:keys [files ilda]} (read-project-and-ilda zip-path)]
-    (try
-      (doseq [[_ {file-name :name data :bytes}] ilda]
-        (ilda-files/admit! file-name data))
-      files
-      (catch Exception e
-        (log/error "Could not open project" zip-path "-" (ex-message e))
-        nil))))
+  (let [{:keys [files ilda reason]} (read-project-and-ilda zip-path)]
+    (if reason
+      {:reason reason}
+      (try
+        (doseq [[_ {file-name :name data :bytes}] ilda]
+          (ilda-files/admit! file-name data))
+        {:files files}
+        (catch Exception e
+          (log/error "Could not open project" zip-path "-" (ex-message e))
+          {:reason (u/error-text e)})))))
 
 (defn save-problem
   "Why files can't be saved, as the notice says it, or nil: an ILDA file
@@ -430,14 +438,15 @@
   (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 
 (defn write-project!
-  "Write files (project-files) to zip-path, never half: staged beside it,
-   read back equal (read-project), then moved on in one step. true when
-   zip-path holds the show; false (logged) with it as it was."
+  "Write files (project-files) to zip-path, never half: staged beside it, read
+   back equal, then moved on in one step. {:saved? true}, else {:saved? false
+   :reason} (logged once, in the notice's words) with zip-path as it was."
   [zip-path files]
   (let [staged (volatile! nil)
+        show-name (.getName (io/file zip-path))
         refuse (fn [why]
                  (log/error "Not saving" zip-path "-" why)
-                 false)]
+                 {:saved? false :reason why})]
     (try
       (cond
         (not (and (map? files) (every? #(contains? files %) member-names)))
@@ -449,21 +458,16 @@
         :else
         (let [target (.toAbsolutePath (.toPath (io/file zip-path)))
               binaries (ilda-store/bytes-of (keys (referenced-ilda files)))]
-            (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
-            (vreset! staged (staging-file target))
-            (cond
-              (not (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member)))
-              (refuse "the zip couldn't be written")
-
-              (not= files (read-project (str @staged)))
-              (refuse "what was written doesn't read back as the show")
-
-              :else
-              (do (publish-project! @staged target)
-                  true))))
+          (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
+          (vreset! staged (staging-file target))
+          (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member))
+          (if (not= files (read-project (str @staged)))
+            (refuse "what was written didn't read back the same, so the old file was kept")
+            (do (publish-project! @staged target)
+                {:saved? true}))))
       (catch Exception e
-        (log/error "Could not save project" zip-path "-" (ex-message e))
-        false)
+        (log/error e "Could not save project" zip-path)
+        {:saved? false :reason (u/file-error-text e show-name)})
       (finally
         (when-let [^Path p @staged]
           (try

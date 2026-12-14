@@ -1,12 +1,17 @@
 (ns laser-show.app
   "The app's entry point and lifecycle: start! (the full app), start-test!
    (the UI with no devices or services) and stop!, each making or retiring the
-   cljfx app, the state and its services. -main starts it."
+   cljfx app, the state and its services. -main starts it, logging to the
+   log file, and shows why when it can't."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [taoensso.timbre :as timbre]
+            [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.common.build-info :as build-info]
+            [laser-show.common.log-file :as log-file]
+            [laser-show.common.util :as u]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
@@ -15,6 +20,7 @@
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
+            [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
@@ -33,7 +39,9 @@
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
             [laser-show.dev-config :as dev-config])
-  (:import [javafx.application Platform])
+  (:import [java.io PrintWriter StringWriter]
+           [javafx.application Platform]
+           [javafx.scene.control Alert Alert$AlertType TextArea])
   (:gen-class))
 
 (defonce ^{:private true} *app (atom nil))
@@ -152,29 +160,27 @@
 
 (defn startup-show
   "{:state :reopened? :notice}: state on the first show recent.edn names,
-   opened as File > Open opens it, else as it is, with [:recent :path] set
-   either way; :notice when that show couldn't open."
+   opened as File > Open opens it, else as it is, with
+   [:recent :path] set either way; :notice says why that show couldn't open."
   [state recent-path]
   (let [state (assoc-in state [:recent :path] recent-path)
         file-path (first (:projects (recent-file/read-file recent-path)))]
     (if-not file-path
       {:state state :reopened? false}
-      (let [there? (.exists (io/file file-path))
-            opened (when-let [contents (when there? (persistent/open-project file-path))]
-                     (try
-                       (menu/prepare-open state contents file-path)
-                       (catch Exception e
-                         (log/error e "Can't reopen" file-path)
-                         nil)))
-            show-name (.getName (io/file file-path))]
+      (let [{contents :files read-reason :reason} (persistent/open-project file-path)
+            {:keys [opened reason]} (if contents
+                                      (try
+                                        {:opened (menu/prepare-open state contents file-path)}
+                                        (catch Exception e
+                                          (log/error e "Can't reopen" file-path)
+                                          {:reason (u/error-text e)}))
+                                      {:reason read-reason})]
         (if opened
           (do (log/info "Reopened" file-path)
               {:state opened :reopened? true})
           {:state state
            :reopened? false
-           :notice (if there?
-                     (str "Couldn't reopen " show-name ". Started on the default show.")
-                     (str "Couldn't reopen " show-name ": it isn't there. Started on the default show."))})))))
+           :notice (str "Couldn't reopen " (.getName (io/file file-path)) ": " reason ". Started on the default show.")})))))
 
 (defn- after-rig-loaded!
   [{:keys [notice recovered?]}]
@@ -190,8 +196,7 @@
   []
   (reset! *test-mode false)
   (timbre/merge-config!
-   {:min-level [["beat-carabiner.*" :info]
-                ["*" :debug]]})
+   {:min-level [["*" :info]]})
 
   (when (dev-config/dev-mode?)
     (Platform/setImplicitExit false)
@@ -243,7 +248,7 @@
   (gamepad/start! router/dispatch!
                   #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
 
-  (log/info "Laser Show application started.")
+  (log/info "Laser Show application started, JavaFX" (System/getProperty "javafx.runtime.version"))
   @*app)
 
 (defn- stop-streaming!
@@ -303,12 +308,16 @@
       (Platform/setImplicitExit false))
     nil))
 
+(defn- exit-jvm!
+  [code]
+  (System/exit code))
+
 (defn- exit!
   []
   (stop!)
   (when-not (dev-config/dev-mode?)
     (Platform/exit)
-    (System/exit 0)))
+    (exit-jvm! 0)))
 
 (defn start-test!
   "Mounts the UI with no hardware, network or show clock, writes off the event
@@ -350,9 +359,78 @@
   []
   @*test-mode)
 
+(defn- start-line
+  [log-path]
+  (str "Laser Show " (build-info/version)
+       " · " (System/getProperty "os.name") " " (System/getProperty "os.version") " " (System/getProperty "os.arch")
+       " · Java " (System/getProperty "java.version") " (" (System/getProperty "java.vendor") ")"
+       " · log " log-path))
+
+(defn- start-failure-text
+  [throwable log-dir]
+  (str (u/error-text throwable) "\n\nThe log is in " log-dir " (" (:file-name log-file/standard) ")."))
+
+(defn- stack-trace
+  [^Throwable throwable]
+  (let [out (StringWriter.)]
+    (.printStackTrace throwable (PrintWriter. out))
+    (str out)))
+
+(defn- start-failure-alert!
+  [text detail shown]
+  (try
+    (doto (Alert. Alert$AlertType/ERROR)
+      (.setTitle "Laser Show")
+      (.setHeaderText "Laser Show couldn't start")
+      (.setContentText text)
+      (-> .getDialogPane (.setExpandableContent (doto (TextArea. ^String detail) (.setEditable false))))
+      (.showAndWait))
+    (deliver shown true)
+    (catch Throwable t
+      (log/error t "Couldn't show the start-up error")
+      (deliver shown false))))
+
+(defn- on-fx-thread!
+  [f failed]
+  (try
+    (Platform/startup f)
+    (catch IllegalStateException _
+      (async/submit! (fn [_]) {:task :start-failure :on :fx :work f :failed failed
+                               :level :error :message "Couldn't show the start-up error"}))))
+
+(defn- show-start-failure!
+  [text detail]
+  (let [shown (promise)]
+    (try
+      (on-fx-thread! #(start-failure-alert! text detail shown) (fn [_] (deliver shown false) nil))
+      (catch Throwable t
+        (log/error t "Couldn't show the start-up error")
+        (deliver shown false)))
+    (when-not @shown
+      (binding [*out* *err*] (println text)))))
+
+(defn- stop-after-failed-start!
+  []
+  (try
+    (stop!)
+    (catch Throwable t
+      (log/error t "Couldn't stop after the failed start"))))
+
 (defn -main
-  "Main entry point for the application.
-   
-   Starts the GUI application."
+  "start!, logging to the log file (log-file/attach!, timbre and uncaught
+   exceptions too), first the version, OS and Java. When start! throws: logs it,
+   stop!, shows why and where the log is, then exits the JVM with 1."
   [& _args]
-  (start!))
+  (let [log-dir (app-dirs/logs-dir)
+        log-path (log-file/attach! (assoc log-file/standard :dir log-dir))]
+    (log-file/route-timbre!)
+    (log-file/log-uncaught!)
+    (log/info (start-line log-path))
+    (try
+      (start!)
+      (catch Throwable t
+        (log/error t "Laser Show couldn't start")
+        (Platform/setImplicitExit false)
+        (stop-after-failed-start!)
+        (show-start-failure! (start-failure-text t log-dir) (stack-trace t))
+        (exit-jvm! 1)))))

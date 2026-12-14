@@ -1,12 +1,14 @@
 (ns laser-show.views.dialogs.about
-  "Help > About: the app's name, what it is and its licence, on the shared
-   dialog shell. State: [:ui :dialogs :about] {:open?}, set by :help/about.
-   Close, Enter, Escape and the window's close all close it."
-  (:require [laser-show.views.components.title-bar :as title-bar]
+  "Help > About: the app's name, what it is, its version and its licence,
+   on the shared dialog shell. State: [:ui :dialogs :about] {:open?}, set by
+   :help/about. Close, Enter, Escape and the window's close all close it."
+  (:require [cljfx.api :as fx]
+            [laser-show.subs :as subs]
+            [laser-show.views.components.title-bar :as title-bar]
             [laser-show.views.dialogs.common :as common]))
 
 (defn- about-content
-  [_props]
+  [{:keys [fx/context]}]
   {:fx/type :v-box
    :id "about-dialog"
    :spacing 12
@@ -29,6 +31,10 @@
                :id "about-description"
                :text "Create cues and effects, arrange them in zones, and play your laser show live."
                :wrap-text true
+               :style-class ["label-secondary"]}
+              {:fx/type :label
+               :id "about-version"
+               :text (str "Version " (fx/sub-ctx context subs/app-version))
                :style-class ["label-secondary"]}
               {:fx/type :label
                :id "about-licence"

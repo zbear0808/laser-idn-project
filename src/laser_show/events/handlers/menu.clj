@@ -203,42 +203,48 @@
         (ask-again state {:event/type :file/open-result :file-path file-path}))
 
     :else
-    (if-let [opened (try
-                      (prepare-open state contents file-path)
-                      (catch Exception e
-                        (log/error "Project can't be opened:" file-path "-" (ex-message e))
-                        nil))]
-      (do (log/info "Project loaded:" file-path)
-          (h/remember-recent {:state opened} state file-path))
-      {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
+    (let [{:keys [opened reason]} (try
+                                    {:opened (prepare-open state contents file-path)}
+                                    (catch Exception e
+                                      (log/error "Project can't be opened:" file-path "-" (ex-message e))
+                                      {:reason (u/error-text e)}))]
+      (if opened
+        (do (log/info "Project loaded:" file-path)
+            (h/remember-recent {:state opened} state file-path))
+        {:dispatch {:event/type :file/project-load-failed :file-path file-path :reason reason}}))))
+
+(defn- with-reason
+  [text reason]
+  (str text (when (string? reason) (str ": " reason))))
 
 (defn- handle-file-project-load-failed
-  [{:keys [file-path state]}]
+  [{:keys [file-path reason state]}]
   (log/error "Failed to open project:" file-path)
-  (h/show-notice state (str "Could not open " (file-name file-path)) :error))
+  (h/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
 
 (defn- save-to
   [{:keys [state then]} file-path]
   (log/info "Saving project to:" file-path)
-  (if-let [files (try
-                   (let [files (persistent/project-files state)]
-                     (prepare-open state files file-path)
-                     files)
-                   (catch Exception e
-                     (log/error "Not saving" file-path "- this build couldn't open it again:" (ex-message e))
-                     nil))]
-    {:state state
-     :project/save (cond-> {:file-path file-path
-                            :files files
-                            :on-failed {:event/type :file/save-failed}}
-                     then (assoc :on-saved then))}
-    {:state state
-     :dispatch {:event/type :file/save-failed :file-path file-path}}))
+  (let [{:keys [files reason]} (try
+                                 (let [files (persistent/project-files state)]
+                                   (prepare-open state files file-path)
+                                   {:files files})
+                                 (catch Exception e
+                                   (log/error "Not saving" file-path "- this build couldn't open it again:" (ex-message e))
+                                   {:reason (str "this build couldn't open it again: " (u/error-text e))}))]
+    (if files
+      {:state state
+       :project/save (cond-> {:file-path file-path
+                              :files files
+                              :on-failed {:event/type :file/save-failed}}
+                       then (assoc :on-saved then))}
+      {:state state
+       :dispatch {:event/type :file/save-failed :file-path file-path :reason reason}})))
 
 (defn- handle-file-save-failed
   [{:keys [state file-path reason]}]
   (log/error "Failed to save project:" file-path)
-  (h/show-notice state (str "Could not save " (file-name file-path) (when (string? reason) (str ": " reason))) :error))
+  (h/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
 
 (defn- handle-project-mark-clean
   [{:keys [state file-path then] :as event}]
@@ -393,12 +399,21 @@
   {:state (assoc-in state [:ui :fullscreen?] (boolean fullscreen?))})
 
 (def ^:private documentation-url
-  "https://github.com/zbear0808/laser-idn-project/tree/master/docs")
+  "https://github.com/zbear0808/laser-idn-project#a-tour-of-the-app")
 
 (defn- handle-help-documentation
   [_event]
   (log/debug "Help > Documentation")
   {:system/open-url documentation-url})
+
+(defn- handle-help-open-log-folder
+  [_event]
+  {:system/open-folder {:path (app-dirs/logs-dir)
+                        :on-failed {:event/type :help/open-log-folder-failed}}})
+
+(defn- handle-help-open-log-folder-failed
+  [{:keys [path state]}]
+  (h/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
 
 (defn- handle-help-about
   [{:keys [state]}]
@@ -480,6 +495,8 @@
     :view/fullscreen-changed (handle-view-fullscreen-changed event)
     
     :help/documentation (handle-help-documentation event)
+    :help/open-log-folder (handle-help-open-log-folder event)
+    :help/open-log-folder-failed (handle-help-open-log-folder-failed event)
     :help/about (handle-help-about event)
     :help/toggle-idn-stream-logging (handle-help-toggle-idn-stream-logging event)
     :help/toggle-zone-routing-debug (handle-help-toggle-zone-routing-debug event)

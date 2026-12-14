@@ -22,6 +22,7 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -76,7 +77,7 @@
 
 (defn- save!
   [state zip-path]
-  (when (persistent/write-project! zip-path (persistent/project-files state))
+  (when (:saved? (persistent/write-project! zip-path (persistent/project-files state)))
     (persistent/mark-saved state zip-path (System/currentTimeMillis))))
 
 (defn- open
@@ -224,7 +225,7 @@
         saved (assoc (domains/build-initial-state) :rig rig)
         files (persistent/project-files saved)]
     (is (= rig (get-in files ["hardware.edn" :rig])) "in hardware.edn, beside the projectors")
-    (is (persistent/write-project! test-project-file files))
+    (is (:saved? (persistent/write-project! test-project-file files)))
     (testing "Open leaves this machine's rig as it is: the zip's is only a copy"
       (let [on-another-rig (history/mark-clean (assoc (domains/build-initial-state) :rig here))
             loaded (persistent/apply-loaded-project on-another-rig
@@ -254,7 +255,7 @@
                  :items [{:type :preset :id #uuid "44444444-4444-4444-4444-444444444444"
                           :preset-id :circle :effects [] :enabled? true}]}
         saved (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]] untimed)]
-    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
     (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
                                                   (persistent/read-project test-project-file)
                                                   test-project-file)
@@ -266,7 +267,7 @@
       (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
     (testing "an untimed show in the library opens normalized, and clean (timeline shows plan 04 §4.2)"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
-        (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+        (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
         (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
                                                       (persistent/read-project test-project-file)
                                                       test-project-file)
@@ -297,7 +298,7 @@
                   history/mark-clean)
         files (persistent/project-files saved)]
     (is (= library (get-in files ["content.edn" :chains :shows])) "in content.edn, beside the grids")
-    (is (persistent/write-project! test-project-file files) "#uuid keys print and read back")
+    (is (:saved? (persistent/write-project! test-project-file files)) "#uuid keys print and read back")
     (is (= files (persistent/read-project test-project-file)))
     (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
                                                   (persistent/read-project test-project-file)
@@ -325,7 +326,7 @@
     (is (= 1 (count recorded)))
     (doseq [[id show] recorded]
       (is (identical? show (model/normalize-timeline-cue show)) (str id ": in normal form")))
-    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
     (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
                                                   (persistent/read-project test-project-file)
                                                   test-project-file)]
@@ -382,7 +383,7 @@
         hit (get-in show [:tracks 0 :items 0])
         saved (-> (test-state) (assoc-in [:chains :shows] recorded) history/mark-clean)]
     (is (true? (:takes-shown? hit)))
-    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
+    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
     (let [loaded (open (domains/build-initial-state) test-project-file)]
       (is (true? (get-in loaded [:chains :shows id :tracks 0 :items 0 :takes-shown?])) "saved, though it is live")
       (is (false? (get-in loaded [:project :dirty?]))))))
@@ -452,7 +453,7 @@
         "vibe mode's switches are the session's: after a load or New nothing would switch them off")
     (is (= [true true true] (on playing)) "the live state stays as it is")
     (testing "so a project loads with them off"
-      (is (persistent/write-project! test-project-file files))
+      (is (:saved? (persistent/write-project! test-project-file files)))
       (is (= [false false true] (on (persistent/apply-loaded-project (domains/build-initial-state)
                                                                      (persistent/read-project test-project-file)
                                                                      test-project-file)))))))
@@ -778,7 +779,7 @@
   (let [^File dir (test-files/temp-dir! "checked-open")
         zip-of! (fn [file-name files]
                   (let [path (str (io/file dir file-name))]
-                    (is (ser/save-to-zip! path files {}) "written as a zip")
+                    (ser/save-to-zip! path files {})
                     path))]
     (try
       (testing "the six rig shows"
@@ -815,7 +816,7 @@
         good (persistent/project-files (test-state))
         newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))]
     (try
-      (is (persistent/write-project! path good))
+      (is (:saved? (persistent/write-project! path good)))
       (let [saved-bytes (file-bytes path)
             saved (persistent/read-project path)
             kept? (fn [label]
@@ -827,45 +828,99 @@
           (doseq [[member at] [["project-metadata.edn" [:config :cue :on-enter]]
                                ["hardware.edn" [:projectors :test-proj :handle]]
                                ["content.edn" [:chains :effect-chains [0 0] :items 0 :params :amount]]]]
-            (is (false? (persistent/write-project! path (assoc-in newer (into [member] at) (ActionEvent.)))) member)
+            (is (false? (:saved? (persistent/write-project! path (assoc-in newer (into [member] at) (ActionEvent.))))) member)
             (kept? member)))
         (testing "a member left out"
-          (is (false? (persistent/write-project! path (dissoc newer "hardware.edn"))))
+          (is (false? (:saved? (persistent/write-project! path (dissoc newer "hardware.edn")))))
           (kept? "without hardware.edn"))
         (testing "a writer that fails, having written half a file"
           (with-redefs [ser/save-to-zip! (fn [zip-path _files & _]
                                            (spit zip-path "PK half a zip")
                                            (throw (IOException. "No space left on device")))]
-            (is (false? (persistent/write-project! path newer))))
-          (kept? "the write threw")
-          (with-redefs [ser/save-to-zip! (fn [zip-path _files & _]
-                                           (spit zip-path "PK half a zip")
-                                           false)]
-            (is (false? (persistent/write-project! path newer))))
-          (kept? "the write said it failed"))
+            (is (false? (:saved? (persistent/write-project! path newer)))))
+          (kept? "the write threw"))
         (testing "a writer that says it wrote the show, but wrote another, readable one"
           (let [save-to-zip! ser/save-to-zip!]
             (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
                                              (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
-              (is (false? (persistent/write-project! path newer)))))
+              (is (false? (:saved? (persistent/write-project! path newer))))))
           (kept? "read back as another show"))
         (testing "the move onto A.zip fails"
           (let [moves (atom 0)]
             (with-redefs-fn {#'persistent/publish-project! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "A.zip.tmp" "A.zip" "can't replace it in one step")))}
-              #(is (false? (persistent/write-project! path newer))))
+              #(is (false? (:saved? (persistent/write-project! path newer)))))
             (is (= 1 @moves) "written and read back: it got as far as the move"))
           (kept? "the move failed"))
         (testing "Save As to a new file, refused: there is still no file"
           (let [b (str (io/file dir "B.zip"))]
-            (is (false? (persistent/write-project! b (assoc-in newer ["content.edn" :chains :cue-chains [0 0] :items 0 :params :size] (Object.)))))
+            (is (false? (:saved? (persistent/write-project! b (assoc-in newer ["content.edn" :chains :cue-chains [0 0] :items 0 :params :size] (Object.))))))
             (is (not (.exists (io/file b))))
             (kept? "B.zip refused")))
         (testing "a save that reads back replaces A.zip"
-          (is (persistent/write-project! path newer))
+          (is (:saved? (persistent/write-project! path newer)))
           (is (= newer (persistent/read-project path)))
           (is (= #{"A.zip"} (names-in dir)))))
+      (finally
+        (test-files/delete-tree! dir)))))
+
+(deftest write-project-says-why-test
+  (let [^File dir (test-files/temp-dir! "says-why")
+        path (str (io/file dir "friday.zip"))
+        good (persistent/project-files (test-state))
+        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))]
+    (try
+      (is (= {:saved? true} (persistent/write-project! path good)))
+      (let [saved-bytes (file-bytes path)
+            kept? #(is (= saved-bytes (file-bytes path)) (str % ": friday.zip as it was"))]
+        (testing "a folder it may not write in"
+          (.setWritable dir false)
+          (try
+            (is (= {:saved? false :reason "no permission to write friday.zip"} (persistent/write-project! path newer))
+                "named by the show's name, not the staging file's")
+            (finally (.setWritable dir true)))
+          (kept? "no permission"))
+        (testing "a full disk"
+          (with-redefs [ser/save-to-zip! (fn [& _] (throw (IOException. "No space left on device")))]
+            (is (= {:saved? false :reason "No space left on device"} (persistent/write-project! path newer))))
+          (kept? "disk full"))
+        (testing "a zip that doesn't read back as the show"
+          (let [save-to-zip! ser/save-to-zip!]
+            (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
+                                             (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
+              (is (= {:saved? false :reason "what was written didn't read back the same, so the old file was kept"}
+                     (persistent/write-project! path newer)))))
+          (kept? "read back as another show")))
+      (finally
+        (test-files/delete-tree! dir)))))
+
+(defn- diag-bad-crc!
+  [path]
+  (let [file (.toPath (io/file path))
+        bytes (Files/readAllBytes file)
+        at-bytes (fn [at n] (mapv #(bit-and 0xff (aget bytes (+ at %))) (range n)))
+        named (mapv #(bit-and 0xff %) (.getBytes "content.edn" "UTF-8"))
+        at (some #(when (and (= [0x50 0x4b 0x01 0x02] (at-bytes % 4)) (= named (at-bytes (+ % 46) (count named)))) %)
+                 (range (- (alength bytes) 46 (count named))))
+        crc (+ at 16)]
+    (aset-byte bytes crc (unchecked-byte (bit-xor 0xff (aget bytes crc))))
+    (Files/write file bytes (make-array java.nio.file.OpenOption 0))))
+
+(deftest open-project-says-why-test
+  (let [^File dir (test-files/temp-dir! "open-says-why")
+        at #(str (io/file dir %))]
+    (try
+      (is (= {:reason "it isn't there"} (persistent/open-project (at "gone.zip"))))
+      (spit (at "notes.zip") "a text file renamed")
+      (is (= {:reason "it isn't a show file (not a zip)"} (persistent/open-project (at "notes.zip"))))
+      (jar/write-jar! (io/file (at "bare.zip")) {"hardware.edn" "{}"})
+      (is (= {:reason "content.edn is missing"} (persistent/open-project (at "bare.zip"))))
+      (jar/write-jar! (io/file (at "crc.zip")) {"content.edn" (pr-str empty-grids)})
+      (diag-bad-crc! (at "crc.zip"))
+      (is (= {:reason "content.edn: its CRC-32 isn't the one its zip records"} (persistent/open-project (at "crc.zip"))))
+      (jar/write-jar! (io/file (at "fine.zip")) {"content.edn" (pr-str empty-grids)})
+      (is (= {:files {"content.edn" empty-grids}} (persistent/open-project (at "fine.zip"))))
       (finally
         (test-files/delete-tree! dir)))))
 
@@ -959,14 +1014,14 @@
         state (ilda-show-state ghost dac)
         files (persistent/project-files state)]
     (is (= {(:sha ghost) "GHOST.ild" (:sha dac) "laser-dac-test.ild"} (persistent/referenced-ilda files)))
-    (is (persistent/write-project! test-project-file files))
+    (is (:saved? (persistent/write-project! test-project-file files)))
     (is (= #{"project-metadata.edn" "hardware.edn" "content.edn"
              (ilda-files/zip-member (:sha ghost)) (ilda-files/zip-member (:sha dac))}
            (zip-member-names test-project-file)))
     (ilda-support/empty-store!)
     (is (= files (persistent/read-project test-project-file)) "the document reads back as it was")
     (is (nil? (ilda-store/entry (:sha ghost))) "a read changes nothing")
-    (let [contents (persistent/open-project test-project-file)]
+    (let [contents (:files (persistent/open-project test-project-file))]
       (is (= files contents) "the document comes back as it was")
       (is (java.util.Arrays/equals ^bytes (:bytes ghost) ^bytes (:bytes (ilda-store/entry (:sha ghost)))) "GHOST.ild's bytes are in the store again")
       (is (java.util.Arrays/equals ^bytes (:bytes dac) ^bytes (:bytes (ilda-store/entry (:sha dac)))))
@@ -977,7 +1032,7 @@
 (deftest save-refuses-missing-ilda-bytes-test
   (let [ghost (persistent-ilda-file! "GHOST.ild")
         gone {:sha (apply str (repeat 64 "0")) :name "gone.ild" :frames 3}]
-    (is (false? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost gone)))))
+    (is (false? (:saved? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost gone))))))
     (is (not (.exists (io/file test-project-file))) "nothing written")
     (is (= "its clips play gone.ild, not read in this session; import it again, or delete those clips"
            (persistent/save-problem (persistent/project-files (ilda-show-state ghost gone)))))
@@ -986,7 +1041,7 @@
 (deftest unreferenced-ilda-dropped-on-save-test
   (let [ghost (persistent-ilda-file! "GHOST.ild")
         unused (persistent-ilda-file! "TEST_12K.ILD")]
-    (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost)))))
     (is (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha ghost))))
     (is (not (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha unused)))))))
 
@@ -1005,15 +1060,15 @@
   (let [ghost (persistent-ilda-file! "GHOST.ild")
         member (ilda-files/zip-member (:sha ghost))]
     (testing "a member whose bytes aren't the hash it's named by"
-      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (is (:saved? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost)))))
       (rewrite-zip! test-project-file #(update % member (fn [^bytes b] (doto (aclone b) (aset-byte 100 (unchecked-byte 7))))))
       (is (nil? (persistent/read-project test-project-file))))
     (testing "a member left out"
-      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (is (:saved? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost)))))
       (rewrite-zip! test-project-file #(dissoc % member))
       (is (nil? (persistent/read-project test-project-file))))
     (testing "a member longer than an ILDA file can be"
-      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (is (:saved? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost)))))
       (with-redefs [ilda-files/max-bytes 1000]
         (is (nil? (persistent/read-project test-project-file)))
-        (is (nil? (persistent/open-project test-project-file)))))))
+        (is (nil? (:files (persistent/open-project test-project-file))))))))
