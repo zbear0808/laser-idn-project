@@ -182,6 +182,11 @@
     (is (= (get-in saved [:projectors :test-proj]) (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
         "and the zip's copy of the projector, as it was")))
 
+(deftest show-config-keys-pin-test
+  (is (= #{:default-target :djlink :grid :window :preview :timecode :pattern-pads :cue :vibes :idn :input}
+         (set (keys (get-in (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state)))
+                            ["project-metadata.edn" :config]))))))
+
 (deftest the-machines-timecode-never-ships-in-the-default-show-test
   (is (= (get-in (domains/build-initial-state) [:config :timecode])
          (get-in (persistent/default-show-files (assoc-in (test-state) [:config :timecode] {:source :ltc}))
