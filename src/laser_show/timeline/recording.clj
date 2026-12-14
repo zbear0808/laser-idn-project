@@ -1026,87 +1026,111 @@
   {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by by
    :vibe vibe :vibe-name vibe-name})
 
+(defn- fold-start
+  [carry s offsets]
+  (let [s (double s)]
+    {:voices (into {} (map (fn [[run entry]] [run {:entry entry :start s :offset (double (get offsets run 0.0))}])) (:open carry))
+     :presses (update-vals (:press carry) #(assoc (select-keys % [:src :vibe]) :start s :continued? true))
+     :dark (when (:dark? carry) s)
+     :ended {}
+     :look (:look carry)}))
+
+(defn- fold-close-voice
+  [acc run end emit]
+  (if-let [{:keys [entry start] :as v} (get-in acc [:voices run])]
+    (-> (cond-> acc (> (double end) (double start)) (emit {:piece :voice :voice v :end (double end)}))
+        (update :voices dissoc run)
+        (assoc-in [:ended (:voice entry)] (max (double start) (double end))))
+    acc))
+
+(defn- fold-close-press
+  [acc role end emit]
+  (if-let [p (get-in acc [:presses role])]
+    (-> (emit acc (assoc p :piece :press :role role :end (double end)))
+        (update :presses dissoc role))
+    acc))
+
+(defn- fold-entry
+  [acc stamps {:keys [kind role run on? cell] :as entry} b emit]
+  (let [b (double b)]
+    (case kind
+      :press (-> (fold-close-press acc role b emit)
+                 (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
+      :release (fold-close-press acc role b emit)
+      :voice-start (if (contains? (:voices acc) run)
+                     acc
+                     (let [start (cause-beat stamps entry b)
+                           floor (get-in acc [:ended (:voice entry)])]
+                       (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
+                                                    :start (if (and floor (< start (double floor))) (double floor) start)
+                                                    :offset 0.0})))
+      :voice-end (fold-close-voice acc run b emit)
+      :vibe-change (emit acc {:piece :vibe-change :start b :entry entry})
+      :blackout (if on?
+                  (cond-> acc (nil? (:dark acc)) (assoc :dark b))
+                  (if-let [d (:dark acc)]
+                    (cond-> (assoc acc :dark nil)
+                      (> b (double d)) (emit {:piece :blackout :start (double d) :end b}))
+                    acc))
+      :fx-on (-> (emit acc {:piece :look :beat (cause-beat stamps entry b) :entry entry :on? true})
+                 (assoc-in [:look cell] (select-keys entry [:by :chain :vibe :vibe-name])))
+      :fx-off (-> (emit acc {:piece :look :beat (cause-beat stamps entry b) :entry entry :on? false})
+                  (update :look dissoc cell))
+      acc)))
+
+(defn- fold-close
+  [acc end emit]
+  (let [end (double end)
+        acc (reduce #(fold-close-voice %1 %2 end emit) acc (keys (:voices acc)))
+        acc (reduce #(fold-close-press %1 %2 end emit) acc (keys (:presses acc)))]
+    (if-let [d (:dark acc)]
+      (cond-> acc (> end (double d)) (emit {:piece :blackout :start (double d) :end end}))
+      acc)))
+
+(defn- fold-carry
+  [acc]
+  {:open (update-vals (:voices acc) :entry)
+   :press (update-vals (:presses acc) #(select-keys % [:src :vibe]))
+   :dark? (some? (:dark acc))
+   :look (:look acc)})
+
+(defn- take-piece
+  [acc {:keys [piece role start end src vibe continued? entry beat on? voice]} rec]
+  (case piece
+    :voice (let [{:keys [entry start offset]} voice]
+             (if-let [item (voice-clip entry start end offset rec)]
+               (update acc :items conj [(:role entry) item])
+               (update acc :skipped inc)))
+    :press (update acc :items conj [role (press-item role start end
+                                                     (assoc (if continued? {:continued? true} {:vibe vibe}) :src (or src :input))
+                                                     rec)])
+    :vibe-change (update acc :items conj
+                         [:vibe (press-item :vibe start (+ (double start) vibe-change-length)
+                                            (cond-> {:to (:to entry) :from (:from entry) :src (:src entry)}
+                                              (false? (:pulse? entry)) (assoc :pulse? false))
+                                            rec)])
+    :blackout (update acc :items conj [:blackout {:id (random-uuid) :type :blackout
+                                                  :timeline/start (double start)
+                                                  :timeline/duration (- (double end) (double start))
+                                                  :recorded rec}])
+    :look (update acc :changes conj (if on? (look-change beat entry) {:beat beat :off #{(:cell entry)}}))))
+
 (defn pass-takes
   "{:by-role {role [item …]} :carry :skipped} of one pass: the carry and its
    entries in seq order cut at its end, look cells as :fx items, fader samples
-   as :automation items. The overlay folds the same: keep the two in step."
+   as :automation items, by the fold the overlay draws too (fold-entry)."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
         es (sort-by :seq (filter #(contains? stamps (:seq %)) log))
         carry (reduce apply-pre (carry-of sess) (filter #(nil? (get stamps (:seq %))) es))
-        in (filter #(some? (get stamps (:seq %))) es)
-        acc0 {:voices (into {} (map (fn [[run entry]] [run {:entry entry :start s :offset (double (get offsets run 0.0))}])) (:open carry))
-              :presses (update-vals (:press carry) #(assoc % :start s :continued? true))
-              :dark (when (:dark? carry) s)
-              :look (:look carry)
-              :changes (mapv (fn [[cell e]] (look-change s (assoc e :cell cell))) (:look carry))
-              :items [] :skipped 0}
-        add (fn [acc role item] (if item (update acc :items conj [role item]) (update acc :skipped inc)))
-        close-voice (fn [acc run end]
-                      (if-let [{:keys [entry start offset]} (get-in acc [:voices run])]
-                        (-> (if (> (double end) (double start))
-                              (add acc (:role entry) (voice-clip entry start end offset rec))
-                              acc)
-                            (update :voices dissoc run)
-                            (assoc-in [:ended (:voice entry)] (max (double start) (double end))))
-                        acc))
-        close-press (fn [acc role end]
-                      (if-let [{:keys [start src vibe continued?]} (get-in acc [:presses role])]
-                        (-> acc
-                            (update :items conj [role (press-item role start end
-                                                                  (assoc (if continued? {:continued? true} {:vibe vibe}) :src (or src :input))
-                                                                  rec)])
-                            (update :presses dissoc role))
-                        acc))
-        acc (reduce (fn [acc {:keys [kind role run on?] :as entry}]
-                      (let [b (double (get stamps (:seq entry)))]
-                        (case kind
-                          :press (-> (close-press acc role b)
-                                     (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
-                          :release (close-press acc role b)
-                          :voice-start (if (contains? (:voices acc) run)
-                                         acc
-                                         (let [start (cause-beat stamps entry b)
-                                               floor (get-in acc [:ended (:voice entry)])]
-                                           (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
-                                                                        :start (if (and floor (< start (double floor))) (double floor) start)
-                                                                        :offset 0.0})))
-                          :voice-end (close-voice acc run b)
-                          :vibe-change (update acc :items conj
-                                               [:vibe (press-item :vibe b (+ b vibe-change-length)
-                                                                  (cond-> {:to (:to entry) :from (:from entry) :src (:src entry)}
-                                                                    (false? (:pulse? entry)) (assoc :pulse? false))
-                                                                  rec)])
-                          :blackout (if on?
-                                      (cond-> acc (nil? (:dark acc)) (assoc :dark b))
-                                      (if-let [d (:dark acc)]
-                                        (cond-> (assoc acc :dark nil)
-                                          (> b (double d)) (update :items conj [:blackout {:id (random-uuid) :type :blackout
-                                                                                           :timeline/start (double d)
-                                                                                           :timeline/duration (- b (double d))
-                                                                                           :recorded rec}]))
-                                        acc))
-                          :fx-on (-> acc
-                                     (update :changes conj (look-change (cause-beat stamps entry b) entry))
-                                     (assoc-in [:look (:cell entry)] (select-keys entry [:by :chain :vibe :vibe-name])))
-                          :fx-off (-> acc
-                                      (update :changes conj {:beat (cause-beat stamps entry b) :off #{(:cell entry)}})
-                                      (update :look dissoc (:cell entry)))
-                          acc)))
-                    acc0
-                    in)
-        open-voices (:voices acc)
-        open-presses (:presses acc)
-        acc (reduce #(close-voice %1 %2 e) acc (keys open-voices))
-        acc (reduce #(close-press %1 %2 e) acc (keys open-presses))
-        acc (if-let [d (:dark acc)]
-              (cond-> acc
-                (> (double e) (double d)) (update :items conj [:blackout {:id (random-uuid) :type :blackout
-                                                                          :timeline/start (double d)
-                                                                          :timeline/duration (- (double e) (double d))
-                                                                          :recorded rec}]))
-              acc)
+        acc0 (assoc (fold-start carry s offsets)
+                    :changes (mapv (fn [[cell e]] (look-change s (assoc e :cell cell))) (:look carry))
+                    :items [] :skipped 0)
+        emit #(take-piece %1 %2 rec)
+        acc (reduce (fn [acc entry] (if-let [b (get stamps (:seq entry))] (fold-entry acc stamps entry b emit) acc)) acc0 es)
+        carry' (fold-carry acc)
+        acc (fold-close acc e emit)
         fx (replay/fx-items (sort-by :beat (:changes acc))
                             {:span [s e] :beat-offset (:beat-offset report) :session (:session report) :pass pass})
         curves (replay/automation-items (:samples report) {:span [s e] :session (:session report) :pass pass})
@@ -1115,10 +1139,7 @@
                                     (into (map (fn [curve] [(slot-roles (:slot curve)) curve])) curves)))]
     {:by-role (update-vals (group-by first (:items acc)) #(mapv second %))
      :skipped (:skipped acc)
-     :carry {:open (update-vals open-voices :entry)
-             :open-press (update-vals open-presses #(select-keys % [:src :vibe]))
-             :dark? (some? (:dark acc))
-             :look (:look acc)}}))
+     :carry (set/rename-keys carry' {:press :open-press})}))
 
 (defn- take-number [take]
   (when-let [[_ d] (and (string? (:name take)) (re-find #"^Take (\d+)$" (:name take)))]
@@ -1250,12 +1271,6 @@
 (def ^:private span-long
   8.0)
 
-(defn- sp-voice
-  [entry start offset]
-  {:entry entry :role (:role entry) :voice (:voice entry) :start (double start) :offset (double offset)
-   :clip? (copyable? (:cue entry))
-   :name (voice-name entry (:cue entry))})
-
 (defn- sp-look-info
   [cell {:keys [chain vibe-name]}]
   {:name (replay/fx-name vibe-name (:name chain) cell)
@@ -1266,24 +1281,6 @@
   (if (> (double (:timeline/duration span)) span-long)
     (update acc :long conj span)
     (update acc :short conj span)))
-
-(defn- sp-close-voice [acc run end]
-  (if-let [{:keys [start voice] :as v} (get-in acc [:voices run])]
-    (-> (cond-> acc
-          (and (:clip? v) (> (double end) (double start)))
-          (sp-add (model/with-offset {:type :group :role (:role v) :name (:name v)
-                                      :timeline/start start :timeline/duration (- (double end) (double start))}
-                                     (:offset v))))
-        (update :voices dissoc run)
-        (assoc-in [:ended voice] (max (double start) (double end))))
-    acc))
-
-(defn- sp-close-press [acc role end]
-  (if-let [{:keys [start]} (get-in acc [:presses role])]
-    (-> (sp-add acc {:type :press :role role :timeline/start start
-                     :timeline/duration (max model/min-clip-length (- (double end) (double start)))})
-        (update :presses dissoc role))
-    acc))
 
 (defn- sp-close-cell [acc cell end]
   (if-let [{:keys [start name effects]} (get-in acc [:fx cell])]
@@ -1308,74 +1305,47 @@
           acc
           (-> (reduce sp-look-change acc due) (assoc :pending (vec later))))))))
 
+(defn- span-piece
+  [acc {:keys [piece role start end entry beat on? voice]}]
+  (case piece
+    :voice (let [{:keys [entry start offset]} voice
+                 cue (:cue entry)]
+             (if (copyable? cue)
+               (sp-add acc (model/with-offset {:type :group :role (:role entry) :name (voice-name entry cue)
+                                               :timeline/start start :timeline/duration (- (double end) (double start))}
+                                              offset))
+               acc))
+    :press (sp-add acc {:type :press :role role :timeline/start start
+                        :timeline/duration (max model/min-clip-length (- (double end) (double start)))})
+    :vibe-change (sp-add acc {:type :press :role :vibe :timeline/start start
+                              :timeline/duration (max model/min-clip-length (- (+ (double start) vibe-change-length) (double start)))})
+    :blackout (sp-add acc {:type :blackout :role :blackout :timeline/start start
+                           :timeline/duration (- (double end) (double start))})
+    :look (let [cell (:cell entry)]
+            (update acc :pending conj (if on? {:beat beat :on {cell (sp-look-info cell entry)}} {:beat beat :off #{cell}})))))
+
 (defn- sp-start
   [carry s offsets]
   (let [s (double s)]
-    {:max s
-     :voices (into {} (map (fn [[run e]] [run (sp-voice e s (get offsets run 0.0))])) (:open carry))
-     :presses (update-vals (:press carry) #(assoc (select-keys % [:src :vibe]) :start s))
-     :dark (when (:dark? carry) s)
-     :ended {}
-     :look (or (:look carry) {})
-     :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info cell e) :start s)])) (:look carry))
-     :pending []
-     :short []
-     :long []}))
+    (assoc (fold-start carry s offsets)
+           :max s
+           :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info cell e) :start s)])) (:look carry))
+           :pending []
+           :short []
+           :long [])))
 
 (defn- sp-step
-  [acc stamps {:keys [kind role run on? cell] :as entry} b]
+  [acc stamps entry b]
   (let [b (double b)
-        at-cause (cause-beat stamps entry b)
         top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
-        acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
-        acc (case kind
-              :press (-> (sp-close-press acc role b)
-                         (assoc-in [:presses role] {:start b :src (:src entry) :vibe (:vibe entry)}))
-              :release (sp-close-press acc role b)
-              :voice-start (if (contains? (:voices acc) run)
-                             acc
-                             (let [floor (get-in acc [:ended (:voice entry)])]
-                               (assoc-in acc [:voices run]
-                                         (sp-voice (dissoc entry :seq :t)
-                                                   (if (and floor (< at-cause (double floor))) floor at-cause)
-                                                   0.0))))
-              :voice-end (sp-close-voice acc run b)
-              :vibe-change (sp-add acc {:type :press :role :vibe :timeline/start b
-                                        :timeline/duration (max model/min-clip-length (- (+ b vibe-change-length) b))})
-              :blackout (if on?
-                          (cond-> acc (nil? (:dark acc)) (assoc :dark b))
-                          (if-let [d (:dark acc)]
-                            (cond-> (assoc acc :dark nil)
-                              (> b (double d)) (sp-add {:type :blackout :role :blackout :timeline/start d
-                                                        :timeline/duration (- b (double d))}))
-                            acc))
-              :fx-on (-> acc
-                         (update :pending conj {:beat at-cause :on {cell (sp-look-info cell entry)}})
-                         (assoc-in [:look cell] (select-keys entry [:by :chain :vibe :vibe-name])))
-              :fx-off (-> acc
-                          (update :pending conj {:beat at-cause :off #{cell}})
-                          (update :look dissoc cell))
-              acc)]
-    acc))
-
-(defn- sp-carry
-  [acc]
-  {:open (update-vals (:voices acc) :entry)
-   :press (update-vals (:presses acc) #(select-keys % [:src :vibe]))
-   :dark? (some? (:dark acc))
-   :look (:look acc)})
+        acc (sp-commit-looks (assoc acc :max top) (- top span-lag))]
+    (fold-entry acc stamps entry b span-piece)))
 
 (defn- sp-cut
   [acc end]
   (let [end (double end)
         looked (reduce sp-look-change (assoc acc :short [] :long [] :pending []) (sort-by :beat (:pending acc)))
-        cut (as-> (assoc looked :short [] :long []) a
-              (reduce #(sp-close-voice %1 %2 end) a (keys (:voices a)))
-              (reduce #(sp-close-press %1 %2 end) a (keys (:presses a)))
-              (if-let [d (:dark a)]
-                (cond-> a (> end (double d)) (sp-add {:type :blackout :role :blackout :timeline/start d
-                                                      :timeline/duration (- end (double d))}))
-                a)
+        cut (as-> (fold-close (assoc looked :short [] :long []) end span-piece) a
               (reduce #(sp-close-cell %1 %2 end) a (keys (:fx a))))]
     (-> (into (:short looked) (:long looked))
         (into (map #(assoc % :open? true)) (:short cut))
@@ -1470,7 +1440,7 @@
           (if (nil? n)
             [{:session sid :limit limit :passes folds} out]
             (let [carry (if (and prev (= (dec (long n)) (:pass prev)) (> (long n) next-pass))
-                          (sp-carry (:acc prev))
+                          (fold-carry (:acc prev))
                           (carry-of session))
                   c (get-in cache [:passes n])
                   c (or (when (and c (= carry (:carry c)) (zero? (Double/compare (double (:start info)) (double (:start c))))
