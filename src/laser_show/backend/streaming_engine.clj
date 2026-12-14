@@ -298,13 +298,13 @@
 
 (defn- send-dark-tail!
   [engine session owner interval-ns last-sent]
-  (let [cutoff (- (long @(:stop-deadline engine)) (long interval-ns))
+  (let [cutoff (- (long @(:stop-deadline engine)) (quot (long interval-ns) 4))
         in-time? (fn [] (and (< (System/nanoTime) cutoff)
                              (identical? session @(:session engine))))]
     (loop [i 0
            at (+ (long last-sent) (quot (long interval-ns) 2))]
       (when (< i DARK_FRAMES)
-        (timing/park-until at in-time?)
+        (timing/park-until (if (< at cutoff) at (System/nanoTime)) in-time?)
         (let [woke (System/nanoTime)]
           (when (and (in-time?) (dark-frame! engine session owner woke interval-ns in-time?))
             (recur (inc i) (+ woke (long interval-ns)))))))))
@@ -529,8 +529,9 @@
 
 (defn stop-all!
   "Stop engines together: clear each running? flag, end each run, join each
-   thread (one STOP_JOIN_MS deadline; its dark tail, C-13, ends an interval
-   before it), then close its session. An interrupt ends the waits, never the closes."
+   thread (one STOP_JOIN_MS deadline; its dark tail, C-13, ends a quarter
+   interval before it, closer together when the spacing doesn't fit), then
+   close its session. An interrupt ends the waits, never the closes."
   [engines]
   (let [deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
         _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
