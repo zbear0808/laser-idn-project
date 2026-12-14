@@ -1,6 +1,6 @@
 # Tech-debt review: overview
 
-**Status:** Review (2026-12-13)   **Last verified against:** 801b24f4
+**Status:** In progress (2026-12-13): Phase 0 and 1 lanes running   **Last verified against:** 801b24f4
 
 Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh reviewers then checked each High finding against the code.
 
@@ -63,3 +63,18 @@ Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh revi
 - **Q2. Safety-stage finite copies** (`safety.clj`, `frame_rules.clj`): may they use `cue-timing/finite`? It's a refactor that leaves the safety assertions alone. *Recommend:* yes, with a `Safety-reviewed` trailer.
 - **Q3. Unmerged branches no plan names** (cue-browser ×3, journey-tests, ui-gallery and others, per 06): keep them or prune them? *Recommend:* prune, after a last `scripts/lanes` look.
 - **Q4. `services/rasterizer.clj`**: move it to `test_support` now, or keep it for NDI output? *Recommend:* move it; it can come back with the NDI phase.
+
+**Owner answers (2026-12-13): all ★.** Q1: mark it staged and add a protocols step. Q2: yes, with a `Safety-reviewed` trailer. Q3: prune. Q4: move it.
+
+## 10. Lanes, Phases 0 and 1 (base `tech-debt-review/review`)
+
+| Lane | Branch / worktree | Owns |
+|---|---|---|
+| finite | `tech-debt/finite` | finite helpers (theme 1, including the safety copies per Q2), shared text helpers (theme 2), the port-range check, `addon-title` |
+| dead | `tech-debt/dead` | 01: three vars made private, `deftype` in the call graph, staged rows (Q1), moving the rasterizer (Q4), the protocols header |
+| tooling | `tech-debt/tooling` | 06 quick wins: delete `prompts/`, `ai-code-review.yml`, `linux-install.sh` and the dead keys in `deps.edn`; the reflection-baseline header; pin the deleted-plan citations outside the safety files |
+| lifecycle | `tech-debt/lifecycle` | 05 #5: the output-lifecycle flake, the walk step, untagging the test |
+| pins | `tech-debt/pins` | Phase 0: the `pass-takes` vs `sp-*` comparison test, and a source test for `or` defaults with an allowlist that only shrinks |
+| dialogs | `tech-debt/dialogs` | 05: the Enter-cancels bug in `dialogs_test.clj:261`, and the `streaming_status` flaky-mac tag |
+
+Merge order: tooling, dead, finite, pins, dialogs, lifecycle.
