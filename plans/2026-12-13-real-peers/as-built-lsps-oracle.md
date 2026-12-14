@@ -35,8 +35,8 @@ Written from `docs/OUTPUT_DRIVERS.md` §3 (and the §1.4 and C-12 it cites) befo
 | 3 | total and duration are computed once per `send-frame!` | doc silent (example 2 only); L-1 now says so |
 | 4 | `next-frame!` is taken once per `send-frame!`, before the lock, empty frames included; a send that throws still used it. Wraps at 0xFFFF | doc silent on failed sends; now says a failed send leaves a gap |
 | 5 | `:next-sequence` and `:next-frame` start at 0 in `open` | as the doc says |
-| 6 | Every `:close!` sends CLOSE (Stop, and before a reopen, §1.4); no CLOSE only when the app dies or the packet is lost. Each `open` has a new unbound `DatagramSocket`, so a new ephemeral source port | doc silent; now says so |
-| 7 | `next-sequence!` is taken before `.send`; a failed or stuck send's number is skipped; no resend. The stuck-close path closes the socket first, then sends CLOSE from a new socket, so CLOSE still comes last | doc silent; now says so |
+| 6 | Every `:close!` sends CLOSE once, no retry: on Stop, and when the projector restarts because its `fingerprint` (`output_runtime.clj`) changes. `lsps.clj` never throws `{:reopen? true}`, so a failed send takes §1.4's error path and the same session goes on (a sequence gap, no CLOSE). No CLOSE only when the app dies, or the packet is lost or its send throws. Each `open` has a new unbound `DatagramSocket`, so a new ephemeral source port | doc silent; now says so |
+| 7 | `next-sequence!` is taken before `.send`; a failed send's number is skipped, a stuck one's may be (not if it finishes as `close!` times out); no packet is resent, a frame sent again gets new numbers. The stuck-close path closes the socket first, then sends CLOSE from a new socket, so CLOSE still comes last | doc silent; now says so |
 | 8 | the keepalive is the engine's (§1.4), not the driver's; a slow frame provider holds the stream | doc now says 1 s is the bridge's timeout over a 200 ms keepalive that holds while frames come in time |
 | 9 | `MAX_PACKET_BYTES` 65,507, "the largest UDP payload over IPv4", for any host; `InetAddress/getByName` can return IPv6 | doc now says the same bounds hold for IPv6 |
 | 10 | each packet but the last carries `points-per-packet` | doc now says so |
@@ -75,3 +75,10 @@ The old receiver, compared: it required `laser-show.output.lsps` (for `POINT_BYT
 2. **A size that isn't 20 + 10 × count.** The sender never sends one. Should §3.4 tell a bridge to ignore such a datagram, and §3.5's Python check `len(data)` before it unpacks (it raises `struct.error` on a short one today)?
 3. **A stream that restarts without CLOSE** (the app was killed). §3.4 leaves it to the 1 s timeout. Should it also tell a bridge that sequence 0 with frame 0 at index 0, from a new source port, is a new stream?
 4. **Unknown flag bits.** Should §3.4 say what a bridge does with one: ignore the packet, or ignore the bit?
+
+## Fix round 1 (the integrator's review)
+
+- `e98606fe` docs(lsps): §3.2 says CLOSE comes on Stop and when the projector restarts (its `fingerprint` in `output_runtime.clj` changes), not before a reopen: `lsps.clj` never throws `{:reopen? true}`, so after a failed send the same stream goes on with a sequence gap. A stream also ends without CLOSE when the close packet can't be sent (once, no retry). "Nothing is sent twice" is now "No packet is resent: a frame sent again gets new numbers". A stuck send's sequence number "may be" skipped. Table rows 6 and 7 above say the same.
+- `eaed9cf5` fix(test): `receive-loop` ended on any `SocketException`; it now ends only on a closed socket. Red first: `receiver-outlives-a-socket-error-test` (a proxied socket that throws once on an open socket) received `[]`, not `[[1 2 3]]`. The scan-rate and 24-bit-cap tests assert their packet count, so `every?` can't pass on none. `violations` binds `close-problems` once; the rule test's `rules` arities share one body.
+- `92c6d5b1` deslop: lsps-test imports `DatagramPacket`, `InetAddress`, `SocketException`.
+- Green: `lsps-test` (19 tests, 939 assertions), `output-lifecycle-test/lsps-projector-streams-test`, headless `projector-drivers-test/lsps-projector-streams-from-the-ui-test`, `docs-test`, `comments-test`, kondo on `src test scripts` at warning (0).
