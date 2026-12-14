@@ -52,7 +52,6 @@
 (defn test-state []
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
-      (assoc-in [:grid :size] [8 4])
       (assoc-in [:chains :cue-chains [0 0] :items]
                 [{:type :preset
                   :id #uuid "11111111-1111-1111-1111-111111111111"
@@ -134,7 +133,7 @@
         (is (contains? data :timing))
         (is (= 140.0 (get-in data [:timing :bpm])))
         (is (contains? data :grid))
-        (is (= [8 4] (get-in data [:grid :size])))))
+        (is (not (contains? (:grid data) :size)) "the grid's size follows from its cues")))
     
     (testing "hardware.edn contains expected data"
       (let [zip-contents (ser/load-from-zip test-project-file)
@@ -173,7 +172,7 @@
                   (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
-    (doseq [path [[:timing :bpm] [:grid :size] [:grid :column-targets] [:config :default-target] [:config :timecode]
+    (doseq [path [[:timing :bpm] [:grid :column-targets] [:config :default-target] [:config :timecode]
                   [:config :vibes] [:config :input :macro-map] [:config :pattern-pads]
                   [:chains :cue-chains [0 0]] [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
@@ -794,7 +793,6 @@
           (is (= {} (get-in opened [:chains :cue-chains])))
           (is (= {} (get-in opened [:chains :effect-chains])))
           (is (= 120.0 (get-in opened [:timing :bpm])) "test-state's 140 BPM was the old show's")
-          (is (= (get-in (domains/build-initial-state) [:grid :size]) (get-in opened [:grid :size])))
           (is (identical? (:projectors here) (:projectors opened)) "this machine's rig stays")
           (is (= path (get-in opened [:project :current-file])))
           (is (false? (get-in opened [:project :dirty?])))))

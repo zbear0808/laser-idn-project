@@ -116,7 +116,9 @@
   "The picker for the slot edited: the cue grid or the effects grid, with
    the grid's row letters and column numbers."
   [{:keys [fx/context]}]
-  (let [{:keys [slot]} (fx/sub-ctx context subs/vibe-edit-target)]
+  (let [{:keys [slot]} (fx/sub-ctx context subs/vibe-edit-target)
+        fx? (some #{slot} library/fx-slots)
+        size-sub (if fx? subs/effects-grid-size subs/grid-size)]
     {:fx/type :v-box
      :id "vibe-picker"
      :spacing 4
@@ -126,9 +128,11 @@
                  :wrap-text true
                  :text (hints slot "")}
                 {:fx/type grid-tab/grid-header
+                 :size-sub size-sub
                  :size cell-size
                  :font-size label-px}
                 {:fx/type grid-tab/grid-with-labels
-                 :cell-component (if (some #{slot} library/fx-slots) fx-pick-cell vibe-pick-cell)
+                 :size-sub size-sub
+                 :cell-component (if fx? fx-pick-cell vibe-pick-cell)
                  :size cell-size
                  :font-size label-px}]}))

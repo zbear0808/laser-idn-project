@@ -11,9 +11,10 @@
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.drag-drop-cell :as dd])
+            [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.shortcuts :as shortcuts])
   (:import [javafx.scene Group Node Scene]
-           [javafx.scene.control Labeled MenuItem SplitPane]
+           [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
            [javafx.stage Stage]
@@ -756,3 +757,40 @@
                 (ui/drag-node-to! robot (cell 7 3) (ui/first-node "#grid-hint") 5 5)
                 (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))))))))
+
+(defn- grid-scrolls? []
+  (let [^ScrollPane pane (ui/first-node "#grid-scroll")]
+    (ui/on-fx-thread #(> (.getHeight (.getLayoutBounds (.getContent pane)))
+                         (inc (.getHeight (.getViewportBounds pane)))))))
+
+(defn- row-count []
+  (count (take-while #(ui/first-node (str "#grid-row-letter-" %)) (range 27))))
+
+(deftest grid-grows-downward-test
+  (ui/assert-visible! "#grid-cell-0-0")
+  (testing "a new show: 4 rows, nothing to scroll"
+    (is (= 4 (row-count)))
+    (is (false? (grid-scrolls?))))
+  (testing "a cue pasted on the bottom row opens an empty row E under it"
+    (fire-menu-item! "#grid-cell-0-0" (str "Copy Cue (" (shortcuts/shortcut-text :c) ")"))
+    (fire-menu-item! "#grid-cell-3-3" (str "Paste Cue (" (shortcuts/shortcut-text :v) ")"))
+    (ui/wait-for! #(= 5 (row-count)))
+    (is (= "E" (label-text "#grid-row-letter-4")))
+    (is (= 40 (count (ui/query-all ".grid-cell")))))
+  (testing "a cue pasted on row E opens row F"
+    (fire-menu-item! "#grid-cell-7-4" (str "Paste Cue (" (shortcuts/shortcut-text :v) ")"))
+    (ui/wait-for! #(= 6 (row-count))))
+  (testing "more rows than the tab holds scroll, and the cells keep their size"
+    (let [before (size-of "#grid-cell-0-0")]
+      (fire-menu-item! "#grid-cell-7-5" (str "Paste Cue (" (shortcuts/shortcut-text :v) ")"))
+      (doseq [row (range 6 13)]
+        (fire-menu-item! (str "#grid-cell-0-" row) (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")))
+      (ui/wait-for! #(= 14 (row-count)))
+      (ui/wait-for! grid-scrolls?)
+      (is (= before (size-of "#grid-cell-0-0")))
+      (ui/scroll-into-view! "#grid-cell-7-13")
+      (ui/wait-for! #(ui/visible? "#grid-cell-7-13"))))
+  (testing "undo takes the rows away again"
+    (dotimes [_ 10] (events/dispatch! {:event/type :edit/undo}))
+    (ui/wait-for! #(= 4 (row-count)))
+    (ui/wait-for! #(false? (grid-scrolls?)))))

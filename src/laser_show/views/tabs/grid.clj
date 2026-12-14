@@ -1,11 +1,12 @@
 (ns laser-show.views.tabs.grid
   "Grid tab component - the main cue trigger interface.
    
-   The grid displays an 8x4 matrix of cells, each representing a cue
-   that can be triggered to play a preset animation.
+   The grid has 8 columns, and rows down to one past its last cue
+   (extractors/cue-grid-size): an empty row is always at the bottom.
    
    Uses the generic grid-tab component for consistent grid layout."
   (:require
+   [laser-show.subs :as subs]
    [laser-show.views.components.grid-tab :as grid-tab]
    [laser-show.views.components.grid-cell :as grid-cell]
    [laser-show.views.components.pattern-pads :as pattern-pads]
@@ -16,6 +17,7 @@
    right of the title."
   [{:keys [fx/context]}]
   {:fx/type grid-tab/generic-grid-tab
+   :size-sub subs/grid-size
    :cell-component grid-cell/grid-cell
    :column-component target-control/column-target-header
    :header-extra {:fx/type :v-box

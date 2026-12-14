@@ -36,11 +36,39 @@
   [state]
   (:resync-rate (playback state)))
 
-(defn- grid [state]
-  (:grid state))
+(def ^:private grid-cols 8)
 
-(defn grid-size [state]
-  (:size (grid state)))
+(def ^:private min-rows 4)
+
+(def max-cue-rows
+  "The most rows the cue grid has: 26, A to Z."
+  26)
+
+(defn- rows-for
+  [cue-chains]
+  (let [last-row (reduce (fn [m k]
+                           (if (and (vector? k) (= 2 (count k)) (nat-int? (nth k 1)))
+                             (max m (long (nth k 1)))
+                             m))
+                         -1 (keys cue-chains))]
+    (-> (+ 2 last-row) (max min-rows) (min max-cue-rows))))
+
+(defn cue-grid-size
+  "[cols rows] of a cue grid of cue-chains ({[col row] cell}): 8 columns, and one
+   row past the last with a cell, so the bottom row is empty, 4 to max-cue-rows;
+   a key that isn't [col row] counts for nothing."
+  [cue-chains]
+  [grid-cols (rows-for cue-chains)])
+
+(defn grid-size
+  "[cols rows] of the cue grid in state (cue-grid-size)."
+  [state]
+  (cue-grid-size (get-in state [:chains :cue-chains])))
+
+(defn effects-grid-size
+  "[cols rows] of the effects grid: always 8 × 4."
+  []
+  [grid-cols min-rows])
 
 (defn- ui [state]
   (:ui state))
