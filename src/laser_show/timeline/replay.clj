@@ -288,10 +288,10 @@
       timing-ctx
       (let [ms (* o (/ 60000.0 (double (:bpm timing-ctx))))]
         (assoc timing-ctx
-               :accumulated-beats (+ (double (or (:accumulated-beats timing-ctx) 0.0)) o)
-               :effective-beats (+ (double (or (:effective-beats timing-ctx) 0.0)) o)
-               :accumulated-ms (+ (double (or (:accumulated-ms timing-ctx) 0.0)) ms)
-               :time-ms (+ (double (or (:time-ms timing-ctx) 0.0)) ms))))))
+               :accumulated-beats (+ (double (:accumulated-beats timing-ctx)) o)
+               :effective-beats (+ (double (:effective-beats timing-ctx)) o)
+               :accumulated-ms (+ (double (:accumulated-ms timing-ctx)) ms)
+               :time-ms (+ (double (:time-ms timing-ctx)) ms))))))
 
 (defn dark?
   "Does a recorded BLACKOUT play at the show's window beat?"
