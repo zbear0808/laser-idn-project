@@ -11,6 +11,7 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent Scene]
            [javafx.scene.control Button Labeled TextField]
+           [javafx.scene.input KeyCode]
            [javafx.stage WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -148,7 +149,14 @@
                             (.fireEvent window (WindowEvent. window WindowEvent/WINDOW_CLOSE_REQUEST)))))
       (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (open-blank!)
-      (ui/wait-for! #(nil? (:driver-config (form)))))))
+      (ui/wait-for! #(nil? (:driver-config (form)))))
+    (testing "Esc cancels too"
+      (ui/fill! robot "#add-projector-host-field" "10.0.0.9")
+      (ui/wait-for! #(= "10.0.0.9" (:host (form))))
+      (ui/press! robot KeyCode/ESCAPE)
+      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
+      (is (not-any? #(= "10.0.0.9" (:host %)) (vals (:projectors (state/get-raw-state)))))
+      (open-blank!))))
 
 (deftest create-zone-group-test
   (let [robot (ui/robot)
@@ -179,6 +187,21 @@
       (ui/click! robot "#zone-group-save-button")
       (ui/wait-for! #(some? (group-named "Gallery")))
       (is (nil? (group-named "Balcony"))))))
+
+(deftest zone-group-editor-esc-cancels-test
+  (let [robot (ui/robot)
+        group-count #(count (:zone-groups (state/get-raw-state)))
+        before (group-count)]
+    (ui/click! robot "#zones-tab")
+    (ui/click! robot "#zone-groups-add-button")
+    (ui/wait-for! #(ui/window-showing? "New Zone Group"))
+    (ui/assert-visible! "#zone-group-cancel-button")
+    (ui/fill! robot "#zone-group-name-field" "Balcony")
+    (ui/wait-for! #(= "Balcony" (get-in (state/get-raw-state) [:ui :dialogs :zone-group-editor :name])))
+    (ui/press! robot KeyCode/ESCAPE)
+    (ui/wait-for! #(not (ui/window-showing? "New Zone Group")))
+    (is (events/flush!))
+    (is (= before (group-count)) "nothing created")))
 
 (deftest click-a-projector-to-add-it-to-the-group-test
   (let [robot (ui/robot)

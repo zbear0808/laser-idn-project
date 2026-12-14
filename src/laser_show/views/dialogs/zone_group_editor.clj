@@ -129,8 +129,10 @@
                  :alignment :center-right
                  :padding {:right 8}
                  :children [{:fx/type :button
+                             :id "zone-group-cancel-button"
                              :text "Cancel"
                              :style-class ["button-secondary"]
+                             :cancel-button true
                              :on-action {:event/type :ui/close-dialog
                                          :dialog-id :zone-group-editor}}
                             {:fx/type :button
