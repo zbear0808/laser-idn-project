@@ -1,6 +1,6 @@
 # Tech-debt review: overview
 
-**Status:** In progress (2026-12-13): Phases 0 and 1 landed; Phases 2 and 3 open   **Last verified against:** 801b24f4
+**Status:** In progress (2026-12-13): Phases 0–2 landed; Phase 3 open   **Last verified against:** 801b24f4
 
 Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh reviewers then checked each High finding against the code.
 
@@ -85,3 +85,12 @@ Merge order: tooling, dead, finite, pins, dialogs, lifecycle.
 - **G2. Windows clipboard flake.** `clipboard_test.clj:244` (`copy-lights-the-same-chains-paste-test`) timed out waiting for the paste on Windows UI shard 4/4, in run 49355848664. It passed on Windows one commit earlier, in run 49351400803, and the only commit between the two doesn't touch the UI. It passes locally on macOS. It failed again the same way on Windows 4/4 in run 49364556404 (`default-project/p3`, which doesn't touch the clipboard or the projectors tab) and passed 3 of 3 locally: a Windows-only flake, tracked here.
 - **G3. Open question:** should the quantize, ILDA export and rekordbox import dialogs also open with OK focused? A dropdown takes focus first in those, so Enter doesn't cancel today. The answer for now is no.
 - **G4.** Citations like `(01 §5.4)` that name no plan, in `output/*.clj`, `backend/streaming_engine.clj`, `state/rig_file.clj` and `css/shows.clj`: trace them in Phase 3.
+
+## Phase 2 (landed 2026-12-14)
+
+Lanes: deps, defaults, timeline, subs (as-built notes are in `as-built-p2-*.md`). Left over:
+- `recording_test.clj` still covers all three recording namespaces.
+- `recording/leaf-tracks` copies model's `every-track`.
+- `timeline/model.clj` is still 1,247 lines.
+- The LTC and gamepad subs still use literal paths, because `input.status` has no accessor for them.
+- `dev/user.clj:186` has a device-io lint error in its `comment` block (CI doesn't lint `dev/`).
