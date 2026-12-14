@@ -81,7 +81,7 @@
       (let [recent (str (io/file dir "recent.edn"))
             show (str (io/file dir "gig.zip"))
             saved (reduce-kv #(update-in %1 [:config %2] merge %3) (domains/build-initial-state) saved-setup)]
-        (is (persistent/write-project! show (persistent/project-files saved)))
+        (is (:saved? (persistent/write-project! show (persistent/project-files saved))))
         (recent-file/write! recent [show])
         (let [{:keys [state reopened?]} (app/startup-show (persistent/default-show-state (domains/build-initial-state)) recent)]
           (is (true? reopened?))

@@ -137,7 +137,7 @@
         file (io/file path)]
     (io/make-parents file)
     (try
-      (is (persistent/write-project! path (persistent/project-files (assoc-in (state/get-raw-state) [:timing :bpm] 77.0))))
+      (is (:saved? (persistent/write-project! path (persistent/project-files (assoc-in (state/get-raw-state) [:timing :bpm] 77.0)))))
       (let [picked (assoc (get-in (menu/handle {:event/type :file/open :state (state/get-raw-state)})
                                   [:fx/show-file-chooser :on-result])
                           :file-path path)]

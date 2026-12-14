@@ -989,13 +989,13 @@
               (is (= [true {}] ((juxt #(close? full (first %)) second) (tick-faders)))))
             (testing "File > Open of a project with no fader learned: full"
               (dark!)
-              (is (persistent/write-project! file (saved {})))
+              (is (:saved? (persistent/write-project! file (saved {}))))
               (events/event-handler {:event/type :file/open-result :file-path file})
               (is (= {} (macro-map)))
               (trigger! 0 0)
               (is (close? full (first (tick-faders)))))
             (testing "and one that learned the same control follows it at once: that fader is at 0"
-              (is (persistent/write-project! file (saved {[:midi 0 7] :slider-1})))
+              (is (:saved? (persistent/write-project! file (saved {[:midi 0 7] :slider-1}))))
               (events/event-handler {:event/type :file/open-result :file-path file})
               (trigger! 0 0)
               (is (= [0.0 {:slider-1 0.0}] (tick-faders)))))))
@@ -1199,7 +1199,7 @@
             (is (= [[] nil] [(:cues s) (get (:positions s) c)]))
             (is (= [] (chases)))))
         (testing "File > Open of the same file, with the same cue at the same cell"
-          (with-redefs [persistent/open-project (fn [path] (when (= file path) saved))]
+          (with-redefs [persistent/open-project (fn [path] (if (= file path) {:files saved} {:reason "it isn't there"}))]
             (events/event-handler (assoc (get-in (menu/handle {:event/type :file/open :state (now)})
                                                  [:fx/show-file-chooser :on-result])
                                          :file-path file)))

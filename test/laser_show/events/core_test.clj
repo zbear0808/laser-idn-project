@@ -473,7 +473,7 @@
             gate (promise)
             handle timing/handle]
         (events/set-exit-fn! #(swap! exits inc))
-        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) true)
+        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) {:saved? true})
                       timing/handle (fn [event]
                                       (if (= :timing/probe (:event/type event))
                                         {:project/save {:file-path "/nowhere/show.zip" :files {}
