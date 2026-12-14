@@ -1,6 +1,6 @@
-(ns laser-show.services.rasterizer-test
+(ns laser-show.test-support.rasterizer-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.services.rasterizer :as rasterizer])
+            [laser-show.test-support.rasterizer :as rasterizer])
   (:import [java.awt.image BufferedImage]
            [java.io ByteArrayInputStream]
            [javax.imageio ImageIO]))
