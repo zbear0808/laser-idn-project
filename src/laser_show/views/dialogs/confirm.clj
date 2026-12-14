@@ -101,6 +101,7 @@
      :dialog-id :confirm
      :title (or title "Confirm")
      :modality :application-modal
+     :focus-default-button? true
      :resizable false
      :on-close-request (scoped {:event/type :ui/close-dialog :dialog-id :confirm} (:id safety-review))
      :content {:fx/type confirm-content}}))

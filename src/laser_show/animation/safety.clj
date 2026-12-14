@@ -13,7 +13,8 @@
    with blocked areas, around each dark jump that crosses anything not
    allowed the light switches only while the beam stands still (edge-dwell).
    The default zone changes nothing: the frame comes back identical?."
-  (:require [laser-show.animation.types :as t])
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.types :as t])
   (:import [clojure.lang RT]
            [java.util Iterator]))
 
@@ -38,15 +39,12 @@
 (defn- bad [message data]
   (throw (ex-info message (assoc data ::unreadable true))))
 
-(defn- finite-number? [v]
-  (and (number? v) (Double/isFinite (double v))))
-
 (defn- clamp1 ^double [^double v]
   (Math/max -1.0 (Math/min 1.0 v)))
 
 (defn- rect
   [r what]
-  (when-not (and (sequential? r) (= 4 (count r)) (every? finite-number? r))
+  (when-not (and (sequential? r) (= 4 (count r)) (every? cue-timing/finite r))
     (bad (str "A safety " what " needs four numbers: " (pr-str r)) {:rect r}))
   (let [[a b c d] r
         a (double a) b (double b) c (double c) d (double d)]
@@ -213,8 +211,8 @@
 
 (defn- finite-point? [pt]
   (and (vector? pt) (<= 5 (count pt))
-       (finite-number? (pt t/X)) (finite-number? (pt t/Y))
-       (finite-number? (pt t/R)) (finite-number? (pt t/G)) (finite-number? (pt t/B))))
+       (cue-timing/finite (pt t/X)) (cue-timing/finite (pt t/Y))
+       (cue-timing/finite (pt t/R)) (cue-timing/finite (pt t/G)) (cue-timing/finite (pt t/B))))
 
 (defn- dark-at
   [^doubles z ^double x ^double y]

@@ -7,6 +7,7 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
@@ -211,7 +212,7 @@
     (let [value (h/first-some (:value event) (:fx/event event))]
       (when-not (or (instance? javafx.event.Event value)
                     (and (numeric-param? state config effect-path keyframe-idx param-key)
-                         (not (h/finite-number? value))))
+                         (nil? (cue-timing/finite value))))
         [(params/param-value (params/param-spec state config effect-path param-key) value)]))))
 
 (defn- interpolation-mode

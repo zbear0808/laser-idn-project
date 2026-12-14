@@ -1,0 +1,18 @@
+(ns laser-show.output.fields
+  "Driver field specs the built-in drivers share (docs/OUTPUT_DRIVERS.md
+   §1), and the range check that reads a spec's :min and :max. Pure data,
+   so a view, a handler and a driver may each require it.")
+
+(def port
+  "A network port field: a whole number 1–65535. A driver adds its
+   :default."
+  {:key :port :label "Port" :type :int :min 1 :max 65535})
+
+(defn whole-in-range
+  "x when it is an integer within spec's :min and :max, else nil. A bound
+   that is left out or isn't a number is no bound."
+  [{lo :min hi :max} x]
+  (when (and (int? x)
+             (or (not (number? lo)) (<= lo x))
+             (or (not (number? hi)) (<= x hi)))
+    x))

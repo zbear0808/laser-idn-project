@@ -25,6 +25,9 @@
   (is (= "Streaming · 59.8 fps" (output-status-text {:state :streaming :fps 59.8})))
   (is (= "Streaming · 25.0 fps (limited by scan rate)"
          (output-status-text {:state :streaming :fps 25.0 :scan-limited? true})))
+  (is (= "Streaming · 24.6 fps (limited by scan rate) · Corner Pin skipped"
+         (output-status-text {:state :streaming :fps 24.63 :scan-limited? true :warning "Corner Pin skipped"}))
+      "a live fps to one decimal, then the scan-rate note, then the warning")
   (is (= "Streaming" (output-status-text {:state :streaming})))
   (is (= "Starting…" (output-status-text {:state :starting})))
   (is (nil? (output-status-text {:state :error :error "No host"})) "an error is card-status-text's, in words")
