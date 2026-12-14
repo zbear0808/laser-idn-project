@@ -98,3 +98,51 @@
           (is (= "Couldn't reopen broken.zip: it isn't a show file (not a zip). Started on the default show." notice))
           (testing "the default show, as it was"
             (is (= (get-in (default-show) [:chains :cue-chains]) (get-in state [:chains :cue-chains])))))))))
+
+(defn- ro-seed-copy!
+  [^File dir source written-at]
+  (let [rec (io/file dir "recovery")]
+    (.mkdirs rec)
+    (saved-show (str (io/file rec "show.zip")))
+    (.setLastModified (io/file rec "show.zip") written-at)
+    (spit (io/file rec "show.edn") (pr-str {:source source}))))
+
+(defn- ro-rigged
+  [^File dir]
+  (assoc-in (default-show) [:rig-file :path] (str (io/file dir "rig.edn"))))
+
+(deftest a-newer-recovery-is-offered-test
+  (test-files/with-temp-dir "app-startup-test"
+    (fn [^File dir]
+      (let [source (str (io/file dir "friday.zip"))]
+        (saved-show source)
+        (.setLastModified (io/file source) 900000)
+        (ro-seed-copy! dir source 1000000)
+        (is (= {:open? true :zip (str (io/file dir "recovery" "show.zip")) :source source :written-at 1000000}
+               (get-in (app/startup-offer (ro-rigged dir)) [:ui :dialogs :recovery-offer])))))))
+
+(deftest an-older-recovery-is-not-offered-and-is-removed-test
+  (test-files/with-temp-dir "app-startup-test"
+    (fn [^File dir]
+      (let [source (str (io/file dir "friday.zip"))]
+        (saved-show source)
+        (ro-seed-copy! dir source 1000000)
+        (.setLastModified (io/file source) 1200000)
+        (is (false? (get-in (app/startup-offer (ro-rigged dir)) [:ui :dialogs :recovery-offer :open?])))
+        (is (empty? (.list (io/file dir "recovery"))) "saved since: both files removed")))))
+
+(deftest a-recovery-without-its-zip-is-not-offered-test
+  (test-files/with-temp-dir "app-startup-test"
+    (fn [^File dir]
+      (ro-seed-copy! dir nil 1000000)
+      (.delete (io/file dir "recovery" "show.zip"))
+      (is (false? (get-in (app/startup-offer (ro-rigged dir)) [:ui :dialogs :recovery-offer :open?]))))))
+
+(deftest a-read-only-rig-is-offered-nothing-test
+  (test-files/with-temp-dir "app-startup-test"
+    (fn [^File dir]
+      (ro-seed-copy! dir nil 1000000)
+      (is (false? (get-in (app/startup-offer (assoc-in (ro-rigged dir) [:rig-file :read-only?] true))
+                          [:ui :dialogs :recovery-offer :open?])))
+      (is (false? (get-in (app/startup-offer (default-show)) [:ui :dialogs :recovery-offer :open?])) "no rig file")
+      (is (.exists (io/file dir "recovery" "show.zip")) "left for the window that has the rig"))))

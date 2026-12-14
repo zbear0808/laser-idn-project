@@ -511,6 +511,25 @@
     (is (= [-12.5 3.0] (typed " -12.5 ,3 ")))
     (is (= [] (typed "")) "empty clears the palette")))
 
+(deftest number-list-param-keeps-only-finite-numbers-test
+  (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values [1.0]}
+        typed (fn [text]
+                (:values (edited step (field-edit :modulator/update-param :mod-param-key :values
+                                                  :text-field? true :text text))))]
+    (is (= [200.0 320.0] (typed "200 NaN 320")))
+    (is (= [] (typed "Infinity, -Infinity")))
+    (is (= [5.0] (typed "1e400 5")) "a number too big for a double is infinite")
+    (is (= [200.0 215.0 320.0] (typed "200, 215 320")))))
+
+(deftest text-field-keeps-the-typed-text-test
+  (let [osc {:type :osc :path "/control" :min 0.0 :max 1.0}
+        typed (fn [text]
+                (:path (edited osc (field-edit :modulator/update-param :mod-param-key :path
+                                               :text-field? true :text text))))]
+    (is (= "[##NaN]" (typed "[##NaN]")) "text that reads as EDN stays text")
+    (is (= "/deck/1" (typed "/deck/1")))
+    (is (= ":fader" (typed ":fader")))))
+
 (deftest int-fields-store-whole-numbers-test
   (let [step {:type :step :source :hit :min 0.0 :max 1.0 :steps 4 :values []}
         midi {:type :midi :channel 1 :cc 1 :min 0.0 :max 1.0}

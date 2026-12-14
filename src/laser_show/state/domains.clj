@@ -167,6 +167,7 @@
                        :unsaved-confirm {:open? false
                                          :pending nil}
                        :rig-report {:open? false}
+                       :recovery-offer {:open? false}
                        :rekordbox-import {:open? false :request-id nil :reading? false
                                           :source nil :library nil :error nil
                                           :playlist-id nil :rows []
