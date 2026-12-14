@@ -7,15 +7,15 @@
 
 (set! *warn-on-reflection* true)
 
-(def ^:private header-bytes 20)
+(def ^:private ^:const header-bytes 20)
 
-(def ^:private point-bytes 10)
+(def ^:private ^:const point-bytes 10)
 
 (def ^:private magic [0x4C 0x53 0x50 0x53])
 
-(def ^:private flag-last 0x01)
+(def ^:private ^:const flag-last 0x01)
 
-(def ^:private flag-close 0x02)
+(def ^:private ^:const flag-close 0x02)
 
 (def ^:private wait-ms 2000)
 
@@ -38,7 +38,7 @@
   [^bytes b]
   (let [size (alength b)]
     (cond
-      (< size (long header-bytes))
+      (< size header-bytes)
       {:size size :violation {:rule :short :detail (str size " bytes, shorter than the 20-byte header")}}
 
       (not= magic (mapv #(u8 b %) (range 4)))
@@ -51,8 +51,8 @@
       (let [flags (u8 b 5)
             n (u16 b 14)
             header {:flags flags
-                    :last? (pos? (bit-and flags (long flag-last)))
-                    :close? (pos? (bit-and flags (long flag-close)))
+                    :last? (pos? (bit-and flags flag-last))
+                    :close? (pos? (bit-and flags flag-close))
                     :sequence (u16 b 6)
                     :frame (u16 b 8)
                     :total (u16 b 10)
@@ -60,9 +60,9 @@
                     :count n
                     :duration-us (u32 b 16)
                     :size size}
-            expected (+ (long header-bytes) (* n (long point-bytes)))]
+            expected (+ header-bytes (* n point-bytes))]
         (if (= size expected)
-          (assoc header :points (mapv #(point b (+ (long header-bytes) (* (long %) (long point-bytes)))) (range n)))
+          (assoc header :points (mapv #(point b (+ header-bytes (* (long %) point-bytes))) (range n)))
           (assoc header :violation {:rule :length
                                     :detail (str size " bytes for " n " points, not " expected)}))))))
 
