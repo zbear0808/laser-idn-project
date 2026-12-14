@@ -132,10 +132,9 @@
   (vec (distinct (filter keyword? (if (sequential? value) value default)))))
 
 (defn edit-ref-list
-  "refs (a zone pattern's places) after one editor edit: {:op :remove :ref}
-   takes ref out, {:op :toggle :ref} takes it out or puts it in last,
-   {:op :set-pair :index 0|1 :ref} sets the Swap pair's place, the pair
-   being Left and Right where refs has none; anything else changes nothing."
+  "refs (a zone pattern's places) after one edit: :remove takes :ref out,
+   :toggle takes it out or puts it last, :set-pair puts it at :index 0 or 1
+   (Left and Right where refs has none); anything else changes nothing."
   [refs {:keys [op ref index]}]
   (let [without (filterv #(not= ref %) refs)]
     (if (keyword? ref)
