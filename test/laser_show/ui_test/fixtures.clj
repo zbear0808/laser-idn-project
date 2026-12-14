@@ -13,7 +13,6 @@
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
