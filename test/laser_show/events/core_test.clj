@@ -48,7 +48,7 @@
            :djlink/start :djlink/stop
            :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
            :project/save :project/load :recent/remember :recent/read :settings/write :debug/save-state
-           :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
+           :rig/write :rig/flush :recovery/write :recovery/clear :recovery/set-aside :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
            :window/set-fullscreen :system/exit :system/open-url :system/open-folder
            :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
          (set (keys events/effects))))

@@ -16,6 +16,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.recovery-store :as recovery-store]
             [laser-show.state.settings-file :as settings-file]
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
@@ -315,6 +316,7 @@
 
 (defn- exit!
   []
+  (recovery-store/discard! recovery-store/flush-ms)
   (stop!)
   (when-not (dev-config/dev-mode?)
     (Platform/exit)
