@@ -10,9 +10,9 @@ Branch `first-light/all` (the light lane of `plans/2026-12-13-alpha-readiness-re
 
 ## Citations re-found at a59fc769
 
-- ■/▶: `transport-controls` (`views/toolbar.clj:44`), its tooltip `tip`; `#stream-btn` in `connection-status` (`:292`, the button `:316`).
+- ■/▶: `transport-controls` (`views/toolbar.clj:43`), its tooltip `tip`; `#stream-btn` in `connection-status` (`:294`, the button `:318`).
 - Transport → Play / Stop: `transport-menu-items` (`views/components/title_bar.clj:135`).
-- `#now-playing-held`: `now-playing-bar` (`views/components/now_playing.clj:113`, the chip `:182`).
+- `#now-playing-held`: `now-playing-bar` (`views/components/now_playing.clj:113`, the chip `:183`).
 - README `:46`'s "Stop (blackout)" was gone at a59fc769 (P3 rewrote the paragraph); the two stops went into the toolbar paragraph (`README.md:56`) instead.
 
 ## Words, as built (§4.3's rows)
