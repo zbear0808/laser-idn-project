@@ -7,10 +7,15 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.registries :as registries]
+            [laser-show.app :as app]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.recovery-store :as recovery-store]
+            [laser-show.test-support.files :as test-files]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -138,6 +143,10 @@
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."
                                    :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
     :title "Remove Intro?"}
+   {:id :recovery-offer
+    :before #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
+                                  {:open? true :zip "/nowhere/show.zip" :source nil :written-at 1000000})
+    :title "Recover unsaved work"}
    {:id :about
     :open {:event/type :help/about}
     :title "About Laser Show"}
@@ -390,3 +399,117 @@
     (testing "I understand closes it"
       (ui/click! robot "#hazard-ok")
       (is (waited? #(and (not (dialog-open? :hazard)) (not (ui/window-showing? title))))))))
+
+(defn- sr-undo-count [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(def ^:private sr-name-dialogs
+  [{:prefix "cue-chain" :dialog-id :cue-chain-editor :title "Cue Chain Editor"
+    :open #(do (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Opener")
+               (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0}))
+    :name #(cue-name 0 0)
+    :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#cue-chain-close")))}
+   {:prefix "effect-chain" :dialog-id :effect-chain-editor :title "Effects Chain"
+    :open #(do (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:name "Opener" :active? false :items []})
+               (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0}))
+    :name #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :name])
+    :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#effect-chain-close")))}
+   {:prefix "timeline-show" :dialog-id :timeline-cue-editor :title "Timeline Editor"
+    :open #(do (events/write-state! assoc-in [:chains :cue-chains [1 0] :name] "Opener")
+               (events/dispatch! {:event/type :shows/new-from-cue :col 1 :row 0})
+               (ui/wait-for! (fn [] (= "Opener" (show-name)))))
+    :name show-name
+    :away (fn [robot stage] (focus-node! robot (in-stage stage "#timeline-readout")))}])
+
+(defn- sr-name-field!
+  [robot {:keys [prefix dialog-id title open]}]
+  (open)
+  (ui/wait-for! #(some? (ui/stage-titled title)))
+  (let [stage (ui/stage-titled title)]
+    (ui/wait-for! #(some? (in-stage stage (str "#" prefix "-name-label"))))
+    (events/dispatch! {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? true})
+    (ui/wait-for! #(some? (in-stage stage (str "#" prefix "-name-field"))))
+    (let [^TextField field (in-stage stage (str "#" prefix "-name-field"))]
+      (focus-node! robot field)
+      (ui/on-fx-thread #(.setText field "Closer"))
+      [stage field])))
+
+(deftest enter-renames-a-chain-once-test
+  (let [robot (ui/robot)
+        {:keys [prefix name] :as d} (first sr-name-dialogs)
+        [stage ^TextField field] (sr-name-field! robot d)
+        before (sr-undo-count)]
+    (ui/press! robot KeyCode/ENTER)
+    (ui/wait-for! #(= "Closer" (name)))
+    (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
+    (events/flush!)
+    (is (= (inc before) (sr-undo-count)) "one undo step: the blur after Enter sends nothing more")
+    (is (not (ui/on-fx-thread #(.isFocused field))))))
+
+(deftest escape-keeps-a-chains-old-name-test
+  (let [robot (ui/robot)
+        {:keys [prefix name] :as d} (first sr-name-dialogs)
+        [stage _] (sr-name-field! robot d)
+        before (sr-undo-count)]
+    (ui/press! robot KeyCode/ESCAPE)
+    (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
+    (events/flush!)
+    (is (= "Opener" (name)))
+    (is (= before (sr-undo-count)) "no undo step")))
+
+
+(deftest a-chain-name-typed-then-clicked-away-is-kept-test
+  (let [robot (ui/robot)]
+    (doseq [{:keys [prefix name away dialog-id] :as d} sr-name-dialogs]
+      (testing prefix
+        (let [[stage _] (sr-name-field! robot d)
+              before (sr-undo-count)]
+          (away robot stage)
+          (is (waited? #(= "Closer" (name))) "the typed name is kept")
+          (events/flush!)
+          (is (= (inc before) (sr-undo-count)) "one undo step")
+          (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog-id})
+          (ui/wait-for! #(not (dialog-open? dialog-id))))))))
+
+(defn- sr-show-files
+  [cue-name]
+  (persistent/project-files (assoc-in (domains/build-initial-state) [:chains :cue-chains [3 3]]
+                                      {:name cue-name :items []})))
+
+(defn- sr-start-with-copy!
+  [^File dir source]
+  (let [rec (io/file dir "recovery")]
+    (recovery-store/discard! recovery-store/flush-ms)
+    (.mkdirs rec)
+    (is (:saved? (persistent/write-project! (str (io/file rec "show.zip")) (sr-show-files "Recovered"))))
+    (spit (io/file rec "show.edn") (pr-str {:source source}))
+    (app/start-test! (assoc-in (persistent/default-show-state (domains/build-initial-state))
+                               [:rig-file :path] (str (io/file dir "rig.edn"))))
+    (ui/wait-for! #(ui/window-showing? "Recover unsaved work"))))
+
+(deftest recovery-offer-restores-the-show-test
+  (test-files/with-temp-dir "recovery-offer-test"
+    (fn [^File dir]
+      (try
+        (let [robot (ui/robot)
+              source (str (io/file dir "friday.zip"))
+              stage #(ui/stage-titled "Recover unsaved work")]
+          (is (:saved? (persistent/write-project! source (sr-show-files "Before"))))
+          (.setLastModified (io/file source) 1000000)
+          (testing "Restore opens the copy, unsaved, on its source's path"
+            (sr-start-with-copy! dir source)
+            (is (str/includes? (ui/on-fx-thread #(.getText ^Labeled (in-stage (stage) "#recovery-offer-message")))
+                               "friday.zip"))
+            (ui/click-node! robot (in-stage (stage) "#recovery-offer-restore"))
+            (ui/wait-for! #(= "Recovered" (cue-name 3 3)))
+            (ui/wait-for! #(not (ui/window-showing? "Recover unsaved work")))
+            (is (= source (get-in (state/get-raw-state) [:project :current-file])))
+            (is (true? (get-in (state/get-raw-state) [:project :dirty?]))))
+          (testing "Don't restore keeps the copy aside and opens nothing"
+            (sr-start-with-copy! dir source)
+            (ui/click-node! robot (in-stage (stage) "#recovery-offer-decline"))
+            (ui/wait-for! #(not (ui/window-showing? "Recover unsaved work")))
+            (ui/wait-for! #(some (fn [n] (str/starts-with? n "declined-")) (.list (io/file dir "recovery"))))
+            (is (nil? (cue-name 3 3)))
+            (is (not (.exists (io/file dir "recovery" "show.zip"))))))
+        (finally
+          (recovery-store/discard! recovery-store/flush-ms))))))

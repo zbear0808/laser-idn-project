@@ -68,6 +68,8 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
 | `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
 | `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
+| `:recovery/write` | the recovery writer (`state.recovery-store`) | `{:rig-path :files :source}`: the newest show to copy, written 5 s after the last and within 30 s of the first | none |
+| `:recovery/clear`, `:recovery/set-aside` | the recovery writer, after any write in flight | `{:rig-path}`; `{:rig-path :now}` keeps the copy as `declined-<now>.zip` | none |
 | `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop` | queued on the output runtime's thread | `{:projectors …}`; none for a stop | `:output/status`, later, from the output-status thread |
 
 Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.

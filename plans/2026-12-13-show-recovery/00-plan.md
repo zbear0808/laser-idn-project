@@ -1,6 +1,6 @@
 # Show recovery: a NaN can't lock a show, a crash doesn't lose the evening, a rename isn't dropped
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** `2779e7f0` (base `ae55a75c` plus plan docs)
+**Status:** In progress: P1–P3 built on `show-recovery/p1-p3` (`b598d5d9`…`56a5b5c7`), as built in `as-built-p1-p3.md` (owner: all ★, 2026-12-13)   **Last verified against:** `2779e7f0` (base `ae55a75c` plus plan docs)
 **Depends on:** tech-debt/12-view-components/P3 (item c, typed names kept on blur)   **Supersedes:** none   **Related findings:** alpha-readiness 02 F1, F3, F7; 04 F3; 05 #8, #10; improvement-review 02 #19 and row 14 (Save inline, deferred 2026-11-23); improvement-review item 1.12 and honest-status/P2 (save failures give a reason)
 
 ## Start here

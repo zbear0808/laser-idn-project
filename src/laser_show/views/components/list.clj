@@ -176,29 +176,49 @@
   [node]
   (some-> (list-address node) :component-id cancel-rename!))
 
+(defn- rename-done!
+  [^javafx.scene.control.TextField field]
+  (.put (.getProperties field) ::rename-done true))
+
+(defn- commit-rename-in!
+  [^javafx.scene.control.TextField field]
+  (rename-done! field)
+  (when-let [address (list-address field)]
+    (send! address :list/commit-rename change-keys
+           {:item-id (:item-id (::rename (.getUserData field))) :new-name (.getText field)})))
+
+(defn- rename-blurred!
+  [^javafx.scene.control.TextField field]
+  (when-not (.get (.getProperties field) ::rename-done)
+    (if (= (.getText field) (:shown (::rename (.getUserData field))))
+      (cancel-rename-in! field)
+      (commit-rename-in! field))))
+
 (defn- rename-text-field
   [{:keys [item-id current-name style-class]}]
-  {:fx/type fx/ext-on-instance-lifecycle
-   :on-created (fn [^javafx.scene.control.TextField node]
-                 (.addListener (.focusedProperty node)
-                               (reify javafx.beans.value.ChangeListener
-                                 (changed [_ _ _ focused?]
-                                   (when-not focused?
-                                     (cancel-rename-in! node)))))
-                 (javafx.application.Platform/runLater
-                  (fn []
-                    (.requestFocus node)
-                    (javafx.application.Platform/runLater #(.selectAll node)))))
-   :desc {:fx/type :text-field
-          :text (or current-name "Untitled")
-          :style-class style-class
-          :on-action (fn [^javafx.event.ActionEvent e]
-                       (when-let [address (event-address e)]
-                         (send! address :list/commit-rename change-keys
-                                {:item-id item-id :new-name (.getText ^javafx.scene.control.TextField (.getSource e))})))
-          :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
-                            (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
-                              (cancel-rename-in! (.getSource e))))}})
+  (let [shown (or current-name "Untitled")]
+    {:fx/type fx/ext-on-instance-lifecycle
+     :on-created (fn [^javafx.scene.control.TextField node]
+                   (.addListener (.focusedProperty node)
+                                 (reify javafx.beans.value.ChangeListener
+                                   (changed [_ _ _ focused?]
+                                     (when-not focused?
+                                       (rename-blurred! node)))))
+                   (javafx.application.Platform/runLater
+                    (fn []
+                      (.requestFocus node)
+                      (javafx.application.Platform/runLater #(.selectAll node)))))
+     :desc {:fx/type :text-field
+            :id (str "list-rename-" item-id)
+            :text shown
+            :style-class style-class
+            :user-data {::rename {:item-id item-id :shown shown}}
+            :on-action (fn [^javafx.event.ActionEvent e]
+                         (commit-rename-in! (.getSource e)))
+            :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
+                              (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
+                                (rename-done! (.getSource e))
+                                (cancel-rename-in! (.getSource e))))}}))
 
 (defn- call-spec
   [spec x]

@@ -1072,3 +1072,45 @@
       (with-redefs [ilda-files/max-bytes 1000]
         (is (nil? (persistent/read-project test-project-file)))
         (is (nil? (:files (persistent/open-project test-project-file))))))))
+
+(deftest a-read-back-that-differs-refuses-test
+  (let [^File dir (test-files/temp-dir! "differs")
+        path (str (io/file dir "A.zip"))
+        good (persistent/project-files (test-state))
+        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
+        read-project persistent/read-project]
+    (try
+      (is (:saved? (persistent/write-project! path good)))
+      (let [saved-bytes (file-bytes path)]
+        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (update-in ["content.edn" :chains :cue-chains] dissoc [0 0])))]
+          (is (false? (:saved? (persistent/write-project! path newer))) "one cue missing from the read-back"))
+        (is (= saved-bytes (file-bytes path)) "A.zip as it was")
+        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (assoc-in ["content.edn" :sr-pin] {:a 0.0})))]
+          (is (false? (:saved? (persistent/write-project! path (assoc-in newer ["content.edn" :sr-pin] {:a ##NaN}))))
+              "a NaN that reads back as 0.0"))
+        (is (= saved-bytes (file-bytes path)) "A.zip as it was"))
+      (finally
+        (test-files/delete-tree! dir)))))
+
+(defn- sr-nan-at?
+  [files path]
+  (let [v (get-in files path)]
+    (and (double? v) (Double/isNaN v))))
+
+(deftest a-show-holding-nan-saves-test
+  (let [^File dir (test-files/temp-dir! "nan-saves")
+        path (str (io/file dir "A.zip"))
+        at [:chains :cue-chains [0 0] :items 0 :params :x :values]
+        files (persistent/project-files (assoc-in (test-state) at [##NaN 1.0]))
+        infinite (persistent/project-files (assoc-in (test-state) at [##Inf ##-Inf]))
+        keyed (persistent/project-files (assoc-in (test-state) [:chains :cue-chains [0 0] :items 0 :params :x :sr-keys] {##NaN #{##NaN 2.0}}))]
+    (try
+      (is (= {:saved? true} (persistent/write-project! path files)) "a NaN in a cue")
+      (is (sr-nan-at? (persistent/read-project path) (into ["content.edn"] (conj at 0))) "read back with the NaN where it was")
+      (is (= 1.0 (get-in (persistent/read-project path) (into ["content.edn"] (conj at 1)))))
+      (is (= {:saved? true} (persistent/write-project! path infinite)) "infinities")
+      (is (= [##Inf ##-Inf] (get-in (persistent/read-project path) (into ["content.edn"] at))))
+      (is (= {:saved? true} (persistent/write-project! path keyed)) "a NaN as a map key and a set member")
+      (is (= #{"A.zip"} (names-in dir)))
+      (finally
+        (test-files/delete-tree! dir)))))

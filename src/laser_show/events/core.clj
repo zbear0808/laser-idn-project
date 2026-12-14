@@ -14,12 +14,14 @@
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.recovery-store :as recovery-store]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.settings-file :as settings-file]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.input :as input-handlers]
+            [laser-show.events.handlers.recovery :as recovery-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.settings-autosave :as settings-autosave]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
@@ -264,6 +266,18 @@
                                          then (assoc :then then))))))
                        (if now? 0 rig-store/write-delay-ms)
                        (when then {:event then :instance instance}))))
+
+(defn- effect-recovery-write
+  [{:keys [rig-path files source]} _dispatch]
+  (recovery-store/submit! rig-path files source))
+
+(defn- effect-recovery-clear
+  [{:keys [rig-path]} _dispatch]
+  (recovery-store/clear! rig-path))
+
+(defn- effect-recovery-set-aside
+  [{:keys [rig-path now]} _dispatch]
+  (recovery-store/set-aside! rig-path now))
 
 (defn- effect-rig-flush
   [{:keys [then]} dispatch]
@@ -662,9 +676,9 @@
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase
-   marker; inside history, which never sees [:recording]), history, dirty, safety versions,
-   output sync, rig autosave, settings autosave, learn lifetime, lost-update check, with-fresh-learn-id, :fx/event."
+  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker;
+   inside history, which never sees [:recording]), history, dirty, safety versions, output sync,
+   rig autosave, recovery copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -672,6 +686,7 @@
       guard/wrap-safety-versions
       output-sync/wrap-output-sync
       rig-autosave/wrap-rig-autosave
+      recovery-handlers/wrap-recovery
       settings-autosave/wrap-settings-autosave
       input-handlers/wrap-learn-lifetime
       wrap-lost-update-check
@@ -774,6 +789,9 @@
     :debug/save-state effect-save-state-debug
     :rig/write effect-rig-write
     :rig/flush effect-rig-flush
+    :recovery/write effect-recovery-write
+    :recovery/clear effect-recovery-clear
+    :recovery/set-aside effect-recovery-set-aside
     :addons/install effect-addons-install
     :fx/show-file-chooser effect-show-file-chooser
     :rekordbox/read effect-rekordbox-read
