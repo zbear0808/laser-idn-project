@@ -65,9 +65,8 @@
   [state]
   (cue-grid-size (get-in state [:chains :cue-chains])))
 
-(defn effects-grid-size
+(def effects-grid-size
   "[cols rows] of the effects grid: always 8 × 4."
-  []
   [grid-cols min-rows])
 
 (defn project-folder

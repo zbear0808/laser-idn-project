@@ -21,6 +21,7 @@
   (cond-> {:fx/type :border-pane
            :center {:fx/type grid-tab/generic-grid-tab
                     :size-sub subs/grid-size
+                    :max-rows subs/max-cue-rows
                     :cell-component grid-cell/grid-cell
                     :column-component target-control/column-target-header
                     :header-extra {:fx/type :h-box
@@ -30,4 +31,4 @@
                                               {:fx/type cue-browser/toggle-button}]}
                     :header-text "Cue Grid"
                     :hint-text "Click: play or stop · Double-click or right-click: edit · Drag: move"}}
-    (:open? (fx/sub-ctx context subs/browser)) (assoc :left {:fx/type cue-browser/cue-browser})))
+    (fx/sub-ctx context subs/browser-open?) (assoc :left {:fx/type cue-browser/cue-browser})))

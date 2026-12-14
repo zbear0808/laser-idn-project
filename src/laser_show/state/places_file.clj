@@ -1,24 +1,20 @@
 (ns laser-show.state.places-file
-  "The folders pinned in the cue browser's Places, in pin order: places.edn beside
-   recent.edn (plans/2026-12-13-cue-browser/00-plan.md P3). A file of the machine's,
-   never a show's: {:folders [\"/abs/path\" …]}."
+  "The folders pinned in the cue browser's Places, in pin order: places.edn in
+   recent.edn's folder (plans/2026-12-13-cue-browser/00-plan.md P3), so it goes where
+   that goes. A file of the machine's, never a show's: {:folders [\"/abs/path\" …]}."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
-            [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]))
 
 (defn default-path
-  "Where places.edn lives: the JVM property laser-show.places-file when it is set (the
-   test runner points it at a temp folder), else in persistent/default-projects-dir."
+  "Where places.edn lives: beside recent.edn (recent-file/default-path), a temp folder's
+   under the test runner."
   []
-  (let [property (System/getProperty "laser-show.places-file")]
-    (if (str/blank? property)
-      (str persistent/default-projects-dir "/places.edn")
-      property)))
+  (str (io/file (.getParentFile (.getAbsoluteFile (io/file (recent-file/default-path)))) "places.edn")))
 
 (defn read-file
   "The pinned folders in places.edn at path: [] when there is none, or it isn't a map
@@ -38,14 +34,15 @@
           (log/warn "Not using" path "-" (ex-message e))
           [])))))
 
-(defn- absolute
+(defn normalized
+  "path made absolute and normalized: the form a pinned folder is kept in."
   [path]
   (str (.normalize (.toAbsolutePath (.toPath (io/file path))))))
 
 (defn pin
-  "folders with path last (absolute and normalized), each folder once."
+  "folders with path (normalized) last, each folder once: unchanged when it is there."
   [folders path]
-  (let [p (absolute path)]
+  (let [p (normalized path)]
     (if (some #{p} folders) folders (conj (vec folders) p))))
 
 (defn unpin

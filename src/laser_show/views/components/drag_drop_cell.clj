@@ -31,8 +31,19 @@
                  (try (boolean (valid? data)) (catch Exception _ false)))
         data))))
 
-(defn- cell-coords? [{:keys [col row]}]
+(defn cell-coords?
+  "Is p a cell drag's payload: {:col :row}, both naturals?"
+  [{:keys [col row]}]
   (and (nat-int? col) (nat-int? row)))
+
+(def file-drag-type
+  "The drag type of a file dragged out of the cue browser: {:path :kind}, :kind :cue or :ilda."
+  :browser-file)
+
+(defn file-payload?
+  "Is p a cue browser file drag's payload: {:path text :kind :cue or :ilda}?"
+  [p]
+  (and (string? (:path p)) (contains? #{:cue :ilda} (:kind p))))
 
 (defonce ^:private !formats (atom {}))
 

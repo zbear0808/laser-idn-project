@@ -57,7 +57,36 @@
   (is (= "Tunnel.edn" (cue-file/unique-name #{} "Tunnel" ".edn")))
   (is (= "Tunnel 2.edn" (cue-file/unique-name #{"Tunnel.edn"} "Tunnel" ".edn")))
   (is (= "Tunnel 3.edn" (cue-file/unique-name #{"Tunnel.edn" "Tunnel 2.edn"} "Tunnel" ".edn")))
-  (is (= "Tunnel.edn" (cue-file/unique-name #{"Tunnel.ild"} "Tunnel" ".edn")) "only the same name and ext clash"))
+  (is (= "Tunnel.edn" (cue-file/unique-name #{"Tunnel.ild"} "Tunnel" ".edn")) "only the same name and ext clash")
+  (is (= "Tunnel 2.edn" (cue-file/unique-name #{"tunnel.EDN"} "Tunnel" ".edn")) "in any case: macOS and Windows ignore it"))
+
+(deftest ^:os-specific saving-never-replaces-a-name-in-another-case-test
+  (in-temp
+   (fn [^File dir]
+     (spit (io/file dir "tunnel.edn") "the user's own")
+     (spit (io/file dir "rig.edn") "the rig")
+     (let [a (cue-file/write! (str dir) {:name "Tunnel" :items [circle]})
+           b (cue-file/write! (str dir) {:name "Rig" :items [circle]})]
+       (is (= "the user's own" (slurp (io/file dir "tunnel.edn"))))
+       (is (= "the rig" (slurp (io/file dir "rig.edn"))))
+       (is (str/ends-with? (:path a) "Tunnel 2.edn"))
+       (is (str/ends-with? (:path b) "Rig 2.edn"))
+       (is (empty? (filter #(str/ends-with? % ".tmp") (names dir))) "no temp file left")))))
+
+(deftest ilda-names-are-bare-and-only-what-it-plays-test
+  (let [ghost {:sha "ab" :name "GHOST.ild" :frames 1}
+        doc (fn [names] (pr-str {:type :cue-chain :data {:items [(ilda-item ghost)]} :ilda-files names}))]
+    (doseq [bad ["../x.ild" "/etc/x.ild" "a/b.ild" "a\\b.ild" ".." ""]]
+      (is (some? (:error (cue-file/cue-of (doc {"ab" bad}) "x.edn"))) (pr-str bad)))
+    (is (= {"ab" "GHOST.ild"} (:ilda-files (cue-file/cue-of (doc {"ab" "GHOST.ild" "cd" "other.ild"}) "x.edn")))
+        "a file it doesn't play is dropped, never read")))
+
+(deftest ilda-name-without-its-extension-gets-one-test
+  (in-temp
+   (fn [^File dir]
+     (let [ghost (assoc (ilda-support/load-fixture! "GHOST.ild") :name "ghost")]
+       (cue-file/write! (str dir) {:name "Logo" :items [(ilda-item ghost)]})
+       (is (contains? (names dir) "ghost.ild"))))))
 
 (deftest saving-never-writes-over-a-file-test
   (in-temp
@@ -82,7 +111,7 @@
    (fn [^File dir]
      (let [ghost (ilda-support/load-fixture! "GHOST.ild")]
        (ilda-support/empty-store!)
-       (is (= {:error "Logo plays GHOST.ild, not read in this session; import it again, or delete those clips."}
+       (is (= {:error "Couldn't save Logo: its clips play GHOST.ild, not read in this session; import it again, or delete those clips."}
               (cue-file/write! (str dir) {:name "Logo" :items [(ilda-item ghost)]})))
        (is (empty? (names dir)) "nothing written")))))
 

@@ -63,9 +63,11 @@
 (defn- handle-pinned
   [{:keys [state file-path]}]
   (if (string? file-path)
-    (let [folders (places-file/pin (get-in state [:places :folders]) file-path)
-          {:keys [state] :as result} (with-folders state folders)]
-      (merge result (list-folders (update-in state [:ui :browser :expanded] conj (peek folders)) [(peek folders)])))
+    (let [path (places-file/normalized file-path)
+          folders (get-in state [:places :folders])
+          pinned (places-file/pin folders path)
+          {:keys [state] :as result} (if (= folders pinned) {:state state} (with-folders state pinned))]
+      (merge result (list-folders (update-in state [:ui :browser :expanded] conj path) [path])))
     {:state state}))
 
 (defn- handle-unpin

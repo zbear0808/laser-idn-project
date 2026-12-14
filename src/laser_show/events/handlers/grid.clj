@@ -113,12 +113,17 @@
 
 (defn- save-cue
   [state col row folder]
-  (if (cue-content? state col row)
+  (cond
+    (cue-chains/timeline-cue? (get-in state [:chains :cue-chains [col row]]))
+    (h/show-notice state "Timeline shows live in the Shows tab: save the show to keep this one." :info)
+
+    (cue-content? state col row)
     {:state state
      :cue-file/write {:folder folder
                       :cell (get-in state [:chains :cue-chains [col row]])
                       :on-result {:event/type :grid/cue-file-saved}}}
-    {:state state}))
+
+    :else {:state state}))
 
 (defn- handle-grid-save-cue-to-project
   [{:keys [col row state]}]
@@ -132,19 +137,14 @@
     (save-cue state col row folder)
     {:state state}))
 
-(defn- file-name [path]
-  (.getName (java.io.File. ^String path)))
-
-(defn- folder-name [path]
-  (some-> (java.io.File. ^String path) .getAbsoluteFile .getParentFile .getName))
-
 (defn- handle-grid-cue-file-saved
   [{:keys [state path name error]}]
   (if (string? error)
     (h/show-notice state error :error)
-    (assoc (h/show-notice state (str "Saved " name " as " (file-name path) " in " (folder-name path) ".") :info)
-           :dispatch {:event/type :browser/refresh
-                      :path (some-> (java.io.File. ^String path) .getAbsoluteFile .getParent)})))
+    (let [file (.getAbsoluteFile (java.io.File. ^String path))
+          folder (.getParentFile file)]
+      (assoc (h/show-notice state (str "Saved " name " as " (.getName file) " in " (.getName folder) ".") :info)
+             :dispatch {:event/type :browser/refresh :path (str folder)}))))
 
 (defn- handle-grid-load-cue-file
   [{:keys [col row path state]}]

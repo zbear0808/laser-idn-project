@@ -13,21 +13,9 @@
   (:import [java.io File]
            [javafx.scene.input DragEvent MouseButton MouseEvent TransferMode]))
 
-(def drag-type
-  "The drag type of a file dragged out of the browser: {:path :kind}, :kind :cue or :ilda."
-  :browser-file)
-
 (def ^:private width 230)
 
 (def ^:private indent 14)
-
-(defn file-payload?
-  "Is p a browser file drag's payload: {:path text :kind :cue or :ilda}?"
-  [p]
-  (and (string? (:path p)) (contains? #{:cue :ilda} (:kind p))))
-
-(defn- cell-payload? [p]
-  (and (nat-int? (:col p)) (nat-int? (:row p))))
 
 (defn- folder-name [path]
   (.getName (File. ^String path)))
@@ -71,17 +59,12 @@
 
 (defn- drag-out [{:keys [kind path]}]
   (fn [^MouseEvent e]
-    (dd/start-drag! (.getSource e) drag-type {:path path :kind kind} [TransferMode/COPY])
+    (dd/start-drag! (.getSource e) dd/file-drag-type {:path path :kind kind} [TransferMode/COPY])
     (.consume e)))
-
-(defn- drop-cell-over [^DragEvent e]
-  (when (dd/has-payload? (.getDragboard e) :grid-cell)
-    (.acceptTransferModes e (into-array TransferMode [TransferMode/MOVE])))
-  (.consume e))
 
 (defn- drop-cell-into [folder]
   (fn [^DragEvent e]
-    (if-let [{:keys [col row]} (dd/read-payload e :grid-cell cell-payload?)]
+    (if-let [{:keys [col row]} (dd/read-payload e :grid-cell dd/cell-coords?)]
       (do (events/dispatch! {:event/type :grid/save-cue-file :col col :row row :folder folder})
           (.setDropCompleted e true))
       (.setDropCompleted e false))
@@ -113,7 +96,7 @@
       id (assoc :id id)
       draggable? (assoc :on-drag-detected (drag-out row)
                         :on-drag-done (dd/make-drag-done-handler))
-      folder? (assoc :on-drag-over drop-cell-over
+      folder? (assoc :on-drag-over (dd/make-drag-over-handler {:drag-type :grid-cell})
                      :on-drag-dropped (drop-cell-into path)))))
 
 (defn- place-menu [path i]
@@ -205,7 +188,7 @@
 (defn toggle-button
   "The cue grid header's button that shows or hides the browser."
   [{:keys [fx/context]}]
-  (let [open? (:open? (fx/sub-ctx context subs/browser))]
+  (let [open? (fx/sub-ctx context subs/browser-open?)]
     {:fx/type :toggle-button
      :id "cue-browser-toggle"
      :text "Browser"

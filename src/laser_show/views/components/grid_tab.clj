@@ -1,11 +1,9 @@
 (ns laser-show.views.components.grid-tab
   "The cue and effects grid tabs' layout: header, row letters and cells, which grow with
    the tab, their labels too (cell-size, label-size). The cells are sized for 4 rows,
-   and the rows under those scroll. Each of the 26 rows the cue grid can have keeps
-   a place of its own, so a row that comes or goes never takes the others out of
-   the scene, which would end a drag from one of their cells."
+   and the rows under those scroll; each of a grid's :max-rows keeps a place of its own,
+   so a row that comes or goes leaves the others where they are."
   (:require [cljfx.api :as fx]
-            [laser-show.state.extractors :as ex]
             [laser-show.css.core :as css]
             [laser-show.views.components.measured :as measured]
             [laser-show.views.components.text :as text]))
@@ -78,14 +76,14 @@
                   :font-size font-size}))})
 
 (defn- grid
-  [{:keys [fx/context size-sub cell-component size font-size]}]
+  [{:keys [fx/context size-sub max-rows cell-component size font-size]}]
   (let [[cols rows] (fx/sub-ctx context size-sub)]
     {:fx/type :v-box
      :spacing gap
      :padding padding
      :alignment :center
      :children (vec
-                 (for [row (range ex/max-cue-rows)
+                 (for [row (range max-rows)
                        :let [shown? (< row rows)]]
                    {:fx/type :v-box
                     :fx/key row
@@ -132,8 +130,8 @@
 
 (defn grid-with-labels
   "The grid with its row letters, each as high as its row. :size-sub as for
-   grid-header."
-  [{:keys [fx/context size-sub cell-component size font-size]}]
+   grid-header, :max-rows the most rows it can have (subs/max-cue-rows, effects-grid-rows)."
+  [{:keys [fx/context size-sub max-rows cell-component size font-size]}]
   (let [[_cols rows] (fx/sub-ctx context size-sub)
         [_ h] size]
     {:fx/type :h-box
@@ -153,12 +151,13 @@
                                 :style (font-style font-size)}))}
                 {:fx/type grid
                  :size-sub size-sub
+                 :max-rows max-rows
                  :cell-component cell-component
                  :size size
                  :font-size font-size}]}))
 
 (defn- grid-area
-  [{:keys [fx/context size-sub cell-component column-component width height]}]
+  [{:keys [fx/context size-sub max-rows cell-component column-component width height]}]
   (let [[cols rows] (fx/sub-ctx context size-sub)
         [w h :as size] (cell-size cols rows width height)
         font-size (label-size w h)
@@ -182,14 +181,15 @@
                  :style "-fx-padding: 0; -fx-background-insets: 0;"
                  :content {:fx/type grid-with-labels
                            :size-sub size-sub
+                           :max-rows max-rows
                            :cell-component cell-component
                            :size size
                            :font-size font-size}}]}))
 
 (defn generic-grid-tab
   "A grid tab: its header, hint, :empty-hint line and cells, as many as
-   :size-sub ([cols rows], subs/grid-size or subs/effects-grid-size) says."
-  [{:keys [size-sub cell-component column-component header-text hint-text empty-hint header-extra]}]
+   :size-sub ([cols rows], subs/grid-size or subs/effects-grid-size) says, of :max-rows."
+  [{:keys [size-sub max-rows cell-component column-component header-text hint-text empty-hint header-extra]}]
   {:fx/type :v-box
    :style (str "-fx-background-color: " (css/bg-primary) ";")
    :padding 16
@@ -213,5 +213,6 @@
                :v-box/vgrow :always
                :desc {:fx/type grid-area
                       :size-sub size-sub
+                      :max-rows max-rows
                       :cell-component cell-component
                       :column-component column-component}}]})

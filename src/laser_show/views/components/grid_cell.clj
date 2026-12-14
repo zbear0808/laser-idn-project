@@ -14,7 +14,6 @@
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
-            [laser-show.views.components.cue-browser :as cue-browser]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
 
@@ -53,7 +52,7 @@
 (defn- file-drag-over
   [cell-over]
   (fn [^DragEvent e]
-    (if (dd/has-payload? (.getDragboard e) cue-browser/drag-type)
+    (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
       (do (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY]))
           (.consume e))
       (cell-over e))))
@@ -61,8 +60,8 @@
 (defn- file-drag-dropped
   [cell-dropped col row]
   (fn [^DragEvent e]
-    (if (dd/has-payload? (.getDragboard e) cue-browser/drag-type)
-      (do (if-let [{:keys [path kind]} (dd/read-payload e cue-browser/drag-type cue-browser/file-payload?)]
+    (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
+      (do (if-let [{:keys [path kind]} (dd/read-payload e dd/file-drag-type dd/file-payload?)]
             (do (events/dispatch! {:event/type :grid/drop-file :path path :kind kind :col col :row row})
                 (.setDropCompleted e true))
             (.setDropCompleted e false))

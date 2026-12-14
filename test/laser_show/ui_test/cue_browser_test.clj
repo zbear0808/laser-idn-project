@@ -42,7 +42,7 @@
       (events/write-state! assoc-in [:project :current-file] (str (io/file dir "Club.zip")))
       (f dir))))
 
-(deftest ^:os-specific browser-toggle-test
+(deftest browser-toggle-test
   (ui/assert-visible! "#grid-cell-0-0")
   (is (not (ui/visible? "#cue-browser")) "closed in a new session")
   (open-browser!)
