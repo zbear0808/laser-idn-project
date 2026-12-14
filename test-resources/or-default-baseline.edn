@@ -5,10 +5,6 @@
 ;; delete an entry in the commit that removes its default, and a file's key
 ;; when it has none. Never add one. Delete this file when it is empty.
 {
-"src/laser_show/animation/chains.clj"
- [["create-group" "{:or {collapsed? false}}"]
-  ["create-group" "{:or {enabled? true}}"]
-  ["create-group" "{:or {name \"New Group\"}}"]]
 "src/laser_show/animation/cue_chains.clj"
  [["create-preset-instance" "{:or {effects []}}"]
   ["create-preset-instance" "{:or {enabled? true}}"]
