@@ -191,10 +191,9 @@
     (:no-room? fit) (assoc :no-room? true)))
 
 (defn projector-status
-  "One projector's entry in status at now-ns, given output-errors' snapshot
-   errors. The first that holds: a safety error, a stuck driver, an engine
-   error, a driver :error, the ended thread of a running engine (a stopping
-   one's run has ended), no frame yet (:starting), :streaming."
+  "One projector's entry in status at now-ns, given output-errors' snapshot errors. The first that
+   holds: a safety error, a stuck driver, an engine error, a driver :error, a running engine's ended
+   thread (not a stopping one's), no frame yet (:starting), :streaming."
   [{:keys [stats driver-status busy? running? thread] :as observation} errors id now-ns]
   (let [safety-error (:message (get errors [:safety id]))
         engine-error (:message (get errors [:engine id]))
