@@ -282,7 +282,7 @@
   "An add-on's title, \"Acme DAC 1.2\": its :name, else its :id, else
    fallback (the jar's file name, or nil for none), then its :version."
   [{:keys [id name version]} fallback]
-  (str/join " " (remove str/blank? [(or name (some-> id str) fallback) version])))
+  (str/join " " (remove str/blank? [(some #(when-not (str/blank? %) %) [name (some-> id str) fallback]) version])))
 
 (defn- display-name
   [descriptor id]

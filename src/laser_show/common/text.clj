@@ -25,8 +25,8 @@
 
 (defn number-text
   "x for a label: \"2\" when whole, else at most two places, \"2.5\",
-   \"0.33\"; NaN, the infinities and |x| past a long as Java writes them,
-   \"Infinity\"."
+   \"0.33\"; NaN and the infinities as Java writes them, \"Infinity\", and
+   |x| past a long in full, \"100000000000000000000.0\"."
   [x]
   (if-let [n (whole-long x)]
     (str n)
