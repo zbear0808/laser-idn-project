@@ -7,6 +7,13 @@
             [laser-show.state.domains :as domains]
             [laser-show.views.components.preview :as preview]))
 
+(deftest empty-message-test
+  (is (= "Nothing playing" (preview/empty-message {:stale? false :playing? false :target-name "Master"}))
+      "no cue plays")
+  (is (= "Nothing aimed at Left" (preview/empty-message {:stale? false :playing? true :target-name "Left"}))
+      "a cue plays, but not to this pane's target")
+  (is (= "Show clock stalled" (preview/empty-message {:stale? true :playing? true :target-name "Left"}))))
+
 (deftest cell-points-test
   (let [preview {:points [:every-point]
                  :ref-frames {:auto/left [:left] :graphics [:graphics]}

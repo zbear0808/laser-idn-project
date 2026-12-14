@@ -44,7 +44,16 @@
     (is (nil? (toolbar/parse-bpm typed)) (pr-str typed))))
 
 (def ^:private indicators
-  #{"status-indicator-connected" "status-indicator-connecting" "status-indicator-disconnected"})
+  #{"status-indicator-connected" "status-indicator-connecting" "status-indicator-disconnected" "status-indicator-off"})
+
+(deftest toolbar-dot-is-grey-when-off-test
+  (let [s0 (assoc (desc/starter-state) :projectors {:a {:name "Laser L" :host "10.0.0.9" :enabled? true}})
+        dot #(filterv indicators (desc/style-classes (desc/main-window % :grid) "streaming-indicator"))]
+    (is (= ["status-indicator-off"] (dot s0)) "Stream off at launch: grey, not red")
+    (is (= ["status-indicator-off"] (dot (-> s0 (assoc-in [:projectors :a :enabled?] false)
+                                             (assoc-in [:backend :streaming :running?] true)
+                                             (assoc-in output-runtime/status-path {:engines 0 :wanted 0 :pending? false :projectors {}}))))
+        "Stream on with no laser On: grey too")))
 
 (deftest toolbar-follows-published-start-progress-test
   (let [projector (fn [n host] {:name n :host host :enabled? true})

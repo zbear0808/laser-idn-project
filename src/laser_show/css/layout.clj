@@ -43,6 +43,9 @@
        
        ".status-indicator-connecting"
        {:-fx-background-color accent-warning}
+
+       ".status-indicator-off"
+       {:-fx-background-color text-muted}
        
        ".output-held-chip"
        {:-fx-background-color accent-warning

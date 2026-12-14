@@ -264,7 +264,8 @@
    :style-class ["status-indicator"
                  (case state
                    :streaming "status-indicator-connected"
-                   (:starting :mixed :stopping :idle) "status-indicator-connecting"
+                   (:starting :mixed :stopping) "status-indicator-connecting"
+                   (:stopped :idle) "status-indicator-off"
                    "status-indicator-disconnected")]})
 
 (defn- output-held-chip

@@ -444,3 +444,17 @@
         (is (= #{:crowd-scanning} (:tags (projector :a))))
         (is (= #{:crowd-scanning :graphics} (:tags (projector :b)))))
       (is (= depth (fixtures/undo-depth)) "no undo step"))))
+
+(deftest an-empty-scan-says-what-to-check-test
+  (let [robot (ui/robot)]
+    (ui/click! robot "#projectors-tab")
+    (ui/assert-text! "#rig-header-count" "No lasers yet: Scan finds them, or add one with Add Manual...")
+    (events/dispatch! {:event/type :projectors/scan-complete :devices [] :warnings [] :timeout-ms 3000
+                       :networks [{:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}]})
+    (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "no laser answered within 3 s"))
+    (is (str/includes? (ui/node-text "#rig-header-scan") "(en0)") "it names the networks this computer is on")
+    (is (not (ui/visible? "#rig-header-count")) "the sentence takes the hint's place")
+    (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1)] :warnings []
+                       :timeout-ms 3000 :networks []})
+    (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "found 1 output, 1 new: it's Off until you tick On."))
+    (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")))

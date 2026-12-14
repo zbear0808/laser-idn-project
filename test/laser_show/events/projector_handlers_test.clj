@@ -1853,3 +1853,34 @@
     (is (= [(update (nova "NV-7" 0 1) :outputs #(vec (rest %))) (zeta "0x1A2B" "10.0.0.9")]
            (get-in after [:projector-ui :discovered-devices]))
         "its output leaves the scan's list; the device's other output and other devices stay")))
+
+(def ^:private words-networks
+  [{:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}])
+
+(deftest scan-result-is-kept-test
+  (let [scanning (update sample-state :projector-ui assoc :scanning? true :scan-id :s1)
+        complete (fn [state devices]
+                   (:state (projector-handlers/handle {:event/type :projectors/scan-complete :scan-id :s1 :time 5000
+                                                       :devices devices :warnings [] :networks words-networks
+                                                       :timeout-ms 3000 :state state})))
+        unit {:address "10.0.0.5" :host-name "Truss" :port 7255 :unit-id "U1" :driver :idn
+              :services [{:service-id 1 :name "A"} {:service-id 2 :name "B"}]}]
+    (is (= {:at-ms 5000 :failed? false :found 0 :new 0 :moved 0 :timeout-ms 3000 :networks words-networks}
+           (get-in (complete scanning []) [:rig-ui :last-scan]))
+        "an empty scan is kept, with this computer's networks, so the header can say what to check")
+    (is (= {:found 2 :new 2}
+           (select-keys (get-in (complete scanning [unit]) [:rig-ui :last-scan]) [:found :new]))
+        "a unit's two laser outputs count as two, both new")
+    (is (= {:found 3}
+           (select-keys (get-in (complete scanning [{:driver :acme/nova :device-key "n1"
+                                                    :outputs [{:output-id 1} {:output-id 2} {:output-id 3}]}])
+                                [:rig-ui :last-scan])
+                        [:found]))
+        "a driver device counts its outputs")
+    (is (= {:at-ms 7000 :failed? true :error "Network is unreachable"}
+           (get-in (projector-handlers/handle {:event/type :projectors/scan-failed :scan-id :s1 :time 7000
+                                               :error "Network is unreachable" :state scanning})
+                   [:state :rig-ui :last-scan])))
+    (testing "a stale scan's result keeps nothing"
+      (is (= {} (projector-handlers/handle {:event/type :projectors/scan-complete :scan-id :old :time 5000
+                                            :devices [] :state scanning}))))))
