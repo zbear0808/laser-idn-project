@@ -1,0 +1,82 @@
+#!/bin/bash
+# Starts an installed Laser Show launcher headless, with its app folder in a
+# temp dir, and waits for the started line in its log. Used by release.yml.
+set -u -o pipefail
+
+usage() {
+  cat <<'EOF'
+usage: scripts/launcher-smoke APP_DIR LAUNCHER [ARG...]
+  APP_DIR   a new folder for the app's files (-Dlaser-show.app-dir): the log is
+            APP_DIR/logs/laser-show.log
+  LAUNCHER  the installed launcher (LaserShow.exe, Contents/MacOS/LaserShow,
+            /opt/lasershow/bin/LaserShow), started with ARGs
+
+Sets JAVA_TOOL_OPTIONS (which a jpackage launcher's JVM reads, where it ignores
+JDK_JAVA_OPTIONS) to the app folder and the headless JavaFX platform. Waits up to
+LAUNCHER_SMOKE_TIMEOUT seconds (default 120) for "Laser Show application
+started" in the log, then stops the launcher and prints the log. With
+LAUNCHER_SMOKE_VERSION set, the log's start line must name that version.
+Exit: 0 started, 1 it exited first, timed out or named another version, 2 usage.
+EOF
+}
+
+[ $# -ge 2 ] || { usage >&2; exit 2; }
+app_dir=$1
+shift
+TIMEOUT=${LAUNCHER_SMOKE_TIMEOUT:-120}
+case $TIMEOUT in ''|*[!0-9]*) echo "launcher-smoke: LAUNCHER_SMOKE_TIMEOUT must be whole seconds" >&2; exit 2 ;; esac
+[ -e "$app_dir" ] && { echo "launcher-smoke: $app_dir exists: give a new folder" >&2; exit 2; }
+[ -x "$1" ] || { echo "launcher-smoke: no launcher at $1" >&2; exit 1; }
+
+mkdir -p "$app_dir"
+java_dir=$app_dir
+command -v cygpath >/dev/null && java_dir=$(cygpath -w "$app_dir")
+case $java_dir in *' '*) echo "launcher-smoke: APP_DIR can't hold a space (JAVA_TOOL_OPTIONS splits on them)" >&2; exit 2 ;; esac
+log=$app_dir/logs/laser-show.log
+started='Laser Show application started'
+
+export JAVA_TOOL_OPTIONS="-Dlaser-show.app-dir=$java_dir -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true"
+echo "launcher-smoke: $* (JAVA_TOOL_OPTIONS=$JAVA_TOOL_OPTIONS)"
+"$@" >"$app_dir/stdout.txt" 2>&1 &
+pid=$!
+
+stop_launcher() {
+  kill -0 $pid 2>/dev/null || return 0
+  if [ -r "/proc/$pid/winpid" ] && command -v taskkill >/dev/null; then
+    taskkill //F //T //PID "$(cat "/proc/$pid/winpid")" >/dev/null 2>&1
+  fi
+  kill $pid 2>/dev/null
+  local end=$((SECONDS + 15))
+  while kill -0 $pid 2>/dev/null && [ $SECONDS -lt $end ]; do sleep 1; done
+  kill -9 $pid 2>/dev/null
+  wait $pid 2>/dev/null
+}
+
+show_output() {
+  echo "----- $log"
+  [ -r "$log" ] && cat "$log" || echo "(no log)"
+  echo "----- the launcher's stdout and stderr"
+  cat "$app_dir/stdout.txt"
+  echo "-----"
+}
+
+result=timeout
+end=$((SECONDS + TIMEOUT))
+while [ $SECONDS -lt $end ]; do
+  if [ -r "$log" ] && grep -q "$started" "$log"; then result=started; break; fi
+  kill -0 $pid 2>/dev/null || { result=exited; break; }
+  sleep 1
+done
+[ $result = exited ] && [ -r "$log" ] && grep -q "$started" "$log" && result=started
+stop_launcher
+show_output
+
+case $result in
+  timeout) echo "launcher-smoke: no \"$started\" in $log after $TIMEOUT s" >&2; exit 1 ;;
+  exited) echo "launcher-smoke: the launcher exited before \"$started\"" >&2; exit 1 ;;
+esac
+if [ -n "${LAUNCHER_SMOKE_VERSION:-}" ] && ! grep -qF "Laser Show $LAUNCHER_SMOKE_VERSION ·" "$log"; then
+  echo "launcher-smoke: the log's start line doesn't name version $LAUNCHER_SMOKE_VERSION" >&2
+  exit 1
+fi
+echo "launcher-smoke: started"
