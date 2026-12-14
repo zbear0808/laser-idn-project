@@ -3,6 +3,8 @@
    default show, asking first about unsaved changes."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.history :as history-handlers]
+            [laser-show.events.show-lock :as show-lock]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -62,4 +64,11 @@
         "the example's cues")
     (is (= [10 6] (get-in s [:grid :size])) "on its BEYOND page's grid")
     (is (nil? (get-in s [:project :current-file])) "no file: Save asks where")
-    (is (false? (get-in s [:project :dirty?])))))
+    (is (false? (get-in s [:project :dirty?])))
+    (is (empty? (get-in s [:history :undo-stack])) "no Undo back to the show it replaced, as after New")))
+
+(deftest file-events-that-replace-the-show-agree-test
+  (doseq [type [:file/new-project :file/open :file/open-result :file/project-loaded :file/open-recent
+                :file/open-example :file/example-loaded]]
+    (is (contains? history-handlers/history-excluded-events type) (str type " leaves no Undo step"))
+    (is (contains? show-lock/blocked-events type) (str type " is refused while the show is locked"))))

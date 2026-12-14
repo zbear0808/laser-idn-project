@@ -509,7 +509,8 @@
             (ui/click-node! robot (in-stage (stage) "#recovery-offer-decline"))
             (ui/wait-for! #(not (ui/window-showing? "Recover unsaved work")))
             (ui/wait-for! #(some (fn [n] (str/starts-with? n "declined-")) (.list (io/file dir "recovery"))))
-            (is (nil? (cue-name 3 3)))
+            (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains [3 3] :name]) (cue-name 3 3))
+                "the default show's cue, not the copy's")
             (is (not (.exists (io/file dir "recovery" "show.zip"))))))
         (finally
           (recovery-store/discard! recovery-store/flush-ms))))))

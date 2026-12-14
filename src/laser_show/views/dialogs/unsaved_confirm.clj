@@ -1,9 +1,10 @@
 (ns laser-show.views.dialogs.unsaved-confirm
-  "Asks what to do with unsaved changes before New, Open or closing, and on closing what
-   to do when the rig file couldn't take the last rig changes (:reason :rig). State:
-   [:ui :dialogs :unsaved-confirm]; the buttons send :file/confirm-save (or -retry),
-   -discard and -cancel."
+  "Asks what to do with unsaved changes before New, Open, Open Example or
+   closing, and on closing what to do when the rig file couldn't take the last
+   rig changes (:reason :rig). State: [:ui :dialogs :unsaved-confirm]; the
+   buttons send :file/confirm-save (or -retry), -discard and -cancel."
   (:require [cljfx.api :as fx]
+            [laser-show.state.examples :as examples]
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))
 
@@ -18,6 +19,8 @@
     :file/new-project "creating a new project"
     :file/open "opening another project"
     :file/open-result (str "opening " (project-name (:file-path pending)))
+    :file/open-recent (str "opening " (project-name (:file-path pending)))
+    :file/open-example (str "opening the example " (:name (examples/example (:example pending))))
     "closing"))
 
 (defn- question

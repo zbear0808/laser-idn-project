@@ -1,6 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.menu-bar-test
   "Menu bar in the title bar."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.common.app-dirs :as app-dirs]
@@ -17,7 +18,7 @@
   (:import [java.io File]
            [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control CheckMenuItem Menu MenuButton MenuItem]
+           [javafx.scene.control CheckMenuItem Labeled Menu MenuButton MenuItem]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage Popup Stage Window]))
 
@@ -55,6 +56,8 @@
       (let [item (ui/menu-item menu {:id "menu-open-example-boxes-1"})]
         (ui/on-fx-thread #(.fire item)))
       (ui/assert-visible! "#unsaved-confirm-dialog")
+      (is (str/includes? (ui/on-fx-thread #(.getText ^Labeled (ui/query "#unsaved-message"))) "before opening the example Boxes 1")
+          "it names the example")
       (is (not= example (cues)) "not opened yet"))
     (testing "Don't Save opens it, with no file"
       (ui/click! (ui/robot) "#unsaved-discard")
