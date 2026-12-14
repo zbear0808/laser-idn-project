@@ -1,7 +1,7 @@
 (ns laser-show.services.show-clock-test
   "The show clock thread and its tick (plans/2026-11-17-show-clock/01@779b0cf8–04 §8).
    Most tests tick by hand; the ones that need the thread start it."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [cljfx.event-handler :as event-handler]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -77,7 +77,7 @@
   ([chains] (init! chains nil))
   ([chains shows]
    (state/init-state! (cond-> (-> (domains/build-initial-state)
-                                  (assoc-in [:chains :cue-chains] chains)
+                                  (tg/set-cues chains)
                                   (assoc-in [:timing :bpm] 120.0))
                         shows (assoc-in [:chains :shows] shows)))
    (show-time/reset-runtime!)))
@@ -108,10 +108,10 @@
   (show-clock/start!)
   (Thread/sleep 100)
   (let [tick0 (:tick @show-time/!runtime)
-        beats0 (position [0 0])]
+        beats0 (position (tg/ck 0 0))]
     (Thread/sleep 1000)
     (let [ticks (- (:tick @show-time/!runtime) tick0)
-          beats (- (position [0 0]) beats0)]
+          beats (- (position (tg/ck 0 0)) beats0)]
       (is (<= 55 ticks 62) (str ticks " ticks in 1 s"))
       (is (< 1.9 beats 2.1) (str beats " beats in 1 s at 120 BPM")))))
 
@@ -186,7 +186,7 @@
     (let [samples (atom [])
           sampling (atom true)
           sampler (future (while @sampling
-                            (swap! samples conj (position [0 0]))
+                            (swap! samples conj (position (tg/ck 0 0)))
                             (Thread/sleep 2)))
           handle timing/handle]
       (with-redefs [timing/handle (fn [event] (Thread/sleep 300) (handle event))]
@@ -248,11 +248,11 @@
     (with-redefs [reload/discover-namespaces (constantly [])]
       (is (:success? (reload/reload-app-code!))))
     (let [tick (:tick @show-time/!runtime)
-          beats (position [0 0])]
+          beats (position (tg/ck 0 0))]
       (Thread/sleep 200)
       (is (show-clock/running?))
       (is (< tick (:tick @show-time/!runtime)) "still ticking")
-      (is (< beats (position [0 0])) "and the cue still moves"))))
+      (is (< beats (position (tg/ck 0 0))) "and the cue still moves"))))
 
 (defn- with-engines
   ([n f] (with-engines n {} f))
@@ -337,17 +337,17 @@
   (testing "playing"
     (trigger! 0 0)
     (let [s (show-clock/tick! 16666667)
-          r (get-in @show-time/!runtime [:runs (get-in (state/get-raw-state) [:playback :active-cues [0 0] :run])])]
+          r (get-in @show-time/!runtime [:runs (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0) :run])])]
       (is (true? (:playing? s)))
-      (is (= [[0 0]] (map :cell (:cues s))))
+      (is (= [(tg/ck 0 0)] (map :cell (:cues s))))
       (is (seq (get-in s [:cues 0 :zone-frames :all])))
       (is (= (:accumulated-beats r) (get-in s [:projector-ctx :accumulated-beats]))
           "projector effects run at the first cue's timing")
       (is (= 120.0 (get-in s [:projector-ctx :bpm])))
       (is (number? (:render-us s)))
-      (is (= {[0 0] (:accumulated-beats r)} (:positions s)) "where each cue is, for the screen")
-      (is (= (:accumulated-beats r) (show-time/cue-beats s [0 0])))
-      (is (nil? (show-time/cue-beats s [1 0])) "not playing"))))
+      (is (= {(tg/ck 0 0) (:accumulated-beats r)} (:positions s)) "where each cue is, for the screen")
+      (is (= (:accumulated-beats r) (show-time/cue-beats s (tg/ck 0 0))))
+      (is (nil? (show-time/cue-beats s (tg/ck 1 0))) "not playing"))))
 
 (defn- two-lasers! []
   (state/swap-state! assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :enabled? true :zone-groups []}
@@ -489,7 +489,7 @@
     (trigger! 2 0)
     (trigger! 3 0)
     (let [s (ticks! 2)]
-      (is (= {[2 0] [:auto/left] [3 0] [:graphics]}
+      (is (= {(tg/ck 2 0) [:auto/left] (tg/ck 3 0) [:graphics]}
              (into {} (map (fn [{:keys [cell zone-frames]}] [cell (vec (keys zone-frames))])) (:cues s)))))))
 
 (deftest show-key-ignores-column-target-test
@@ -503,15 +503,15 @@
       (trigger! 0 0)
       (state/swap-state! update :playback cue-timing/activate-cue sk (random-uuid) {:timeline? true :start-beat 0.0})
       (let [s (ticks! 2)]
-        (is (= {[0 0] [:auto/left] sk [:graphics]}
+        (is (= {(tg/ck 0 0) [:auto/left] sk [:graphics]}
                (into {} (map (fn [{:keys [cell zone-frames]}] [cell (vec (keys zone-frames))])) (:cues s))))
         (is (not (contains? (output-errors/snapshot) [:render sk])))))))
 
 (deftest edited-cells-name-a-shows-key-test
   (let [u #uuid "00000000-0000-0000-0000-0000000005a1"
         edited #'show-clock/edited-cells]
-    (is (= #{[1 2] [:show u]}
-           (edited {:ui {:dialogs {:cue-chain-editor {:open? true :col 1 :row 2}
+    (is (= #{(tg/ck 1 2) [:show u]}
+           (edited {:ui {:dialogs {:cue-chain-editor {:open? true :cue (tg/cid 1 2)}
                                    :timeline-cue-editor {:open? true :show-id u}}}})))
     (is (= #{} (edited {:ui {:dialogs {:timeline-cue-editor {:open? true :col 3 :row 0}}}}))
         "the timeline editor yields only its show's key, never a cell")
@@ -547,16 +547,16 @@
                                                             (throw (ex-info "test: render failed" {}))
                                                             (apply render chain args)))]
       (let [cues (into {} (map (juxt :cell :zone-frames)) (:cues (ticks! 2)))]
-        (is (= {} (get cues [1 0])) "the failing cue renders nothing")
-        (is (seq (get-in cues [[0 0] :all])) "the other still renders")
-        (is (contains? (output-errors/snapshot) [:render [1 0]]))))))
+        (is (= {} (get cues (tg/ck 1 0))) "the failing cue renders nothing")
+        (is (seq (get-in cues [(tg/ck 0 0) :all])) "the other still renders")
+        (is (contains? (output-errors/snapshot) [:render (tg/ck 1 0)]))))))
 
 (deftest a-start-forgets-the-runs-that-failed-test
   (output-errors/report! [:run [:show #uuid "00000000-0000-0000-0000-0000000000f3"]] "test: a run that threw")
-  (output-errors/report! [:run [0 0]] "test: a follower that threw")
-  (output-errors/report! [:render [1 0]] "test: a render that threw")
+  (output-errors/report! [:run (tg/ck 0 0)] "test: a follower that threw")
+  (output-errors/report! [:render (tg/ck 1 0)] "test: a render that threw")
   (show-clock/start!)
-  (is (= #{[:render [1 0]]} (set (keys (output-errors/snapshot))))
+  (is (= #{[:render (tg/ck 1 0)]} (set (keys (output-errors/snapshot))))
       "review 03 #4's [:run …] keys are forgotten, with no recovery line; the others wait for their own success"))
 
 (deftest preview-zones-have-blanking-between-cues-test
@@ -571,7 +571,7 @@
       (is (= (+ (count a) 2 (count b)) (count zone)))
       (is (every? (fn [[_ _ r g b]] (= 0.0 r g b)) jump) "dark from the end of one to the start of the next")
       (is (= (frames/concatenate-frames [a b]) zone))
-      (is (= #{[0 0] [1 0]} (set (keys (:cue-destinations @(:preview s)))))))))
+      (is (= #{(tg/ck 0 0) (tg/ck 1 0)} (set (keys (:cue-destinations @(:preview s)))))))))
 
 (deftest render-is-timed-test
   (init! {[0 0] (cue :circle)})
@@ -698,7 +698,7 @@
       (let [s (ticks! 2)
             points (compose/cue-points (get-in s [:cues 0 :zone-frames]) (:routing s) :p1)]
         (is (< 1990 points 2200))
-        (is (= {[0 0] {:projector :p1 :points (* 10 (Math/round (/ points 10.0))) :fps (Math/round (/ 25000.0 points))
+        (is (= {(tg/ck 0 0) {:projector :p1 :points (* 10 (Math/round (/ points 10.0))) :fps (Math/round (/ 25000.0 points))
                        :min-fps 20 :scan-rate 25000}}
                (cue-warnings))
             "the heavy cue at its worst laser (both draw it; p1 has the lower index), the light one not at all")
@@ -709,9 +709,9 @@
 
 (deftest cue-warnings-round-only-finite-numbers-test
   (testing "review 02 B5: a warning's number that isn't finite is nil, so the tick's status still goes"
-    (with-redefs [compose/cue-warnings (constantly {[0 0] {:projector :p1 :points 2013 :fps ##NaN :min-fps nil
+    (with-redefs [compose/cue-warnings (constantly {(tg/ck 0 0) {:projector :p1 :points 2013 :fps ##NaN :min-fps nil
                                                            :scan-rate 25000 :item {:id :x :points ##Inf}}})]
-      (is (= {[0 0] {:projector :p1 :points 2010 :fps nil :min-fps nil :scan-rate 25000 :item {:id :x :points nil}}}
+      (is (= {(tg/ck 0 0) {:projector :p1 :points 2010 :fps nil :min-fps nil :scan-rate 25000 :item {:id :x :points nil}}}
              (#'show-clock/cue-warnings {}))))))
 
 (deftest edited-cue-names-its-heaviest-item-test
@@ -721,10 +721,10 @@
   (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
     (ticks! 2)
     (is (some? (cue-warnings)))
-    (is (not (contains? (get (cue-warnings) [0 0]) :item)) "its editor is closed: no item counts")
-    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0})
+    (is (not (contains? (get (cue-warnings) (tg/ck 0 0)) :item)) "its editor is closed: no item counts")
+    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue (tg/cid 0 0)})
     (ticks! 20 50000000)
-    (is (= {:id :big :points 2000} (get-in (cue-warnings) [[0 0] :item])) "open: the circle's 2,000 points")
+    (is (= {:id :big :points 2000} (get-in (cue-warnings) [(tg/ck 0 0) :item])) "open: the circle's 2,000 points")
     (testing "the timeline editor's show too, played under its key"
       (let [u #uuid "00000000-0000-0000-0000-0000000005a1"
             u2 #uuid "00000000-0000-0000-0000-0000000005a2"
@@ -737,7 +737,7 @@
         (events/event-handler {:event/type :timeline/play :show-id u :from 0.0})
         (ticks! 20 400000000)
         (is (= :big (get-in (cue-warnings) [sk :item :id])))
-        (is (not (contains? (get (cue-warnings) [0 0]) :item)) "the grid cue's editor is closed")
+        (is (not (contains? (get (cue-warnings) (tg/ck 0 0)) :item)) "the grid cue's editor is closed")
         (testing "another show's editor: not this show's"
           (state/swap-state! assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u2})
           (ticks! 20 750000000)
@@ -754,10 +754,10 @@
     (trigger! 0 0)
     (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (ticks! 2)
-      (is (= :p1 (get-in (cue-warnings) [[0 0] :projector])) "both draw its 2,000 points under 20 fps; p1 has the lower index")
+      (is (= :p1 (get-in (cue-warnings) [(tg/ck 0 0) :projector])) "both draw its 2,000 points under 20 fps; p1 has the lower index")
       (state/swap-state! assoc-in [:chains :projector-effects :p1 :items] [decimate])
       (ticks! 20 50000000)
-      (is (= :p2 (get-in (cue-warnings) [[0 0] :projector])) "p1 draws 833 of them: only p2 is too slow")
+      (is (= :p2 (get-in (cue-warnings) [(tg/ck 0 0) :projector])) "p1 draws 833 of them: only p2 is too slow")
       (state/swap-state! assoc-in [:chains :projector-effects :p2 :items] [decimate])
       (ticks! 20 400000000)
       (is (nil? (cue-warnings)) "both do: no ⚠"))))
@@ -1145,13 +1145,13 @@
           (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "A and B: one frame under both")
           (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
         (testing "a grid edited while it plays shows from the next tick (08 invariant 8)"
-          (let [target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}]
+          (let [target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id g1}]
             (events/event-handler {:event/type :step-grid/open :target target})
             (events/event-handler {:event/type :step-grid/toggle :target target :row :auto/right :step 0}))
           (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667))))))))))
 
 (deftest new-show-rejects-old-chase-reports-test
-  (let [c [2 0]
+  (let [c (tg/ck 2 0)
         follower {:editor-type :timeline
                   :tracks [{:id :t :type :track}]
                   :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
@@ -1176,7 +1176,7 @@
                                     (events/event-handler report)
                                     (identical? before (now))))
                                 reports))]
-    (init! {c follower})
+    (init! {[2 0] follower})
     (state/swap-state! #(-> % persistent/begin-document (assoc-in [:project :current-file] file) history/mark-clean))
     (let [d1 (doc)
           saved (persistent/project-files (now))
@@ -1207,7 +1207,7 @@
           (let [d3 (doc)]
             (is (= file (get-in (now) [:project :current-file])) "it opened")
             (is (not-any? #{d3} [nil d1]))
-            (is (= (get-in saved ["content.edn" :chains :cue-chains c]) (get-in (now) [:chains :cue-chains c])))
+            (is (= (get-in saved ["content.edn" :chains :cue-chains (tg/sid c)]) (get-in (now) (tg/cue-path (now) c))))
             (is (unchanged-by? held) "even the old show's On for that cue changes nothing")
             (let [s (tick-at! 220 3605.79)
                   [on3 :as ons3] (chases)]
@@ -1392,7 +1392,7 @@
             :effects [{:id live-fx :effect-id :rotation :enabled? true :params {:angle 0.0}}]}]})
 
 (def ^:private live-turn
-  {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0] :effect-path [0 :effects 0]
+  {:event/type :chain/update-param :domain :cue-chains :entity-key (tg/cid 0 0) :effect-path [0 :effects 0]
    :owner-id live-item :effect-instance-id live-fx :param-key :angle :value 90.0
    :history/gesture-id live-press :interaction/type :drag})
 
@@ -1464,7 +1464,7 @@
             live (cue-points snap)]
         (is (seq plain))
         (is (not= plain live) "the next tick renders the live angle")
-        (is (== 0.0 (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items 0 :effects 0 :params :angle]))
+        (is (== 0.0 (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items 0 :effects 0 :params :angle)))
             "app state still holds the old one")
         (is (= (me/engine-inputs (state/get-raw-state) wall) (:engine-inputs snap))
             "the engines' inputs come from app state, not the live state")

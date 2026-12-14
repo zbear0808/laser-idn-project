@@ -3,7 +3,8 @@
    learning and buttons, deleting the playing vibe and undoing it, and the tap menus
    (the other tabs' look is vibes-desc-test's). The picker's cells take the robot's
    clicks."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.events :as input-events]
@@ -95,31 +96,31 @@
     (ui/click! robot "#vibe-add")
     (ui/wait-for! #(= :vibe-3 (edited)))
     (ui/click! robot "#pick-cell-5-0")
-    (ui/wait-for! #(= [[5 0]] (hit)))
+    (ui/wait-for! #(= [(tg/ck 5 0)] (hit)))
     (ui/click! robot "#pick-cell-2-0")
-    (ui/wait-for! #(= [[5 0] [2 0]] (hit)))
-    (is (= [[5 0] [2 0]] (hit)) "a pool's order is the order of the clicks")
+    (ui/wait-for! #(= [(tg/ck 5 0) (tg/ck 2 0)] (hit)))
+    (is (= [(tg/ck 5 0) (tg/ck 2 0)] (hit)) "a pool's order is the order of the clicks")
     (is (= "Edit Vibe Cues" (undo-label)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pick-2-0" "vibe-pick-in"))
     (ui/assert-text! "#vibe-pick-2-0-pos" "2")
     (testing "a click on a cell in the pool takes it out"
       (ui/click! robot "#pick-cell-5-0")
-      (ui/wait-for! #(= [[2 0]] (hit)))
+      (ui/wait-for! #(= [(tg/ck 2 0)] (hit)))
       (ui/wait-for! #(not (ui/has-style-class? "#vibe-pick-5-0" "vibe-pick-in"))))
     (testing "an empty cell isn't put in"
       (let [steps (count (undo-stack))]
         (ui/click! robot "#pick-cell-0-2")
         (is (events/flush!))
-        (is (= [[2 0]] (hit)))
+        (is (= [(tg/ck 2 0)] (hit)))
         (is (= steps (count (undo-stack))))))
     (testing "the BED slot holds one cell; HIT's cells say they are HIT's"
       (ui/click! robot "#vibe-slot-bed")
       (ui/wait-for! #(ui/has-style-class? "#vibe-slot-bed" "vibe-slot-active"))
       (ui/assert-text! "#vibe-pick-2-0-roles" "HIT")
       (ui/click! robot "#pick-cell-1-0")
-      (ui/wait-for! #(= [1 0] (vibes :library :vibe-3 :bed)))
+      (ui/wait-for! #(= (tg/ck 1 0) (vibes :library :vibe-3 :bed)))
       (ui/click! robot "#pick-cell-3-0")
-      (ui/wait-for! #(= [3 0] (vibes :library :vibe-3 :bed)))
+      (ui/wait-for! #(= (tg/ck 3 0) (vibes :library :vibe-3 :bed)))
       (ui/wait-for! #(= #{"#vibe-pick-3-0"} (set (map (fn [n] (str "#" (.getId ^Node n))) (ui/query-all ".vibe-pick-in"))))))))
 
 (deftest fx-picker-switches-the-playing-vibes-effects-test
@@ -146,7 +147,7 @@
     (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-make-from-rows")
     (ui/wait-for! #(= [:vibe-1 :vibe-2 :vibe-3] (vibes :order)))
-    (is (= ["Row A" (mapv #(vector % 0) (range 8))]
+    (is (= ["Row A" (mapv #(tg/ck % 0) (range 8))]
            ((juxt :name (comp :cells :hit)) (vibes :library :vibe-3))))
     (is (= "Make Vibes From Rows" (undo-label)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-card-vibe-3" "vibe-card-selected"))
@@ -338,7 +339,7 @@
     (ui/assert-text! "#vibe-header-name" "LINES")
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (ui/mouse-click! robot "#vibe-pad-hit")
-    (ui/wait-for! #(#{[5 0] [7 0]} (rt :voices :hit :cell)))))
+    (ui/wait-for! #(#{(tg/ck 5 0) (tg/ck 7 0)} (rt :voices :hit :cell)))))
 
 (deftest undo-restores-a-deleted-vibe-test
   (let [robot (ui/robot)

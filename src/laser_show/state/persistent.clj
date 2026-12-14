@@ -16,6 +16,7 @@
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
@@ -65,6 +66,13 @@
 (defn- grid-cell? [k]
   (and (vector? k) (= 2 (count k)) (every? integer? k)))
 
+(defn- check-chain!
+  [member at chain]
+  (when-not (map? chain)
+    (throw (format-error member at "is not a map")))
+  (when-not (u/maps-or-nil? (:items chain))
+    (throw (format-error member (conj at :items) "is not a sequence of maps"))))
+
 (defn- check-grid!
   [member data path]
   (let [cells (get-in data path)]
@@ -74,10 +82,38 @@
             :let [at (conj path k)]]
       (when-not (grid-cell? k)
         (throw (format-error member at "is not a [col row] cell")))
-      (when-not (map? cell)
-        (throw (format-error member at "is not a map")))
-      (when-not (u/maps-or-nil? (:items cell))
-        (throw (format-error member (conj at :items) "is not a sequence of maps"))))))
+      (check-chain! member at cell))))
+
+(defn- check-cues!
+  [content-member content metadata-member metadata]
+  (let [chains-path (grid/chains-path :cues)
+        layout-path (grid/layout-path :cues)
+        cues (get-in content chains-path)
+        layout (get-in metadata layout-path)]
+    (when-not (map? cues)
+      (throw (format-error content-member chains-path "is not a map")))
+    (doseq [[id cue] cues
+            :let [at (conj chains-path id)]]
+      (when-not (uuid? id)
+        (throw (format-error content-member at "is not a cue id (a uuid)")))
+      (check-chain! content-member at cue))
+    (when-not (or (nil? layout) (map? layout))
+      (throw (format-error metadata-member layout-path "is not a map")))
+    (reduce-kv (fn [seen slot id]
+                 (let [at (conj layout-path slot)]
+                   (when-not (grid/slot? slot)
+                     (throw (format-error metadata-member at "is not a [col row] slot")))
+                   (when-not (contains? cues id)
+                     (throw (format-error metadata-member at "names no cue")))
+                   (when (contains? seen id)
+                     (throw (format-error metadata-member layout-path (str "places cue " id " twice"))))
+                   (conj seen id)))
+               #{}
+               (or layout {}))
+    (let [placed (set (vals layout))]
+      (doseq [[id cue] (sort-by (comp str key) cues)
+              :when (and (seq (:items cue)) (not (contains? placed id)))]
+        (throw (format-error content-member (conj chains-path id) "is not on the grid"))))))
 
 (defn- check-shows!
   [member data]
@@ -99,8 +135,8 @@
 
 (defn checked-project-files
   "files ({filename data}) when they hold a show, else throws ex-info
-   {:member :path}: content.edn a map whose :chains has :cue-chains and
-   :effect-chains maps of [col row] cells; every mapped path present a map."
+   {:member :path}: :cue-chains {id cue}, each cue with items placed once by
+   [:grid :cues] {[col row] id}, :effect-chains by slot, each path a map."
   [files]
   (let [content (:content zip-filenames)]
     (when-not (map? files)
@@ -118,7 +154,8 @@
           (throw (format-error member path "is not a map")))))
     (when-not (map? (get-in files [content :chains]))
       (throw (format-error content [:chains] "is not a map")))
-    (check-grid! content (get files content) [:chains :cue-chains])
+    (check-cues! content (get files content) (:project-metadata zip-filenames)
+                 (get files (:project-metadata zip-filenames)))
     (check-grid! content (get files content) [:chains :effect-chains])
     (check-shows! content (get files content))
     files))
@@ -152,9 +189,10 @@
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.
-   Effect cells vibe mode switched on are written off (vibe-switches-off)."
+   Effect cells vibe mode switched on are written off (vibe-switches-off);
+   a cell holding nothing that nothing names isn't written (grid/prune-empty)."
   [state]
-  (let [state (vibe-switches-off state)]
+  (let [state (grid/prune-empty (vibe-switches-off state))]
     (into {}
           (keep (fn [[file-key filename]]
                   (when-let [{:keys [paths]} (get persistent-state-mapping file-key)]
@@ -247,6 +285,13 @@
   [bpm]
   (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
+(defn- grown-to-layout
+  [state]
+  (let [size (get-in state [:grid :size])
+        [cols rows] (if (grid/size? size) size [domains/default-grid-cols domains/default-grid-rows])
+        [c r] (grid/extent state)]
+    (assoc-in state [:grid :size] [(max (long cols) (long c)) (max (long rows) (long r))])))
+
 (defn apply-loaded-project
   "state with the show replaced by zip-contents (read-project's; not a show
    throws), clean, with a new identity, on this machine's rig (D-30): see
@@ -263,6 +308,7 @@
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
+        (grown-to-layout)
         (u/update-same :chains kf/filled)
         (library/vibe-role-defaults)
         (rig-file/rename-pins hardware)

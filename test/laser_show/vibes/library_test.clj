@@ -2,10 +2,11 @@
   "The vibes library: who plays what, the audience rule, the lint.
    audience-rule-matches-what-the-routing-reaches-test is seeded:
    ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.vibes.engine :as engine]
@@ -20,13 +21,13 @@
 
 (deftest playable-cells-skips-empty-and-chasing-test
   (let [state (-> (vibe-starter/state)
-                  (assoc-in [:chains :cue-chains [1 0]] {:items []})
-                  (update-in [:chains :cue-chains] dissoc [2 0])
-                  (assoc-in [:chains :cue-chains [3 0]] chasing))
+                  (tg/with-cue [1 0] {:items []})
+                  (update-in [:chains :cue-chains] dissoc (tg/cid 2 0))
+                  (tg/with-cue [3 0] chasing))
         vibe (library/vibe state :vibe-1)]
-    (is (= [[0 0]] (library/playable-cells state vibe [[0 0] [1 0] [2 0] [3 0]]))
+    (is (= [(tg/ck 0 0)] (library/playable-cells state vibe [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)]))
         "no items, no cue, and a timeline following MIDI timecode are left out")
-    (is (= [[0 0] [4 0]] (library/playable-cells state vibe [[0 0] [4 0] [0 0]])) "in order, each once")
+    (is (= [(tg/ck 0 0) (tg/ck 4 0)] (library/playable-cells state vibe [(tg/ck 0 0) (tg/ck 4 0) (tg/ck 0 0)])) "in order, each once")
     (is (= [] (library/playable-cells state vibe nil)))))
 
 (deftest current-vibe-falls-back-to-first-test
@@ -50,44 +51,42 @@
                                           projector)))
 
 (deftest audience-cell-test
-  (let [state (assoc-in (vibe-starter/state) [:chains :cue-chains [0 1]] shape)
-        cell? #(library/audience-cell? %1 [0 1])]
+  (let [state (tg/with-cue (vibe-starter/state) [0 1] shape)
+        cell? #(library/audience-cell? %1 (tg/ck 0 1))]
     (testing "destination :all, no item rerouted, no projector tagged"
       (is (false? (cell? (with-projector state :p3 {:zone-groups [:front] :exclude-from-all? true})))))
     (testing "destination :crowd"
-      (is (true? (cell? (assoc-in state [:chains :cue-chains [0 1] :target] :crowd)))))
+      (is (true? (cell? (tg/assoc-cue-in state [0 1] [:target] :crowd)))))
     (testing "an item's target names a group a crowd-scanning projector is in"
-      (let [rerouted (assoc-in state [:chains :cue-chains [0 1] :items 0 :target] :front)]
+      (let [rerouted (tg/assoc-cue-in state [0 1] [:items 0 :target] :front)]
         (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning}
                                                         :exclude-from-all? true}))))
         (is (false? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :exclude-from-all? true}))) "untagged")))
     (testing "a Reroute to a group only a crowd projector's membership names: the stage moves it, so it counts"
-      (let [rerouted (assoc-in state [:chains :cue-chains [0 1] :zone-patterns] [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :front}}}])]
+      (let [rerouted (tg/assoc-cue-in state [0 1] [:zone-patterns] [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :front}}}])]
         (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning} :exclude-from-all? true}))))))
     (testing "destination :all, and the crowd-scanning projector is in :all: it does reach the crowd"
       (is (true? (cell? (with-projector state :p3 {:tags #{:crowd-scanning}})))))
     (testing "a cue with no target routes to :all, so it reaches it too"
-      (let [unset (assoc-in state [:chains :cue-chains [0 1] :target] nil)]
+      (let [unset (tg/assoc-cue-in state [0 1] [:target] nil)]
         (is (true? (cell? (with-projector unset :p3 {:tags #{:crowd-scanning}}))))
         (is (false? (cell? unset)) "no crowd-scanning projector")
-        (is (true? (cell? (-> (update-in state [:chains :cue-chains [0 1]] dissoc :target)
+        (is (true? (cell? (-> (update-in state [:chains :cue-chains (tg/cid 0 1)] dissoc :target)
                               (with-projector :p3 {:tags #{:crowd-scanning}}))))
             "no target at all")))
     (testing "an item's, a track's or a folder's own target, inside groups and folders: where its content goes (zones plan Z4)"
       (let [on-track (fn [tracks] (-> state
-                                      (assoc-in [:chains :cue-chains [0 1] :tracks] tracks)
-                                      (assoc-in [:chains :cue-chains [0 1] :items 0 :track-id] :t)))]
-        (is (true? (cell? (assoc-in state [:chains :cue-chains [0 1] :items]
-                                    [{:type :group :items [{:type :preset :target :crowd}]}]))))
+                                      (tg/assoc-cue-in [0 1] [:tracks] tracks)
+                                      (tg/assoc-cue-in [0 1] [:items 0 :track-id] :t)))]
+        (is (true? (cell? (tg/assoc-cue-in state [0 1] [:items] [{:type :group :items [{:type :preset :target :crowd}]}]))))
         (is (true? (cell? (on-track [{:type :group :items [{:type :track :id :t :target :crowd}]}]))))
         (is (true? (cell? (on-track [{:type :group :id :f :target [:crowd :graphics] :items [{:type :track :id :t}]}])))
             "a union's every ref")
-        (is (false? (cell? (assoc-in state [:chains :cue-chains [0 1] :tracks]
-                                     [{:type :group :items [{:type :track :id :t :target :crowd}]}])))
+        (is (false? (cell? (tg/assoc-cue-in state [0 1] [:tracks] [{:type :group :items [{:type :track :id :t :target :crowd}]}])))
             "a track with no clip on it sends nothing there")
         (is (false? (cell? (-> state
-                               (assoc-in [:chains :cue-chains [0 1] :target] :crowd)
-                               (assoc-in [:chains :cue-chains [0 1] :items 0 :target] :graphics))))
+                               (tg/assoc-cue-in [0 1] [:target] :crowd)
+                               (tg/assoc-cue-in [0 1] [:items 0 :target] :graphics))))
             "the cue's own target, which every item overrides, sends nothing there")))
     (testing "a virtual projector tagged, or whose projector is"
       (is (true? (cell? (assoc-in state [:virtual-projectors :v1]
@@ -102,21 +101,20 @@
 (deftest crowd-laser-in-all-makes-all-audience-test
   (let [state (-> (vibe-starter/state)
                   (with-projector :aud {:host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
-                  (assoc-in [:chains :cue-chains [0 1]] shape))]
+                  (tg/with-cue [0 1] shape))]
     (is (contains? (library/audience-groups state) :all) "with nothing ticked, it plays All (D-20)")
-    (is (true? (library/audience-cell? state [0 1])) "so every cue on All is an audience cue")))
+    (is (true? (library/audience-cell? state (tg/ck 0 1))) "so every cue on All is an audience cue")))
 
 (deftest excluded-crowd-laser-leaves-all-alone-test
   (let [state (-> (vibe-starter/state)
                   (with-projector :aud {:host "10.0.0.1" :zone-groups [:crowd] :tags #{:crowd-scanning}
                                         :exclude-from-all? true})
                   (with-projector :main {:host "10.0.0.2" :zone-groups []})
-                  (assoc-in [:chains :cue-chains [0 1]] shape))]
+                  (tg/with-cue [0 1] shape))]
     (is (= #{:crowd :auto.laser/aud} (library/audience-groups state)))
-    (is (false? (library/audience-cell? state [0 1])) "a cue on All isn't an audience cue")
-    (is (true? (library/audience-cell? (assoc-in state [:chains :cue-chains [0 1] :target]
-                                                 :auto.laser/aud)
-                                       [0 1]))
+    (is (false? (library/audience-cell? state (tg/ck 0 1))) "a cue on All isn't an audience cue")
+    (is (true? (library/audience-cell? (tg/assoc-cue-in state [0 1] [:target] :auto.laser/aud)
+                                       (tg/ck 0 1)))
         "one aimed at the scanner itself is")))
 
 (deftest crowd-laser-at-the-left-end-makes-left-audience-test
@@ -132,8 +130,8 @@
 
 (deftest audience-cells-never-play-unless-allowed-test
   (let [state (-> (vibe-starter/state)
-                  (assoc-in [:chains :cue-chains [1 0] :target] :crowd)
-                  (assoc-in [:chains :cue-chains [3 0] :target] :crowd)
+                  (tg/assoc-cue-in [1 0] [:target] :crowd)
+                  (tg/assoc-cue-in [3 0] [:target] :crowd)
                   (assoc-in [:config :vibes :settings :hit-taps-tempo?] false))
         hits (fn [state]
                (loop [s state t 1000 acc #{}]
@@ -142,9 +140,9 @@
                    (let [s (:state (engine/press s {:role :hit :time t}))
                          acc (conj acc (get-in s [:vibe-runtime :voices :hit :cell]))]
                      (recur (:state (engine/release s {:role :hit :time (+ t 50)})) (+ t 500) acc)))))]
-    (is (= [[0 0] [2 0]] (library/playable-cells state (library/vibe state :vibe-1) [[0 0] [1 0] [2 0] [3 0]])))
-    (is (= #{[0 0] [2 0]} (hits state)) "81 presses never pick the two crowd cues")
-    (is (= #{[0 0] [1 0] [2 0] [3 0]} (hits (assoc-in state [:config :vibes :library :vibe-1 :allow-audience?] true)))
+    (is (= [(tg/ck 0 0) (tg/ck 2 0)] (library/playable-cells state (library/vibe state :vibe-1) [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)])))
+    (is (= #{(tg/ck 0 0) (tg/ck 2 0)} (hits state)) "81 presses never pick the two crowd cues")
+    (is (= #{(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)} (hits (assoc-in state [:config :vibes :library :vibe-1 :allow-audience?] true)))
         "unless the vibe allows them")))
 
 (defn- sweep-rig
@@ -155,26 +153,26 @@
       (with-projector :p5 {:host "10.0.0.5" :zone-groups [:crowd] :tags #{:crowd-scanning} :exclude-from-all? true})))
 
 (defn- on
-  ([state t] (on state [0 1] t))
-  ([state cell t] (assoc-in state [:chains :cue-chains cell] {:items [{:type :preset :preset-id :circle :target t}]})))
+  ([state t] (on state (tg/ck 0 1) t))
+  ([state cell t] (tg/with-cue state cell {:items [{:type :preset :preset-id :circle :target t}]})))
 
 (deftest a-crowd-ref-reaches-the-crowd-test
   (let [s (sweep-rig)
-        cell? #(library/audience-cell? % [0 1])]
+        cell? #(library/audience-cell? % (tg/ck 0 1))]
     (is (false? (cell? (on s :auto/left))) "Left: p5 is out of All, so out of Left")
     (is (true? (cell? (on s :crowd))) "the scanner's group")
     (is (true? (cell? (on s :auto.laser/p5))) "the scanner's own")
     (is (true? (cell? (on (assoc-in s [:projectors :p5 :exclude-from-all?] false) :all))) "p5 in All: All reaches it")
     (testing "its column's default and the show's count"
-      (let [inherits (assoc-in s [:chains :cue-chains [0 1]] {:items [{:type :preset :preset-id :circle}]})]
+      (let [inherits (tg/with-cue s [0 1] {:items [{:type :preset :preset-id :circle}]})]
         (is (true? (cell? (assoc-in inherits [:grid :column-targets 0] :crowd))))
         (is (true? (cell? (assoc-in inherits [:config :default-target] :crowd))))
         (is (false? (cell? (assoc-in inherits [:grid :column-targets 1] :crowd))) "another column's doesn't")))
     (testing "a vibe leaves it out of its pool unless it allows the audience"
       (let [state (on s :crowd)
             vibe (library/vibe state :vibe-1)]
-        (is (= [] (library/playable-cells state vibe [[0 1]])))
-        (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
+        (is (= [] (library/playable-cells state vibe [(tg/ck 0 1)])))
+        (is (= [(tg/ck 0 1)] (library/playable-cells state (assoc vibe :allow-audience? true) [(tg/ck 0 1)])))))))
 
 (defn- pattern-fx
   [style zones & {:as more}]
@@ -207,18 +205,18 @@
   (let [s (sweep-rig)
         cue (fn [zones] {:items [{:type :preset :preset-id :circle :target :auto/left}]
                          :zone-patterns [(assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :zones] zones)]})
-        cell? #(library/audience-cell? % [0 1])]
+        cell? #(library/audience-cell? % (tg/ck 0 1))]
     (is (false? (cell? (on s :auto/left))) "Left alone reaches no crowd")
-    (is (true? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd]))))
+    (is (true? (cell? (tg/with-cue s [0 1] (cue [:auto/left :crowd]))))
         "its pattern moves Left's picture to Crowd")
-    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :auto/right])))))
-    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (assoc-in (cue [:auto/left :crowd]) [:zone-patterns 0 :enabled?] false))))
+    (is (false? (cell? (tg/with-cue s [0 1] (cue [:auto/left :auto/right])))))
+    (is (false? (cell? (tg/with-cue s [0 1] (assoc-in (cue [:auto/left :crowd]) [:zone-patterns 0 :enabled?] false))))
         "a disabled pattern moves nothing")
     (testing "a vibe leaves the cue out of its pool unless it allows the audience"
-      (let [state (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd]))
+      (let [state (tg/with-cue s [0 1] (cue [:auto/left :crowd]))
             vibe (library/vibe state :vibe-1)]
-        (is (= [] (library/playable-cells state vibe [[0 1]])))
-        (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
+        (is (= [] (library/playable-cells state vibe [(tg/ck 0 1)])))
+        (is (= [(tg/ck 0 1)] (library/playable-cells state (assoc vibe :allow-audience? true) [(tg/ck 0 1)])))))))
 
 (defn- reroute-fx
   [table & {:as more}]
@@ -227,7 +225,7 @@
 (deftest reroute-to-the-crowd-is-audience-test
   (let [s (vibe-starter/learned-all (sweep-rig))
         left-cue (fn [& fxs] {:items [{:type :preset :preset-id :circle :target :auto/left}] :zone-patterns (vec fxs)})
-        cell? (fn [cue] (library/audience-cell? (assoc-in s [:chains :cue-chains [0 1]] cue) [0 1]))
+        cell? (fn [cue] (library/audience-cell? (tg/with-cue s [0 1] cue) (tg/ck 0 1)))
         fx? (fn [items] (library/audience-fx? (assoc-in s [:chains :effect-chains [2 1]] {:active? false :items items}) [2 1]
                                               (library/audience-groups s)))]
     (testing "on a cue"
@@ -254,8 +252,8 @@
         (is (not-any? #(re-find #"\(Reroute\) needs" (:text %)) (library/lint state)) "a Reroute needs no places")))
     (testing "a cue the lint can't play says the Reroute"
       (let [state (-> s
-                      (assoc-in [:chains :cue-chains [0 1]] (left-cue (reroute-fx {:auto/left :crowd})))
-                      (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) [0 1]))]
+                      (tg/with-cue [0 1] (left-cue (reroute-fx {:auto/left :crowd})))
+                      (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) (tg/ck 0 1)))]
         (is (some #(re-find #"B1 reaches the audience through its Reroute \(Crowd Scanning\)" (:text %)) (library/lint state)))))))
 
 (defn- vibes [state] (get-in state [:config :vibes]))
@@ -315,38 +313,38 @@
         clicks (fn [slot & cells] (reduce #(library/toggle-cell %1 :vibe-3 slot %2) v0 cells))]
     (doseq [slot [:hit :accent]]
       (testing (str slot ": a click adds at the end, so the pool's order is the clicks'; a click on a cell in it takes it out")
-        (is (= [[5 0] [2 0] [7 0]] (in (clicks slot [5 0] [2 0] [7 0]) slot)))
-        (is (= [[5 0] [7 0]] (in (clicks slot [5 0] [2 0] [7 0] [2 0]) slot)))))
+        (is (= [(tg/ck 5 0) (tg/ck 2 0) (tg/ck 7 0)] (in (clicks slot (tg/ck 5 0) (tg/ck 2 0) (tg/ck 7 0)) slot)))
+        (is (= [(tg/ck 5 0) (tg/ck 7 0)] (in (clicks slot (tg/ck 5 0) (tg/ck 2 0) (tg/ck 7 0) (tg/ck 2 0)) slot)))))
     (doseq [slot [:flash-cue :bed]]
       (testing (str slot ": one cell, replaced, and cleared by a click on it")
-        (is (= [[5 0]] (in (clicks slot [5 0]) slot)))
-        (is (= [[2 0]] (in (clicks slot [5 0] [2 0]) slot)))
-        (is (= [] (in (clicks slot [5 0] [5 0]) slot)))))
-    (is (nil? (get-in (clicks :flash-cue [5 0] [5 0]) [:library :vibe-3 :flash :cue])))
-    (is (= {:cue nil :fx [] :solo? true} (get-in (library/toggle-cell v0 :vibe-1 :flash-cue [6 0]) [:library :vibe-1 :flash]))
+        (is (= [(tg/ck 5 0)] (in (clicks slot (tg/ck 5 0)) slot)))
+        (is (= [(tg/ck 2 0)] (in (clicks slot (tg/ck 5 0) (tg/ck 2 0)) slot)))
+        (is (= [] (in (clicks slot (tg/ck 5 0) (tg/ck 5 0)) slot)))))
+    (is (nil? (get-in (clicks :flash-cue (tg/ck 5 0) (tg/ck 5 0)) [:library :vibe-3 :flash :cue])))
+    (is (= {:cue nil :fx [] :solo? true} (get-in (library/toggle-cell v0 :vibe-1 :flash-cue (tg/ck 6 0)) [:library :vibe-1 :flash]))
         "a click on the FLASH cue clears the cue only")
     (doseq [slot [:fx :flash-fx]]
       (testing (str slot ": effect cells, added at the end or taken out")
         (let [v (reduce #(library/toggle-fx %1 :vibe-3 slot %2) v0 [[0 3] [1 3] [0 3] [2 3]])]
           (is (= [[1 3] [2 3]] (in v slot))))))
     (testing "a cell may be in several roles and several vibes"
-      (let [v (-> v0 (library/toggle-cell :vibe-1 :accent [0 0]) (library/toggle-cell :vibe-3 :hit [0 0]))]
-        (is (library/in-slot? v :vibe-1 :hit [0 0]))
-        (is (library/in-slot? v :vibe-1 :accent [0 0]))
-        (is (library/in-slot? v :vibe-3 :hit [0 0]))))
+      (let [v (-> v0 (library/toggle-cell :vibe-1 :accent (tg/ck 0 0)) (library/toggle-cell :vibe-3 :hit (tg/ck 0 0)))]
+        (is (library/in-slot? v :vibe-1 :hit (tg/ck 0 0)))
+        (is (library/in-slot? v :vibe-1 :accent (tg/ck 0 0)))
+        (is (library/in-slot? v :vibe-3 :hit (tg/ck 0 0)))))
     (testing "an unknown vibe, a slot of the other grid, or no cell change nothing"
-      (is (= v0 (library/toggle-cell v0 :gone :hit [0 0])))
+      (is (= v0 (library/toggle-cell v0 :gone :hit (tg/ck 0 0))))
       (is (= v0 (library/toggle-cell v0 :vibe-3 :fx [0 0])))
       (is (= v0 (library/toggle-fx v0 :vibe-3 :hit [0 3])))
       (is (= v0 (library/toggle-cell v0 :vibe-3 :hit nil))))))
 
 (deftest set-single-replaces-test
   (let [v0 (vibes (vibe-starter/state))]
-    (is (= [1 1] (get-in (library/set-single v0 :vibe-1 :flash-cue [1 1]) [:library :vibe-1 :flash :cue])))
-    (is (= [1 1] (get-in (library/set-single v0 :vibe-1 :bed [1 1]) [:library :vibe-1 :bed])))
+    (is (= (tg/ck 1 1) (get-in (library/set-single v0 :vibe-1 :flash-cue (tg/ck 1 1)) [:library :vibe-1 :flash :cue])))
+    (is (= (tg/ck 1 1) (get-in (library/set-single v0 :vibe-1 :bed (tg/ck 1 1)) [:library :vibe-1 :bed])))
     (is (nil? (get-in (library/set-single v0 :vibe-1 :flash-cue nil) [:library :vibe-1 :flash :cue])) "nil clears it")
-    (is (= v0 (library/set-single v0 :vibe-1 :hit [1 1])) "a pool isn't one cell")
-    (is (= v0 (library/set-single v0 :gone :bed [1 1])))))
+    (is (= v0 (library/set-single v0 :vibe-1 :hit (tg/ck 1 1))) "a pool isn't one cell")
+    (is (= v0 (library/set-single v0 :gone :bed (tg/ck 1 1))))))
 
 (deftest editing-a-vibe-takes-only-good-values-test
   (let [v0 (vibes (vibe-starter/state))
@@ -371,27 +369,32 @@
 
 (deftest make-from-rows-test
   (let [cue {:items [{:type :preset :preset-id :circle}]}
-        chains (merge (into {} (for [col (range 8)] [[col 0] cue]))
-                      (into {} (for [col (range 3)] [[col 1] cue]))
-                      {[5 2] {:items []}})
+        cues (merge (into {} (for [col (range 8)] [[col 0] cue]))
+                    (into {} (for [col (range 3)] [[col 1] cue]))
+                    {(tg/ck 5 2) {:items []}})
+        grid (tg/set-cues (domains/build-initial-state) cues)
+        row-a (vec (for [col (range 8)] (tg/ck col 0)))
         v0 (vibes (vibe-starter/state))
-        v1 (library/make-from-rows v0 chains [8 4])]
+        v1 (library/make-from-rows v0 grid)]
     (is (= [:vibe-1 :vibe-2 :vibe-3 :vibe-4] (:order v1)))
     (is (= 5 (:next-id v1)))
-    (is (= (assoc-in (library/new-vibe :vibe-3 3 "Row A") [:hit :cells] (vec (for [col (range 8)] [col 0])))
+    (is (= (assoc-in (library/new-vibe :vibe-3 3 "Row A") [:hit :cells] row-a)
            (get-in v1 [:library :vibe-3])))
     (is (= {:id :vibe-3 :name "Row A" :color "#E67E22" :energy 2
-            :hit {:cells (vec (for [col (range 8)] [col 0])) :select :shuffle :mode :decay :beats 1.0}}
+            :hit {:cells row-a :select :shuffle :mode :decay :beats 1.0}}
            (select-keys (get-in v1 [:library :vibe-3]) [:id :name :color :energy :hit]))
         "the data example of 03 §7")
-    (is (= ["Row B" [[0 1] [1 1] [2 1]]] ((juxt :name (comp :cells :hit)) (get-in v1 [:library :vibe-4]))))
+    (is (= ["Row B" [(tg/ck 0 1) (tg/ck 1 1) (tg/ck 2 1)]] ((juxt :name (comp :cells :hit)) (get-in v1 [:library :vibe-4]))))
     (is (= (:library v0) (select-keys (:library v1) [:vibe-1 :vibe-2])) "invariant 4: no vibe changes")
-    (is (= v1 (library/make-from-rows v1 chains [8 4])) "idempotent: the rows are pools already")
+    (is (= v1 (library/make-from-rows v1 grid)) "idempotent: the rows are pools already")
     (testing "a row whose cues are a vibe's HIT pool already, in any order, is left out"
-      (let [v (assoc-in v0 [:library :vibe-2 :hit :cells] [[2 1] [0 1] [1 1]])]
-        (is (= ["Row A"] (map #(get-in % [:name]) (vals (apply dissoc (:library (library/make-from-rows v chains [8 4]))
+      (let [v (assoc-in v0 [:library :vibe-2 :hit :cells] [(tg/ck 2 1) (tg/ck 0 1) (tg/ck 1 1)])]
+        (is (= ["Row A"] (map #(get-in % [:name]) (vals (apply dissoc (:library (library/make-from-rows v grid))
                                                                [:vibe-1 :vibe-2])))))))
-    (is (= v0 (library/make-from-rows v0 {} [8 4])) "an empty grid makes nothing")))
+    (testing "a row reads where its cues sit now"
+      (let [moved (grid/move grid :cues [0 1] [7 1])]
+        (is (= [(tg/ck 1 1) (tg/ck 2 1) (tg/ck 0 1)] (get-in (library/make-from-rows v0 moved) [:library :vibe-4 :hit :cells])))))
+    (is (= v0 (library/make-from-rows v0 (domains/build-initial-state))) "an empty grid makes nothing")))
 
 (defn- lint-texts [state] (mapv (juxt :level :text) (library/lint state)))
 
@@ -405,10 +408,10 @@
     (testing "error: HIT has no playable cell, and no tap reaction"
       (is (has-row? (with-vibe s0 :vibe-1 {:hit {:cells []}}) :error "Shapes: HIT does nothing (no cues, no tap reactions)")))
     (testing "error: a pool cell with no cue, or one that follows timecode"
-      (is (has-row? (update-in s0 [:chains :cue-chains] dissoc [2 0]) :error "Shapes: A3 can't be played (empty)"))
-      (is (has-row? (assoc-in s0 [:chains :cue-chains [2 0]] chasing) :error "Shapes: A3 can't be played (follows timecode)")))
+      (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 2 0)) :error "Shapes: A3 can't be played (empty)"))
+      (is (has-row? (tg/with-cue s0 [2 0] chasing) :error "Shapes: A3 can't be played (follows timecode)")))
     (testing "error: the flash cue can't be played"
-      (is (has-row? (update-in s0 [:chains :cue-chains] dissoc [6 0]) :error "Shapes: FLASH cue A7 can't be played (empty)")))
+      (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 6 0)) :error "Shapes: FLASH cue A7 can't be played (empty)")))
     (testing "warn: neither a flash cue nor flash effects"
       (is (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [] :solo? true}}) :warn "Shapes: FLASH does nothing in this vibe"))
       (is (not (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [[0 3]] :solo? true}})
@@ -418,16 +421,16 @@
       (is (has-row? (update-in s0 [:config :vibes :order] conj :gone) :error "Order and library disagree"))
       (is (has-row? (update-in s0 [:config :vibes :order] pop) :error "Order and library disagree")))
     (testing "warn: a HIT pool of one"
-      (is (has-row? (with-vibe s0 :vibe-2 {:hit {:cells [[5 0]]}}) :warn "Lines: one cue in HIT repeats on every press")))
+      (is (has-row? (with-vibe s0 :vibe-2 {:hit {:cells [(tg/ck 5 0)]}}) :warn "Lines: one cue in HIT repeats on every press")))
     (testing "warn: an audience cell in a vibe that doesn't allow them, naming the zone group and the projector"
-      (let [crowd (assoc-in s0 [:chains :cue-chains [1 0] :target] :crowd)
+      (let [crowd (tg/assoc-cue-in s0 [1 0] [:target] :crowd)
             text "Shapes: A2 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cells, or take it out"]
         (is (has-row? crowd :warn text))
         (is (not (has-row? (with-vibe crowd :vibe-1 {:allow-audience? true}) :warn text)) "unless it allows them"))
       (is (has-row? (assoc-in s0 [:projectors :p3] {:name "P3" :tags #{:crowd-scanning}})
                     :warn "Lines: A6 reaches the audience through All (P3), so this vibe never plays it. Allow audience cells, or take it out")))
     (testing "warn: the same cell in HIT and ACCENT"
-      (is (has-row? (with-vibe s0 :vibe-1 {:accent {:cells [[1 0]]}}) :warn "Shapes: A2 is in both HIT and ACCENT")))
+      (is (has-row? (with-vibe s0 :vibe-1 {:accent {:cells [(tg/ck 1 0)]}}) :warn "Shapes: A2 is in both HIT and ACCENT")))
     (testing "warn: two vibes with the same name"
       (is (has-row? (with-vibe s0 :vibe-2 {:name "Shapes"}) :warn "Two vibes are called Shapes")))
     (testing "info: fewer than five controls learned"
@@ -435,7 +438,7 @@
       (is (has-row? (update-in s0 [:config :input :trigger-map] dissoc {:source :midi :channel 0 :note 36})
                     :info "4 of 5 controls learned")))
     (testing "worst first, and each row says which vibe"
-      (let [rows (library/lint (-> (vibe-starter/state) (with-vibe :vibe-2 {:hit {:cells []}}) (with-vibe :vibe-1 {:hit {:cells [[0 0]]}})))]
+      (let [rows (library/lint (-> (vibe-starter/state) (with-vibe :vibe-2 {:hit {:cells []}}) (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0)]}})))]
         (is (= [:error :warn :info] (mapv :level rows)))
         (is (= [:vibe-2 :vibe-1 nil] (mapv :vibe rows)))))))
 
@@ -443,10 +446,10 @@
   (let [state (-> (vibe-starter/learned-all (vibe-starter/state))
                   (assoc-in [:projectors :aud] {:name "Aud" :host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (assoc-in [:projectors :main] {:name "Main" :host "10.0.0.2" :zone-groups []})
-                  (assoc-in [:chains :cue-chains [1 0] :target] :auto/left))]
+                  (tg/assoc-cue-in [1 0] [:target] :auto/left))]
     (is (has-row? state :warn "Shapes: A2 reaches the audience through Left (Aud), so this vibe never plays it. Allow audience cells, or take it out")
         "Aud is the left laser, though it lists no group: the derived groups count, named as the pickers name them")
-    (is (has-row? (assoc-in state [:chains :cue-chains [1 0] :target] :auto.laser/aud)
+    (is (has-row? (tg/assoc-cue-in state [1 0] [:target] :auto.laser/aud)
                   :warn "Shapes: A2 reaches the audience through Aud, so this vibe never plays it. Allow audience cells, or take it out")
         "a cue aimed at the scanner's own group names it once")
     (is (not-any? #(re-find #"A2 reaches" (:text %)) (library/lint (assoc-in state [:rig :order] [:main :aud])))
@@ -510,8 +513,7 @@
     (testing "a cue of its pools whose effect follows a role"
       (is (= [[:vibe-1 "Shapes · square listens to ACCENT, which has no key yet"]]
              (warns (-> (unbind s0 :accent)
-                        (assoc-in [:chains :cue-chains [1 0] :items 0 :effects]
-                                  [{:effect-id :rotation :enabled? true
+                        (tg/assoc-cue-in [1 0] [:items 0 :effects] [{:effect-id :rotation :enabled? true
                                     :params {:angle {:type :step :source :accent :min 0.0 :max 90.0}}}]))))))
     (testing "a cell switched on on the Effects tab is no vibe's reaction"
       (is (= [] (warns (-> (unbind s0 :accent)
@@ -640,12 +642,12 @@
          (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))
 
 (deftest vibe-role-defaults-fill-what-is-missing-test
-  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [[0 0]] :mode :sustain}
+  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [(tg/ck 0 0)] :mode :sustain}
                                               :accent {:cells [] :beats 4.0}}
                                           :w {:id :w :hit {:cells [] :mode :gate :beats 3.0}
                                               :accent {:cells [] :mode :decay :beats 2.0}}}}}}
         filled (library/vibe-role-defaults state)]
-    (is (= {:cells [[0 0]] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
+    (is (= {:cells [(tg/ck 0 0)] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
     (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
     (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
         "a vibe that misses nothing is left as it is")
@@ -671,12 +673,12 @@
   [state fx-of]
   (let [cue {:items [{:type :preset :preset-id :circle :target :auto.laser/p1}] :zone-patterns [(fx-of :cue)]}
         s (-> state
-              (assoc-in [:chains :cue-chains [0 1]] cue)
-              (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) [0 1])
+              (tg/with-cue [0 1] cue)
+              (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) (tg/ck 0 1))
               (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(fx-of :cell)]})
               (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) [2 1]))
         groups (library/audience-groups s)]
-    {:cue? (library/audience-cell? s [0 1])
+    {:cue? (library/audience-cell? s (tg/ck 0 1))
      :fx? (library/audience-fx? s [2 1] groups)
      :rows (into (sorted-set)
                  (comp (map :text) (filter #(re-find #"B1 reaches|B3 .*crowd" %)))
@@ -728,14 +730,14 @@
                                       :aud {:name "aud" :host "10.0.0.2" :enabled? true :zone-groups [:crowd] :tags #{}}})
                   (assoc :virtual-projectors {})
                   (assoc-in [:rig :order] [:p1 :aud])
-                  (assoc-in [:chains :cue-chains [1 0]] {:target :all :items [{:type :preset :preset-id :circle}]}))
+                  (tg/with-cue [1 0] {:target :all :items [{:type :preset :preset-id :circle}]}))
         vibe (library/vibe state :vibe-1)]
     (testing "a laser only in Crowd Scanning makes every ref reaching it an audience ref"
       (is (= #{:crowd :all :auto/right :auto/center :auto/even :auto.laser/aud}
              (library/audience-groups state))))
     (testing "so the All cue is unplayable in a vibe that doesn't allow the audience"
-      (is (= :crowd (library/unplayable state [1 0] (get-in state [:chains :cue-chains [1 0]]) (library/audience-groups state))))
-      (is (not (some #{[1 0]} (library/playable-cells state vibe (get-in vibe [:hit :cells]))))))
+      (is (= :crowd (library/unplayable state (tg/ck 1 0) (get-in state (tg/cue-path state [1 0])) (library/audience-groups state))))
+      (is (not (some #{(tg/ck 1 0)} (library/playable-cells state vibe (get-in vibe [:hit :cells]))))))
     (testing "and the lint names the scanner"
       (is (some #(re-find #"A2 reaches the audience through All \(aud\)" (:text %)) (library/lint state))))
     (testing "a virtual projector only in Crowd Scanning counts too"

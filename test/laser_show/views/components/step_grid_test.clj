@@ -1,7 +1,7 @@
 (ns laser-show.views.components.step-grid-test
   "The step grid window's pure parts: its beat and bar lines, and the paint
    a drag makes."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.views.components.step-grid :as step-grid-view]))
 
 (deftest beat-lines-test
@@ -24,7 +24,7 @@
         "an offset a bar's steps further on draws the same lines")))
 
 (deftest paint-event-only-for-a-new-cell-test
-  (let [address {:editor-id 7 :target {:cue [0 0]}}
+  (let [address {:editor-id 7 :target {:cue (tg/ck 0 0)}}
         capture {:gesture-id 42 :address address :last-cell [1 3]}]
     (is (nil? (step-grid-view/paint-event capture [1 3])) "motion inside the cell last painted sends nothing")
     (is (= (assoc address :event/type :step-grid/paint :history/gesture-id 42 :row 1 :step 4)

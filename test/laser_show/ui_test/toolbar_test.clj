@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.toolbar-test
   "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
    indicator and the streaming status."
-  (:require [beat-carabiner.core :as bc]
+  (:require [laser-show.test-support.grid :as tg] [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
@@ -342,12 +342,12 @@
     (is (not (playing?)) "Space types into the field")
     (events/write-state! #(-> % (assoc-in [:playback :playing?] true) (assoc-in [:grid :selected-cell] [0 0])))
     (let [before (restart)
-          items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])]
+          items (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))]
       (ui/press! robot KeyCode/R)
       (ui/press! robot KeyCode/DELETE)
       (is (events/flush!))
       (is (= before (restart)) "R doesn't retrigger")
-      (is (= items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])) "Delete doesn't clear the cell")
+      (is (= items (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))) "Delete doesn't clear the cell")
       (is (instance? TextInputControl (focus-owner))))))
 
 (deftest escape-in-the-bpm-field-turns-blackout-on-test
@@ -389,8 +389,7 @@
       (events/write-state! #(-> %
                                 (assoc :projectors {:a {:name "Fake" :host "127.0.0.1" :port (:port fake) :service-id 1
                                                         :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
-                                (assoc-in [:chains :cue-chains [0 0]]
-                                          {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
+                                (tg/with-cue [0 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
       (show-clock/start!)
       (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
       (ui/click! robot "#stream-btn")

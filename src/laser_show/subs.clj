@@ -10,6 +10,7 @@
             [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
@@ -166,15 +167,40 @@
   (ilda-files-of (fx/sub-val context get-in [:chains :cue-chains])
                  (fx/sub-val context get-in [:chains :shows])))
 
+(defn cue-key-at
+  "The key of the cue at [col row] ([:cue id], state.grid), or nil when the
+   slot is empty."
+  [context col row]
+  (fx/sub-val context grid/key-at :cues [col row]))
+
+(defn key-slot
+  "The slot [col row] the cue or effect key k sits at, or nil."
+  [context k]
+  (fx/sub-val context grid/slot-of k))
+
+(defn cell-target
+  "The learn target of the cell at [col row] for action-type
+   (learn-attempt/cell-target): the cue's key, or the slot while it is
+   empty."
+  [context action-type col row]
+  (fx/sub-val context learn-attempt/cell-target action-type col row))
+
+(defn cue-chain-of
+  "The cue key k names, or {:items []} when there is none."
+  [context k]
+  (if-let [p (grid/path k)]
+    (fx/sub-val context get-in p {:items []})
+    {:items []}))
+
 (defn cue-cell-chain
   "Cue chain stored at [col row], or {:items []} when the cell is empty.
    Only depends on this cell's entry, not the whole :chains domain."
   [context col row]
-  (fx/sub-val context get-in [:chains :cue-chains [col row]] {:items []}))
+  (fx/sub-ctx context cue-chain-of (fx/sub-ctx context cue-key-at col row)))
 
 (defn- cue-cells
   [context]
-  (set (keys (fx/sub-val context get-in [:chains :cue-chains]))))
+  (into #{} (map grid/cue-key) (keys (fx/sub-val context get-in [:chains :cue-chains]))))
 
 (defn- show-ids
   [context]
@@ -259,7 +285,7 @@
       #{}
       (let [groups (library/audience-groups state)]
         (into #{}
-              (keep #(when (library/audience-cue? state (or (get-in % [:recorded :cell]) [0 0]) {:items [%]} groups) (:id %)))
+              (keep #(when (library/audience-cue? state (get-in % [:recorded :cell]) {:items [%]} groups) (:id %)))
               clips)))))
 
 (defn automated-params
@@ -368,7 +394,9 @@
 
 (defn- cue-cell-active?
   [context col row]
-  (fx/sub-val context active-cue? [col row]))
+  (if-let [k (fx/sub-ctx context cue-key-at col row)]
+    (fx/sub-val context active-cue? k)
+    false))
 
 (defn cell-display-data
   "The grid cell [col row] as it draws: {:col :row :name :cue-chain
@@ -445,7 +473,7 @@
 (defn- cue-cells-in-grid-order
   [context]
   (->> (fx/sub-ctx context active-cue-cells)
-       (filter shows/grid-cell?)
+       (keep #(fx/sub-ctx context key-slot %))
        (sort-by (fn [[col row]] [row col]))
        vec))
 
@@ -646,7 +674,8 @@
 (defn cue-warning
   "The warning of the grid cue at col, row (key-cue-warning)."
   [context col row]
-  (fx/sub-ctx context key-cue-warning [col row]))
+  (when-let [k (fx/sub-ctx context cue-key-at col row)]
+    (fx/sub-ctx context key-cue-warning k)))
 
 (defn connection-status-of
   "The toolbar's streaming status: {:running? :state :status-text :retiring?
@@ -1115,17 +1144,17 @@
                   [cell {:items (:items chain)}])))
         (fx/sub-val context get-in [:chains :effect-chains])))
 
-(defn- key-column [k]
-  (when-not (shows/play-key? k) (first k)))
+(defn- key-column [context k]
+  (first (fx/sub-ctx context key-slot k)))
 
 (defn- key-column-target [context k]
-  (when-let [col (key-column k)]
+  (when-let [col (key-column context k)]
     (fx/sub-ctx context column-target col)))
 
 (defn cell-target-badge
   "The badge of the cue at [col row] (routing.targets/cell-badge), or nil."
   [context col row]
-  (when-let [cue (fx/sub-val context get-in [:chains :cue-chains [col row]])]
+  (when-let [cue (some->> (fx/sub-ctx context cue-key-at col row) grid/path (fx/sub-val context get-in))]
     (targets/cell-badge (fx/sub-ctx context names-ctx) cue
                         (fx/sub-ctx context column-target col)
                         (fx/sub-ctx context default-target)
@@ -1172,11 +1201,11 @@
   (targets/explain-cue (fx/sub-val context get-in (shows/cue-path k))
                        (key-column-target context k)
                        (fx/sub-ctx context default-target)
-                       (key-column k)))
+                       (key-column context k)))
 
 (defn cue-stage-effect
   "The first effect-id (:zone-pattern, :reroute) among the :zone-patterns of
-   the cue playing under playback key k (a grid cell's [col row] or a
+   the cue playing under playback key k (a cue's [:cue id] or a
    show's [:show id]), and where: {:effect-path [i] :effect fx}, or nil."
   [context k effect-id]
   (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
@@ -1234,8 +1263,8 @@
   (some? (zone-patterns/stage-index items :zone-pattern)))
 
 (defn- cue-has-zone-patterns?
-  [context col row]
-  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns])))
+  [context k]
+  (holds-a-zone-pattern? (fx/sub-val context get-in (grid/path k :zone-patterns))))
 
 (defn- show-has-zone-patterns?
   [context id]
@@ -1246,8 +1275,7 @@
    an effects cell? The pattern pads show then. Each part is its own sub."
   [context]
   (boolean
-   (or (some (fn [[col row]] (fx/sub-ctx context cue-has-zone-patterns? col row))
-             (fx/sub-ctx context cue-cells))
+   (or (some #(fx/sub-ctx context cue-has-zone-patterns? %) (fx/sub-ctx context cue-cells))
        (some #(fx/sub-ctx context show-has-zone-patterns? %) (fx/sub-ctx context show-ids))
        (some-effect-cell? context :zone-pattern?))))
 
@@ -1529,14 +1557,15 @@
    (cell-trigger-targets)? true or false, so another cell's bindings
    changing, or a binding's :behavior, leaves it be."
   [context action-type col row]
-  (contains? (fx/sub-ctx context cell-trigger-targets) [action-type [col row]]))
+  (let [{:keys [target]} (fx/sub-ctx context cell-target action-type col row)]
+    (contains? (fx/sub-ctx context cell-trigger-targets) [action-type target])))
 
 (defn cell-learning?
   "Is a learn waiting for the input of the cell [col row] of action-type's
    grid (input-learning-target)? true or false: a learn for anything else,
    or none, is false, so one starting or ending leaves the other cells be."
   [context action-type col row]
-  (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
+  (= (fx/sub-ctx context cell-target action-type col row) (fx/sub-ctx context input-learning-target)))
 
 (defn tempo-followed?
   "Does Link sync or MIDI Clock set the BPM?
@@ -1698,7 +1727,7 @@
   [state role]
   (let [{:keys [cell run]} (get-in state [:vibe-runtime :voices role])]
     (when (and run (= run (get-in state [:playback :active-cues cell :run])))
-      cell)))
+      (grid/slot-of state cell))))
 
 (defn- vibe-learning?
   [context role]
@@ -1734,12 +1763,13 @@
   [context]
   (assoc (fx/sub-ctx context audience-rig-inputs)
          :zone-groups (fx/sub-val context :zone-groups)
-         :grid {:column-targets (fx/sub-val context get-in [:grid :column-targets])}
+         :grid {:column-targets (fx/sub-val context get-in [:grid :column-targets])
+                :cues (fx/sub-val context grid/layout :cues)}
          :config {:default-target (fx/sub-val context get-in [:config :default-target])}))
 
 (defn- slot-chains
   [context cells]
-  (into {} (map (fn [[col row :as cell]] [cell (fx/sub-ctx context cue-cell-chain col row)])) cells))
+  (into {} (keep (fn [k] (when-let [id (grid/key-id k)] [id (fx/sub-ctx context cue-chain-of k)]))) cells))
 
 (defn- with-modulators
   [context state]
@@ -1836,7 +1866,8 @@
   (library/cell-index (fx/sub-ctx context vibe-config) grid))
 
 (defn- indexed-cell-vibes [context grid col row]
-  (get (fx/sub-ctx context vibe-cell-index grid) [col row] []))
+  (let [k (if (= :cue grid) (fx/sub-ctx context cue-key-at col row) [col row])]
+    (get (fx/sub-ctx context vibe-cell-index grid) k [])))
 
 (defn cell-vibes
   "Who names the cell [col row] of grid, and as what: [{:vibe :color :role
@@ -1851,7 +1882,7 @@
 (defn- cell-blocked [context col row]
   (let [groups (when-not (fx/sub-val context edited-allows-audience?)
                  (fx/sub-ctx context vibe-audience-groups))]
-    (#{:timecode :crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) [col row]
+    (#{:timecode :crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) (fx/sub-ctx context cue-key-at col row)
                                              (fx/sub-ctx context cue-cell-chain col row) groups))))
 
 (defn vibe-cell-blocked
@@ -2268,7 +2299,7 @@
   [state]
   (->> (ex/active-cues state)
        (keep (fn [[k intent]] (when (and (shows/play-key? k) (:chasing? intent)) k)))
-       (sort shows/key-order)
+       (sort (shows/key-order state))
        first
        shows/key-show-id))
 
@@ -2318,7 +2349,7 @@
   (if (fx/sub-ctx context playing?)
     (->> (fx/sub-ctx context active-cue-cells)
          (filter shows/play-key?)
-         (sort shows/key-order)
+         (sort-by (comp str shows/key-show-id))
          (keep (fn [k]
                  (let [id (shows/key-show-id k)]
                    (when-let [show (fx/sub-ctx context show-cue id)]

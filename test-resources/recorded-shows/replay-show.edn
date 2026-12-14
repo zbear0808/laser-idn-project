@@ -34,15 +34,15 @@
           :press {:src :input :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
          {:id :v1 :type :group :name "Groove · Hit 1" :target :all :enabled? true
           :track-id :t-hit :timeline/start 1.0 :timeline/duration 1.0
-          :recorded {:role :hit :voice :hit :cell [1 0] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :recorded {:role :hit :voice :hit :cell [:cue #uuid "63756500-0000-0000-0000-0000000003e8"] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
           :items [{:id :v1-a :type :preset :preset-id :square :enabled? true :params {:num-points 8} :effects []}]}
          {:id :v2 :type :group :name "Groove · Hit 2" :target :all :enabled? true
           :track-id :t-hit :timeline/start 2.5 :timeline/duration 1.5 :timeline/offset -0.5
-          :recorded {:role :hit :voice :hit :cell [2 0] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :recorded {:role :hit :voice :hit :cell [:cue #uuid "63756500-0000-0000-0000-0000000007d0"] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
           :items [{:id :v2-a :type :preset :preset-id :triangle :enabled? true :params {:num-points 6} :effects []}]}
          {:id :v3 :type :group :name "Groove · Hit 3" :target :all :enabled? true
           :track-id :t-hit :timeline/start 3.5 :timeline/duration 1.0 :timeline/offset 0.5
-          :recorded {:role :hit :voice :hit :cell [3 0] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :recorded {:role :hit :voice :hit :cell [:cue #uuid "63756500-0000-0000-0000-000000000bb8"] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
           :items [{:id :v3-a :type :preset :preset-id :star :enabled? true :params {:num-points 5} :effects []}]}
          {:id :m1 :type :press :role :hit :track-id :t-muted :timeline/start 2.5 :timeline/duration 0.25
           :press {:src :input :vibe :v-1} :recorded {:session :rec-1 :pass 2}}
@@ -54,7 +54,7 @@
           :press {:to :v-2 :from :v-1 :src :pad} :recorded {:session :rec-1 :pass 2}}
          {:id :bd :type :group :name "Groove · Bed" :target :all :enabled? true
           :track-id :t-vibe :timeline/start 0.0 :timeline/duration 8.0 :timeline/offset 37.25
-          :recorded {:role :vibe :voice :bed :cell [0 1] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
+          :recorded {:role :vibe :voice :bed :cell [:cue #uuid "63756500-0000-0000-0000-000000000001"] :vibe :v-1 :session :rec-1 :pass 2 :allow-audience? false}
           :items [{:id :bd-a :type :preset :preset-id :wave :enabled? true :params {:num-points 6} :effects []}]}
          {:id :f1 :type :fx :name "Groove · Punch size" :fx/cell [0 1] :fx/beat-offset 3.0
           :effects [{:id :f1-e :effect-id :scale :enabled? true

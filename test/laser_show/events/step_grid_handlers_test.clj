@@ -3,7 +3,7 @@
    window's pattern by id where it is now, is one \"Edit Step Grid\" step (a drag
    too), and does nothing with keyframes on, another pattern shown or it gone.
    A drag is one press by its id; nothing of an ended press reaches a later one."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.modulation :as mod]
@@ -32,7 +32,7 @@
 (def ^:private cue-grid-id #uuid "00000000-0000-0000-0000-0000000006a1")
 (def ^:private cell-grid-id #uuid "00000000-0000-0000-0000-0000000006b2")
 
-(def ^:private cue-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id cue-grid-id})
+(def ^:private cue-target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id cue-grid-id})
 (def ^:private cell-target {:domain :effect-chains :entity-key [2 1] :effect-instance-id cell-grid-id})
 
 (defn- grid-pattern
@@ -45,7 +45,7 @@
   ([] (with-grids [[] [] [] []]))
   ([steps]
    (-> (fresh)
-       (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(grid-pattern steps)])
+       (tg/assoc-cue-in [0 0] [:zone-patterns] [(grid-pattern steps)])
        (assoc-in [:chains :effect-chains [2 1]] {:active? true :items [(assoc (grid-pattern steps) :id cell-grid-id)]})
        (history/mark-clean))))
 
@@ -72,7 +72,7 @@
 (defn- owner-items
   [state {:keys [domain entity-key]}]
   (get-in state (if (= :cue-zone-patterns domain)
-                  [:chains :cue-chains entity-key :zone-patterns]
+                  [:chains :cue-chains (tg/sid entity-key) :zone-patterns]
                   [:chains :effect-chains entity-key :items])))
 
 (defn- instance-at
@@ -174,8 +174,7 @@
 
 (deftest keyframed-pattern-is-not-edited-test
   (let [s0 (-> (with-grids [[A] [] [B] []])
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :keyframe-modulator]
-                         {:enabled? true :period 4.0 :keyframes [{:position 0.0 :params {}} {:position 0.5 :params {}}]})
+               (tg/assoc-cue-in [0 0] [:zone-patterns 0 :keyframe-modulator] {:enabled? true :period 4.0 :keyframes [{:position 0.0 :params {}} {:position 0.5 :params {}}]})
                (history/mark-clean)
                (open cue-target))]
     (doseq [event [{:event/type :step-grid/toggle :row A :step 1}
@@ -195,8 +194,7 @@
       (let [chase-id #uuid "00000000-0000-0000-0000-0000000006c3"
             target (assoc cue-target :effect-instance-id chase-id)
             s1 (-> (fresh)
-                   (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                             [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id
+                   (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id
                                      :keyframe-modulator {:enabled? true :keyframes []})]))
             s (pipeline/run-event s1 {:event/type :step-grid/open :target target})]
         (is (= :chase (:style (params-at s target))))
@@ -206,8 +204,7 @@
   (let [alt-id #uuid "00000000-0000-0000-0000-0000000006d4"
         alt-target (assoc cue-target :effect-instance-id alt-id)
         s0 (-> (fresh)
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                         [(-> (zone-patterns/preset-instance :alternate :cue)
+               (tg/assoc-cue-in [0 0] [:zone-patterns] [(-> (zone-patterns/preset-instance :alternate :cue)
                               (assoc :id alt-id)
                               (update :params merge {:zones [A B C :group/d] :rate 1.5}))])
                (history/mark-clean))
@@ -227,17 +224,17 @@
         (is (= 1 (pipeline/undo-depth again)))))
     (testing "an Open for a pattern that has gone opens nothing, and leaves the one in its place alone"
       (let [q (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d5")
-            s1 (-> s0 (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [q]) (history/mark-clean))
+            s1 (-> s0 (tg/assoc-cue-in [0 0] [:zone-patterns] [q]) (history/mark-clean))
             s (pipeline/run-event s1 {:event/type :step-grid/open :target alt-target})]
-        (is (= [q] (get-in s [:chains :cue-chains [0 0] :zone-patterns])) "Q is made no grid")
+        (is (= [q] (get-in s (tg/cue-path s [0 0] :zone-patterns))) "Q is made no grid")
         (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])))
         (is (= 0 (pipeline/undo-depth s)))))
     (testing "a cue with no pattern gets a new grid when its chip asks for its first: 8 steps at 2 a beat over A and B (Z6-Q1 A)"
-      (let [empty-cue (-> (fresh) (assoc-in [:chains :cue-chains [1 0] :zone-patterns] []) (history/mark-clean))
-            first-grid {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key [1 0]} :create-first? true}
+      (let [empty-cue (-> (fresh) (tg/assoc-cue-in [1 0] [:zone-patterns] []) (history/mark-clean))
+            first-grid {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key (tg/ck 1 0)} :create-first? true}
             s (pipeline/run-event empty-cue first-grid)
-            [fx :as fxs] (get-in s [:chains :cue-chains [1 0] :zone-patterns])
-            target {:domain :cue-zone-patterns :entity-key [1 0] :effect-instance-id (:id fx)}]
+            [fx :as fxs] (get-in s (tg/cue-path s [1 0] :zone-patterns))
+            target {:domain :cue-zone-patterns :entity-key (tg/ck 1 0) :effect-instance-id (:id fx)}]
         (is (= 1 (count fxs)))
         (is (= (:params (zone-patterns/preset-instance :steps :cue)) (:params fx)))
         (is (uuid? (:id fx)))
@@ -248,13 +245,13 @@
         (is (= "Edit Step Grid" (undo-label s)))
         (let [undone (pipeline/run-event s {:event/type :edit/undo})
               redone (pipeline/run-event undone {:event/type :edit/redo})]
-          (is (= [] (get-in undone [:chains :cue-chains [1 0] :zone-patterns])) "undo takes it away")
+          (is (= [] (get-in undone (tg/cue-path undone [1 0] :zone-patterns))) "undo takes it away")
           (is (nil? (step-grid-handlers/locate undone target)) "and the window's pattern is gone")
           (is (false? (get-in undone [:project :dirty?])))
           (is (= fx (:instance (step-grid-handlers/locate redone target))) "redo puts it back, and the window finds it again"))
         (testing "only once: a request that comes after the cue has a pattern does nothing"
           (let [q (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d6")
-                with-q (-> empty-cue (assoc-in [:chains :cue-chains [1 0] :zone-patterns] [q]) (history/mark-clean))]
+                with-q (-> empty-cue (tg/assoc-cue-in [1 0] [:zone-patterns] [q]) (history/mark-clean))]
             (doseq [[why state] [["its own grid" s] ["another pattern, Q" with-q]]]
               (let [again (pipeline/run-event state first-grid)]
                 (is (= (:chains state) (:chains again)) why)
@@ -262,15 +259,15 @@
                 (is (= (pipeline/undo-depth state) (pipeline/undo-depth again)) why)))))
         (testing "a cue with only a Reroute gets one too, before the Reroute"
           (let [rr {:id #uuid "00000000-0000-0000-0000-0000000006d7" :effect-id :reroute :enabled? true :params {:table {}}}
-                s (pipeline/run-event (assoc-in empty-cue [:chains :cue-chains [1 0] :zone-patterns] [rr]) first-grid)
-                [g r] (get-in s [:chains :cue-chains [1 0] :zone-patterns])]
+                s (pipeline/run-event (tg/assoc-cue-in empty-cue [1 0] [:zone-patterns] [rr]) first-grid)
+                [g r] (get-in s (tg/cue-path s [1 0] :zone-patterns))]
             (is (= :zone-pattern (:effect-id g)))
             (is (= :steps (get-in g [:params :style])))
             (is (= rr r))
             (is (= (:id g) (get-in s [:ui :dialogs :step-grid-editor :target :effect-instance-id])))))
         (testing "nor for a cell with no cue, while the show lock is on, with an id, or without :create-first?"
-          (is (nil? (get-in empty-cue [:chains :cue-chains [7 7]])) "H8 has no cue")
-          (doseq [[why state event] [["no cue" empty-cue (assoc-in first-grid [:target :entity-key] [7 7])]
+          (is (nil? (get-in empty-cue (tg/cue-path empty-cue [7 7]))) "H8 has no cue")
+          (doseq [[why state event] [["no cue" empty-cue (assoc-in first-grid [:target :entity-key] (tg/ck 7 7))]
                                      ["locked" (assoc-in empty-cue [:ui :show-lock?] true) first-grid]
                                      ["an id asked for too" empty-cue (assoc-in first-grid [:target :effect-instance-id] (random-uuid))]
                                      ["an ordinary Open of the cue's place" empty-cue (dissoc first-grid :create-first?)]]]
@@ -285,7 +282,7 @@
                    (assoc :projectors {:p1 {:name "L1" :host "10.0.0.1" :enabled? true :zone-groups []}
                                        :p2 {:name "L2" :host "10.0.0.2" :enabled? true :zone-groups []}
                                        :p3 {:name "L3" :host "10.0.0.3" :enabled? true :zone-groups []}})
-                   (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)]))
+                   (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)]))
             s (pipeline/run-event s1 {:event/type :step-grid/open :target target})
             [p1 p2 p3 :as rows] [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3]]
         (is (= rows (:zones (params-at s target))))
@@ -403,7 +400,7 @@
 (def ^:private Q #uuid "00000000-0000-0000-0000-0000000005b2")
 (def ^:private G #uuid "00000000-0000-0000-0000-0000000005c3")
 
-(defn- cell-key [domain] (if (= :cue-zone-patterns domain) [0 0] [2 1]))
+(defn- cell-key [domain] (if (= :cue-zone-patterns domain) (tg/ck 0 0) [2 1]))
 
 (defn- target-of
   [domain id]
@@ -414,7 +411,7 @@
   (let [items [(assoc (grid-pattern p-steps) :id P) (assoc (grid-pattern q-steps) :id Q)]]
     (-> (fresh)
         (cond->
-          (= :cue-zone-patterns domain) (assoc-in [:chains :cue-chains [0 0] :zone-patterns] items)
+          (= :cue-zone-patterns domain) (tg/assoc-cue-in [0 0] [:zone-patterns] items)
           (= :effect-chains domain) (assoc-in [:chains :effect-chains [2 1]] {:active? true :items items}))
         (history/mark-clean))))
 
@@ -627,7 +624,7 @@
   (let [rests (vec (repeat 5 []))
         painted [[] [A] [A] [A] []]
         s0 (-> (with-grids rests) (with-keyframed-amount) (history/mark-clean) (open cue-target))
-        name-of #(get-in % [:chains :cue-chains [1 0] :name])
+        name-of #(get-in % (tg/cue-path % [1 0] :name))
         modulating? #(true? (get-in % [:chains :effect-chains [5 3] :items 0 :params :amount :active?]))
         stroke! #(-> % (press cue-target g1 [0 1]) (drag-to cue-target g1 [0 3]))
         close {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session}]

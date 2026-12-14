@@ -6,6 +6,7 @@
             [laser-show.events.core :as events]
             [laser-show.input.events :as input-events]
             [laser-show.state.core :as state]
+            [laser-show.state.grid :as grid]
             [laser-show.test-support.starter :as starter]))
 
 (use-fixtures :each (fn [f]
@@ -16,12 +17,15 @@
 (def ^:private pad {:source :midi :channel 0 :note 36})
 
 (defn- grid-addressing-target
-  [_state _grid slot]
-  slot)
+  [state grid slot]
+  (if (= :cues grid) (grid/key-at state :cues slot) slot))
 
 (defn- grid-addressing-slot-of
-  [_state k]
-  k)
+  [state k]
+  (cond
+    (grid/key-grid k) (grid/slot-of state k)
+    (uuid? k) (grid/slot-of state (grid/cue-key k))
+    :else k))
 
 (defn- grid-addressing-bind!
   [lookup-key action grid slot]

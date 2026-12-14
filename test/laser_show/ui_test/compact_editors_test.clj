@@ -2,7 +2,7 @@
   "The visual editors are compact unless the host gives :size :full (the pattern
    window), and each shows whole in every host. LASER_SHOW_VISUAL=1 also writes PNGs to
    test-output/compact-editors/."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
@@ -190,8 +190,7 @@
   [effect]
   (let [[item-id fx-id] (repeatedly 2 random-uuid)]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0]]
-                                        {:items [{:type :preset :id item-id :preset-id :circle :enabled? true
+                              (tg/with-cue [0 0] {:items [{:type :preset :id item-id :preset-id :circle :enabled? true
                                                   :params {:radius 0.5 :num-points 64}
                                                   :effects [{:id fx-id :effect-id (:id effect) :enabled? true
                                                              :params (effects/get-default-params (:id effect))}]}]})
@@ -284,12 +283,12 @@
 
 (defn- open-pattern-window-on!
   [e]
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
+  (events/write-state! tg/assoc-cue-in [0 0] [:zone-patterns]
                        [(assoc (effect-instance (:id e)) :params
                                (if (= :zone-pattern (:id e))
                                  (:params (zone-patterns/preset-instance :chase :cue))
                                  (effects/get-default-params (:id e))))])
-  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}})
   (ui/wait-for! #(some-> (window-root "Zone Pattern") host-editor))
   (window-root "Zone Pattern"))
 

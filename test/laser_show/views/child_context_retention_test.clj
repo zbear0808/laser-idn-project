@@ -3,7 +3,7 @@
    context in a child's description makes every render a new child and keeps old
    contexts reachable, as does a callback keeping the whole props map. Each test mounts
    on a context of its own (views.harness)."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.core.cache :as cache]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -118,8 +118,7 @@
   [g p e]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false})
-      (assoc-in [:chains :cue-chains [0 0]]
-                {:items [{:id g :type :group :name "Group" :collapsed? false :enabled? true
+      (tg/with-cue [0 0] {:items [{:id g :type :group :name "Group" :collapsed? false :enabled? true
                           :items [{:id p :type :preset :preset-id :circle :enabled? true
                                    :effects [(intensity e)]}]}]})
       (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{p} :last-selected-id p :renaming-id p})

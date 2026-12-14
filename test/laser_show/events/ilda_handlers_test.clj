@@ -1,5 +1,5 @@
 (ns laser-show.events.ilda-handlers-test
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
@@ -79,7 +79,7 @@
         s (domains/build-initial-state)
         add (:dispatch (handlers/handle-event (assoc result :state s)))
         s (:state (handlers/handle-event (assoc add :state s)))
-        [item] (get-in s [:chains :cue-chains [1 2] :items])]
+        [item] (get-in s (tg/cue-path s [1 2] :items))]
     (is (= :ilda (:preset-id item)))
     (is (= (:file result) (get-in item [:params :file])))
     (is (= {:playback :loop :timing :fps :fps 30.0 :beats 4.0}
@@ -99,7 +99,7 @@
     (let [s1 (:state (ilda-pipeline s0 result))]
       (is (= 1 (- (pipeline/undo-depth s1) (pipeline/undo-depth s0))) "the add it dispatches is one step")
       (is (= "Add Preset" (history/undo-label (:history s1))))
-      (is (= [:ilda] (mapv :preset-id (get-in s1 [:chains :cue-chains [1 2] :items])))))))
+      (is (= [:ilda] (mapv :preset-id (get-in s1 (tg/cue-path s1 [1 2] :items))))))))
 
 (deftest imported-clip-lands-on-a-track-test
   (let [show-id #uuid "00000000-0000-4000-8000-0000000011da"
@@ -138,7 +138,7 @@
       (@#'events/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
       (let [result (deref p 10000 ::timed-out)
             s (:state (ilda-pipeline (domains/build-initial-state) result))]
-        (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s [:chains :cue-chains [1 2] :items]))))))))
+        (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s (tg/cue-path s [1 2] :items)))))))))
 
 (deftest an-error-reading-gives-the-sentence-an-exception-does-test
   (testing "an Error while reading names the file as a thrown exception does, by its name only"
@@ -158,25 +158,25 @@
 
 (deftest export-opens-the-dialog-on-the-cue-test
   (let [s (export-state)
-        r (export-step s {:event/type :ilda/export :key [0 0]})]
-    (is (= {:open? true :key [0 0] :title "Item beats the cue" :lasers [:p1 :p2 :p3 :p5] :projector :p1 :format 5 :beats 4.0}
+        r (export-step s {:event/type :ilda/export :key (tg/ck 0 0)})]
+    (is (= {:open? true :key (tg/ck 0 0) :title "Item beats the cue" :lasers [:p1 :p2 :p3 :p5] :projector :p1 :format 5 :beats 4.0}
            (export-dialog r))
         "the lasers that are on, left to right; the first chosen")
     (testing "the laser chosen last time, while it is still on"
       (let [s (assoc-in s [:ui :dialogs :ilda-export :projector] :p3)]
-        (is (= :p3 (:projector (export-dialog (export-step s {:event/type :ilda/export :key [0 0]})))))
+        (is (= :p3 (:projector (export-dialog (export-step s {:event/type :ilda/export :key (tg/ck 0 0)})))))
         (is (= :p1 (:projector (export-dialog (export-step (assoc-in s [:projectors :p3 :enabled?] false)
-                                                           {:event/type :ilda/export :key [0 0]})))))))
+                                                           {:event/type :ilda/export :key (tg/ck 0 0)})))))))
     (testing "no laser on: nothing opens, and the notice says why"
       (let [off (reduce #(assoc-in %1 [:projectors %2 :enabled?] false) s (keys (:projectors s)))
-            r (export-step off {:event/type :ilda/export :key [0 0]})]
+            r (export-step off {:event/type :ilda/export :key (tg/ck 0 0)})]
         (is (false? (:open? (export-dialog r))))
         (is (= :warning (get-in r [:state :ui :notice :level])))))
     (testing "no cue there: nothing"
-      (is (= s (:state (export-step s {:event/type :ilda/export :key [9 9]})))))))
+      (is (= s (:state (export-step s {:event/type :ilda/export :key (tg/ck 9 9)})))))))
 
 (deftest export-set-takes-only-what-export-can-write-test
-  (let [s (:state (export-step (export-state) {:event/type :ilda/export :key [0 0]}))
+  (let [s (:state (export-step (export-state) {:event/type :ilda/export :key (tg/ck 0 0)}))
         set-to (fn [field value] (get (export-dialog (export-step s {:event/type :ilda/export-set :field field :value value})) field))]
     (is (= 1 (set-to :format 1)))
     (is (= 5 (set-to :format 4)) "format 4 isn't written")
@@ -187,7 +187,7 @@
       (is (= 4.0 (set-to :beats bad)) (str (pr-str bad) " is refused")))))
 
 (deftest export-save-opens-a-save-chooser-test
-  (let [s (:state (export-step (export-state) {:event/type :ilda/export :key [0 0]}))
+  (let [s (:state (export-step (export-state) {:event/type :ilda/export :key (tg/ck 0 0)}))
         fc (:fx/show-file-chooser (export-step s {:event/type :ilda/export-save}))]
     (is (= :save (:mode fc)))
     (is (= "Item beats the cue.ild" (:initial-file-name fc)) "the cue's name")
@@ -200,13 +200,13 @@
 
 (deftest export-chain-test
   (let [dir (test-files/temp-dir! "ilda-export")
-        s (:state (export-step (export-state) {:event/type :ilda/export :key [0 0]}))
+        s (:state (export-step (export-state) {:event/type :ilda/export :key (tg/ck 0 0)}))
         s (:state (export-step s {:event/type :ilda/export-set :field :projector :value :p2}))
         s (:state (export-step s {:event/type :ilda/export-set :field :beats :value 2.0}))
         chosen (export-step s {:event/type :ilda/export-chosen :file-path (str dir "/zones")})
         {:keys [path export on-result] :as write} (:ilda/write chosen)]
     (is (= (str dir "/zones.ild") path) ".ild added")
-    (is (= {:key [0 0] :projector :p2 :format 5 :beats 2.0 :name "Item beats the cue"} export))
+    (is (= {:key (tg/ck 0 0) :projector :p2 :format 5 :beats 2.0 :name "Item beats the cue"} export))
     (is (= {:event/type :ilda/exported} on-result))
     (is (false? (:open? (export-dialog chosen))) "the dialog closes")
     (is (= :info (get-in chosen [:state :ui :notice :level])))
@@ -240,8 +240,8 @@
 
 (deftest export-title-test
   (let [s (export-state)]
-    (is (= "Item beats the cue" (ilda-handlers/export-title s [0 0])) "a named cell's name")
-    (is (= "B3" (ilda-handlers/export-title (assoc-in s [:chains :cue-chains [2 1]] {:items []}) [2 1])) "an unnamed cell's label")
+    (is (= "Item beats the cue" (ilda-handlers/export-title s (tg/ck 0 0))) "a named cell's name")
+    (is (= "B3" (ilda-handlers/export-title (tg/with-cue s [2 1] {:items []}) (tg/ck 2 1))) "an unnamed cell's label")
     (let [id #uuid "00000000-0000-4000-8000-0000000011dd"]
       (is (= "Intro" (ilda-handlers/export-title (assoc-in s [:chains :shows id] {:name "Intro" :items []}) [:show id])) "a show's name"))))
 

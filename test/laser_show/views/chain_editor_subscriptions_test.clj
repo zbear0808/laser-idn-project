@@ -2,7 +2,7 @@
   "An open chain editor follows its own cell, so another cell's edit runs no body in it,
    and a list renders only the rows whose item or own state changed; mounted with
    views.harness, which counts the bodies run."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.effects :as effects]
@@ -51,8 +51,8 @@
   (-> (domains/build-initial-state)
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
                                                    :active-preset-tab :geometric})
-      (assoc-in [:chains :cue-chains [0 0]] {:items items})
-      (assoc-in [:chains :cue-chains [1 0]] {:items [(preset :circle "Other")]})))
+      (tg/with-cue [0 0] {:items items})
+      (tg/with-cue [1 0] {:items [(preset :circle "Other")]})))
 
 (def ^:private effects-editor {:fx/type @#'effect-editor/effect-chain-editor-content})
 
@@ -106,9 +106,9 @@
     (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
           g (group (random-uuid) "G" [p3])
           steps (harness/each-render (cue-editor-state [p1 p2 g]) harness/lru-512 cue-editor
-                                     [#(assoc-in % [:chains :cue-chains [1 0] :name] "Another")
-                                      #(update-in % [:chains :cue-chains [1 0] :items] conj (preset :star "More"))
-                                      #(assoc-in % [:chains :cue-chains [0 0] :items 1 :enabled?] false)]
+                                     [#(tg/assoc-cue-in % [1 0] [:name] "Another")
+                                      #(tg/update-cue-in % [1 0] [:items] conj (preset :star "More"))
+                                      #(tg/assoc-cue-in % [0 0] [:items 1 :enabled?] false)]
                                      ran)]
       (is (= #{(:id p1) (:id p2) (:id g) (:id p3)} (:rows (first steps))) "every row rendered once")
       (testing ": [1 0]'s name, then a new preset in it, run no body in it"
@@ -146,7 +146,7 @@
                    :fields (set (map :id (harness/ran-of step target-control/target-field)))})
         [first-render reorder] (harness/each-render (harness/selected (cue-editor-state [p1 p2 p3]) [:cue-chain 0 0] #{(:id p1)})
                                                     harness/lru-512 cue-editor
-                                                    [#(assoc-in % [:chains :cue-chains [0 0] :items] [p3 p1 p2])]
+                                                    [#(tg/assoc-cue-in % [0 0] [:items] [p3 p1 p2])]
                                                     ran-for)]
     (is (= {:menus (set (map :id [p1 p2 p3])) :fields #{"target-chip-item" "target-chip-cue"}} first-render)
         "every row's menu, the item's field and the cue's")

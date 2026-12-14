@@ -1,5 +1,5 @@
 (ns laser-show.events.shows-handlers-test
-  (:require [clojure.edn]
+  (:require [laser-show.test-support.grid :as tg] [clojure.edn]
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
@@ -123,7 +123,7 @@
 
 (deftest new-from-cue-copies-and-keeps-cell-test
   (let [s0 (history/mark-clean (base))
-        cell (get-in s0 [:chains :cue-chains [0 0]])
+        cell (get-in s0 (tg/cue-path s0 [0 0]))
         s1 (pipeline/run-event s0 {:event/type :shows/new-from-cue :col 0 :row 0})
         [id show] (first (get-in s1 [:chains :shows]))]
     (is (some? cell) "the starter cue at A1")
@@ -143,7 +143,7 @@
       (is (true? (get-in s1 [:project :dirty?])))
       (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
         (is (= {} (get-in undone [:chains :shows])))
-        (is (= cell (get-in undone [:chains :cue-chains [0 0]])))))
+        (is (= cell (get-in undone (tg/cue-path undone [0 0]))))))
     (testing "the Shows tab, the show selected, its editor open"
       (is (= :shows (get-in s1 [:ui :active-tab])))
       (is (= #{id} (get-in s1 [:ui :shows :selected])))
@@ -151,16 +151,16 @@
 
 (deftest new-from-cue-names-and-targets-test
   (let [s (-> (base)
-              (assoc-in [:chains :cue-chains [3 1]] {:items [{:id c1 :type :preset :preset-id :circle}]})
+              (tg/with-cue [3 1] {:items [{:id c1 :type :preset :preset-id :circle}]})
               (assoc-in [:grid :column-targets 3] :auto/left))
         show-of #(-> (handle %1 {:event/type :shows/new-from-cue :col %2 :row %3}) :state :chains :shows vals first)]
     (testing "a cue with no target takes its column's default, so it draws where it did"
       (is (= :auto/left (:target (show-of s 3 1)))))
     (testing "its own target stays"
-      (is (= :auto/right (:target (show-of (assoc-in s [:chains :cue-chains [3 1] :target] :auto/right) 3 1)))))
+      (is (= :auto/right (:target (show-of (tg/assoc-cue-in s [3 1] [:target] :auto/right) 3 1)))))
     (testing "no name: Untitled; a name: kept"
       (is (= "Untitled" (:name (show-of s 3 1))))
-      (is (= "Bounce" (:name (show-of (assoc-in s [:chains :cue-chains [3 1] :name] "Bounce") 3 1)))))
+      (is (= "Bounce" (:name (show-of (tg/assoc-cue-in s [3 1] [:name] "Bounce") 3 1)))))
     (testing "a plain cue loops over its clips, as the conversion makes it"
       (is (= {:enabled? true :start 0.0 :duration 16.0} (:loop (show-of s 3 1)))))))
 
@@ -168,7 +168,7 @@
   [cue]
   (-> (base)
       (assoc-in [:config :cue :trigger-mode] :default)
-      (assoc-in [:chains :cue-chains [0 0]] (assoc cue :trigger-mode :toggle))
+      (tg/with-cue [0 0] (assoc cue :trigger-mode :toggle))
       (with-shows {u cue})
       (assoc-in [:playback :active-cues] {})
       (assoc-in [:playback :playing?] false)))
@@ -188,9 +188,9 @@
         same (fn [what setup cue]
                (testing what
                  (let [s (grid-state cue)
-                       grid (setup s [0 0])
+                       grid (setup s (tg/ck 0 0))
                        show (setup s k)]
-                   (is (= (outcome (press grid) [0 0]) (outcome (toggle show) k))))))]
+                   (is (= (outcome (press grid) (tg/ck 0 0)) (outcome (toggle show) k))))))]
     (same "idle: starts at beat 0" (fn [s _] s) a-show)
     (same "playing: stops" (fn [s k] (assoc-in s [:playback :active-cues k] {:run (random-uuid) :timeline? true :start-beat 0.0})) a-show)
     (same "chased: stopped for the episode"
@@ -219,7 +219,7 @@
       (is (not (contains? (get-in again [:playback :chase-stopped]) k)))
       (is (nil? (intent again k)) "the clock takes it over at its next tick")
       (is (nil? (get-in started [:ui :shows :manual])) "a pad plays its own show: :manual is left alone")
-      (is (nil? (intent started [0 0])) "the grid cell isn't touched")))
+      (is (nil? (intent started (tg/ck 0 0))) "the grid cell isn't touched")))
   (testing "a missing show or none: nothing"
     (let [s (base)]
       (is (= {:state s} (handle s {:event/type :shows/toggle-run :show-id v})))
@@ -239,10 +239,10 @@
         grid-intent {:run (random-uuid)}]
     (testing ":manual nil, grid [0 0] playing: both play, :manual u"
       (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues [0 0]] grid-intent)
+                  (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
                   (assoc-in [:playback :playing?] true))
             s' (:state (play s u))]
-        (is (= grid-intent (intent s' [0 0])))
+        (is (= grid-intent (intent s' (tg/ck 0 0))))
         (is (= {:timeline? true :start-beat 0.0} (dissoc (intent s' ku) :run)))
         (is (= u (get-in s' [:ui :shows :manual])))))
     (testing ":manual u playing: play v stops u, starts v from beat 0, :manual v"
@@ -274,7 +274,7 @@
         (is (some? (intent s' kv)))))
     (testing "after Stop the show plays alone, and the held cues are let go (dark-means-dark R3)"
       (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues [0 0]] grid-intent)
+                  (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
                   (assoc-in [:playback :playing?] false))
             s' (:state (play s u))]
         (is (true? (get-in s' [:playback :playing?])))
@@ -287,12 +287,12 @@
   (let [ku (shows/play-key u)]
     (testing "stops the show played by hand; :manual stays"
       (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues [0 0]] {:run (random-uuid)})
+                  (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run (random-uuid)})
                   (assoc-in [:playback :playing?] true)
                   (play u) :state)
             s' (:state (handle s {:event/type :shows/stop}))]
         (is (nil? (intent s' ku)))
-        (is (some? (intent s' [0 0])) "grid cues play on")
+        (is (some? (intent s' (tg/ck 0 0))) "grid cues play on")
         (is (= u (get-in s' [:ui :shows :manual])))))
     (testing ":manual driven by timecode: left alone"
       (let [s (-> (with-shows (play-state) {u follower})
@@ -526,7 +526,7 @@
                (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u})
                (assoc-in [:config :input :trigger-map] {:midi-1 {:type :toggle-show :target ku}
                                                         :midi-2 {:type :toggle-show :target (shows/play-key w)}
-                                                        :key-a {:type :trigger-cue :target [0 0]}})
+                                                        :key-a {:type :trigger-cue :target (tg/ck 0 0)}})
                history/mark-clean)]
     (testing "Delete asks first, about the visible selection"
       (let [asked (pipeline/run-event s0 {:event/type :shows/request-delete :from-selection true})
@@ -836,21 +836,21 @@
         grid-intent {:run (random-uuid)}]
     (testing ":manual nil, grid [0 0] playing: :shows/play u → [0 0] and [:show u] play; :manual u"
       (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues [0 0]] grid-intent)
+                  (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
                   (assoc-in [:playback :playing?] true))
             s' (send-event s {:event/type :shows/play :show-id u})]
-        (is (= #{[0 0] ku} (set (keys (get-in s' [:playback :active-cues])))))
-        (is (= grid-intent (intent s' [0 0])))
+        (is (= #{(tg/ck 0 0) ku} (set (keys (get-in s' [:playback :active-cues])))))
+        (is (= grid-intent (intent s' (tg/ck 0 0))))
         (is (= u (manual s')))))
     (testing ":manual u playing: :shows/play v → [:show u] gone, [:show v] from beat 0; :manual v"
       (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues [0 0]] grid-intent)
+                  (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
                   (assoc-in [:playback :playing?] true)
                   (send-event {:event/type :shows/play :show-id u})
                   (send-event {:event/type :shows/play :show-id v}))]
         (is (nil? (intent s ku)))
         (is (= {:timeline? true :start-beat 0.0} (dissoc (intent s kv) :run)))
-        (is (= grid-intent (intent s [0 0])) "grid cues keep playing")
+        (is (= grid-intent (intent s (tg/ck 0 0))) "grid cues keep playing")
         (is (= v (manual s)))))
     (testing "a show a pad started stays when another is played by hand"
       (let [s (-> (play-state)
@@ -926,12 +926,12 @@
 (deftest play-after-stop-plays-alone-test
   (let [ku (shows/play-key u)
         s (-> (play-state)
-              (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle :id (random-uuid)}]})
+              (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle :id (random-uuid)}]})
               (pipeline/run-event {:event/type :grid/trigger-cell :col 0 :row 0}))
-        _ (is (some? (intent s [0 0])) "[0 0] plays")
+        _ (is (some? (intent s (tg/ck 0 0))) "[0 0] plays")
         held (pipeline/run-event s {:event/type :transport/stop})
         _ (is (false? (get-in held [:playback :playing?])) "Stop holds it")
-        _ (is (some? (intent held [0 0])))
+        _ (is (some? (intent held (tg/ck 0 0))))
         played (pipeline/run-event held {:event/type :shows/play :show-id u})]
     (is (true? (get-in played [:playback :playing?])))
     (is (= #{ku} (set (keys (get-in played [:playback :active-cues])))) "the show alone: [0 0] is let go")))
@@ -1154,8 +1154,9 @@
         [_ copy] (first (dissoc (get-in s1 [:chains :shows]) id))
         takes (model/takes-by-track (:tracks copy))]
     (is (some? copy))
-    (is (empty? (set/intersection (uuids show) (disj (uuids copy) #uuid "00000000-0000-4000-8000-0000000000e1")))
-        "new ids throughout, but the recording session's")
+    (is (empty? (set/intersection (uuids show) (set (remove (comp #{(.getMostSignificantBits (tg/cid 0 0))} #(.getMostSignificantBits ^java.util.UUID %))
+                                                           (disj (uuids copy) #uuid "00000000-0000-4000-8000-0000000000e1")))))
+        "new ids throughout, but the recording session's and the grid cues the takes name")
     (is (identical? copy (model/normalize-timeline-cue copy)) "normal form: every reference followed its take and item")
     (is (= (count (filter :take-id (:items show))) (count (filter :take-id (:items copy)))) "every lane item stays on a lane")
     (doseq [item (:items copy) :when (:take/source item)]

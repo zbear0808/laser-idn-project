@@ -8,18 +8,18 @@
 (def u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
 (deftest window-title-test
-  (is (= "Zone Pattern — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Zone Pattern" [0 0] "Beams")))
-  (is (= "Zone Pattern — Cue B3" (zone-pattern-dialog/window-title "Zone Pattern" [2 1] nil)))
-  (is (= "Zone Pattern — Show \"Intro\"" (zone-pattern-dialog/window-title "Zone Pattern" [:show u] "Intro")))
-  (is (= "Zone Pattern — Show \"Untitled\"" (zone-pattern-dialog/window-title "Zone Pattern" [:show u] nil)))
-  (is (= "Reroute — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Reroute" [0 0] "Beams"))))
+  (is (= "Zone Pattern — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Zone Pattern" [:cue u] [0 0] "Beams")))
+  (is (= "Zone Pattern — Cue B3" (zone-pattern-dialog/window-title "Zone Pattern" [:cue u] [2 1] nil)))
+  (is (= "Zone Pattern — Show \"Intro\"" (zone-pattern-dialog/window-title "Zone Pattern" [:show u] nil "Intro")))
+  (is (= "Zone Pattern — Show \"Untitled\"" (zone-pattern-dialog/window-title "Zone Pattern" [:show u] nil nil)))
+  (is (= "Reroute — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Reroute" [:cue u] [0 0] "Beams"))))
 
 (deftest step-grid-window-title-test
   (is (= "Step Grid — Cue A1 \"Beams\" · Zone pattern"
-         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [0 0]} "Beams")))
+         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:cue u]} [0 0] "Beams")))
   (is (= "Step Grid — Effects B3 · Zone pattern"
-         (step-grid-editor/window-title {:domain :effect-chains :entity-key [2 1]} "")))
+         (step-grid-editor/window-title {:domain :effect-chains :entity-key [2 1]} [2 1] "")))
   (is (= "Step Grid — Show \"Intro\" · Zone pattern"
-         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} "Intro")))
+         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} nil "Intro")))
   (is (= "Step Grid — Show \"Untitled\" · Zone pattern"
-         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} nil))))
+         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} nil nil))))

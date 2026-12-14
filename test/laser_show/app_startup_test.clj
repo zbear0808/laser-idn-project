@@ -3,7 +3,7 @@
    File > Open opens it, else the default show, with a notice when the
    remembered show couldn't be opened (plans/2026-12-04-default-project.md
    phase 2). No app is mounted."
-  (:require [clojure.java.io :as io]
+  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.app :as app]
             [laser-show.state.domains :as domains]
@@ -20,7 +20,7 @@
   [path]
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:timing :bpm] 97.0)
-              (assoc-in [:chains :cue-chains [5 5]] {:items [{:type :preset :id (random-uuid) :preset-id :star}]}))]
+              (tg/with-cue [5 5] {:items [{:type :preset :id (random-uuid) :preset-id :star}]}))]
     (is (:saved? (persistent/write-project! path (persistent/project-files s))))
     s))
 

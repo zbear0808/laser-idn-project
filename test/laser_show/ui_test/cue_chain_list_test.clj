@@ -2,7 +2,7 @@
   "The grouped list through the cue chain editor: selection, grouping, drag and drop;
    its keys, clicks and drops go to the list it shows now; its rows follow their items,
    and another cell's edit renders nothing in it."
-  (:require [cljfx.lifecycle :as lifecycle]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.lifecycle :as lifecycle]
             [clojure.core.cache :as cache]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -68,7 +68,7 @@
         selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])]
     (open-cue-chain-editor!)
     (add-cue-chain-items! [:square :triangle])
-    (let [[a b c] (mapv :id (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items]))]
+    (let [[a b c] (mapv :id (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))]
       (ui/click-node! robot (nth (cue-list-rows) 0))
       (ui/modifier-click-node! robot (nth (cue-list-rows) 1) javafx.scene.input.KeyCode/SHORTCUT)
       (ui/wait-for! #(= #{a b} (selection)))
@@ -134,7 +134,7 @@
       (ui/click-node! robot (first (ui/query-all (in-list ".group-collapse-btn"))))
       (ui/wait-for! #(= "Expand" (tooltip-of ".group-collapse-btn"))))))
 
-(defn- cue-items [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items]))
+(defn- cue-items [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))
 (defn- selected-ids [] (get-in (state/get-raw-state) [:list-ui [:cue-chain 0 0] :selected-ids]))
 
 (defn- focus-owner
@@ -390,7 +390,7 @@
 
 (defn- preset-effects
   [idx]
-  (mapv :id (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items idx :effects])))
+  (mapv :id (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items idx :effects))))
 
 (defn- select-cue-item! [item]
   (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
@@ -400,7 +400,7 @@
   [effect idx]
   (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0]
                      :item-id (:id effect)
-                     :items-path [:chains :cue-chains [0 0] :items idx :effects]})
+                     :items-path [:chains :cue-chains (tg/cid 0 0) :items idx :effects]})
   (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
 
 (defn- drag-content [component-id item] (list-dnd/drag-content component-id (:id item)))
@@ -412,7 +412,7 @@
         p1 (cue-chains/create-preset-instance :circle {:effects [f1 f2]})
         p2 (cue-chains/create-preset-instance :square {:effects [g1 g2 g3]})
         background #(ui/query (str item-effects-list " .scroll-pane-base"))]
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :items] [p0 p1 p2])
+    (events/write-state! tg/assoc-cue-in [0 0] [:items] [p0 p1 p2])
     (open-cue-chain-editor!)
     (select-cue-item! p0)
     (ui/wait-for! #(some? (ui/query (str item-effects-list " .chain-empty-text"))))
@@ -432,12 +432,12 @@
         p1 (cue-chains/create-preset-instance :circle {:effects [f1 f2 f3]})
         p2 (cue-chains/create-preset-instance :square {:effects [(effect :translate)]})
         first-cue-item #(ui/node-text "#list-editor-cue-chain-0-0 .chain-item-name")]
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :items] [p1 p2])
+    (events/write-state! tg/assoc-cue-in [0 0] [:items] [p1 p2])
     (open-cue-chain-editor!)
     (select-cue-item! p1)
     (ui/wait-for! #(= 3 (count (item-effect-rows))))
     (let [rows (item-effect-rows)]
-      (events/write-state! assoc-in [:chains :cue-chains [0 0] :items] [p2 p1])
+      (events/write-state! tg/assoc-cue-in [0 0] [:items] [p2 p1])
       (ui/wait-for! #(str/starts-with? (first-cue-item) (:name (presets/presets-by-id :square))))
       (is (= rows (item-effect-rows)) "the same rows show the preset's effects")
       (start-effect-drag! f1 1)

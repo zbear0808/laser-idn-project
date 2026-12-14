@@ -3,7 +3,7 @@
    §6): after an event that changes one, the pipeline asks for :settings/write;
    a show edit or a resize never does, and nothing is written with no file set.
    Events run through the real pipeline; only the write test writes a file."
-  (:require [clojure.java.io :as io]
+  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -20,7 +20,7 @@
   []
   (-> (domains/build-initial-state)
       (assoc-in [:settings-file :path] sa-path)
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
       (history/mark-clean)))
 
 (deftest machine-change-writes-test

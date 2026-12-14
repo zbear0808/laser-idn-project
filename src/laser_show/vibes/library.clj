@@ -13,6 +13,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.playback :as playback]
             [laser-show.vibes.reactions :as reactions]))
 
@@ -76,8 +77,8 @@
       (into (mapcat rig/stored-refs) (crowd-virtual-projectors state))))
 
 (defn- cue-refs
-  [state [col] cue]
-  (targets/cue-refs cue (get-in state [:grid :column-targets col]) (get-in state [:config :default-target])))
+  [state k cue]
+  (targets/cue-refs cue (get-in state [:grid :column-targets (grid/column state k)]) (get-in state [:config :default-target])))
 
 (defn- cue-patterns
   [cue]
@@ -94,8 +95,9 @@
   (boolean (some #(contains? groups %) (stage-reach state fx))))
 
 (defn audience-cue?
-  "Can cue at cell reach the audience: a ref its content draws to in groups,
-   or an enabled zone-stage effect's :reach?"
+  "Can cue, named by key cell (its column's target counts; nil or a key
+   placed nowhere: none), reach the audience: a ref its content draws to in
+   groups, or an enabled zone-stage effect's :reach?"
   [state cell cue groups]
   (boolean (or (some #(contains? groups %) (cue-refs state cell cue))
                (some #(stage-reaches? state groups %) (cue-patterns cue)))))
@@ -104,7 +106,7 @@
   "Can the cue at cell reach the audience (audience-cue?)?"
   ([state cell] (audience-cell? state cell (audience-groups state)))
   ([state cell groups]
-   (audience-cue? state cell (get-in state [:chains :cue-chains cell]) groups)))
+   (audience-cue? state cell (grid/chain state cell) groups)))
 
 (defn- stage-effects
   [items]
@@ -142,11 +144,10 @@
    doesn't follow MIDI timecode, and can't reach the audience, unless the
    vibe has :allow-audience? true."
   [state vibe cells]
-  (let [chains (get-in state [:chains :cue-chains])
-        groups (when-not (:allow-audience? vibe) (audience-groups state))]
+  (let [groups (when-not (:allow-audience? vibe) (audience-groups state))]
     (into []
           (comp (distinct)
-                (filter #(nil? (unplayable state % (get chains %) groups))))
+                (filter #(nil? (unplayable state % (grid/chain state %) groups))))
           cells)))
 
 (def cue-slots
@@ -362,20 +363,23 @@
                                     (u/update-same vibes :library #(u/update-vals-same % vibe-filled)))))))
 
 (defn make-from-rows
-  "vibes with a \"Row A\" … vibe per cue-grid row with cues (its HIT pool, left
-   to right), after the others; a row already some vibe's HIT pool is left out."
-  [vibes cue-chains [cols rows]]
-  (reduce (fn [vibes row]
-            (let [cells (filterv #(seq (:items (get cue-chains %))) (for [col (range cols)] [col row]))
-                  pools (set (map #(set (get-in % [:hit :cells])) (vals (:library vibes))))]
-              (if (or (empty? cells) (contains? pools (set cells)))
-                vibes
-                (let [[id n vibes] (take-id vibes)]
-                  (-> vibes
-                      (assoc-in [:library id] (assoc-in (new-vibe id n (str "Row " (char (+ 65 row)))) [:hit :cells] cells))
-                      (append-id id))))))
-          vibes
-          (range rows)))
+  "vibes with a \"Row A\" … vibe per row of state's cue grid with cues (its
+   HIT pool, left to right), after the others; a row already some vibe's HIT
+   pool is left out."
+  [vibes state]
+  (let [[cols rows] (get-in state [:grid :size])]
+    (reduce (fn [vibes row]
+              (let [cells (filterv #(seq (:items (grid/chain state %)))
+                                   (keep #(grid/key-at state :cues [% row]) (range cols)))
+                    pools (set (map #(set (get-in % [:hit :cells])) (vals (:library vibes))))]
+                (if (or (empty? cells) (contains? pools (set cells)))
+                  vibes
+                  (let [[id n vibes] (take-id vibes)]
+                    (-> vibes
+                        (assoc-in [:library id] (assoc-in (new-vibe id n (str "Row " (char (+ 65 row)))) [:hit :cells] cells))
+                        (append-id id))))))
+            vibes
+            (range rows))))
 
 (defn cell-index
   "{cell [{:vibe :color :role :pos}]} of who names each cell and as what, on
@@ -397,8 +401,10 @@
    (filter #(get-in vibes [:library %]) (distinct (:order vibes)))))
 
 (defn- cell-name
-  [[col row]]
-  (u/cell-label col row))
+  [state k]
+  (if (grid/key-grid k)
+    (grid/label state k)
+    (let [[col row] k] (u/cell-label col row))))
 
 (defn- heard-roles
   [state]
@@ -452,22 +458,22 @@
                   (let [scanner (when-not (or (= :crowd ref) (rig/laser-of ref))
                                   (scanner-through state ref))]
                     (str (rig/ref-name state ref) (when scanner (str " (" scanner ")")))))]
-    (str vibe-name ": " (cell-name cell) " reaches the audience through " through
+    (str vibe-name ": " (cell-name state cell) " reaches the audience through " through
          ", so this vibe never plays it. Allow audience cells, or take it out")))
 
 (defn- cell-problems
   [state vibe-name label cell groups]
-  (let [cue (get-in state [:chains :cue-chains cell])]
+  (let [cue (grid/chain state cell)]
     (case (unplayable state cell cue groups)
-      :empty [{:level :error :text (str vibe-name ": " label (cell-name cell) " can't be played (empty)")}]
-      :timecode [{:level :error :text (str vibe-name ": " label (cell-name cell) " can't be played (follows timecode)")}]
+      :empty [{:level :error :text (str vibe-name ": " label (cell-name state cell) " can't be played (empty)")}]
+      :timecode [{:level :error :text (str vibe-name ": " label (cell-name state cell) " can't be played (follows timecode)")}]
       :crowd [{:level :warn :text (audience-text state vibe-name cell cue groups)}]
       nil)))
 
 (defn- stage-rows
   [state vibe-name cell {:keys [effect-id params] :as fx} groups names]
   (let [words (get stage-words effect-id)
-        subject (str vibe-name ": " (cell-name cell) " (" (:name (effects/get-effect effect-id)) ")")
+        subject (str vibe-name ": " (cell-name state cell) " (" (:name (effects/get-effect effect-id)) ")")
         [ref what] (when groups (place-audience state groups fx))]
     (concat
      (when ref
@@ -502,7 +508,7 @@
   [state vibe-name moves heard]
   (when (seq heard)
     (for [{:keys [grid cell] reaction :name} (distinct (mapcat val moves))
-          :let [sources (reactions/listens-to (get-in state [:chains (if (= :effects grid) :effect-chains :cue-chains) cell]))]
+          :let [sources (reactions/listens-to (if (= :effects grid) (get-in state [:chains :effect-chains cell]) (grid/chain state cell)))]
           source [:hit :accent :flash :vibe :any]
           :when (and (contains? sources source) (not-any? heard (reactions/roles-of source)))]
       {:level :warn
@@ -534,7 +540,7 @@
        (quiet? (when cue [cue])) (moves-only vibe-name "FLASH" (:flash moves)))
      (when (:bed vibe) (cells "BED " [(:bed vibe)]))
      (for [cell hit :when (some #{cell} accent)]
-       {:level :warn :text (str vibe-name ": " (cell-name cell) " is in both HIT and ACCENT")})
+       {:level :warn :text (str vibe-name ": " (cell-name state cell) " is in both HIT and ACCENT")})
      (fx-problems state vibe-name (concat (:fx vibe) fx) groups)
      (unheard state vibe-name moves heard))))
 

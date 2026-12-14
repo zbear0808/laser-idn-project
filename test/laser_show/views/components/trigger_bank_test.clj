@@ -1,5 +1,5 @@
 (ns laser-show.views.components.trigger-bank-test
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is]]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.trigger-bank :as trigger-bank]))
@@ -28,7 +28,7 @@
   (is (= "[:keyboard 0 :k]" (trigger-bank/fader-label [:keyboard 0 :k])) "any other: the key itself"))
 
 (deftest learn-menu-items-test
-  (let [target {:type :trigger-cue :target [1 2]}
+  (let [target {:type :trigger-cue :target (tg/ck 1 2)}
         clear {:event/type :input/clear-cell-triggers :target-action target}
         context (fx/create-context (assoc-in (domains/build-initial-state) [:project :document-id] :doc))
         items #(trigger-bank/learn-menu-items context (merge {:id-prefix "cell-b3" :noun "Control" :target target

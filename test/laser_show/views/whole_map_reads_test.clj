@@ -2,7 +2,7 @@
   "The Perform tab's meters and zone pattern row and a Target chip run only for what
    they show when a show edits cells, params or names; the selectors under them read a
    grid cell by cell."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
@@ -24,7 +24,7 @@
 (def ^:private show
   (-> (vibe-starter/state)
       (starter/apply-starter-effects)
-      (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
+      (tg/assoc-cue-in [2 0] [:target] :auto/left)
       (assoc-in [:chains :effect-chains [1 0]] {:name "Size" :active? true
                                                 :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 1.0}}]})
       (assoc-in [:chains :effect-chains [4 0]] {:active? true :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :zp)]})))
@@ -44,8 +44,8 @@
                 #(harness/each-render show state/cache-factory root
                                       [(fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
                                        (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.2))
-                                       (fn [s] (assoc-in s [:chains :cue-chains [7 0] :items 0 :params :length] 0.9))
-                                       (fn [s] (assoc-in s [:chains :cue-chains [7 0] :name] "Lines end"))
+                                       (fn [s] (tg/assoc-cue-in s [7 0] [:items 0 :params :length] 0.9))
+                                       (fn [s] (tg/assoc-cue-in s [7 0] [:name] "Lines end"))
                                        (fn [s] (assoc-in s [:pattern-pads :style] :chase))]
                                       (fn [step]
                                         (let [selectors @runs]

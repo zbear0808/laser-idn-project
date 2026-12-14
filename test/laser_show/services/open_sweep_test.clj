@@ -4,7 +4,7 @@
    tick nor :input/sync may throw, and nothing that darkens every laser or
    stops the status may fail. A saved field the fixture doesn't hold isn't swept;
    settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -21,6 +21,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
@@ -77,8 +78,7 @@
                (update :zone-groups merge (:zone-groups rig))
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
-               (assoc-in [:chains :cue-chains [0 1]]
-                         {:items [(cue-chains/create-preset-instance :circle)
+               (tg/with-cue [0 1] {:items [(cue-chains/create-preset-instance :circle)
                                   (cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
                                                        :enabled? true :params {:x 0.0 :y 0.0}
@@ -89,8 +89,8 @@
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
                                           (sweep-reroute cue-reroute-id)]})
-               (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
-               (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
+               (tg/with-cue [2 2] {:items [(sweep-ilda-item :fps)]})
+               (tg/with-cue [6 5] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
@@ -141,7 +141,7 @@
   [st]
   (reduce (fn [s [k opts]] (update s :playback cue-timing/activate-cue k (random-uuid) opts))
           st
-          (concat (for [cell (keys (get-in st [:chains :cue-chains]))] [cell {}])
+          (concat (for [id (vals (get-in st [:grid :cues]))] [(grid-layout/cue-key id) {}])
                   (for [id [replay-show recorded-show mtc-show cdj-show]] [(shows/play-key id) {:timeline? true :start-beat 0.0}]))))
 
 (defn- trouble
@@ -181,7 +181,7 @@
                      ":zone-patterns :i :params :table :auto/right"
                      ":keyframe-modulator :period"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
-                     ":cue-chains :cell :items [:preset false] :params :fps"
+                     ":cue-chains :id :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
@@ -195,14 +195,14 @@
             "a bad BPM in app state, past the one Open reads (persistent/opened-bpm)")
         (is (empty? (for [b [nil "GHOST.ild" 7 {:sha 7} {:sha "not-a-file"} {:sha nil :name 3}]
                           :let [r (trouble (play (persistent/apply-loaded-project
-                                                  base (assoc-in files ["content.edn" :chains :cue-chains [2 2] :items 0 :params :file] b)
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 2 2) :items 0 :params :file] b)
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
             "an ILDA clip's file made bad costs only its own cue")
         (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W")) "A𠀡B🏴󠁧󠁢󠁥󠁮󠁧󠁿"]
                           :let [r (trouble (play (persistent/apply-loaded-project
-                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :text] b)
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 6 5) :items 0 :params :text] b)
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))

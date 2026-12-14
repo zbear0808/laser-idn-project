@@ -3,6 +3,7 @@
    the current event inline, which call back through the dispatcher they are
    given, the no-app dispatch! fallback, and the dev-mode lost-update detector."
   (:require
+   [laser-show.test-support.grid :as tg]
    [cljfx.api :as fx]
    [cljfx.event-handler :as event-handler]
    [clojure.java.io :as io]
@@ -363,7 +364,7 @@
                 5000 :timeout))))
 
 (deftest write-state-test
-  (let [path [:chains :cue-chains [0 0] :name]
+  (let [path [:chains :cue-chains (tg/cid 0 0) :name]
         before (state/get-raw-state)
         submitted (atom [])]
     (with-redefs [output-runtime/submit-sync! (fn [& args] (swap! submitted conj [:sync args]))
@@ -747,7 +748,7 @@
       (testing "the cues and transport are the event flow's alone now: a write to them in between is a WARN"
         (log-test/with-log
           (set-bpm-with-a-write-in-between!
-           #(state/swap-state! assoc-in [:playback :active-cues [0 0]] {:run (random-uuid)}))
+           #(state/swap-state! assoc-in [:playback :active-cues (tg/ck 0 0)] {:run (random-uuid)}))
           (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))))))
       (testing "nothing in between logs nothing"
         (log-test/with-log

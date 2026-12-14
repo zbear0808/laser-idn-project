@@ -3,7 +3,7 @@
    and (use-fixtures :each fixtures/with-app). with-app mounts a fresh app per test
    inside the headless screen, a failure saves test-results/<ns>/<test>.png, and
    anything uncaught from mount to unmount is that test's error."
-  (:require [beat-carabiner.core :as bc]
+  (:require [laser-show.test-support.grid :as tg] [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :as test]
             [clojure.tools.logging :as log]
@@ -210,7 +210,7 @@
 (defn set-cue-items!
   "Dispatch the edit that gives cue [0 0]'s chain these items."
   [items]
-  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items items}))
+  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/cid 0 0) :items items}))
 
 (defn drivers-loaded!
   "Dispatch the add-on load's end with every registered driver and no
@@ -230,9 +230,9 @@
 (defn play!
   "Put cue in the grid cell [col row], trigger it, and wait until it plays."
   [[col row :as cell] cue]
-  (events/write-state! assoc-in [:chains :cue-chains cell] cue)
+  (events/write-state! tg/with-cue cell cue)
   (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/key-at (state/get-raw-state) cell)]))))
 
 (defn undo-depth
   "How many steps the undo stack holds."

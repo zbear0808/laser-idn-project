@@ -3,7 +3,7 @@
    the middle laser and the split width. Undoable, never an unsaved change
    (the rig file saves itself, 09), and never an engine restart. And where
    the divider below the strip is left (13): UI state, for the session."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.rig :as rig]
             [laser-show.state.domains :as domains]
@@ -235,7 +235,7 @@
       (assoc-in [:projectors :a :zone-groups] [:group-gfx])
       (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
       (assoc-in [:rig-file :group-copy] {:group-gfx {:id :group-gfx :name "Graphics" :color "#000000"}})
-      (assoc-in [:chains :cue-chains] {[0 0] {:items [] :target :graphics}
+      (tg/set-cues {[0 0] {:items [] :target :graphics}
                                        [1 0] {:items [] :target :auto.laser/d}})
       (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
                                             :hardware show-hardware :chains {} :pins {:a :a :d :d}})
@@ -295,11 +295,10 @@
         (is (false? (get-in adopted [:project :dirty?])))))
     (testing "Pin them to… and Send them to All: the show's, unsaved"
       (let [repinned (run s {:event/type :rig/repin :from :auto.laser/d :to :auto.laser/b})]
-        (is (= :auto.laser/b (get-in repinned [:chains :cue-chains [1 0] :target])))
+        (is (= :auto.laser/b (get-in repinned (tg/cue-path repinned [1 0] :target))))
         (is (= "Re-pin References" (last-label repinned)))
         (is (true? (get-in repinned [:project :dirty?]))))
-      (is (= :all (get-in (run s {:event/type :rig/repin :from :auto.laser/d :to :all})
-                          [:chains :cue-chains [1 0] :target]))))
+      (is (= :all (get-in (run s {:event/type :rig/repin :from :auto.laser/d :to :all}) (tg/cue-path (run s {:event/type :rig/repin :from :auto.laser/d :to :all}) [1 0] :target)))))
     (testing "Add them to this show"
       (let [added (run s {:event/type :rig/add-groups-to-show :group-ids [:group-gfx]})]
         (is (= "Graphics" (get-in added [:zone-groups :group-gfx :name])))
@@ -394,14 +393,13 @@
     (is (false? (get-in forgotten [:state :project :dirty?])) "the rig's: not unsaved")
     (is (some? (:rig/write forgotten)) "and the rig file follows")
     (testing "with cues pinned to it, the same choice Z2's remove gives (04 S-13)"
-      (let [pinned (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target :auto.laser/c})
+      (let [pinned (tg/with-cue s [0 0] {:items [] :target :auto.laser/c})
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))
         (is (= :keep (:choice-value asked)))
         (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue is pinned to it."
                (:message asked)))
-        (is (= :auto.laser/b (get-in (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})
-                                     [:state :chains :cue-chains [0 0] :target])))))
+        (is (= :auto.laser/b (get-in (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) (tg/cue-path (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) [0 0] :target))))))
     (testing "called bare, or for a laser that isn't there: nothing"
       (let [bare (rig-state)]
         (is (identical? bare (handle bare {:event/type :rig/request-forget})))

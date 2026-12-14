@@ -4,7 +4,7 @@
    the starter cues and vibes with a bed for each vibe, and 02 §7.2's show:
    a 32-beat intro, a Performance folder with HIT (#{:hit}) and VIBE
    (#{:vibe :blackout}), both armed."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
@@ -40,12 +40,12 @@
       (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-      (assoc-in [:chains :cue-chains [0 1]] (assoc shape :name "Pad"))
-      (assoc-in [:chains :cue-chains [1 1]] (assoc shape :name "Wash"))
-      (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
+      (tg/with-cue [0 1] (assoc shape :name "Pad"))
+      (tg/with-cue [1 1] (assoc shape :name "Wash"))
+      (tg/assoc-cue-in [2 0] [:target] :auto/left)
       (assoc-in [:grid :column-targets 0] :auto/right)
-      (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
-      (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
+      (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1))
+      (assoc-in [:config :vibes :library :vibe-2 :bed] (tg/ck 1 1))
       (assoc-in [:chains :shows s1] (model/normalize-timeline-cue show))
       (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
       (assoc-in [:recording :armed s1] #{t-hit t-vibe})))
@@ -77,13 +77,14 @@
 (deftest hit-press-logs-press-and-voice-test
   (let [s (a-press (a-recording (a-world)) :hit 100550)
         [press start] (a-log s)
-        cell (:cell start)]
+        cell (:cell start)
+        slot (tg/->slot cell)]
     (is (= [[3 :press] [4 :voice-start]] (kinds s)))
     (is (= {:seq 3 :t 100550 :kind :press :role :hit :src :input :vibe :vibe-1} press))
     (is (= {:seq 4 :t 100550 :kind :voice-start :voice :hit :role :hit :mode :decay :vibe :vibe-1 :cause 3}
            (select-keys start [:seq :t :kind :voice :role :mode :vibe :cause])))
-    (is (identical? (get-in s [:chains :cue-chains cell]) (:cue start)) "the cue, a reference")
-    (is (= (if (= [2 0] cell) :auto/left (if (zero? (first cell)) :auto/right :all)) (:target start))
+    (is (identical? (get-in s (tg/cue-path s cell)) (:cue start)) "the cue, a reference")
+    (is (= (if (= [2 0] slot) :auto/left (if (zero? (first slot)) :auto/right :all)) (:target start))
         "its resolved target: its own, else its column's, else :all (S-1)")
     (is (= cell (get-in s [:recording :session :live (:run start)])) "the session's open voices")
     (testing "without a session the press goes to Capture's always-on log (R2), and the session is still none"
@@ -109,7 +110,7 @@
         [change end start] (a-log s)]
     (is (= {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad} (select-keys change [:kind :to :from :src :pulse?])))
     (is (= :voice-end (:kind end)) "the old bed")
-    (is (= {:kind :voice-start :voice :bed :role :vibe :cell [1 1] :cause (:seq change)}
+    (is (= {:kind :voice-start :voice :bed :role :vibe :cell (tg/ck 1 1) :cause (:seq change)}
            (select-keys start [:kind :voice :role :cell :cause])))
     (is (= 101400 (:t change)) "a VIBE key's press makes no entry; its change does")))
 
@@ -299,9 +300,9 @@
 (defn- section-7-2
   []
   (let [w (a-world)
-        bed0 (recording/voice-entry w :bed {:cell [0 1] :run :r0})
-        hit (-> (recording/voice-entry w :hit {:cell [2 0] :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
-        bed2 (assoc (recording/voice-entry w :bed {:cell [1 1] :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
+        bed0 (recording/voice-entry w :bed {:cell (tg/ck 0 1) :run :r0})
+        hit (-> (recording/voice-entry w :hit {:cell (tg/ck 2 0) :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
+        bed2 (assoc (recording/voice-entry w :bed {:cell (tg/ck 1 1) :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
         bed3 (assoc bed2 :run :r3)
         sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace
               :routes {:hit #{t-hit} :vibe #{t-vibe} :blackout #{t-vibe}}
@@ -337,7 +338,7 @@
     (is (close? 1.036 (:timeline/duration v1)) "durations to 1e-9: 9.536 − 8.5")
     (is (= "Shapes · A3" (:name v1)) "an unnamed cell is named as the grid names it, u/cell-label")
     (is (= :auto/left (:target v1)))
-    (is (= {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
+    (is (= {:role :hit :voice :hit :cell (tg/ck 2 0) :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
     (is (= [:press 8.5] [(:type p1) (:timeline/start p1)]))
     (is (close? 0.12 (:timeline/duration p1)))
     (is (= {:src :input :vibe :vibe-1} (:press p1)))
@@ -454,7 +455,7 @@
               :ended :stop :last? true :stamps {} :offsets {}}
           busy (fn [state] (-> state
                                (assoc-in [:recording :session :open-press] {:hit {:src :input}})
-                               (assoc-in [:recording :session :open] {:r9 (recording/voice-entry state :bed {:cell [1 1] :run :r9})})))]
+                               (assoc-in [:recording :session :open] {:r9 (recording/voice-entry state :bed {:cell (tg/ck 1 1) :run :r9})})))]
       (testing "both tracks' takes came from pass 1 and end before 20: the pass reuses them"
         (let [two (:state (recording/write-pass (busy one) r2))]
           (is (= ["Take 1"] (names two t-hit) (names two t-vibe)))

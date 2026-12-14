@@ -22,6 +22,10 @@
           :items [{:id "gclip" :type :group :track-id "t1"
                    :items [(preset "p" :target :balcony)]}]}})
 
+(defn- cues-using
+  [cues ref]
+  (refs/cues-using cues (zipmap (keys cues) (keys cues)) ref))
+
 (defn- names?
   [x kw]
   (boolean (some #{kw} (tree-seq coll? seq x))))
@@ -35,9 +39,9 @@
    :virtual-projectors {:vp {:zone-groups [:balcony]}}})
 
 (deftest cues-using-finds-every-place-test
-  (is (= (set (keys one-per-place)) (refs/cues-using one-per-place :balcony)))
+  (is (= (set (keys one-per-place)) (cues-using one-per-place :balcony)))
   (testing "sorted by cell"
-    (is (= (sort (keys one-per-place)) (seq (refs/cues-using one-per-place :balcony)))))
+    (is (= (sort (keys one-per-place)) (seq (cues-using one-per-place :balcony)))))
   (testing "each place on its own"
     (doseq [[cell cue] one-per-place]
       (is (contains? (refs/cue-refs cue) :balcony) (str cell)))))
@@ -45,14 +49,14 @@
 (deftest cue-without-target-names-all-test
   (is (contains? (refs/cue-refs {:items []}) :all))
   (is (not (contains? (refs/cue-refs {:target :left :items []}) :all)))
-  (is (= #{[0 0]} (refs/cues-using {[0 0] {:items []} [1 0] nil} :all))))
+  (is (= #{[0 0]} (cues-using {[0 0] {:items []} [1 0] nil} :all))))
 
 (deftest replace-refs-rewrites-every-place-test
   (let [state (refs/replace-refs (show-state) {:balcony :left})]
     (is (not (names? (:chains state) :balcony)))
     (is (not (names? (get-in state [:config :preview]) :balcony)))
     (is (= (conj (set (keys one-per-place)) [9 9])
-           (refs/cues-using (get-in state [:chains :cue-chains]) :left))
+           (cues-using (get-in state [:chains :cue-chains]) :left))
         "every cue that named :balcony now names :left, beside [9 9], which already did")
     (is (= :left (get-in state [:chains :cue-chains [0 0] :target])))
     (is (= :left (get-in state [:chains :cue-chains [3 1] :items 0 :items 0 :target])) "a clip in a group clip")
@@ -93,8 +97,8 @@
 (deftest effects-grid-and-preview-dont-count-as-cues-test
   (let [state (show-state)
         cues (dissoc (get-in state [:chains :cue-chains]) [0 0])]
-    (is (not (contains? (refs/cues-using cues :balcony) [0 0])))
-    (is (= #{} (refs/cues-using {[9 9] (get-in state [:chains :cue-chains [9 9]])} :balcony))
+    (is (not (contains? (cues-using cues :balcony) [0 0])))
+    (is (= #{} (cues-using {[9 9] (get-in state [:chains :cue-chains [9 9]])} :balcony))
         "the preview names :balcony, but no cue does")))
 
 (deftest replace-refs-rewrites-a-cells-target-test
@@ -136,7 +140,7 @@
       (is (identical? (get-in before [:chains :cue-chains [3 0]]) (get cues [3 0])))
       (is (identical? before (refs/replace-refs before {:nothing :left}))))
     (testing "the cues that name it, by their own data or a union"
-      (is (= #{[0 0] [1 0] [2 0]} (refs/cues-using (get-in before [:chains :cue-chains]) :balcony)))
+      (is (= #{[0 0] [1 0] [2 0]} (cues-using (get-in before [:chains :cue-chains]) :balcony)))
       (is (= #{:balcony :auto/left} (refs/cue-refs (get-in before [:chains :cue-chains [0 0]]))))
       (is (= #{:auto/left :graphics} (refs/cue-refs (get-in before [:chains :cue-chains [3 0]])))
           "a cue with a target of its own names it, not All"))))
@@ -228,7 +232,7 @@
                 :auto/even {:cues #{} :effect-cells #{[2 0]}}}
                (refs/chain-ref-usage cues cells))
             "a cue with no target of its own still names All, as cue-refs says")
-        (is (= #{[2 0]} (refs/cues-using cues :auto.laser/a)) "cues-using: cues only")
+        (is (= #{[2 0]} (cues-using cues :auto.laser/a)) "cues-using: cues only")
         (is (= #{[2 0]} (refs/effect-cells-using cells :auto.laser/a)))
         (is (= #{} (refs/effect-cells-using cells :graphics)))
         (is (contains? (refs/cue-refs (get cues [2 0])) :auto.laser/a))))

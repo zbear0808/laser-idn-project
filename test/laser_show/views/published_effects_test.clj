@@ -1,7 +1,7 @@
 (ns laser-show.views.published-effects-test
   "The editors show an effect's definition as :registries/published last put it in app
    state, so an open editor shows a re-registered effect at once."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
@@ -98,8 +98,7 @@
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
                                                                   :active-preset-tab :geometric})
-                     (assoc-in [:chains :cue-chains [0 0]]
-                               {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
+                     (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})
                      (harness/selected [:cue-chain 0 0] #{p})
                      (harness/selected [:item-effects 0 0] #{e}))
@@ -112,9 +111,8 @@
   (testing "the pattern window: its full parameter editor's title"
     (let [steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc-in [:ui :dialogs :zone-pattern-editor] {:open? true :cue-key [0 0]})
-                     (assoc-in [:chains :cue-chains [0 0]]
-                               {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
+                     (assoc-in [:ui :dialogs :zone-pattern-editor] {:open? true :cue-key (tg/ck 0 0)})
+                     (tg/with-cue [0 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
                                 :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id (random-uuid))]}))
                  {:fx/type @#'zone-pattern-dialog/content}
                  :zone-pattern "Moves")]

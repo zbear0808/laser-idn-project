@@ -2,7 +2,7 @@
   "Every dialog through the one shell: opened by its event with its title, closed by its
    window; ⌘Z undoes in each editor; Enter and Escape on the questions' buttons; About;
    a style reload and a republished effect reach an open dialog."
-  (:require [clojure.java.io :as io]
+  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
@@ -34,7 +34,7 @@
 
 (defn- dialog-open? [id] (true? (get-in (state/get-raw-state) [:ui :dialogs id :open?])))
 
-(defn- cue-name [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row] :name]))
+(defn- cue-name [col row] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [col row] :name)))
 
 (defn- show-name
   []
@@ -86,9 +86,8 @@
 (defn- a1-pattern!
   []
   (events/write-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
-                            (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                                      [(-> (zone-patterns/preset-instance :steps :cue)
+                            (tg/assoc-cue-in [0 0] [:name] "Intro")
+                            (tg/assoc-cue-in [0 0] [:zone-patterns] [(-> (zone-patterns/preset-instance :steps :cue)
                                            (assoc :id #uuid "00000000-0000-0000-0000-00000000d1a1"))]))))
 
 (defn- make-dirty!
@@ -97,7 +96,7 @@
   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:project :dirty?]))))
 
 (def ^:private a1-grid-target
-  {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000d1a1"})
+  {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id #uuid "00000000-0000-0000-0000-00000000d1a1"})
 
 (def ^:private opened-show
   {:open? false :mode :report :file "friday.zip" :hardware {} :chains {} :pins {}})
@@ -116,7 +115,7 @@
     :open {:event/type :timeline/open-quantize-settings}
     :title "Quantize Settings"}
    {:id :zone-pattern-editor
-    :open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
+    :open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Zone Pattern — Cue A1 \"Intro\""}
    {:id :step-grid-editor
     :open {:event/type :step-grid/open :target a1-grid-target}
@@ -159,7 +158,7 @@
     :title "Import from rekordbox"}
    {:id :ilda-export
     :before #(events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :service-id 0 :enabled? true}})
-    :open {:event/type :ilda/export :key [0 0]}
+    :open {:event/type :ilda/export :key (tg/ck 0 0)}
     :title "Export ILDA File"}])
 
 (deftest each-dialog-opens-with-its-expected-title-test
@@ -195,7 +194,7 @@
     :focus "Close"
     :edit {:event/type :effect-chain/set-name :col 0 :row 3}
     :value #(get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])}
-   {:open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
+   {:open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Zone Pattern"
     :focus "#zone-pattern-close"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
@@ -404,7 +403,7 @@
 
 (def ^:private sr-name-dialogs
   [{:prefix "cue-chain" :dialog-id :cue-chain-editor :title "Cue Chain Editor"
-    :open #(do (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Opener")
+    :open #(do (events/write-state! tg/assoc-cue-in [0 0] [:name] "Opener")
                (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0}))
     :name #(cue-name 0 0)
     :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#cue-chain-close")))}
@@ -414,7 +413,7 @@
     :name #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :name])
     :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#effect-chain-close")))}
    {:prefix "timeline-show" :dialog-id :timeline-cue-editor :title "Timeline Editor"
-    :open #(do (events/write-state! assoc-in [:chains :cue-chains [1 0] :name] "Opener")
+    :open #(do (events/write-state! tg/assoc-cue-in [1 0] [:name] "Opener")
                (events/dispatch! {:event/type :shows/new-from-cue :col 1 :row 0})
                (ui/wait-for! (fn [] (= "Opener" (show-name)))))
     :name show-name
@@ -472,8 +471,7 @@
 
 (defn- sr-show-files
   [cue-name]
-  (persistent/project-files (assoc-in (domains/build-initial-state) [:chains :cue-chains [3 3]]
-                                      {:name cue-name :items []})))
+  (persistent/project-files (tg/with-cue (domains/build-initial-state) [3 3] {:name cue-name :items []})))
 
 (defn- sr-start-with-copy!
   [^File dir source]

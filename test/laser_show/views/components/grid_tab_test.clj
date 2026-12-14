@@ -1,7 +1,7 @@
 (ns laser-show.views.components.grid-tab-test
   "The grid's cell size and label size for the space the tab gives it, and
    which cells of both grids an edit describes again."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.core.cache :as cache]
             [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
@@ -57,7 +57,7 @@
 
 (def ^:private plain-grids
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :cue-chains] {})
+      (tg/set-cues {[1 0] {:items []}})
       (assoc-in [:chains :effect-chains] {})
       (assoc-in [:config :input :trigger-map] {})
       (assoc-in [:grid :selected-cell] [0 0])
@@ -66,7 +66,7 @@
 
 (def ^:private key-h {:source :keyboard :id :h})
 (def ^:private note-60 {:source :midi :channel 0 :note 60})
-(def ^:private cue-a2 {:type :trigger-cue :target [1 0]})
+(def ^:private cue-a2 {:type :trigger-cue :target (tg/ck 1 0)})
 (def ^:private fx-a2 {:type :trigger-effect :target [1 0]})
 (def ^:private vibe-hit {:type :vibe :role :hit})
 (def ^:private l1 #uuid "00000000-0000-0000-0000-0000000035a1")
@@ -125,11 +125,12 @@
                   [(base C) (base E)])
           "Configure Controls… opens the cell's controls")
       (is (every? #(= {"Learn Control…" {:event/type :input/start-learn
-                                         :target-action {:type (first (key %)) :target (second (key %))}
+                                         :target-action {:type (first (key %))
+                                                         :target (if (= C (key %)) (tg/ck 1 0) (second (key %)))}
                                          :document-id doc}}
                       (trigger-items (val %)))
                   base)
-          "Cancel and Clear disabled: no learn waits, nothing is bound"))
+          "Cancel and Clear disabled: no learn waits, nothing is bound; A2's cue is learned by its key, an empty slot by itself"))
     (testing "a selection: the old cell and the new"
       (walk ctx #(showing % :selected?)
             [["cue A1 to A2" #(assoc-in % [:grid :selected-cell] [1 0]) #{[:trigger-cue [0 0]] C}
@@ -198,11 +199,11 @@
             both #{[:trigger-cue [3 2]] [:trigger-effect [3 2]]}]
         (walk ctx labels
               [["filled" #(-> %
-                              (assoc-in [:chains :cue-chains [3 2]] {:name "Intro" :items [{:type :preset :preset-id :circle}]})
+                              (tg/with-cue [3 2] {:name "Intro" :items [{:type :preset :preset-id :circle}]})
                               (assoc-in [:chains :effect-chains [3 2]] {:name "Wobble" :items [{:type :effect :effect-id :scale}]}))
                 both ["Intro" "Wobble"]]
                ["renamed" #(-> %
-                               (assoc-in [:chains :cue-chains [3 2] :name] "Outro")
+                               (tg/assoc-cue-in [3 2] [:name] "Outro")
                                (assoc-in [:chains :effect-chains [3 2] :name] "Wiggle"))
                 both ["Outro" "Wiggle"]]])))))
 

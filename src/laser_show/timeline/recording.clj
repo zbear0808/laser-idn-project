@@ -14,6 +14,7 @@
             [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
@@ -115,22 +116,22 @@
   (double (:cursor-beat (editor-defaults/view (get-in state [:ui :timeline-editor show-id])))))
 
 (defn- voice-name [entry cue]
-  (let [[col row] (:cell entry)]
+  (let [[col row] (:slot entry)]
     (str (or (:vibe-name entry) "Vibe") " · " (u/cell-name (:name cue) col row))))
 
 (defn voice-entry
   "What a voice-start entry says of voice v's {:cell :run :mode} in state:
-   the cue as it is now (a reference), its resolved target (never nil: S-1)
-   and the vibe it played for."
+   the cue as it is now (a reference) and its slot, its resolved target
+   (never nil: S-1) and the vibe it played for."
   [state v {:keys [cell run mode]}]
-  (let [cue (get-in state [:chains :cue-chains cell])
+  (let [cue (grid/chain state cell)
         current (get-in state [:vibe-runtime :current])]
-    (cond-> {:kind :voice-start :voice v :role (if (= :bed v) :vibe v) :cell cell :run run
+    (cond-> {:kind :voice-start :voice v :role (if (= :bed v) :vibe v) :cell cell :slot (grid/slot-of state cell) :run run
              :vibe current :vibe-name (vibe-name state current)
              :allow-audience? (boolean (get-in state [:config :vibes :library current :allow-audience?]))
              :cue cue
              :target (:target (targets/cue-fallback (:target cue)
-                                                    (get-in state [:grid :column-targets (first cell)])
+                                                    (get-in state [:grid :column-targets (grid/column state cell)])
                                                     (get-in state [:config :default-target])))}
       mode (assoc :mode mode))))
 

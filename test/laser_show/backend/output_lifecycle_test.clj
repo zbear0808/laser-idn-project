@@ -3,7 +3,7 @@
    projectors pointed at the fake DAC. The engines live in the output runtime
    (backend/output_runtime.clj); these tests replay the races of probes p4-p7
    and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.animation.effects :as effects]
@@ -545,7 +545,7 @@
 (deftest ^:timing every-projector-sends-every-tick-once-test
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-    (state/swap-state! assoc-in [:chains :cue-chains [0 0]]
+    (state/swap-state! tg/with-cue [0 0]
                        {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
                                  :effects [{:id (random-uuid) :effect-id :rotation :enabled? true
                                             :params {:angle {:type :sawtooth :min 0.0 :max 360.0 :period 16.0}}}]}]})

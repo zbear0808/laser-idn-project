@@ -1,7 +1,8 @@
 (ns laser-show.ui-test.grid-test
   "The cue and effects grids. A click's playback and history are grid-handlers-test's;
    which cell shows LEARN, ⚡ and which trigger items is grid-tab-test's."
-  (:require [clojure.string :as str]
+  (:require [laser-show.state.grid :as grid-layout]
+            [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events]
@@ -169,7 +170,7 @@
         cell "#grid-cell-2-1"
         circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
         click {:event/type :grid/trigger-cell :col 2 :row 1}
-        cue #(get-in (state/get-raw-state) [:chains :cue-chains A])]
+        cue #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) A))]
     (ui/assert-visible! cell)
     (testing "shown empty, filled before the click is handled: the click plays the cue there (§7 case 2)"
       (ui/wait-for! #(ui/has-style-class? cell "grid-cell-empty"))
@@ -177,7 +178,8 @@
             items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]]
         (is (= [click] clicks) "the cell's coordinate, and nothing it showed")
         (is (nil? (cue)))
-        (handled! {:event/type :chain/set-items :domain :cue-chains :entity-key A :items items})
+        (events/write-state! tg/with-cue A {:items []})
+        (handled! {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/sid A) :items items})
         (ui/wait-for! #(seq (:items (cue))))
         (apply handled! clicks)
         (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-active")
@@ -187,7 +189,7 @@
           (apply handled! clicks)
           (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active"))))))
     (testing "shown with a cue, cleared before the click is handled: the click only selects the cell (§7 case 1)"
-      (events/write-state! assoc-in [:chains :cue-chains A] {:items [circle]})
+      (events/write-state! tg/with-cue A {:items [circle]})
       (handled! {:event/type :grid/trigger-cell :col 0 :row 0})
       (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-content")
                           (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active")))
@@ -492,14 +494,14 @@
         (ui/wait-for! #(nil? (learning)))
         (ui/wait-for! #(= {:learn? false :trigger? false :menu ["Learn Control…"]} (trigger-marks cue-a2))))
       (testing "the Grid tab: a learn from cue A2's menu, then a key press: ⚡"
-        (learn! cue-a2 {:type :trigger-cue :target [1 0]} :h)
+        (learn! cue-a2 {:type :trigger-cue :target (tg/ck 1 0)} :h)
         (ui/wait-for! #(= {:learn? false :trigger? true :menu ["Learn Control…" "Clear Control (Key H)"]} (trigger-marks cue-a2))))
       (testing "the Effects tab: the effects cell at the same place learns a key of its own"
         (ui/click! robot "#effects-tab")
         (ui/assert-visible! fx-a2)
         (learn! fx-a2 {:type :trigger-effect :target [1 0]} :j)
         (clear! fx-a2 :j)
-        (is (= {:type :trigger-cue :target [1 0]} (bound :h)) "the cue's key stays"))
+        (is (= {:type :trigger-cue :target (tg/ck 1 0)} (bound :h)) "the cue's key stays"))
       (testing "back on the Grid tab: cue A2 keeps its Clear until its own"
         (ui/click! robot "#grid-tab")
         (ui/assert-visible! cue-a2)
@@ -548,8 +550,12 @@
 (defn- doc
   [chains]
   (is (events/flush!))
-  (let [[undo dirty?] (edit-marks)]
-    {:cells (get-in (state/get-raw-state) [:chains chains]) :undo undo :dirty? dirty?}))
+  (let [[undo dirty?] (edit-marks)
+        s (state/get-raw-state)]
+    {:cells (if (= :cue-chains chains)
+              (update-vals (get-in s [:grid :cues]) #(get-in s [:chains :cue-chains %]))
+              (get-in s [:chains chains]))
+     :undo undo :dirty? dirty?}))
 
 (defn- cue [preset-id]
   {:items [{:id (random-uuid) :type :preset :preset-id preset-id :enabled? true :params {} :effects []}]})
@@ -576,10 +582,17 @@
               drop! (fn [[col row] content & opts]
                       (apply ui/fire-drop! (cell col row) content 20 20 :mode TransferMode/MOVE opts))
               payload (fn [col row] (dd/encode-drag-payload drag-type {:col col :row row}))]
-          (events/write-state! #(-> %
-                                    (assoc-in [:chains chains [2 1]] a)
-                                    (assoc-in [:chains chains [5 0]] b)
-                                    (update-in [:chains chains] dissoc [7 3] [6 3] [6 2])))
+          (events/write-state! #(if (= :cue-chains chains)
+                                  (-> %
+                                      (tg/with-cue [2 1] a)
+                                      (tg/with-cue [5 0] b)
+                                      (grid-layout/delete :cues [7 3])
+                                      (grid-layout/delete :cues [6 3])
+                                      (grid-layout/delete :cues [6 2]))
+                                  (-> %
+                                      (assoc-in [:chains chains [2 1]] a)
+                                      (assoc-in [:chains chains [5 0]] b)
+                                      (update-in [:chains chains] dissoc [7 3] [6 3] [6 2]))))
           (ui/click! robot tab)
           (ui/wait-for! #(and (ui/has-style-class? (sel 2 1) "grid-cell-content")
                               (ui/has-style-class? (sel 7 3) "grid-cell-empty")))
@@ -626,8 +639,8 @@
                       (ui/fire-drop! (cell col row) (hidden :grid-cell) 20 20
                                      :mode TransferMode/MOVE :gesture-source origin))]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [2 1]] a)
-                              (assoc-in [:chains :cue-chains [4 2]] b)))
+                              (tg/with-cue [2 1] a)
+                              (tg/with-cue [4 2] b)))
     (ui/wait-for! #(ui/has-style-class? (sel 4 2) "grid-cell-content"))
     (testing "the source's done ends its drag: dropped (MOVE), or cancelled or released on nothing (no mode)"
       (let [A (cell 2 1)
@@ -642,7 +655,7 @@
     (testing "rendered again in between, the source still ends its drag"
       (let [A (cell 2 1)]
         (start! A)
-        (events/write-state! assoc-in [:chains :cue-chains [2 1] :name] "Renamed")
+        (events/write-state! tg/assoc-cue-in [2 1] [:name] "Renamed")
         (ui/wait-for! #(= "Renamed" (label-text (str (sel 2 1) " .grid-cell-label"))))
         (is (identical? A (cell 2 1)) "the same node")
         (is (= {:source A :drag-type :grid-cell} (kept scene)))
@@ -658,7 +671,7 @@
         (is (= refused (hidden-drop A [7 3])) "A's drag is over")
         (is (= moved (hidden-drop B [7 3])))
         (is (events/flush!))
-        (is (= [b nil] (map #(get-in (state/get-raw-state) [:chains :cue-chains %]) [[7 3] [4 2]])) "B's cell moved")
+        (is (= [b nil] (map #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) %)) [[7 3] [4 2]])) "B's cell moved")
         (ui/fire-drag-done! B TransferMode/MOVE)
         (is (not (fixtures/drag-kept? scene)))))
     (testing "a start that fails keeps nothing, and the drag before it ended"
