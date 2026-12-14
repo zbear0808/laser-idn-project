@@ -710,3 +710,13 @@
     (is (= {:l ["10.0.0.5"] :n1a [:acme/nova "NV-1"] :n1b [:acme/nova "NV-1"] :lost [:lsps "X"]}
            (update-vals (select-keys keys-of [:l :n1a :n1b :lost]) (comp pop rig/output-key)))
         "popping the output gives the device: both of NV-1's outputs are one device")))
+
+(deftest audience-reads-either-key-test
+  (testing "the Scans the audience box or membership of Crowd Scanning: either switch protects"
+    (is (true? (rig/audience? {:tags #{:crowd-scanning} :zone-groups []})))
+    (is (true? (rig/audience? {:tags #{} :zone-groups [:crowd]})) "in Crowd Scanning without the box")
+    (is (true? (rig/audience? {:tags [:crowd-scanning]})) "a vector of tags reads the same"))
+  (testing "Graphics and nothing at all are no audience"
+    (is (false? (rig/audience? {:tags #{:graphics} :zone-groups [:graphics]})))
+    (is (false? (rig/audience? {})))
+    (is (false? (rig/audience? nil)))))
