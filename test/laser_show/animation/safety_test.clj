@@ -36,6 +36,23 @@
                [:not-a-map]]]
     (is (thrown? clojure.lang.ExceptionInfo (safety/normalize bad)) (pr-str bad))))
 
+(deftest unknown-zone-key-throws-test
+  (testing "a zone with only :limit and :blocked reads as before"
+    (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (safety/normalize {:limit [-0.5 -0.5 0.5 0.5]})))
+    (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked [[0.0 0.0 1.0 1.0]]} (safety/normalize {:blocked [[0 0 1 1]]}))))
+  (testing "a key this version doesn't know: unreadable, named, so the laser goes dark"
+    (doseq [[zone message] [[{:blocked-areas [[0 0 1 1]]}
+                             "A safety zone has keys this version doesn't know: :blocked-areas"]
+                            [{:limit [-1 -1 1 1] :blocked [] :mask :audience}
+                             "A safety zone has keys this version doesn't know: :mask"]
+                            [{:limit [-1 -1 1 1] :zz 1 :aa 2}
+                             "A safety zone has keys this version doesn't know: :aa, :zz"]
+                            [{"limit" [-1 -1 1 1]}
+                             "A safety zone has keys this version doesn't know: \"limit\""]]]
+      (let [e (try (safety/normalize zone) nil (catch clojure.lang.ExceptionInfo e e))]
+        (is (= message (ex-message e)) (pr-str zone))
+        (is (true? (::safety/unreadable (ex-data e))) "unreadable, as a malformed zone is")))))
+
 (deftest intervals-test
   (let [limit-only {:limit [-0.5 -0.5 0.5 0.5] :blocked []}
         near (fn [expected actual]

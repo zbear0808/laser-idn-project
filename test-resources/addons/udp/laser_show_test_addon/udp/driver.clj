@@ -14,11 +14,12 @@
    :scan-rate scan-rate})
 
 (defn- send-frame! [{:keys [^DatagramSocket socket ^InetAddress address port scan-rate]} frame]
-  (let [lit (count (remove api/blanked? frame))
-        text (str (.getName (Thread/currentThread)) " " (count frame) " " lit)
+  (let [n (api/point-count frame)
+        lit (count (remove #(api/blanked-at? frame %) (range n)))
+        text (str (.getName (Thread/currentThread)) " " n " " lit)
         bytes (.getBytes text StandardCharsets/UTF_8)]
     (.send socket (DatagramPacket. bytes (alength bytes) address (int port)))
-    {:transfers 1 :duration-us (api/scan-duration-us (count frame) scan-rate)}))
+    {:transfers 1 :duration-us (api/scan-duration-us n scan-rate)}))
 
 (defn- close! [{:keys [^DatagramSocket socket]}]
   (.close socket))

@@ -54,13 +54,18 @@
   [projector-id projector-effects]
   (when (output-errors/failing?)
     (let [errors (output-errors/snapshot)
-          skipped (filterv #(contains? errors (effects/effect-error-key %))
-                           (chains/flatten-chain projector-effects))]
+          {unknown false skipped true} (group-by #(some? (effects/get-effect (:effect-id %)))
+                                               (filterv #(contains? errors (effects/effect-error-key %))
+                                                        (chains/flatten-chain projector-effects)))]
+      (if (seq unknown)
+        (output-errors/report! [:projector-effects projector-id]
+                               (str "Its calibration uses an effect this version doesn't have: "
+                                    (str/join ", " (distinct (map (comp pr-str :effect-id) unknown)))
+                                    ", so it stays dark"))
+        (output-errors/ok! [:projector-effects projector-id]))
       (if (seq skipped)
         (output-errors/report! [:calibration projector-id]
-                               (str (str/join ", " (map #(:name (effects/get-effect (:effect-id %))
-                                                              (name (:effect-id %)))
-                                                        skipped))
+                               (str (str/join ", " (map #(:name (effects/get-effect (:effect-id %))) skipped))
                                     " skipped"))
         (output-errors/ok! [:calibration projector-id])))))
 
@@ -69,7 +74,6 @@
   (if (seq items)
     (try
       (let [out (effects/apply-effect-chain frame {:effects items} timing-ctx)]
-        (output-errors/ok! [:projector-effects projector-id])
         (report-skips! projector-id items)
         out)
       (catch Throwable e

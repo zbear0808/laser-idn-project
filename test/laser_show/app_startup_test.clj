@@ -73,6 +73,20 @@
           (is (= [] (get-in state [:history :undo-stack])))
           (is (uuid? (get-in state [:project :document-id])) "a document of its own"))))))
 
+(deftest reopened-show-names-unknown-effects-test
+  (test-files/with-temp-dir "app-startup-test"
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            show (str (io/file dir "newer.zip"))
+            s (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]]
+                        {:items [{:type :preset :id (random-uuid) :preset-id :star
+                                  :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})]
+        (is (:saved? (persistent/write-project! show (persistent/project-files s))))
+        (recent-file/write! recent [show])
+        (let [{:keys [reopened? notice]} (app/startup-show (default-show) recent)]
+          (is (true? reopened?))
+          (is (= "This show uses effects this version doesn't have: :acme/mask. Cues with them stay dark." notice)))))))
+
 (deftest missing-show-starts-on-default-with-notice-test
   (test-files/with-temp-dir "app-startup-test"
     (fn [^File dir]

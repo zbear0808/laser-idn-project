@@ -1,6 +1,6 @@
 # File format versions: stamps on saved files, `:api 1` for add-ons, opaque frames
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
+**Status:** In progress: P3–P5 built on `file-format-versions/p3-p5` (`a97df6b8`…`91d7c16f`, `as-built-p3-p5.md`); P1, P2, P6 not started (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
 **Depends on:** 2026-12-13-diagnostics/P1 (`common.build-info/version`)   **Supersedes:** none   **Related findings:** alpha-readiness 03 A1, A2, A3, A7; 02 F8 (and F2, F4); 01 F8; frame-copying Q8 (phase 6); 2026-12-13-machine-settings (its `settings.edn`, § Ordering)
 
 Tier 2 (planning guide: saved files 1, outside APIs 3, safety 5). Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `resources/`. The contract is `01-contract.md`. NEW marks anything that doesn't exist yet.

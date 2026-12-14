@@ -301,6 +301,57 @@
         (is (= 5 (get-in (output-errors/snapshot) [[:effect :test-fails-to-build-1] :count])))
         (is (= 1 (count (error-log-entries))) "logged once, not every frame")))))
 
+(def ^:private unknown-mask
+  {:id :mask-1 :effect-id :acme/mask :enabled? true :params {}})
+
+(deftest unknown-effect-darkens-its-chain-test
+  (with-test-effects
+    (log-test/with-log
+      (let [frame (make-test-frame [-0.5 0.0 0.5])
+            scale {:id :s :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}
+            scaled (effects/apply-effect-chain frame {:effects [scale]})]
+        (is (= [-0.25 0.0 0.25] (mapv point-x scaled)) "a chain of known effects: unchanged")
+        (is (= [] (effects/apply-effect-chain frame {:effects [scale unknown-mask]})) "with an unknown one: dark")
+        (is (= [] (effects/apply-effect-chain frame {:effects [unknown-mask scale]})) "wherever it is")
+        (is (= [] (effects/apply-effect-chain frame {:effects [{:type :group :id "g" :enabled? true
+                                                               :items [scale unknown-mask]}]}))
+            "inside a group")
+        (is (= scaled (effects/apply-effect-chain frame {:effects [scale (assoc unknown-mask :enabled? false)]}))
+            "a disabled one: as if it weren't there")
+        (is (= scaled (effects/apply-effect-chain frame {:effects [scale {:type :group :id "g" :enabled? false
+                                                                        :items [unknown-mask]}]}))
+            "in a disabled group: as if it weren't there")
+        (let [deferred (atom 0)]
+          (is (= [] (effects/apply-effect-chain frame {:effects [(assoc scale :clamp-after? false) unknown-mask]}
+                                                {:defer-final-xy! #(swap! deferred inc)})))
+          (is (zero? @deferred) "a dark chain leaves nothing for the cue to clamp"))))))
+
+(deftest unknown-effect-is-reported-once-test
+  (with-test-effects
+    (log-test/with-log
+      (dotimes [_ 5]
+        (effects/apply-effect-chain error-frame {:effects [(instance :test-shift-x) unknown-mask]}))
+      (is (= {:message "Unknown effect :acme/mask" :count 5}
+             (select-keys (get (output-errors/snapshot) [:effect :mask-1]) [:message :count]))
+          "under its instance's key, every frame")
+      (is (= [[:warn "Unknown effect :acme/mask"]]
+             (mapv (juxt :level #(re-find #"Unknown effect :acme/mask" (str (:message %)))) (error-log-entries)))
+          "logged once, not every frame")
+      (is (not (contains? (output-errors/snapshot) [:effect :test-shift-x-1])) "the known one isn't reported"))))
+
+(deftest unknown-effect-ids-test
+  (is (= #{} (effects/unknown-effect-ids nil)))
+  (is (= #{} (effects/unknown-effect-ids {:cue-chains {[0 0] {:items [{:type :preset :effects [{:effect-id :scale}]}]}}})))
+  (is (= #{:acme/mask :strobe-x}
+         (effects/unknown-effect-ids
+          {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [{:effect-id :scale} unknown-mask]}]}]}}
+           :effect-chains {[1 0] {:items [{:effect-id :strobe-x :enabled? false}]}}
+           :projector-effects {:p1 {:items [{:effect-id :rgb-curves}]}}
+           :shows {:s {:items [{:effects [{:effect-id :acme/mask}]}]}}}))
+      "at any depth, enabled or not, each id once")
+  (is (= #{} (effects/unknown-effect-ids {:automation-edit {:effect-id #uuid "00000000-0000-4000-8000-000000000001"}}))
+      "only a keyword names an effect"))
+
 (deftest a-nan-parameter-is-reported-once-per-effect-test
   (output-errors/clear!)
   (try

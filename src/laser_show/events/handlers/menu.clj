@@ -2,7 +2,9 @@
   "Menu commands: File (New, Open, Open Recent, Save, Save As, Exit,
    :project/mark-clean), Edit (Undo, Redo, Copy, Paste, Clear), View (Preview,
    Fullscreen) and Help (docs, About, logging and debug)."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
@@ -193,6 +195,15 @@
                :chains chains
                :pins (rig-file/pin-map state hardware)})))
 
+(defn unknown-effects-text
+  "Open's notice naming the effects state's show (its cues, effects grid and
+   shows, not the rig's calibration) uses that this build doesn't have; nil
+   for none."
+  [state]
+  (when-let [ids (seq (sort (map pr-str (effects/unknown-effect-ids (select-keys (:chains state) [:cue-chains :effect-chains :shows])))))]
+    (str "This show uses effects this version doesn't have: " (str/join ", " ids)
+         ". Cues with them stay dark.")))
+
 (defn- handle-file-project-loaded
   [{:keys [state file-path contents authorized]}]
   (cond
@@ -210,7 +221,10 @@
                                       {:reason (u/error-text e)}))]
       (if opened
         (do (log/info "Project loaded:" file-path)
-            (h/remember-recent {:state opened} state file-path))
+            (h/remember-recent (if-let [text (unknown-effects-text opened)]
+                                 (h/show-notice opened text :warning)
+                                 {:state opened})
+                               state file-path))
         {:dispatch {:event/type :file/project-load-failed :file-path file-path :reason reason}}))))
 
 (defn- with-reason
