@@ -11,7 +11,7 @@
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
-            [laser-show.output.api]
+            [laser-show.output.api :as api]
             [laser-show.output.driver :as driver])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
            [java.io File PushbackReader]
@@ -24,6 +24,8 @@
 (def descriptor-name
   "The descriptor's name, at the root of an add-on jar (01 §4.1)."
   "laser-show-addon.edn")
+
+(def ^:private supported-apis #{api/api-version})
 
 (def ^:private oses #{:macos :windows :linux})
 
@@ -106,13 +108,19 @@
 (defn- jar-problem
   [d bundles label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
-        {:keys [id drivers platforms]} d]
+        {:keys [id api drivers platforms]} d]
     (cond
       (not (map? d))
       (str bad "it must be a map")
 
       (not (qualified-keyword? id))
       (str bad ":id must be a qualified keyword")
+
+      (not (pos-int? api))
+      (str bad ":api must be the output API it was built for (" api/api-version ")")
+
+      (not (contains? supported-apis api))
+      (str "Built for output API " api "; this app has API " api/api-version)
 
       (not (and (vector? drivers) (seq drivers) (every? qualified-symbol? drivers)))
       (str bad ":drivers must be a vector of qualified symbols, the vars holding its drivers")
