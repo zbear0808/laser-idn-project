@@ -10,6 +10,7 @@
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]))
 
 (defn- handle-zone-groups-select
@@ -77,9 +78,6 @@
         (update :projectors strip)
         (update :virtual-projectors strip))))
 
-(defn- plural [n one many]
-  (str n " " (if (= 1 n) one many)))
-
 (defn cue-list-text
   "The cues as their cells and names, \"A1 Intro · C2 Drop\": at most six, then
    \"and n more\"."
@@ -109,20 +107,6 @@
    :label "Replace references with:"
    :options (retarget-options state ref)})
 
-(defn owners-text
-  "\"2 cues\", \"1 effect cell\", \"2 cues and 1 effect cell\", \"2 cues, 1
-   effect cell and 1 show\": the cues, the effect cells and the shows that
-   store a reference; nil for none."
-  ([cue-count cell-count]
-   (owners-text cue-count cell-count 0))
-  ([cue-count cell-count show-count]
-   (let [parts (cond-> []
-                 (pos? cue-count) (conj (plural cue-count "cue" "cues"))
-                 (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
-                 (pos? show-count) (conj (plural show-count "show" "shows")))]
-     (when (seq parts)
-       (u/and-list parts)))))
-
 (defn ref-users
   "[cues cells shows]: the sorted sets of grid cells, effect cells and show
    ids whose content names ref (routing.refs' cues-using and the rest)."
@@ -140,8 +124,8 @@
   ([cue-count cell-count show-count]
    (let [n (+ cue-count cell-count show-count)]
      (cond
-       (pos? cell-count) (str (owners-text cue-count cell-count show-count) (if (= 1 n) " refers" " refer") " to it.")
-       (pos? n) (str (owners-text cue-count 0 show-count) (if (= 1 n) " is" " are") " pinned to it.")))))
+       (pos? cell-count) (str (phrases/owners-text cue-count cell-count show-count) (if (= 1 n) " refers" " refer") " to it.")
+       (pos? n) (str (phrases/owners-text cue-count 0 show-count) (if (= 1 n) " is" " are") " pinned to it.")))))
 
 (defn replaced-text
   "What a notice says became of the references owners had to a group or
@@ -161,14 +145,14 @@
 (defn- uses-text
   [cue-count cell-count show-count cols default? outputs]
   (let [parts (cond-> []
-                (pos? cue-count) (conj (plural cue-count "cue" "cues"))
-                (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
-                (pos? show-count) (conj (plural show-count "show" "shows"))
+                (pos? cue-count) (conj (phrases/count-text cue-count "cue" "cues"))
+                (pos? cell-count) (conj (phrases/count-text cell-count "effect cell" "effect cells"))
+                (pos? show-count) (conj (phrases/count-text show-count "show" "shows"))
                 (seq cols) (conj (if (next cols)
                                    (str "columns " (u/and-list (map #(str (inc %)) cols)))
                                    (str "column " (inc (first cols)))))
                 default? (conj "the show default")
-                (pos? outputs) (conj (plural outputs "projector" "projectors")))
+                (pos? outputs) (conj (phrases/count-text outputs "projector" "projectors")))
         one? (and (= 1 (count parts))
                   (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 outputs)))]
     (if (empty? parts)
@@ -220,7 +204,7 @@
   (if (or (contains? built-in-groups group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [target (retarget-value state group-id event)
-          owners (apply owners-text (map count (ref-users state group-id)))
+          owners (apply phrases/owners-text (map count (ref-users state group-id)))
           deleted-name (rig/ref-name state group-id)
           selected (get-in state [:zone-group-ui :selected-group])
           new-state (-> state

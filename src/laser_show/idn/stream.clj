@@ -190,10 +190,7 @@
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
   (.put buf (unchecked-byte (bit-and duration-us 0xFF))))
 
-(defn write-point!
-  "Write one LaserPoint ([x y r g b], x y in -1..1, colours 0..1) to buf
-   at config's bit depths, with the NOP padding. Each value converts as a
-   primitive double, so a point of Doubles boxes nothing."
+(defn- write-point!
   [^ByteBuffer buf point output-config]
   (let [{:keys [color-bit-depth xy-bit-depth]} output-config
         x-out (output-config/normalized->output-xy (double (point t/X)) xy-bit-depth)

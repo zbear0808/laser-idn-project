@@ -319,7 +319,7 @@
     (is (nil? (compose/projector-frame [(cue {:all A})] nil :p1)) "no routing")
     (is (zero? (compose/cue-points {:auto/left A} r :p2)))))
 
-(deftest plan-points-equal-the-built-frame-test
+(deftest plan-points-equal-the-drawn-frame-test
   (let [r1 (routing (rig-state 1))
         r3 (routing (rig-state 3 :middle :both))]
     (doseq [[r p zone-frames split?] [[r1 :p1 {:auto/left A :auto/right B :all A} false]
@@ -328,9 +328,9 @@
                                       [r3 :p2 {:auto/left A :auto/right B} false]
                                       [r3 :p1 {:auto/odd B :all A :auto/left B} false]]]
       (let [plan (compose/cue-plan zone-frames r p split?)
-            built (compose/build plan (get-in r [:outputs p :regions]))]
-        (is (= (count built) (compose/plan-points plan)))
-        (is (= (count built) (compose/cue-points zone-frames r p)) "cue-points: the same count, split or not")))
+            drawn (:frame (compose/projector-frame [(cue zone-frames)] r p))]
+        (is (= (count drawn) (compose/plan-points plan)) "split or not")
+        (is (= (count drawn) (compose/cue-points zone-frames r p)))))
     (is (= 99 (compose/plan-points {:L [A] :whole [] :R [B]})) "every frame's points and 2 per join")
     (is (zero? (compose/plan-points nil)))))
 

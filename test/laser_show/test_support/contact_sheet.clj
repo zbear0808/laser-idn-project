@@ -1,6 +1,6 @@
 (ns laser-show.test-support.contact-sheet
   "Contact sheets: frames over time as one PNG, a row per laser and a column
-   per beat, drawn by services.rasterizer as the preview draws, no JavaFX
+   per beat, drawn by test-support.rasterizer as the preview draws, no JavaFX
    needed. Evidence to look at, not a test. sheet! draws rows of frames;
    cue-sheet! sheets a cue as the show clock plays it."
   (:require [clojure.java.io :as io]
@@ -8,7 +8,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.routing.rig :as rig]
             [laser-show.services.offline-render :as offline-render]
-            [laser-show.services.rasterizer :as rasterizer]
+            [laser-show.test-support.rasterizer :as rasterizer]
             [laser-show.state.core :as state])
   (:import [java.awt Color Font Graphics2D RenderingHints]
            [java.awt.image BufferedImage]

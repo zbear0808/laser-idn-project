@@ -263,9 +263,7 @@
    :h-box/hgrow :always
    :min-width 0})
 
-(defn re-enable-button
-  "A Re-Enable Automation button, lit (.tl-re-enable-lit) while lit?, else disabled, so
-   a refused click leaves it as the state says."
+(defn- re-enable-button
   [{:keys [id lit? style-class size tooltip on-action]}]
   {:fx/type :button
    :id id

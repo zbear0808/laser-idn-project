@@ -5,6 +5,7 @@
    A card's load section shows its thumbnail, load meter and fit guard; under its
    minimum fps it turns amber."
   (:require [cljfx.api :as fx]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [clojure.string :as str]
             [laser-show.css.core :as css]
@@ -78,7 +79,7 @@
     (cond
       (zero? n) "No lasers yet: Scan finds them, or add one with Add Manual..."
       (zero? on) "Tick On on a card to send it output."
-      :else (str (text/count-text n "output" "outputs") " · " on " on"))))
+      :else (str (phrases/count-text n "output" "outputs") " · " on " on"))))
 
 (defn header-lines
   "{:count :scan} for the header: header-text, and the last scan in words
@@ -179,7 +180,7 @@
                     :children [{:fx/type :label
                                 :id "rig-check-title"
                                 :text (if (seq problems)
-                                        (str "RIG CHECK · " (text/count-text (count problems) "thing" "things") " to look at")
+                                        (str "RIG CHECK · " (phrases/count-text (count problems) "thing" "things") " to look at")
                                         "RIG CHECK")
                                 :style-class ["label-bold"]}
                                {:fx/type :region :h-box/hgrow :always}
@@ -216,7 +217,7 @@
       :whole (badge badge-id "Zone: whole range" (if audience? :warn :plain) "Its safety zone is the whole range.")
       (badge badge-id (if (pos? blocked) (str "Zone · " blocked " blocked") "Zone set") :plain
              (if (pos? blocked)
-               (str "Its safety zone is set, with " (text/count-text blocked "blocked area" "blocked areas") ".")
+               (str "Its safety zone is set, with " (phrases/count-text blocked "blocked area" "blocked areas") ".")
                "Its safety zone is set.")))))
 
 (defn- card-badges

@@ -10,6 +10,7 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.fields :as fields]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
@@ -221,7 +222,7 @@
     min (str " must be at least " min)
     :else (str " must be at most " max)))
 
-(defn- coerce-int [{:keys [label min max]} input]
+(defn- coerce-int [{:keys [label min max] :as spec} input]
   (let [n (cond
             (integer? input) (long input)
             (string? input) (when (re-matches #"[+-]?\d{1,18}" (str/trim input))
@@ -229,7 +230,7 @@
             :else nil)]
     (cond
       (nil? n) {:error (str label " must be a whole number")}
-      (or (and (number? min) (< n (long min))) (and (number? max) (> n (long max))))
+      (nil? (fields/whole-in-range spec n))
       {:error (str label (range-text min max))}
       :else {:ok n})))
 
@@ -276,6 +277,12 @@
                 :else acc)))
           {:config {} :errors {}}
           fields))
+
+(defn addon-title
+  "An add-on's title, \"Acme DAC 1.2\": its :name, else its :id, else
+   fallback (the jar's file name, or nil for none), then its :version."
+  [{:keys [id name version]} fallback]
+  (str/join " " (remove str/blank? [(some #(when-not (str/blank? %) %) [name (some-> id str) fallback]) version])))
 
 (defn- display-name
   [descriptor id]

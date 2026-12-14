@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
@@ -17,7 +18,6 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.components.text :as text]
             [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.control Labeled]))
 
@@ -31,11 +31,6 @@
 
 (defn- lane-refs [params]
   (vec (distinct (filter keyword? (:zones params)))))
-
-(defn- number-text [x]
-  (if-let [n (text/whole-long x)]
-    (str n)
-    (str/replace (format "%.2f" (double x)) #"0$" "")))
 
 (def ^:private press-words
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "vibe change" :any "HIT, ACCENT or FLASH"
@@ -71,7 +66,7 @@
       (str "Moves " (from-words names (:from params))))))
 
 (defn- steps-text [a]
-  (str (number-text a) (if (== 1.0 (double a)) " step" " steps")))
+  (str (phrases/number-text a) (if (== 1.0 (double a)) " step" " steps")))
 
 (defn rate-words
   "How fast a pattern steps, as its tooltips say it: \"1 step a beat\", \"2
@@ -88,7 +83,7 @@
         (cond
           (zero? a) "standing still"
           (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
-          (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a)))) (str "1 step every " (number-text (/ 1.0 a)) " beats" back)
+          (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a)))) (str "1 step every " (phrases/number-text (/ 1.0 a)) " beats" back)
           :else (str (steps-text a) " a beat" back))))))
 
 (defn- clock-words
@@ -283,7 +278,7 @@
                      {:fx/type :label
                       :id "zone-pattern-grid-text"
                       :text (if (pos? n)
-                              (str (text/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
+                              (str (phrases/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
                               "No steps yet")
                       :style-class ["label" "label-hint" "zone-pattern-hint"]}]}
          {:fx/type :button
