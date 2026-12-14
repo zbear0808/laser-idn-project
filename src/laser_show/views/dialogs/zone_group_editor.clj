@@ -1,10 +1,6 @@
 (ns laser-show.views.dialogs.zone-group-editor
-  "Dialog for creating and editing zone groups.
-   
-   Features:
-   - Name field
-   - Description field  
-   - Color picker (preset colors or custom hex)"
+  "The zone group editor: a group's name, description and colour (a preset
+   or hex). Save sends no values: its handler saves what the editor holds."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.state.domains :as domains]
@@ -78,7 +74,6 @@
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-group-editor)
         editing? (:editing? dialog-data)
-        group-id (:group-id dialog-data)
         name-value (or (:name dialog-data) "")
         description-value (or (:description dialog-data) "")
         color-value (or (:color dialog-data) (:color domains/new-zone-group))]
@@ -129,8 +124,10 @@
                  :alignment :center-right
                  :padding {:right 8}
                  :children [{:fx/type :button
+                             :id "zone-group-cancel-button"
                              :text "Cancel"
                              :style-class ["button-secondary"]
+                             :cancel-button true
                              :on-action {:event/type :ui/close-dialog
                                          :dialog-id :zone-group-editor}}
                             {:fx/type :button
@@ -138,16 +135,7 @@
                              :text (if editing? "Save Changes" "Create Group")
                              :style-class ["button-primary"]
                              :disable (str/blank? name-value)
-                             :on-action (if editing?
-                                          {:event/type :zone-groups/save-edit
-                                           :group-id group-id
-                                           :name name-value
-                                           :description description-value
-                                           :color color-value}
-                                          {:event/type :zone-groups/create-new
-                                           :name name-value
-                                           :description description-value
-                                           :color color-value})}]}]}))
+                             :on-action {:event/type (if editing? :zone-groups/save-edit :zone-groups/create-new)}}]}]}))
 
 (defn zone-group-editor-dialog
   [{:keys [fx/context]}]

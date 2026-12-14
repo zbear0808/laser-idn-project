@@ -1,7 +1,8 @@
 (ns laser-show.css.list
   "Hierarchical list styles: the sidebar, group headers by depth and state, items by
    state, the toolbar buttons and the indent classes. A state is a compound selector
-   (.chain-item.chain-item-selected), for its specificity."
+   (.chain-item.chain-item-selected), for its specificity; a depth is one class
+   (.group-depth-0), so every state outranks it."
   (:refer-clojure :exclude [list])
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
@@ -113,24 +114,6 @@
         ".group-header-disabled"
         {:-fx-opacity 0.6}}
        
-       ".group-header.group-header-drop-before"
-       {:-fx-border-color drop-target-border
-        :-fx-border-width ["3px" "0px" "0px" "3px"]
-        :-fx-background-color drop-target-bg
-        :-fx-effect (str "dropshadow(three-pass-box, " drop-target-glow ", 8, 0, 0, -3)")}
-
-       ".group-header.group-header-drop-after"
-       {:-fx-border-color drop-target-border
-        :-fx-border-width ["0px" "0px" "3px" "3px"]
-        :-fx-background-color drop-target-bg
-        :-fx-effect (str "dropshadow(three-pass-box, " drop-target-glow ", 8, 0, 0, 3)")}
-
-       ".group-header.group-header-drop-into"
-       {:-fx-background-color drop-target-bg
-        :-fx-border-color drop-target-border
-        :-fx-border-width "2px"
-        :-fx-effect (str "dropshadow(three-pass-box, " drop-target-glow ", 12, 0, 0, 0)")}
-
        ".group-collapse-btn"
        {:-fx-background-color "transparent"
         :-fx-text-fill text-muted
@@ -223,7 +206,7 @@
         {:-fx-text-fill text-muted}}}
       (for [d (range 4)
             :let [padding {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding (* d depth-indent)) "px")]}]
-            rule [[(str ".group-header.group-depth-" d) {:-fx-border-color (depth d)}]
+            rule [[(str ".group-depth-" d) {:-fx-border-color (depth d)}]
                   [(str ".group-header.group-indent-" d) padding]
                   [(str ".chain-item.item-indent-" d) padding]]]
         rule)))))
