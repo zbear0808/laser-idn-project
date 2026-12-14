@@ -326,14 +326,16 @@
 (defn adopt-group
   "state with the show's group group-id on the lasers in this rig's group
    from (Use this rig's \"Graphics\"): each projector and virtual projector
-   that lists from lists group-id too."
+   that lists from lists group-id too, and a tag's group its tag."
   [state group-id from]
   (if (or (nil? group-id) (nil? from) (rig/derived-ref? group-id) (rig/derived-ref? from))
     state
     (let [adopt (fn [outputs]
                   (reduce-kv (fn [m id o]
                                (if (and (some #{from} (:zone-groups o)) (not (some #{group-id} (:zone-groups o))))
-                                 (assoc m id (update o :zone-groups #(conj (vec %) group-id)))
+                                 (assoc m id (if-let [tag (some (fn [[t g]] (when (= g group-id) t)) rig/tag-groups)]
+                                               (rig/with-switch o tag true)
+                                               (update o :zone-groups #(conj (vec %) group-id))))
                                  m))
                              outputs
                              outputs))]

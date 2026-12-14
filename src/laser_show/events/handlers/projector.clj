@@ -419,12 +419,12 @@
 
 (defn- handle-projectors-set-tag
   [{:keys [projector-id tag on? state]}]
-  (let [tags (set (get-in state [:projectors projector-id :tags]))]
-    (if (and (contains? (:projectors state) projector-id)
-             (keyword? tag)
-             (boolean? on?)
-             (not= on? (contains? tags tag)))
-      {:state (assoc-in state [:projectors projector-id :tags] ((if on? conj disj) tags tag))}
+  (let [p (get-in state [:projectors projector-id])
+        group (rig/tag-groups tag)
+        settled? #(and (= on? (contains? (set (:tags p)) tag))
+                       (or (nil? group) (= on? (boolean (some #{group} (:zone-groups p))))))]
+    (if (and p (keyword? tag) (boolean? on?) (not (settled?)))
+      {:state (assoc-in state [:projectors projector-id] (rig/with-switch p tag on?))}
       {:state state})))
 
 (defn- fit-value?
@@ -443,23 +443,27 @@
       {:state (assoc-in state [:projectors projector-id :fit] fit)}
       {:state state})))
 
-(defn- toggled-groups
-  [groups group-id]
-  (if (some #{group-id} groups)
-    (u/removev #{group-id} groups)
-    (conj (vec groups) group-id)))
+(def ^:private group-tags
+  (into {} (map (fn [[t g]] [g t])) rig/tag-groups))
+
+(defn- toggled-membership
+  [output group-id]
+  (let [in? (boolean (some #{group-id} (:zone-groups output)))]
+    (if-let [tag (group-tags group-id)]
+      (rig/with-switch output tag (not in?))
+      (update output :zone-groups #(if in? (u/removev #{group-id} %) (conj (vec %) group-id))))))
 
 (defn- handle-projectors-toggle-zone-group
   [{:keys [projector-id zone-group-id state]}]
   (if (or (rig/derived-ref? zone-group-id) (not (contains? (:projectors state) projector-id)))
     {:state state}
-    {:state (update-in state [:projectors projector-id :zone-groups] toggled-groups zone-group-id)}))
+    {:state (update-in state [:projectors projector-id] toggled-membership zone-group-id)}))
 
 (defn- handle-vp-toggle-zone-group
   [{:keys [vp-id zone-group-id state]}]
   (if (or (rig/derived-ref? zone-group-id) (not (contains? (:virtual-projectors state) vp-id)))
     {:state state}
-    {:state (update-in state [:virtual-projectors vp-id :zone-groups] toggled-groups zone-group-id)}))
+    {:state (update-in state [:virtual-projectors vp-id] toggled-membership zone-group-id)}))
 
 (defn- handle-projectors-add-effect
   [{:keys [projector-id effect state]}]

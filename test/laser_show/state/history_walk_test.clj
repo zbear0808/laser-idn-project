@@ -6,6 +6,7 @@
    UNDO_FUZZ_SEED=<seed>, UNDO_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.test-support.pipeline :as pipeline]
@@ -237,6 +238,20 @@
       (and (not changed?) (pos? n)) (str (:event/type event) " changed nothing undoable and made " n " undo steps")
       (and (not changed?) (not= (redo-stack before) (redo-stack after))) (str (:event/type event) " changed nothing undoable but the redo stack"))))
 
+(defn- sbd-switch-keys
+  [output tag]
+  [(contains? (set (:tags output)) tag) (boolean (some #{(rig/tag-groups tag)} (:zone-groups output)))])
+
+(defn- sbd-split-problem
+  [event before after]
+  (first (for [k [:projectors :virtual-projectors]
+               [id o] (get after k)
+               tag (keys rig/tag-groups)
+               :let [was (sbd-switch-keys (get-in before [k id]) tag)
+                     now (sbd-switch-keys o tag)]
+               :when (and (not= was now) (apply not= now))]
+           (str (:event/type event) " left " id "'s " tag " split: " now))))
+
 (defn- sbd-allowed
   [state t]
   (if-let [id (when (get-in state [:ui :dialogs :confirm :open?])
@@ -274,7 +289,7 @@
                              (dirty-problem after)])])
       :edit (let [after (sbd-allowed (run state event t) (+ t 1))]
               [(-> world (assoc :state after) (update-in [:round :steps] + (pushed state after)) (assoc-in [:round :fresh?] false))
-               (keep identity [(edit-problem event state after) (dirty-problem after)])])
+               (keep identity [(edit-problem event state after) (dirty-problem after) (sbd-split-problem event state after)])])
       :gesture (let [id (:id step)
                      begun (run state {:event/type :history/begin-transaction :label "Adjust" :history/gesture-id id} t)
                      moved (reduce (fn [s [i e]] (run s (assoc e :history/gesture-id id) (+ t (* 100 (inc i))))) begun

@@ -65,9 +65,12 @@
 
 (defn- strip-membership
   [state group-id]
-  (let [strip (fn [outputs]
+  (let [tag (some (fn [[t g]] (when (= g group-id) t)) rig/tag-groups)
+        strip (fn [outputs]
                 (reduce-kv (fn [m id output]
-                             (assoc m id (update output :zone-groups #(u/removev #{group-id} %))))
+                             (assoc m id (if tag
+                                           (rig/with-switch output tag false)
+                                           (update output :zone-groups #(u/removev #{group-id} %)))))
                            {}
                            outputs))]
     (-> state
@@ -173,9 +176,14 @@
       (let [text (u/and-list parts)]
         (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it."))))))
 
+(def built-in-groups
+  "The groups that can't be deleted: All, and Crowd Scanning, the Scans the
+   audience switch's group."
+  #{:all :crowd})
+
 (defn- handle-zone-groups-request-remove
   [{:keys [group-id state]}]
-  (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
+  (if (or (contains? built-in-groups group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [[cues cells shows] (ref-users state group-id)
           cols (columns-using state group-id)
@@ -209,7 +217,7 @@
 
 (defn- handle-zone-groups-remove
   [{:keys [group-id state] :as event}]
-  (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
+  (if (or (contains? built-in-groups group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [target (retarget-value state group-id event)
           owners (apply owners-text (map count (ref-users state group-id)))

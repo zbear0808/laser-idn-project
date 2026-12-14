@@ -96,7 +96,7 @@
   (let [tag (fn [state t on?] (:state (projector-handlers/handle {:event/type :projectors/set-tag :projector-id test-projector-id
                                                                   :tag t :on? on? :state state})))
         tags #(get-in % [:projectors test-projector-id :tags])
-        listed (assoc-in state-with-projector [:projectors test-projector-id :tags] [:graphics])
+        listed (update-in state-with-projector [:projectors test-projector-id] assoc :tags [:graphics] :zone-groups [:graphics])
         both (tag listed :crowd-scanning true)]
     (is (= #{:graphics :crowd-scanning} (tags both)))
     (is (set? (tags both)) "a hand-edited file's vector is kept as a set")
@@ -2039,3 +2039,37 @@
     (testing "New keeps it"
       (let [s (pipeline/run-event outputting-state {:event/type :projectors/toggle-calibration :projector-id :p1})]
         (is (= #{:p1} (looked (persistent/default-show-state s nil))))))))
+
+(deftest box-and-row-are-one-switch-test
+  (let [keys-of (fn [p] [(contains? (set (:tags p)) :crowd-scanning) (boolean (some #{:crowd} (:zone-groups p)))])
+        from {:neither {:tags #{} :zone-groups []}
+              :t-only {:tags #{:crowd-scanning} :zone-groups []}
+              :g-only {:tags #{} :zone-groups [:crowd]}
+              :both {:tags #{:crowd-scanning} :zone-groups [:crowd]}}
+        run (fn [start event]
+              (let [s (assoc-in base-state [:projectors :p] (merge {:name "P" :host "10.0.0.1" :enabled? true} start))]
+                (keys-of (get-in (:state (projector-handlers/handle (assoc event :projector-id :p :state s))) [:projectors :p]))))
+        box-on {:event/type :projectors/set-tag :tag :crowd-scanning :on? true}
+        box-off {:event/type :projectors/set-tag :tag :crowd-scanning :on? false}
+        row {:event/type :projectors/toggle-zone-group :zone-group-id :crowd}]
+    (testing "§7's switch table: [tag group] after each click, from each state"
+      (is (= {:neither [[true true] [false false] [true true]]
+              :t-only [[true true] [false false] [true true]]
+              :g-only [[true true] [false false] [false false]]
+              :both [[true true] [false false] [false false]]}
+             (update-vals from (fn [start] [(run start box-on) (run start box-off) (run start row)])))))
+    (testing "Graphics is paired the same way"
+      (let [s (assoc-in base-state [:projectors :p] {:name "P" :host "10.0.0.1" :tags #{} :zone-groups []})
+            on (:state (projector-handlers/handle {:event/type :projectors/set-tag :projector-id :p :tag :graphics :on? true :state s}))]
+        (is (= {:tags #{:graphics} :zone-groups [:graphics]} (select-keys (get-in on [:projectors :p]) [:tags :zone-groups])))))
+    (testing "a virtual projector's row too"
+      (let [s (assoc-in base-state [:virtual-projectors :v] {:name "V" :parent-projector-id :p :zone-groups []})
+            on (:state (projector-handlers/handle {:event/type :projectors/vp-toggle-zone-group :vp-id :v :zone-group-id :crowd :state s}))]
+        (is (= {:tags #{:crowd-scanning} :zone-groups [:crowd]} (select-keys (get-in on [:virtual-projectors :v]) [:tags :zone-groups])))))
+    (testing "a custom group is only membership"
+      (let [s (assoc-in base-state [:projectors :p] {:name "P" :host "10.0.0.1" :tags #{} :zone-groups []})]
+        (is (= {:tags #{} :zone-groups [:group-a]}
+               (select-keys (get-in (:state (projector-handlers/handle {:event/type :projectors/toggle-zone-group :projector-id :p
+                                                                         :zone-group-id :group-a :state s}))
+                                    [:projectors :p])
+                            [:tags :zone-groups])))))))

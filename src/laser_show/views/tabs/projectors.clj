@@ -231,15 +231,15 @@
                             :style (str "-fx-text-fill: " (css/selection-bg) "; -fx-font-size: 11;")})))}))
 
 (defn- projector-rig-settings
-  [{:keys [projector]}]
-  (let [{:keys [id tags]} projector
-        tags (set tags)
+  [{:keys [fx/context projector]}]
+  (let [{:keys [id]} projector
+        graphics? (some? (fx/sub-val context get-in [:zone-groups :graphics]))
         excluded? (true? (:exclude-from-all? projector))
         tag-box (fn [tag text tip]
                   {:fx/type applied-value/applied-control
                    :property :selected
                    :address [:projector id :tags tag]
-                   :value (contains? tags tag)
+                   :value (rig/switch-on? projector tag)
                    :on-change (fn [on?] {:event/type :projectors/set-tag :projector-id id :tag tag :on? on?})
                    :desc {:fx/type :check-box
                           :id (str "projector-tag-" (name tag))
@@ -256,9 +256,11 @@
                          :style-class ["text-small" "label-secondary"]}
                         {:fx/type :h-box
                          :spacing 12
-                         :children [(tag-box :graphics "Graphics" "Only a label: cues sent to the Graphics group reach the lasers ticked in its row under the cards.")
-                                    (tag-box :crowd-scanning "Scans the audience"
-                                             "Vibes treat every cue that can reach this laser as an audience cue, and only play it when the vibe allows the audience.")]}]
+                         :children (cond-> []
+                                     graphics? (conj (tag-box :graphics "Graphics"
+                                                              "Cues sent to the Graphics group play on this laser. The same box as its Graphics row under the cards."))
+                                     true (conj (tag-box :crowd-scanning "Scans the audience"
+                                                         "Puts it in Crowd Scanning. Vibes treat every cue that can reach it as an audience cue, and only play it when the vibe allows the audience.")))}]
                  (and (rig/audience? projector) (not excluded?))
                  (conj {:fx/type :h-box
                         :spacing 8

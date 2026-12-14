@@ -664,3 +664,14 @@
     (is (true? (rig-file/set-up? (assoc-in s [:projectors :projector-10-0-0-9-1 :enabled?] true))) "a laser on")
     (is (true? (rig-file/set-up? (assoc-in s [:rig :order] [:projector-10-0-0-9-1 :projector-10-0-0-57-1])))
         "every laser off, but the rig has its order: set up from a show, its lasers still off")))
+
+(deftest adopt-group-adds-the-tag-test
+  (let [s (assoc (domains/build-initial-state)
+                 :projectors {:a {:name "A" :zone-groups [:group-gfx] :tags #{}}
+                              :b {:name "B" :zone-groups [:group-beams] :tags #{}}})
+        adopted (rig-file/adopt-group s :graphics :group-gfx)]
+    (is (= {:zone-groups [:group-gfx :graphics] :tags #{:graphics}} (select-keys (get-in adopted [:projectors :a]) [:zone-groups :tags]))
+        "a tag's group comes with its tag: one switch")
+    (is (= (get-in s [:projectors :b]) (get-in adopted [:projectors :b])))
+    (is (= [:group-gfx :group-beams] (get-in (rig-file/adopt-group s :group-beams :group-gfx) [:projectors :a :zone-groups]))
+        "a group of your own: membership only")))

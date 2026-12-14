@@ -32,13 +32,34 @@
 (defn- excluded? [p]
   (true? (:exclude-from-all? p)))
 
+(def tag-groups
+  "The tags that are a group's switch: the box and the group's row are one."
+  {:crowd-scanning :crowd
+   :graphics :graphics})
+
+(defn switch-on?
+  "Is output's switch for tag on: the tag, or its group (tag-groups)?"
+  [output tag]
+  (boolean (or (some #{tag} (:tags output))
+               (when-let [g (tag-groups tag)] (some #{g} (:zone-groups output))))))
+
+(defn with-switch
+  "output with tag, and its group (tag-groups), both set to on?."
+  [output tag on?]
+  (let [g (tag-groups tag)
+        tags (set (:tags output))
+        groups (vec (:zone-groups output))]
+    (cond-> (assoc output :tags (if on? (conj tags tag) (disj tags tag)))
+      g (assoc :zone-groups (cond
+                              (not on?) (u/removev #{g} groups)
+                              (some #{g} groups) groups
+                              :else (conj groups g))))))
+
 (defn audience?
-  "Does output (a projector or virtual projector) scan the audience: :tags
-   hold :crowd-scanning (the box) or :zone-groups list :crowd (Crowd
-   Scanning)? Either switch protects."
+  "Does output (a projector or virtual projector) scan the audience: its
+   Scans the audience switch (switch-on?: the tag or Crowd Scanning) is on?"
   [output]
-  (boolean (or (some #{:crowd-scanning} (:tags output))
-               (some #{:crowd} (:zone-groups output)))))
+  (switch-on? output :crowd-scanning))
 
 (defn laser-ref
   "The ref of one projector's own group: :auto.laser/<id>."
