@@ -1,6 +1,6 @@
 # Tech-debt review: overview
 
-**Status:** In progress (2026-12-13): Phase 0 and 1 lanes running   **Last verified against:** 801b24f4
+**Status:** In progress (2026-12-13): Phases 0 and 1 landed; Phases 2 and 3 open   **Last verified against:** 801b24f4
 
 Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh reviewers then checked each High finding against the code.
 
@@ -78,3 +78,10 @@ Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh revi
 | dialogs | `tech-debt/dialogs` | 05: the Enter-cancels bug in `dialogs_test.clj:261`, and the `streaming_status` flaky-mac tag |
 
 Merge order: tooling, dead, finite, pins, dialogs, lifecycle.
+
+## Found during the Phase 0/1 gate
+
+- **G1. C-13, a close after a lit frame with no dark tail.** The 200-seed `output-runtime-walk-test` fails 1–2 seeds in 200, with nothing else running on the machine. It fails on master (`origin/master` at the merge: seeds 19 and 103) as well as on this branch (seeds 100 and 141), and each seed passes when run alone. So it is a race in the engine's close path that this work didn't cause. Dark on close is a safety invariant, so the fix goes to the owner before it is built. Next: reproduce with a fixed seed under load, then name the race at `file:line`.
+- **G2. Windows clipboard flake.** `clipboard_test.clj:244` (`copy-lights-the-same-chains-paste-test`) timed out waiting for the paste on Windows UI shard 4/4, in run 49355848664. It passed on Windows one commit earlier, in run 49351400803, and the only commit between the two doesn't touch the UI. It passes locally on macOS. If it fails again, add it to a plan.
+- **G3. Open question:** should the quantize, ILDA export and rekordbox import dialogs also open with OK focused? A dropdown takes focus first in those, so Enter doesn't cancel today. The answer for now is no.
+- **G4.** Citations like `(01 §5.4)` that name no plan, in `output/*.clj`, `backend/streaming_engine.clj`, `state/rig_file.clj` and `css/shows.clj`: trace them in Phase 3.
