@@ -6,10 +6,9 @@
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def clauses
-  "The clauses of docs/OUTPUT_DRIVERS.md §1.7 the driver checks each call
-   against, the keys of :unchecked and the :clause of a violation.
-   :c-1 is the frame's shape, :c-1-doubles that its values are doubles, :c-2
-   the [] after a failed call (§1.4's error row)."
+  "The clauses of docs/OUTPUT_DRIVERS.md §1.7 a recording driver checks, the
+   keys of :unchecked: :c-1 is a frame's shape, :c-1-doubles its values, :c-2
+   the [] after a failed call (§1.4)."
   #{:c-1 :c-1-doubles :c-2 :c-3 :c-4 :c-7 :c-8 :c-12})
 
 (defn- answers
@@ -81,6 +80,11 @@
                                  (pr-str (first (remove #(every? double? %) frame))))])
         (and limit (> n (double limit))) (conj [:c-12 (str n " points, over its :max-points-per-frame of " (long limit))])))))
 
+(defn- thread-problems
+  [call id thread]
+  (when (not= (expected-thread call id) thread)
+    [[:c-7 (str "on " thread ", not " (expected-thread call id))]]))
+
 (defn- call-problems
   [{:keys [id opened? closes in reopened? dark-next?]} {:keys [call thread frame]}]
   (if-not opened?
@@ -93,13 +97,12 @@
        [[:c-8 "after its {:reopen? true} error"]])
      (when (and (#{:send :ready?} call) (seq in))
        [[:c-3 (str "while its " (first in) " runs")]])
-     (when (not= (expected-thread call id) thread)
-       [[:c-7 (str "on " thread ", not " (expected-thread call id))]])
+     (thread-problems call id thread)
      (when (and (= :send call) dark-next? (seq frame))
        [[:c-2 (str "sent " (count frame) " points after a call that threw, not []")]]))))
 
 (defn- entered
-  [state {:keys [call session] :as event}]
+  [state {:keys [call session]}]
   (if (get-in state [:sessions session :opened?])
     (update-in state [:sessions session]
                #(cond-> %
@@ -117,27 +120,24 @@
                   (= :error outcome) (assoc :dark-next? true)))
     state))
 
+(defn- opened
+  [state {:keys [session outcome]}]
+  (cond-> (update state :opening dissoc session)
+    (= :ok outcome) (assoc-in [:sessions session]
+                              {:id (get-in state [:opening session]) :opened? true :closes 0 :in #{}})))
+
 (defn- step
-  [state {:keys [call at session thread frame limit id open outcome] :as event}]
-  (let [problems (case [call at]
-                   [:open :enter] (when (not= (expected-thread :open id) thread)
-                                    [[:c-7 (str "on " thread ", not " (expected-thread :open id))]])
-                   [:open :exit] nil
-                   (case at
-                     :enter (concat (call-problems (get-in state [:sessions session]) event)
-                                    (when (= :send call) (frame-problems frame limit)))
-                     :exit nil))
-        state (case [call at]
-                [:open :enter] (assoc-in state [:opening open] id)
-                [:open :exit] (cond-> (update state :opening dissoc open)
-                                (= :ok outcome) (assoc-in [:sessions open]
-                                                          {:id (get-in state [:opening open]) :opened? true :closes 0 :in #{}}))
-                (case at
-                  :enter (entered state event)
-                  :exit (left state event)))]
-    (update state :found into
-            (map (fn [[clause what]]
-                   {:clause clause :call call :session (if (= :open call) open session) :thread thread :what what}))
+  [state {:keys [call at session thread frame limit id] :as event}]
+  (let [[state' problems] (case [call at]
+                            [:open :enter] [(assoc-in state [:opening session] id) (thread-problems :open id thread)]
+                            [:open :exit] [(opened state event) nil]
+                            (case at
+                              :enter [(entered state event)
+                                      (concat (call-problems (get-in state [:sessions session]) event)
+                                              (when (= :send call) (frame-problems frame limit)))]
+                              :exit [(left state event) nil]))]
+    (update state' :found into
+            (map (fn [[clause what]] {:clause clause :call call :session session :thread thread :what what}))
             problems)))
 
 (defn- outcome [t]
@@ -152,15 +152,9 @@
     (into [] (remove #(contains? unchecked (:clause %))) (:found @(:contract rec)))))
 
 (defn recording-driver
-  "{:driver d :calls :frames :threads :blocked}: d a valid driver recording
-   each call (before it blocks or throws), with sessions numbered in metadata,
-   and checking it against the contract (violations). opts script failures
-   and blocks per call: :fail-open? :block-send-ms :ready :status :keep …
-   A :block-send-ms send ends when its session's :close! is called, by
-   throwing, as a send stuck on a socket does when the socket closes (C-4).
-   :blocked counts the calls in a scripted block. :capabilities goes in the
-   driver map, and its :max-points-per-frame is checked (C-12). :unchecked
-   {clause reason} turns off clauses a test breaks on purpose."
+  "{:driver d :calls :frames :threads :blocked}: d records each call, numbers sessions in
+   metadata and checks the contract (violations). opts script failures and blocks
+   (:block-send-ms ends, throwing, at its session's close), :capabilities, :unchecked {clause why}."
   ([] (recording-driver {}))
   ([{:keys [id ready fail-open? block-open-ms on-open fail-send? block-send-ms fail-ready?
             block-close-ms result status capabilities unchecked]
@@ -186,30 +180,26 @@
                    (swap! calls conj call))
          check! (fn [event]
                   (swap! contract step (assoc event :thread (thread-name))))
-         checked (fn [call session f]
-                   (let [s (session-of session)]
+         checked (fn [call s f]
+                   (try
+                     (let [answer (f)]
+                       (check! {:call call :at :exit :session s :outcome :ok})
+                       answer)
+                     (catch Throwable t
+                       (check! {:call call :at :exit :session s :outcome (outcome t)})
+                       (throw t))))
+         blocking! (fn [f]
+                     (swap! blocked inc)
                      (try
-                       (let [answer (f)]
-                         (check! {:call call :at :exit :session s :outcome :ok})
-                         answer)
-                       (catch Throwable t
-                         (check! {:call call :at :exit :session s :outcome (outcome t)})
-                         (throw t)))))
-         sleep! (fn [ms]
-                  (swap! blocked inc)
-                  (try
-                    (Thread/sleep (long ms))
-                    (finally
-                      (swap! blocked dec))))
+                       (f)
+                       (finally
+                         (swap! blocked dec))))
+         sleep! (fn [ms] (blocking! #(Thread/sleep (long ms))))
          stuck! (fn [s ms]
-                  (swap! blocked inc)
-                  (try
-                    (if-let [^CountDownLatch closed (get @closes s)]
-                      (when (.await closed (long ms) TimeUnit/MILLISECONDS)
-                        (throw (ex-info "test: send ended by its session's :close!" {})))
-                      (Thread/sleep (long ms)))
-                    (finally
-                      (swap! blocked dec))))]
+                  (blocking! #(if-let [^CountDownLatch closed (get @closes s)]
+                                (when (.await closed (long ms) TimeUnit/MILLISECONDS)
+                                  (throw (ex-info "test: send ended by its session's :close!" {})))
+                                (Thread/sleep (long ms)))))]
      {:calls calls
       :frames frames
       :threads threads
@@ -223,46 +213,43 @@
                        :open (fn [config ctx]
                                (let [i (swap! opens inc)]
                                  (record! (with-meta [:open config ctx] {:session i}))
-                                 (check! {:call :open :at :enter :open i :id (:id ctx)})
-                                 (try
-                                   (when-let [ms (and block-open-ms (block-open-ms i))]
-                                     (sleep! ms))
-                                   (when on-open
-                                     (on-open i config ctx))
-                                   (fail! fail-open? "open" i)
-                                   (swap! closes assoc i (CountDownLatch. 1))
-                                   (let [session (with-meta {:config config} {:session i})]
-                                     (check! {:call :open :at :exit :open i :outcome :ok})
-                                     session)
-                                   (catch Throwable t
-                                     (check! {:call :open :at :exit :open i :outcome :error})
-                                     (throw t)))))
+                                 (check! {:call :open :at :enter :session i :id (:id ctx)})
+                                 (checked :open i
+                                          (fn []
+                                            (when-let [ms (and block-open-ms (block-open-ms i))]
+                                              (sleep! ms))
+                                            (when on-open
+                                              (on-open i config ctx))
+                                            (fail! fail-open? "open" i)
+                                            (swap! closes assoc i (CountDownLatch. 1))
+                                            (with-meta {:config config} {:session i})))))
                        :send-frame! (fn [session frame]
-                                      (let [i (swap! sends inc)]
+                                      (let [i (swap! sends inc)
+                                            s (session-of session)]
                                         (swap! frames conj-kept keep-n frame)
                                         (record! (of-session session [:send (count frame)]))
-                                        (check! {:call :send :at :enter :session (session-of session)
-                                                 :frame frame :limit limit})
-                                        (checked :send session
+                                        (check! {:call :send :at :enter :session s :frame frame :limit limit})
+                                        (checked :send s
                                                  (fn []
                                                    (when-let [ms (and block-send-ms (block-send-ms i))]
-                                                     (stuck! (session-of session) ms))
+                                                     (stuck! s ms))
                                                    (fail! fail-send? "send" i)
                                                    (when result (result frame))))))
                        :on-error (fn [session _throwable]
                                    (record! (of-session session [:on-error]))
                                    (check! {:call :on-error :at :enter :session (session-of session)}))
                        :close! (fn [session]
-                                 (record! (of-session session [:close]))
-                                 (check! {:call :close :at :enter :session (session-of session)})
-                                 (some-> ^CountDownLatch (get @closes (session-of session)) .countDown)
-                                 (when block-close-ms
-                                   (sleep! block-close-ms)))}
+                                 (let [s (session-of session)]
+                                   (record! (of-session session [:close]))
+                                   (check! {:call :close :at :enter :session s})
+                                   (some-> ^CountDownLatch (get @closes s) .countDown)
+                                   (when block-close-ms
+                                     (sleep! block-close-ms))))}
                 capabilities (assoc :capabilities capabilities)
                 ready-fn (assoc :ready? (fn [session]
                                           (let [i (swap! readies inc)]
                                             (check! {:call :ready? :at :enter :session (session-of session)})
-                                            (checked :ready? session
+                                            (checked :ready? (session-of session)
                                                      (fn []
                                                        (let [answer (boolean (ready-fn))]
                                                          (record! (of-session session [:ready? answer]))
