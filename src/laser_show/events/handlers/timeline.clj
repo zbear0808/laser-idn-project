@@ -354,7 +354,7 @@
         snap-to (fn [b] (max 0.0 (if (false? snap?) (double b) (model/snap b (snap-opts state)))))]
     (if (and track on-lane? (number? start) (number? end))
       (let [[a b] (sort [(snap-to start) (snap-to end)])]
-        (if (>= (- (double b) (double a)) model/min-clip-length)
+        (if (>= (- (double b) (double a)) takes/min-clip-length)
           {:state (-> state
                       (view-assoc show-id :range {:track-id track-id :take-id take-id :start a :end b})
                       (set-selection show-id #{}))}
@@ -463,7 +463,7 @@
 (defn- clip-length
   [state show-id preset-id params]
   (some->> (presets/clip-beats preset-id params (playback/cue-bpm (shows/show-at state show-id) (ex/bpm state)))
-           (max model/min-clip-length)))
+           (max takes/min-clip-length)))
 
 (defn- handle-add-preset-to-track
   [{:keys [show-id item-id track-id take-id start params state]}]

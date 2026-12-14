@@ -162,7 +162,7 @@
         (is (not= e1 (get-in copy [:effects 0 :id])))
         (is (close? 1.25 (x-scale-at dup 18)))))
     (testing "recorded over onto a take, then comped and copied back to the main lane"
-      (let [taken (model/add-take cue t1 {:id :k1 :span [0.0 32.0] :mode :replace :items [(first (clips cue))]})
+      (let [taken (model/apply-op cue {:op :add-take :track-id t1 :take {:id :k1 :span [0.0 32.0] :mode :replace :items [(first (clips cue))]}})
             kept (some #(when (= "Kept 1" (:name %)) (:id %)) (:takes (model/find-track (:tracks taken) t1)))
             lane-copy (first (filter #(and (nil? (:take-id %)) (:take/source %)) (clips taken)))]
         (is (some? lane-copy) "the main lane holds a copy of the take's clip")

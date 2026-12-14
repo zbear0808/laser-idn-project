@@ -215,8 +215,8 @@
         (is (nil? (:cue (at idx 3.2))) "nor its clips' origins")))
     (testing "a take lane's don't, until auditioned"
       (let [lane (-> (show [(press :p :hit 1.0 0.25)])
-                     (model/add-take :t {:id :k1 :span [0.0 4.0] :items [(press :q :hit 2.0 0.25)]})
-                     (model/add-take :t {:id :k2 :span [0.0 4.0] :items [(press :r :hit 3.0 0.25)]}))]
+                     (model/apply-op {:op :add-take :track-id :t :take {:id :k1 :span [0.0 4.0] :items [(press :q :hit 2.0 0.25)]}})
+                     (model/apply-op {:op :add-take :track-id :t :take {:id :k2 :span [0.0 4.0] :items [(press :r :hit 3.0 0.25)]}}))]
         (is (close? 0.5 (:beats (:hit (at (index-of lane) 3.5)))) "the main lane: Take 2's copy at 3.0")
         (is (close? 1.5 (:beats (:hit (at (index-of lane {:audition {:t :k1}}) 3.5)))) "Take 1 auditioned: its 2.0")))
     (testing "a pass quiets what it records"

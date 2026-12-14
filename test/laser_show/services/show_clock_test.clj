@@ -1312,9 +1312,9 @@
   (let [u1 #uuid "00000000-0000-0000-0000-0000000005b1"
         u2 #uuid "00000000-0000-0000-0000-0000000005b2"
         pass (fn [cue k preset-id]
-               (model/add-take cue :t {:id k :span [0.0 4.0]
+               (model/apply-op cue {:op :add-take :track-id :t :take {:id k :span [0.0 4.0]
                                        :items [{:id (keyword (name preset-id)) :type :preset :preset-id preset-id :enabled? true
-                                                :effects [] :timeline/start 0.0 :timeline/duration 4.0}]}))
+                                                :effects [] :timeline/start 0.0 :timeline/duration 4.0}]}}))
         show (-> one-clip-timeline (pass :k1 :square) (pass :k2 :triangle))
         frames (fn [s] (into {} (map (fn [{:keys [cell zone-frames]}] [cell zone-frames])) (:cues s)))
         k1 (shows/play-key u1)

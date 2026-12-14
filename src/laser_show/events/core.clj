@@ -51,7 +51,7 @@
             [laser-show.state.cue-file :as cue-file]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.timeline.recording :as recording])
+            [laser-show.timeline.recording-capture :as recording-capture])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
            [javafx.application Platform]
            [javafx.scene.input Clipboard ClipboardContent]
@@ -378,7 +378,7 @@
                                         (contains? request :chase-cell)
                                         {:chase-id (show-time/chase-id (:chase-cell request))}
                                         (:capture? request)
-                                        (assoc (recording/capture-clock @show-time/!runtime)
+                                        (assoc (recording-capture/capture-clock @show-time/!runtime)
                                                :now-ms (System/currentTimeMillis))
                                         :else
                                         {:beats (show-time/global-beats)

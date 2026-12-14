@@ -1,6 +1,7 @@
 (ns laser-show.events.handlers.recording
   "Recording the vibe pads into a show: the :recording/* events and
-   wrap-capture; the pure work is timeline.recording's. Record reads the show
+   wrap-capture; the pure work is timeline.recording's and its -capture and
+   -takes namespaces'. Record reads the show
    clock and goes on as start or stop; :recording/pass-ended writes a pass's
    takes in one change (\"Record Take n\")."
   (:require [laser-show.common.util :as u]
@@ -9,6 +10,8 @@
             [laser-show.common.notice :as notice]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-capture :as recording-capture]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
@@ -21,7 +24,7 @@
     (let [effects (handler event)
           before (:state event)]
       (if-let [after (:state effects)]
-        (let [captured (recording/capture before after event (or (:input-time event) (timing/current-time-ms event)))
+        (let [captured (recording-capture/capture before after event (or (:input-time event) (timing/current-time-ms event)))
               captured (if (and (contains? (get-in captured [:recording :session :routes]) :fader-1)
                                 (not (identical? (get-in before [:chains :effect-chains]) (get-in captured [:chains :effect-chains]))))
                          (assoc-in captured [:recording :session :master-cell] (faders/master-at captured))
@@ -133,7 +136,7 @@
                            :on-read {:event/type :recording/capture :show-id show-id :input-time t}}})
 
       :else
-      (let [{:keys [refusal label quantize notice] written :state} (recording/capture-plan state show-id clock {:t t})]
+      (let [{:keys [refusal label quantize notice] written :state} (recording-takes/capture-plan state show-id clock {:t t})]
         (if refusal
           (notice/show-notice state refusal :info)
           (cond-> {:state written :history/description label}
@@ -142,7 +145,7 @@
 
 (defn- handle-pass-ended
   [{:keys [state] :as report}]
-  (if-let [{:keys [label quantize notice] written :state} (recording/write-pass state report)]
+  (if-let [{:keys [label quantize notice] written :state} (recording-takes/write-pass state report)]
     (let [effects (cond-> {:state written}
                     label (assoc :history/description label :history/recording-write (:session report))
                     quantize (assoc :dispatch {:event/type :timeline/apply-op :show-id (:show-id report) :op quantize}))]

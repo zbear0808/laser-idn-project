@@ -11,6 +11,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.clock-view :as clock-view]
@@ -249,9 +250,9 @@
                            (.setFill gc cc/tl-record-band)
                            (doseq [r rows] (fill-span! gc view r start end width)))
                          (let [spans (sort-by :timeline/start
-                                              (into (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
+                                              (into (recording-takes/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
                                                     (map #(assoc % :open? open?))
-                                                    (recording/fader-spans (get samples pass) (:routes session) start end
+                                                    (recording-takes/fader-spans (get samples pass) (:routes session) start end
                                                                            b0 b1 (:zoom view))))]
                            (doseq [t targets] (draw-target! gc view t spans height))
                            {:pass pass :spans spans :runs (draw-runs! gc view lanes (get runs pass) width)}))
@@ -278,7 +279,7 @@
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (let [[cache passes] (if session
-                             (recording/draw-passes (.get props ::cache) data rec playhead)
+                             (recording-takes/draw-passes (.get props ::cache) data rec playhead)
                              [nil []])
             mine (when (= (:id session) (:session rec)) rec)
             samples (pass-values mine passes (.get props ::samples) #(get-in % [:passes (:current %) :samples]) :samples)
