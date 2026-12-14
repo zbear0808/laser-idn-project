@@ -192,7 +192,7 @@
       (is (ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim") role))
     (is (not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-dim")))
     (testing "a cue started from the grid during blackout waits held: the banner counts it"
-      (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+      (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
       (ui/assert-text! "#vibe-banner" "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back")
       (is (true? (rt :blackout?))))
     (testing "a tap while on: still dark; the pad says how"

@@ -161,7 +161,7 @@
             role #(one-of rng [:hit :hit :accent :flash :vibe])
             cell #(one-of rng cue-cells)
             vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
-            voice-cells (vec (distinct (keep #(grid-layout/slot-of state (:cell %)) (vals (get-in state [:vibe-runtime :voices])))))]
+            voice-keys (vec (distinct (filter #(grid-layout/slot-of state %) (map :cell (vals (get-in state [:vibe-runtime :voices]))))))]
         (cond
           (< (.nextInt rng 100) (if blackout? 20 1))
           (if blackout?
@@ -205,9 +205,9 @@
                                  4 {:event/type :vibe/remove :vibe (vibe)})}
               (< r 78) {:kind :vibe :event {:event/type :vibe/select :vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :gone])}}
               (< r 80) {:kind :vibe :event {:event/type :vibe/release-all :only (one-of rng [nil :pad :input])}}
-              (< r 84) (if (and (seq voice-cells) (.nextBoolean rng))
-                         (let [[c r] (one-of rng voice-cells)]
-                           (cond-> {:kind :grid :event {:event/type :grid/activate-cell :col c :row r}}
+              (< r 84) (if (and (seq voice-keys) (.nextBoolean rng))
+                         (let [k (one-of rng voice-keys)]
+                           (cond-> {:kind :grid :event {:event/type :grid/activate-key :key k}}
                              (.nextBoolean rng) (assoc :next {:kind :vibe :event {:event/type :vibe/press :role :blackout}})))
                          (let [[c r] (cell)] {:kind :grid :event {:event/type :grid/trigger-cell :col c :row r}}))
               (< r 86) (let [[fc fr] (cell) [tc tr] (cell)]

@@ -121,7 +121,7 @@
 (defn- intents [state] (get-in state [:playback :active-cues]))
 
 (def ^:private openers
-  #{:transport/play :grid/trigger-cell :grid/activate-cell :timeline/play :timeline/toggle-play})
+  #{:transport/play :grid/trigger-cell :grid/activate-key :timeline/play :timeline/toggle-play})
 
 (defn- episode-tick [{:keys [chase-id]}] (nth chase-id 4 nil))
 
@@ -271,8 +271,10 @@
                              2 {:event/type :timeline/toggle-play :show-id id}
                              3 {:event/type :timeline/stop :show-id id}
                              {:event/type :timeline/seek :show-id id :beat (- (* 0.5 (.nextInt rng 80)) 1.0)})))
-      (< r100 65) (event {:event/type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-cell :grid/release-cell])
-                          :col c :row r})
+      (< r100 65) (let [type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-key :grid/release-key])]
+                    (event (if (= :grid/trigger-cell type)
+                             {:event/type type :col c :row r}
+                             {:event/type type :key (tg/ck c r)})))
       (< r100 73) {:kind :mtc :mtc (case (.nextInt rng 4)
                                      0 {:state :stopped :seconds nil :fps nil}
                                      1 {:state :freewheel :seconds (+ 3595.0 (* 0.5 (.nextInt rng 34))) :fps 25}
@@ -290,9 +292,10 @@
 (defn- dark? [state] (true? (get-in state [:vibe-runtime :blackout?])))
 
 (defn- own-key
-  [state {:keys [event/type col row show-id]}]
-  (if (#{:grid/trigger-cell :grid/activate-cell} type)
-    (grid-layout/key-at state :cues [col row])
+  [state {:keys [event/type col row show-id] k :key}]
+  (case type
+    :grid/trigger-cell (grid-layout/key-at state :cues [col row])
+    :grid/activate-key k
     (shows/play-key show-id)))
 
 (defn- blackout-events

@@ -467,7 +467,7 @@
     (is (empty? (activations released)))))
 
 (deftest midi-release-after-rebinding-ends-the-original-not-the-new-binding-test
-  (let [s0 (played (world {note-60 a1}) {:event/type :grid/activate-cell :col 1 :row 0})
+  (let [s0 (played (world {note-60 a1}) {:event/type :grid/activate-key :key (tg/ck 1 0)})
         b1-run (playing s0 [1 0])
         pressed (played s0 (midi-note 60 100))
         released (played (assoc-in pressed [:config :input :trigger-map note-60] b1) (midi-note 60 0))]
@@ -649,7 +649,7 @@
         (midi-gone? s)
         (testing "and a note-off that comes later ends nothing, whatever the note is bound to now"
           (let [later (played (assoc-in s [:config :input :trigger-map note-60] {:type :trigger-cue :target (tg/ck 5 0) :behavior :momentary})
-                              {:event/type :grid/activate-cell :col 5 :row 0}
+                              {:event/type :grid/activate-key :key (tg/ck 5 0)}
                               (midi-note 60 0) (midi-note 36 0))]
             (is (some? (playing later [5 0])))
             (is (= :input (held-role later :accent)))))))
@@ -733,7 +733,7 @@
           (let [s (played (world {note-60 b1
                                   push {:type :trigger-effect :target [2 3] :behavior :momentary}
                                   {:source :keyboard :id :h} b1})
-                          {:event/type :grid/activate-cell :col 1 :row 0}
+                          {:event/type :grid/activate-key :key (tg/ck 1 0)}
                           {:event/type :effects/toggle-cell :col 2 :row 3})
                 s (played (merge s (select-keys next-show [:trigger-runtime]))
                           (midi-note 60 0) (osc-button "/1/push1" 0.0) (pad-button :a false) (keyboard :h :released))]
