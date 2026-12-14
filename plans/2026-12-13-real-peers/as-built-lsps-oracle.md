@@ -68,3 +68,10 @@ The old receiver, compared: it required `laser-show.output.lsps` (for `POINT_BYT
 ## What's left
 
 - The owner's questions below. §3.5's Python reads `count` points without checking the datagram's length, so a short datagram from elsewhere raises `struct.error` in it; it waits on question 2.
+
+## Questions for the owner
+
+1. **The duration cap.** The sender caps LSPS's duration at 0xFFFFFF µs (16.8 s) because it reuses IDN's `stream/scan-duration-us`, though LSPS's field is 32 bits. It only bites below about 3,906 pts/s with a frame of over 16,778 points (at 1,000 pts/s, 65,535 points say 16,777,215 µs, not 65,534,000). Keep it (§3.2 says so now), or give LSPS the uncapped value (a sender change)?
+2. **A size that isn't 20 + 10 × count.** The sender never sends one. Should §3.4 tell a bridge to ignore such a datagram, and §3.5's Python check `len(data)` before it unpacks (it raises `struct.error` on a short one today)?
+3. **A stream that restarts without CLOSE** (the app was killed). §3.4 leaves it to the 1 s timeout. Should it also tell a bridge that sequence 0 with frame 0 at index 0, from a new source port, is a new stream?
+4. **Unknown flag bits.** Should §3.4 say what a bridge does with one: ignore the packet, or ignore the bit?
