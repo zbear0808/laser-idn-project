@@ -1,6 +1,6 @@
 # A cue browser: project and pinned folders, and a grid that grows
 
-**Status:** In progress (p1 3f420ef1)   **Last verified against:** ae55a75c
+**Status:** In progress (p1 3f420ef1, p2 4c1c8c24)   **Last verified against:** ae55a75c
 **Depends on:** none   **Supersedes:** none   **Related findings:** ux-review 02 BL-1 and F1 (`plans/2026-12-03-ux-review/02-building-looks.md:63`, `:205`), 00 Q15
 
 Tier 2. It adds a saved file (a cue, as plain EDN), a machine file (`places.edn`), and it drops `[:grid :size]` from the show.
@@ -21,7 +21,9 @@ The owner answered all ★ (§11) and added: **every file we store is an EDN fil
 
 - **P1: built** (`3f420ef1`, branch `cue-browser/p1`). As built: the size is `extractors/cue-grid-size`, the rows past 4 scroll in `#grid-scroll` under a fixed header, and each of the 26 rows keeps a slot of its own in the grid's v-box. Without the slots a row coming or going re-set every row into the scene (cljfx sets a changed children list whole), which retired a drag in progress: `grid-test/hidden-cell-drop-requires-its-live-source-test` went red until them. Focused tests green: the unit namespaces of §8 P1 plus history, document-paths, persistent, refs, vibes handlers, open-sweep, comments; UI `grid-test`, `clipboard-test`, `vibes-test`, `zone-patterns-test`. The UI test is `grid-test/grid-grows-downward-test` (paste into the bottom row, scroll, undo).
 
-Next is P2 (cue files), on `cue-browser/p2` from `cue-browser/p1`.
+- **P2: built** (`4c1c8c24`, branch `cue-browser/p2`). As built: `state.cue-file` (`write!`, `read-file`, `cue-of`, `unique-name`, `cue-doc`, `cue-name`); effects `:cue-file/read` and `:cue-file/write`; events `:grid/save-cue-to-project` (the cell menu's **Save to Project Folder**, id `save-cue-to-project-menu-item`, off while the show has no file; the folder is `extractors/project-folder`, read by the handler), `:grid/save-cue-file` (an explicit `:folder`, which P3's folder drop dispatches), `:grid/cue-file-saved`, `:grid/load-cue-file`, `:grid/cue-file-read` (undo label "Load Cue", stamped with `h/for-document`, both show-locked). The file has no header comment: `clipboard/<-system-text` reads only text that starts with `{`. `grid-cell/cell-label` moved to `cue-chains/label` so a handler can name a cue's file. Tests: `cue-file-test` (10), `grid-handlers-test/save-cue-to-project-test` and `load-cue-file-replaces-undoably-test`, `open-sweep-test/every-cue-file-number-made-bad-keeps-the-clock-running-test`, UI `grid-test/save-cue-to-project-folder-test` (saves to a temp folder for real, loads it back onto row D, which grows the grid).
+
+Next is P3 (the browser panel), on `cue-browser/p3` from `cue-browser/p2`.
 
 ## 1. Current behaviour
 
