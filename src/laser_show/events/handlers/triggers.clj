@@ -4,7 +4,8 @@
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
    (:trigger/retire); New and Open forget every one."
-  (:require [laser-show.common.util :as u]
+  (:require [laser-show.backend.dark-latch :as dark-latch]
+            [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -106,8 +107,7 @@
                      (update-runtime state input-event))]
     (if-let [event (and action (action-event action input-event))]
       {:state next-state
-       :dispatch (cond-> (assoc event :source-trigger action :source-input input-event)
-                   (contains? trigger :dark-latch/gen) (assoc :dark-latch/gen (:dark-latch/gen trigger)))}
+       :dispatch (dark-latch/carry-stamp (assoc event :source-trigger action :source-input input-event) trigger)}
       {:state next-state})))
 
 (defn- still-holds?
