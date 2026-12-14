@@ -3,247 +3,188 @@ name: Release Build
 on:
   release:
     types: [created]
-  workflow_dispatch:  # Allow manual triggering for testing
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
   JAVA_VERSION: '25'
-  GRAALVM_VERSION: '25'
+  CLOJURE_CLI: '1.12.4.1582'
 
 jobs:
-  # ==========================================================================
-  # Build Platform-Specific JARs with JavaFX natives
-  # ==========================================================================
-  build-platform-jars:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: windows
-            platform-alias: win
-            artifact-name: jar-windows
-          - os: macos-latest
-            platform: mac-arm
-            platform-alias: mac-arm
-            artifact-name: jar-macos-arm64
-          - os: macos-15-intel
-            platform: mac
-            platform-alias: mac
-            artifact-name: jar-macos-intel
-          - os: ubuntu-latest
-            platform: linux
-            platform-alias: linux
-            artifact-name: jar-linux
-    
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    
+  # The versions every leg of the run uses: VERSION for the jar, the tag and
+  # About; <yy>.<month>.<run> for the installers (build.clj
+  # package-version), computed once so every OS gets the same one.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      display: ${{ steps.versions.outputs.display }}
+      package: ${{ steps.versions.outputs.package }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-      
+
       - name: Setup Java
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
-      
+
       - name: Setup Clojure
         uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
         with:
-          cli: '1.12.4.1582'
-      
+          cli: ${{ env.CLOJURE_CLI }}
+
       - name: Cache Maven dependencies
         uses: actions/cache@v6
         with:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: ${{ runner.os }}-clojure-${{ hashFiles('**/deps.edn') }}
+          key: ${{ runner.os }}-clojure-release-version-${{ hashFiles('**/deps.edn') }}
           restore-keys: |
-            ${{ runner.os }}-clojure-
-      
-      - name: Setup Xvfb for Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb
-      
-      - name: Build platform-specific uber JAR
+            ${{ runner.os }}-clojure-release-version-
+
+      # build.clj's own tests, before anything is built with it.
+      - name: build test
+        run: clojure -T:build build-test/run
+
+      # A release's tag must be v + VERSION, so the tag, the jar and About
+      # agree.
+      - name: Compute the versions
+        id: versions
         shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          if [ "${{ runner.os }}" == "Linux" ]; then
-            export DISPLAY=:99
-            Xvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &
-            sleep 3
+          display=$(clojure -T:build print-version | tail -n 1)
+          package=$(clojure -T:build print-package-version :run-date "\"$(date -u +%F)\"" :run-number "$RUN_NUMBER" | tail -n 1)
+          if [ "$EVENT" = release ] && [ "$TAG" != "v$display" ]; then
+            echo "::error::The release's tag is $TAG, but VERSION is $display: tag it v$display"
+            exit 1
           fi
-          # Use the platform-alias from matrix
-          clojure -T:build uber :platform :${{ matrix.platform-alias }}
-          echo "Built JAR for ${{ matrix.platform }} (alias: ${{ matrix.platform-alias }})"
-          ls -lh target/
-      
-      - name: Upload platform JAR artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.artifact-name }}
-          path: target/*-standalone.jar
-          retention-days: 7
+          echo "Display version $display, package version $package"
+          echo "display=$display" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
 
-      # Start the app from each jar, headless, as build-and-test.yml does
-      # for the Linux one (dev/jar_smoke.clj).
-      - name: Start the JAR
-        shell: bash
-        run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
-
-  # ==========================================================================
-  # Build Native Executables (DISABLED - needs fixing)
-  # ==========================================================================
-  # build-native:
-  #   Commented out until JavaFX/GraalVM native-image issues are resolved
-
-  # ==========================================================================
-  # Build JPackage Bundled Executables (with JRE and custom icons)
-  # ==========================================================================
-  build-jpackage:
-    needs: build-platform-jars
+  # One leg per OS: the uberjar, the jar smoke (dev/jar_smoke.clj), then the
+  # installer (build.clj package, which holds every jpackage argument).
+  build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Windows installer with bundled JRE
           - os: windows-latest
-            installer-type: msi
-            artifact-name: laser-show-windows-jre-msi
-            jar-artifact: jar-windows
-            icon-file: resources/laser-warning-square.ico
-            
-          # macOS installer with bundled JRE (ARM64)
+            platform: win
+            type: msi
+            name: windows
           - os: macos-latest
-            installer-type: dmg
-            artifact-name: laser-show-macos-arm64-jre-dmg
-            jar-artifact: jar-macos-arm64
-            icon-file: resources/laser-warning-square.icns
-            
-          # macOS installer with bundled JRE (Intel)
+            platform: mac-arm
+            type: dmg
+            name: macos-arm64
           - os: macos-15-intel
-            installer-type: dmg
-            artifact-name: laser-show-macos-intel-jre-dmg
-            jar-artifact: jar-macos-intel
-            icon-file: resources/laser-warning-square.icns
-            
-          # Linux installer with bundled JRE
+            platform: mac
+            type: dmg
+            name: macos-intel
           - os: ubuntu-latest
-            installer-type: deb
-            artifact-name: laser-show-linux-jre-deb
-            jar-artifact: jar-linux
-            icon-file: resources/laser-warning-square.png
+            platform: linux
+            type: deb
+            name: linux
 
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        shell: bash
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-      
-      - name: Download platform-specific JAR artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ matrix.jar-artifact }}
-          path: target/
-      
-      - name: Setup Java (with jpackage)
+
+      - name: Setup Java
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
-      
-      - name: Verify icon file exists
-        shell: bash
+
+      - name: Setup Clojure
+        uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+        with:
+          cli: ${{ env.CLOJURE_CLI }}
+
+      - name: Cache Maven dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: ${{ runner.os }}-clojure-release-${{ matrix.platform }}-${{ hashFiles('**/deps.edn') }}
+          restore-keys: |
+            ${{ runner.os }}-clojure-release-${{ matrix.platform }}-
+
+      # jpackage makes an MSI with WiX (3, 4 or 5 on JDK 25): fail here,
+      # naming the image, if the runner image ever drops it.
+      - name: Check WiX is installed
+        if: runner.os == 'Windows'
         run: |
-          if [ -f "${{ matrix.icon-file }}" ]; then
-            echo "✓ Icon file found: ${{ matrix.icon-file }}"
-            ls -lh "${{ matrix.icon-file }}"
+          found=$(command -v candle.exe || command -v wix.exe || true)
+          if [ -z "$found" ] && [ -n "${WIX:-}" ] && [ -f "$WIX/bin/candle.exe" ]; then
+            found="$WIX/bin/candle.exe"
+          fi
+          if [ -z "$found" ]; then
+            echo "::error::No WiX (candle.exe or wix.exe) on runner image $ImageOS $ImageVersion: jpackage can't make an MSI"
+            exit 1
+          fi
+          echo "WiX: $found"
+
+      # AOT-compiling laser-show.app loads JavaFX, which needs a display on
+      # Linux.
+      - name: Build the uberjar
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a clojure -T:build uber :platform :${{ matrix.platform }}
           else
-            echo "✗ Warning: Icon file not found: ${{ matrix.icon-file }}"
-            echo "Proceeding without custom icon"
+            clojure -T:build uber :platform :${{ matrix.platform }}
           fi
-      
-      - name: Prepare JAR for jpackage
-        shell: bash
-        run: |
-          # Stage only the uberjar so jpackage doesn't bundle anything else
-          # that happens to be in target/.
-          JAR_FILE=$(ls target/*-standalone.jar | head -1)
-          JAR_NAME=$(basename "$JAR_FILE")
-          rm -rf jpackage-input
-          mkdir jpackage-input
-          cp "$JAR_FILE" jpackage-input/
-          echo "JAR_NAME=$JAR_NAME" >> $GITHUB_ENV
-          echo "APP_VERSION=$(tr -d '[:space:]' < VERSION)" >> $GITHUB_ENV
-          echo "Platform-specific JAR: $JAR_NAME"
-      
-      - name: Package installer with jpackage
-        shell: bash
-        run: |
-          echo "Creating ${{ matrix.installer-type }} installer with custom icon..."
-          
-          # Build jpackage arguments
-          JPACKAGE_ARGS=(
-            --type "${{ matrix.installer-type }}"
-            --input jpackage-input
-            --name LaserShow
-            --main-jar "$JAR_NAME"
-            --main-class laser_show.app
-            --dest dist
-            --app-version "$APP_VERSION"
-            --vendor "LaserShow"
-            --description "Laser Show Control Application with bundled JRE"
-            --java-options "-Xmx2048m"
-            --java-options "-Djavafx.enablePreview=true"
-            --java-options "-Djavafx.suppressPreviewWarning=true"
-            --java-options "--enable-native-access=ALL-UNNAMED"
-            --java-options "-XX:+UseZGC"
-            --java-options "-XX:NewRatio=1"
-            --java-options "-XX:CompileThresholdScaling=0.1"
-            --verbose
-          )
-          
-          # Add icon if file exists
-          if [ -f "${{ matrix.icon-file }}" ]; then
-            JPACKAGE_ARGS+=(--icon "${{ matrix.icon-file }}")
-            echo "Using custom icon: ${{ matrix.icon-file }}"
-          fi
-          
-          # Add macOS-specific bundle identifier
-          if [[ "${{ runner.os }}" == "macOS" ]]; then
-            JPACKAGE_ARGS+=(--mac-package-identifier com.zubair.lasershow)
-          fi
-          
-          jpackage "${JPACKAGE_ARGS[@]}"
-          
-          echo "Installer created:"
-          ls -lh dist/
-      
-      - name: Upload bundled installer
+          ls -lh target/*-standalone.jar
+
+      - name: Upload the jar
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact-name }}
-          path: dist/*
+          name: jar-${{ matrix.name }}
+          path: target/*-standalone.jar
           retention-days: 30
 
+      # Starts the app from the jar, headless, and checks its manifest
+      # (dev/jar_smoke.clj).
+      - name: Start the jar
+        run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 
-  # ==========================================================================
-  # Attach JARs and installers to the GitHub Release
-  # ==========================================================================
-  # Only runs for real release events (not workflow_dispatch). It's the only
-  # job with write access, and it uses no third-party code apart from the
+      - name: Package the installer
+        run: clojure -T:build package :platform :${{ matrix.platform }} :type '"${{ matrix.type }}"' :package-version '"${{ needs.version.outputs.package }}"'
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: laser-show-${{ matrix.name }}-${{ matrix.type }}
+          path: target/dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # Attaches the jars and installers to the GitHub Release. Only a release
+  # event on a tag runs it, never a dispatch on a branch. It's the only job
+  # with write access, and it uses no third-party code apart from the
   # SHA-pinned action-gh-release.
   upload-release-assets:
-    needs: [build-platform-jars, build-jpackage]
-    if: github.event_name == 'release'
+    needs: [version, build]
+    if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
