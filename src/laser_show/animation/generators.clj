@@ -172,14 +172,9 @@
           (range (inc vertex-count)))))
 
 (defn- generate-horizontal-line
-  [{:keys [length num-points red green blue]}]
+  [{:keys [length] :as params}]
   (let [half-length (/ (double length) 2.0)]
-    (generate-line {:num-points num-points
-                    :start [(- half-length) 0]
-                    :end [half-length 0]
-                    :red red
-                    :green green
-                    :blue blue})))
+    (generate-line (assoc params :start [(- half-length) 0] :end [half-length 0]))))
 
 (defn- generate-wave
   [{:keys [amplitude frequency num-points red green blue]}]
