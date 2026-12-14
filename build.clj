@@ -2,7 +2,8 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [clojure.tools.build.api :as b])
+            [clojure.tools.build.api :as b]
+            [clojure.tools.build.tasks.uber :as uber])
   (:import [java.time LocalDate]
            [java.time.format DateTimeParseException]))
 
@@ -12,7 +13,18 @@
 (def jfr-class-dir "classes")
 (def uber-file (format "target/%s-%s-standalone.jar" (name lib) version))
 (def jpackage-input-dir "target/jpackage-input")
+(def legal-dir "target/legal")
 (def package-dir "target/dist")
+
+(def legal-files
+  "The licence files every artifact carries: the jar under META-INF/, the app
+   image under legal/."
+  ["LICENSE" "LICENSE-EXCEPTIONS.md" "THIRD-PARTY-NOTICES.md" "licenses"])
+
+(def unused-javafx
+  "The JavaFX modules the platform aliases bring that the app never loads: the
+   dev help window and the UI tests' snapshot use them, the jar leaves them out."
+  #{"javafx-web" "javafx-media" "javafx-swing"})
 
 (def upgrade-uuid
   "The MSI upgrade code: one for every build, so each MSI replaces the last."
@@ -44,6 +56,21 @@
   "deps.edn's basis with platform's alias, which brings its JavaFX."
   [platform]
   (b/create-basis {:project "deps.edn" :aliases [platform]}))
+
+(defn- lib-artifact
+  [lib-sym]
+  (first (str/split (name lib-sym) #"\$")))
+
+(defn- unused-javafx-lib?
+  [lib-sym]
+  (and (= "org.openjfx" (namespace lib-sym))
+       (contains? unused-javafx (lib-artifact lib-sym))))
+
+(defn shipped-basis
+  "The platform's basis with the unused JavaFX libs out of :libs: what the jar
+   holds."
+  [platform-basis]
+  (update platform-basis :libs #(into {} (remove (comp unused-javafx-lib? key)) %)))
 
 (defn release-java-options
   "The JVM flags the installed app runs with: deps.edn's :laser-show alias."
@@ -111,6 +138,21 @@
   (b/delete {:path jfr-class-dir})
   (println "✅ Cleaned Java classes"))
 
+(defn- copy-legal-files!
+  [target-dir]
+  (doseq [f legal-files]
+    (if (.isDirectory (io/file f))
+      (b/copy-dir {:src-dirs [f] :target-dir (str target-dir "/" f)})
+      (b/copy-file {:src f :target (str target-dir "/" f)}))))
+
+(defn- keep-own-license
+  [{:keys [lib path ^java.io.File existing] :as params}]
+  (cond
+    (not (.equalsIgnoreCase "META-INF/LICENSE" ^String path)) (#'uber/conflict-append-dedupe params)
+    (nil? lib) (do (io/delete-file existing)
+                   (uber/conflict-overwrite params))
+    :else nil))
+
 (defn- commit
   []
   (str/trim (b/git-process {:git-args "rev-parse --short HEAD"})))
@@ -133,6 +175,7 @@
 
     (b/copy-dir {:src-dirs ["src" "resources"]
                  :target-dir class-dir})
+    (copy-legal-files! (str class-dir "/META-INF"))
 
     (println "Compiling Clojure...")
     (b/compile-clj {:basis platform-basis
@@ -142,7 +185,7 @@
     (println "Building uberjar...")
     (b/uber {:class-dir class-dir
              :uber-file uber-file
-             :basis platform-basis
+             :basis (shipped-basis platform-basis)
              :main 'laser-show.app
              :manifest {"Implementation-Title" (name lib)
                         "Implementation-Version" version
@@ -150,7 +193,8 @@
                         "Enable-Native-Access" "ALL-UNNAMED"}
              :conflict-handlers {"META-INF/.*\\.SF$" :ignore
                                  "META-INF/.*\\.DSA$" :ignore
-                                 "META-INF/.*\\.RSA$" :ignore}})
+                                 "META-INF/.*\\.RSA$" :ignore
+                                 "(?i)^(META-INF/)?(COPYRIGHT|NOTICE|LICENSE)(\\.(txt|md))?$" keep-own-license}})
 
     (println (str "✅ Built: " uber-file))))
 
@@ -159,7 +203,7 @@
   (case platform
     :win ["--win-menu" "--win-menu-group" "Laser Show" "--win-shortcut" "--win-dir-chooser"
           "--win-upgrade-uuid" upgrade-uuid]
-    (:mac :mac-arm) ["--mac-package-identifier" "com.zubair.lasershow"]
+    (:mac :mac-arm) ["--mac-package-identifier" "com.zubair.lasershow" "--resource-dir" "packaging/macos"]
     :linux ["--linux-shortcut" "--linux-menu-group" "AudioVideo" "--linux-app-category" "misc"
             "--linux-package-name" "lasershow" "--linux-deb-maintainer" "zahmed0808@gmail.com"]))
 
@@ -176,6 +220,8 @@
          "--vendor" "Zubair Ahmed"
          "--description" "Laser show control over IDN"
          "--about-url" "https://github.com/zbear0808/laser-idn-project"
+         "--license-file" "LICENSE-EXCEPTIONS.md"
+         "--app-content" legal-dir
          "--icon" (icons platform)
          "--dest" package-dir
          "--verbose"]
@@ -203,7 +249,9 @@
   (when-not (.isFile (io/file uber-file))
     (throw (ex-info (str "No uberjar at " uber-file ": run uber first") {:uber-file uber-file})))
   (b/delete {:path jpackage-input-dir})
+  (b/delete {:path legal-dir})
   (b/copy-file {:src uber-file :target (str jpackage-input-dir "/" (.getName (io/file uber-file)))})
+  (copy-legal-files! legal-dir)
   (let [command (into [(jpackage-command)] (jpackage-args platform type package-version))
         _ (println (str/join " " command))
         {:keys [exit]} (b/process {:command-args command})]
