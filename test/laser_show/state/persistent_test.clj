@@ -153,8 +153,7 @@
         (is (= 1 (count (get-in data [:chains :effect-chains [0 0] :items]))))))))
 
 (deftest a-filled-show-round-trips-test
-  (let [tc {:source :ltc :offset-ms -40 :freewheel-ms 2000 :ltc {:device "USB Audio" :channel 1} :mtc-input "IAC"}
-        macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
+  (let [macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
         pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
                  :params {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
                           :step-on :hit :clock :cue :follow-pads? true :restart-on :own :path :loop :width 1 :seed 0}}
@@ -164,7 +163,6 @@
                   (starter/apply-starter-effects)
                   (assoc-in [:config :vibes :settings :quick-tap-ms] 120)
                   (assoc-in [:config :vibes :library :vibe-2 :hit :mode] :sustain)
-                  (assoc-in [:config :timecode] tc)
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
                   (assoc-in [:config :default-target] :auto/center)
@@ -173,7 +171,7 @@
                   (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
-    (doseq [path [[:timing :bpm] [:grid :size] [:grid :column-targets] [:config :default-target] [:config :timecode]
+    (doseq [path [[:timing :bpm] [:grid :size] [:grid :column-targets] [:config :default-target]
                   [:config :vibes] [:config :input :macro-map] [:config :pattern-pads]
                   [:chains :cue-chains [0 0]] [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
@@ -183,14 +181,19 @@
         "and the zip's copy of the projector, as it was")))
 
 (deftest show-config-keys-pin-test
-  (is (= #{:default-target :djlink :grid :window :preview :timecode :pattern-pads :cue :vibes :idn :input}
+  (is (= #{:preview :input :cue :pattern-pads :default-target :vibes}
          (set (keys (get-in (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state)))
                             ["project-metadata.edn" :config]))))))
 
-(deftest the-machines-timecode-never-ships-in-the-default-show-test
-  (is (= (get-in (domains/build-initial-state) [:config :timecode])
-         (get-in (persistent/default-show-files (assoc-in (test-state) [:config :timecode] {:source :ltc}))
-                 ["project-metadata.edn" :config :timecode]))))
+(deftest no-machine-key-ships-in-a-show-test
+  (let [s (-> (test-state)
+              (assoc-in [:config :timecode] {:source :ltc})
+              (assoc-in [:config :osc :enabled?] true)
+              (assoc-in [:config :djlink :enabled?] true)
+              (assoc-in [:ui :window-size] {:width 1300.0 :height 850.0}))]
+    (doseq [[what files] [["a show" (persistent/project-files s)] ["the default show" (persistent/default-show-files s)]]
+            [member data] files]
+      (is (not-any? #(contains? (:config data) %) (conj domains/machine-config-keys :grid :idn)) (str what " " member)))))
 
 (deftest a-file-without-targets-has-none-test
   (let [show (-> (domains/build-initial-state)

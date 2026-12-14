@@ -11,6 +11,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.settings-file :as settings-file]
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
@@ -138,10 +139,21 @@
     (log/info "Rig file" path (name status) (when read-only? "(read only)"))
     loaded))
 
+(defn load-settings
+  "{:state :notice}: state with this machine's settings from settings.edn at
+   path (persistent/apply-settings) and [:settings-file :path] path; :notice
+   when the file couldn't be read."
+  [state path]
+  (let [{:keys [doc status]} (settings-file/read-file path)]
+    (cond-> {:state (-> state
+                        (persistent/apply-settings doc)
+                        (assoc-in [:settings-file :path] path))}
+      (= :unreadable status) (assoc :notice settings-file/unreadable-text))))
+
 (defn startup-show
   "{:state :reopened? :notice}: state on the first show recent.edn names,
-   opened as File > Open opens it, at its saved window size, else as it is,
-   with [:recent :path] set either way; :notice when that show couldn't open."
+   opened as File > Open opens it, else as it is, with [:recent :path] set
+   either way; :notice when that show couldn't open."
   [state recent-path]
   (let [state (assoc-in state [:recent :path] recent-path)
         file-path (first (:projects (recent-file/read-file recent-path)))]
@@ -150,7 +162,7 @@
       (let [there? (.exists (io/file file-path))
             opened (when-let [contents (when there? (persistent/open-project file-path))]
                      (try
-                       (menu/prepare-open (persistent/with-saved-window-size state contents) contents file-path)
+                       (menu/prepare-open state contents file-path)
                        (catch Exception e
                          (log/error e "Can't reopen" file-path)
                          nil)))
@@ -186,10 +198,11 @@
     (log/info "Dev mode: Window close will not exit JVM"))
 
   (let [rig (load-rig (starter-state) (persistent/default-rig-file))
-        {:keys [reopened? notice] show :state} (startup-show (:state rig) (recent-file/default-path))
+        settings (load-settings (:state rig) (settings-file/default-path))
+        {:keys [reopened? notice] show :state} (startup-show (:state settings) (recent-file/default-path))
         rig (assoc rig
                    :state show
-                   :notice (join-notices (:notice rig) notice (when-not reopened? (default-show-notice))))
+                   :notice (join-notices (:notice rig) (:notice settings) notice (when-not reopened? (default-show-notice))))
         loaded-addons (load-addons {:dir (addons/addons-dir)})]
     (state/init-state! (:state rig))
 
@@ -299,8 +312,8 @@
 
 (defn start-test!
   "Mounts the UI with no hardware, network or show clock, writes off the event
-   thread throwing; a rig file or add-ons only when state names [:rig-file
-   :path] or opts :addons-dir (a temp folder). nil state: the default show."
+   thread throwing; a rig, settings or add-ons only when state names [:rig-file
+   :path], [:settings-file :path] or opts :addons-dir. nil state: the default show."
   ([]
    (start-test! (starter-state)))
   ([initial-state]
@@ -308,6 +321,8 @@
   ([initial-state {:keys [addons-dir addons-platform]}]
    (stop!)
    (let [initial-state (or initial-state (starter-state))
+         settings-path (get-in initial-state [:settings-file :path])
+         initial-state (if settings-path (:state (load-settings initial-state settings-path)) initial-state)
          path (get-in initial-state [:rig-file :path])
          rig (if path (load-rig initial-state path) {:state initial-state})
          loaded-addons (if addons-dir

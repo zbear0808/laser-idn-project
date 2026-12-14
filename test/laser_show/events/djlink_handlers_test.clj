@@ -145,11 +145,11 @@
     (testing "stopping a simulation that doesn't run changes nothing"
       (is (= {} (run base {:event/type :djlink/simulate :simulated? false}))))))
 
-(deftest switch-is-a-pref-test
-  (testing "through the pipeline: no undo step, but the show is unsaved"
+(deftest switch-is-this-machines-setting-test
+  (testing "through the pipeline: no undo step, and the show stays saved"
     (let [result (events/handle-event-pipeline {:event/type :djlink/set-enabled :enabled? true :state base})]
       (is (= [] (get-in (:state result) [:history :undo-stack])))
-      (is (true? (get-in (:state result) [:project :dirty?])))
+      (is (false? (boolean (get-in (:state result) [:project :dirty?]))))
       (is (some? (:djlink/start result))))))
 
 (deftest deck-track-finds-its-show-test

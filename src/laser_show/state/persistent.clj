@@ -1,8 +1,9 @@
 (ns laser-show.state.persistent
-  "What of app state is saved, and which of it is the show's and which the
-   machine's rig's (:owner): Open and New replace the show only; the rig has
-   its own file (state.rig-file, rig-store) and the zip keeps a copy. Each ILDA
-   file a clip plays rides in the zip as ilda/<sha-256>.ild (referenced-ilda)."
+  "What of app state is saved, and whose (:owner): Open and New replace the
+   show only; the rig has its own file (state.rig-file, rig-store) and the zip
+   keeps a copy; the machine's settings are settings.edn's (state.settings-file),
+   never a zip's. Each ILDA file a clip plays rides in the zip as
+   ilda/<sha-256>.ild (referenced-ilda)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -150,12 +151,9 @@
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.
-   Effect cells vibe mode switched on are written off (vibe-switches-off),
-   and [:config :window] has the window's size now ([:ui :window-size])."
+   Effect cells vibe mode switched on are written off (vibe-switches-off)."
   [state]
-  (let [state (-> state
-                  vibe-switches-off
-                  (update-in [:config :window] merge (get-in state [:ui :window-size])))]
+  (let [state (vibe-switches-off state)]
     (into {}
           (keep (fn [[file-key filename]]
                   (when-let [{:keys [paths]} (get persistent-state-mapping file-key)]
@@ -171,14 +169,23 @@
       (assoc-in [:project :current-file] zip-path)
       (assoc-in [:project :last-saved] now)))
 
+(defn- loaded-key
+  [{:keys [merge-defaults?]} default loaded]
+  (cond
+    (not merge-defaults?) loaded
+    (not (map? default)) loaded
+    (map? loaded) (merge default loaded)
+    :else default))
+
 (defn- replace-at-path
   [state initial file-data {:keys [path keys] :as row}]
   (let [loaded (get-in file-data path)
+        loaded (if (and keys (not (map? loaded))) {} loaded)
         default (get-in initial path)]
     (if keys
       (reduce (fn [s k]
                 (assoc-in s (conj path k)
-                          (if (contains? loaded k) (get loaded k) (get default k))))
+                          (if (contains? loaded k) (loaded-key row (get default k) (get loaded k)) (get default k))))
               state
               keys)
       (assoc-in state path (domains/loaded-value row default loaded)))))
@@ -188,19 +195,6 @@
   (reduce #(replace-at-path %1 initial file-data %2)
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
-
-(def ^:private setup-keys
-  [:midi :osc])
-
-(defn- with-setup-in-use
-  [state outgoing file-data]
-  (-> (reduce (fn [s k]
-                (if (map? (get-in file-data [:config k]))
-                  s
-                  (assoc-in s [:config k] (get-in outgoing [:config k]))))
-              state
-              setup-keys)
-      (update-in [:config :window] #(merge (when (map? %) %) (select-keys (get-in outgoing [:config :window]) [:width :height])))))
 
 (defn- clear-input-holds
   [runtime]
@@ -264,7 +258,6 @@
         outgoing-copy (rig-file/group-copy state)]
     (-> state
         (replace-document initial file-data #{:show})
-        (with-setup-in-use state file-data)
         (reset-session initial)
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
@@ -320,7 +313,6 @@
            (apply-loaded-project state contents nil)
            (-> state
                (replace-document initial {} #{:show})
-               (with-setup-in-use state {})
                (reset-session initial)))
          (update :zone-groups merge rig-groups)
          history/mark-clean))))
@@ -328,32 +320,52 @@
 (def ^:private smallest-window
   {:width 400.0 :height 300.0})
 
-(defn with-saved-window-size
-  "state with the :width and :height contents saved in [:config :window],
-   each a finite positive number and at least smallest-window's, so the start
-   opens at the reopened show's size."
-  [state contents]
-  (let [saved (get-in contents [(:project-metadata zip-filenames) :config :window])
-        size (when (map? saved)
+(defn- with-saved-window-size
+  [state saved]
+  (let [size (when (map? saved)
                (into {} (keep (fn [k] (when-let [v (cue-timing/finite (get saved k))]
                                         (when (pos? v) [k (max v (get smallest-window k))]))))
                      [:width :height]))]
     (update-in state [:config :window] merge size)))
 
-(def ^:private machine-config-keys
-  [:window :idn :djlink :timecode :input])
-
 (defn default-show-files
-  "What default-show/export! writes: state's project files on an empty rig,
-   with machine-config-keys and the window at their defaults and no MIDI or OSC
-   setup, so New keeps the one in use."
+  "What default-show/export! writes: state's project files on an empty rig."
   [state]
-  (let [initial (domains/build-initial-state)]
-    (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
-                               (replace-document state initial {} #{:rig})
-                               machine-config-keys)
-                       (update :config #(apply dissoc % setup-keys))
-                       (assoc-in [:ui :window-size] nil)))))
+  (project-files (replace-document state (domains/build-initial-state) {} #{:rig})))
+
+(def ^:private machine-path-specs
+  (filter #(= :machine (:owner %)) all-path-specs))
+
+(defn machine-settings
+  "This machine's settings in state, as they are: [:config]'s machine keys
+   (domains/machine-config-keys)."
+  [state]
+  (:config (collect-data-for-paths state machine-path-specs)))
+
+(defn settings-document
+  "What settings.edn holds for state: machine-settings, :window with the
+   window's size now ([:ui :window-size])."
+  [state]
+  (update (machine-settings state) :window merge (get-in state [:ui :window-size])))
+
+(defn- saved-split
+  [window]
+  (when-let [split (cue-timing/finite (:grid-split window))]
+    (when (<= 0.0 split 1.0)
+      {:grid-split split})))
+
+(defn apply-settings
+  "state with this machine's settings from doc (settings-file/read-file's): each
+   machine key doc holds merged over its default, the others their defaults,
+   the window's size and divider only when each is one."
+  [state doc]
+  (let [window (:window doc)
+        window (when (map? window) window)]
+    (-> state
+        (replace-document (domains/build-initial-state)
+                          {:config (assoc doc :window (saved-split window))}
+                          #{:machine})
+        (with-saved-window-size window))))
 
 (defn referenced-ilda
   "{sha name} of every ILDA file data names (ilda/files-in)."
