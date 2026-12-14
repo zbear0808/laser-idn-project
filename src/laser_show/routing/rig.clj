@@ -26,6 +26,15 @@
 (defn- excluded? [p]
   (true? (:exclude-from-all? p)))
 
+(defn audience?
+  "Does output (a projector or virtual projector) scan the audience: its
+   :tags hold :crowd-scanning (the Scans the audience box), or its
+   :zone-groups list :crowd (it is in Crowd Scanning)? Either switch
+   protects."
+  [output]
+  (boolean (or (some #{:crowd-scanning} (:tags output))
+               (some #{:crowd} (:zone-groups output)))))
+
 (defn laser-ref
   "The ref of one projector's own group: :auto.laser/<id>."
   [id]

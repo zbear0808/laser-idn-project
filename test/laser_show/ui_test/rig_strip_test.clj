@@ -311,6 +311,25 @@
       (ui/check! robot "#projector-tag-graphics")
       (ui/wait-for! #(= #{:crowd-scanning :graphics} (:tags (projector)))))))
 
+(deftest group-only-audience-laser-gets-the-offer-test
+  (let [robot (ui/robot)
+        projector #(get-in (state/get-raw-state) [:projectors :b])]
+    (with-lasers!)
+    (ui/click! robot "#projectors-tab")
+    (ui/click! robot "#rig-card-b")
+    (ui/wait-for! #(some? (ui/query "#projector-identity-label")))
+    (is (nil? (ui/query "#projector-audience-in-all")))
+    (testing "in Crowd Scanning without the box, it is an audience laser: the offer shows"
+      (ui/scroll-into-view! "#rig-cell-crowd-b")
+      (ui/click! robot "#rig-cell-crowd-b")
+      (ui/wait-for! #(some #{:crowd} (:zone-groups (projector))))
+      (ui/wait-for! #(some? (ui/query "#projector-audience-in-all"))))
+    (testing "and its Exclude from All excludes it"
+      (ui/scroll-into-view! "#projector-audience-exclude-button")
+      (ui/click! robot "#projector-audience-exclude-button")
+      (ui/wait-for! #(true? (:exclude-from-all? (projector))))
+      (ui/wait-for! #(nil? (ui/query "#projector-audience-in-all"))))))
+
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
         enabled? #(get-in (state/get-raw-state) [:projectors % :enabled?])]

@@ -10,6 +10,7 @@
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -213,10 +214,13 @@
    :min-width :use-pref-size
    :style-class ["button-secondary"]
    :items (u/concatv
-                (for [{other :id other-name :name} others]
-                  {:fx/type :menu-item
-                   :text (or other-name (name other))
-                   :on-action {:event/type :projectors/copy-safety :from projector-id :to [other] :mirror? mirror?}})
+                (for [{other :id other-name :name :as o} others
+                      :let [audience? (rig/audience? o)]]
+                  (cond-> {:fx/type :menu-item
+                           :id (str id "-" (name other))
+                           :text (cond-> (or other-name (name other)) audience? (str " · audience"))
+                           :on-action {:event/type :projectors/copy-safety :from projector-id :to [other] :mirror? mirror?}}
+                    audience? (assoc :style-class ["menu-item" "target-menu-audience"])))
                 (when (< 1 (count others))
                   [{:fx/type :separator-menu-item}
                    {:fx/type :menu-item

@@ -96,7 +96,7 @@
 
 (defn- lasers-in-order
   [state]
-  (mapv (fn [id] {:id id :name (rig/projector-name state id)})
+  (mapv (fn [id] {:id id :name (rig/projector-name state id) :audience? (rig/audience? (get-in state [:projectors id]))})
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
 
 (defn- owners-text
@@ -151,11 +151,12 @@
                   :text (str "Pin " them " to…")
                   :disable (empty? lasers)
                   :style-class ["button-secondary"]
-                  :items (mapv (fn [{:keys [id] n :name}]
-                                 {:fx/type :menu-item
-                                  :id (str "rig-report-pin-" l "-to-" (text/id-text id))
-                                  :text n
-                                  :on-action {:event/type :rig/repin :from ref :to (rig/laser-ref id)}})
+                  :items (mapv (fn [{:keys [id audience?] n :name}]
+                                 (cond-> {:fx/type :menu-item
+                                          :id (str "rig-report-pin-" l "-to-" (text/id-text id))
+                                          :text (cond-> n audience? (str " · audience"))
+                                          :on-action {:event/type :rig/repin :from ref :to (rig/laser-ref id)}}
+                                   audience? (assoc :style-class ["menu-item" "target-menu-audience"])))
                                lasers)}
                  (button (str "rig-report-send-to-all-" l) (str "Send " them " to All")
                          {:event/type :rig/repin :from ref :to :all})])))

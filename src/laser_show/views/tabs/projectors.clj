@@ -256,10 +256,10 @@
                          :style-class ["text-small" "label-secondary"]}
                         {:fx/type :h-box
                          :spacing 12
-                         :children [(tag-box :graphics "Graphics" "Graphics: a label for lasers that draw text and logos")
+                         :children [(tag-box :graphics "Graphics" "Only a label: cues sent to the Graphics group reach the lasers ticked in its row under the cards.")
                                     (tag-box :crowd-scanning "Scans the audience"
                                              "Vibes treat every cue that can reach this laser as an audience cue, and only play it when the vibe allows the audience.")]}]
-                 (and (contains? tags :crowd-scanning) (not excluded?))
+                 (and (rig/audience? projector) (not excluded?))
                  (conj {:fx/type :h-box
                         :spacing 8
                         :alignment :center-left
