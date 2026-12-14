@@ -10,7 +10,7 @@
   (:import [javafx.scene.input KeyCode MouseButton MouseEvent]))
 
 (defn- rename-text-field
-  [{:keys [value placeholder on-commit on-cancel]}]
+  [{:keys [id value placeholder on-commit on-cancel]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.control.TextField node]
                  (javafx.application.Platform/runLater
@@ -23,6 +23,7 @@
                        (when-not new-focused?
                          (events/dispatch! on-cancel))))))
    :desc {:fx/type :text-field
+          :id id
           :text (or value "")
           :prompt-text placeholder
           :style-class "dialog-name-field"
@@ -40,12 +41,14 @@
 
 (defn inline-edit-text
   "A dialog header's text that a double-click makes editable; :on-commit gets :name, and
-   cancel clears the dialog's :editing-name?."
-  [{:keys [id dialog-id value placeholder editing? on-commit context-menu]}]
+   cancel clears the dialog's :editing-name?. The label's id is <:id-prefix>-name-label,
+   the field's <:id-prefix>-name-field."
+  [{:keys [id-prefix dialog-id value placeholder editing? on-commit context-menu]}]
   (let [on-start-edit (start-edit dialog-id)
         on-cancel {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? false}]
     (if editing?
       {:fx/type rename-text-field
+       :id (str id-prefix "-name-field")
        :value value
        :placeholder placeholder
        :on-commit on-commit
@@ -65,8 +68,8 @@
                        :desc (cond-> {:fx/type :label
                                       :text (if (seq value) value placeholder)
                                       :style-class (cond-> ["dialog-name-label"]
-                                                     (empty? value) (conj "inline-edit-placeholder"))}
-                               id (assoc :id id)
+                                                     (empty? value) (conj "inline-edit-placeholder"))
+                                      :id (str id-prefix "-name-label")}
                                context-menu (assoc :context-menu context-menu))}}
        :desc {:fx/type fx/ext-get-ref
               :ref ::label}})))

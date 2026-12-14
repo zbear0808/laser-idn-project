@@ -390,3 +390,60 @@
     (testing "I understand closes it"
       (ui/click! robot "#hazard-ok")
       (is (waited? #(and (not (dialog-open? :hazard)) (not (ui/window-showing? title))))))))
+
+(defn- sr-undo-count [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(def ^:private sr-name-dialogs
+  [{:prefix "cue-chain" :dialog-id :cue-chain-editor :title "Cue Chain Editor"
+    :open #(do (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Opener")
+               (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0}))
+    :name #(cue-name 0 0)
+    :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#cue-chain-close")))}
+   {:prefix "effect-chain" :dialog-id :effect-chain-editor :title "Effects Chain"
+    :open #(do (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:name "Opener" :active? false :items []})
+               (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0}))
+    :name #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :name])
+    :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#effect-chain-close")))}
+   {:prefix "timeline-show" :dialog-id :timeline-cue-editor :title "Timeline Editor"
+    :open #(do (events/write-state! assoc-in [:chains :cue-chains [1 0] :name] "Opener")
+               (events/dispatch! {:event/type :shows/new-from-cue :col 1 :row 0})
+               (ui/wait-for! (fn [] (= "Opener" (show-name)))))
+    :name show-name
+    :away (fn [robot stage] (focus-node! robot (in-stage stage "#timeline-readout")))}])
+
+(defn- sr-name-field!
+  [robot {:keys [prefix dialog-id title open]}]
+  (open)
+  (ui/wait-for! #(some? (ui/stage-titled title)))
+  (let [stage (ui/stage-titled title)]
+    (ui/wait-for! #(some? (in-stage stage (str "#" prefix "-name-label"))))
+    (events/dispatch! {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? true})
+    (ui/wait-for! #(some? (in-stage stage (str "#" prefix "-name-field"))))
+    (let [^TextField field (in-stage stage (str "#" prefix "-name-field"))]
+      (focus-node! robot field)
+      (ui/on-fx-thread #(.setText field "Closer"))
+      [stage field])))
+
+(deftest enter-renames-a-chain-once-test
+  (let [robot (ui/robot)
+        {:keys [prefix name] :as d} (first sr-name-dialogs)
+        [stage ^TextField field] (sr-name-field! robot d)
+        before (sr-undo-count)]
+    (ui/press! robot KeyCode/ENTER)
+    (ui/wait-for! #(= "Closer" (name)))
+    (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
+    (events/flush!)
+    (is (= (inc before) (sr-undo-count)) "one undo step: the blur after Enter sends nothing more")
+    (is (not (ui/on-fx-thread #(.isFocused field))))))
+
+(deftest escape-keeps-a-chains-old-name-test
+  (let [robot (ui/robot)
+        {:keys [prefix name] :as d} (first sr-name-dialogs)
+        [stage _] (sr-name-field! robot d)
+        before (sr-undo-count)]
+    (ui/press! robot KeyCode/ESCAPE)
+    (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
+    (events/flush!)
+    (is (= "Opener" (name)))
+    (is (= before (sr-undo-count)) "no undo step")))
+
