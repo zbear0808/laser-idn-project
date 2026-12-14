@@ -1,6 +1,7 @@
 (ns laser-show.events.handlers.chain.params
   "The chain events' parameter handlers: curves, spatial, scale, a param's
-   value, text and colour, a Reroute table's edits, and an effect's UI mode."
+   value, text and colour, a place list's and a Reroute table's edits, and
+   an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.cue-timing :as cue-timing]
@@ -124,6 +125,40 @@
         items-vec (vec (get-in state items-path []))]
     (if (map? (get-in items-vec (vec effect-path)))
       (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) zone-patterns/edit-table edit))
+      state)))
+
+(defn- ref-list
+  [value default]
+  (vec (distinct (filter keyword? (if (sequential? value) value default)))))
+
+(defn edit-ref-list
+  "refs (a zone pattern's places) after one editor edit: {:op :remove :ref}
+   takes ref out, {:op :toggle :ref} takes it out or puts it in last,
+   {:op :set-pair :index 0|1 :ref} sets the Swap pair's place, the pair
+   being Left and Right where refs has none; anything else changes nothing."
+  [refs {:keys [op ref index]}]
+  (let [without (filterv #(not= ref %) refs)]
+    (if (keyword? ref)
+      (case op
+        :remove without
+        :toggle (if (= (count without) (count refs)) (conj refs ref) without)
+        :set-pair (if (contains? #{0 1} index)
+                    (assoc (into refs (drop (count refs)) [:auto/left :auto/right]) index ref)
+                    refs)
+        refs)
+      refs)))
+
+(defn handle-edit-ref-list
+  "A place list's :edit (edit-ref-list) applied to the list the effect at
+   :effect-path has now (its param's default when it has none), so two edits
+   of one render both land."
+  [state config {:keys [effect-path param-key edit]}]
+  (let [items-path (:items-path config)
+        items-vec (vec (get-in state items-path []))
+        path (conj (vec effect-path) :params param-key)]
+    (if (map? (get-in items-vec (vec effect-path)))
+      (let [refs (ref-list (get-in items-vec path) (:default (param-spec state config effect-path param-key)))]
+        (assoc-in state items-path (assoc-in items-vec path (edit-ref-list refs edit))))
       state)))
 
 (defn handle-update-param-from-text
