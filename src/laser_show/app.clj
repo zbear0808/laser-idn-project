@@ -225,12 +225,11 @@
       (events/set-exit-fn! #(exit!))
       (input-mapper/set-dispatch-fn! events/dispatch!))
 
-    (events/dispatch! {:event/type :help/laser-safety})
-
     (after-rig-loaded! rig)
 
     (dispatch-drivers-loaded! loaded-addons)
-    (dispatch-registries-published!))
+    (dispatch-registries-published!)
+    (events/dispatch! {:event/type :help/laser-safety}))
 
   (show-clock/start!)
 
