@@ -8,6 +8,7 @@
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent])
   (:import [ch.qos.logback.classic LoggerContext]
            [ch.qos.logback.core.joran.util ConfigurationWatchListUtil]
@@ -78,6 +79,16 @@
       (throw (ex-info "The app didn't start on the default show" {})))
     url))
 
+(defn- check-examples!
+  []
+  (doseq [{:keys [id]} examples/examples]
+    (let [url (io/resource (str (examples/folder id) "content.edn"))]
+      (when-not (= "jar" (some-> ^java.net.URL url .getProtocol))
+        (throw (ex-info (str "The example " id " isn't read from the jar: " url) {})))
+      (when-not (examples/read-example id)
+        (throw (ex-info (str "The example " id " in the jar doesn't read") {})))))
+  (count examples/examples))
+
 (defn- app-jar
   ^java.io.File []
   (let [location (.getLocation (.getCodeSource (.getProtectionDomain (Class/forName "laser_show.app"))))
@@ -145,6 +156,7 @@
         (throw (ex-info "start-test! didn't leave the app in test mode" {})))
       (let [config (check-logging!)
             show (check-default-show!)
+            example-count (check-examples!)
             {:keys [version commit]} (check-manifest!)
             built-version (check-version!)
             log-path (check-log-file! dir)]
@@ -155,6 +167,7 @@
         (println "  The licence files are in META-INF/, and javafx-web, -media and -swing aren't in the jar")
         (println "  Its version is" built-version "and it logged to" log-path)
         (println "  It started on the default show, from" (str show))
+        (println "  Its" example-count "examples read from the jar")
         (println "  The rig file and the add-ons folder were in" (str dir)))
       0
       (catch Throwable t

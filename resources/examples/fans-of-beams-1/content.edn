@@ -1,0 +1,38 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {[6 3]
+   {:items
+    [{:id #uuid "cf553015-e590-3db7-b5a6-3a8b69abd03a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "59cd25c1-c6fd-3269-b015-339af9452d0e",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.3799999988078707,
+       :num-points 201}}],
+    :name "Cue 31"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}

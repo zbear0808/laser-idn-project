@@ -22,7 +22,7 @@ The core is in better shape than "shouldn't ship" usually means. Every per-tick 
 - **Fix (S):** add a size-capped `RollingFileAppender` under the user's folder (e.g. `~/LaserShowProjects/logs/`) and a Help ▸ "Show log folder" item (`:system/open-folder` exists, `events/core.clj:430`). Have `write-project!` return its refusal reason so `:file/save-failed` shows it.
 
 ### F3. No crash recovery for the show (Alpha-blocker, M): *Read*
-- The rig autosaves (`events/handlers/rig_autosave.clj`), but the show is written only by Save. `plans/2026-12-04-default-project.md:176` put "crash recovery or autosave" out of scope because Exit asks. Exit can't ask after a JVM crash, a force-quit of a frozen UI, or a power cut, and those are what an alpha tester meets.
+- The rig autosaves (`events/handlers/rig_autosave.clj`), but the show is written only by Save. `plans/2026-12-04-default-project.md@94b9a40d:176` put "crash recovery or autosave" out of scope because Exit asks. Exit can't ask after a JVM crash, a force-quit of a frozen UI, or a power cut, and those are what an alpha tester meets.
 - **Fix (M):** while the show is unsaved, write `project-files` with `write-project!` (already atomic) every N minutes to `~/LaserShowProjects/recovery/<document-id>.zip`, off the event thread. At start, offer to open it if it's newer than the file it came from. Delete it on a clean save or exit.
 
 ### F4. About shows no version (Alpha-should, S): *Read*
