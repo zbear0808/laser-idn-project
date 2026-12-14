@@ -12,6 +12,7 @@
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.common.util :as u]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.target-control :as target-control]
@@ -289,7 +290,7 @@
 
 (defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
-  (let [groups (fx/sub-ctx context subs/target-groups-by-id)
+  (let [groups (fx/sub-ctx context routing-subs/target-groups-by-id)
         ctx (target-control/menu-context context)
         cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
         current (:target cell-config)
@@ -358,7 +359,7 @@
   [{:keys [fx/context cell-index width height]}]
   (let [cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
         zone-id (:target cell-config)
-        zone-groups (fx/sub-ctx context subs/target-groups)
+        zone-groups (fx/sub-ctx context routing-subs/target-groups)
         zone-group (u/seek #(= (:id %) zone-id) zone-groups)
         zone-name (cond
                     (:name zone-group) (:name zone-group)

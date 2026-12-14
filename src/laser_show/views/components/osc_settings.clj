@@ -4,7 +4,7 @@
    Identify OSC input."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]
@@ -53,7 +53,7 @@
    shows the one the server listens on (:listening-port): they differ after a port
    change while listening, until a Start."
   [{:keys [fx/context]}]
-  (let [osc-config (fx/sub-ctx context subs/osc-config)
+  (let [osc-config (fx/sub-ctx context input-subs/osc-config)
         server-running? (:server-running? osc-config false)
         port (:port osc-config 9000)
         listening-port (:listening-port osc-config)

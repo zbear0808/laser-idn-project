@@ -9,7 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
@@ -533,7 +533,7 @@
               :items [{:id #uuid "00000000-0000-4000-8000-00000000c10e" :type :preset :preset-id :circle :enabled? true}]
               :recorded {:role :hit :voice :hit :cell [0 0] :vibe :vibe-1 :session :s :pass 1 :allow-audience? false}}]
     (events/write-state! update-in (conj (shows/show-path show-id) :items) conj clip)
-    (let [ids #(subs/audience-clip-ids (tr-state) (get-in (tr-state) (conj (shows/show-path show-id) :items)))
+    (let [ids #(timeline-subs/audience-clip-ids (tr-state) (get-in (tr-state) (conj (shows/show-path show-id) :items)))
           canvas-ids #(ui/on-fx-thread
                        (fn [] (get-in (.get (.getProperties ^javafx.scene.Node (ui/query "#timeline-canvas"))
                                             :laser-show.views.components.visual-editors.canvas-interaction/props)

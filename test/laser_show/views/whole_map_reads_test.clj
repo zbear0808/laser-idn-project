@@ -10,16 +10,17 @@
             [laser-show.state.core :as state]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.views.components.pattern-pads :as pattern-pads]
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.harness :as harness]))
 
 (def ^:private watched
-  {#'subs/zone-patterns-in-use? :zone-patterns-in-use?
-   #'subs/pattern-pad :pattern-pad
-   #'subs/vibe-meter :vibe-meter})
+  {#'routing-subs/zone-patterns-in-use? :zone-patterns-in-use?
+   #'routing-subs/pattern-pad :pattern-pad
+   #'vibe-subs/vibe-meter :vibe-meter})
 
 (def ^:private show
   (-> (vibe-starter/state)

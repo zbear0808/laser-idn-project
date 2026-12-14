@@ -7,7 +7,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.switch-pad :as switch-pad]
             [laser-show.views.components.trigger-bank :as trigger-bank]
@@ -80,7 +80,7 @@
    switches, its control), :small in the Grid strip (\"● Chase\" in use, \"Chase ◌\"
    waiting)."
   [{:keys [fx/context pad size]}]
-  (let [{:keys [name active? pending learning? bindings] :as data} (fx/sub-ctx context subs/pattern-pad pad)
+  (let [{:keys [name active? pending learning? bindings] :as data} (fx/sub-ctx context routing-subs/pattern-pad pad)
         large? (= :large size)
         id (node-id pad large?)
         desc (-> (shell context id pad (cond-> []
@@ -122,7 +122,7 @@
   "STEP (props :size): presses the Zone step key at once; :large shows the
    presses counted and its control, and both flash on each press."
   [{:keys [fx/context size]}]
-  (let [{:keys [learning? bindings] :as data} (fx/sub-ctx context subs/step-pad)
+  (let [{:keys [learning? bindings] :as data} (fx/sub-ctx context routing-subs/step-pad)
         large? (= :large size)
         id (node-id :step large?)
         desc (assoc (shell context id :step (cond-> ["pattern-step-pad"] learning? (conj "pattern-pad-learning")) data large?)
@@ -144,7 +144,7 @@
   "The Grid tab's strip: \"Pattern:\", a small pad
    for As set, Off and each style, then STEP; it wraps when narrow."
   [{:keys [fx/context]}]
-  (let [shown? (fx/sub-ctx context subs/zone-patterns-in-use?)]
+  (let [shown? (fx/sub-ctx context routing-subs/zone-patterns-in-use?)]
     (switch-pad/strip {:id "pattern-strip"
                        :label "Pattern:"
                        :flow? true
@@ -159,7 +159,7 @@
    Off and each style, then STEP, sharing the width, while the show has a
    zone pattern anywhere."
   [{:keys [fx/context]}]
-  (let [shown? (fx/sub-ctx context subs/zone-patterns-in-use?)]
+  (let [shown? (fx/sub-ctx context routing-subs/zone-patterns-in-use?)]
     (switch-pad/row {:id "pattern-row"
                      :title "ZONE PATTERN"
                      :shown? shown?

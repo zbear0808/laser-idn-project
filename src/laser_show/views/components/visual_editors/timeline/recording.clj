@@ -7,7 +7,7 @@
             [clj-font-awesome.core :as fa]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
@@ -61,9 +61,9 @@
   "● Record, Capture and the Record ▸ menu for show-id, each in a label that says why it
    is disabled; with Automation Arm on, ● records parameter moves."
   [{:keys [fx/context show-id]}]
-  (let [status (fx/sub-ctx context subs/recording-status)
-        armed (fx/sub-ctx context subs/armed-tracks show-id)
-        {:keys [count-in overdub? punch? automation-arm?]} (fx/sub-ctx context subs/recording-settings)
+  (let [status (fx/sub-ctx context timeline-subs/recording-status)
+        armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
+        {:keys [count-in overdub? punch? automation-arm?]} (fx/sub-ctx context timeline-subs/recording-settings)
         learn-items (fn [id-prefix noun target clear]
                       (trigger-bank/learn-menu-items
                        context

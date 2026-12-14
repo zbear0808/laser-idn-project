@@ -5,7 +5,7 @@
             [laser-show.css.core :as css]
             [laser-show.input.events :as input-events]
             [laser-show.input.keyboard :as keyboard]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.triggers.bindings :as bindings])
   (:import [javafx.scene.input KeyCode]))
 
@@ -17,7 +17,7 @@
     [id (str (keyboard/label id) " (" label ")")]))
 
 (defn- overridden-shortcuts [context]
-  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}}]
+  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context input-subs/input-trigger-map)}}}]
     (sort (for [[id description] shortcuts
                 :when (bindings/bound? trigger-state (input-events/trigger :keyboard id :pressed))]
             description))))

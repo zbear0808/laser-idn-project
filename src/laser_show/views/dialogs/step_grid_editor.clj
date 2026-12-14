@@ -8,6 +8,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.step-grid :as step-grid-view]
             [laser-show.views.dialogs.common :as common])
@@ -43,7 +44,7 @@
 (defn- content
   [{:keys [fx/context]}]
   (let [{:keys [target editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
-        grid (when target (fx/sub-ctx context subs/step-grid target))
+        grid (when target (fx/sub-ctx context routing-subs/step-grid target))
         guard (when grid (guard-text grid))
         close {:event/type :ui/close-dialog :dialog-id dialog-id :editor-id editor-id}]
     {:fx/type :v-box
@@ -75,7 +76,7 @@
               [(note "step-grid-guard" guard "zone-pattern-warning" "zone-pattern-warning-warn")])
             (when-let [text (:every-laser-note grid)]
               [(note "step-grid-every-laser-note" text)])
-            [(assoc (note "step-grid-fold" (fx/sub-ctx context subs/pattern-fold (get-in grid [:params :zones])))
+            [(assoc (note "step-grid-fold" (fx/sub-ctx context routing-subs/pattern-fold (get-in grid [:params :zones])))
                     :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-pattern-fold-icon"]})]))}}
         {:fx/type :v-box
          :v-box/vgrow :always
