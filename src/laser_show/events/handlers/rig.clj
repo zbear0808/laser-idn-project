@@ -284,6 +284,10 @@
                  (contains? event :retarget-to) (assoc :retarget-to (:retarget-to event)))}
     {:state state}))
 
+(defn- handle-toggle-check
+  [{:keys [state]}]
+  {:state (update-in state [:rig-ui :check-open?] not)})
+
 (defn handle
   "Dispatch :rig/* events."
   [{:keys [event/type] :as event}]
@@ -310,4 +314,5 @@
     :rig/use-show-setup (handle-use-show-setup event)
     :rig/request-forget (handle-request-forget event)
     :rig/forget-projector (handle-forget-projector event)
+    :rig/toggle-check (handle-toggle-check event)
     {}))

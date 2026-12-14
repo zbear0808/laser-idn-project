@@ -70,12 +70,18 @@
       (zero? on) "Tick On on a card to send it output."
       :else (str (text/count-text n "output" "outputs") " · " on " on"))))
 
+(defn check-button-text
+  "What the Check rig button says of n rows: \"Check rig (3)\", no number for none."
+  [n]
+  (if (pos? n) (str "Check rig (" n ")") "Check rig"))
+
 (defn rig-header
-  "Scan, Add Manual... and what the cards hold; at the right, the
+  "Scan, Add Manual..., Check rig and what the cards hold; at the right, the
    middle laser and the split width (group-matrix/rig-settings)."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context subs/rig-cards)
-        scanning? (fx/sub-ctx context subs/projector-scanning?)]
+        scanning? (fx/sub-ctx context subs/projector-scanning?)
+        problems (fx/sub-ctx context subs/rig-problems)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -91,6 +97,13 @@
                        :style-class ["button-secondary"]
                        :on-action {:event/type :ui/open-dialog
                                    :dialog-id :add-projector-manual}}
+                      {:fx/type :button
+                       :id "rig-check-button"
+                       :text (check-button-text (count problems))
+                       :style-class ["button-secondary"]
+                       :tooltip {:fx/type :tooltip
+                                 :text "What to fix before the show: audience lasers, safety zones, test patterns"}
+                       :on-action {:event/type :rig/toggle-check}}
                       {:fx/type :label
                        :id "rig-header-count"
                        :text (header-text cards)
@@ -98,6 +111,105 @@
                       {:fx/type :region :h-box/hgrow :always}
                       {:fx/type group-matrix/rig-settings
                        :settings (fx/sub-ctx context subs/rig-settings)}])}))
+
+(defn- check-row
+  [{:keys [row]}]
+  (let [{:keys [id level text actions projector-id]} row
+        key-text (str (name (second id)) "-" (text/id-text projector-id))]
+    {:fx/type :h-box
+     :spacing 8
+     :alignment :center-left
+     :children (into [(cond-> {:fx/type :label
+                               :id (str "rig-check-row-" key-text)
+                               :text text
+                               :wrap-text true
+                               :max-width 640
+                               :min-height :use-pref-size
+                               :style-class (cond-> ["text-small"] (not= :warning level) (conj "label-secondary"))}
+                        (= :warning level) (assoc :style (str "-fx-text-fill: " (css/orange) ";")))]
+                     (map-indexed (fn [i {:keys [label event]}]
+                                    {:fx/type :button
+                                     :id (str "rig-check-fix-" key-text "-" i)
+                                     :text label
+                                     :min-width :use-pref-size
+                                     :style-class ["button-secondary"]
+                                     :on-action event}))
+                     actions)}))
+
+(defn rig-check-panel
+  "Check rig's list above the cards while it is open: a line per row with
+   its fixes, warnings in amber, and Close."
+  [{:keys [fx/context]}]
+  (let [open? (fx/sub-val context get-in [:rig-ui :check-open?])
+        problems (fx/sub-ctx context subs/rig-problems)]
+    (if-not open?
+      {:fx/type :region :max-height 0 :managed false}
+      {:fx/type :v-box
+       :id "rig-check-panel"
+       :spacing 6
+       :padding 8
+       :style-class ["panel-primary"]
+       :children (u/concatv
+                  [{:fx/type :h-box
+                    :spacing 8
+                    :alignment :center-left
+                    :children [{:fx/type :label
+                                :id "rig-check-title"
+                                :text (if (seq problems)
+                                        (str "RIG CHECK · " (text/count-text (count problems) "thing" "things") " to look at")
+                                        "RIG CHECK")
+                                :style-class ["label-bold"]}
+                               {:fx/type :region :h-box/hgrow :always}
+                               {:fx/type :button
+                                :id "rig-check-close"
+                                :text "Close"
+                                :style-class ["button-secondary"]
+                                :on-action {:event/type :rig/toggle-check}}]}]
+                  (if (seq problems)
+                    (mapv (fn [row] {:fx/type check-row :fx/key (:id row) :row row}) problems)
+                    [{:fx/type :label
+                      :id "rig-check-nothing"
+                      :text "Nothing to fix: every laser has a safety zone, and no audience laser is in All."
+                      :style-class ["label-secondary"]}]))})))
+
+(defn- badge
+  [id text kind tip]
+  {:fx/type :label
+   :id id
+   :text text
+   :min-width :use-pref-size
+   :tooltip {:fx/type :tooltip :text tip :wrap-text true :max-width 320}
+   :style-class (cond-> ["rig-badge"]
+                  (= :warn kind) (conj "rig-badge-warn")
+                  (= :error kind) (conj "rig-badge-error")
+                  (= :audience kind) (conj "rig-badge-audience"))})
+
+(defn- zone-badge
+  [{:keys [id zone blocked audience?]}]
+  (let [badge-id (str "rig-card-badge-zone-" (text/id-text id))]
+    (case zone
+      :never-set (badge badge-id "Zone: never set" :warn "Its safety zone was never set: it can draw anywhere it can reach.")
+      :unreadable (badge badge-id "Zone: can't be read" :error "Its safety zone can't be read, so it stays dark.")
+      :whole (badge badge-id "Zone: whole range" (if audience? :warn :plain) "Its safety zone is the whole range.")
+      (badge badge-id (if (pos? blocked) (str "Zone · " blocked " blocked") "Zone set") :plain
+             (if (pos? blocked)
+               (str "Its safety zone is set, with " (text/count-text blocked "blocked area" "blocked areas") ".")
+               "Its safety zone is set.")))))
+
+(defn- card-badges
+  [{:keys [id audience? excluded?] :as card}]
+  {:fx/type :flow-pane
+   :id (str "rig-card-badges-" (text/id-text id))
+   :hgap 3
+   :vgap 2
+   :pref-wrap-length (- card-width 12)
+   :max-width (- card-width 12)
+   :children (cond-> []
+               audience? (conj (badge (str "rig-card-badge-audience-" (text/id-text id)) "Audience" :audience
+                                      "Scans the audience: vibes keep every cue that reaches it out of their picks unless the vibe allows the audience."))
+               true (conj (zone-badge card))
+               excluded? (conj (badge (str "rig-card-badge-not-in-all-" (text/id-text id)) "Not in All" :plain
+                                      "Excluded from All: cues on All, Left, Right, Center, Odd and Even don't play here.")))})
 
 (defn- card-title [{:keys [id position excluded?] card-name :name}]
   {:fx/type :h-box
@@ -217,7 +329,7 @@
                            :style-class ["text-small" "label-secondary"]}]}}))
 
 (defn- card-load
-  [{:keys [fx/context id limit]}]
+  [{:keys [fx/context id limit blocked]}]
   (let [{:keys [load] :as l} (fx/sub-ctx context subs/projector-load id)
         pct (when load (load-warning/load-percent load))
         note (load-warning/load-note-text l)]
@@ -226,6 +338,7 @@
      :children [{:fx/type preview/output-thumbnail
                  :projector-id id
                  :limit limit
+                 :blocked blocked
                  :size thumbnail-size
                  :meter (when pct {:fx/type load-meter :id id :load load :pct pct})}
                 (cond-> {:fx/type :label
@@ -258,8 +371,9 @@
   [(card-title card)
    (card-host card)
    {:fx/type card-status :card card}
+   (card-badges card)
    {:fx/type card-driver-info :id (:id card)}
-   {:fx/type card-load :id (:id card) :limit (:limit card)}])
+   {:fx/type card-load :id (:id card) :limit (:limit card) :blocked (:blocked-areas card)}])
 
 (defn- card-menu-items
   [{:keys [id host driver device-key enabled? multi-output? identifiable?]} outputting?]
@@ -389,7 +503,7 @@
 
 (defn- cards-height
   [n detail-line?]
-  (+ 72 6 thumbnail-size 2 14 (if detail-line? 14 0) (if (> n 6) 8 0)))
+  (+ 72 6 thumbnail-size 2 14 18 (if detail-line? 14 0) (if (> n 6) 8 0)))
 
 (defn- strip-height
   [rows n detail-line?]

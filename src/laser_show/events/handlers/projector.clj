@@ -543,7 +543,9 @@
 
     :else
     (let [until (+ (h/current-time-ms event) test-pattern/identify-ms)]
-      {:state (assoc-in state [:projector-ui :identify projector-id] until)
+      {:state (-> state
+                  (assoc-in [:projector-ui :identify projector-id] until)
+                  (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))
        :dispatch-later {:event {:event/type :projectors/identify-ended :projector-id projector-id :until until}
                         :delay-ms test-pattern/identify-ms}})))
 
@@ -653,7 +655,9 @@
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
       (or (= current projector-id) (ex/blackout? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
-      (contains? (:projectors state) projector-id) {:state (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)}
+      (contains? (:projectors state) projector-id)
+      {:state (cond-> (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)
+                (guard/outputting? state projector-id) (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))}
       :else {:state state})))
 
 (defn- handle-projectors-set-calibration-brightness

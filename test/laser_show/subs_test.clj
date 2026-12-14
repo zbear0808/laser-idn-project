@@ -2864,3 +2864,31 @@
            (chip {:source :ltc :state :running :text "01:02:03:10"})))
     (is (= "Art-Net timecode dropped out: carrying on at the last speed"
            (:tooltip (chip {:source :artnet :state :freewheel :text "00:00:01:00"}))))))
+
+(deftest rig-cards-carry-audience-and-zone-test
+  (let [zone {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.1 -0.1 0.1 0.1] [0.2 0.2 0.3 0.3]]}
+        s (assoc (domains/build-initial-state)
+                 :projectors {:a {:name "A" :host "10.0.0.1" :enabled? true}
+                              :b {:name "B" :host "10.0.0.2" :enabled? true :safety {:limit "x"}}
+                              :c {:name "C" :host "10.0.0.3" :enabled? true :zone-groups [:crowd]
+                                  :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []}}
+                              :d {:name "D" :host "10.0.0.4" :enabled? true :safety zone}})
+        cards (into {} (map (juxt :id #(select-keys % [:audience? :zone :blocked :blocked-areas])))
+                    (fx/sub-ctx (context s) subs/rig-cards))]
+    (is (= {:a {:audience? false :zone :never-set :blocked 0 :blocked-areas []}
+            :b {:audience? false :zone :unreadable :blocked 0 :blocked-areas nil}
+            :c {:audience? true :zone :whole :blocked 0 :blocked-areas []}
+            :d {:audience? false :zone :set :blocked 2 :blocked-areas (:blocked zone)}}
+           cards))))
+
+(deftest rig-problems-reruns-only-for-its-inputs-test
+  (let [s (assoc (domains/build-initial-state)
+                 :projectors {:a {:name "A" :host "10.0.0.1" :enabled? true}})
+        ctx (context s)
+        before (fx/sub-ctx ctx subs/rig-problems)]
+    (is (= [:zone-never-set] (mapv :kind before)))
+    (testing "an unrelated change: the same rows, not worked out again"
+      (is (identical? before (fx/sub-ctx (fx/swap-context ctx assoc-in [:grid :selected-cell] [1 0]) subs/rig-problems))))
+    (testing "a zone drawn: the row goes"
+      (is (= [] (fx/sub-ctx (fx/swap-context ctx assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
+                            subs/rig-problems))))))

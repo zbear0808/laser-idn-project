@@ -412,3 +412,10 @@
     (is (false? (get-in imported [:projectors :d :enabled?])) "it comes in off")
     (is (= "Imported Laser D from friday.zip, off." (get-in imported [:ui :notice :text])))
     (is (= :info (get-in imported [:ui :notice :level])))))
+
+(deftest toggle-check-opens-and-closes-the-list-test
+  (let [opened (pipeline/run-event (rig-state) {:event/type :rig/toggle-check})]
+    (is (true? (get-in opened [:rig-ui :check-open?])))
+    (is (false? (get-in (pipeline/run-event opened {:event/type :rig/toggle-check}) [:rig-ui :check-open?])))
+    (is (= 0 (pipeline/undo-depth opened)) "UI state: no undo step")
+    (is (false? (get-in opened [:project :dirty?])))))

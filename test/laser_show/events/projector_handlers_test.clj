@@ -2026,3 +2026,16 @@
     (is (= [-0.9 -0.9 0.9 0.9] (get-in (pipeline/run-event asked (first-light-allow asked)) [:projectors :aud :safety :limit])))
     (testing "a laser that isn't one, off the air: at once"
       (is (= [-0.9 -0.9 0.9 0.9] (get-in (pipeline/run-event s (assoc copy :to [:plain])) [:projectors :plain :safety :limit]))))))
+
+(deftest looking-at-a-laser-is-remembered-for-the-session-test
+  (let [looked #(get-in % [:rig-ui :looked-at])]
+    (is (= #{:p1} (looked (pipeline/run-event outputting-state {:event/type :projectors/toggle-calibration :projector-id :p1})))
+        "its test pattern, while it outputs")
+    (is (= #{:p1} (looked (pipeline/run-event outputting-state {:event/type :projectors/identify :projector-id :p1 :time 1000})))
+        "or Identify")
+    (is (= #{} (looked (pipeline/run-event (assoc-in outputting-state [:backend :streaming :running?] false)
+                                           {:event/type :projectors/toggle-calibration :projector-id :p1})))
+        "a test pattern with Stream off lights nothing: not looked at")
+    (testing "New keeps it"
+      (let [s (pipeline/run-event outputting-state {:event/type :projectors/toggle-calibration :projector-id :p1})]
+        (is (= #{:p1} (looked (persistent/default-show-state s nil))))))))
