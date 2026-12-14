@@ -4,7 +4,7 @@
 ;; it differs from what this build writes: export it again then.
 {:chains
  {:cue-chains
-  {[7 2]
+  {[3 3]
    {:items
     [{:id #uuid "57a0a591-0a2f-30f5-b6b6-66697ba7a6d5",
       :enabled? true,
@@ -33,7 +33,7 @@
        :radius 0.5,
        :num-points 128}}],
     :name "28"},
-   [5 3]
+   [3 4]
    {:items
     [{:id #uuid "16550f46-90c4-3eb0-9c7a-dfa7900c1e9a",
       :enabled? true,

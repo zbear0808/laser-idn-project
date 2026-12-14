@@ -16,6 +16,7 @@
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
@@ -962,10 +963,9 @@
 (deftest default-show-fills-the-grid-test
   (let [show (persistent/default-show-state (domains/build-initial-state))
         cues (get-in show [:chains :cue-chains])
-        [cols rows] (get-in show [:grid :size])
         vibes (vals (get-in show [:config :vibes :library]))]
-    (is (= [8 4] [cols rows]))
-    (is (= (set (for [c (range cols) r (range rows)] [c r])) (set (keys cues))) "a cue on every pad")
+    (is (= (set (for [c (range 8) r (range 4)] [c r])) (set (keys cues))) "a cue on each of the first four rows' pads")
+    (is (= [8 5] (ex/grid-size show)) "and the empty row under them")
     (is (every? (comp seq :name) (vals cues)) "each named")
     (is (= ["Shapes" "Lines" "Rings"] (mapv #(get-in show [:config :vibes :library % :name]) (get-in show [:config :vibes :order]))))
     (is (every? cues (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))

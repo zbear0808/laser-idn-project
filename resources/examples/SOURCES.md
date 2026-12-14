@@ -10,7 +10,7 @@ Each folder is one page of the stock **BEYOND Workspace Version 5.8** that Pango
 ./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn _temp/extracted-workspace-2193 OUT --base-shapes --target ../laser-idn-project
 ```
 
-Then each project was opened in this app, its cues' BEYOND zone targets and the groups made for them removed (a cue follows its column and the show, then All, as the default show's cues do), and exported. Of the workspace's 78 pages and 2,785 populated cues, the converter wrote 142 cues on these eight pages; the other 2,643 use content it can't map (images, inline frames, text, unsupported playback settings). Every converted cue is an approximation: `--base-shapes` keeps a cue's base geometry, colours and the motion it can map, and drops the rest (wave and colour-sequence effects, live controls). The converter's per-page `*.import-report.json` lists what each cue lost.
+Then each project was opened in this app, its cues' BEYOND zone targets and the groups made for them removed, its 10-column BEYOND page laid out on the app's 8 columns in BEYOND's slot order (slot `row × 10 + col` goes to `[slot mod 8, slot div 8]`) (a cue follows its column and the show, then All, as the default show's cues do), and exported. Of the workspace's 78 pages and 2,785 populated cues, the converter wrote 142 cues on these eight pages; the other 2,643 use content it can't map (images, inline frames, text, unsupported playback settings). Every converted cue is an approximation: `--base-shapes` keeps a cue's base geometry, colours and the motion it can map, and drops the rest (wave and colour-sequence effects, live controls). The converter's per-page `*.import-report.json` lists what each cue lost.
 
 | Folder | BEYOND page | Cues |
 |---|---|---:|
@@ -27,7 +27,7 @@ Then each project was opened in this app, its cues' BEYOND zone targets and the 
 
 Cells are `[col row]`. Each default-show cue is the example's cue with a new name.
 
-| Cell | Name | From |
+| Cell | Name | From (the BEYOND page's `[col row]`) |
 |---|---|---|
 | `[0 0]`–`[7 0]` | Box, Diamond, Triangle, Hexagon, Cone, Bullseye, X, Diagonal | `classic-statics` `[4 0]` `[5 0]` `[0 1]` `[1 1]` `[0 3]` `[6 3]` `[9 1]` `[2 0]` (their BEYOND names) |
 | `[0 1]`–`[6 1]` | Spinning Triangle, Turning Square, Tumbling Triangle, Little Triangle, Wobbling Square, Square and Triangle, RGB Triangles | `boxes-1` `[0 0]` `[2 0]` `[3 0]` `[4 0]` `[3 2]` `[2 3]` `[6 1]` |

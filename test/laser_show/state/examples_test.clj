@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]))
 
@@ -25,6 +26,11 @@
          (set (keep #(when (.isDirectory ^java.io.File %) (.getName ^java.io.File %))
                     (.listFiles (io/file "resources" examples/resource-folder)))))
       "a folder File > Open Example doesn't list would ship unseen"))
+
+(deftest every-example-fits-the-grid-test
+  (doseq [{:keys [id]} examples/examples
+          [col row :as cell] (keys (get-in (examples/read-example id) ["content.edn" :chains :cue-chains]))]
+    (is (and (< -1 col 8) (< -1 row ex/max-cue-rows)) (str id " " cell " is on the 8-column grid"))))
 
 (deftest examples-round-trip-test
   (doseq [{:keys [id]} examples/examples
