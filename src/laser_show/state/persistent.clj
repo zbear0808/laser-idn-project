@@ -7,7 +7,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
@@ -444,7 +444,7 @@
 
 (defn- comparable
   [data]
-  (walk/postwalk #(if (nan? %) ::nan %) data))
+  (cwalk/postwalk #(if (nan? %) ::nan %) data))
 
 (defn write-project!
   "Write files (project-files) to zip-path, never half: staged beside it, read
