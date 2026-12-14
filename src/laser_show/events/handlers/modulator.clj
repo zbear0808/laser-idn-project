@@ -5,10 +5,10 @@
    its own field only, so two edits of one render both stay; a gone effect,
    keyframes on, another kind or bad input do nothing ({})."
   (:require
-   [clojure.edn :as edn]
    [clojure.string :as str]
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.modulator-defs :as mod-defs]
    [laser-show.animation.modulator-registry :as reg]
@@ -102,18 +102,8 @@
 (defn- parse-number-list
   [text]
   (into []
-        (keep #(try (Double/parseDouble %) (catch NumberFormatException _ nil)))
+        (keep #(cue-timing/finite (parse-double %)))
         (remove str/blank? (str/split (str text) #"[\s,]+"))))
-
-(defn- text-or-edn
-  [text]
-  (try
-    (if (or (str/starts-with? text "[")
-            (str/starts-with? text "{")
-            (str/starts-with? text ":"))
-      (edn/read-string text)
-      text)
-    (catch Exception _ text)))
 
 (defn- field-def
   [mod-type key]
@@ -125,7 +115,7 @@
     (let [text (:text event)]
       (when (string? text)
         (case type
-          :text (text-or-edn text)
+          :text text
           :number-list (parse-number-list text)
           (:float :int nil) (parse-text-value text (or (:mod-param-min event) -10.0) (or (:mod-param-max event) 10.0)
                                               (= :int type))
