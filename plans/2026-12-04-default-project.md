@@ -1,6 +1,6 @@
 # A default show, and reopening the last show at start
 
-**Status:** In progress (p1 3d24ccef, p2 d5d273e3, review fixes 0c6398ac; phases 1–2 on master)   **Last verified against:** d525081a
+**Status:** In progress (p1 3d24ccef, p2 d5d273e3, review fixes 0c6398ac; phases 1–2 on master; p3 on default-project/p3, waiting for the owner's review)   **Last verified against:** d525081a
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (no plan in `plans/` covers a default show, recent files or reopening at start)
 
 Tier 2: it adds two saved files, the default show (read on every start and every New) and `recent.edn`, and it changes what start and File > New load.
@@ -15,7 +15,8 @@ The owner answered all ★ on 2026-12-04, and added: **no starter in the app's c
 - **Phase 2: built** (`d5d273e3`). Not checked live with `start!` (it scans the network and opens devices); `app-startup-test` covers `startup-show`, which is all `start!` adds.
 - **Review** (a reviewer on the whole diff): Save's `:dispatch then` ran before `:recent/remember`, so Exit after Save quit before remembering, and a parked Open was put behind the saved show. Fixed in `0c6398ac`, seen red first. `default-show-files` also leaves the machine's `[:config]` (devices, learned controls) at its defaults now.
 - **Gate:** CI green on `e4df566d` (run 47474501880, 14 jobs). The run before, on `0c6398ac`, was red only in `rig-card-test/thumbnail-sampler-stops-with-its-node-test` (macOS 3/4), which passed 5 of 5 times locally and on the merged tree's CI. It's in code this plan doesn't touch.
-- Next is phase 3: an agent builds the richer show in a test-mode app, exports it with `export!`, and shows the owner a screenshot and a contact sheet before it lands.
+- **Phase 3: built** on `default-project/p3`, waiting for the owner's review of the screenshot and contact sheets (§8 Phase 3) before it lands. The owner changed Q1 on 2026-12-13: the default show is 32 cues converted from BEYOND's stock 5.8 workspace, hand-picked, with none of the starter shapes; all eight converted BEYOND pages ship as example shows behind a new **File > Open Example** menu; and the cues drop their BEYOND zone targets (Q6; Q7 built with ★, still open).
+- Next is the owner's yes on the screenshots, then the gate (every suite, CI Linux and Windows) and the land.
 
 - **Phase 1:** the default show is EDN shipped in `resources/` (so in the jar). Today's starter is exported into it unchanged, so nothing on screen changes. Start and File > New open it. `state/templates.clj` leaves `src/`: it becomes the test fixture `laser-show.test-support.starter`.
 - **Phase 2:** the app remembers the last show opened or saved (`recent.edn`), and start! reopens it. When it can't, the app starts on the default show and a notice says why.
@@ -90,7 +91,17 @@ Every NEW name is justified in §4.
   - `after-rig-loaded!` (`:211`) shows the reopen notice too. When the rig also has one, both sentences go in one notice.
 - `test-support.isolation` (existing): NEW `isolate-recent-file!`, called from `isolate!`. `probe_test.clj:31`'s property list gains `"laser-show.recent-file"`.
 
-**Phase 3: the default show's content** (Q1). This changes only `resources/default-show/*.edn`, made with `export!`, plus the tests that count the starter's cells.
+**Phase 3: the default show's content, and the BEYOND examples** (Q1 as changed on 2026-12-13, Q6, Q7)
+- Source: `proj-beyond-fb`'s `convert-workspace-idn --base-shapes` (`851124c`) run against this branch's base, which wrote 142 cues on eight pages of the stock 5.8.0.2193 workspace. Each page was opened (`default-show-state` with its contents), its `:target`s naming a `:beyond-…` group and those groups removed, and exported. Provenance, the counts and what the conversion drops are in `resources/examples/SOURCES.md`.
+- `resources/examples/<id>/{content,project-metadata,hardware}.edn` (NEW): the eight pages, each on its BEYOND page's 10 × 6 grid, written by `export-example!`.
+- `resources/default-show/*.edn`: 32 of those cues on the 8 × 4 grid, renamed (row A Classic Statics, B moving shapes from Boxes 1 and Mixed 2, C rings from Cones 1, D lines from Sheets 1; the table is in SOURCES.md), the vibes Shapes, Lines and the NEW Rings over them, and the Master as before. Written by `export!`.
+- `laser-show.state.persistent` (existing): `read-default-show`'s body becomes NEW `read-show-resource [folder resource-fn]`, which it now calls with `default-show-resource`; the examples read through it too.
+- `laser-show.state.examples` (NEW): `examples`, the list in menu order (`{:id :sheets-1 :name "Sheets 1"}`…), since a jar's folder can't be listed; `resource-folder` `"examples/"`; `example [id]`; `folder [id]`; `read-example ([id] [id resource-fn])`, nil for an id not in the list.
+- `laser-show.events.handlers.menu` (existing): NEW `:file/open-example {:example id}`: an unlisted id does nothing; a recording waits; unsaved changes ask New's question (`parked-request` now keeps `:example`, so Don't Save re-dispatches it); else the effect `:example/load`. NEW `:file/example-loaded {:contents}` calls `new-project` with them (no file, clean, the CDJ link and timecode sync after). NEW `:file/example-load-failed` says "Could not open the example <name>".
+- `laser-show.events.core` (existing): NEW effect `:example/load {:example :on-loaded :on-failed}`, inline as `:project/load` is.
+- `laser-show.events.show-lock` (existing): `:file/open-example` and `:file/example-loaded` join `blocked-events`.
+- `laser-show.views.components.title-bar` (existing): NEW submenu **Open Example** (`#menu-open-example`, an item `#menu-open-example-<id>` per example) after Open Recent.
+- `dev/laser_show/default_show.clj` (existing): NEW `export-example! [id]`, sharing `export!`'s writer. `dev/jar_smoke.clj` also reads every example from the jar.
 
 ## 5. State placement
 
@@ -168,8 +179,13 @@ Invariants:
 - `laser-show.ui-test.app-lifecycle-test` NEW `test-app-touches-no-recent-file-test`.
 
 **Phase 3**
-- Before and after the content change: a frame contact sheet of the default show's cells (`laser-show.test-support.contact-sheet`) and a screenshot of the grid and Vibes tabs, for the owner. The as-built note names both.
-- The UI and unit tests that count starter cells (grep `starter-state`, `new-project-state`, `:file/new-project`: 31 hits in `test/`) are updated where they read File > New's grid. `start-test!` still starts on `templates`, so most of them don't change.
+- Evidence for the owner (in the worktree's git-ignored `debug-output/beyond-default-show/`): `default-show-grid.png` (the 32 cells at beat 1.5), `default-show-time.png` (each cell over 12 beats), `default-show.png` (the Grid tab with Bend and RGB Triangles playing) and `example-classic-statics.png` (Classic Statics opened from the menu). The previous default show's sheet is the 8 starter shapes on row A.
+- `laser-show.state.persistent-test`: `default-show-is-the-starter-test` is deleted, as planned, for NEW `default-show-fills-the-grid-test` (a named cue on all 32 pads, the three vibes over filled cells, the Master, only the default groups); `new-project-has-starter-vibes-test` becomes `new-project-has-the-default-shows-vibes-test`; `new-project-keeps-the-rig-test` compares the new show's cues to the default show's.
+- NEW `laser-show.state.examples-test`: `every-example-reads-test`, `every-example-folder-is-listed-test`, `examples-round-trip-test` (invariant 6, for each example), `read-example-refuses-what-isnt-listed-test`, `shipped-cues-draw-on-all-test` (no target, only the default groups, and every cue of the default show and the examples renders on All), `default-show-cues-come-from-the-examples-test`.
+- NEW `laser-show.events.open-example-handlers-test`: clean, dirty (asks, Don't Save, forced), recording, unlisted id, failed read, and through the pipeline.
+- `laser-show.ui-test.menu-bar-test`: NEW `open-example-opens-the-example-test` (lists the examples, asks first with unsaved changes, Don't Save opens Boxes 1 with no file); `unimplemented-menu-items-are-gone-test` lists Open Example.
+- `laser-show.events.show-lock-test/blocked-events-name-real-events-test` gets a valid `:file/open-example`.
+- The jar: `dev/jar_smoke.clj` on a local mac-arm uberjar read the default show and all 8 examples from `jar:…standalone.jar!/`.
 
 ## 9. Out of scope / alternatives considered
 
@@ -194,6 +210,9 @@ One agent, in order: phases 1 → 2 → 3, one branch each (`default-project/p1`
   - (a) Today's starter only (8 shapes, 2 vibes, the Master). Cost: none; phase 3 is dropped.
   - ★ (b) An agent builds a richer show in the app in test mode: row 0 stays as today, and rows 1–3 add colour and movement variants of the shapes, a few effect cells (strobe, hue shift, a slow rotate), two more vibes, and one short timeline show as an example. You review a screenshot and the contact sheet before it ships. Cost: one phase, and your review. Why ★: new users see what the app can do, and you only have to say yes or no.
   - (c) You build it yourself in the app and run `export!`. Cost: your time. Phase 3 becomes your step.
+- **Q1, changed 2026-12-13:** the owner chose BEYOND content instead of (b): hand-picked converted cues fill the default show, without today's starter shapes, and every converted page ships as an example.
+- **Q6. Where the converted pages go** (answered 2026-12-13: ★ a). (a) ★ Ship all eight as examples behind File > Open Example. (b) All 142 cues in the default show, on a 10 × 16 grid. (c) Only the examples, the default show unchanged.
+- **Q7. The BEYOND zone targets** (open: the owner's 2026-12-13 answer didn't name it, so it's built with ★). ★ Removed, so a cue follows its column and the show, then All, as the starter's did; kept, the cues would draw only on lasers put in groups named after BEYOND's zones.
 - **Q2. What File > New opens** (blocks phase 1).
   - ★ (a) The default show, the same as first start. Cost: none. There is one starter to keep up to date, and New gives a show to change rather than an empty grid.
   - (b) The code starter (today's), so only the first start gets the default show. Cost: two starters that drift apart.

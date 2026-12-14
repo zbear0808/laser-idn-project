@@ -1,0 +1,216 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {[9 0]
+   {:items
+    [{:id #uuid "c585f887-a603-3318-bc18-5f8eb2deb7c2",
+      :enabled? true,
+      :effects [],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "5ce57008-37d5-385f-95bb-27b209f2ba22",
+        :enabled? true,
+        :effects
+        [{:id #uuid "97876065-2084-3248-b440-ac304b878266",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "e218460c-44b0-368d-970f-8c688c939622",
+        :enabled? true,
+        :effects
+        [{:id #uuid "cb963569-e85b-305a-a54e-968f40b73a8d",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "3fcc487c-b141-3448-8516-b36a52a0d624",
+        :enabled? true,
+        :effects
+        [{:id #uuid "a1e4c317-d5ff-3bfc-bd53-e598b0e48f56",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "611b6c90-3eb1-3ce6-b81f-593878da1093",
+        :enabled? true,
+        :effects
+        [{:id #uuid "4a025902-badc-3575-bb02-3eaffc77dcd2",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "11791787-a2b0-3807-ba37-09a074b93618",
+        :enabled? true,
+        :effects
+        [{:id #uuid "3d90cbec-e9e7-3bb5-b8ea-87336f1f2821",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "a1e55468-b103-3620-8b4d-01008947118d",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1d543532-534c-30c2-a4d1-8c855fa64d66",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "7549f35c-d10a-3935-8ead-67c75ccebbf2",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1ec2c2ca-3b4e-3cef-b2f3-497afa353145",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "b5e56ab9-cca7-3fed-842d-3daf8e75e347",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8ccede17-cd1b-3b69-a8c0-dddd6ca9e112",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "4c5d1884-0ffb-32a7-93da-9591bd88613a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9f1bf385-cb7b-3b95-a45c-509b7ad94a37",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "c9153825-86c6-3ffe-89df-076b9ff0130b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "bceb6c4f-e566-31f3-abc5-3b1035f268b1",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.1,
+         :num-points 41}}]}
+     {:id #uuid "d4ad50ff-7f87-3670-a722-3767a62c689f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "3e2755f1-e131-3667-9205-86fd9ccebf5d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "a154d8ad-6d55-3bdb-8872-3cd252e569b1",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min -360.0,
+          :max 0.0,
+          :period 32.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.75,
+       :inner-radius 0.3750000000000001,
+       :num-points 32}}],
+    :name "Cue 10"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}

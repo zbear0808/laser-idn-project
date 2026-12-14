@@ -7,6 +7,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
+            [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.test-support.files :as test-files]
@@ -42,6 +43,24 @@
     (is (= shipped (cues)) "the shipped show, its ids too")
     (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "Save will ask where")
     (is (false? (get-in (state/get-raw-state) [:project :dirty?])))))
+
+(deftest open-example-opens-the-example-test
+  (let [example (get-in (examples/read-example :boxes-1) ["content.edn" :chains :cue-chains])
+        cues #(get-in (state/get-raw-state) [:chains :cue-chains])
+        ^Menu menu (file-item "Open Example")]
+    (is (= (mapv :name examples/examples) (ui/menu-texts menu)) "every example, in order")
+    (events/write-state! assoc-in [:project :dirty?] true)
+    (testing "a show with unsaved changes: New's question first"
+      (let [item (ui/menu-item menu {:id "menu-open-example-boxes-1"})]
+        (ui/on-fx-thread #(.fire item)))
+      (ui/assert-visible! "#unsaved-confirm-dialog")
+      (is (not= example (cues)) "not opened yet"))
+    (testing "Don't Save opens it, with no file"
+      (ui/click! (ui/robot) "#unsaved-discard")
+      (ui/wait-for! #(= example (cues)))
+      (is (= example (cues)))
+      (is (nil? (get-in (state/get-raw-state) [:project :current-file])))
+      (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))))
 
 (deftest test-app-touches-no-recent-file-test
   (let [show (str (java.io.File/createTempFile "menu-bar-test" ".zip"))
@@ -138,7 +157,7 @@
 
 (deftest unimplemented-menu-items-are-gone-test
   (is (not-any? #{"Export..."} (ui/menu-texts "#file-menu")) "no exporter yet")
-  (is (= ["New Project" "Open..." "Open Recent" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
+  (is (= ["New Project" "Open..." "Open Recent" "Open Example" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
   (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
   (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))

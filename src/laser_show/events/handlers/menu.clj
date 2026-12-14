@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.menu
-  "Menu commands: File (New, Open, Open Recent, Save, Save As, Exit,
+  "Menu commands: File (New, Open, Open Recent, Open Example, Save, Save As, Exit,
    :project/mark-clean), Edit (Undo, Redo, Copy, Paste, Clear), View (Preview,
    Fullscreen) and Help (docs, About, logging and debug)."
   (:require [clojure.tools.logging :as log]
@@ -7,6 +7,7 @@
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
+            [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.timeline.shows :as shows]
@@ -37,7 +38,7 @@
 
 (defn- parked-request
   [event]
-  (select-keys event [:event/type :file-path]))
+  (select-keys event [:event/type :file-path :example]))
 
 (defn- ask-first
   [state event]
@@ -124,6 +125,30 @@
     (do
       (log/info "File > New Project")
       (new-project state @persistent/default-show))))
+
+(defn- handle-file-open-example
+  [{:keys [state example] :as event}]
+  (cond
+    (nil? (examples/example example)) (do (log/error "No example" example) {})
+    (recording-waits? state) (wait-for-recording state)
+    (guard-needed? state event) (ask-first state event)
+    :else
+    (do
+      (log/info "File > Open Example" example)
+      {:example/load {:example example
+                      :on-loaded {:event/type :file/example-loaded}
+                      :on-failed {:event/type :file/example-load-failed}}})))
+
+(defn- handle-file-example-loaded
+  [{:keys [state contents]}]
+  (if (recording-waits? state)
+    (wait-for-recording state)
+    (new-project state contents)))
+
+(defn- handle-file-example-load-failed
+  [{:keys [state example]}]
+  (log/error "Could not read the example" example)
+  (h/show-notice state (str "Could not open the example " (:name (examples/example example))) :error))
 
 (defn- handle-file-open
   [{:keys [state] :as event}]
@@ -455,6 +480,9 @@
     :file/open (handle-file-open event)
     :file/open-result (handle-file-open-result event)
     :file/open-recent (handle-file-open-recent event)
+    :file/open-example (handle-file-open-example event)
+    :file/example-loaded (handle-file-example-loaded event)
+    :file/example-load-failed (handle-file-example-load-failed event)
     :file/recent-refresh (handle-file-recent-refresh event)
     :file/recent-loaded (handle-file-recent-loaded event)
     :file/project-loaded (handle-file-project-loaded event)

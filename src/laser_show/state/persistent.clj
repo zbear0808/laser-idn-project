@@ -280,23 +280,28 @@
    resources/default-show/ in a checkout, default-show/ in the jar."
   "default-show/")
 
+(defn read-show-resource
+  "A show shipped on the classpath, as read-project gives a zip: each member
+   found under folder (default-show-resource, an example's) with resource-fn
+   (io/resource: a checkout's file or the jar's), read strictly and checked.
+   nil when it doesn't read (logged)."
+  [folder resource-fn]
+  (try
+    (checked-project-files
+     (into {}
+           (keep (fn [member]
+                   (when-let [^java.net.URL url (resource-fn (str folder member))]
+                     [member (ser/read-edn-member member (with-open [in (.openStream url)]
+                                                           (.readAllBytes in)))])))
+           (sort member-names)))
+    (catch Exception e
+      (log/error "Could not read the show in" folder "-" (ex-message e))
+      nil)))
+
 (defn read-default-show
-  "The default show as read-project gives a zip, each member found under
-   default-show-resource with resource-fn (io/resource: a checkout's file or
-   the jar's), read strictly and checked. nil when it doesn't read (logged)."
+  "The default show (read-show-resource of default-show-resource)."
   ([] (read-default-show io/resource))
-  ([resource-fn]
-   (try
-     (checked-project-files
-      (into {}
-            (keep (fn [member]
-                    (when-let [^java.net.URL url (resource-fn (str default-show-resource member))]
-                      [member (ser/read-edn-member member (with-open [in (.openStream url)]
-                                                            (.readAllBytes in)))])))
-            (sort member-names)))
-     (catch Exception e
-       (log/error "Could not read the default show from" default-show-resource "-" (ex-message e))
-       nil))))
+  ([resource-fn] (read-show-resource default-show-resource resource-fn)))
 
 (def default-show
   "The default show's contents (read-default-show), read once: app start
