@@ -11,6 +11,7 @@
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.scene Parent]
+           [javafx.scene.control Button]
            [javafx.scene.input KeyCode KeyEvent]))
 
 (defn default-name
@@ -120,22 +121,38 @@
                              (when (> (Math/abs (- (.prefHeight root (.getWidth scene)) (.getHeight scene))) 0.5)
                                (.sizeToScene window)))))))))))
 
+(defn- focus-default-button!
+  [^Parent root]
+  (when-let [^Button button (->> (tree-seq #(instance? Parent %) #(.getChildrenUnmodifiable ^Parent %) root)
+                                 (filter #(and (instance? Button %) (.isDefaultButton ^Button %)))
+                                 first)]
+    (.requestFocus button)))
+
+(defn- focus-default-button-in-scene!
+  [^Parent root]
+  (.addListener (.sceneProperty root)
+                (reify ChangeListener
+                  (changed [_ _ _ scene]
+                    (when scene (focus-default-button! root))))))
+
+(defn- on-created
+  [desc f]
+  {:fx/type fx/ext-on-instance-lifecycle :on-created f :desc desc})
+
 (defn dialog-stage
   "The window of dialog-id, shown while it is open, with the main window's stylesheets;
    its close sends :ui/close-dialog unless :on-close-request. Its props are
    docs/VISUAL_EDITORS.md § Shared components'."
-  [{:keys [fx/context dialog-id title content modality resizable fit-to-content?
+  [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
            width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
         on-key (if undo? (scene-key-handler on-key-extra) on-key-extra)
         scene (cond-> {:fx/type :scene
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
-                       :root (if fit-to-content?
-                               {:fx/type fx/ext-on-instance-lifecycle
-                                :on-created fit-window-to-content!
-                                :desc content}
-                               content)}
+                       :root (cond-> content
+                               fit-to-content? (on-created fit-window-to-content!)
+                               focus-default-button? (on-created focus-default-button-in-scene!))}
                 on-key (assoc :on-key-pressed on-key))]
     (u/assoc-some {:fx/type :stage
                    :showing (fx/sub-ctx context subs/dialog-open? dialog-id)

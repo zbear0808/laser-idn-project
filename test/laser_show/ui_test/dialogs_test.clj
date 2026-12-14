@@ -258,16 +258,20 @@
           (ui/press! robot KeyCode/ESCAPE)
           (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
 
-(deftest ^{:os-specific true
-           :flaky-windows "Enter cancels a question here: improvement review 06 #8, item 1.11 (decision 10)"
-           :flaky-linux "Enter cancels a question here: improvement review 06 #8, item 1.11 (decision 10)"}
-  question-dialogs-keep-enter-and-escape-test
+(defn- default-button-focused?
+  [^Stage stage]
+  (ui/on-fx-thread #(let [owner (some-> stage .getScene .getFocusOwner)]
+                      (and (instance? Button owner) (.isDefaultButton ^Button owner)))))
+
+(deftest ^:os-specific question-dialogs-keep-enter-and-escape-test
   (let [robot (ui/robot)
         ask! (fn [id open title]
                (if (fn? open) (open) (events/dispatch! open))
                (ui/wait-for! #(ui/window-showing? title))
                (focus-window! robot (ui/stage-titled title))
-               (is (dialog-open? id)))
+               (is (dialog-open? id))
+               (is (waited? #(default-button-focused? (ui/stage-titled title)))
+                   (str title ": its default button has the focus, so Enter takes it on every OS")))
         closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (ui/window-showing? title)))))
         confirm #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                       {:open? true :title "Rename A1?"
