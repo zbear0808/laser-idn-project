@@ -62,11 +62,9 @@
       (.start))))
 
 (defn attach!
-  "Adds the rolling log file, dir/file-name, to logback's root logger: it
-   rolls at max-file-bytes into rolled-files more, and a run appends to it.
-   Each line is written before the call that logged it returns. The file's
-   absolute path; once attached, a second call changes nothing and returns
-   the attached file's."
+  "Adds dir/file-name to logback's root logger, appended to, rolled at
+   max-file-bytes into rolled-files more, each line on disk before the log call
+   returns. The file's absolute path; a second call only returns it."
   [{:keys [dir file-name] :as opts}]
   (let [^LoggerContext context (LoggerFactory/getILoggerFactory)
         root (root-logger context)]

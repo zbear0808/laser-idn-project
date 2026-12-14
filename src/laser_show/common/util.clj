@@ -239,11 +239,9 @@
   (or (not-empty (ex-message t)) (.getSimpleName (class t))))
 
 (defn file-error-text
-  "What a notice says of throwable t from writing or reading a file, naming
-   it file-name (the one the user knows, not a staging file's): \"no
-   permission to write friday.zip\", \"rig.edn doesn't exist\", \"A.zip is
-   in the way\" (a file where a folder goes), a file system's reason, else
-   error-text."
+  "What a notice says of a file's throwable t, naming the file file-name (not
+   a staging file's): \"no permission to write friday.zip\", \"rig.edn doesn't
+   exist\", \"A.zip is in the way\", a file system's reason, else error-text."
   [^Throwable t file-name]
   (cond
     (instance? AccessDeniedException t) (str "no permission to write " file-name)

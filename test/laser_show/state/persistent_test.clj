@@ -893,7 +893,7 @@
       (finally
         (test-files/delete-tree! dir)))))
 
-(defn- says-why-bad-crc!
+(defn- diag-bad-crc!
   [path]
   (let [file (.toPath (io/file path))
         bytes (Files/readAllBytes file)
@@ -915,7 +915,7 @@
       (jar/write-jar! (io/file (at "bare.zip")) {"hardware.edn" "{}"})
       (is (= {:reason "content.edn is missing"} (persistent/open-project (at "bare.zip"))))
       (jar/write-jar! (io/file (at "crc.zip")) {"content.edn" (pr-str empty-grids)})
-      (says-why-bad-crc! (at "crc.zip"))
+      (diag-bad-crc! (at "crc.zip"))
       (is (= {:reason "content.edn: its CRC-32 isn't the one its zip records"} (persistent/open-project (at "crc.zip"))))
       (jar/write-jar! (io/file (at "fine.zip")) {"content.edn" (pr-str empty-grids)})
       (is (= {:files {"content.edn" empty-grids}} (persistent/open-project (at "fine.zip"))))

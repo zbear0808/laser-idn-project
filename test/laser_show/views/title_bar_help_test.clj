@@ -6,14 +6,14 @@
             [laser-show.test-support.isolation :as isolation]
             [laser-show.views.components.title-bar :as title-bar]))
 
-(defn- help-texts
+(defn- diag-help-texts
   [dev]
   (isolation/with-system-properties {"laser-show.dev" dev}
     #(into [] (keep :text) (#'title-bar/help-menu-items (fx/create-context (domains/build-initial-state))))))
 
 (deftest help-items-follow-dev-mode-test
-  (is (= ["Documentation" "Open Log Folder" "About"] (help-texts nil)) "a user's Help")
+  (is (= ["Documentation" "Open Log Folder" "About"] (diag-help-texts nil)) "a user's Help")
   (is (= ["Documentation" "Open Log Folder" "About"
           "IDN Stream Logging" "Zone Routing Debug" "Reload Styles" "Reload App Code" "Save State Debug..."]
-         (help-texts "true"))
+         (diag-help-texts "true"))
       "dev mode adds the debug items"))

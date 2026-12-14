@@ -30,10 +30,9 @@
    ["laser-show.log-dir" "laser-show-test-logs" "logs"]])
 
 (defn isolate!
-  "Point each of laser-show.rig-file, laser-show.addons-dir,
-   laser-show.recent-file and laser-show.log-dir not set already at a file
-   or folder (never made) in a fresh temp folder. {property path} of those it
-   set."
+  "Point each of isolated-properties (the rig file, the add-ons folder, the
+   recent file and the log folder) not set already at a path (never made) in
+   a fresh temp folder. {property path} of those it set."
   []
   (into {}
         (keep (fn [[property prefix file-name]]

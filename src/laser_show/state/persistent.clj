@@ -398,10 +398,9 @@
   (:files (read-project-and-ilda zip-path)))
 
 (defn open-project
-  "read-project, then each ILDA file the clips name put in the ILDA store
-   so they play: {:files {filename data}}, else {:reason} (logged), as the
-   notice words why: \"it isn't there\", \"it isn't a show file (not a
-   zip)\", or what the read or an ILDA file refused."
+  "read-project, then each ILDA file the clips name put in the ILDA store:
+   {:files {filename data}}, else {:reason} (logged) in the notice's words: \"it
+   isn't there\", \"it isn't a show file (not a zip)\", or what was refused."
   [zip-path]
   (let [{:keys [files ilda reason]} (read-project-and-ilda zip-path)]
     (if reason
@@ -436,10 +435,9 @@
   (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 
 (defn write-project!
-  "Write files (project-files) to zip-path, never half: staged beside it,
-   read back equal (read-project), then moved on in one step. {:saved? true}
-   when zip-path holds the show; else {:saved? false :reason} (logged once),
-   the notice's words for why, with zip-path as it was."
+  "Write files (project-files) to zip-path, never half: staged beside it, read
+   back equal, then moved on in one step. {:saved? true}, else {:saved? false
+   :reason} (logged once, in the notice's words) with zip-path as it was."
   [zip-path files]
   (let [staged (volatile! nil)
         show-name (.getName (io/file zip-path))
