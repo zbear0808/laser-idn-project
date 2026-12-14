@@ -120,7 +120,6 @@
   ["draw-passes" "(or (:stamped-to rec) (:limit cache) 0)"]
   ["fader-value" "(or (get faders slot) 0.0)"]
   ["open-pass" "(or (:nil-stamps rec) {})"]
-  ["sp-start" "(or (:look carry) {})"]
   ["vibe-src" "(or (:src event) :input)"]
   ["voice-name" "(or (:vibe-name entry) \"Vibe\")"]]
 "src/laser_show/timeline/replay.clj"

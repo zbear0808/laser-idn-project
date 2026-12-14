@@ -328,7 +328,7 @@
     (mapv (fn [{:keys [pass acc end]}]
             {:pass pass
              :by-role (sp-by-role (group-by :role (recording/pass-view-spans acc ##-Inf ##Inf end)))
-             :carry (#'recording/sp-carry acc)})
+             :carry (#'recording/fold-carry acc)})
           passes)))
 
 (defn- sp-chain-disagreement
