@@ -9,7 +9,8 @@
             [laser-show.routing.rig :as rig]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.services.rasterizer :as rasterizer]
-            [laser-show.state.core :as state])
+            [laser-show.state.core :as state]
+            [laser-show.state.grid :as grid])
   (:import [java.awt Color Font Graphics2D RenderingHints]
            [java.awt.image BufferedImage]
            [java.io File]
@@ -123,7 +124,8 @@
              :frames (mapv #(stage-frame % pid stage) at)}))))
 
 (defn cue-sheet!
-  "Sheet the cue at playback key k ([col row], [:show id] or an id) at path:
+  "Sheet the cue at k (a slot [col row], or a play key: [:cue id], [:show id]
+   or a show's id) at path:
    the master view, then each laser's :stages rows (:render :calibrated :sent),
    at opts' :beats; opts :state (else the app's). Sends nothing. Returns path."
   ([path k] (cue-sheet! path k {}))
@@ -133,5 +135,8 @@
    (let [state (or (:state opts)
                    (state/get-raw-state)
                    (throw (ex-info "No app state: pass :state, or run it where the app runs" {})))
+         k (if (grid/slot? k)
+             (or (grid/key-at state :cues k) (throw (ex-info (str "No cue at " (pr-str k)) {:slot k})))
+             k)
          ticks (offline-render/cue-ticks state k beats (offline-render/input-values state))]
      (sheet! path (cue-rows state ticks beats stages) {:columns beats :corner "beat" :cell cell}))))
