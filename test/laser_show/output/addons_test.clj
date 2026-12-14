@@ -15,7 +15,8 @@
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.isolation :as isolation])
   (:import [java.io File]
-           [java.net URL URLClassLoader]))
+           [java.net DatagramPacket DatagramSocket InetAddress URL URLClassLoader]
+           [java.nio.charset StandardCharsets]))
 
 (def ^:private mac-arm {:os :macos :arch :aarch64})
 (def ^:private mac-x86 {:os :macos :arch :x86-64})
@@ -395,6 +396,27 @@
       (is (= #{(::driver/loader d)} (set (map :loader @calls))) "with the add-on's loader as its context classloader")
       (is (= #{"2 points" "0 points"} (set (map :description @calls))) "the frame, then the empty ones")
       (is (loaded? built "sample.helper") "its helper was required on the streaming thread, from the jar"))))
+
+(deftest udp-addon-datagram-counts-every-and-lit-point-test
+  (let [dir (temp-dir!)
+        _ (jar/build! dir "udp")
+        [status] (load! dir)
+        d (driver/lookup :test/udp-stream)
+        receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))
+        buf (byte-array 512)
+        packet (DatagramPacket. buf (alength buf))
+        session ((:open d) {:host "127.0.0.1" :port (.getLocalPort receiver)} {:id :p :scan-rate 30000 :fps 60})
+        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]]]
+    (try
+      (.setSoTimeout receiver 5000)
+      (is (= :loaded (:state status)))
+      (is (= {:transfers 1 :duration-us 100} (driver/with-loader d #((:send-frame! d) session frame))))
+      (.receive receiver packet)
+      (is (= (str (.getName (Thread/currentThread)) " 4 2")
+             (String. buf 0 (.getLength packet) StandardCharsets/UTF_8)))
+      (finally
+        ((:close! d) session)
+        (.close receiver)))))
 
 (deftest addons-dir-is-in-the-app-dir-test
   (let [app (temp-dir!)]
