@@ -591,6 +591,17 @@
     (is (seq (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
     (is (nil? (get (output-errors/snapshot) [:safety :p])))))
 
+(deftest unknown-zone-key-goes-dark-test
+  (state/swap-state! #(assoc-in % [:projectors :p] {:safety {:blocked-areas [[-1.0 -1.0 1.0 1.0]]}}))
+  (is (= [] (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))) "dark, not the whole range")
+  (is (= "A safety zone has keys this version doesn't know: :blocked-areas"
+         (get-in (output-errors/snapshot) [[:safety :p] :message]))
+      "the card's safety error says why")
+  (testing "the same zone with the key it means draws"
+    (state/swap-state! #(assoc-in % [:projectors :p :safety] {:blocked [[0.8 0.8 1.0 1.0]]}))
+    (is (seq (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
+    (is (nil? (get (output-errors/snapshot) [:safety :p])))))
+
 (deftest failing-calibration-is-still-clipped-test
   (run! effects/register-effect! failing-calibration-effects)
   (try

@@ -556,6 +556,15 @@
       (let [hw (assoc-in friday-on-a-bigger-rig [:projectors :projector-10-0-0-5-1 :safety] bad)]
         (is (nil? (rig-file/use-show-setup (rig-here) hw friday-calibration :projector-10-0-0-57-1)))))))
 
+(deftest show-zone-with-an-unknown-key-is-unreadable-test
+  (let [s (empty-rig)
+        newer {:blocked-areas [[-0.2 -1.0 0.2 -0.4]]}
+        hw (assoc-in friday-hardware [:projectors :projector-10-0-0-5-1 :safety] newer)]
+    (is (= ["Laser L"] (:unreadable (rig-file/set-up-question s hw))) "Set up rig names it, as any unreadable zone")
+    (is (= newer (get-in (rig-file/set-up-from-show s hw friday-chains (rig-file/pin-map s hw))
+                         [:projectors :projector-10-0-0-57-1 :safety]))
+        "copied as it is, so the stage keeps it dark")))
+
 (deftest group-copy-keeps-groups-with-lasers-test
   (let [beams {:id :group-beams :name "Beams" :color "#123456"}
         state (-> (rigged)
