@@ -217,37 +217,47 @@
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
+(defn- send-scan-requests
+  [socket addresses]
+  (let [errors (into [] (keep (fn [address]
+                                (try (send-scan-request socket address 1) nil
+                                     (catch Exception e
+                                       (log/warn (str "Scan request to " address " failed: " (.getMessage e)))
+                                       e))))
+                     addresses)]
+    (when (= (count errors) (count addresses))
+      (throw (first errors)))))
+
 (defn discover-devices
-  "The IDN-Hello devices that answer a scan of broadcast-address within
-   timeout-ms (default 3000), as a vector of device info maps."
-  ([broadcast-address]
-   (discover-devices broadcast-address 3000))
-  ([broadcast-address timeout-ms]
-   (let [socket (create-udp-socket)]
+  "The IDN-Hello devices that answer a scan of addresses (one broadcast address,
+   or several, each sent one request from one socket) within timeout-ms, each
+   [unit-id address] once. Throws the first send's error only when every send fails."
+  ([addresses]
+   (discover-devices addresses 3000))
+  ([addresses timeout-ms]
+   (let [addresses (into [] (distinct) (if (string? addresses) [addresses] addresses))
+         socket (create-udp-socket)]
      (.setBroadcast socket true)
      (try
-       (log/info "Scanning for IDN-Hello devices...")
-       (send-scan-request socket broadcast-address 1)
-       
-       (loop [devices []]
+       (log/info "Scanning for IDN-Hello devices at" (str/join ", " addresses))
+       (send-scan-requests socket addresses)
+       (loop [devices []
+              seen #{}]
          (if-let [response (receive-packet socket 1024 1000)]
-           (do
-             (log/debug (format "Received response from %s:%d"
-                               (.getHostAddress ^InetAddress (:address response))
-                               (:port response)))
-             (let [header (parse-packet-header (:data response))]
-               (if (= (:command header) CMD_SCAN_RESPONSE)
-                 (if-let [device-info (parse-scan-response (:data response))]
-                   (let [full-info (assoc device-info
-                                          :address (.getHostAddress ^InetAddress (:address response))
-                                          :port (:port response))]
-                     (log/debug "Device info:" device-info)
-                     (recur (conj devices full-info)))
-                   (do
-                     (log/debug "Left out a scan response too short for its struct:"
-                                (bytes-to-hex (:data response)))
-                     (recur devices)))
-                 (recur devices))))
+           (let [address (.getHostAddress ^InetAddress (:address response))
+                 header (parse-packet-header (:data response))]
+             (log/debug (format "Received response from %s:%d" address (:port response)))
+             (if (= (:command header) CMD_SCAN_RESPONSE)
+               (if-let [device-info (parse-scan-response (:data response))]
+                 (let [k [(:unit-id device-info) address]]
+                   (if (contains? seen k)
+                     (recur devices seen)
+                     (recur (conj devices (assoc device-info :address address :port (:port response))) (conj seen k))))
+                 (do
+                   (log/debug "Left out a scan response too short for its struct:"
+                              (bytes-to-hex (:data response)))
+                   (recur devices seen)))
+               (recur devices seen)))
            devices))
        (finally
          (.close socket))))))
@@ -300,15 +310,15 @@
            services))
 
 (defn discover-devices-with-services
-  "discover-devices, each device with :services, its laser outputs.
+  "discover-devices of addresses, each device with :services, its laser outputs.
    timeout-ms is the scan's (default 3000), service-timeout-ms each service
    map request's (default 1000)."
-  ([broadcast-address]
-   (discover-devices-with-services broadcast-address 3000 1000))
-  ([broadcast-address timeout-ms]
-   (discover-devices-with-services broadcast-address timeout-ms 1000))
-  ([broadcast-address timeout-ms service-timeout-ms]
-   (let [devices (discover-devices broadcast-address timeout-ms)]
+  ([addresses]
+   (discover-devices-with-services addresses 3000 1000))
+  ([addresses timeout-ms]
+   (discover-devices-with-services addresses timeout-ms 1000))
+  ([addresses timeout-ms service-timeout-ms]
+   (let [devices (discover-devices addresses timeout-ms)]
      (vec (for [device devices]
             (let [service-map (enumerate-device-services (:address device) service-timeout-ms)
                   laser-services (when service-map

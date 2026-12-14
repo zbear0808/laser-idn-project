@@ -59,3 +59,13 @@
   (is (= "no answer within 1 s" (discovery/no-answer-text 1000)))
   (is (= "no answer within 0.2 s" (discovery/no-answer-text 200)))
   (is (= "no answer within 1.5 s" (discovery/no-answer-text 1500))))
+
+(deftest idn-scans-every-interface-test
+  (let [asked (atom nil)]
+    (with-redefs [hello/discover-devices-with-services (fn [addresses & _] (reset! asked addresses) [])]
+      (#'discovery/idn-devices {:broadcast-address "255.255.255.255" :timeout-ms 100
+                                :broadcast-addresses ["192.168.1.255" "10.0.0.255"]})
+      (is (= ["255.255.255.255" "192.168.1.255" "10.0.0.255"] @asked)
+          "the limited broadcast, then each network's (a laptop on Wi-Fi with the DAC on Ethernet)")
+      (#'discovery/idn-devices {:broadcast-address "255.255.255.255" :timeout-ms 100 :broadcast-addresses []})
+      (is (= ["255.255.255.255"] @asked) "no network up: the limited broadcast alone"))))

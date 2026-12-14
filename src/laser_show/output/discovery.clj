@@ -46,9 +46,10 @@
         interfaces))
 
 (defn- idn-devices
-  [{:keys [broadcast-address timeout-ms]}]
-  (log/info (format "Scanning network for IDN devices (broadcast: %s)..." broadcast-address))
-  (let [devices (mapv (fn [device]
+  [{:keys [broadcast-address broadcast-addresses timeout-ms]}]
+  (let [addresses (into [broadcast-address] broadcast-addresses)
+        _ (log/info (format "Scanning network for IDN devices (broadcast: %s)..." (str/join ", " addresses)))
+        devices (mapv (fn [device]
                         {:address (:address device)
                          :host-name (let [name (:host-name device)]
                                       (if (str/blank? name) (:address device) name))
@@ -59,7 +60,7 @@
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
-                      (hello/discover-devices-with-services broadcast-address timeout-ms 1000))]
+                      (hello/discover-devices-with-services addresses timeout-ms 1000))]
     (log/info (format "Found %d IDN device(s)" (count devices)))
     (doseq [device devices]
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))
