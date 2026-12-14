@@ -172,8 +172,8 @@
 
 (defn startup-show
   "{:state :reopened? :notice}: state on the first show recent.edn names,
-   opened as File > Open opens it, else as it is, with
-   [:recent :path] set either way; :notice says why that show couldn't open."
+   opened as File > Open opens it, else as it is, [:recent :path] set; :notice
+   says why it couldn't open, or names its effects this build doesn't have."
   [state recent-path]
   (let [state (assoc-in state [:recent :path] recent-path)
         file-path (first (:projects (recent-file/read-file recent-path)))]
@@ -189,7 +189,9 @@
                                       {:reason read-reason})]
         (if opened
           (do (log/info "Reopened" file-path)
-              {:state opened :reopened? true})
+              (if-let [text (menu/unknown-effects-text opened)]
+                {:state opened :reopened? true :notice text}
+                {:state opened :reopened? true}))
           {:state state
            :reopened? false
            :notice (str "Couldn't reopen " (.getName (io/file file-path)) ": " reason ". Started on the default show.")})))))

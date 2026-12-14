@@ -517,6 +517,30 @@
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
+(deftest unknown-calibration-effect-darkens-the-laser-test
+  (output-errors/clear!)
+  (try
+    (let [frame [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]
+          unknown {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}}
+          curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
+                  :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
+                           :g-curve-points [[0.0 0.0] [1.0 1.0]]
+                           :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+          apply-projector-effects #'me/apply-projector-effects
+          message #(get-in (output-errors/snapshot) [[% :proj-a] :message])]
+      (dotimes [_ 3]
+        (is (= [] (apply-projector-effects frame :proj-a [curves unknown] {:time-ms 0 :bpm 120.0})) "that laser is dark"))
+      (is (= "Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark"
+             (message :projector-effects))
+          "an error on its card, naming the effect")
+      (is (= 3 (get-in (output-errors/snapshot) [[:projector-effects :proj-a] :count])) "reported each frame, never cleared between")
+      (is (nil? (message :calibration)) "not a skip: nothing was skipped")
+      (testing "it clears once the chain has no unknown effect"
+        (is (seq (apply-projector-effects frame :proj-a [curves] {:time-ms 0 :bpm 120.0})))
+        (is (nil? (message :projector-effects)))))
+    (finally
+      (output-errors/clear!))))
+
 (def ^:private lit-line
   [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]])
 
