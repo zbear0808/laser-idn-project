@@ -193,6 +193,16 @@
 (defn- zoom-slider-pref []
   (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
 
+(deftest timeline-chase-tooltips-name-the-timecode-source-test
+  (open-toolbar-editor-at! 1400)
+  (events/write-state! #(-> %
+                            (assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
+                            (assoc-in [:backend :timecode] {:source :ltc :state :running :fps 25 :text "01:02:03:10"})))
+  (ui/wait-for! #(some? (in-editor "#timeline-mtc-chip")))
+  (doseq [id ["#timeline-to-start" "#timeline-play" "#timeline-stop"]]
+    (ui/wait-for! #(= "Following LTC (Settings → Timecode)"
+                      (ui/on-fx-thread (fn [] (some-> ^javafx.scene.control.Control (in-editor id) .getTooltip .getText)))))))
+
 (deftest timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)
   (ui/wait-for! show-editor/editor-shown?)
