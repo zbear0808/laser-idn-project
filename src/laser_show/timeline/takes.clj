@@ -129,9 +129,7 @@
 (defn- lane-item [items track-id take-id item-id]
   (some #(when (and (= item-id (:id %)) (= take-id (:take-id %)) (= track-id (:track-id %))) %) items))
 
-(defn copy-source
-  "The lane item a main-lane copy came from, while it is still on its
-   take of the copy's track, else nil."
+(defn- copy-source
   [items copy]
   (let [{:keys [take-id item-id]} (:take/source copy)]
     (when (and take-id (nil? (:take-id copy)))
@@ -267,9 +265,7 @@
                     (assoc :timeline/start s' :timeline/duration (- e' s'))
                     (with-offset (+ (clip-offset item) (- s' s)))))))))
 
-(defn normalize-spans
-  "A take's :spans in normal form: finite pairs, none before 0, merged,
-   none under min-clip-length; spans itself when it is already."
+(defn- normalize-spans
   [spans]
   (if-not (sequential? spans)
     []
