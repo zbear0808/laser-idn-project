@@ -97,6 +97,7 @@ Bars don't need to line up, only beats (bar sync is parked, below).
 3. **Follow (R5):** a matched track playing on a CDJ plays its show at the right beat; ±8 % pitch stays in step; moving Master switches shows; on a CDJ-3000 a hot-cue jump moves the show at once; pause goes dark. Record the position jitter (k5) and the latency setting that looks right.
 4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
 5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
+6. **Instant double:** with two CDJs, load a track that's already on the other deck (an instant double) and check the new deck shows its title in Settings (metadata vs status ordering; real-peers lane A).
 
 ## H12 · A USB DAC through an add-on (P2)
 
