@@ -350,8 +350,9 @@
                            :style-class ["text-small" "label-secondary"]}]}}))
 
 (defn- card-load
-  [{:keys [fx/context id limit blocked]}]
-  (let [{:keys [load] :as l} (fx/sub-ctx context subs/projector-load id)
+  [{:keys [fx/context card]}]
+  (let [{:keys [id limit] blocked :blocked-areas} card
+        {:keys [load] :as l} (fx/sub-ctx context subs/projector-load id)
         pct (when load (load-warning/load-percent load))
         note (load-warning/load-note-text l)]
     {:fx/type :v-box
@@ -362,15 +363,19 @@
                  :blocked blocked
                  :size thumbnail-size
                  :meter (when pct {:fx/type load-meter :id id :load load :pct pct})}
-                (cond-> {:fx/type :label
-                         :id (str "rig-card-load-note-" (text/id-text id))
-                         :text (or note "")
-                         :min-height 13
-                         :pref-height 13
-                         :max-width (- card-width 12)
-                         :style "-fx-font-size: 10;"
-                         :style-class ["label-secondary"]}
-                  (seq note) (assoc :tooltip {:fx/type :tooltip :text note}))]}))
+                (update (card-badges card) :children
+                        #(into [(cond-> {:fx/type :label
+                                         :id (str "rig-card-load-note-" (text/id-text id))
+                                         :text (or note "")
+                                         :visible (boolean (seq note))
+                                         :managed (boolean (seq note))
+                                         :min-height 13
+                                         :pref-height 13
+                                         :max-width (- card-width 12)
+                                         :style "-fx-font-size: 10;"
+                                         :style-class ["label-secondary"]}
+                                  (seq note) (assoc :tooltip {:fx/type :tooltip :text note}))]
+                               %))]}))
 
 (defn- card-driver-info
   [{:keys [fx/context id]}]
@@ -392,9 +397,8 @@
   [(card-title card)
    (card-host card)
    {:fx/type card-status :card card}
-   (card-badges card)
    {:fx/type card-driver-info :id (:id card)}
-   {:fx/type card-load :id (:id card) :limit (:limit card) :blocked (:blocked-areas card)}])
+   {:fx/type card-load :card card}])
 
 (defn- card-menu-items
   [{:keys [id host driver device-key enabled? multi-output? identifiable?]} outputting?]
@@ -529,7 +533,7 @@
 
 (defn- cards-height
   [n detail-line?]
-  (+ 72 6 thumbnail-size 2 14 18 (if detail-line? 14 0) (if (> n 6) 8 0)))
+  (+ 72 6 thumbnail-size 2 18 (if detail-line? 14 0) (if (> n 6) 8 0)))
 
 (defn- strip-height
   [rows n detail-line?]
