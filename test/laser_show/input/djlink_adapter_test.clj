@@ -29,9 +29,9 @@
 (def ^:private stick-pdb "test-resources/rekordbox/usb-pdb/PIONEER/rekordbox/export.pdb")
 
 (defn- stick-metadata
-  ^TrackMetadata [player rekordbox-id]
+  ^TrackMetadata [source-player rekordbox-id]
   (with-open [db (Database. (File. ^String stick-pdb))]
-    (TrackMetadata. (DataReference. (int player) CdjStatus$TrackSourceSlot/USB_SLOT (int rekordbox-id)) db nil)))
+    (TrackMetadata. (DataReference. (int source-player) CdjStatus$TrackSourceSlot/USB_SLOT (int rekordbox-id)) db nil)))
 
 (defn- metadata-update
   ^TrackMetadataUpdate [player metadata]
@@ -60,9 +60,12 @@
 (defn- precise! [listeners opts]
   (.positionReported ^PrecisePositionListener (:precise listeners) (packets/->precise-position opts)))
 
-(defn- metadata! [listeners player rekordbox-id]
+(defn- metadata-from! [listeners player source-player rekordbox-id]
   (.metadataChanged ^TrackMetadataListener (:metadata listeners)
-                    (metadata-update player (some->> rekordbox-id (stick-metadata player)))))
+                    (metadata-update player (some->> rekordbox-id (stick-metadata source-player)))))
+
+(defn- metadata! [listeners player rekordbox-id]
+  (metadata-from! listeners player player rekordbox-id))
 
 (defn- signature! [listeners player signature]
   (.signatureChanged ^SignatureListener (:signature listeners) (SignatureUpdate. (int player) signature)))
@@ -124,7 +127,10 @@
     (let [status (packets/->cdj-status {:player 2})]
       (is (= (set (keys (fx/status 2))) (set (keys (#'djlink/status->map status)))))
       (is (= (fx/status 2 :source [2 "USB_SLOT" 1]) (#'djlink/status->map status)))
-      (is (= (set (keys fx/strobe-metadata)) (set (keys (#'djlink/metadata->map (stick-metadata 2 1))))))
+      (is (= (conj (set (keys fx/strobe-metadata)) :source) (set (keys (#'djlink/metadata->map (stick-metadata 2 1)))))
+          "and the adapter's metadata names the track it is for")
+      (is (= [2 "USB_SLOT" 1] (:source (#'djlink/metadata->map (stick-metadata 2 1))))
+          "in the status's :source shape")
       (is (= (set (keys (fx/position)))
              (set (keys (#'djlink/position->map
                          (packets/precise-position-update (packets/->precise-position {:player 2}) status)))))))))
@@ -150,8 +156,8 @@
       (is (= {:playing? false :on-air? false :master? true :started-at now-ms}
              (select-keys (get (sent-decks) 2) [:playing? :on-air? :master? :started-at]))))))
 
-(deftest the-deck-bpm-is-the-tracks-not-the-status-test
-  (testing "the status's BPM and pitch reach no deck: :bpm is the track's (metadata), pitch comes with positions"
+(deftest the-deck-bpm-is-the-tracks-for-now-test
+  (testing "pins today's behaviour, an open owner question (D1): :bpm is the track's (metadata), not the status's BPM or pitch"
     (let [l (adapter-listeners)]
       (status! l {:player 2 :rekordbox-id 1 :playing? true :bpm 127.5 :pitch 1.06 :beat 33 :beat-within-bar 3})
       (is (nil? (:bpm (get (sent-decks) 2))))
@@ -191,6 +197,20 @@
       (is (= {:loaded? false :track nil :bpm nil :playing? false}
              (select-keys (get (sent-decks) 2) [:loaded? :track :bpm :playing?])))
       (is (nil? (get-in @@#'djlink/!snapshot [:players 2 :metadata]))))))
+
+(deftest metadata-before-the-status-that-loads-it-test
+  (testing "an instant double: beat-link's hot cache can deliver the metadata before our status listener runs"
+    (let [l (adapter-listeners)]
+      (status! l {:player 2 :rekordbox-id 1 :playing? true})
+      (metadata! l 2 1)
+      (signature! l 2 "sig-1")
+      (metadata-from! l 2 3 2)
+      (signature! l 2 "sig-2")
+      (is (nil? (:track (get (sent-decks) 2))) "not shown against the old track's status")
+      (status! l {:player 2 :source-player 3 :rekordbox-id 2})
+      (is (= {:title "Demo Track 2" :artist "Loopmasters" :duration-ms 128000 :signature "sig-2"}
+             (:track (get (sent-decks) 2))))
+      (is (= 120.0 (:bpm (get (sent-decks) 2)))))))
 
 (deftest a-track-loaded-from-another-player-test
   (let [l (adapter-listeners)]
