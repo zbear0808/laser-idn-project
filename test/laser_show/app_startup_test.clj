@@ -78,9 +78,9 @@
     (fn [^File dir]
       (let [recent (str (io/file dir "recent.edn"))
             show (str (io/file dir "newer.zip"))
-            s (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]]
-                        {:items [{:type :preset :id (random-uuid) :preset-id :star
-                                  :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})]
+            s (tg/with-cue (domains/build-initial-state) [0 0]
+                           {:items [{:type :preset :id (random-uuid) :preset-id :star
+                                     :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})]
         (is (:saved? (persistent/write-project! show (persistent/project-files s))))
         (recent-file/write! recent [show])
         (let [{:keys [reopened? notice]} (app/startup-show (default-show) recent)]
