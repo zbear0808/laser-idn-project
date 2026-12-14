@@ -95,9 +95,11 @@
                                  (pin-map state hardware))))
 
 (defn set-up?
-  "Is the rig set up: is some laser turned on (rig/enabled?)?"
+  "Is the rig set up: is some laser turned on (rig/enabled?), or does the
+   stored order list one (a rig set up from a show, its lasers still off)?"
   [state]
-  (boolean (some rig/enabled? (vals (:projectors state)))))
+  (boolean (or (some rig/enabled? (vals (:projectors state)))
+               (seq (get-in state [:rig :order])))))
 
 (defn- show-lasers
   [hardware]
@@ -117,6 +119,9 @@
 
 (def ^:private identity-keys
   [:host :port :service-id :service-name :unit-id :stable-id :driver :driver-config])
+
+(def ^:private kept-here-keys
+  (conj identity-keys :enabled?))
 
 (defn- matched-by-ip
   [state hardware]
@@ -160,8 +165,8 @@
                       show-p (incoming-safety (get-in hardware [:projectors id]))
                       here (get-in s [:projectors r])]
                   (cond-> (assoc-in s [:projectors r] (if here
-                                                        (merge (apply dissoc show-p identity-keys) (select-keys here identity-keys))
-                                                        show-p))
+                                                        (merge (apply dissoc show-p kept-here-keys) (select-keys here kept-here-keys))
+                                                        (assoc show-p :enabled? false)))
                     (get chains id) (assoc-in [:chains :projector-effects r] (get chains id)))))
               s
               ids)
@@ -173,9 +178,9 @@
                  (or (:virtual-projectors hardware) {})))))
 
 (defn set-up-from-show
-  "state with a show's rig as this rig (Set up rig, 09 §7): its lasers
-   brought on at pin-map's ids, with its order, middle laser and split width;
-   pins-then pins follow. chains is the show's [:chains :projector-effects]."
+  "state with a show's rig as this rig (Set up rig, 09 §7): its lasers at
+   pin-map's ids (a new one off, one here keeping its On), its order, middle
+   laser and split width; pins-then pins follow. chains: its calibration."
   [state hardware chains pins-then]
   (let [pins (pin-map state hardware)
         ids (show-lasers hardware)
@@ -292,7 +297,8 @@
 
 (defn import-new-lasers
   "state with the show's lasers this rig lacks brought on at their pins'
-   ids, after the rest by IP; a laser already here and the order never change."
+   ids, after the rest by IP, each off, with the show's zone and calibration;
+   a laser already here and the order never change."
   [state hardware chains pins-then]
   (let [pins (pin-map state hardware)
         ids (filterv #(not (contains? (:projectors state) (get pins %))) (show-lasers hardware))]

@@ -75,8 +75,9 @@
     (ui/wait-for! #(some? (added-lsps)))
     (let [[id p] (added-lsps)]
       (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
-              :stable-id [:manual :lsps id] :enabled? true}
-             (select-keys p [:name :driver :driver-config :stable-id :enabled?])))
+              :stable-id [:manual :lsps id] :enabled? false}
+             (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
+          "added off, like a scanned one")
       (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (ui/wait-for! #(= "LSPS · 127.0.0.1:7266" (card-address id)))
       (testing "its settings: the driver, read only, and its fields"
@@ -88,7 +89,7 @@
 (deftest idn-fields-unchanged-test
   (let [robot (ui/robot)]
     (open-add-manual! robot)
-    (ui/assert-text! "#add-projector-intro" "Choose the output type and enter its connection details.")
+    (ui/assert-text! "#add-projector-intro" "Choose the output type and enter its connection details. It's added off: turn it on from its card.")
     (is (= :idn (ui/on-fx-thread #(.getValue ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))
         "IDN first, as before")
     (is (= [:idn :lsps] (ui/on-fx-thread #(vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))))
@@ -576,6 +577,11 @@
       (ui/wait-for! #(some? (added-lsps)))
       (let [[id] (added-lsps)
             status-sel (str "#projector-status-" (id-text id))]
+        (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
+        (ui/check! robot (str "#rig-card-enable-" (id-text id)))
+        (ui/wait-for! #(ui/window-showing? "Turn on Bridge?"))
+        (ui/click! robot "#confirm-ok")
+        (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors id :enabled?])))
         (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
         (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))

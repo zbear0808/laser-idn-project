@@ -634,7 +634,8 @@
 (deftest enable-device-is-refused-while-locked-test
   (let [s0 (-> (starter)
                (assoc-in [:projectors :n1] {:name "Nova 1" :driver :acme/nova :enabled? false :zone-groups []
-                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]})
+                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
+                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (history/mark-clean))
         event {:event/type :projectors/enable-device :driver :acme/nova :device-key "NV-1" :enabled? true}]
     (is (contains? show-lock/blocked-events :projectors/enable-device) "next to :projectors/enable-all-by-ip")

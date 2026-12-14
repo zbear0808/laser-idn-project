@@ -233,26 +233,27 @@
         laser (get-in set-up [:projectors :projector-10-0-0-57-1])]
     (is (false? (rig-file/set-up? s)) "no laser on: the question comes up")
     (is (true? (rig-file/set-up? set-up)))
-    (testing "a laser already here keeps its id and address, and takes everything else from the show"
+    (testing "a laser already here keeps its id, address and On, and takes everything else from the show"
       (is (= {:host "10.0.0.57" :port 7300 :service-id 1 :stable-id [:unit unit-l 1]}
              (select-keys laser [:host :port :service-id :stable-id])))
-      (is (= {:name "Laser L" :enabled? true :scan-rate 30000 :zone-groups [:graphics] :tags #{:graphics}
+      (is (= {:name "Laser L" :enabled? false :scan-rate 30000 :zone-groups [:graphics] :tags #{:graphics}
               :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked [[-0.2 -0.2 0.2 0.2]]}}
              (select-keys laser [:name :enabled? :scan-rate :zone-groups :tags :safety])))
       (is (= [:corner-pin] (mapv :effect-id (get-in set-up [:chains :projector-effects :projector-10-0-0-57-1 :items])))
           "and its calibration"))
     (testing "matched by address: the same"
-      (is (= ["SR Beam" true "10.0.0.9"] ((juxt :name :enabled? :host) (get-in set-up [:projectors :projector-10-0-0-9-1])))))
+      (is (= ["SR Beam" false "10.0.0.9"] ((juxt :name :enabled? :host) (get-in set-up [:projectors :projector-10-0-0-9-1])))))
     (testing "a laser the show had off doesn't come: the show wasn't made with it"
       (is (not (contains? (:projectors set-up) :projector-10-0-0-8-1))))
     (testing "the order, the middle laser and the split width are the show's, in this rig's ids"
       (is (= {:order [:projector-10-0-0-9-1 :projector-10-0-0-57-1] :middle :none :split-width 0.9} (:rig set-up))))
     (testing "the virtual projector, on its laser here"
       (is (= :projector-10-0-0-57-1 (get-in set-up [:virtual-projectors :vp-l :parent-projector-id]))))
-    (testing "a laser that isn't here is added, with its setup"
+    (testing "a laser that isn't here is added, with its setup, off"
       (let [s (update (empty-rig) :projectors dissoc :projector-10-0-0-9-1)
             set-up (rig-file/set-up-from-show s friday-hardware friday-chains (rig-file/pin-map s friday-hardware))]
-        (is (= (get-in friday-hardware [:projectors :projector-10-0-0-9-1]) (get-in set-up [:projectors :projector-10-0-0-9-1])))
+        (is (= (assoc (get-in friday-hardware [:projectors :projector-10-0-0-9-1]) :enabled? false)
+               (get-in set-up [:projectors :projector-10-0-0-9-1])))
         (is (= [:rgb-curves] (mapv :effect-id (get-in set-up [:chains :projector-effects :projector-10-0-0-9-1 :items]))))))
     (testing "a pin renamed when the show was opened follows a laser the rig found since"
       (let [opened (update (empty-rig) :projectors dissoc :projector-10-0-0-9-1)
@@ -597,9 +598,9 @@
     (is (= {:driver :lsps :driver-config (:driver-config bridge) :stable-id (:stable-id bridge)}
            (select-keys laser [:driver :driver-config :stable-id]))
         "its driver and the driver's settings are connection data: this rig's")
-    (is (= {:name "Bridge (Friday)" :enabled? true :scan-rate 30000 :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}
+    (is (= {:name "Bridge (Friday)" :enabled? false :scan-rate 30000 :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}
            (select-keys laser [:name :enabled? :scan-rate :safety]))
-        "everything else is the show's")
+        "everything else is the show's, but its On: this rig's")
     (testing "an IDN laser here never takes a driver from the show, nor another driver's laser IDN's address"
       (let [idn-here (assoc (domains/build-initial-state) :projectors {:projector-10-0-0-5-1 laser-l})
             odd {:projectors {:projector-10-0-0-5-1 (assoc laser-l :driver :lsps :driver-config {:host "h"}
@@ -634,3 +635,32 @@
     (testing "one here with the same stable id is matched"
       (let [here (assoc-in here [:projectors :projector-77] (assoc bridge :name "Bridge here"))]
         (is (= :projector-77 (get (rig-file/pin-map here hardware) :projector-1763560000000)))))))
+
+(deftest import-and-set-up-bring-new-lasers-off-test
+  (let [here (-> (empty-rig)
+                 (update :projectors dissoc :projector-10-0-0-9-1)
+                 (assoc-in [:projectors :projector-10-0-0-57-1 :enabled?] true))
+        imported (rig-file/import-new-lasers here friday-hardware friday-chains (rig-file/pin-map here friday-hardware))
+        set-up (rig-file/set-up-from-show here friday-hardware friday-chains (rig-file/pin-map here friday-hardware))]
+    (doseq [[label s] [["Import" imported] ["Set up rig" set-up]]]
+      (testing label
+        (is (false? (get-in s [:projectors :projector-10-0-0-9-1 :enabled?]))
+            "a laser that comes in comes in off, as a scan finds one")
+        (is (= {:zone-groups [] :exclude-from-all? true}
+               (select-keys (get-in s [:projectors :projector-10-0-0-9-1]) [:zone-groups :exclude-from-all?]))
+            "with the show's setup")
+        (is (= [:rgb-curves] (mapv :effect-id (get-in s [:chains :projector-effects :projector-10-0-0-9-1 :items])))
+            "and its calibration")))
+    (testing "a laser already here keeps its own On"
+      (is (true? (get-in set-up [:projectors :projector-10-0-0-57-1 :enabled?])))
+      (is (false? (get-in (rig-file/set-up-from-show (empty-rig) friday-hardware friday-chains
+                                                     (rig-file/pin-map (empty-rig) friday-hardware))
+                          [:projectors :projector-10-0-0-57-1 :enabled?]))
+          "off here, off after, though the show had it on"))))
+
+(deftest set-up-counts-a-stored-order-test
+  (let [s (empty-rig)]
+    (is (false? (rig-file/set-up? s)) "every laser off and no order: the set-up question")
+    (is (true? (rig-file/set-up? (assoc-in s [:projectors :projector-10-0-0-9-1 :enabled?] true))) "a laser on")
+    (is (true? (rig-file/set-up? (assoc-in s [:rig :order] [:projector-10-0-0-9-1 :projector-10-0-0-57-1])))
+        "every laser off, but the rig has its order: set up from a show, its lasers still off")))

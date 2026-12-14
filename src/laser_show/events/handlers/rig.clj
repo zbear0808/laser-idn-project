@@ -182,12 +182,23 @@
   [{:keys [group-ids state]}]
   {:state (rig-file/add-groups-to-show state group-ids)})
 
+(defn- imported-text
+  [state after file]
+  (let [ids (rig/effective-order (get-in after [:rig :order])
+                                 (apply dissoc (:projectors after) (keys (:projectors state))))]
+    (when (seq ids)
+      (str "Imported " (guard/names-text (map #(rig/projector-name after %) ids))
+           (when file (str " from " file)) ", off."))))
+
 (defn- handle-import-new-lasers
   [{:keys [state]}]
-  (let [{:keys [hardware chains pins]} (opened-show state)]
+  (let [{:keys [hardware chains pins file]} (opened-show state)]
     (if (seq (:projectors hardware))
-      {:state (-> (rig-file/import-new-lasers state hardware chains pins)
-                  (assoc-in [:ui :dialogs :rig-report :pins] (rig-file/pin-map state hardware)))}
+      (let [after (-> (rig-file/import-new-lasers state hardware chains pins)
+                      (assoc-in [:ui :dialogs :rig-report :pins] (rig-file/pin-map state hardware)))]
+        (if-let [text (imported-text state after file)]
+          (h/show-notice after text :info)
+          {:state after}))
       {:state state})))
 
 (defn- what-text [what]

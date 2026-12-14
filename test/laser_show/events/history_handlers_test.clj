@@ -224,7 +224,8 @@
 
 (deftest undo-emits-engine-refresh-when-projectors-change-test
   (let [streaming (assoc-in (test-state) [:backend :streaming :running?] true)
-        s1 (pipeline/run-event streaming {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})
+        s1 (-> (pipeline/run-event streaming {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})
+               (update :projectors update-vals #(assoc % :enabled? true)))
         effects (pipeline {:event/type :edit/undo :state s1})]
     (is (seq (:projectors s1)))
     (is (= {} (get-in effects [:multi-engine/refresh :projectors]))

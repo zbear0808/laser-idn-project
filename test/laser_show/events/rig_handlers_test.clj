@@ -393,3 +393,9 @@
       (let [bare (rig-state)]
         (is (identical? bare (handle bare {:event/type :rig/request-forget})))
         (is (= {:state bare} (handlers/handle-event {:event/type :rig/forget-projector :state bare})))))))
+
+(deftest import-says-what-came-in-off-test
+  (let [imported (:state (pipeline/event-effects (reporting) {:event/type :rig/import-new-lasers}))]
+    (is (false? (get-in imported [:projectors :d :enabled?])) "it comes in off")
+    (is (= "Imported Laser D from friday.zip, off." (get-in imported [:ui :notice :text])))
+    (is (= :info (get-in imported [:ui :notice :level])))))

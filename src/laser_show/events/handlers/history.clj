@@ -215,6 +215,7 @@
    :projectors/add-blocked-area "Add Blocked Area"
    :projectors/remove-blocked-area "Remove Blocked Area"
    :projectors/copy-safety "Copy Safety Zone"
+   :projectors/accept-whole-range "Keep Whole Range"
    :projectors/set-enabled "Turn Projector On or Off"
    :projectors/enable-device "Turn Device On or Off"
    :projectors/set-exclude-from-all "Exclude From All"
