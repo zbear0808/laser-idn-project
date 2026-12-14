@@ -1,6 +1,6 @@
 # A downloadable alpha build per OS
 
-**Status:** In progress: P1–P3 built on `release-build/p1-p3` (`212c6d5b`, `427a1cc3`, `4e4bf458`, `a6324b42`; [as built](as-built-p1-p3.md)); P4, P5 next (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0
+**Status:** In progress: P1–P3 on master (`212c6d5b`, `427a1cc3`, `4e4bf458`, `a6324b42`; [as built](as-built-p1-p3.md)); P4, P5 built on `release-build/p4-p5` (`85466a30` … `44a36546`; [as built](as-built-p4-p5.md)), to merge (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0
 **Depends on:** diagnostics/P1 (the About version line, which reads `Implementation-Version`), diagnostics/P2 (the log file the launcher smoke reads), machine-settings/P1 (`laser-show.app-dir` and the per-OS folders INSTALL.md names); the licence files on master since `853b99f6` (LICENSE, `LICENSE-EXCEPTIONS.md`, `licenses/`, `THIRD-PARTY-NOTICES.md`; P3); alpha-safety-gaps/P2 (the laser-safety text, P5)   **Supersedes:** none (carries `plans/2026-12-03-improvement-review/06-testing-build-tooling.md` L1 and #16's manifest half)   **Related findings:** alpha-readiness 06 F1–F4, F7–F9, F11, F13; 01 F12
 
 **Tier 1 by its paths:** it touches `build.clj`, `.github/workflows/release.yml`, `dev/jar_smoke.clj`, docs and one docs test. No saved file, wire format, outside API, engine lifecycle or safety path, so no contract file. It's on the template because it has five phases.
