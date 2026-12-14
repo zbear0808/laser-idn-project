@@ -4,14 +4,14 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.starter :as starter]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]))
 
 (deftest starter-vibes-name-starter-cues-test
-  (let [cues (starter/create-starter-cue-chains)
-        {:keys [order next-id settings] :as vibes} (starter/create-starter-vibes)
+  (let [{:keys [order next-id settings] :as vibes} (starter/create-starter-vibes)
         named (fn [vibe] (concat (get-in vibe [:hit :cells]) (get-in vibe [:accent :cells])
                                  [(get-in vibe [:flash :cue])] (some-> (:bed vibe) vector)))
         state (-> (domains/build-initial-state)
@@ -24,7 +24,7 @@
     (is (= (:settings library/empty-library) settings))
     (doseq [vibe (vals (:library vibes))
             cell (named vibe)]
-      (is (seq (get-in cues [cell :items])) (str (:name vibe) " names " cell ", a starter cue")))
+      (is (seq (:items (tg/cue-at state cell))) (str (:name vibe) " names " cell ", a starter cue")))
     (testing "every cell they name can play"
       (doseq [vibe (vals (:library vibes))
               :let [cells (named vibe)]]
