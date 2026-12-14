@@ -28,7 +28,7 @@
    show [:show id]; :requests for the show clock. Where each cue is never
    reaches app state: views draw it from show-time/latest."
   {:playing? {:default false
-              :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
+              :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while BLACKOUT is on ([:vibe-runtime :blackout?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-blackout); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a grid cell [col row] or a
                        show [:show id] (timeline.shows/play-key), with no position:

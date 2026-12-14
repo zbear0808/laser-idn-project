@@ -10,7 +10,8 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.engine :as engine]
-            [laser-show.vibes.library :as library]))
+            [laser-show.vibes.library :as library]
+            [laser-show.vibes.watchdog :as watchdog]))
 
 (def ^:private shape
   {:items [{:type :preset :preset-id :circle}]})
@@ -30,6 +31,7 @@
 (defn- press [state role t] (:state (engine/press state {:role role :time t})))
 (defn- release [state role t] (:state (engine/release state {:role role :time t})))
 (defn- tap [state role t] (-> state (press role t) (release role (+ t 50))))
+(defn- dark-restore [state t] (-> state (press :blackout t) (release :blackout (+ t engine/restore-hold-ms))))
 
 (defn- rt [state & ks] (get-in state (into [:vibe-runtime] ks)))
 (defn- intent [state cell] (get-in state [:playback :active-cues cell]))
@@ -230,15 +232,15 @@
       (doseq [role [:hit :accent :flash :vibe]]
         (is (= {:state state} (engine/press state {:role role :time 1400})) (str role)))
       (is (= {:state state} (engine/release state {:role :hit :time 1500})) "nothing is held"))
-    (testing "pressed again, HIT plays"
-      (let [s (-> state (press :blackout 1600) (press :hit 1700))]
+    (testing "held for a second and let go, HIT plays"
+      (let [s (-> state (dark-restore 1600) (press :hit 2700))]
         (is (some? (rt s :voices :hit)))))))
 
 (deftest blackout-off-restores-the-bed-test
   (let [s1 (-> (two-looks) (tap :hit 1000))
         bed-run (rt s1 :voices :bed :run)
-        s2 (press s1 :blackout 1100)
-        {:keys [state dispatch]} (engine/press s2 {:role :blackout :time 1200})
+        s2 (-> s1 (press :blackout 1100) (press :blackout 1200))
+        {:keys [state dispatch]} (engine/release s2 {:role :blackout :time 2200})
         {:keys [cell run]} (rt state :voices :bed)]
     (is (false? (rt state :blackout?)))
     (is (= {:event/type :transport/play} dispatch))
@@ -246,6 +248,52 @@
     (is (not= bed-run run))
     (is (= #{[0 1]} (playing state)) "the sustained hit doesn't")
     (is (fx-on? state [0 3]) "and the FX set")))
+
+(deftest blackout-on-is-idempotent-test
+  (let [s0 (-> (two-looks) (tap :hit 1000))
+        on (engine/blackout-on s0)]
+    (is (= (engine/press s0 {:role :blackout :time 1100}) on) "off: the same as a press")
+    (is (true? (rt (:state on) :blackout?)))
+    (is (= {:state (:state on)} (engine/blackout-on (:state on))) "on: nothing, never off")))
+
+(deftest a-press-while-dark-starts-a-hold-test
+  (let [dark (-> (two-looks) (tap :hit 1000) (press :blackout 1100))
+        {:keys [state dispatch]} (engine/press dark {:role :blackout :time 9500 :src :pad})]
+    (is (= {:blackout {:at 9500 :src :pad}} (rt state :held)) "the hold, timed from the press")
+    (is (true? (rt state :blackout?)) "still dark")
+    (is (= (:playback dark) (:playback state)))
+    (is (nil? dispatch))))
+
+(deftest a-hold-of-a-second-brings-the-light-back-test
+  (let [dark (-> (two-looks) (tap :hit 1000) (press :blackout 1100) (press :blackout 9500))
+        {:keys [state dispatch]} (engine/release dark {:role :blackout :time (+ 9500 engine/restore-hold-ms)})]
+    (is (= 1000 engine/restore-hold-ms))
+    (is (false? (rt state :blackout?)))
+    (is (= {} (rt state :held)))
+    (is (= 10500 (rt state :entered-at)))
+    (is (= [0 1] (rt state :voices :bed :cell)) "the bed comes back")
+    (is (fx-on? state [0 3]) "and the FX set")
+    (is (= {:event/type :transport/play} dispatch) "then the held cues, through Play")))
+
+(deftest a-short-or-lost-hold-never-restores-test
+  (let [dark (-> (two-looks) (tap :hit 1000) (press :blackout 1100))
+        held (press dark :blackout 5000)]
+    (testing "a tap: nothing but the notice"
+      (let [{:keys [state]} (engine/release held {:role :blackout :time 5999})]
+        (is (true? (rt state :blackout?)))
+        (is (= {} (rt state :held)))
+        (is (= "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back." (get-in state [:ui :notice :text])))))
+    (testing "focus lost, or the device retired: the hold goes and it stays dark"
+      (doseq [event [{:only :pad :time 7000} {:only :input :roles #{:blackout} :time 7000} {:only nil :time 7000}]]
+        (let [state (:state (engine/release-all (assoc-in held [:vibe-runtime :held :blackout :src] (or (:only event) :pad)) event))]
+          (is (true? (rt state :blackout?)) (pr-str event))
+          (is (= {} (rt state :held)) (pr-str event)))))
+    (testing "the watchdog reports a BLACKOUT held past its limit, and its release only lets go"
+      (is (some #{{:event/type :vibe/release :role :blackout :reason :watchdog}} (watchdog/due held 66000 {})))
+      (let [{:keys [state]} (engine/release held {:role :blackout :reason :watchdog :time 66000})]
+        (is (true? (rt state :blackout?)))
+        (is (= {} (rt state :held)))
+        (is (= {:role :blackout :why :stuck-key} (rt state :problem)))))))
 
 (deftest empty-pool-reports-a-problem-test
   (let [s0 (-> (starter)
@@ -539,7 +587,7 @@
       (let [s (-> s0 (press :blackout 1500) (edited 2000 library/remove-vibe :vibe-1))]
         (is (= :vibe-2 (rt s :current)))
         (is (not (fx-on? s [1 3])))
-        (is (fx-on? (press s :blackout 2500) [1 3]))))))
+        (is (fx-on? (dark-restore s 2500) [1 3]))))))
 
 (deftest fx-set-edits-switch-the-playing-vibe-test
   (let [s0 (-> (starter) (with-vibe :vibe-1 {:fx [[0 3]]}) (tap :hit 1000))
@@ -559,7 +607,7 @@
       (is (not (fx-on? (edited (with-vibe (starter) :vibe-1 {:fx [[0 3]]}) 2000 library/toggle-fx :vibe-1 :fx [1 3]) [1 3])))
       (let [s (-> s0 (press :blackout 1500) (edited 2000 library/toggle-fx :vibe-1 :fx [1 3]))]
         (is (not (fx-on? s [1 3])))
-        (is (fx-on? (press s :blackout 2500) [1 3]))))
+        (is (fx-on? (dark-restore s 2500) [1 3]))))
     (testing "a held flash: a cell it switched on becomes the set's, one it asked for stays on until it lets go"
       (let [s (-> (starter)
                   (with-vibe :vibe-1 {:fx [[0 3]] :flash {:cue nil :fx [[0 3] [1 3]] :solo? false}})
@@ -691,7 +739,7 @@
                   (#(:state (engine/select % {:vibe :vibe-2 :time 1340}))))]
         (is (= :vibe-2 (rt s :current)))
         (is (= (get-in state [:playback :pulses]) (get-in s [:playback :pulses])))
-        (is (= (get-in state [:playback :pulses]) (get-in (press s :blackout 1400) [:playback :pulses]))
+        (is (= (get-in state [:playback :pulses]) (get-in (dark-restore s 1400) [:playback :pulses]))
             "nor BLACKOUT going off")))))
 
 (deftest empty-pool-still-pulses-test

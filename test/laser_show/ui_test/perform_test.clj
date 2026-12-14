@@ -186,17 +186,25 @@
     (ui/mouse-click! robot "#vibe-pad-blackout")
     (ui/wait-for! #(true? (rt :blackout?)))
     (ui/assert-visible! "#vibe-banner")
-    (ui/assert-text! "#vibe-banner" "BLACKOUT")
+    (ui/assert-text! "#vibe-banner" "BLACKOUT · hold BLACKOUT 1 s to bring the light back")
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-on"))
     (doseq [role ["hit" "accent" "flash" "vibe"]]
       (is (ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim") role))
     (is (not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-dim")))
-    (testing "a cue started from the grid during blackout lights the room: the banner says so"
+    (testing "a cue started from the grid during blackout waits held: the banner counts it"
       (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
-      (ui/assert-text! "#vibe-banner" "BLACKOUT · vibe keys off · a grid cue is playing")
+      (ui/assert-text! "#vibe-banner" "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back")
       (is (true? (rt :blackout?))))
-    (testing "pressed again: the banner goes and the pads come back"
+    (testing "a tap while on: still dark; the pad says how"
+      (ui/assert-text! "#vibe-pad-blackout-now" "ON · hold 1 s")
       (ui/mouse-click! robot "#vibe-pad-blackout")
+      (is (events/flush!))
+      (is (true? (rt :blackout?))))
+    (testing "held a second and let go: the banner goes and the pads come back"
+      (ui/press-node! robot "#vibe-pad-blackout")
+      (ui/wait-for! #(ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-held"))
+      (is (ui/holds-for! 1100 #(true? (rt :blackout?))))
+      (ui/release-node! robot "#vibe-pad-blackout")
       (ui/wait-for! #(false? (rt :blackout?)))
       (ui/wait-for! #(not (ui/visible? "#vibe-banner")))
       (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-dim")))
