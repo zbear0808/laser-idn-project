@@ -2,13 +2,18 @@
   "Streaming events: :idn/start-multi-streaming and -stop (the operator's
    intent; queue a sync or a stop of the engines) and :output/status (what
    streams, from the output runtime, at most 4 times a second). The engines
-   live in the output runtime; output_sync.clj syncs edits while streaming.")
+   live in the output runtime; output_sync.clj syncs edits while streaming.
+   Stream on also checks each On IDN laser's address (helpers/with-checks)."
+  (:require [laser-show.events.helpers :as h]
+            [laser-show.routing.rig :as rig]))
 
 (defn- handle-start-multi-streaming
   [{:keys [state] :as event}]
-  {:state (assoc-in state [:backend :streaming :running?] true)
-   :multi-engine/start {:projectors (:projectors state)}
-   :output/release-dark-latch {:gen (:dark-latch/gen event)}})
+  (h/with-checks {:state (assoc-in state [:backend :streaming :running?] true)
+                  :multi-engine/start {:projectors (:projectors state)}
+                  :output/release-dark-latch {:gen (:dark-latch/gen event)}}
+                 (keep (fn [[id p]] (when (rig/enabled? p) id)) (:projectors state))
+                 (random-uuid)))
 
 (defn- handle-stop-multi-streaming
   [{:keys [state]}]

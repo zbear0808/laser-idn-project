@@ -117,7 +117,7 @@
       (ui/wait-for! #(= "Clear Stop Control (APC40 mkII · Ch 1 Note 36)" (lc-item-text "transport-stop-clear")))
       (ui/fire-context-menu-item! {:id "transport-stop-clear"})
       (ui/wait-for! #(nil? (get-in (lc-state) [:config :input :trigger-map k36])))
-      (ui/wait-for! #(= "Play" (lc-tooltip "#play-btn"))))
+      (ui/wait-for! #(= "Play · Space" (lc-tooltip "#play-btn"))))
     (testing "Cancel ends a learn that waits"
       (ui/right-click-node! robot (ui/query "#play-btn"))
       (ui/fire-context-menu-item! {:id "transport-stop-learn"})

@@ -16,6 +16,7 @@ Never scan an audience unless you are qualified and it is legal where you are (i
 
 - [Laser safety](#laser-safety)
 - [Installation](#installation)
+- [First light](#first-light)
 - [A Tour of the App](#a-tour-of-the-app)
 - [Animation System](#animation-system)
 - [Projectors, Zones and Safety](#projectors-zones-and-safety)
@@ -46,9 +47,31 @@ Download the installer for your system (Java included) from the [releases page](
 
 To run from source, or to work on the code, see [`QUICKSTART.md`](QUICKSTART.md).
 
+## First light
+
+From a fresh install to a beam, with the laser at low power and pointed somewhere safe (see [Laser safety](#laser-safety)):
+
+1. Connect the computer and the laser's DAC to one network: the same switch, or a cable between them.
+2. Open the **Projectors** tab and click **Scan**. Each laser output it finds becomes a card, and the header says what the scan found. Found nothing? Click **Add Manual...**, pick IDN and type the DAC's IP address (port 7255). The card then says **Answers · <its name>** or **No answer from <address>**; right-click a card for **Check address** to ask again.
+3. Tick **On** on the card: a new laser comes in off.
+4. Click **Stream** in the toolbar. Stream on checks each laser that is on, and a notice names any that didn't answer.
+5. Click a cue on the **Grid**. ■ (Space) stops the show, **BLACKOUT** (Esc) goes dark at once, and **Stop streaming** closes the streams.
+
+**No laser yet?** Run [idn-mock-receiver](https://github.com/zbear0808/idn-mock-receiver) on the same computer: it answers IDN-Hello like a DAC and shows what each laser would get. Add it with **Add Manual...** → IDN, host `127.0.0.1` and the port it prints.
+
+### If Scan finds nothing
+
+The header's sentence says which of these to check (the install steps for each system's prompts are in [`INSTALL.md`](INSTALL.md)):
+
+- **The laser:** on, with its IDN output on, and on a network this computer is on. A laptop on Wi-Fi with the DAC on Ethernet is fine: Scan asks every network.
+- **macOS:** the packaged app asks to find devices on your local network the first time it scans. If you said no, turn Laser Show on in **System Settings → Privacy & Security → Local Network**, then Scan again. Run from source (`clj …` in Terminal), macOS doesn't ask.
+- **Windows:** if you clicked Cancel on the firewall prompt, the scan's answers are blocked: allow Laser Show on Private networks in **Windows Security → Firewall & network protection → Allow an app**.
+- **Linux:** ufw or firewalld drop the answers to a broadcast; allow UDP from port 7255.
+- **The address:** add the laser with **Add Manual...** by its IP. If it answers when asked directly but the scan finds nothing, a firewall is dropping the scan's answers. If it says the address isn't on this computer's networks, put both on one network or fix the address.
+
 ## A Tour of the App
 
-The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Play/Stop, Retrigger, the red **BLACKOUT** button, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header). **View → Show Preview** hides it.
+The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Play/Stop, Retrigger, the red **BLACKOUT** button, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Two stops, two names: ■ (Space) stops the show and holds its cues for ▶, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT (Esc) goes dark at once and keeps the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header). **View → Show Preview** hides it.
 
 ### Grid
 
@@ -79,7 +102,8 @@ The laser show uses a frame-based animation system with the following core types
 
 What you can build a cue from:
 
-- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam).
+- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA file…** plays an `.ild` file, looped, once or bounced, by frame rate or beats); and Text.
+- **ILDA export:** **Export .ild…** on a grid cell's menu, or on a show's row in the Shows tab, writes the cue or show to an `.ild` file.
 - **Effects** ([`src/laser_show/animation/effects/`](src/laser_show/animation/effects/)):
   - Shape: Translate, Rotation, Scale, Smart Size, Lens Distortion, Corner Pin, Decimate.
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
@@ -119,6 +143,18 @@ Implements ILDA Digital Network Hello Protocol and IDN Stream Protocol:
 Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [`src/laser_show/idn/stream.clj`](src/laser_show/idn/stream.clj) (the IDN-Stream encoding) and [`src/laser_show/backend/streaming_engine.clj`](src/laser_show/backend/streaming_engine.clj) (one streaming thread per projector).
 
 Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from the `addons` folder in the app folder (see [Where your files are](#where-your-files-are); **Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
+
+### Supported hardware
+
+| Hardware | How | Status |
+|---|---|---|
+| Any DAC that speaks IDN (IDN-Hello and IDN-Stream) | built in: **Scan**, or **Add Manual...** → IDN | Checked against idn-mock-receiver; not yet run on a real DAC |
+| ILDAWaveX16 V1/V2 | built in (IDN), or the [ILDAWave add-on](https://github.com/zbear0808/laser-show-ildawave-addon) (its own UDP protocol) | The add-on is checked against a fake board, not yet run on one; it has no release yet, so build it from its repo |
+| No laser: [idn-mock-receiver](https://github.com/zbear0808/idn-mock-receiver) | **Add Manual...** → IDN, `127.0.0.1` | Shows on screen what each laser would get |
+| Anything with an SDK | an LSPS bridge you write ([`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md) §3) | One-way UDP, any language |
+| Helios, Ether Dream, LaserCube, Pangolin FB3/FB4 | not yet | No driver for them exists yet |
+
+No DAC is listed as working until someone has run it here. Third-party IDN adapters are untested.
 
 ## Input System
 

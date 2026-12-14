@@ -90,9 +90,9 @@
     (fn [_]
       (ui/wait-for! #(pos? (lit-in 0)))
       (testing "the 2x2 grid's other cells show :left, :right and :center, which nothing plays to"
-        (doseq [i [1 2 3]]
-          (is (ui/wait-for! #(and (= "No Preview" (message i)) (zero? (lit-in i))))
-              (str "cell " i))))
+        (doseq [[i zone] [[1 "Left"] [2 "Right"] [3 "Center"]]]
+          (is (ui/wait-for! #(and (= (str "Nothing aimed at " zone) (message i)) (zero? (lit-in i))))
+              (str "cell " i ": a cue plays, so the pane says it isn't aimed here"))))
       (testing "switched to the cue's zone, a cell shows it"
         (events/dispatch! {:event/type :preview/set-cell-zone :cell-index 1 :target :all})
         (ui/wait-for! #(pos? (lit-in 1)))))))
@@ -201,4 +201,4 @@
         (ui/wait-for! #(pos? (lit-in-band 1 0.4 0.6)))
         (is (zero? (lit-in-band 1 0.0 0.3))))
       (testing "Center: nothing is sent to it, though the laser draws both"
-        (is (= "No Preview" (message 3)))))))
+        (is (= "Nothing aimed at Center" (message 3)))))))

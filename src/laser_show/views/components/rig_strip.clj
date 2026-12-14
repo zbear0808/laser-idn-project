@@ -6,8 +6,10 @@
    minimum fps it turns amber."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
+            [clojure.string :as str]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
+            [laser-show.status.words :as words]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.drag-drop-cell :as dd]
@@ -32,10 +34,9 @@
   44)
 
 (defn output-status-text
-  "A projector's output status line, or nil when not streaming: its fps (new frames
-   drawn a second), then any warning; a safety error or a device in use elsewhere
-   (:busy?) shown as it is."
-  [{:keys [state kind fps scan-limited? error warning busy?]}]
+  "A projector's output status line while it streams or starts, or nil: its fps
+   (new frames drawn a second), then any warning."
+  [{:keys [state fps scan-limited? warning]}]
   (case state
     :streaming (cond-> (cond
                          (nil? fps) "Streaming"
@@ -43,21 +44,30 @@
                          :else (format "Streaming · %.1f fps" (double fps)))
                  warning (str " · " warning))
     :starting "Starting…"
-    :error (if (or (= :safety kind) busy?) error (str "Error: " error))
     nil))
 
+(defn- error-tooltip
+  [{:keys [text fix raw]}]
+  (str text "."
+       (when fix (str " " fix))
+       (when-not (str/includes? (str/lower-case text) (str/lower-case raw)) (str " (" raw ")"))))
+
 (defn card-status-text
-  "{:text :tooltip} of a card's status: output-status-text, short where the message
-   doesn't fit (\"Driver not installed\"), the whole in the tooltip; or \"Not found in
-   the last scan\"; nil for none."
-  [status {:keys [found? driver-installed?]}]
-  (let [{:keys [state kind error detail]} status
-        text (output-status-text status)]
-    (cond
-      (and (= :error state) (= :stuck kind)) {:text "Driver not responding" :tooltip error}
-      (and (= :error state) (false? driver-installed?)) {:text "Driver not installed" :tooltip error}
-      text {:text text :tooltip (or detail text)}
-      (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan"})))
+  "{:text :tooltip :tone} of a card's status, :tone :fault, :attention or nil: an
+   error in words (status.words/laser-error), the stream's line (with \" · no answer\"
+   when its address check went unanswered), the check's line, \"Not found in the last scan\", or nil."
+  [{:keys [state warning busy? detail] :as status} {:keys [found? reach] :as card}]
+  (let [text (output-status-text status)
+        line (words/reach-line reach)
+        unanswered? (and (= :streaming state) (#{:silent :failed} (:state reach)))]
+    (if-let [error (words/laser-error status card)]
+      {:text (:short error) :tooltip (error-tooltip error) :tone (if busy? :attention :fault)}
+      (cond
+        text {:text (cond-> text unanswered? (str " · no answer"))
+              :tooltip (cond-> (or detail text) line (str "\n" (:tooltip line)))
+              :tone (when (or warning unanswered?) :attention)}
+        line line
+        (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan" :tone :attention}))))
 
 (defn header-text
   "What the strip's header says of its cards: \"4 outputs · 3 on\", or what
@@ -70,12 +80,22 @@
       (zero? on) "Tick On on a card to send it output."
       :else (str (text/count-text n "output" "outputs") " · " on " on"))))
 
+(defn header-lines
+  "{:count :scan} for the header: header-text, and the last scan in words
+   (status.words/scan-summary). With no cards a scan's sentence takes the
+   count's place, since it says what to do."
+  [cards last-scan]
+  (let [scan (words/scan-summary last-scan cards)]
+    {:count (when-not (and (empty? cards) scan) (header-text cards))
+     :scan scan}))
+
 (defn rig-header
   "Scan, Add Manual... and what the cards hold; at the right, the
    middle laser and the split width (group-matrix/rig-settings)."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context subs/rig-cards)
-        scanning? (fx/sub-ctx context subs/projector-scanning?)]
+        scanning? (fx/sub-ctx context subs/projector-scanning?)
+        {count-line :count scan :scan} (header-lines cards (fx/sub-val context get-in [:rig-ui :last-scan]))]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -91,10 +111,13 @@
                        :style-class ["button-secondary"]
                        :on-action {:event/type :ui/open-dialog
                                    :dialog-id :add-projector-manual}}
-                      {:fx/type :label
-                       :id "rig-header-count"
-                       :text (header-text cards)
-                       :style-class ["label-secondary"]}
+                      (text/optional-label count-line {:id "rig-header-count"
+                                                  :style-class ["label-secondary"]})
+                      (text/optional-label scan {:id "rig-header-scan"
+                                                 :wrap-text true
+                                                 :max-width 640
+                                                 :tooltip {:fx/type :tooltip :text (str scan) :wrap-text true :max-width 480}
+                                                 :style-class ["label-secondary"]})
                       {:fx/type :region :h-box/hgrow :always}
                       {:fx/type group-matrix/rig-settings
                        :settings (fx/sub-ctx context subs/rig-settings)}])}))
@@ -155,9 +178,12 @@
 (defn- card-status
   [{:keys [fx/context card]}]
   (let [id (:id card)
-        {:keys [state warning low? busy?] :as status} (fx/sub-ctx context subs/projector-output-status id)
-        streaming-text (output-status-text status)
-        {:keys [text tooltip]} (card-status-text status card)]
+        {:keys [state low?] :as status} (fx/sub-ctx context subs/projector-output-status id)
+        {:keys [text tooltip tone]} (card-status-text status card)
+        colour (cond
+                 (and (= :streaming state) low?) (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
+                 (= :fault tone) (str "-fx-text-fill: " (css/red) ";")
+                 (= :attention tone) (str "-fx-text-fill: " (css/orange) ";"))]
     {:fx/type :h-box
      :spacing 6
      :alignment :top-left
@@ -179,12 +205,7 @@
                                      :max-height three-lines
                                      :tooltip {:fx/type :tooltip :text tooltip :wrap-text true :max-width 320}
                                      :style-class ["text-small" "label-secondary"]}
-                              (= :error state) (assoc :style (str "-fx-text-fill: " (css/red) ";"))
-                              (and (= :error state) busy?) (assoc :style (str "-fx-text-fill: " (css/orange) ";"))
-                              (or (and (= :streaming state) warning) (nil? streaming-text))
-                              (assoc :style (str "-fx-text-fill: " (css/orange) ";"))
-                              (and (= :streaming state) low?)
-                              (assoc :style (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")))))}))
+                              colour (assoc :style colour))))}))
 
 (defn- load-meter
   [{:keys [id load pct]}]
@@ -264,6 +285,11 @@
 (defn- card-menu-items
   [{:keys [id host driver device-key enabled? multi-output? identifiable?]} outputting?]
   (cond-> []
+    (and (= :idn driver) (not (str/blank? (str host))))
+    (conj {:fx/type :menu-item
+           :id (str "rig-card-check-" (text/id-text id))
+           :text "Check address"
+           :on-action {:event/type :projectors/check-address :projector-id id}})
     identifiable? (conj {:fx/type :menu-item
                          :id (str "rig-card-identify-" (text/id-text id))
                          :text "Identify"

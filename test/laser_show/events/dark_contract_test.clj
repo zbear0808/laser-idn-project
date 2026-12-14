@@ -143,7 +143,7 @@
     (is (= {} (get-in after [:projector-ui :identify])) "and Identify")
     (testing "Space and Transport → Stop are the same event"
       (is (= {:event/type :transport/stop} (:on-action (first (dc-menu before)))))
-      (is (= "Stop (blackout)" (:text (first (dc-menu before))))))))
+      (is (= "Stop" (:text (first (dc-menu before))))))))
 
 (deftest r02-play-after-stop-test
   (let [stopped (dark-contract-run (dc-playing-world) [dc-stop])]

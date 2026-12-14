@@ -28,6 +28,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H21 · BLACKOUT's 1 s hold from real controls](#h21--blackouts-1-s-hold-from-real-controls-p2) | A touch screen, a MIDI pad controller and TouchOSC on a phone, with an IDN DAC and a projector | ☐ |
 | P2 | [H22 · Diagnostics on each OS](#h22--diagnostics-on-each-os-p2) | An installed build on macOS, Windows and Linux | ☐ |
 | P2 | [H23 · Installing the alpha](#h23--installing-the-alpha-p2) | A release's installers, downloaded through a browser onto a real Windows, macOS and Linux desktop; two builds in a row | ☐ |
+| P1 | [H24 · First light on each OS](#h24--first-light-on-each-os-p1) | An IDN DAC, a laptop with Wi-Fi and Ethernet, macOS and Windows, the packaged app | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -296,6 +297,17 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 4. Uninstall as INSTALL.md says: the app is gone, and the app folder, the logs and Documents/LaserShow are left as INSTALL.md's table says.
 
 **If not:** a prompt that reads otherwise goes into INSTALL.md; a second entry after an upgrade points at `build.clj`'s `upgrade-uuid` and `package-version`; a missing shortcut at `build.clj`'s `os-args`.
+
+## H24 · First light on each OS (P1)
+
+**Why:** first-light (`plans/2026-12-13-first-light/`) words what Scan and Check address found, by the OS's reason. Only real networks and OS prompts show whether the words are right.
+
+1. **macOS, the packaged app's first Scan:** the Local Network prompt appears. Don't Allow gives "macOS is keeping Laser Show off the local network…"; Allow, then Scan, finds the DAC.
+2. **Windows:** Cancel on the firewall prompt; Scan then finds nothing and **Check address** answers ("…a firewall is probably dropping the scan's answers"). Allowing the app fixes Scan.
+3. **Two networks:** a laptop on Wi-Fi with the DAC on Ethernet: Scan finds it, once (FL1).
+4. **A pulled cable:** unplug a DAC's cable and press Stream: the notice names it within 2 s (FL2).
+
+**If not:** `status/words.clj` for the sentence, `output/discovery.clj` for the broadcast addresses, `idn/hello.clj` for the check.
 
 ## H6 · GPU memory after start/stop (P3)
 

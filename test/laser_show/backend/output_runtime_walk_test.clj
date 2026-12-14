@@ -507,7 +507,7 @@
 (defn- stream-rules
   [world]
   (for [[n fake] (map-indexed vector (:dacs world))
-        :let [found (dac/violations fake :commands fake-dac/app-commands)]
+        :let [found (dac/violations fake :commands fake-dac/app-and-check-commands)]
         :when (seq found)]
     (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
 

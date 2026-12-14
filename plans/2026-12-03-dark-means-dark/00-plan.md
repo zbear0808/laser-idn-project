@@ -1,6 +1,6 @@
 # Dark means dark: Stop and BLACKOUT that stay dark, from every tab
 
-**Status:** In progress: P1–P3 built on `dark-means-dark/p1-p3` (`65507006`, `b067bea4`, `0fc864f7`, `9257bf36`; [as-built-p1-p3.md](as-built-p1-p3.md)), not merged; P4 next   **Last verified against:** be9706c8 (P1's citations re-found, as-built-p1-p3.md)
+**Status:** In progress: P1–P3 on master (`f770308f`; [as-built-p1-p3.md](as-built-p1-p3.md)); P4 built on `first-light/all` (`85d860ca`; [as-built-p4.md](as-built-p4.md)), not merged   **Last verified against:** a59fc769 (P4's citations, as-built-p4.md)
 **Depends on:** none (honest-status's band is optional: §9, "Where this meets the other plans")   **Supersedes:** none   **Related findings:** 04 LV-1, LV-2, LV-7 (its BLACKOUT part); 01 FR-4 (▶ and the two Stops); 05 RS-4 (a test pattern through Stop); 06 IN-2; 08 ER-12; 07 HX-3 (the Stop and Blackout rows); 09 task 18; overview §7 Q1–Q4
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen contract (the semantics table, its EDN, the pin) is [01-contract.md](01-contract.md).
