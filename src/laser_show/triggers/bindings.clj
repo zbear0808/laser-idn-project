@@ -8,13 +8,16 @@
   (:require [laser-show.input.events :as input-events]))
 
 (defn lookup-key
-  "The key a press's activation is kept under: {:source :channel :note}
-   for a MIDI note, {:source :id} for a trigger; nil for any other event."
+  "The key a press's activation is kept under and its binding learned as:
+   {:source :device :channel :note} for a MIDI note (:device the input's name,
+   on every MIDI event from an input), {:source :id} for a trigger; nil for
+   any other event."
   [event]
   (cond
     (or (input-events/note-on? event)
         (input-events/note-off? event))
-    {:source (:source event) :channel (:channel event) :note (:note event)}
+    (cond-> {:source (:source event) :channel (:channel event) :note (:note event)}
+      (:device event) (assoc :device (:device event)))
 
     (or (input-events/trigger? event)
         (input-events/trigger-release? event))

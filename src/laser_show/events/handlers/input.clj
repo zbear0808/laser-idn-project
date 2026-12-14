@@ -11,9 +11,9 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
-            [laser-show.input.events :as input-events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.shows :as shows]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
@@ -319,12 +319,8 @@
 
 (defn- learn-lookup-key
   [input-event]
-  (cond
-    (input-events/note-on? input-event)
-    {:source (:source input-event) :channel (:channel input-event) :note (:note input-event)}
-
-    (input-events/trigger? input-event)
-    {:source (:source input-event) :id (:id input-event)}))
+  (when (bindings/pressed? input-event)
+    (bindings/lookup-key input-event)))
 
 (defn- action-name
   [state {:keys [type target role]}]
@@ -351,7 +347,7 @@
         (h/show-notice state "Learn stopped: that input can't be learned" :warning)))))
 
 (def ^:private shown-fields
-  [:type :source :channel :note :control :program :id :path])
+  [:type :source :device :channel :note :control :program :id :path])
 
 (defn- identified
   [state attempt input-event]
