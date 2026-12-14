@@ -143,6 +143,18 @@
              :max-width 320}
    :style-class ["label-warning"]})
 
+(defn- scan-rate-warning
+  [row]
+  {:fx/type :label
+   :fx/key :scan-rate-warning
+   :grid-pane/row row
+   :grid-pane/column 1
+   :id "projector-scan-rate-warning"
+   :text "Above 40 000 pts/s most scanners overshoot: check yours are rated for it. The safety zone assumes the mirrors follow."
+   :wrap-text true
+   :max-width 320
+   :style-class ["label-warning"]})
+
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
@@ -206,6 +218,8 @@
                                               :style-class ["label-secondary"]}]
                                       (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
                                       (conj (runs-at-note descriptor runs-at)))})
+                   (cond-> (scan-rate/too-fast? runs-at)
+                     (conj (scan-rate-warning (inc rate-row))))
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
