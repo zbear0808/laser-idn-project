@@ -87,7 +87,7 @@
         (is (eventually? #(online? sent :s1)))
         (#'djlink/heard-device! {:number 2 :name "CDJ-3000"})
         (#'djlink/heard-status! (fx/status 2))
-        (#'djlink/heard-metadata! 2 fx/strobe-metadata)
+        (#'djlink/heard-metadata! 2 (fx/strobe-metadata 2))
         (is (eventually? #(= fx/strobe (:track (get (:decks (peek (decks-sent))) 2)))))
         (let [n (count (decks-sent))]
           (dotimes [i 20]

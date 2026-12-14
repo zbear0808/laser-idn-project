@@ -127,7 +127,7 @@
     (let [status (packets/->cdj-status {:player 2})]
       (is (= (set (keys (fx/status 2))) (set (keys (#'djlink/status->map status)))))
       (is (= (fx/status 2 :source [2 "USB_SLOT" 1]) (#'djlink/status->map status)))
-      (is (= (conj (set (keys fx/strobe-metadata)) :source) (set (keys (#'djlink/metadata->map (stick-metadata 2 1)))))
+      (is (= (set (keys (fx/strobe-metadata 2))) (set (keys (#'djlink/metadata->map (stick-metadata 2 1)))))
           "and the adapter's metadata names the track it is for")
       (is (= [2 "USB_SLOT" 1] (:source (#'djlink/metadata->map (stick-metadata 2 1))))
           "in the status's :source shape")
