@@ -7,6 +7,7 @@
    every cue, effect and preview reference to it (routing.refs)."
   (:require [clojure.string :as str]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
@@ -214,7 +215,7 @@
                         (assoc-in [:zone-group-ui :selected-group] (when-not (= selected group-id) selected)))
           notice (str "Deleted " deleted-name
                       (when owners (str " · " (replaced-text state owners target))))]
-      (h/show-notice new-state notice :info))))
+      (notice/show-notice new-state notice :info))))
 
 (defn- handle-zone-groups-edit
   [{:keys [group-id state]}]

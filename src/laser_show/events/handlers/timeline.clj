@@ -8,6 +8,8 @@
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
+            [laser-show.common.text :as phrases]
+            [laser-show.common.notice :as notice]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.presets :as presets]
@@ -488,7 +490,7 @@
 (defn- clip-param-value
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
-    (h/parse-number-text text (:min event) (:max event) (:is-int? event))
+    (phrases/parse-number-text text (:min event) (:max event) (:is-int? event))
     (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
 
 (defn- show-clip [state show-id clip-id]
@@ -746,7 +748,7 @@
                          (djlink-handlers/rematch-decks (get-in before [:chains :shows])))
               effects' (if (identical? after' after) effects (assoc effects :state after'))]
           (if (seq off)
-            (h/merge-notice effects' before (turn-off-text library off) :warning)
+            (notice/merge-notice effects' before (turn-off-text library off) :warning)
             effects'))))))
 
 (def ^:private show-handlers

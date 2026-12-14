@@ -9,7 +9,7 @@
             [clojure.tools.logging :as log]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]

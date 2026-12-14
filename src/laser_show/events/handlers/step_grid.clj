@@ -7,6 +7,7 @@
   (:require [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
@@ -230,7 +231,7 @@
 (defn- handle-copy
   [{:keys [target state] :as event}]
   (if-let [params (when (shown? state target) (grid-params state target))]
-    (let [clip (clipboard/grid-clip (step-grid/copy params) (h/current-time-ms event))]
+    (let [clip (clipboard/grid-clip (step-grid/copy params) (timing/current-time-ms event))]
       {:state (assoc-in state [:ui :clipboard] clip)
        :clipboard/write clip})
     {:state state}))

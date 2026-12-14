@@ -126,7 +126,7 @@
    :active-tab {:default :grid
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
    :notice {:default nil
-            :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (events/helpers.clj show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
+            :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (common.notice/show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
    :drag {:default {:active? false
                     :source-type nil
                     :source-id nil

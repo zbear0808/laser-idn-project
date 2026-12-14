@@ -8,6 +8,7 @@
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.zone-patterns :as zone-patterns]))
 
@@ -127,7 +128,7 @@
 
 (defn- refuse
   [state type refused]
-  (update (h/show-notice state (notice-text type refused) :warning)
+  (update (notice/show-notice state (notice-text type refused) :warning)
           :state assoc-in [:ui :show-lock-notice] {:text refused :event type}))
 
 (defn wrap-show-lock
