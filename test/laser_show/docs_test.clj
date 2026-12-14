@@ -7,7 +7,8 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is]]))
+            [clojure.test :refer [deftest is]]
+            [laser-show.views.dialogs.hazard :as hazard]))
 
 (def ^:private allowed-paths
   #{"v2/" "v3/" "cljfx/coerce.clj"})
@@ -201,3 +202,21 @@
                           " (and broken across lines: join it, then pin it)"
                           ": pin it with clj -M .agents/skills/next-plan/plan_links.clj")))]
     (is (zero? (count problems)) (str/join "\n" problems))))
+
+(defn- safety-lane-readme-section
+  [heading]
+  (let [lines (str/split-lines (slurp "README.md"))]
+    (->> lines
+         (drop-while #(not= heading %))
+         rest
+         (take-while #(not (str/starts-with? % "## ")))
+         (str/join "\n")
+         str/trim)))
+
+(deftest readme-carries-the-laser-safety-notice-test
+  (is (= (str/join "\n\n" hazard/notice) (safety-lane-readme-section "## Laser safety"))
+      "README § Laser safety is the app's notice, word for word")
+  (let [readme (slurp "README.md")]
+    (is (str/includes? readme "- [Laser safety](#laser-safety)") "the table of contents names it")
+    (doseq [guarantee ["one sure way to dark" "a failure goes dark"]]
+      (is (not (str/includes? readme guarantee)) guarantee))))

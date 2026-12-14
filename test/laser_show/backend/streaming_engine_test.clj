@@ -473,7 +473,7 @@
             "every engine sent its close pair")
         (doseq [[[fps clock?] port] (map vector cases @ports)
                 :let [label (str fps " fps, " (if clock? "paced by the clock" "paced by itself"))
-                      fs (filterv (comp #{port} :port) (dac/frames fake))
+                      fs (filterv #(and (= port (:port %)) (<= (long (:ns %)) (long @ended))) (dac/frames fake))
                       gaps (send-gaps-ms fs)
                       tail (when (seq fs) (/ (- (long @ended) (long (:ns (peek fs)))) 1e6))
                       steady (send-gaps-ms (filterv #(> (long (:ns %)) (+ (long @ticks-ended) 250000000)) fs))
@@ -529,6 +529,10 @@
 (defn- calls-of [kind calls]
   (filterv #(= kind (first %)) calls))
 
+(defn- dark-tail-lane-lit
+  [frames]
+  (filterv seq frames))
+
 (defn- start-driver-engine!
   [rec provider & opts]
   (se/start! (apply se/create-driver-engine (:driver rec) {:k 1} provider :id :rec opts)))
@@ -542,7 +546,7 @@
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
         (finally
           (test-engines/stop! engine)))
-      (is (every? #(= [[0 0 0.0 0.0 0.0] [0 0 1 1 1] [0.5 0.5 1 0 0]] %) @(:frames rec)))
+      (is (every? #(= [[0 0 0.0 0.0 0.0] [0 0 1 1 1] [0.5 0.5 1 0 0]] %) (dark-tail-lane-lit @(:frames rec))))
       (let [[kind config ctx] (first @(:calls rec))]
         (is (= [:open {:k 1} {:id :rec :scan-rate 25000 :fps 60}] [kind config (dissoc ctx :cancelled?)])
             "opened with its config and the engine's context")
@@ -570,8 +574,10 @@
         (output-errors/clear!)))
     (is (= [[:send 2] [:on-error] [:send 0]] (subvec (vec (rest @(:calls rec))) 0 3))
         "the failed send, :on-error, then an empty frame")
-    (is (every? #(= [:send 2] %) (subvec (vec (butlast (rest @(:calls rec)))) 3))
+    (is (every? #(= [:send 2] %) (drop-last se/DARK_FRAMES (subvec (vec (butlast (rest @(:calls rec)))) 3)))
         "then the frames again")
+    (is (= (repeat se/DARK_FRAMES [:send 0]) (take-last se/DARK_FRAMES (butlast @(:calls rec))))
+        "and the dark tail before the close")
     (is (= [:close] (peek @(:calls rec))))))
 
 (defn- tick-of
@@ -741,7 +747,8 @@
         (test-engines/stop! engine)
         (output-errors/clear!)))
     (let [calls @(:calls rec)]
-      (is (not-any? #{[:on-error] [:send 0]} calls) "no :on-error and no blanking frame")
+      (is (not-any? #{[:on-error] [:send 0]} (take-while #(not= [:close] %) calls))
+          "no :on-error and no blanking frame to the dead session")
       (is (= [:close :close] (kinds (calls-of :close calls))) "each session closed once (C-4): one by the reopen, one by Stop")
       (is (= #{"output-close-rec"} (set (map second (calls-of :close @(:threads rec))))))
       (is (= #{"output-streaming-rec"} (set (map second (calls-of :open @(:threads rec))))))
@@ -778,6 +785,64 @@
         (is (= 1 (count (calls-of :open calls))) "opened once")
         (is (= [[:close]] (calls-of :close calls)) "closed once, by Stop")
         (is (= [:close] (peek calls)))))))
+
+(defn- dark-tail-lane-tail
+  [calls]
+  (let [before-close (vec (take-while #(not= [:close] %) calls))]
+    (subvec before-close (max 0 (- (count before-close) 4)))))
+
+(deftest stop-sends-a-dark-tail-before-the-close-test
+  (testing "C-13: Stop sends [] DARK_FRAMES times, an interval apart, on the streaming thread, then closes"
+    (let [rec (rd/recording-driver)
+          engine (start-driver-engine! rec (constantly lit-frame))]
+      (is (dac/wait-for! #(<= 3 (count (calls-of :send @(:calls rec)))) 2000))
+      (test-engines/stop! engine)
+      (let [calls @(:calls rec)]
+        (is (= 3 se/DARK_FRAMES))
+        (is (= [[:send 2] [:send 0] [:send 0] [:send 0]] (dark-tail-lane-tail calls)))
+        (is (= [:close] (peek calls)))
+        (is (= #{"output-streaming-rec"} (set (map second (calls-of :send @(:threads rec)))))))))
+  (testing "a device-paced driver is asked :ready? before each, and a dark frame it isn't ready for is skipped"
+    (let [ready (atom true)
+          rec (rd/recording-driver {:ready (fn [] @ready)
+                                    :unchecked {:c-13 "test: the driver is never ready for the tail"}})
+          engine (start-driver-engine! rec (constantly lit-frame))]
+      (is (dac/wait-for! #(<= 3 (count (calls-of :send @(:calls rec)))) 2000))
+      (reset! ready false)
+      (let [sent (count (calls-of :send @(:calls rec)))
+            t0 (System/nanoTime)]
+        (test-engines/stop! engine)
+        (is (< (/ (- (System/nanoTime) t0) 1e6) 500) "each wait is at most one interval")
+        (is (= [] (filterv #(= [:send 0] %) (drop sent (calls-of :send @(:calls rec))))))))))
+
+(deftest reopen-gets-no-dark-tail-test
+  (with-redefs [se/REOPEN_MS 5000]
+    (let [rec (rd/recording-driver {:fail-send? #(when (= 2 %) {:reopen? true})})
+          engine (start-driver-engine! rec (constantly lit-frame))]
+      (try
+        (is (dac/wait-for! #(seq (calls-of :close @(:calls rec))) 2000))
+        (finally
+          (test-engines/stop! engine)
+          (output-errors/clear!)))
+      (is (= [:open :send :send :send :close] (kinds @(:calls rec)))
+          "C-8: the dead session gets its close and nothing else"))))
+
+(deftest stuck-send-gets-its-close-without-a-tail-test
+  (with-redefs [se/STOP_JOIN_MS 100]
+    (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
+          engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)]
+      (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
+      (se/stop-all! [engine])
+      (is (dac/wait-for! #(zero? @(:blocked rec)) 2000) "the close ended it")
+      (Thread/sleep 100)
+      (is (= [:open :send :send :close] (kinds @(:calls rec))) "C-4: closed under it, and nothing sent after"))))
+
+(deftest never-sent-gets-no-tail-test
+  (let [rec (rd/recording-driver {:block-open-ms {0 300}})
+        engine (start-driver-engine! rec (constantly lit-frame))]
+    (Thread/sleep 50)
+    (test-engines/stop! engine)
+    (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
 
 (defn- until-cancelled
   [seen then]
@@ -834,7 +899,7 @@
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
         (finally
           (test-engines/stop! engine)))
-      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] (lit 1) (lit 2) [0.2 0.0 0.0 0.0 0.0]] %) @(:frames rec)))))
+      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] (lit 1) (lit 2) [0.2 0.0 0.0 0.0 0.0]] %) (dark-tail-lane-lit @(:frames rec))))))
   (testing "no limit, or one that isn't a count, sends the frame whole"
     (doseq [limit [nil 0 -3 ##NaN "4" 1e30]]
       (let [rec (rd/recording-driver {:id :test/any-dac})
@@ -845,7 +910,7 @@
           (is (dac/wait-for! #(seq @(:frames rec)) 2000))
           (finally
             (test-engines/stop! engine)))
-        (is (every? #(= frame %) @(:frames rec)) (pr-str limit))))))
+        (is (every? #(= frame %) (dark-tail-lane-lit @(:frames rec))) (pr-str limit))))))
 
 (deftest busy-message-test
   (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]

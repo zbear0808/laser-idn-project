@@ -235,6 +235,35 @@
     (ui/click! robot "#confirm-ok")
     (ui/wait-for! #(= 0.95 (get-in (zone) [:limit 2])))))
 
+(defn- safety-lane-front-question!
+  [^org.testfx.api.FxRobot robot ^String title]
+  (ui/wait-for! #(ui/window-showing? title))
+  (let [stage (ui/stage-titled title)]
+    (.interact robot (reify Runnable
+                       (run [_]
+                         (.toFront stage)
+                         (.requestFocus stage))))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isFocused stage))))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (= "confirm-cancel" (some-> stage .getScene .getFocusOwner .getId)))))))
+
+(deftest ^:os-specific enter-on-the-larger-area-question-cancels-test
+  (let [robot (ui/robot)
+        title "Allow light in a larger area?"
+        ask! (fn []
+               (ui/fill! robot "#safety-limit-x1" "0.95")
+               (ui/press! robot KeyCode/ENTER)
+               (safety-lane-front-question! robot title))]
+    (with-projector! {:limit [-0.8 -0.8 0.8 0.8] :blocked []} :running? true)
+    (ui/click! robot "#projectors-tab")
+    (doseq [k [KeyCode/ENTER KeyCode/SPACE]]
+      (testing (str k " on the question's first focus cancels it")
+        (ask!)
+        (ui/press! robot k)
+        (ui/wait-for! #(not (ui/window-showing? title)))
+        (events/flush!)
+        (is (= 0.8 (get-in (zone) [:limit 2])) "the zone stays as it was")
+        (ui/wait-for! #(not (get-in (app-state) [:ui :dialogs :confirm :open?])))))))
+
 (deftest cancelled-field-shows-the-stored-zone-test
   (let [robot (ui/robot)]
     (with-projector! {:limit [-0.8 -0.8 0.8 0.8] :blocked []} :running? true)

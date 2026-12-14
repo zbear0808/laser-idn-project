@@ -28,8 +28,10 @@
   60000)
 
 (def prefs-config-keys
-  "[:config k] entries that are saved and mark the project unsaved, but are not undoable."
-  #{:preview :window :idn :osc :midi :cue :djlink :timecode})
+  "[:config k] entries that are saved with the show and mark it unsaved, but
+   are not undoable. This machine's settings (domains/machine-config-keys)
+   are none of the document."
+  #{:preview :cue})
 
 (def live-item-paths
   "Paths inside any chain map with an :id that hold view/live state.
@@ -304,14 +306,12 @@
    restored-chains))
 
 (defn restore-document
-  "state with the undoable content of document-state restored, keeping live
-   state (BPM, effect cells' :active?, live item fields), config prefs and
-   runtime. :dirty? is the pipeline's to derive."
+  "state with the undoable content of document-state restored over it, keeping
+   live state (BPM, effect cells' :active?, live item fields), config prefs,
+   this machine's settings and runtime. :dirty? is the pipeline's to derive."
   [state document-state]
   (let [{:keys [config grid projectors virtual-projectors zone-groups rig chains]} document-state
-        current-config (:config state)
-        restored-config (merge (apply dissoc config prefs-config-keys)
-                               (select-keys current-config prefs-config-keys))]
+        restored-config (merge (:config state) (apply dissoc config prefs-config-keys))]
     (-> state
         (assoc :config restored-config)
         (assoc-in [:grid :size] (:size grid))

@@ -349,7 +349,7 @@
         path (.getPath file)]
     (try
       (is (= 2 (count (get-in after [:history :undo-stack]))) "one undo step for each typed number")
-      (is (true? (ser/save-to-zip! path (persistent/project-files after) {})))
+      (ser/save-to-zip! path (persistent/project-files after) {})
       (let [entries (ser/load-from-zip path)
             content (get entries (:content persistent/zip-filenames))
             reopened (persistent/apply-loaded-project before entries path)
@@ -395,7 +395,7 @@
       (is (= (assoc off :value 0.42) (off-in undone)))
       (is (= (assoc triangle :min 0.3 :max 0.9) (wave-in redone)) "Redo puts Max back")
       (is (true? (get-in redone [:project :dirty?])))
-      (is (true? (ser/save-to-zip! path (persistent/project-files redone) {})))
+      (ser/save-to-zip! path (persistent/project-files redone) {})
       (let [entries (ser/load-from-zip path)
             content (get entries (:content persistent/zip-filenames))
             reopened (persistent/apply-loaded-project before entries path)]

@@ -49,9 +49,11 @@
     (value! (call! rec :on-error streaming s (ex-info "test" {})))
     (value! (call! rec :send-frame! streaming s []))
     (value! (call! rec :send-frame! streaming s (conj good-frame [0.0 0.0 0.0 0.0 0.0] [0.1 0.1 0.0 1.0 0.0])))
+    (dotimes [_ 3] (value! (call! rec :send-frame! streaming s [])))
     (value! (call! rec :close! "output-close-p" s))
     (is (= [] (rd/violations rec)))
-    (is (= [:open :ready? :send :status :send :on-error :send :send :close] (mapv first @(:calls rec))))))
+    (is (= [:open :ready? :send :status :send :on-error :send :send :send :send :send :close]
+           (mapv first @(:calls rec))))))
 
 (deftest c-1-frame-shape-test
   (doseq [[frame clauses why] [[[[0.0 0.0 0.0 0.0 0.0]] [[:c-1 :send]] "one point"]
@@ -148,6 +150,53 @@
       (value! (call! rec :send-frame! streaming s []))
       (value! (call! rec :close! "output-close-p" s))
       (is (= [[:c-8 :on-error] [:c-8 :send]] (found rec)) (str fail)))))
+
+(deftest c-13-dark-tail-before-close-test
+  (doseq [[why opts sends clauses] [["a lit frame, then 3 empty ones" {} [good-frame [] [] []] []]
+                                    ["a lit frame last" {} [good-frame] [[:c-13 :close]]]
+                                    ["2 empty frames are not the tail" {} [good-frame [] []] [[:c-13 :close]]]
+                                    ["a lit frame among the last 3" {} [[] [] good-frame [] []] [[:c-13 :close]]]
+                                    ["nothing sent" {} [] []]
+                                    ["only empty frames: never lit" {} [[]] []]
+                                    ["a reopen: C-8" {:fail-send? #(when (= 1 %) {:reopen? true})} [good-frame good-frame] []]
+                                    ["the tail's [] threw" {:fail-send? #{1}} [good-frame []] []]]]
+    (let [rec (rd/recording-driver opts)
+          s (open! rec)]
+      (doseq [frame sends]
+        (call! rec :send-frame! streaming s frame))
+      (value! (call! rec :close! "output-close-p" s))
+      (is (= clauses (found rec)) why)))
+  (testing "a send still in flight at the close: C-4"
+    (let [rec (rd/recording-driver {:block-send-ms {0 5000}})
+          s (open! rec)
+          stuck (future (call! rec :send-frame! streaming s good-frame))]
+      (is (blocked! rec))
+      (value! (call! rec :close! "output-close-p" s))
+      (is (:thrown @stuck))
+      (is (= [] (found rec)))))
+  (testing "a close under a streaming thread still running: the app gave up waiting (C-4)"
+    (let [rec (rd/recording-driver)
+          s (open! rec)
+          sent (promise)
+          release (promise)
+          sender (Thread. ^Runnable (fn []
+                                      ((get-in rec [:driver :send-frame!]) s good-frame)
+                                      (deliver sent true)
+                                      (deref release 5000 nil))
+                          ^String streaming)]
+      (.start sender)
+      (is (deref sent 2000 false))
+      (value! (call! rec :close! "output-close-p" s))
+      (deliver release true)
+      (.join sender 2000)
+      (is (= [] (found rec)))))
+  (testing "what it says"
+    (let [rec (rd/recording-driver)
+          s (open! rec)]
+      (value! (call! rec :send-frame! streaming s good-frame))
+      (value! (call! rec :close! "output-close-p" s))
+      (is (= {:clause :c-13 :call :close :session 0 :what "closed after a lit frame with no dark tail"}
+             (select-keys (first (rd/violations rec)) [:clause :call :session :what]))))))
 
 (deftest c-12-max-points-test
   (let [frame (into [[0.0 0.0 0.0 0.0 0.0]] (repeat 4 [0.5 0.0 1.0 0.0 0.0]))]

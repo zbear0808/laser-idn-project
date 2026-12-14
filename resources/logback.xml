@@ -12,9 +12,10 @@
         <appender-ref ref="CONSOLE" />
     </root>
 
-    <!-- Set DEBUG level for laser_show namespace during development -->
-    <logger name="laser_show" level="DEBUG" />
-    <logger name="laser-show" level="DEBUG" />
+    <!-- INFO for users; the :dev alias sets -Dlaser-show.log-level=DEBUG.
+         -main adds the log file (laser-show.common.log-file/attach!). -->
+    <logger name="laser_show" level="${laser-show.log-level:-INFO}" />
+    <logger name="laser-show" level="${laser-show.log-level:-INFO}" />
     
     <!-- Quiet down noisy libraries -->
     <logger name="org.eclipse.jetty" level="WARN" />

@@ -11,7 +11,8 @@
 
 (deftest project-zip-mapping-test
   (is (= {:project-metadata
-          {:paths [{:path [:config] :owner :show :merge-defaults? true}
+          {:paths [{:path [:config] :owner :show :merge-defaults? true
+                    :keys [:preview :input :cue :pattern-pads :default-target :vibes]}
                    {:path [:timing] :owner :show :keys [:bpm]}
                    {:path [:grid] :owner :show :keys [:size :column-targets]}]}
           :hardware
@@ -23,7 +24,10 @@
           {:paths [{:path [:chains :cue-chains] :owner :show}
                    {:path [:chains :shows] :owner :show}
                    {:path [:chains :effect-chains] :owner :show}
-                   {:path [:chains :projector-effects] :owner :rig}]}}
+                   {:path [:chains :projector-effects] :owner :rig}]}
+          :settings
+          {:paths [{:path [:config] :owner :machine :merge-defaults? true
+                    :keys [:window :midi :osc :djlink :timecode]}]}}
          persistent/persistent-state-mapping)))
 
 (deftest rig-file-paths-test
@@ -31,7 +35,7 @@
          rig-file/rig-paths)))
 
 (def ^:private every-root
-  {:config {:grid {:cols 8} :preview {:on? true} :extra 1}
+  {:config {:vibes {:order [:v1]} :preview {:on? true} :osc {:port 9001} :extra 1}
    :timing {:bpm 128.0 :beat-index 3}
    :grid {:size [8 4] :column-targets {0 :left} :selected-cell [1 1]}
    :projectors {:p {:name "P"}}
@@ -43,7 +47,7 @@
 
 (deftest undo-document-test
   (testing "what the undo document takes of each root"
-    (is (= {:config {:grid {:cols 8} :preview {:on? true} :extra 1}
+    (is (= {:config {:preview {:on? true} :input nil :cue nil :pattern-pads nil :default-target nil :vibes {:order [:v1]}}
             :timing {:bpm 128.0}
             :grid {:size [8 4] :column-targets {0 :left}}
             :projectors {:p {:name "P"}}
@@ -52,7 +56,8 @@
             :rig {:order [:p]}
             :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
            (history/extract-document-state every-root)))
-    (is (= {:config nil :timing {:bpm nil} :grid {:size nil :column-targets nil}
+    (is (= {:config {:preview nil :input nil :cue nil :pattern-pads nil :default-target nil :vibes nil}
+            :timing {:bpm nil} :grid {:size nil :column-targets nil}
             :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
             :chains nil}
            (history/extract-document-state {}))
@@ -70,9 +75,11 @@
               (assoc-in [:chains :effect-chains [0 0]] {:items [{:effect-id :scale :id 1}] :active? false}))
         doc history/extract-document-state]
     (doseq [[path v undoable? unsaved?]
-            [[[:config :grid :cols] 9 true true]
+            [[[:config :vibes :order] [:v9] true true]
              [[:config :preview :on?] false false true]
-             [[:config :window :width] 10 false true]
+             [[:config :window :width] 10 false false]
+             [[:config :osc :port] 9001 false false]
+             [[:config :djlink :enabled?] true false false]
              [[:timing :bpm] 99.0 false false]
              [[:grid :size] [9 9] true true]
              [[:grid :column-targets] {0 :left} true true]

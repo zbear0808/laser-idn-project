@@ -90,7 +90,7 @@
   (let [entries (into [] (keep #(find @!registry %)) ids)]
     (when (seq entries)
       (let [stopped (se/stop-all! (mapv (comp :engine val) entries))
-            stopped? (fn [e] (some #(identical? e %) stopped))]
+            stopped? (fn [e] (or (some #(identical? e %) stopped) (not (se/running? e))))]
         (swap! !registry (fn [r]
                            (reduce (fn [r [id entry]]
                                      (if (and (identical? entry (get r id))

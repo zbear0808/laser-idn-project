@@ -1,6 +1,6 @@
 # Alpha safety gaps: Enter can't allow, a warning at start, dark before close, no relight on wake, a kill latch, a scan-rate warning
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
+**Status:** In progress: P0–P5 built on `alpha-safety-gaps/p0-p5` (da0d6afd…bd08f9f6, [as-built-p0-p5.md](as-built-p0-p5.md)); P6, P7 wait for dark-means-dark P3 (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
 **Depends on:** dark-means-dark/P3 (this plan's P6 and P7 only)   **Supersedes:** none (it takes the safety half of improvement-review item 1.11)   **Related findings:** alpha-readiness 01 F3, F4; 07 F4, F5, F6, F7, F8, F9; improvement-review 1.11 and decision 10 (05 #13, 06 #8)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `docs/`. **NEW** marks what doesn't exist yet. The frozen part (data shapes, wire order, tables, pins) is [01-contract.md](01-contract.md).

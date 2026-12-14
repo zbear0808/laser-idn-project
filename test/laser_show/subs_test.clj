@@ -533,20 +533,47 @@
         (is (nil? (:playing (fx/sub-ctx ctx' subs/vibe-pad :hit))))))))
 
 (deftest blackout-banner-is-honest-test
-  (testing "the banner says dark only while nothing plays: a grid cue started during blackout (V2 A) is named"
+  (testing "the banner counts the cues BLACKOUT holds: a grid cue started during it waits held (dark-means-dark R8)"
     (let [ctx (-> (context (vibe-state))
                   (handle {:event/type :vibe/press :role :hit :time 1000})
                   (handle {:event/type :vibe/press :role :blackout :time 1100}))
           banner #(:banner (fx/sub-ctx % subs/vibe-header))
-          lit (handle ctx {:event/type :grid/activate-cell :col 7 :row 0})
-          lit-twice (handle lit {:event/type :grid/activate-cell :col 5 :row 0})]
-      (is (= "BLACKOUT" (banner ctx)))
-      (is (true? (in-state lit :vibe-runtime :blackout?)) "the vibe keys stay off")
-      (is (true? (in-state lit :playback :playing?)) "and the room is lit")
-      (is (= "BLACKOUT · vibe keys off · a grid cue is playing" (banner lit)))
-      (is (= "BLACKOUT · vibe keys off · 2 grid cues are playing" (banner lit-twice)))
-      (is (= "BLACKOUT" (banner (handle lit-twice {:event/type :transport/stop}))) "Stop: dark again")
-      (is (nil? (banner (handle lit {:event/type :vibe/press :role :blackout :time 2000}))) "BLACKOUT off"))))
+          one (handle ctx {:event/type :grid/activate-cell :col 7 :row 0})
+          two (handle one {:event/type :grid/activate-cell :col 5 :row 0})]
+      (is (= "BLACKOUT · hold BLACKOUT 1 s to bring the light back" (banner ctx)))
+      (is (true? (in-state one :vibe-runtime :blackout?)) "the vibe keys stay off")
+      (is (false? (in-state one :playback :playing?)) "and the room stays dark")
+      (is (= "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back" (banner one)))
+      (is (= "BLACKOUT · 2 cues held · hold BLACKOUT 1 s to bring them back" (banner two)))
+      (is (nil? (banner (-> one
+                            (handle {:event/type :vibe/press :role :blackout :time 2000})
+                            (handle {:event/type :vibe/release :role :blackout :time 3000}))))
+          "BLACKOUT off"))))
+
+(deftest dark-status-test
+  (let [status #(fx/sub-ctx (context %) subs/dark-status)
+        base (vibe-state)
+        held (-> base
+                 (assoc-in [:playback :active-cues] {[0 0] {:run :a} [1 0] {:run :b}})
+                 (assoc-in [:playback :playing?] false))]
+    (is (nil? (status base)) "stopped with nothing held")
+    (is (nil? (status (assoc-in held [:playback :playing?] true))) "playing")
+    (is (= {:state :stopped :held 2 :chip "STOPPED · 2 cues held" :line "STOPPED · 2 cues held"
+            :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}
+           (status held)))
+    (is (= {:state :blackout :held 2 :chip "BLACKOUT · 2 cues held"
+            :line "BLACKOUT · 2 cues held · hold BLACKOUT 1 s to bring them back"
+            :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."}
+           (status (assoc-in held [:vibe-runtime :blackout?] true))))
+    (is (= [:blackout 0 "BLACKOUT · hold BLACKOUT 1 s to bring the light back"]
+           ((juxt :state :held :line) (status (assoc-in base [:vibe-runtime :blackout?] true))))
+        "BLACKOUT with nothing held")
+    (is (= "STOPPED · 1 cue held" (:chip (status (update-in held [:playback :active-cues] dissoc [1 0])))))
+    (testing "the BLACKOUT button's hold"
+      (is (= {:on? false :held-at nil} (fx/sub-ctx (context base) subs/blackout-control)))
+      (is (= {:on? true :held-at 9500}
+             (fx/sub-ctx (context (update base :vibe-runtime assoc :blackout? true :held {:blackout {:at 9500 :src :pad}}))
+                         subs/blackout-control))))))
 
 (deftest cell-vibes-ignores-other-cells-test
   (let [ctx (context (vibe-state))

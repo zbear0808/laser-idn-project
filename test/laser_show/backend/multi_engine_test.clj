@@ -411,6 +411,20 @@
     (is (seq (provider)) "ticks come back")
     (is (nil? (get (output-errors/snapshot) [:provider :p])) "and the error clears")))
 
+(deftest provider-goes-dark-on-a-wall-clock-gap-test
+  (let [provider (#'me/create-projector-frame-provider :p)
+        cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}}]]
+    (state/swap-state! assoc-in [:projectors :p] {})
+    (show-time/publish! (snapshot cues))
+    (is (seq (provider)) "a fresh tick is sent")
+    (show-time/publish! (snapshot cues :wall-ms (- (System/currentTimeMillis) 10000)))
+    (is (nil? (provider)) "a tick fresh by nano time but 10 s old by the wall clock (a Mac after a sleep): dark")
+    (is (str/includes? (str (get-in (output-errors/snapshot) [[:provider :p] :message])) "Show clock stalled"))
+    (is (= 10000 (:stale-ms (ex-data (#'me/stalled {:at-ns 1000000000 :engine-inputs {:wall-ms 50000}} 1016000000 60000))))
+        "it reports the larger age")
+    (show-time/publish! (snapshot cues))
+    (is (seq (provider)) "ticks come back")))
+
 (deftest no-snapshot-yet-reports-nothing-test
   (state/swap-state! assoc-in [:projectors :p] {})
   (is (nil? (show-time/latest)))
@@ -622,7 +636,7 @@
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:vibe-runtime :blackout?] true)))
   (is (= lit-line (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])))
-      "BLACKOUT changes only the test pattern; a grid cue started by hand plays as today"))
+      "the render masks only the test pattern during BLACKOUT; the transport keeps the show dark (dark-means-dark R8)"))
 
 (deftest identify-flashes-then-stops-test
   (state/swap-state! #(assoc-in % [:projectors :p] {}))

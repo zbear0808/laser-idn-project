@@ -101,7 +101,7 @@ An event a trigger dispatched (`:source-trigger`) is never an undo step.
 - **The rig stays:** this machine's projectors, virtual projectors, `[:rig]` and calibration stay as they are (D-30). The zip's copy of the rig is only read, to match the show onto this rig, and the show's pins follow their units to this rig's ids (`rig-file/rename-pins`).
 - **The group copy:** the rig's copy keeps the definitions of the groups its lasers are in that the incoming show doesn't define, as they were; the incoming show's own definitions win, and none goes into the show (`rig-file/with-group-copy`).
 - **Clean on open:** a keyframe animation's or a vibe role's setting that is missing or no edit could make opens as one is made (`keyframes/filled`, `library/vibe-role-defaults`) before the saved baseline is taken, and a tempo that isn't a finite positive number opens as the default (`opened-bpm`), so the show isn't unsaved right after it opens. It gets a new document identity (`reset-session`).
-- **The setup in use:** the window keeps its size, and a show with no `[:config :midi]` or `[:config :osc]` of its own (the default show, an empty one) takes the outgoing show's (`with-setup-in-use`).
+- **Machine settings stay:** `[:config]`'s `:window`, `:midi`, `:osc`, `:djlink` and `:timecode` are this computer's (`domains/machine-config-keys`, saved in settings.edn by `:settings/write`), so Open and New never change them and send no device sync. The show's own `[:config]` keys are `domains/show-config-keys`; any other key a zip holds is ignored.
 
 ## Table of Contents
 

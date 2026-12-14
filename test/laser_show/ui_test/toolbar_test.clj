@@ -54,7 +54,7 @@
     (ui/wait-for! #(false? (playing?)))
     (testing "Stop is the blackout: the cues stay in play, held, and the toolbar says so"
       (ui/assert-visible! "#output-held-chip")
-      (ui/assert-text! "#output-held-chip" "OUTPUT OFF · 2 cues held")
+      (ui/assert-text! "#output-held-chip" "STOPPED · 2 cues held")
       (ui/wait-for! #(all-have? "grid-cell-held"))
       (is (none-has? "grid-cell-active") "held cells don't look like they play")
       (is (= "Resume 2 cues" (ui/tooltip-text "#play-btn"))))
@@ -346,12 +346,12 @@
       (is (= items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])) "Delete doesn't clear the cell")
       (is (instance? TextInputControl (focus-owner))))))
 
-(deftest escape-in-the-bpm-field-stops-the-show-test
+(deftest escape-in-the-bpm-field-turns-blackout-on-test
   (let [robot (ui/robot)]
     (ui/focus! robot "#bpm-input")
     (events/write-state! assoc-in [:playback :playing?] true)
     (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(not (playing?)))
+    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
     (is (= "TextField#bpm-input" (focus-desc)) "the focus stays in the field")))
 
 (deftest a-click-off-the-bpm-field-applies-it-test

@@ -141,6 +141,10 @@
    {:id :about
     :open {:event/type :help/about}
     :title "About Laser Show"}
+   {:id :hazard
+    :open {:event/type :help/laser-safety}
+    :title "Laser safety"
+    :close-quits? true}
    {:id :rekordbox-import
     :open {:event/type :rekordbox-import/open}
     :title "Import from rekordbox"}
@@ -151,7 +155,7 @@
 
 (deftest each-dialog-opens-with-its-expected-title-test
   (a1-pattern!)
-  (doseq [{:keys [id open title before]} dialogs]
+  (doseq [{:keys [id open title before close-quits?]} dialogs]
     (testing (str id)
       (when before (before))
       (when open (events/dispatch! open))
@@ -159,8 +163,13 @@
       (is (dialog-open? id))
       (when-let [stage (ui/stage-titled title)]
         (request-close! stage)
-        (is (waited? #(not (ui/window-showing? title))) (str title " closes through its window's close"))
-        (is (not (dialog-open? id))))))
+        (if close-quits?
+          (do (events/flush!)
+              (is (ui/window-showing? title) (str title "'s window close is Quit, which the test app ignores"))
+              (is (dialog-open? id))
+              (events/dispatch! {:event/type :ui/close-dialog :dialog-id id}))
+          (is (waited? #(not (ui/window-showing? title))) (str title " closes through its window's close")))
+        (is (waited? #(not (dialog-open? id)))))))
   (testing "the confirm closed by its window's close continued with nothing"
     (is (= "Intro" (cue-name 0 0))))
   (testing "every registered window has been exercised"
@@ -312,6 +321,7 @@
     (ui/click! robot "#help-about")
     (when (is (waited? #(ui/window-showing? "About Laser Show")) "Help > About opens the About window")
       (is (dialog-open? :about))
+      (ui/assert-text! "#about-version" "Version dev")
       (ui/assert-visible! "#about-close")
       (ui/click! robot "#about-close")
       (ui/wait-for! #(not (ui/window-showing? "About Laser Show")))
@@ -360,3 +370,23 @@
       (finally
         (effects/register-effect! scale)
         (events/dispatch! (registries/published-event))))))
+
+(deftest laser-safety-notice-test
+  (let [robot (ui/robot)
+        title "Laser safety"]
+    (events/dispatch! {:event/type :help/laser-safety})
+    (ui/wait-for! #(ui/window-showing? title))
+    (focus-window! robot (ui/stage-titled title))
+    (testing "it says what the software can't do"
+      (ui/wait-for! #(some? (ui/query "#hazard-text")))
+      (is (str/includes? (ui/on-fx-thread #(.getText ^Labeled (ui/query "#hazard-lead")))
+                         "Lasers can blind people and start fires.")))
+    (testing "Enter doesn't skip it"
+      (ui/press! robot KeyCode/ENTER)
+      (events/flush!)
+      (ui/sync-fx!)
+      (is (ui/window-showing? title))
+      (is (dialog-open? :hazard)))
+    (testing "I understand closes it"
+      (ui/click! robot "#hazard-ok")
+      (is (waited? #(and (not (dialog-open? :hazard)) (not (ui/window-showing? title))))))))

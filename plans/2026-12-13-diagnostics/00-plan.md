@@ -1,6 +1,6 @@
 # Diagnostics: a log a stranger can send, and failures that say why
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (`src/` and `resources/` unchanged since `ae55a75c`)
+**Status:** Done (P1–P4 `4a380376`…`1951bbf2`, landed with alpha wave 1; as built: `as-built-p1-p4.md`)   **Last verified against:** 2779e7f0
 **Depends on:** machine-settings/P1 (`app-dirs/logs-dir`; P2 here runs without it, on a stopgap)   **Supersedes:** none   **Related findings:** 02 F2, F4, F5, F6; 05 #4, #5; 06 F4 (the visible-version half), F5; 2026-12-03-ux-review ER-5, FR-6; 2026-12-03-improvement-review 02 Q5 (logback at INFO), 06 #2; 2026-12-12-simple-ux-review U3
 
 ## Start here

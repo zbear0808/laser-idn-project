@@ -19,7 +19,8 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig]
+            [laser-show.state.extractors :as ex]))
 
 (def DEFAULT_PROJECTOR_EFFECTS
   "Default effects for all projectors - color calibration and corner pin.
@@ -446,7 +447,7 @@
 (defn- handle-projectors-identify
   [{:keys [projector-id confirmed? state] :as event}]
   (cond
-    (not (guard/outputting? state projector-id)) {:state state}
+    (or (ex/blackout? state) (not (guard/outputting? state projector-id))) {:state state}
 
     (and (show-playing? state) (not confirmed?))
     {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
@@ -550,7 +551,7 @@
   [{:keys [projector-id state]}]
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
-      (= current projector-id) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
+      (or (= current projector-id) (ex/blackout? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
       (contains? (:projectors state) projector-id) {:state (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)}
       :else {:state state})))
 

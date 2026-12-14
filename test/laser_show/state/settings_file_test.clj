@@ -1,0 +1,126 @@
+(ns laser-show.state.settings-file-test
+  "settings.edn (plans/2026-12-13-machine-settings/01-contract.md §3): read
+   whatever it holds, written whole through a temp file, and a bad number in
+   it costs nothing at start."
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.events.handlers.djlink :as djlink-handlers]
+            [laser-show.events.handlers.input :as input-handlers]
+            [laser-show.events.handlers.timecode :as timecode-handlers]
+            [laser-show.services.show-clock :as show-clock]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.settings-file :as settings-file]
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation])
+  (:import [java.io File]))
+
+(def ^:private sf-doc
+  {:window {:width 1440.0 :height 900.0 :grid-split 0.62}
+   :midi {:enabled? true :devices #{"APC40 mkII"} :channel-filter nil
+          :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
+   :osc {:enabled? true :port 9000 :address-mappings {}}
+   :djlink {:enabled? false :latency-ms 0}
+   :timecode {:source :ltc :offset-ms 0 :freewheel-ms 500 :ltc {:device "Scarlett 2i2 USB" :channel 0} :mtc-input nil}})
+
+(defn- sf-names [^File dir] (set (map #(.getName ^File %) (.listFiles dir))))
+
+(deftest default-path-test
+  (isolation/with-system-properties {"laser-show.settings-file" "/elsewhere/settings.edn"}
+    #(is (= "/elsewhere/settings.edn" (settings-file/default-path)) "the JVM property wins"))
+  (let [app (str (test-files/temp-dir! "settings-file-app"))]
+    (isolation/with-system-properties {"laser-show.settings-file" nil "laser-show.app-dir" app}
+      #(is (= (str (io/file app "settings.edn")) (settings-file/default-path)) "else settings.edn in the app folder"))))
+
+(deftest round-trip-test
+  (test-files/with-temp-dir "settings-file-test"
+    (fn [^File dir]
+      (let [path (str (io/file dir "deep" "settings.edn"))]
+        (is (contains? (settings-file/write! path sf-doc) :at))
+        (is (= {:doc sf-doc :status :ok} (settings-file/read-file path)))
+        (is (str/starts-with? (slurp path) ";; Written by Laser Show: this computer's settings."))
+        (is (= #{"settings.edn"} (sf-names (io/file dir "deep"))) "no temp file left")
+        (testing "the state it gives writes the same document back"
+          (is (= sf-doc (persistent/settings-document
+                         (persistent/apply-settings (domains/build-initial-state) (:doc (settings-file/read-file path)))))))))))
+
+(deftest missing-and-garbage-read-as-empty-test
+  (test-files/with-temp-dir "settings-file-test"
+    (fn [^File dir]
+      (is (= {:doc {} :status :missing} (settings-file/read-file (str (io/file dir "none.edn")))))
+      (doseq [[i text] (map-indexed vector ["[1 2]" "{:midi" "" "nil" "\"text\""])]
+        (let [path (str (io/file dir (str i ".edn")))]
+          (spit path text)
+          (is (= {:doc {} :status :unreadable} (settings-file/read-file path)) (pr-str text)))))))
+
+(deftest unreadable-file-is-kept-aside-test
+  (test-files/with-temp-dir "settings-file-test"
+    (fn [^File dir]
+      (let [path (str (io/file dir "settings.edn"))]
+        (spit path "[1 2]")
+        (is (= :unreadable (:status (settings-file/read-file path))))
+        (is (= #{"settings.edn.unreadable"} (sf-names dir)) "renamed, so the next write starts fresh")
+        (is (= "[1 2]" (slurp (io/file dir "settings.edn.unreadable"))) "as it was")
+        (is (= :missing (:status (settings-file/read-file path))))))))
+
+(deftest failed-write-keeps-the-file-test
+  (test-files/with-temp-dir "settings-file-test"
+    (fn [^File dir]
+      (let [path (str (io/file dir "settings.edn"))
+            blocker (io/file dir "blocker")]
+        (settings-file/write! path sf-doc)
+        (spit blocker "a file, not a folder")
+        (is (string? (:error (settings-file/write! (str (io/file blocker "settings.edn")) sf-doc))))
+        (is (= sf-doc (:doc (settings-file/read-file path))) "the file as it was")
+        (is (= #{"settings.edn" "blocker"} (sf-names dir)) "no temp file left")))))
+
+(defn- sf-trouble
+  [st]
+  (state/init-state! st)
+  (show-time/reset-runtime!)
+  (or (some (fn [[what handle event]]
+              (try (handle (assoc event :state st)) nil
+                   (catch Throwable e (str what ": " (.getSimpleName (class e))))))
+            [[":input/sync" input-handlers/handle {:event/type :input/sync}]
+             [":djlink/sync" djlink-handlers/handle {:event/type :djlink/sync}]
+             [":timecode/sync" timecode-handlers/handle {:event/type :timecode/sync}]])
+      (try (show-clock/tick! 100000000) nil
+           (catch Throwable e (str "tick: " (.getSimpleName (class e)))))))
+
+(deftest every-bad-number-reads-safe-test
+  (try
+    (test-files/with-temp-dir "settings-file-test"
+      (fn [^File dir]
+        (let [path (str (io/file dir "settings.edn"))
+              doc (assoc-in sf-doc [:djlink :enabled?] true)
+              paths [[:djlink :latency-ms] [:timecode :offset-ms] [:timecode :freewheel-ms] [:timecode :ltc :channel]
+                     [:osc :port] [:midi :mmc-device-id] [:window :width] [:window :height] [:window :grid-split]]
+              failures (for [p paths
+                             b [##NaN ##Inf "7" nil -1 1e300]
+                             :let [_ (settings-file/write! path (assoc-in doc p b))
+                                   st (persistent/apply-settings (domains/build-initial-state) (:doc (settings-file/read-file path)))
+                                   r (sf-trouble st)]
+                             :when r]
+                         [p b r])]
+          (is (nil? (sf-trouble (persistent/apply-settings (domains/build-initial-state) doc))) "the file as written")
+          (is (empty? failures) (str/join "\n" (map pr-str failures)))
+          (testing "a bad size or divider is the default's"
+            (doseq [b [##NaN ##Inf "7" -1 2.0 nil]]
+              (let [st (persistent/apply-settings (domains/build-initial-state)
+                                                  (assoc sf-doc :window {:width 1440.0 :height 900.0 :grid-split b}))]
+                (is (not (contains? (get-in st [:config :window]) :grid-split)) (pr-str b))))
+            (doseq [b [##NaN ##Inf "7" -1 nil]]
+              (let [st (persistent/apply-settings (domains/build-initial-state)
+                                                  (assoc sf-doc :window {:width b :height b}))]
+                (is (= {:width domains/default-window-width :height domains/default-window-height}
+                       (get-in st [:config :window]))
+                    (pr-str b)))))
+          (testing "a machine key that isn't a map is its default"
+            (let [st (persistent/apply-settings (domains/build-initial-state) {:midi 5 :osc "x" :window [1 2]})]
+              (doseq [k [:midi :osc :window]]
+                (is (= (get-in (domains/build-initial-state) [:config k]) (get-in st [:config k])) (str k))))))))
+    (finally
+      (show-time/reset-runtime!))))

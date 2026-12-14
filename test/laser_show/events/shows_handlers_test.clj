@@ -267,17 +267,18 @@
       (let [marker {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]}
             s (-> (with-shows (play-state) {u follower v a-show})
                   (assoc-in [:ui :shows :manual] u)
-                  (assoc-in [:playback :active-cues ku] marker))
+                  (assoc-in [:playback :active-cues ku] marker)
+                  (assoc-in [:playback :playing?] true))
             s' (:state (play s v))]
         (is (= marker (intent s' ku)))
         (is (some? (intent s' kv)))))
-    (testing "a held transport resumes, its cues with it"
+    (testing "after Stop the show plays alone, and the held cues are let go (dark-means-dark R3)"
       (let [s (-> (play-state)
                   (assoc-in [:playback :active-cues [0 0]] grid-intent)
                   (assoc-in [:playback :playing?] false))
             s' (:state (play s u))]
         (is (true? (get-in s' [:playback :playing?])))
-        (is (= #{[0 0] ku} (set (keys (get-in s' [:playback :active-cues])))))))
+        (is (= #{ku} (set (keys (get-in s' [:playback :active-cues])))))))
     (testing "a missing show: nothing"
       (let [s (play-state)]
         (is (= {:state s} (play s #uuid "00000000-0000-0000-0000-0000000000ff")))))))
@@ -287,6 +288,7 @@
     (testing "stops the show played by hand; :manual stays"
       (let [s (-> (play-state)
                   (assoc-in [:playback :active-cues [0 0]] {:run (random-uuid)})
+                  (assoc-in [:playback :playing?] true)
                   (play u) :state)
             s' (:state (handle s {:event/type :shows/stop}))]
         (is (nil? (intent s' ku)))
@@ -843,6 +845,7 @@
     (testing ":manual u playing: :shows/play v → [:show u] gone, [:show v] from beat 0; :manual v"
       (let [s (-> (play-state)
                   (assoc-in [:playback :active-cues [0 0]] grid-intent)
+                  (assoc-in [:playback :playing?] true)
                   (send-event {:event/type :shows/play :show-id u})
                   (send-event {:event/type :shows/play :show-id v}))]
         (is (nil? (intent s ku)))
@@ -920,7 +923,7 @@
         (is (= {:state empty} (handle empty {:event/type :shows/next})))
         (is (= {:state empty} (handle empty {:event/type :shows/previous})))))))
 
-(deftest play-resumes-held-transport-test
+(deftest play-after-stop-plays-alone-test
   (let [ku (shows/play-key u)
         s (-> (play-state)
               (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle :id (random-uuid)}]})
@@ -931,7 +934,7 @@
         _ (is (some? (intent held [0 0])))
         played (pipeline/run-event held {:event/type :shows/play :show-id u})]
     (is (true? (get-in played [:playback :playing?])))
-    (is (= #{[0 0] ku} (set (keys (get-in played [:playback :active-cues])))) "both intents")))
+    (is (= #{ku} (set (keys (get-in played [:playback :active-cues])))) "the show alone: [0 0] is let go")))
 
 (deftest toggle-play-test
   (let [ku (shows/play-key u)

@@ -47,7 +47,7 @@
            :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write
            :djlink/start :djlink/stop
            :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
-           :project/save :project/load :recent/remember :recent/read :debug/save-state
+           :project/save :project/load :recent/remember :recent/read :settings/write :debug/save-state
            :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
            :window/set-fullscreen :system/exit :system/open-url :system/open-folder
            :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
@@ -473,7 +473,7 @@
             gate (promise)
             handle timing/handle]
         (events/set-exit-fn! #(swap! exits inc))
-        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) true)
+        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) {:saved? true})
                       timing/handle (fn [event]
                                       (if (= :timing/probe (:event/type event))
                                         {:project/save {:file-path "/nowhere/show.zip" :files {}
@@ -626,7 +626,7 @@
 
 (defn- a-notice [] (select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level]))
 
-(def ^:private a-failed-probe {:text "Something went wrong with Probe; see the log" :level :error})
+(def ^:private a-failed-probe {:text "Something went wrong with Probe. Help › Open Log Folder has the details" :level :error})
 
 (deftest a-throwing-handler-shows-a-notice-test
   (strict/with-strict-events false
