@@ -10,6 +10,7 @@
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
@@ -153,6 +154,13 @@
   (log/error "A UI test asked for a real Carabiner connection: refused (stand one in with input.fixtures/with-carabiner)")
   false)
 
+(defn- loopback-checks-only
+  [check-unit]
+  (fn [host port timeout-ms]
+    (if (or (= "localhost" host) (str/starts-with? (str host) "127."))
+      (check-unit host port timeout-ms)
+      {:state :silent :address host})))
+
 (defn- skip-unmounted
   [tests report error]
   (let [skip (Object.)
@@ -183,6 +191,7 @@
         tested (atom nil)]
     (isolation/isolated
      #(with-redefs [bc/connect no-real-carabiner
+                    hello/check-unit (loopback-checks-only hello/check-unit)
                     app/starter-state (fn [] (fitted (starter)))]
         (log-uncaught! (take-uncaught!) "between tests")
         (try

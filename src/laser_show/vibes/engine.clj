@@ -383,13 +383,30 @@
 (defn- event-time [event]
   (or (:input-time event) (h/current-time-ms event)))
 
+(defn- duration-words
+  [gap-ms]
+  (let [s (quot (long gap-ms) 1000)
+        [big big-unit small small-unit] (if (>= s 3600)
+                                          [(quot s 3600) "h" (quot (rem s 3600) 60) "min"]
+                                          [(quot s 60) "min" (rem s 60) "s"])]
+    (cond
+      (zero? big) (str small " " small-unit)
+      (zero? small) (str big " " big-unit)
+      :else (str big " " big-unit " " small " " small-unit))))
+
 (defn blackout-on
-  "BLACKOUT on (:vibe/blackout-on: Esc, Transport → BLACKOUT, a plugin), as a
-   press while it is off; while it is on, nothing: it never turns it off."
-  [state]
+  "BLACKOUT on (:vibe/blackout-on), as a press while it is off; with :reason
+   :wake (the show clock), a notice names its :gap-ms. While it is on,
+   nothing: it never turns it off."
+  [state {:keys [reason gap-ms]}]
   (if (get-in state [:vibe-runtime :blackout?])
     {:state state}
-    (go-dark state)))
+    (let [dark (go-dark state)]
+      (if (= :wake reason)
+        (merge dark (h/show-notice (:state dark)
+                                   (str "The computer was asleep for " (duration-words gap-ms) ": " h/blackout-hint)
+                                   :warning))
+        dark))))
 
 (defn- release-blackout
   [state t]

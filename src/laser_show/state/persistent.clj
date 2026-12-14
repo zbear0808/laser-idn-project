@@ -7,6 +7,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [clojure.walk :as cwalk]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
@@ -437,9 +438,17 @@
   [^Path staged ^Path target]
   (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 
+(defn- nan?
+  [x]
+  (and (double? x) (Double/isNaN x)))
+
+(defn- comparable
+  [data]
+  (cwalk/postwalk #(if (nan? %) ::nan %) data))
+
 (defn write-project!
   "Write files (project-files) to zip-path, never half: staged beside it, read
-   back equal, then moved on in one step. {:saved? true}, else {:saved? false
+   back equal (a NaN equal to a NaN), then moved on in one step. {:saved? true}, else {:saved? false
    :reason} (logged once, in the notice's words) with zip-path as it was."
   [zip-path files]
   (let [staged (volatile! nil)
@@ -461,7 +470,7 @@
           (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
           (vreset! staged (staging-file target))
           (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member))
-          (if (not= files (read-project (str @staged)))
+          (if (not= (comparable files) (comparable (read-project (str @staged))))
             (refuse "what was written didn't read back the same, so the old file was kept")
             (do (publish-project! @staged target)
                 {:saved? true}))))

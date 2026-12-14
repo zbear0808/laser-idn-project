@@ -28,7 +28,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 
 [`events/core.clj`](../src/laser_show/events/core.clj) runs every event, on one thread (`laser-show-events`, the cljfx agent), one at a time:
 
-1. A view or a service dispatches an event map; `dispatch!` queues it and returns.
+1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: a BLACKOUT press or Stop streaming engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing.
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
 3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
 
@@ -45,6 +45,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:recent/remember` | event thread | `{:path :file-path}`: put a show first in recent.edn | none |
 | `:output/write-status` | event thread | the output status, stored at `output-runtime/status-path` | none |
 | `:output/error` | event thread | `{:key :message}`; `:message nil` clears it | none |
+| `:output/release-dark-latch` | event thread | `{:gen}`: release the kill latch if `gen` is still its generation (`backend.dark-latch`) | none |
 | `:system/exit`, `:dev/reload`, `:dev/deliver` | event thread | none; `:styles` or `:app`; `events/flush!`'s promise | none |
 | `:dev/swap-state` | event thread, after this turn's `:state` | `{:f :args}` (`events/write-state!`) | none |
 | `:recent/read` | effects pool (`events.effects.async`) | `{:path :on-result}` | `:on-result` with `:shows` |
@@ -67,6 +68,8 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
 | `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
 | `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
+| `:recovery/write` | the recovery writer (`state.recovery-store`) | `{:rig-path :files :source}`: the newest show to copy, written 5 s after the last and within 30 s of the first | none |
+| `:recovery/clear`, `:recovery/set-aside` | the recovery writer, after any write in flight | `{:rig-path}`; `{:rig-path :now}` keeps the copy as `declined-<now>.zip` | none |
 | `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop` | queued on the output runtime's thread | `{:projectors …}`; none for a stop | `:output/status`, later, from the output-status thread |
 
 Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.

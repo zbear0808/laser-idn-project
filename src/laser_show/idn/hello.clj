@@ -3,6 +3,7 @@
    Based on ILDA Digital Network Hello Protocol Specification (Draft 2022-03-27)"
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket DatagramPacket InetAddress]
            [java.nio ByteBuffer ByteOrder]
@@ -217,37 +218,47 @@
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
+(defn- send-scan-requests
+  [socket addresses]
+  (let [errors (into [] (keep (fn [address]
+                                (try (send-scan-request socket address 1) nil
+                                     (catch Exception e
+                                       (log/warn (str "Scan request to " address " failed: " (.getMessage e)))
+                                       e))))
+                     addresses)]
+    (when (= (count errors) (count addresses))
+      (throw (first errors)))))
+
 (defn discover-devices
-  "The IDN-Hello devices that answer a scan of broadcast-address within
-   timeout-ms (default 3000), as a vector of device info maps."
-  ([broadcast-address]
-   (discover-devices broadcast-address 3000))
-  ([broadcast-address timeout-ms]
-   (let [socket (create-udp-socket)]
+  "The IDN-Hello devices that answer a scan of addresses (one broadcast address,
+   or several, each sent one request from one socket) within timeout-ms, each
+   [unit-id address] once. Throws the first send's error only when every send fails."
+  ([addresses]
+   (discover-devices addresses 3000))
+  ([addresses timeout-ms]
+   (let [addresses (into [] (distinct) (if (string? addresses) [addresses] addresses))
+         socket (create-udp-socket)]
      (.setBroadcast socket true)
      (try
-       (log/info "Scanning for IDN-Hello devices...")
-       (send-scan-request socket broadcast-address 1)
-       
-       (loop [devices []]
+       (log/info "Scanning for IDN-Hello devices at" (str/join ", " addresses))
+       (send-scan-requests socket addresses)
+       (loop [devices []
+              seen #{}]
          (if-let [response (receive-packet socket 1024 1000)]
-           (do
-             (log/debug (format "Received response from %s:%d"
-                               (.getHostAddress ^InetAddress (:address response))
-                               (:port response)))
-             (let [header (parse-packet-header (:data response))]
-               (if (= (:command header) CMD_SCAN_RESPONSE)
-                 (if-let [device-info (parse-scan-response (:data response))]
-                   (let [full-info (assoc device-info
-                                          :address (.getHostAddress ^InetAddress (:address response))
-                                          :port (:port response))]
-                     (log/debug "Device info:" device-info)
-                     (recur (conj devices full-info)))
-                   (do
-                     (log/debug "Left out a scan response too short for its struct:"
-                                (bytes-to-hex (:data response)))
-                     (recur devices)))
-                 (recur devices))))
+           (let [address (.getHostAddress ^InetAddress (:address response))
+                 header (parse-packet-header (:data response))]
+             (log/debug (format "Received response from %s:%d" address (:port response)))
+             (if (= (:command header) CMD_SCAN_RESPONSE)
+               (if-let [device-info (parse-scan-response (:data response))]
+                 (let [k [(:unit-id device-info) address]]
+                   (if (contains? seen k)
+                     (recur devices seen)
+                     (recur (conj devices (assoc device-info :address address :port (:port response))) (conj seen k))))
+                 (do
+                   (log/debug "Left out a scan response too short for its struct:"
+                              (bytes-to-hex (:data response)))
+                   (recur devices seen)))
+               (recur devices seen)))
            devices))
        (finally
          (.close socket))))))
@@ -300,15 +311,15 @@
            services))
 
 (defn discover-devices-with-services
-  "discover-devices, each device with :services, its laser outputs.
+  "discover-devices of addresses, each device with :services, its laser outputs.
    timeout-ms is the scan's (default 3000), service-timeout-ms each service
    map request's (default 1000)."
-  ([broadcast-address]
-   (discover-devices-with-services broadcast-address 3000 1000))
-  ([broadcast-address timeout-ms]
-   (discover-devices-with-services broadcast-address timeout-ms 1000))
-  ([broadcast-address timeout-ms service-timeout-ms]
-   (let [devices (discover-devices broadcast-address timeout-ms)]
+  ([addresses]
+   (discover-devices-with-services addresses 3000 1000))
+  ([addresses timeout-ms]
+   (discover-devices-with-services addresses timeout-ms 1000))
+  ([addresses timeout-ms service-timeout-ms]
+   (let [devices (discover-devices addresses timeout-ms)]
      (vec (for [device devices]
             (let [service-map (enumerate-device-services (:address device) service-timeout-ms)
                   laser-services (when service-map
@@ -316,3 +327,36 @@
               (assoc device
                      :services (or laser-services [])
                      :relays (get service-map :relays []))))))))
+
+(defn- await-reply
+  [socket ^InetAddress from command deadline-ns]
+  (loop []
+    (let [left-ms (quot (- (long deadline-ns) (System/nanoTime)) 1000000)]
+      (when (pos? left-ms)
+        (when-let [reply (receive-packet socket 1024 (int left-ms))]
+          (if (and (= from (:address reply))
+                   (= command (:command (parse-packet-header (:data reply)))))
+            reply
+            (recur)))))))
+
+(defn check-unit
+  "Whether host:port answers IDN-Hello, from a socket of its own: a unicast scan
+   request (§4.1, \"for reachability checks\"), then the service map request, each
+   awaited ≤ timeout-ms. {:state :answering|:silent|:failed …}, never a throw."
+  [host port timeout-ms]
+  (try
+    (let [address (InetAddress/getByName host)
+          ip (.getHostAddress address)
+          wait-ns (* (long timeout-ms) 1000000)]
+      (with-open [socket (create-udp-socket)]
+        (send-packet socket (create-packet-header CMD_SCAN_REQUEST 0 1) ip port)
+        (if-let [reply (await-reply socket address CMD_SCAN_RESPONSE (+ (System/nanoTime) wait-ns))]
+          (let [info (parse-scan-response (:data reply))
+                _ (send-packet socket (create-packet-header CMD_SERVICE_MAP_REQUEST 0 1) ip port)
+                services (some-> (await-reply socket address CMD_SERVICE_MAP_RESPONSE (+ (System/nanoTime) wait-ns))
+                                 :data parse-service-map-response :services filter-laser-services)]
+            {:state :answering :address ip :unit-name (:host-name info) :unit-id (:unit-id info)
+             :outputs (mapv #(select-keys % [:service-id :name]) services)})
+          {:state :silent :address ip})))
+    (catch Exception e
+      {:state :failed :error (u/error-text e) :class (.getName (class e))})))

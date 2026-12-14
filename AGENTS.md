@@ -21,7 +21,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 |------|---------|
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
 | `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj` and `rig_file.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
-| `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
+| `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits), `latching.clj` (the kill latch's dispatch side) |
 | `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
@@ -37,6 +37,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `djlink/` | CDJ decks as plain data. Pure |
 | `dmx/` | Art-Net 4 and sACN (E1.31) as data: the codecs, merging a universe's sources, the press edges (`docs/DMX_ARTNET_SACN.md`). Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
+| `status/` | The words for what went wrong: a laser's error, a scan's result (`words.clj`). Pure |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
