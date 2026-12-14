@@ -31,6 +31,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
@@ -597,6 +598,10 @@
   [_ dispatch]
   (output-runtime/submit-stop! dispatch))
 
+(defn- effect-release-dark-latch
+  [{:keys [gen]} _dispatch]
+  (dark-latch/release! gen))
+
 (defn- effect-output-error
   [{:keys [key message]} _dispatch]
   (if (some? message)
@@ -760,6 +765,7 @@
     :multi-engine/refresh effect-output-sync
     :output/write-status effect-output-write-status
     :output/error effect-output-error
+    :output/release-dark-latch effect-release-dark-latch
     :project/save effect-save-project
     :project/load effect-load-project
     :recent/remember effect-remember-recent

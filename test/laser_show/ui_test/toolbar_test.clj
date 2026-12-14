@@ -3,6 +3,9 @@
    indicator and the streaming status."
   (:require [beat-carabiner.core :as bc]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [idn-mock.receiver :as dac]
+            [laser-show.backend.dark-latch :as dark-latch]
+            [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.services.show-clock :as show-clock]
@@ -373,3 +376,37 @@
       (ui/sync-fx!)
       (is (= "TextField#bpm-input" (focus-desc)))
       (is (= "140" (ui/node-text "#bpm-input"))))))
+
+(deftest blackout-darkens-the-engines-while-the-event-thread-is-busy-test
+  (let [robot (ui/robot)
+        fake (dac/start!)
+        busy (promise)
+        gate (promise)
+        lit? #(seq (:samples %))
+        blackout? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
+    (try
+      (events/write-state! #(-> %
+                                (assoc :projectors {:a {:name "Fake" :host "127.0.0.1" :port (:port fake) :service-id 1
+                                                        :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+                                (assoc-in [:chains :cue-chains [0 0]]
+                                          {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
+      (show-clock/start!)
+      (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
+      (ui/click! robot "#stream-btn")
+      (is (dac/wait-for! #(some lit? (dac/frames fake)) 5000) "the circle reaches the DAC")
+      (events/dispatch! {:event/type :dev/write-state :f (fn [s] (deliver busy true) @gate s) :args []})
+      (is (deref busy 2000 false) "the event thread is busy")
+      (ui/mouse-click! robot "#blackout-btn")
+      (let [clicked (System/nanoTime)
+            after #(dac/frames fake :since-ns (+ clicked 34000000))]
+        (is (true? (dark-latch/engaged?)) "latched on the FX thread, by the press itself")
+        (is (dac/wait-for! #(<= 3 (count (after))) 2000))
+        (is (not-any? lit? (after)) "dark from two intervals after the press")
+        (is (not (blackout?)) "while the event thread hasn't handled the press")
+        (is (not (realized? gate))))
+      (deliver gate true)
+      (ui/wait-for! blackout?)
+      (finally
+        (deliver gate true)
+        (output-runtime/drain! 2000)
+        (dac/stop! fake)))))
