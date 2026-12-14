@@ -27,6 +27,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H20 · Windows folders with OneDrive](#h20--windows-folders-with-onedrive-p2) | A Windows desktop whose Documents folder is redirected to OneDrive | ☐ |
 | P2 | [H21 · BLACKOUT's 1 s hold from real controls](#h21--blackouts-1-s-hold-from-real-controls-p2) | A touch screen, a MIDI pad controller and TouchOSC on a phone, with an IDN DAC and a projector | ☐ |
 | P2 | [H22 · Diagnostics on each OS](#h22--diagnostics-on-each-os-p2) | An installed build on macOS, Windows and Linux | ☐ |
+| P2 | [H23 · Installing the alpha](#h23--installing-the-alpha-p2) | A release's installers, downloaded through a browser onto a real Windows, macOS and Linux desktop; two builds in a row | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -282,6 +283,18 @@ With a projector streaming and BLACKOUT on: a 1 s hold and release brings the li
 On each OS, in an installed build: (a) make start fail (another app holding the OSC port, with OSC on): the Alert shows the reason with an expandable trace, and the app exits 1 after closing it; (b) Help → Open Log Folder opens the real folder in Finder, Explorer or the Linux file manager, and it holds `laser-show.log`.
 
 **If not:** `app.clj`'s `-main` and `show-start-failure!`, and `:system/open-folder`.
+
+## H23 · Installing the alpha (P2)
+
+**Why:** the release-build plan (`plans/2026-12-13-release-build/`) installs each installer on CI and starts it headless, but a CI runner never shows SmartScreen, Gatekeeper or a firewall prompt, and never installs one build over another. INSTALL.md's steps are written from what those prompts should say.
+
+On each OS, with the installer downloaded through a browser (so it carries the download mark):
+1. Follow INSTALL.md word for word: on Windows SmartScreen's **More info → Run anyway** and the Defender Firewall prompt (tick Private networks); on macOS **Open Anyway** in Privacy & Security, then the Local Network prompt, and the microphone prompt once an LTC input is picked; on Linux `sudo apt install ./…deb` and the menu entry. Each prompt reads as INSTALL.md says, and **Scan** then finds a DAC (or, without one, the firewall rule is there).
+2. Start menu, desktop shortcut (Windows) and menu entry (Linux) start the app; Help → About names the release's version and commit.
+3. Install the next build over this one: it replaces it (one entry in Installed apps, one app in Applications), and the rig, recent shows and settings are still there.
+4. Uninstall as INSTALL.md says: the app is gone, and the app folder, the logs and Documents/LaserShow are left as INSTALL.md's table says.
+
+**If not:** a prompt that reads otherwise goes into INSTALL.md; a second entry after an upgrade points at `build.clj`'s `upgrade-uuid` and `package-version`; a missing shortcut at `build.clj`'s `os-args`.
 
 ## H6 · GPU memory after start/stop (P3)
 
