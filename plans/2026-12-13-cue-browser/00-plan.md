@@ -19,7 +19,7 @@ Read first: `views/components/grid_tab.clj`, `state/clipboard.clj`, `views/compo
 
 The owner answered all ★ (§11) and added: **every file we store is an EDN file of structured data, not a new file type.** A cue file is `Tunnel.edn`, readable and editable by hand. An ILDA file a cue plays stays the `.ild` it already is (an outside format), copied beside the cue.
 
-Next is P1, on branch `cue-browser/p1`.
+Next is P1, on branch `cue-browser/p1` (forked from `cue-browser/plan`).
 
 ## 1. Current behaviour
 
@@ -173,7 +173,7 @@ There are two problems. The grid is the only place a cue can live and still be p
 ## 8. Tests
 
 - P1: `laser-show.state.extractors-test/grid-rows-grow-with-content-test` (the table above). `laser-show.vibes.reactions-test/first-empty-effect-cell-ignores-cue-rows-test`. `laser-show.state.document-paths-test` loses `[:grid :size]` on purpose. `laser-show.ui-test.grid-test/grid-grows-and-scrolls-test`: paste into the bottom row, then `ui/wait-for!` a fifth row letter `E` and a scrollable `grid-scroll`.
-- P2: first the pin, `laser-show.state.cue-file-test/round-trip-test`: a cell with a preset and an ILDA item, written to a temp folder then read, comes back equal, with the bytes admitted, and the `.edn` reads with `clojure.edn/read-string` as the map in §7. Then `refuses-bad-sha-test`, `refuses-missing-ild-test`, `refuses-timeline-test`, `missing-ilda-refuses-write-test`, `unique-name-test`, `clashing-ild-gets-next-name-test`, `non-cue-edn-not-listed-test`. In `laser-show.events.grid-handlers-test`: `load-cue-file-replaces-undoably-test`.
+- P2: first the pin, `laser-show.state.cue-file-test/round-trip-test`: a cell with a preset and an ILDA item, written to a temp folder then read, comes back equal, with the bytes admitted, and the `.edn` reads with `clojure.edn/read-string` as the map in §7. Then `refuses-bad-sha-test`, `refuses-missing-ild-test`, `refuses-timeline-test`, `missing-ilda-refuses-write-test`, `unique-name-test`, `clashing-ild-gets-next-name-test`, `non-cue-edn-not-listed-test`. In `laser-show.events.grid-handlers-test`: `load-cue-file-replaces-undoably-test`. `laser-show.services.open-sweep-test` gains a cue file and `places.edn` in its fixtures: each number in them made bad, the load must not throw (the owner chose this over a schema library, 2026-12-13; a Malli check of every saved file's outer shape is a possible later plan of its own).
 - P3: `laser-show.state.places-file-test/pin-unpin-round-trip-test`. `laser-show.events.browser-handlers-test/stale-listing-ignored-test`, `this-project-follows-current-file-test`. `laser-show.ui-test.cue-browser-test` (temp folders, `^:os-specific` because of the paths and drag and drop): `drag-cue-file-onto-cell-test`, `drag-cell-into-folder-test`, `pin-folder-test` (chooser mocked), `browser-toggle-test`. Every new control gets an `:id`.
 
 ## 9. Out of scope / alternatives considered
