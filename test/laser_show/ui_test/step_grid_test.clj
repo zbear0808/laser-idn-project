@@ -3,12 +3,13 @@
    (its Pattern chip, its pattern window) and from an effects cell's, to
    click, drag or type a pattern. What each row says, the notes and the
    guard for a state are laser-show.views.step-grid-desc-test's."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -30,10 +31,10 @@
 (def ^:private cue-target
   {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
 (def ^:private cell-target
-  {:domain :effect-chains :entity-key [3 1] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6b2"})
+  {:domain :effect-chains :entity-key (tg/fid 3 1) :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6b2"})
 
 (defn- cue-params [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :zone-patterns 0 :params)))
-(defn- cell-params [] (get-in (state/get-raw-state) [:chains :effect-chains [3 1] :items 0 :params]))
+(defn- cell-params [] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [3 1] :items 0 :params)))
 (defn- steps [] (:steps (cue-params)))
 
 (def ^:private cue-title "Step Grid — Cue A1 \"Beams\" · Zone pattern")
@@ -123,9 +124,8 @@
     (ui/assert-text! "#step-row-3" "Odd")))
 
 (deftest opens-from-an-effect-cell-test
-  (events/write-state! assoc-in [:chains :effect-chains [3 1]]
-                       {:name "Run" :active? false
-                        :items [(assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-00000000a6b1")]})
+  (events/write-state! tg/with-fx [3 1] {:name "Run" :active? false
+                                         :items [(assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-00000000a6b1")]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 3 :row 1})
   (ui/wait-for! #(some? (ui/query "#zone-pattern-step-grid")))
   (ui/click! (ui/robot) "#zone-pattern-step-grid")
@@ -161,10 +161,10 @@
         q (-> (zone-patterns/preset-instance :steps :cell) (assoc :id q-id)
               (update :params merge {:zones [A B] :steps [[] [B] [] []]}))
         title "Step Grid — Effects B4 \"Run\" · Zone pattern"
-        items #(get-in (state/get-raw-state) [:chains :effect-chains [3 1] :items])
+        items #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [3 1] :items))
         steps-of (fn [id] (some #(when (= id (:id %)) (get-in % [:params :steps])) (items)))
-        set-items! #(events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [3 1] :items %})]
-    (events/write-state! assoc-in [:chains :effect-chains [3 1]] {:name "Run" :active? false :items [p q]})
+        set-items! #(events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 3 1) :items %})]
+    (events/write-state! tg/with-fx [3 1] {:name "Run" :active? false :items [p q]})
     (events/dispatch! {:event/type :effect-chain/open-editor :col 3 :row 1})
     (events/dispatch! {:event/type :list/select-item :component-id [:effect-chain 3 1] :item-id p-id :mode :single})
     (testing "Numeric's Edit grid… opens P's grid"
@@ -172,7 +172,7 @@
       (fire! "#zone-pattern-edit-grid")
       (ui/wait-for! #(ui/window-showing? title))
       (ui/wait-for! #(some? (body)))
-      (is (= {:domain :effect-chains :entity-key [3 1] :effect-instance-id p-id}
+      (is (= {:domain :effect-chains :entity-key (tg/fid 3 1) :effect-instance-id p-id}
              (get-in (state/get-raw-state) [:ui :dialogs :step-grid-editor :target])))
       (ui/wait-for! #(lit-cell? 0 0))
       (is (not (lit-cell? 1 1)) "P's cells, not Q's"))
@@ -473,8 +473,7 @@
 
 (deftest ^:os-specific copy-and-paste-between-grids-test
   (grid-on-a1!)
-  (events/write-state! assoc-in [:chains :effect-chains [3 1]]
-                       {:active? false
+  (events/write-state! tg/with-fx [3 1] {:active? false
                         :items [(-> (zone-patterns/preset-instance :steps :cell)
                                     (assoc :id (:effect-instance-id cell-target))
                                     (update :params merge {:zones [C] :steps [[C] [] [C] []]}))]})

@@ -215,13 +215,14 @@
         layout))
 
 (defn effect-cells-using
-  "The sorted set of effect cells [col row] whose zone patterns store ref,
-   from effect-chains ([:chains :effect-chains]): cues-using's effects grid."
-  [effect-chains ref]
+  "The sorted set of slots [col row] whose effect cell's zone patterns store
+   ref: effect-chains {id chain} placed by layout, cues-using's effects grid."
+  [effect-chains layout ref]
   (into (sorted-set)
-        (keep (fn [[cell chain]]
-                (when (and (map? chain) (contains? (pattern-refs (:items chain)) ref)) cell)))
-        effect-chains))
+        (keep (fn [[slot id]]
+                (let [chain (get effect-chains id)]
+                  (when (and (map? chain) (contains? (pattern-refs (:items chain)) ref)) slot))))
+        layout))
 
 (defn- ref-usage
   [owners cue-chains effect-chains shows]

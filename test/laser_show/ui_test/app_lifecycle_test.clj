@@ -3,7 +3,7 @@
    with events/write-state!, Link comes in by event, stop! writes nothing and closes
    each device once, and a direct write from another thread throws. A stopped instance's
    late work changes nothing in the next."
-  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.app :as app]
@@ -25,6 +25,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [taoensso.timbre :as timbre])
@@ -519,7 +520,7 @@
                  (is (zero? @exits) "and the old app's Exit didn't end the new one"))))))))))
 
 (deftest stop-clears-live-edits-test
-  (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+  (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0)
                                      :effect-path [0] :param-key :angle :value 1.0}])
   (is (seq (live-edits/entries)))
   (app/stop!)

@@ -7,6 +7,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.gesture :as gesture]
@@ -266,7 +267,7 @@
 
 (def ^:private dial-fx #uuid "00000000-0000-0000-0000-0000000000d1")
 
-(defn- angle [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :angle]))
+(defn- angle [] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :params :angle)))
 
 (defn- the-dial
   []
@@ -279,9 +280,8 @@
 
 (defn- open-dial!
   []
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
-                       {:active? true :items [{:type :effect :id dial-fx :effect-id :rotation :enabled? true
-                                               :params {:angle 0.0}}]})
+  (events/write-state! tg/with-fx [0 0] {:active? true :items [{:type :effect :id dial-fx :effect-id :rotation :enabled? true
+                                                                :params {:angle 0.0}}]})
   (events/write-state! assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{dial-fx} :last-selected-id dial-fx})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (the-dial)))
@@ -448,7 +448,7 @@
 
 (deftest release-puts-the-newest-live-value-in-the-store-test
   (let [live-drag (fn [x _y _value _drag]
-                    {:dispatch {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+                    {:dispatch {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0)
                                 :effect-path [0] :param-key :angle :value (double x)}
                      :preview-value (long x)})]
     (with-pumped {:on-drag live-drag}

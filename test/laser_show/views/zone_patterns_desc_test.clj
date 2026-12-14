@@ -3,10 +3,11 @@
    the cue editor's Pattern chip names the places in its styles, and the
    pattern pads show for a pattern stored anywhere. Choosing, playing and learning them is
    laser-show.ui-test.zone-patterns-test's."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
 (deftest footer-chip-menu-names-the-places-test
@@ -28,7 +29,7 @@
                                           {:id #uuid "00000000-0000-0000-0000-0000000000e4" :effect-id :scale :params {}}]}]}]}]
     (is (not (desc/visible? (desc/main-window s0 :grid) "pattern-strip")) "a new show: no pads")
     (testing "a pattern in a disabled group: the pattern pads"
-      (let [s (assoc-in s0 [:chains :effect-chains [2 1]] nested)]
+      (let [s (tg/with-fx s0 [2 1] nested)]
         (is (desc/visible? (desc/main-window s :grid) "pattern-strip"))
         (is (desc/visible? (desc/main-window s :perform) "pattern-row"))))
     (testing "removed: none"

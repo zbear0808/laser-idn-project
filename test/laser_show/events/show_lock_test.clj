@@ -4,7 +4,7 @@
    nothing but the notice; the performer's events go on as before. Every
    event runs through the real pipeline (events/handle-event-pipeline), as
    the agent runs it."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
@@ -15,6 +15,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]))
 
@@ -649,11 +650,11 @@
   (let [pattern (assoc (zone-patterns/preset-instance :chase :cue) :id :p1)
         s0 (-> (starter)
                (tg/assoc-cue-in [0 0] [:zone-patterns] [pattern])
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :p2)]})
+               (tg/with-fx [4 2] {:active? false :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :p2)]})
                (history/mark-clean))
         refused [{:event/type :chain/update-param :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0] :param-key :rate :value 2.0}
                  {:event/type :chain/set-items :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :items []}
-                 {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0] :param-key :zones :value [:auto/left]}
+                 {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 4 2) :effect-path [0] :param-key :zones :value [:auto/left]}
                  {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id :p1
                   :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true}
                  {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0] :param-key :steps
@@ -665,17 +666,17 @@
           (is (= (lock s0) (without-notices s)) "locked, only the notice")
           (is (= {:text "Zone pattern edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
     (testing "a point effect's edit in a cell goes through, as before"
-      (let [s (run (lock s0) {:event/type :chain/update-param :domain :effect-chains :entity-key [0 3] :effect-path [0]
+      (let [s (run (lock s0) {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 3) :effect-path [0]
                               :param-key :amount :value 0.5})]
         (is (nil? (get-in s [:ui :show-lock-notice])))
-        (is (= 0.5 (get-in s [:chains :effect-chains [0 3] :items 0 :params :amount])))))
+        (is (= 0.5 (get-in s (tg/fx-path s [0 3] :items 0 :params :amount))))))
     (testing "switching a pattern cell on is a performer's"
-      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))
+      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) (tg/fx-path (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [4 2] :active?)))))
     (testing "a step grid's own edits, on a cell's grid too, are refused with their label (zones plan Z6)"
       (let [g2 #uuid "00000000-0000-0000-0000-0000000010b2"
-            target {:domain :effect-chains :entity-key [6 2] :effect-instance-id g2}
+            target {:domain :effect-chains :entity-key (tg/fid 6 2) :effect-instance-id g2}
             s1 (-> s0
-                   (assoc-in [:chains :effect-chains [6 2]] {:active? true :items [(assoc (zone-patterns/preset-instance :steps :cell) :id g2)]})
+                   (tg/with-fx [6 2] {:active? true :items [(assoc (zone-patterns/preset-instance :steps :cell) :id g2)]})
                    (history/mark-clean)
                    (run {:event/type :step-grid/open :target target :editor-id grid-session}))]
         (doseq [event [{:event/type :step-grid/set-length :target target :n 16}
@@ -694,10 +695,10 @@
 (deftest locked-reroute-edits-are-refused-test
   (let [rr {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [rr]})
+               (tg/with-fx [4 2] {:active? false :items [rr]})
                (tg/assoc-cue-in [0 0] [:zone-patterns] [rr])
                (history/mark-clean))]
-    (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
+    (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 4 2) :effect-path [0]
                     :param-key :table :value {:auto/left :auto/odd}}
                    {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0]
                     :param-key :table :value {}}
@@ -710,7 +711,7 @@
           (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
           (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
     (testing "switching a Reroute cell on is a performer's"
-      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))))
+      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) (tg/fx-path (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [4 2] :active?)))))))
 
 (deftest locked-step-grid-opens-and-a-drag-lets-go-test
   (let [chase-id #uuid "00000000-0000-0000-0000-0000000010c1"
@@ -758,10 +759,10 @@
                     (assoc-in [:params :offset] (assoc wave :min -4.0 :max 4.0)))
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount wave}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
+               (tg/with-fx [4 2] {:active? false :items [pattern point]})
                (history/mark-clean))
         edit (fn [type id param rendered-at & {:as more}]
-               (merge {:event/type type :domain :effect-chains :entity-key [4 2] :effect-instance-id id
+               (merge {:event/type type :domain :effect-chains :entity-key (tg/fid 4 2) :effect-instance-id id
                        :param-key param :effect-path [rendered-at]}
                       more))
         pattern-edits [(edit :modulator/update-param pattern-id :offset 1 :mod-param-key :max :fx/event 8.0)
@@ -784,7 +785,7 @@
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
           (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
           (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
-          (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0]))
+          (is (= pattern (get-in s (tg/fx-path s [4 2] :items 0)))
               "on the point effect, where it is now: the pattern is untouched"))))))
 
 (deftest lock-classifies-reordered-colour-target-test
@@ -795,11 +796,11 @@
                    :keyframe-modulator {:enabled? false :selected-keyframe 1
                                         :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern set-color]})
+               (tg/with-fx [4 2] {:active? false :items [pattern set-color]})
                (history/mark-clean))
-        base {:domain :effect-chains :entity-key [4 2] :effect-instance-id colour-id :effect-path [0] :color [0.0 0.5 1.0]}
-        colour-of #(select-keys (get-in % [:chains :effect-chains [4 2] :items 1 :params]) [:red :green :blue])
-        frame-of #(select-keys (get-in % [:chains :effect-chains [4 2] :items 1 :keyframe-modulator :keyframes 1 :params])
+        base {:domain :effect-chains :entity-key (tg/fid 4 2) :effect-instance-id colour-id :effect-path [0] :color [0.0 0.5 1.0]}
+        colour-of #(select-keys (get-in % (tg/fx-path % [4 2] :items 1 :params)) [:red :green :blue])
+        frame-of #(select-keys (get-in % (tg/fx-path % [4 2] :items 1 :keyframe-modulator :keyframes 1 :params))
                                [:red :green :blue])]
     (doseq [[event read] [[(assoc base :event/type :chain/update-color-param) colour-of]
                           [(assoc base :event/type :keyframe/update-color-param :keyframe-idx 1) frame-of]]]
@@ -807,7 +808,7 @@
         (let [s (run (lock s0) event)]
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
           (is (= {:red 0.0 :green 0.5 :blue 1.0} (read s)) "on the Set Color, where it is now")
-          (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0])) "the pattern is untouched"))))))
+          (is (= pattern (get-in s (tg/fx-path s [4 2] :items 0))) "the pattern is untouched"))))))
 
 (deftest lock-classifies-reordered-parameter-target-test
   (let [pattern-id #uuid "0000000a-0000-0000-0000-0000000000e1"
@@ -815,10 +816,10 @@
         pattern (assoc (zone-patterns/preset-instance :swap :cell) :id pattern-id)
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount 1.0}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
+               (tg/with-fx [4 2] {:active? false :items [pattern point]})
                (history/mark-clean))
         edit (fn [type id rendered-at & {:as more}]
-               (merge {:event/type type :domain :effect-chains :entity-key [4 2] :effect-instance-id id
+               (merge {:event/type type :domain :effect-chains :entity-key (tg/fid 4 2) :effect-instance-id id
                        :effect-path [rendered-at]}
                       more))
         pattern-edits [(edit :chain/update-param pattern-id 1 :param-key :rate :value 2.0)
@@ -841,7 +842,7 @@
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
           (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
           (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
-          (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0]))
+          (is (= pattern (get-in s (tg/fx-path s [4 2] :items 0)))
               "on the point effect, where it is now: the pattern is untouched"))))
     (testing "a cue item's effect's edit goes through, as before: a cue's items aren't patterns"
       (let [p #uuid "0000000a-0000-0000-0000-0000000000e3"

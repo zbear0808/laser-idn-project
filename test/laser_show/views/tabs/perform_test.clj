@@ -1,9 +1,10 @@
 (ns laser-show.views.tabs.perform-test
   "The Perform tab's ● REC texts per recording state and count-in, and as descriptions
    the ZONE PATTERN row and the playing vibe's audience marks."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.tabs.perform :as perform]))
 
 (deftest rec-texts-test
@@ -46,8 +47,7 @@
         (is (= 9 (count (desc/with-class (desc/by-id tree "pattern-row") "pattern-pad"))))
         (is (= ["vibe-meter-row" "pattern-row" "vibe-status"] (rows-in-order tree)))))
     (testing "a cell's, off, counts too"
-      (is (desc/visible? (perform-tab (assoc-in s0 [:chains :effect-chains [1 1]]
-                                            {:active? false :items [(zone-patterns/preset-instance :chase :cell)]}))
+      (is (desc/visible? (perform-tab (tg/with-fx s0 [1 1] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]}))
                          "pattern-row")))))
 
 (deftest audience-badge-and-pad-mark-test

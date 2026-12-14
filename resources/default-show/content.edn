@@ -99,7 +99,7 @@
       :enabled? true}]}},
   :shows {},
   :effect-chains
-  {[0 3]
+  {#uuid "66780000-0000-0000-0000-000000000003"
    {:name "Master",
     :active? true,
     :items

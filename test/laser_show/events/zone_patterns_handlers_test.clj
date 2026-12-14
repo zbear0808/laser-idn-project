@@ -2,13 +2,14 @@
   "The zone patterns' and the pattern pads' events (zones plan Z5, 07 §6,
    §7.3): a cue's pattern from its chip, a new pattern cell, a pad's press on
    the beat or the bar, the STEP pad, and a cue's pattern edited as a chain."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.pipeline :as pipeline]))
 
@@ -99,7 +100,7 @@
 
 (deftest new-cell-test
   (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase})
-        cell (get-in s [:chains :effect-chains [2 1]])
+        cell (get-in s (tg/fx-path s [2 1]))
         [fx] (:items cell)]
     (is (= (:params (zone-patterns/preset-instance :chase :cell)) (:params fx)) "the style's preset, counting the show's beats")
     (is (false? (:active? cell)) "it starts off: a pattern moves pictures at once")
@@ -108,12 +109,11 @@
     (is (true? (get-in s [:ui :dialogs :effect-chain-editor :open?])) "its editor opens")
     (is (= [2 1] ((juxt :col :row) (get-in s [:ui :dialogs :effect-chain-editor]))))
     (testing "a style that is none: nothing"
-      (is (nil? (get-in (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style})
-                        [:chains :effect-chains [2 1]]))))
+      (is (nil? (get-in (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style}) (tg/fx-path (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style}) [2 1])))))
     (testing "a cell that has effects is left as it is (the Master at [0 3])"
       (let [s0 (fresh)]
-        (is (= (get-in s0 [:chains :effect-chains [0 3]])
-               (get-in (pipeline/run-event s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) [:chains :effect-chains [0 3]])))))))
+        (is (= (get-in s0 (tg/fx-path s0 [0 3]))
+               (get-in (pipeline/run-event s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) (tg/fx-path (pipeline/run-event s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) [0 3]))))))))
 
 (deftest add-cue-reroute-test
   (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key (tg/ck 0 0)})
@@ -157,7 +157,7 @@
 
 (deftest new-reroute-cell-test
   (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :reroute})
-        cell (get-in s [:chains :effect-chains [2 1]])
+        cell (get-in s (tg/fx-path s [2 1]))
         [fx] (:items cell)]
     (is (= :reroute (:effect-id fx)))
     (is (= {:table {}} (:params fx)))

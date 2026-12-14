@@ -111,14 +111,14 @@
 (defn- event-cell
   [state grid {:keys [cell col row]}]
   (let [cell (or cell (when (and col row) [col row]))]
-    (if (and (= :cue-chains grid) (grid/slot? cell))
-      (grid/key-at state :cues cell)
+    (if (grid/slot? cell)
+      (grid/key-at state (if (= :cue-chains grid) :cues :effects) cell)
       cell)))
 
 (defn- occupied?
   [state grid cell]
   (if (= :effect-chains grid)
-    (:has-content? (chains/stored-effect-content (get-in state [:chains grid cell :items])))
+    (:has-content? (chains/stored-effect-content (:items (grid/chain state cell))))
     (boolean (seq (:items (grid/chain state cell))))))
 
 (defn- handle-toggle

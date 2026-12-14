@@ -4,6 +4,7 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
@@ -1012,7 +1013,7 @@
       (is (= [4.0 8.0 4.0] (win r)))
       (is (= (:items g) (:items r)) "children unchanged"))
     (let [a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0] [8.0 0.0]] :timeline/start 0.0 :timeline/duration 16.0}
-          f {:id :f :type :fx :effects [{:id :e :effect-id :scale}] :fx/cell [4 1] :fx/beat-offset 3.0
+          f {:id :f :type :fx :effects [{:id :e :effect-id :scale}] :fx/cell (tg/fk 4 1) :fx/beat-offset 3.0
              :timeline/start 0.0 :timeline/duration 16.0}]
       (is (= [4.0 8.0 4.0] (win (model/clip-to a 4.0 8.0))))
       (is (= (:points a) (:points (model/clip-to a 4.0 8.0))))
@@ -1335,7 +1336,7 @@
   (let [rec {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1 :session :s :pass 1 :allow-audience? false}
         v (c :v 1.0 3.0 :recorded rec :timeline/offset 0.5)
         p (prs :p 1.0 1.25 :recorded {:session :s :pass 1})
-        f {:id :f :type :fx :track-id :t :effects [{:id :e :effect-id :scale}] :fx/cell [4 1] :fx/beat-offset 3.0
+        f {:id :f :type :fx :track-id :t :effects [{:id :e :effect-id :scale}] :fx/cell (tg/fk 4 1) :fx/beat-offset 3.0
            :timeline/start 0.0 :timeline/duration 8.0 :recorded {:vibe :vibe-1 :by :set :session :s :pass 1}}
         a {:id :a :type :automation :track-id :t :slot :slider-1 :points [[0.0 1.0] [3.5 0.42]]
            :timeline/start 0.0 :timeline/duration 8.0 :recorded {:session :s :pass 1}}
@@ -1520,7 +1521,7 @@
                         :recorded (assoc p2 :role role)}
                  take (assoc :take-id take)))
         fx (fn [id by start dur & [take rec]]
-             (cond-> {:id id :type :fx :fx/cell [2 1] :effects [] :track-id :t-look :timeline/start start
+             (cond-> {:id id :type :fx :fx/cell (tg/fk 2 1) :effects [] :track-id :t-look :timeline/start start
                       :timeline/duration dur :recorded (merge {:vibe :v1 :by by} p2 rec)}
                take (assoc :take-id take)))]
     {:editor-type :timeline
@@ -1592,10 +1593,10 @@
   (testing "04 §7.8: an FX item joins the press that switched its cell on; two FX items with one start, session and pass but no such press are no group"
     (let [cue (fx-fixture)
           lone (update cue :items (fn [items] (into (filterv #(not= :c1 (:id %)) items)
-                                                     [{:id :f5 :type :fx :fx/cell [3 1] :effects [] :track-id :t-look
+                                                     [{:id :f5 :type :fx :fx/cell (tg/fk 3 1) :effects [] :track-id :t-look
                                                        :timeline/start 8.1 :timeline/duration 1.0
                                                        :recorded {:vibe :v1 :by :set :session :rec-1 :pass 2}}])))
-          with-press (update cue :items conj {:id :f5 :type :fx :fx/cell [3 1] :effects [] :track-id :t-look
+          with-press (update cue :items conj {:id :f5 :type :fx :fx/cell (tg/fk 3 1) :effects [] :track-id :t-look
                                               :timeline/start 8.1 :timeline/duration 1.0
                                               :recorded {:vibe :v1 :by :set :session :rec-1 :pass 2}})
           partners #(model/with-partners (:items %1) %2 (:tracks %1))]

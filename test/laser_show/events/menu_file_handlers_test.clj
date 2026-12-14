@@ -39,7 +39,7 @@
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
       (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
-      (assoc-in [:chains :effect-chains [1 1]] {:items [{:type :effect :effect-id :scale}]})
+      (tg/with-fx [1 1] {:items [{:type :effect :effect-id :scale}]})
       (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
 
@@ -373,8 +373,8 @@
         new-state (:state result)]
     (testing "document is fresh, with starter cues"
       (is (= 120.0 (get-in new-state [:timing :bpm])))
-      (is (= [[0 3]] (keys (get-in new-state [:chains :effect-chains]))) "and the Master, the only effect cell")
-      (is (= "Master" (get-in new-state [:chains :effect-chains [0 3] :name])))
+      (is (= [[0 3]] (keys (get-in new-state [:grid :effects]))) "and the Master, the only effect cell")
+      (is (= "Master" (get-in new-state (tg/fx-path new-state [0 3] :name))))
       (is (seq (get-in new-state [:chains :cue-chains])))
       (is (not= (get-in current (tg/cue-path current [0 0]))
                 (get-in new-state (tg/cue-path new-state [0 0])))))
@@ -422,7 +422,7 @@
                  (tg/with-cue [2 0]
                               {:items [{:type :preset :preset-id :circle
                                         :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})
-                 (assoc-in [:chains :effect-chains [3 0]] {:items [{:type :effect :effect-id :strobe-x}]}))
+                 (tg/with-fx [3 0] {:items [{:type :effect :effect-id :strobe-x}]}))
         result (menu/handle {:event/type :file/project-loaded :file-path test-file
                              :contents (zip-contents-of show) :state document-state})]
     (is (= {:text "This show uses effects this version doesn't have: :acme/mask, :strobe-x. Cues with them stay dark; a zone pattern this version doesn't have is left out of its cue."
@@ -657,7 +657,7 @@
   (let [^File dir (test-files/temp-dir! "exit-waits")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
-        amount [:chains :effect-chains [1 1] :items 0 :params :amount]
+        amount [:chains :effect-chains (tg/fid 1 1) :items 0 :params :amount]
         exits (atom [])
         during-write (atom ::not-written)
         save-to-zip! ser/save-to-zip!
@@ -727,7 +727,7 @@
           (is (= 1 (count @exits)))
           (let [{:keys [state file]} (first @exits)]
             (is (= (persistent/project-files state) file) "at the exit, A.zip reads back as the show")
-            (is (= 0.42 (get-in file ["content.edn" :chains :effect-chains [1 1] :items 0 :params :amount :value])))
+            (is (= 0.42 (get-in file ["content.edn" :chains :effect-chains (tg/fid 1 1) :items 0 :params :amount :value])))
             (is (= "#object" (tg/file-cue-in file [2 0] :name)))
             (is (= a-path (get-in state [:project :current-file])))
             (is (false? (get-in state [:project :dirty?])))

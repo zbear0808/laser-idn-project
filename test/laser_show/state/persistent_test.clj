@@ -60,8 +60,7 @@
                   :params {:size 1.0}
                   :effects []
                   :enabled? true}])
-      (assoc-in [:chains :effect-chains [0 0] :items]
-                [{:type :effect
+      (tg/assoc-fx-in [0 0] [:items] [{:type :effect
                   :id #uuid "22222222-2222-2222-2222-222222222222"
                   :effect-id :test-effect
                   :params {:amount 0.5}
@@ -149,8 +148,8 @@
         (is (contains? data :chains))
         (is (contains? (get-in data [:chains :cue-chains]) (tg/cid 0 0)))
         (is (= 1 (count (get-in data (tg/cue-path data [0 0] :items)))))
-        (is (contains? (get-in data [:chains :effect-chains]) [0 0]))
-        (is (= 1 (count (get-in data [:chains :effect-chains [0 0] :items]))))))))
+        (is (contains? (get-in data [:chains :effect-chains]) (tg/fid 0 0)))
+        (is (= 1 (count (get-in data [:chains :effect-chains (tg/fid 0 0) :items]))))))))
 
 (deftest a-filled-show-round-trips-test
   (let [macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
@@ -167,7 +166,7 @@
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
                   (assoc-in [:config :default-target] :auto/center)
                   (tg/assoc-cue-in [0 0] [:zone-patterns] [pattern])
-                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-pattern]})
+                  (tg/with-fx [2 1] {:active? false :items [cell-pattern]})
                   (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
@@ -439,12 +438,12 @@
 (deftest vibe-switched-fx-cells-are-saved-off-test
   (let [fx {:items [{:effect-id :scale}] :active? false}
         cells [[0 3] [1 3] [2 3]]
-        on (fn [state] (mapv #(get-in state [:chains :effect-chains % :active?]) cells))
+        on (fn [state] (mapv #(get-in state [:chains :effect-chains (apply tg/fid %) :active?]) cells))
         playing (-> (with-starter-vibes)
-                    (assoc-in [:chains :effect-chains] (zipmap cells (repeat fx)))
-                    (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
-                    (assoc-in [:config :vibes :library :vibe-2 :flash] {:cue nil :fx [[1 3]] :solo? false})
-                    (assoc-in [:chains :effect-chains [2 3] :active?] true)
+                    (tg/set-fxs (zipmap cells (repeat fx)))
+                    (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
+                    (assoc-in [:config :vibes :library :vibe-2 :flash] {:cue nil :fx [(tg/fk 1 3)] :solo? false})
+                    (tg/assoc-fx-in [2 3] [:active?] true)
                     (#(:state (engine/select % {:vibe :vibe-2 :time 1000})))
                     (#(:state (engine/press % {:role :flash :time 1100}))))
         files (persistent/project-files playing)]
@@ -460,9 +459,9 @@
 
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
-                                                (assoc-in [:chains :effect-chains [4 1]] {:items [{:effect-id :scale}]})))]
-    (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "File > New: the old cells go, the Master comes")
-    (is (= ["Master" true] ((juxt :name :active?) (get-in fresh [:chains :effect-chains [0 3]]))))
+                                                (tg/with-fx [4 1] {:items [{:effect-id :scale}]})))]
+    (is (= [[0 3]] (keys (get-in fresh [:grid :effects]))) "File > New: the old cells go, the Master comes")
+    (is (= ["Master" true] ((juxt :name :active?) (get-in fresh (tg/fx-path fresh [0 3])))))
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
@@ -573,7 +572,7 @@
     (doseq [path rig-paths]
       (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts (invariant 2)")))
     (is (nil? (get-in fresh (tg/cue-path fresh [3 3]))) "the show is new")
-    (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "with the Master")
+    (is (= [[0 3]] (keys (get-in fresh [:grid :effects]))) "with the Master")
     (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet (S-ZR-3)")
     (is (false? (get-in fresh [:project :dirty?])))))
 
@@ -652,7 +651,7 @@
     (-> state
         (tg/with-cue [2 0] {:items [{:type :preset :id #uuid "00000000-0000-0000-0000-0000000000b4" :preset-id :circle}]
                                                :zone-patterns cue})
-        (assoc-in [:chains :effect-chains [2 0]] {:active? false :items cell}))))
+        (tg/with-fx [2 0] {:active? false :items cell}))))
 
 (deftest pattern-pins-round-trip-across-rigs-test
   (let [rig-a (-> (domains/build-initial-state)
@@ -665,7 +664,7 @@
         zip (fn [n] (doto (java.io.File/createTempFile (str "pattern-pins-" n) ".zip") (.deleteOnExit)))
         [zip-1 zip-2] [(zip 1) (zip 2)]
         patterns (fn [s] {:cue (get-in s (tg/cue-path s [2 0] :zone-patterns))
-                          :cell (get-in s [:chains :effect-chains [2 0] :items])})
+                          :cell (get-in s (tg/fx-path s [2 0] :items))})
         opened-clean (fn [here loaded label]
                        (doseq [path rig-paths]
                          (is (identical? (get-in here path) (get-in loaded path)) (str label ": " path " is this machine's")))
@@ -780,7 +779,7 @@
                ["no effects grid" (update-in good ["content.edn" :chains] dissoc :effect-chains) [:chains :effect-chains]]
                ["cues in a vector" (assoc-in good ["content.edn" :chains :cue-chains] []) [:chains :cue-chains]]
                ["a cue key that isn't a cue id" (assoc-in good ["content.edn" :chains :cue-chains [0 0]] {:items []}) [:chains :cue-chains [0 0]]]
-               ["a cell that isn't a map" (assoc-in good ["content.edn" :chains :effect-chains [0 1]] [:scale]) [:chains :effect-chains [0 1]]]
+               ["a cell that isn't a map" (assoc-in good ["content.edn" :chains :effect-chains (tg/fid 0 1)] [:scale]) [:chains :effect-chains (tg/fid 0 1)]]
                ["items that aren't maps" (assoc-in good ["content.edn" :chains :cue-chains (tg/cid 0 0) :items] [:circle]) [:chains :cue-chains (tg/cid 0 0) :items]]
                ["calibration that isn't a map" (assoc-in good ["content.edn" :chains :projector-effects] []) [:chains :projector-effects]]
                ["shows in a vector" (assoc-in good ["content.edn" :chains :shows] []) [:chains :shows]]
@@ -802,7 +801,7 @@
                                            {u1 {:editor-type :timeline :show/info {:artist "Daft Punk" :album "Discovery"}
                                                 :tracks [{:id track-1 :type :track}] :items []}})))))
     (testing "the others may be missing; one that is there is a map, with a map (or nothing) at its paths"
-      (is (= ::accepted (refused (-> good (dissoc "hardware.edn" "project-metadata.edn") (assoc-in ["content.edn" :chains :cue-chains] {})))))
+      (is (= ::accepted (refused (-> good (dissoc "hardware.edn" "project-metadata.edn") (assoc-in ["content.edn" :chains] {:cue-chains {} :effect-chains {}})))))
       (is (= ::accepted (refused (update good "hardware.edn" dissoc :rig :zone-groups))) "a missing member's paths default")
       (doseq [[label files member path]
               [["hardware.edn nil" (assoc good "hardware.edn" nil) "hardware.edn" []]
@@ -866,7 +865,7 @@
         (testing "a Java object in any member"
           (doseq [[member at] [["project-metadata.edn" [:config :cue :on-enter]]
                                ["hardware.edn" [:projectors :test-proj :handle]]
-                               ["content.edn" [:chains :effect-chains [0 0] :items 0 :params :amount]]]]
+                               ["content.edn" [:chains :effect-chains (tg/fid 0 0) :items 0 :params :amount]]]]
             (is (false? (:saved? (persistent/write-project! path (assoc-in newer (into [member] at) (ActionEvent.))))) member)
             (kept? member)))
         (testing "a member left out"

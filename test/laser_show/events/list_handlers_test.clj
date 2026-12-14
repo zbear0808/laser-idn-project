@@ -1,11 +1,12 @@
 (ns laser-show.events.list-handlers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.list :as list-handlers]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]))
+            [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]))
 
 (deftest select-item-modes-test
   (doseq [[why [selected last] event [selected' last']]
@@ -69,11 +70,11 @@
         (is (= :item-10 (get-in result [:state :list-ui [:cue-chain 0 0] :last-selected-id])))))))
 
 (deftest select-item-shift-range-ignores-rendered-ids-test
-  (let [items-path [:chains :effect-chains [1 0] :items]
-        state {:chains {:effect-chains {[1 0] {:items [{:id :id-1} {:id :id-2} {:id :id-3}
+  (let [items-path [:chains :effect-chains (tg/fid 1 0) :items]
+        state (tg/placed {:chains {:effect-chains {[1 0] {:items [{:id :id-1} {:id :id-2} {:id :id-3}
                                                         {:id :id-4} {:id :id-5}]}}}
                :list-ui {[:effect-chain 1 0] {:selected-ids #{:id-2}
-                                               :last-selected-id :id-2}}}
+                                               :last-selected-id :id-2}}})
         shift-click (fn [item-id]
                       (get-in (list-handlers/handle {:event/type :list/select-item
                                                      :component-id [:effect-chain 1 0]
@@ -130,11 +131,11 @@
 
 (deftest select-all-test
   (testing "Select all selects the list's items in the state, not IDs the event brings"
-    (let [state {:chains {:effect-chains {[1 0] {:items [{:id :x} {:id :y}]}}}
-                 :list-ui {[:effect-chain 1 0] {:selected-ids #{}}}}
+    (let [state (tg/placed {:chains {:effect-chains {[1 0] {:items [{:id :x} {:id :y}]}}}
+                 :list-ui {[:effect-chain 1 0] {:selected-ids #{}}}})
           event {:event/type :list/select-all
                  :component-id [:effect-chain 1 0]
-                 :items-path [:chains :effect-chains [1 0] :items]
+                 :items-path [:chains :effect-chains (tg/fid 1 0) :items]
                  :all-ids [:a :b :c :d]
                  :state state}
           result (list-handlers/handle event)]
@@ -209,14 +210,14 @@
     (let [state {:list-ui {:test-list {:dragging-ids #{:a}
                                        :drop-target-id :b
                                        :drop-position :before}}
-                 :chains {:effect-chains {[0 0] {:items []}}}}
+                 :chains {:effect-chains {(tg/fid 0 0) {:items []}}}}
           event {:event/type :list/perform-drop
                  :component-id :test-list
                  :dragging-ids #{:a}
                  :target-id :b
                  :drop-position :before
                  :on-change-event :chain/set-items
-                 :on-change-params {:domain :effect-chains :entity-key [0 0]}
+                 :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                  :items-key :items
                  :state state}
           result (list-handlers/handle event)]
@@ -234,21 +235,21 @@
           state {:list-ui {:test-list {:dragging-ids #{id-a}
                                        :drop-target-id id-c
                                        :drop-position :before}}
-                 :chains {:effect-chains {[0 0] {:items [item-a item-b item-c]}}}}
+                 :chains {:effect-chains {(tg/fid 0 0) {:items [item-a item-b item-c]}}}}
           event {:event/type :list/perform-drop
                  :component-id :test-list
                  :dragging-ids #{id-a}
                  :target-id id-c
                  :drop-position :before
                  :on-change-event :chain/set-items
-                 :on-change-params {:domain :effect-chains :entity-key [0 0]}
+                 :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                  :items-key :items
                  :state state}
           result (list-handlers/handle event)]
       (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))
       (is (= :chain/set-items (get-in result [:dispatch :event/type])))
       (is (= :effect-chains (get-in result [:dispatch :domain])))
-      (is (= [0 0] (get-in result [:dispatch :entity-key])))
+      (is (= (tg/fid 0 0) (get-in result [:dispatch :entity-key])))
       (let [new-items (get-in result [:dispatch :items])]
         (is (= 3 (count new-items)))
         (is (= [id-b id-a id-c] (mapv :id new-items)))))))
@@ -425,7 +426,7 @@
   [clip]
   (-> (cue-state clip)
       (tg/assoc-cue-in [0 0] [:items 0 :effects] [{:id fx-id :effect-id :scale :enabled? true :params {}}])
-      (assoc-in [:chains :effect-chains [0 0]] {:items [{:id #uuid "00000000-0000-0000-0000-0000000000ef"
+      (tg/with-fx [0 0] {:items [{:id #uuid "00000000-0000-0000-0000-0000000000ef"
                                                          :effect-id :rotate :enabled? true :params {}}]
                                                 :active? true})
       (assoc-in [:list-ui [:item-effects 0 0]] {:selected-ids #{fx-id} :last-selected-id fx-id})))
@@ -440,8 +441,8 @@
                      {:on-change-event :cue-chain/set-item-effects :on-change-params {:col 0 :row 0 :item-id id-a}}))
 
 (def ^:private fx-chain-paste
-  (effect-list-paste [:effect-chain 0 0] [:chains :effect-chains [0 0] :items]
-                     {:on-change-event :chain/set-items :on-change-params {:domain :effect-chains :entity-key [0 0]}}))
+  (effect-list-paste [:effect-chain 0 0] [:chains :effect-chains (tg/fid 0 0) :items]
+                     {:on-change-event :chain/set-items :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}}))
 
 (deftest copy-takes-its-type-from-the-list-test
   (let [s (lists-state nil)

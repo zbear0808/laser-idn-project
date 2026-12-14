@@ -1,7 +1,7 @@
 (ns laser-show.views.published-effects-test
   "The editors show an effect's definition as :registries/published last put it in app
    state, so an open editor shows a re-registered effect at once."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
@@ -12,6 +12,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
@@ -84,7 +85,7 @@
           steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
-                     (assoc-in [:chains :effect-chains [0 0]] {:items [(scale u)]})
+                     (tg/with-fx [0 0] {:items [(scale u)]})
                      (harness/selected [:effect-chain 0 0] #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
                  :scale "Size" numeric-with-width)]

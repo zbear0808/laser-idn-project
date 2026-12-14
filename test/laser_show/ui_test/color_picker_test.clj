@@ -9,6 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.applied-value :as applied-value]
@@ -38,7 +39,7 @@
 (deftest picker-sends-a-plain-colour-and-shows-what-applies-test
   (let [sent (atom [])
         attached (applied-value/attached-count)
-        template {:event/type :test/set-color :domain :effect-chains :entity-key [0 0] :effect-path [0]}
+        template {:event/type :test/set-color :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}
         desc {:fx/type param-controls/color-picker :id "test-picker" :current-params white :event template}]
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
       (let [component (ui/on-fx-thread #(fx/create-component desc))
@@ -72,11 +73,11 @@
   ^ColorPicker []
   (first (ui/query-all "#set-color-picker")))
 
-(defn- effect [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
+(defn- effect [] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0)))
 (defn- stored [] (select-keys (:params (effect)) [:red :green :blue]))
 (defn- open-set-color!
   [fx]
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [fx]})
+  (events/write-state! tg/with-fx [0 0] {:active? false :items [fx]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (picker))))
 
@@ -135,16 +136,16 @@
             b (random-uuid)
             set-color (fn [id] (cond-> {:id id :effect-id :set-color :enabled? true :params white}
                                  keyframes (assoc :keyframe-modulator keyframes)))
-            items #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items])
+            items #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items))
             colour-of (fn [id] (let [fx (some #(when (= id (:id %)) %) (items))]
                                  (select-keys (if keyframes (get-in fx [:keyframe-modulator :keyframes 1 :params]) (:params fx))
                                               [:red :green :blue])))]
         (events/write-state! #(-> %
-                                  (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(set-color a) (set-color b)]})
+                                  (tg/with-fx [0 0] {:active? false :items [(set-color a) (set-color b)]})
                                   (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
         (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
         (ui/wait-for! #(some? (picker)))
-        (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [0 0]
+        (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 0 0)
                                                  :items [(set-color b) (set-color a)]})
                               (ui/pick-color! (picker) Color/RED)))
         (is (ui/wait-for! #(= {:red 1.0 :green 0.0 :blue 0.0} (colour-of a))) "A's colour, A now second")

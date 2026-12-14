@@ -2,7 +2,7 @@
   "show-time/step: the clock's pure step from app state's intents and requests
    (plans/2026-11-17-show-clock/01@779b0cf8 §7). App state is built by the real
    handlers through events/event-handler, so intents have their real shape."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.djlink.decks :as decks]
@@ -14,6 +14,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
@@ -1726,7 +1727,7 @@
       (is (= #{:cell :run :cue-chain :cue-timing} (set (keys (first (show-time/active-runs state rt)))))))))
 
 (def ^:private look-item
-  {:id :f1 :type :fx :fx/cell [0 1] :fx/beat-offset 0.0 :track-id :t :timeline/start 0.0 :timeline/duration 16.0
+  {:id :f1 :type :fx :fx/cell (tg/fk 0 1) :fx/beat-offset 0.0 :track-id :t :timeline/start 0.0 :timeline/duration 16.0
    :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 1.2}}]})
 
 (deftest a-new-run-clears-its-overrides-test

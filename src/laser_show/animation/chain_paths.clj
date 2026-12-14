@@ -6,7 +6,7 @@
 
 (defn chain-config
   "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain at
-   entity-key: an effect cell's slot, a cue's id, a projector, or inside a cue
+   entity-key: an effect cell's id, a cue's id, a projector, or inside a cue
    by playback key (:timeline-items, :timeline-tracks, :cue-zone-patterns)."
   [domain entity-key]
   (let [base-path (case domain
@@ -40,10 +40,7 @@
    :zone-patterns for :cue-zone-patterns, an effects cell's :items for
    :effect-chains; nil for any other domain or entity-key shape."
   [domain entity-key]
-  (when (or (and (= :effect-chains domain)
-                 (vector? entity-key)
-                 (= 2 (count entity-key))
-                 (every? nat-int? entity-key))
+  (when (or (and (= :effect-chains domain) (uuid? entity-key))
             (and (= :cue-zone-patterns domain)
                  (or (grid/cue-key? entity-key) (shows/play-key? entity-key))))
     (:items-path (chain-config domain entity-key))))

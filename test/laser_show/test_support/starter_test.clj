@@ -41,15 +41,15 @@
 
 (deftest starter-effects-test
   (let [fresh (starter/apply-starter-effects (domains/build-initial-state))
-        master (get-in fresh [:chains :effect-chains [0 3]])]
-    (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "one cell, at [0 3]")
+        master (get-in fresh (tg/fx-path fresh [0 3]))]
+    (is (= {[0 3] (tg/fid 0 3)} (get-in fresh [:grid :effects])) "one cell, at [0 3]")
     (is (= ["Master" true] ((juxt :name :active?) master)) "on")
     (is (= [{:effect-id :intensity :enabled? true :params {:amount master-fader}}]
            (mapv #(dissoc % :id) (:items master))))
     (is (uuid? (get-in master [:items 0 :id])))
-    (is (= [0 3] (faders/master-at fresh)))
+    (is (= (tg/fk 0 3) (faders/master-at fresh)))
     (testing "applied only while the effects grid is empty: a project's own cells stay as they are"
-      (let [mine (assoc-in (domains/build-initial-state) [:chains :effect-chains [2 2]] {:items []})]
+      (let [mine (tg/with-fx (domains/build-initial-state) [2 2] {:items []})]
         (is (identical? mine (starter/apply-starter-effects mine)))))))
 
 (def ^:private cues

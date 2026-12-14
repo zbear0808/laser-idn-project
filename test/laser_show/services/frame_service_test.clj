@@ -522,25 +522,26 @@
           chains (reduce (fn [m n] (assoc m [(mod n 10) (quot n 10)]
                                           {:active? true :items [(pattern-fx (keyword (str "p" n)) :shift :cell)]}))
                          {} order)
-          cells (frame-service/get-active-zone-effects {:chains {:effect-chains chains}})]
-      (is (= [[0 0] [1 0] [2 0] [3 0] [0 1] [1 1] [2 1] [3 1] [0 2] [1 2] [2 2] [3 2]] (mapv :cell cells)))
+          state (tg/placed {:chains {:effect-chains chains}})
+          cells (frame-service/get-active-zone-effects state)]
+      (is (= [[0 0] [1 0] [2 0] [3 0] [0 1] [1 1] [2 1] [3 1] [0 2] [1 2] [2 2] [3 2]] (tg/fx-slots state (mapv :cell cells))))
       (is (= :p0 (get-in cells [0 :effect :id])))))
   (testing "a Swap in row 0 runs before a Shift in row 1, whichever was put in first"
     (let [X (the-circle)
           swap {:active? true :items [(pattern-fx :s :swap :cell)]}
           shift {:active? true :items [(pattern-fx :t :shift :cell :zones [:auto/left :auto/right :group/c])]}
-          state {:chains {:effect-chains (array-map [0 1] shift [1 0] swap)}}
+          state (tg/placed {:chains {:effect-chains (array-map [0 1] shift [1 0] swap)}})
           cells (frame-service/get-active-zone-effects state)
           cue {:target :auto/left :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}]
-      (is (= [[1 0] [0 1]] (mapv :cell cells)))
+      (is (= [[1 0] [0 1]] (tg/fx-slots state (mapv :cell cells))))
       (is (= {:group/c X} (render-with cue 0.0 1.0 :cells cells)) "A swapped to B, then shifted on to C")))
   (testing "only enabled patterns of cells that are on, in chain order, through groups; no point effect"
-    (let [state {:chains {:effect-chains {[0 0] {:active? true :items [{:type :group :enabled? true
+    (let [state (tg/placed {:chains {:effect-chains {[0 0] {:active? true :items [{:type :group :enabled? true
                                                                         :items [(pattern-fx :a :chase :cell)
                                                                                 (assoc (pattern-fx :b :chase :cell) :enabled? false)]}
                                                                        {:id :sc :effect-id :scale :enabled? true :params {}}
                                                                        (pattern-fx :c :swap :cell)]}
-                                          [1 0] {:active? false :items [(pattern-fx :d :swap :cell)]}}}}]
+                                          [1 0] {:active? false :items [(pattern-fx :d :swap :cell)]}}}})]
       (is (= [:a :c] (mapv (comp :id :effect) (frame-service/get-active-zone-effects state)))))))
 
 (deftest zone-stage-runs-each-effects-own-stage-test
@@ -566,7 +567,7 @@
 (deftest reroute-cell-moves-every-playing-cue-test
   (let [P (the-circle)
         reroute {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/odd :auto/right :auto/even}}}
-        state {:chains {:effect-chains {[0 0] {:active? true :items [reroute]}}}}
+        state (tg/placed {:chains {:effect-chains {[0 0] {:active? true :items [reroute]}}}})
         cells (frame-service/get-active-zone-effects state)
         left-cue {:target :auto/left :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}
         right-cue {:target :auto/right :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}
@@ -587,10 +588,10 @@
     (is (= [:auto/right] (keys out)) "moved first")
     (is (= (effects/apply-effect-chain P half (at-beats 1.0)) (:auto/right out)) "then the point effect on the moved picture"))
   (testing "the point chain leaves the zone-stage effects out"
-    (let [state {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)
-                                                                       {:id :sc :effect-id :scale :enabled? true :params {}}]}}}}]
+    (let [state (tg/placed {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)
+                                                                       {:id :sc :effect-id :scale :enabled? true :params {}}]}}}})]
       (is (= [:sc] (mapv :id (:effects (frame-service/get-active-global-effects state)))))
-      (is (nil? (frame-service/get-active-global-effects {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)]}}}}))
+      (is (nil? (frame-service/get-active-global-effects (tg/placed {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)]}}}})))
           "a cell of patterns only: no point chain at all")
       (is (= [:p] (mapv (comp :id :effect) (:zone-effects (frame-service/render-context state {} (:global show-time/initial-runtime)))))
           "the render context carries them apart"))))
@@ -785,15 +786,30 @@
     (is (= {} (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true})))
     (is (= {:item-points []} (meta (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {:dark? true :item-points? true}))))))
 
+(deftest point-cells-combine-in-reading-order-test
+  (let [translate {:active? true :items [{:id :tr :effect-id :translate :enabled? true :params {:x 0.5 :y 0.0}}]}
+        rotation {:active? true :items [{:id :ro :effect-id :rotation :enabled? true :params {:angle 90.0}}]}
+        hue {:active? true :items [{:id :hu :effect-id :hue-shift :enabled? true :params {:degrees 60.0}}]}
+        order (fn [state] (mapv :id (:effects (frame-service/get-active-global-effects state))))]
+    (is (= [:ro :tr] (order (-> (domains/build-initial-state) (tg/with-fx [3 3] translate) (tg/with-fx [0 3] rotation))))
+        "G2 a: D1's Rotation before D4's Translate, though D4 was put first")
+    (is (= [:hu :ro :tr] (order (-> (domains/build-initial-state)
+                                    (tg/with-fx [3 3] translate) (tg/with-fx [0 3] rotation) (tg/with-fx [7 0] hue))))
+        "row by row: A8 before row D")
+    (is (= [:hu :ro :tr] (order (-> (domains/build-initial-state)
+                                    (tg/with-fx [7 0] hue) (tg/with-fx [0 3] rotation) (tg/with-fx [3 3] translate)
+                                    (tg/assoc-fx-in [7 0] [:name] "Hue"))))
+        "the same cells put in another order, or edited: the same chain")))
+
 (deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
         master (assoc (faders/master-cell) :active? true)
         rainbow {:active? true :items [{:id :hu :effect-id :hue-shift :enabled? true :params {:degrees 60.0}}]}
         hop {:active? true :items [(pattern-fx :hop :chase :cell)]}
-        state {:chains {:effect-chains {[0 1] scale [5 5] hop [0 3] master [6 0] rainbow}}
-               :vibe-runtime {:fx-on [[0 1] [5 5] [0 3]]}}
+        state (tg/placed {:chains {:effect-chains {[0 1] scale [5 5] hop [0 3] master [6 0] rainbow}}
+               :vibe-runtime {:fx-on [(tg/fk 0 1) (tg/fk 5 5) (tg/fk 0 3)]}})
         {:keys [live-cells global-effects] :as grid} (frame-service/show-grid state)]
-    (is (= #{[0 3] [6 0]} live-cells) "the FX set's cells are left out, but the one holding a Master")
+    (is (= #{(tg/fk 0 3) (tg/fk 6 0)} live-cells) "the FX set's cells are left out, but the one holding a Master")
     (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
     (is (not (contains? grid :zone-effects)) "the FX set's zone patterns aren't its: the live grid's stay on a show's frames (S-1)")
     (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
@@ -931,12 +947,12 @@
 
 (deftest automation-stays-off-the-grid-and-fx-looks-test
   (let [driven (fn [items] (driven-show [(scale-effect e7 1.0)] [] (into [(curve :a3 e7 [[0.0 0.7]])] items)))
-        grid (fn [st] (assoc-in st [:chains :effect-chains [0 1]] {:active? true :items [(scale-effect e7 1.0)]}))
+        grid (fn [st] (tg/with-fx st [0 1] {:active? true :items [(scale-effect e7 1.0)]}))
         flat (show-width (driven-show [] [] []) 2 identity)]
     (testing "a grid cell's effect with the curve's effect id isn't driven"
       (is (< (Math/abs (- (* 2.0 flat) (show-width (driven []) 2 grid))) 1e-6)))
     (testing "nor an FX item's"
-      (let [fx {:id :fx1 :type :fx :name "Look" :fx/cell [0 1] :fx/beat-offset 0.0 :effects [(scale-effect e7 1.0)]
+      (let [fx {:id :fx1 :type :fx :name "Look" :fx/cell (tg/fk 0 1) :fx/beat-offset 0.0 :effects [(scale-effect e7 1.0)]
                 :track-id :t :timeline/start 0.0 :timeline/duration 16.0 :recorded {:vibe :v-1 :by :set :session :s :pass 1}}]
         (is (< (Math/abs (- (* 2.0 flat) (show-width (driven [fx]) 2 identity))) 1e-6))))))
 

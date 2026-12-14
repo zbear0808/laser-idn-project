@@ -4,12 +4,13 @@
    and k redos (as after, redo empty). An edit is one step or none, a gesture
    one; non-undoable events leave the stacks; the unsaved flag always matches.
    UNDO_FUZZ_SEED=<seed>, UNDO_FUZZ_SEEDS=<n>."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.routing.rig :as rig]
             [laser-show.state.grid :as grid-layout]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk])
@@ -40,7 +41,7 @@
                                        :zone-groups [:crowd] :tags #{:crowd-scanning} :stable-id [:host "10.0.0.3" 0]}}
                                   #(assoc % :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []})))
               (assoc :virtual-projectors {:vp1 {:name "Balcony VP" :parent-projector-id :p1 :zone-groups [:group-balcony]}})
-              (assoc-in [:chains :effect-chains] {[0 3] {:items [{:effect-id :scale}] :active? false}
+              (tg/set-fxs {[0 3] {:items [{:effect-id :scale}] :active? false}
                                                   [1 3] {:items [{:effect-id :hue-shift}] :active? false}})
               (update :rig-file assoc :path rig-path :group-copy {:group-balcony balcony})
               (rig-file/with-group-copy))
@@ -55,7 +56,7 @@
 (defn- one-of [^SplittableRandom rng xs] (when (seq xs) (nth (vec xs) (.nextInt rng (count xs)))))
 
 (defn- cue-cells [state] (sort (keys (get-in state [:grid :cues]))))
-(defn- effect-cells [state] (sort (keys (get-in state [:chains :effect-chains]))))
+(defn- effect-cells [state] (sort (keys (get-in state [:grid :effects]))))
 (defn- projector-ids [state] (sort (keys (:projectors state))))
 (defn- show-ids [state] (sort (keys (get-in state [:chains :shows]))))
 (defn- vibe-ids [state] (get-in state [:config :vibes :order]))

@@ -2,7 +2,7 @@
   "The grouped list through the cue chain editor: selection, grouping, drag and drop;
    its keys, clicks and drops go to the list it shows now; its rows follow their items,
    and another cell's edit renders nothing in it."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.lifecycle :as lifecycle]
+  (:require [cljfx.lifecycle :as lifecycle]
             [clojure.core.cache :as cache]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -11,6 +11,7 @@
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
@@ -312,9 +313,9 @@
 
 (defn- effect-cells!
   [cells]
-  (events/write-state! (fn [s] (reduce-kv #(assoc-in %1 [:chains :effect-chains %2] {:items %3}) s cells))))
+  (events/write-state! (fn [s] (reduce-kv #(tg/with-fx %1 %2 {:items %3}) s cells))))
 
-(defn- cell-effects [col row] (get-in (state/get-raw-state) [:chains :effect-chains [col row] :items]))
+(defn- cell-effects [col row] (:items (tg/fx-at (state/get-raw-state) [col row])))
 
 (defn- list-selection [component-id] (get-in (state/get-raw-state) [:list-ui component-id :selected-ids]))
 
@@ -469,7 +470,7 @@
     (let [rows (effect-rows)]
       (testing "a drag of the last row before the first moves the rows"
         (events/dispatch! {:event/type :list/start-drag :component-id [:effect-chain 0 0] :item-id (:id c)
-                           :items-path [:chains :effect-chains [0 0] :items]})
+                           :items-path [:chains :effect-chains (tg/fid 0 0) :items]})
         (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))
         (is (:completed? (ui/fire-drop! (rows "Scale") (drag-content [:effect-chain 0 0] c) 20 2 :mode TransferMode/MOVE)))
         (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids)))
@@ -568,7 +569,7 @@
               (let [row ((effect-rows) "Intensity")]
                 (reset! ran [])
                 (events/dispatch! {:event/type :effects/toggle-cell :col 2 :row 0})
-                (ui/wait-for! #(true? (get-in (state/get-raw-state) [:chains :effect-chains [2 0] :active?])))
+                (ui/wait-for! #(true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 0] :active?))))
                 (ui/sync-fx!)
                 (testing "another cell's edit: no body of the editor or its list runs, and the row keeps its node"
                   (is (= [] (filterv editor-body? @ran)))

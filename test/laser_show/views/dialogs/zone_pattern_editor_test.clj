@@ -2,6 +2,7 @@
   "The pattern window's and the step grid window's titles, for a grid cue
    and for a show (plans/2026-11-25-timeline-shows/05@f4086ea1 §4.11)."
   (:require [clojure.test :refer [deftest is]]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
 
@@ -18,7 +19,7 @@
   (is (= "Step Grid — Cue A1 \"Beams\" · Zone pattern"
          (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:cue u]} [0 0] "Beams")))
   (is (= "Step Grid — Effects B3 · Zone pattern"
-         (step-grid-editor/window-title {:domain :effect-chains :entity-key [2 1]} [2 1] "")))
+         (step-grid-editor/window-title {:domain :effect-chains :entity-key (tg/fid 2 1)} [2 1] "")))
   (is (= "Step Grid — Show \"Intro\" · Zone pattern"
          (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} nil "Intro")))
   (is (= "Step Grid — Show \"Untitled\" · Zone pattern"

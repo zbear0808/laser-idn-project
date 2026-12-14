@@ -1,5 +1,5 @@
 (ns laser-show.backend.multi-engine-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -24,6 +24,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.playback :as playback]))
 
 (defn setup-test-state
@@ -643,8 +644,7 @@
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)
                           (assoc-in [:projector-ui :calibration-brightness] 0.25)
-                          (assoc-in [:chains :effect-chains [0 3]]
-                                    {:name "Master" :active? true
+                          (tg/with-fx [0 3] {:name "Master" :active? true
                                      :items [{:id (random-uuid) :effect-id :intensity :enabled? true
                                               :params {:amount 0.0}}]})))
   (let [out (#'me/projector-frame :p (snapshot [] :playing? false))]
