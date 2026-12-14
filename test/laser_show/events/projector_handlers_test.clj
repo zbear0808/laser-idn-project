@@ -1140,6 +1140,7 @@
               :message "Laser L is on. Light can reach places it couldn't before."
               :confirm-label "Allow"
               :confirm-event {:event/type :projectors/drag-safety :review-id id :confirmed? true}
+              :safety? true
               :safety-review {:id id :geometry 0
                               :intent {:event/type :projectors/drag-safety :projector-id :p1 :path [:limit] :coordinates {2 0.75}}}}
              (question asked)))

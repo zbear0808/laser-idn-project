@@ -54,8 +54,8 @@
                [:chains :shows]}
              (set (rig-file-owned-paths :show)))
           "the show's: the groups, the targets, the cues and the timeline show library")
-      (is (every? #{:show :rig} (map :owner (mapcat :paths (vals persistent/persistent-state-mapping))))
-          "every saved path is the show's or the rig's"))
+      (is (every? #{:show :rig :machine} (map :owner (mapcat :paths (vals persistent/persistent-state-mapping))))
+          "every saved path is the show's, the rig's or this computer's settings'"))
     (testing "a document this build can read"
       (is (rig-file/valid-rig-document? doc)))
     (testing "applied to another state, it gives the rig back and leaves the show"
