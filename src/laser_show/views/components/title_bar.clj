@@ -180,6 +180,11 @@
       {:fx/type :separator-menu-item}
       
       {:fx/type :menu-item
+       :id "help-laser-safety"
+       :text "Laser safety…"
+       :on-action {:event/type :help/laser-safety}}
+
+      {:fx/type :menu-item
        :id "help-about"
        :text "About"
        :on-action {:event/type :help/about}}

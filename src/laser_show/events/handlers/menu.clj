@@ -405,6 +405,10 @@
   (log/debug "Help > About")
   {:state (assoc-in state [:ui :dialogs :about :open?] true)})
 
+(defn- handle-help-laser-safety
+  [{:keys [state]}]
+  {:state (assoc-in state [:ui :dialogs :hazard :open?] true)})
+
 (defn- handle-help-toggle-idn-stream-logging
   [{:keys [state]}]
   (let [current (dev-config/idn-stream-logging?)
@@ -481,6 +485,7 @@
     
     :help/documentation (handle-help-documentation event)
     :help/about (handle-help-about event)
+    :help/laser-safety (handle-help-laser-safety event)
     :help/toggle-idn-stream-logging (handle-help-toggle-idn-stream-logging event)
     :help/toggle-zone-routing-debug (handle-help-toggle-zone-routing-debug event)
     :help/reload-styles (handle-help-reload-styles event)
