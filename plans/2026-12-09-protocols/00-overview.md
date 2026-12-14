@@ -6,7 +6,9 @@
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `.clj-kondo/` or `plans/`.
 
 ## Start here
-Nothing from this plan is built. §1 shows which parts of **MIDI**, **OSC**, **ILDA** and **SMPTE** already ship at `e8e8c886`, and which protocols are new: **Art-Net**, **DMX**, **sACN**, **CITP**, **NDI** and **GDTF** (the owner wrote "GTDF": `Q-PR-2`).
+Wave 1 is built and on master (as-built/): P1 S8–S10 (`.ild` export), P2 S1–S9 and C1–C3 (the timecode hub, LTC, MIDI Clock, MMC), P3a-1–3 (the `dmx/` codecs, merge and edges) and P5a 1–3 (the rasterizer, which the tech-debt review then moved to `test/laser_show/test_support/rasterizer.clj` until P5b needs it: `plans/2026-12-13-tech-debt-review/00-overview.md` Q4). §1 shows which parts of **MIDI**, **OSC**, **ILDA** and **SMPTE** shipped before this plan, and which protocols are new: **Art-Net**, **DMX**, **sACN**, **CITP**, **NDI** and **GDTF** (the owner wrote "GTDF": `Q-PR-2`).
+
+**Staged, not connected:** nothing in the app calls `dmx/` or the hub's Art-Net timecode (`input/timecode_hub.clj` `step-artnet`, `on-artnet-tc!`), and Settings' Art-Net timecode choice has no source behind it. `scripts/callgraph.edn`'s `:staged` names both, so `clj -M:callgraph dead` leaves out their 106 vars. The next protocols step connects them: P3a-4 (the `input.dmx-node` receive loop feeding the store), P3a-5 (its handlers and app hooks) and P3a-9 (`OpTimeCode` → `timecode-hub/on-artnet-tc!`), in `03-phase-p3-dmx-artnet-sacn.md` §8. The step that wires a `:staged` pattern's code deletes that pattern, and `dead` must then list none of its vars.
 
 The work is five phases. They share transport, timecode, rasterizing and universe layers, and none of them changes the laser output contract (API 1, `Q-PR-1`):
 - **P1** ([01](01-phase-p1-midi-osc-ilda.md)): **MIDI** and **OSC** feedback to controllers (pad LEDs, TouchOSC), OSC address patterns, and **ILDA** `.ild` export. Hardware ILDA DACs stay add-on jars (`Q-PR-5`).
@@ -30,7 +32,7 @@ The work is five phases. They share transport, timecode, rasterizing and univers
 
 P2 doesn't wait for P3: its hub has an Art-Net source that P3's `OpTimeCode` reader feeds, and P2's tests feed it decoded fields by hand (§6, `Q-PR-2-b`).
 
-Next is the owner's answers to the list below, then P1's `p1-ilda-export` lane (it needs nothing) on `protocols/p1-ilda-export` off `origin/master`, while tech-debt/08 phase A is built.
+Next is connecting the staged code (P3a-4, P3a-5, P3a-9, above), once tech-debt/08 A, tech-debt/03 P2 and dark-means-dark are in (the P3a row).
 
 ## Decisions for the owner
 
