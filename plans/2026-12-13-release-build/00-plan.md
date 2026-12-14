@@ -1,7 +1,7 @@
 # A downloadable alpha build per OS
 
 **Status:** Proposed (2026-12-13)   **Last verified against:** 2779e7f0
-**Depends on:** diagnostics/P1 (the About version line, which reads `Implementation-Version`), diagnostics/P2 (the log file the launcher smoke reads), machine-settings/P1 (`laser-show.app-dir` and the per-OS folders INSTALL.md names); and the branch `license-exception/notices`, which has no plan folder (LICENSE, `LICENSE-EXCEPTIONS.md`, `licenses/`, `THIRD-PARTY-NOTICES.md`; P3)   **Supersedes:** none (carries `plans/2026-12-03-improvement-review/06-testing-build-tooling.md` L1 and #16's manifest half)   **Related findings:** alpha-readiness 06 F1–F4, F7–F9, F11, F13; 01 F12
+**Depends on:** diagnostics/P1 (the About version line, which reads `Implementation-Version`), diagnostics/P2 (the log file the launcher smoke reads), machine-settings/P1 (`laser-show.app-dir` and the per-OS folders INSTALL.md names); the licence files on master since `853b99f6` (LICENSE, `LICENSE-EXCEPTIONS.md`, `licenses/`, `THIRD-PARTY-NOTICES.md`; P3); alpha-safety-gaps/P2 (the laser-safety text, P5)   **Supersedes:** none (carries `plans/2026-12-03-improvement-review/06-testing-build-tooling.md` L1 and #16's manifest half)   **Related findings:** alpha-readiness 06 F1–F4, F7–F9, F11, F13; 01 F12
 
 **Tier 1 by its paths:** it touches `build.clj`, `.github/workflows/release.yml`, `dev/jar_smoke.clj`, docs and one docs test. No saved file, wire format, outside API, engine lifecycle or safety path, so no contract file. It's on the template because it has five phases.
 
@@ -139,7 +139,7 @@ linux: --linux-shortcut --linux-menu-group AudioVideo --linux-app-category misc
        --linux-package-name lasershow --linux-deb-maintainer zahmed0808@gmail.com
 ```
 
-The upgrade UUID was made once for this plan and never changes. The `--license-file` is the top-level notice license-exception lands (its worktree has `LICENSE-EXCEPTIONS.md`, uncommitted). It shows the GPL permissions and the laser hazard text in the installer.
+The upgrade UUID was made once for this plan and never changes. The `--license-file` is `LICENSE-EXCEPTIONS.md` (on master since `853b99f6`): the GPL permissions and a one-sentence hazard line. The full laser-safety text is alpha-safety-gaps P2's README section; P5 copies it into INSTALL.md and the release notes.
 
 **What ships in the jar:**
 
@@ -237,7 +237,7 @@ Reply all ★, or name the ids you'd change.
   - the builds are unsigned (the steps above);
   - edits go live, so keep Stream off while programming;
   - no point optimisation or corner dwell;
-  - up to 100 kpps, with no warning;
+  - up to 100 kpps (a warning above 40k once alpha-safety-gaps P4 lands);
   - a fixed 32-cue grid, unless that changes;
   - little content;
   - no audio playback;
