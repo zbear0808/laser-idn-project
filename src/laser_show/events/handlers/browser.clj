@@ -1,10 +1,10 @@
 (ns laser-show.events.handlers.browser
   "The cue browser's events (plans/2026-12-13-cue-browser/00-plan.md P3): open or close
    it, open folders in its tree and list them (:browser/list), pin and unpin Places
-   (places.edn, :places/write), and open a show from it. None changes the show; a cue
-   dragged in or out is a :grid/* event."
+   ([:config :places], kept in settings.edn), and open a show from it. None changes the
+   show; a cue dragged in or out is a :grid/* event."
   (:require [laser-show.events.helpers :as h]
-            [laser-show.state.places-file :as places-file]))
+            [laser-show.state.extractors :as ex]))
 
 (defn- list-folders
   [state paths]
@@ -46,11 +46,9 @@
   (let [expanded (get-in state [:ui :browser :expanded])]
     (list-folders state (if (string? path) (filter #{path} expanded) expanded))))
 
-(defn- with-folders
-  [state folders]
-  (let [path (get-in state [:places :path])]
-    (cond-> {:state (assoc-in state [:places :folders] folders)}
-      (string? path) (assoc :places/write {:path path :folders folders}))))
+(defn- normalized
+  [path]
+  (str (.normalize (.toAbsolutePath (.toPath (java.io.File. ^String path))))))
 
 (defn- handle-pin
   [{:keys [state]}]
@@ -63,16 +61,16 @@
 (defn- handle-pinned
   [{:keys [state file-path]}]
   (if (string? file-path)
-    (let [path (places-file/normalized file-path)
-          folders (get-in state [:places :folders])
-          pinned (places-file/pin folders path)
-          {:keys [state] :as result} (if (= folders pinned) {:state state} (with-folders state pinned))]
-      (merge result (list-folders (update-in state [:ui :browser :expanded] conj path) [path])))
+    (let [path (normalized file-path)
+          folders (ex/pinned-folders state)
+          state (cond-> state
+                  (not (some #{path} folders)) (assoc-in [:config :places] (conj folders path)))]
+      (list-folders (update-in state [:ui :browser :expanded] conj path) [path]))
     {:state state}))
 
 (defn- handle-unpin
   [{:keys [state path]}]
-  (with-folders state (places-file/unpin (get-in state [:places :folders]) path)))
+  {:state (assoc-in state [:config :places] (filterv #(not= path %) (ex/pinned-folders state)))})
 
 (defn- handle-open
   [{:keys [state path kind]}]
@@ -105,5 +103,4 @@
     :browser/open (handle-open event)
     :browser/show-in-folder (handle-show-in-folder event)
     :browser/open-folder-failed (h/show-notice (:state event) (str "Couldn't open " (:path event) " in the file manager.") :info)
-    :browser/places-write-failed (h/show-notice (:state event) (str "Couldn't save the pinned folders: " (:error event)) :error)
     {}))

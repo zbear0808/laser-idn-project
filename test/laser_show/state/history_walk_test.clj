@@ -6,6 +6,7 @@
    UNDO_FUZZ_SEED=<seed>, UNDO_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.test-support.pipeline :as pipeline]
@@ -30,12 +31,13 @@
   (let [s (-> (vibe-starter/state)
               (assoc-in [:timing :bpm] 120.0)
               (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000fa11d")
-              (assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :port 7255 :enabled? true
+              (assoc :projectors (update-vals {:p1 {:name "Laser L" :host "10.0.0.1" :port 7255 :enabled? true
                                        :zone-groups [:graphics :group-balcony] :stable-id [:host "10.0.0.1" 0]}
                                   :p2 {:name "Laser R" :host "10.0.0.2" :port 7255 :enabled? true
                                        :zone-groups [] :stable-id [:host "10.0.0.2" 0]}
                                   :p3 {:name "Crowd" :host "10.0.0.3" :port 7255 :enabled? false
-                                       :zone-groups [:crowd] :tags #{:crowd-scanning} :stable-id [:host "10.0.0.3" 0]}})
+                                       :zone-groups [:crowd] :tags #{:crowd-scanning} :stable-id [:host "10.0.0.3" 0]}}
+                                  #(assoc % :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []})))
               (assoc :virtual-projectors {:vp1 {:name "Balcony VP" :parent-projector-id :p1 :zone-groups [:group-balcony]}})
               (assoc-in [:chains :effect-chains] {[0 3] {:items [{:effect-id :scale}] :active? false}
                                                   [1 3] {:items [{:effect-id :hue-shift}] :active? false}})
@@ -236,10 +238,31 @@
       (and (not changed?) (pos? n)) (str (:event/type event) " changed nothing undoable and made " n " undo steps")
       (and (not changed?) (not= (redo-stack before) (redo-stack after))) (str (:event/type event) " changed nothing undoable but the redo stack"))))
 
+(defn- sbd-switch-keys
+  [output tag]
+  [(contains? (set (:tags output)) tag) (boolean (some #{(rig/tag-groups tag)} (:zone-groups output)))])
+
+(defn- sbd-split-problem
+  [event before after]
+  (first (for [k [:projectors :virtual-projectors]
+               [id o] (get after k)
+               tag (keys rig/tag-groups)
+               :let [was (sbd-switch-keys (get-in before [k id]) tag)
+                     now (sbd-switch-keys o tag)]
+               :when (and (not= was now) (apply not= now))]
+           (str (:event/type event) " left " id "'s " tag " split: " now))))
+
+(defn- sbd-allowed
+  [state t]
+  (if-let [id (when (get-in state [:ui :dialogs :confirm :open?])
+                (get-in state [:ui :dialogs :confirm :safety-review :id]))]
+    (run state {:event/type :ui/confirm :review-id id} t)
+    state))
+
 (defn- undo-n
   [state event-type n {:keys [ui at]} t]
   (reduce (fn [[s problems] i]
-            (let [s' (run s {:event/type event-type} t)
+            (let [s' (sbd-allowed (run s {:event/type event-type} t) t)
                   problems (cond-> problems
                              (= s s') (conj (str event-type " " (inc i) " of " n " changed nothing")))]
               (if (and ui (= i (min (long at) (dec n))))
@@ -264,9 +287,9 @@
              (keep identity [(stacks-problem (:event/type event) state after)
                              (when (not= (doc state) (doc after)) (str (:event/type event) " changed the document"))
                              (dirty-problem after)])])
-      :edit (let [after (run state event t)]
+      :edit (let [after (sbd-allowed (run state event t) (+ t 1))]
               [(-> world (assoc :state after) (update-in [:round :steps] + (pushed state after)) (assoc-in [:round :fresh?] false))
-               (keep identity [(edit-problem event state after) (dirty-problem after)])])
+               (keep identity [(edit-problem event state after) (dirty-problem after) (sbd-split-problem event state after)])])
       :gesture (let [id (:id step)
                      begun (run state {:event/type :history/begin-transaction :label "Adjust" :history/gesture-id id} t)
                      moved (reduce (fn [s [i e]] (run s (assoc e :history/gesture-id id) (+ t (* 100 (inc i))))) begun

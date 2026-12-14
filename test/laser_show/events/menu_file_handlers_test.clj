@@ -197,6 +197,22 @@
                                                                        :contents (zip-contents-of loaded-doc)
                                                                        :state current})))))))
 
+(deftest open-sends-no-device-sync-test
+  (let [theirs {:osc {:enabled? true :port 9001} :djlink {:enabled? true} :midi {:devices #{"X"}}
+                :timecode {:source :ltc :ltc {:device "Their Card" :channel 1}}}
+        contents (update-in (zip-contents-of (domains/build-initial-state)) ["project-metadata.edn" :config] merge theirs)
+        current (assoc-in (with-runtime document-state) [:project :dirty?] false)
+        effects (events/handle-event-pipeline {:event/type :file/project-loaded :file-path test-file
+                                               :contents contents :state current :time 0})
+        opened (:state effects)]
+    (is (= test-file (get-in opened [:project :current-file])) "the show opened")
+    (doseq [k [:osc :djlink :midi :timecode :window]]
+      (is (= (get-in current [:config k]) (get-in opened [:config k])) (str k " as before the Open")))
+    (is (empty? (filter #{:input/sync :djlink/sync :timecode/sync}
+                        (map :event/type (cons (:dispatch effects) (:dispatch-n effects))))))
+    (is (not-any? #(contains? effects %) [:input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
+        "no listener, network or audio input is opened")))
+
 (deftest project-loaded-fills-missing-config-defaults-test
   (let [contents {"project-metadata.edn" {:config {:cue {:trigger-mode :toggle}}}
                   "content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
@@ -239,8 +255,48 @@
   (testing "through the pipeline, as Open does it"
     (state/swap-state! (constantly document-state))
     (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
-    (is (= "Could not open does-not-exist.zip"
+    (is (= "Could not open does-not-exist.zip: it isn't there"
            (get-in (state/get-raw-state) [:ui :notice :text])))))
+
+(deftest open-failure-says-why-test
+  (testing "the notice gives the reason the read found"
+    (is (= "Could not open friday.zip: it isn't a show file (not a zip)"
+           (get-in (menu/handle {:event/type :file/project-load-failed :file-path "test-output/friday.zip"
+                                 :reason "it isn't a show file (not a zip)" :state document-state})
+                   [:state :ui :notice :text]))))
+  (testing "through the pipeline, as Open does it"
+    (state/swap-state! (constantly document-state))
+    (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
+    (is (= "Could not open does-not-exist.zip: it isn't there" (get-in (state/get-raw-state) [:ui :notice :text]))))
+  (testing "contents this build can't open: what it refused"
+    (is (= {:dispatch {:event/type :file/project-load-failed :file-path "test-output/friday.zip"
+                       :reason "the project is not a map of members"}}
+           (menu/handle {:event/type :file/project-loaded :file-path "test-output/friday.zip" :contents []
+                         :state document-state})))))
+
+(deftest save-failure-says-why-test
+  (let [^File dir (test-files/temp-dir! "save-says-why")
+        a-path (str (io/file dir "A.zip"))
+        notice #(get-in (state/get-raw-state) [:ui :notice :text])]
+    (try
+      (state/swap-state! (constantly document-state))
+      (events/event-handler {:event/type :file/save-as-result :file-path a-path})
+      (is (nil? (notice)) "saved")
+      (testing "a file where its folder goes"
+        (events/event-handler {:event/type :file/save-as-result :file-path (str a-path "/inside.zip")})
+        (is (= "Could not save inside.zip: A.zip is in the way" (notice))))
+      (testing "a folder it may not write in"
+        (.setWritable dir false)
+        (try
+          (events/event-handler {:event/type :file/save-as-result :file-path (str (io/file dir "B.zip"))})
+          (finally (.setWritable dir true)))
+        (is (= "Could not save B.zip: no permission to write B.zip" (notice))))
+      (testing "a show this build couldn't open again"
+        (state/swap-state! #(assoc-in % [:chains :cue-chains [3 0]] {:tracks 42 :items []}))
+        (events/event-handler {:event/type :file/save-as-result :file-path a-path})
+        (is (re-matches #"Could not save A\.zip: this build couldn't open it again: .+" (notice))))
+      (finally
+        (test-files/delete-tree! dir)))))
 
 (def ^:private png-bytes
   (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
@@ -271,8 +327,8 @@
                     (state/swap-state! (constantly editing))
                     (events/event-handler {:event/type :file/open-result :file-path path})
                     (state/get-raw-state))
-            kept? (fn [label after]
-                    (is (= "Could not open B.zip" (get-in after [:ui :notice :text])) label)
+            kept? (fn [label notice after]
+                    (is (= notice (get-in after [:ui :notice :text])) label)
                     (is (= editing (assoc-in after [:ui :notice] (get-in editing [:ui :notice])))
                         (str label ": the rest of the state as it was")))]
         (testing "A has a saved baseline, an unsaved cue and both Undo and Redo"
@@ -281,15 +337,16 @@
           (is (= "Unsaved" (get-in editing [:chains :cue-chains [2 0] :name])))
           (is (= [1 1] (map #(count (get-in editing [:history %])) [:undo-stack :redo-stack]))))
         (testing "B.zip's content is a show, but its hardware.edn is broken: the whole Open is refused"
-          (kept? "broken hardware" (open! (b-zip! {"content.edn" "{:chains {:cue-chains {} :effect-chains {}}}"
+          (kept? "broken hardware" "Could not open B.zip: hardware.edn: EOF while reading"
+                 (open! (b-zip! {"content.edn" "{:chains {:cue-chains {} :effect-chains {}}}"
                                                    "hardware.edn" "{:zone-groups {:group-b"}))))
         (testing "contents that aren't a show, handed to :file/project-loaded"
           (let [contents {"project-metadata.edn" {:timing {:bpm 90.0}}}]
-            (is (= {:dispatch {:event/type :file/project-load-failed :file-path b-path}}
+            (is (= {:dispatch {:event/type :file/project-load-failed :file-path b-path :reason "content.edn is missing"}}
                    (menu/handle {:event/type :file/project-loaded :file-path b-path :contents contents :state editing})))
             (state/swap-state! (constantly editing))
             (events/event-handler {:event/type :file/project-loaded :file-path b-path :contents contents})
-            (kept? "handed in" (state/get-raw-state))))
+            (kept? "handed in" "Could not open B.zip: content.edn is missing" (state/get-raw-state))))
         (testing "content.edn alone, both grids empty, beside a thumbnail: B opens, empty and clean"
           (let [opened (open! (b-zip! {"content.edn" "{:chains {:cue-chains {} :effect-chains {}}}"
                                        "thumbnail.png" png-bytes}))]
@@ -341,7 +398,7 @@
         "an empty show")
     (is (identical? (:projectors current) (:projectors state)) "on the same rig")
     (is (false? (get-in state [:project :dirty?])))
-    (is (= [{:event/type :djlink/sync} {:event/type :timecode/sync}] dispatch-n)))
+    (is (nil? dispatch-n) "no device syncs: this machine's settings stay as they are"))
   (testing "the default show read: no notice"
     (is (nil? (get-in (menu/new-project document-state @persistent/default-show) [:state :ui :notice])))))
 
@@ -460,9 +517,7 @@
   (testing "same effect maps as before the guard existed"
     (let [new-result (menu/handle {:event/type :file/new-project :state clean-document-state})]
       (is (= 120.0 (get-in new-result [:state :timing :bpm])))
-      (is (= #{:state :dispatch-n} (set (keys new-result))) "nothing but the new show")
-      (is (= [{:event/type :djlink/sync} {:event/type :timecode/sync}] (:dispatch-n new-result))
-          "and the CDJ network following its switch, and the timecode source its setting"))
+      (is (= #{:state} (set (keys new-result))) "nothing but the new show: no device sync"))
     (is (nil? (:multi-engine/refresh
                (events/handle-event-pipeline
                 {:event/type :file/new-project
@@ -592,11 +647,11 @@
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
       (let [a-bytes (file-bytes a-path)
             dirty (state/get-raw-state)
-            refused? (fn [label before]
+            refused? (fn [label notice before]
                        (let [after (state/get-raw-state)]
                          (is (empty? @exits) (str label ": no exit"))
                          (is (= a-bytes (file-bytes a-path)) (str label ": A.zip's bytes as they were"))
-                         (is (= "Could not save A.zip" (get-in after [:ui :notice :text])) label)
+                         (is (re-matches notice (get-in after [:ui :notice :text])) label)
                          (is (= (:project before) (:project after)) (str label ": the file, time, baseline and unsaved flag as they were"))
                          (is (= (:history before) (:history after)) (str label ": the history too"))
                          (is (= (:chains before) (:chains after)) (str label ": and the edit is still there"))))]
@@ -610,7 +665,7 @@
                                              (apply save-to-zip! args))]
               (exit-with-save!))
             (is (= (:project before) @during-write) "while it was written, the project was still the unsaved one")
-            (refused? "an object" before)
+            (refused? "an object" #"Could not save A\.zip: what was written didn't read back the same, so the old file was kept" before)
             (is (= #{"A.zip"} (names-in dir)) "no temporary file left")))
         (testing "a cue with :tracks 42 (readable, but this build can't open it): nothing is written"
           (reset! during-write ::not-written)
@@ -621,9 +676,9 @@
                                              (apply save-to-zip! args))]
               (exit-with-save!))
             (is (= ::not-written @during-write))
-            (refused? ":tracks 42" before)))
+            (refused? ":tracks 42" #"Could not save A\.zip: this build couldn't open it again: .+" before)))
         (testing "Save As onto a good B.zip, read back, but the move fails: B.zip, A and Exit stay as they were"
-          (is (persistent/write-project! b-path (persistent/project-files (assoc-in document-state [:timing :bpm] 77.0))))
+          (is (:saved? (persistent/write-project! b-path (persistent/project-files (assoc-in document-state [:timing :bpm] 77.0)))))
           (let [b-bytes (file-bytes b-path)
                 moves (atom 0)]
             (state/swap-state! (constantly dirty))
@@ -730,7 +785,7 @@
         run (fn [event] (events/event-handler event) (id))
         save-as (fn [file-path] (chooser-result {:event/type :file/save-as} (state/get-raw-state) file-path))]
     (try
-      (is (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0))))
+      (is (:saved? (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0)))))
       (spit (io/file dir "not-a-show.zip") "not a zip")
       (testing "the starter show has an identity, a new one at each start"
         (let [starter (#'app/starter-state)]
@@ -754,7 +809,7 @@
           (is (= a (run (save-as a-path))))
           (is (= a-path (get-in (state/get-raw-state) [:project :current-file])))
           (is (= a (run (save-as (str a-path "/inside.zip")))))
-          (is (= "Could not save inside.zip" (get-in (state/get-raw-state) [:ui :notice :text])))
+          (is (= "Could not save inside.zip: A.zip is in the way" (get-in (state/get-raw-state) [:ui :notice :text])))
           (rename-cue! "Edited once more")
           (is (= a (run {:event/type :file/save})))
           (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))
@@ -795,7 +850,7 @@
         asked? #(= {:open? true :pending {:event/type :file/open-result :file-path b-path}}
                    (select-keys (confirm-dialog %) [:open? :pending]))]
     (try
-      (is (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0))))
+      (is (:saved? (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0)))))
       (testing "the chooser's result says what it may throw away: this show, with no unsaved changes"
         (is (= {:document-id (document-id clean) :dirty? false}
                (:authorized (pick-b {:event/type :file/open} clean)))))
@@ -885,7 +940,7 @@
                                  picked))]
     (events/set-exit-fn! #(swap! exits inc))
     (try
-      (is (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0))))
+      (is (:saved? (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0)))))
       (testing "B.zip comes back while the dialog asks about closing"
         (let [picked (b-back-while-asking! {:event/type :file/exit})]
           (is (asking? {:event/type :file/exit}) "the question open stays")
@@ -999,8 +1054,7 @@
                              :contents (zip-contents-of document-state)
                              :state (assoc-in document-state [:recent :path] recent-path)})]
     (is (= {:path recent-path :file-path test-file} (:recent/remember result)))
-    (is (= [{:event/type :djlink/sync} {:event/type :input/sync :opened? true} {:event/type :timecode/sync}]
-           (:dispatch-n result)) "Open's own effects stay, and the show's controller setup is applied")))
+    (is (= #{:state :recent/remember} (set (keys result))) "and no device sync")))
 
 (deftest failed-open-remembers-nothing-test
   (let [s (assoc-in document-state [:recent :path] recent-path)]

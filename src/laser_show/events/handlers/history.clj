@@ -94,25 +94,60 @@
     (log/info verb "performed:" (:description snapshot))
     {:state restored-state}))
 
-(defn- ask-first-if-it-grows
-  [state {:keys [review-id] :as event} result verb]
-  (if (some? review-id)
-    (if-let [{:keys [closed stale? zones]} (guard/review-answer state event)]
-      (if (and (not stale?) (= zones (guard/growth state (:state result))))
-        (update result :state assoc-in [:ui :dialogs :confirm] {:open? false})
-        (h/show-notice closed guard/zone-changed-text :warning))
-      {:state state})
-    (let [grown (guard/growing state (:state result))]
+(defn- growth-question
+  [state verb grown after]
+  {:message (str verb " gives " (guard/names-text (map #(rig/projector-name state %) grown))
+                 " a larger area while " (if (= 1 (count grown)) "it is" "they are") " on.")
+   :confirm-label verb
+   :zones (guard/growth state after)})
+
+(defn- on-text
+  [state ids on?]
+  (when (seq ids)
+    (str (guard/names-text (map #(rig/projector-name state %) ids))
+         (if (= 1 (count ids)) " is" " are") (if on? " on" " off"))))
+
+(defn- restore-notice
+  [before result verb]
+  (let [after (:state result)
+        on? #(true? (get-in %1 [:projectors %2 :enabled?]))
+        switched (filterv #(not= (on? before %) (on? after %)) (sort-by str (keys (:projectors after))))
+        parts (keep identity [(on-text after (filterv #(on? after %) switched) true)
+                              (on-text after (filterv #(not (on? after %)) switched) false)])]
+    (if (seq parts)
+      (h/show-notice after (str verb ": " (str/join ", " parts) ".") :info)
+      result)))
+
+(defn- ask-first-if-it-lets-light-out
+  [state {:keys [review-id] :as event} result verb description]
+  (let [after (:state result)
+        changes (guard/light-changes state after)]
+    (if (some? review-id)
+      (if-let [{:keys [closed stale? zones intent]} (guard/review-answer state event)]
+        (if (and (not stale?)
+                 (= zones (guard/light-zones after changes))
+                 (or (not (contains? intent :changes)) (= (:changes intent) changes)))
+          (update result :state assoc-in [:ui :dialogs :confirm] {:open? false})
+          (h/show-notice closed guard/zone-changed-text :warning))
+        {:state state})
       (cond
-        (empty? grown) result
+        (not (guard/lets-light-out? changes)) (restore-notice state result verb)
         (guard/asking? state) {:state state}
-        :else {:state (guard/ask-review state {:message (str verb " gives "
-                                                             (guard/names-text (map #(rig/projector-name state %) grown))
-                                                             " a larger area while "
-                                                             (if (= 1 (count grown)) "it is" "they are") " on.")
-                                               :confirm-label verb
-                                               :intent {:event/type (:event/type event)}
-                                               :zones (guard/growth state (:state result))})}))))
+
+        (not (guard/lets-light-out? (dissoc changes :growing)))
+        {:state (guard/ask-review state (assoc (growth-question state verb (:growing changes) after)
+                                               :intent {:event/type (:event/type event)}))}
+
+        :else
+        {:state (guard/ask-review state {:title (str verb " " description "?")
+                                         :message (guard/light-text state verb changes)
+                                         :confirm-label verb
+                                         :intent {:event/type (:event/type event) :changes changes}
+                                         :zones (guard/light-zones after changes)})}))))
+
+(defn- restore-step
+  [state event popped verb]
+  (ask-first-if-it-lets-light-out state event (apply-restore state popped verb) verb (:description (:snapshot popped))))
 
 (defn- nothing-to-restore
   [state event]
@@ -122,29 +157,25 @@
 
 (defn handle-undo
   "Undo the last action, the open press's step sealed first (so Undo while
-   a stroke is held takes back that stroke). One that would give a live
-   projector a larger safety zone asks first."
+   a stroke is held takes back that stroke). One that would let light out
+   asks first (guard/light-changes); one that switches a laser says so."
   [{:keys [state] :as event}]
   (let [state (settle state)
         current-history (:history state)]
     (if (history/can-undo? current-history)
-      (ask-first-if-it-grows state event
-                             (apply-restore state (history/pop-undo current-history state (ui-context state)) "Undo")
-                             "Undo")
+      (restore-step state event (history/pop-undo current-history state (ui-context state)) "Undo")
       (do
         (log/debug "Undo requested but stack is empty")
         (nothing-to-restore state event)))))
 
 (defn handle-redo
   "Redo the last undone action, the open press's step sealed first. One
-   that would give a live projector a larger safety zone asks first."
+   that would let light out asks first; one that switches a laser says so."
   [{:keys [state] :as event}]
   (let [state (settle state)
         current-history (:history state)]
     (if (history/can-redo? current-history)
-      (ask-first-if-it-grows state event
-                             (apply-restore state (history/pop-redo current-history state (ui-context state)) "Redo")
-                             "Redo")
+      (restore-step state event (history/pop-redo current-history state (ui-context state)) "Redo")
       (do
         (log/debug "Redo requested but stack is empty")
         (nothing-to-restore state event)))))
@@ -217,6 +248,7 @@
    :projectors/add-blocked-area "Add Blocked Area"
    :projectors/remove-blocked-area "Remove Blocked Area"
    :projectors/copy-safety "Copy Safety Zone"
+   :projectors/accept-whole-range "Keep Whole Range"
    :projectors/set-enabled "Turn Projector On or Off"
    :projectors/enable-device "Turn Device On or Off"
    :projectors/set-exclude-from-all "Exclude From All"

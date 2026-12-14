@@ -94,7 +94,7 @@ The `config` your `:open` gets is the projector's stored settings over the field
 | error | the same | reports the error, calls `:on-error`, then `:send-frame!` with `[]` |
 | reopen | the same | an error whose `ex-data` has `:reopen?` (§1.8): reports it, calls `:close!` on `output-close-<id>` (as stop does), then `:open` again `REOPEN_MS` later. No `:on-error` and no `[]` for the dead session |
 | status | the output status thread, `output-status` | every `STATUS_INTERVAL_MS` = 250 ms, `:status` for each running projector that has a session (§1.9) |
-| stop | the lifecycle thread | clears every projector's running flag (so `(:cancelled? ctx)` turns true), stops every streaming thread (it waits up to `STOP_JOIN_MS` = 1000 ms in all), then calls `:close!` on a new daemon thread `output-close-<id>`, which it waits for up to `CLOSE_MS` = 500 ms. A close that takes longer is logged and left behind |
+| stop | the lifecycle thread | clears every projector's running flag (so `(:cancelled? ctx)` turns true), stops every streaming thread (it waits up to `STOP_JOIN_MS` = 1000 ms in all), then calls `:close!` on a new daemon thread `output-close-<id>`, which it waits for up to `CLOSE_MS` = 500 ms. A close that takes longer is logged and left behind. Before its thread ends, a projector that sent a frame sends `[]` `DARK_FRAMES` = 3 times, one frame interval apart (C-13) |
 
 **How often a frame comes.** On each tick of the show clock, or, while the projector paces itself, once a frame interval at its frame rate (`:fps` in `ctx`, 5 or more: a lower rate counts as 5). When no tick comes, the newest frame goes out again, the **keepalive**: three frame intervals, one interval and 35 ms, or `MAX_GAP_MS` = 200 ms after the last attempt, whichever is least (50 ms at 60 fps). A send that threw counts as an attempt, and so does a tick that `:ready?` (§1.6) let pass. So while the device is ready and no call blocks, `:send-frame!` is called about every 200 ms at the least, at every frame rate: waking up and building the frame add a little. IDN needs that to keep its configuration within 250 ms (Stream §2.2) and its link from timing out after 1 s (Hello §7.2). The IDN driver sends the configuration early enough for the next frame to come one frame interval later or as late as the last one did, so the 250 ms holds while each frame takes under about 233 ms to make (250 ms less one interval). A slower frame provider holds the projector's thread, so nothing goes out until its frame does: each frame then carries the configuration, but more than 250 ms after the last, and a stuck provider goes dark when the DAC's link times out.
 
@@ -148,6 +148,7 @@ What the app guarantees, and what your driver must do:
 - **C-10.** `(:cancelled? ctx)` is false while the projector runs and true once it is stopping, and it never turns false again.
 - **C-11.** Threads of your own (§1.10) never make light: only frames from `:send-frame!` may be lit.
 - **C-12.** A frame never has more points than its driver's `:max-points-per-frame` (§1.2). One cut to fit is the frame's start, ending on dark copies of its last kept point (as many as the safety zone's `edge-dwell`, 1 today), or on its last kept point when that is dark already, so the beam is held still, dark, before it jumps back to the frame's first point: taking only the first n points can end a frame lit, and the jump back can then cross what the safety zone blocked. A driver that cuts a frame itself cuts it with `api/cut-frame`, as LSPS does at 65,535 points. IDN's frames are cut to what fits one message with its configuration (Stream §2.1).
+- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval.
 
 ### 1.8 Errors that say more: `:reopen?` and `:busy?`
 
@@ -230,7 +231,7 @@ The levels are `:trace :debug :info :warn :error`; any other throws an `IllegalA
  :broadcast-addresses ["192.168.1.255" "10.0.0.255"]} ; one per network interface
 ```
 
-`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently.
+`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently. The built-in IDN scan does the same: it sends one scan request to `:broadcast-address` and one to each of these, and lists a unit that answers twice from the same address once.
 
 | Machine | `:broadcast-addresses` |
 |---|---|
@@ -585,6 +586,8 @@ An add-on is a `.jar` file that brings one or more drivers. Laser Show loads eve
 
 The test fixture `test-resources/addons/sample/` in this repo is a small working example of the layout below (it is never built or shipped as an add-on).
 
+An add-on may use any licence, open or closed, as long as it talks to Laser Show only through the add-on interface: the descriptor, `laser-show.output.api` and the driver contract in this document. That is the second additional permission in `LICENSE-EXCEPTIONS.md`. An add-on that requires other namespaces of the app, or copies its code, is a modified version of the app and falls under the GPL; the sample's code may be copied into an add-on under any licence.
+
 ### 4.1 The jar
 
 ```
@@ -656,11 +659,11 @@ and its `build.clj` copies `src` and `resources` into the jar with `b/copy-dir` 
 
 | OS | Folder |
 |---|---|
-| macOS | `/Users/<you>/LaserShowProjects/addons` |
-| Windows | `C:\Users\<you>\LaserShowProjects\addons` |
-| Linux | `/home/<you>/LaserShowProjects/addons` |
+| macOS | `/Users/<you>/Library/Application Support/LaserShow/addons` |
+| Windows | `C:\Users\<you>\AppData\Local\LaserShow\addons` (`%LOCALAPPDATA%\LaserShow\addons`) |
+| Linux | `/home/<you>/.config/lasershow/addons` (`$XDG_CONFIG_HOME/lasershow/addons`) |
 
-It is `LaserShowProjects/addons` in your home folder, made when Laser Show first starts. The JVM property `-Dlaser-show.addons-dir=<path>` puts it anywhere else. **Settings → Add-ons** shows its full path, and **Open add-ons folder** opens it in Finder, Explorer or your Linux file manager (if that can't be done, a notice shows the path).
+It is `addons` in the app folder (README § Where your files are), made when Laser Show first starts. The JVM property `-Dlaser-show.addons-dir=<path>` puts it anywhere else. **Settings → Add-ons** shows its full path, and **Open add-ons folder** opens it in Finder, Explorer or your Linux file manager (if that can't be done, a notice shows the path).
 
 **Installing.** Either:
 

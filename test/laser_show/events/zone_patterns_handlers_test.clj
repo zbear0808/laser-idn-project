@@ -231,7 +231,7 @@
     (is (empty? (get-in s [:history :undo-stack])) "a press, no edit")
     (is (false? (get-in s [:project :dirty?]))))
   (testing "during blackout no press pulses (vibe Phase 4's invariant 9)"
-    (let [dark (assoc-in (fresh) [:vibe-runtime :blackout?] true)]
+    (let [dark (-> (fresh) (assoc-in [:vibe-runtime :blackout?] true) (assoc-in [:playback :playing?] false))]
       (is (= (:playback dark) (:playback (pipeline/run-event dark {:event/type :pattern-pads/step})))))))
 
 (deftest stop-commits-the-pending-switch-test

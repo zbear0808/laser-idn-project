@@ -45,7 +45,7 @@
     (not= :pressed phase) pass
     held? {:consume? true :emit nil :cancel-learn? false}
 
-    (= :escape key-id) (if (and learning (empty? modifiers)) (assoc pass :cancel-learn? true) pass)
+    (= :escape key-id) (if (and learning (empty? modifiers)) {:consume? true :emit nil :cancel-learn? true} pass)
 
     (or (not enabled?) text-target? reserved? (nil? key-id) (non-trigger-keys key-id)
         (some #{:ctrl :alt :meta} modifiers) (= :continuous learning)) pass

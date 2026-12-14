@@ -5,6 +5,7 @@
    that what plays follows (engine/reconcile); its selection and Learn all; the
    faders; and :vibe/set-show-lock."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.timing :as timing]
@@ -41,13 +42,21 @@
     (= :pad (get-in state [:playback :pulses role :src]))))
 
 (defn- handle-pointer
-  [{:keys [state role] e :fx/event}]
+  [{:keys [state role] e :fx/event :as event}]
   (case (pointer-action e)
     :press {:dispatch {:event/type :vibe/press :role role :src :pad}}
     :release (if (pad-holds? state role)
-               {:dispatch {:event/type :vibe/release :role role :src :pad}}
+               {:dispatch (dark-latch/carry-stamp {:event/type :vibe/release :role role :src :pad} event)}
                {})
     {}))
+
+(defn- release
+  [state event]
+  (let [result (engine/release state event)]
+    (cond-> result
+      (and (true? (get-in state [:vibe-runtime :blackout?]))
+           (false? (get-in result [:state :vibe-runtime :blackout?])))
+      (assoc :output/release-dark-latch {:gen (:dark-latch/gen event)}))))
 
 (defn- handle-window-focus
   [{focused? :fx/event}]
@@ -160,9 +169,10 @@
                                  (not (get-in state [:vibe-runtime :blackout?])))
                             event
                             (engine/press state event))
-    :vibe/release (engine/release state event)
+    :vibe/release (release state event)
     :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
+    :vibe/blackout-on (engine/blackout-on state event)
 
     :vibe/arm (engine/arm state event)
     :vibe/advance (engine/advance state event)

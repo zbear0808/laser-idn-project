@@ -23,11 +23,13 @@
    [laser-show.views.dialogs.zone-group-editor :as zone-group-editor]
    [laser-show.views.dialogs.cell-trigger-editor :as cell-trigger-editor]
    [laser-show.views.dialogs.unsaved-confirm :as unsaved-confirm]
+   [laser-show.views.dialogs.recovery-offer :as recovery-offer]
    [laser-show.views.dialogs.rig-report :as rig-report]
    [laser-show.views.dialogs.ilda-export :as ilda-export]
    [laser-show.views.dialogs.rekordbox-import :as rekordbox-import]
    [laser-show.views.dialogs.confirm :as confirm]
    [laser-show.views.dialogs.about :as about]
+   [laser-show.views.dialogs.hazard :as hazard]
    [laser-show.views.status-bar :as status-bar]
    [laser-show.views.tabs.effects :as effects-tab]
    [laser-show.views.tabs.grid :as grid-tab]
@@ -175,10 +177,12 @@
    [:trigger-editor #'cell-trigger-editor/cell-trigger-editor-dialog]
    [:unsaved-confirm #'unsaved-confirm/unsaved-confirm-dialog]
    [:rig-report #'rig-report/rig-report-dialog]
+   [:recovery-offer #'recovery-offer/recovery-offer-dialog]
    [:rekordbox-import #'rekordbox-import/rekordbox-import-dialog]
    [:ilda-export #'ilda-export/ilda-export-dialog]
    [:confirm #'confirm/confirm-dialog]
-   [:about #'about/about-dialog]])
+   [:about #'about/about-dialog]
+   [:hazard #'hazard/hazard-dialog]])
 
 (defn root-view
   "Root view with theming and dialog management.

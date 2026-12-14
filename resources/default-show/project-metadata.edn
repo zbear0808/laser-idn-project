@@ -3,10 +3,7 @@
 ;; laser-show.state.persistent-test/default-show-round-trips-test fails when
 ;; it differs from what this build writes: export it again then.
 {:config
- {:default-target nil,
-  :djlink {:enabled? false, :latency-ms 0},
-  :window {:width 1200, :height 800},
-  :preview
+ {:preview
   {:grid-layout [2 2],
    :grid-cells
    [{:target nil}
@@ -14,14 +11,10 @@
     {:target :auto/right}
     {:target :auto/center}],
    :show-labels? true},
-  :timecode
-  {:source :mtc,
-   :offset-ms 0,
-   :freewheel-ms 500,
-   :ltc {:device nil, :channel 0},
-   :mtc-input nil},
-  :pattern-pads {},
+  :input {:trigger-map {}, :macro-map {}},
   :cue {:trigger-mode :default},
+  :pattern-pads {},
+  :default-target nil,
   :vibes
   {:order [:vibe-1 :vibe-2],
    :next-id 3,
@@ -63,8 +56,6 @@
     :lock-hold-ms 600,
     :hit-taps-tempo? true,
     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
-    :max-hold-secs 60}},
-  :input {:trigger-map {}, :macro-map {}},
-  :idn {:host nil, :port 7255}},
+    :max-hold-secs 60}}},
  :timing {:bpm 120.0},
  :grid {:column-targets {}}}

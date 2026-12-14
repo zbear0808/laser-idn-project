@@ -17,7 +17,7 @@
 (defn fresh-tick
   "snapshot when it is a tick newer than STALE_MS (a clock runs), else nil."
   [snapshot]
-  (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime))))
+  (when (and snapshot (not (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
     snapshot))
 
 (defn set-text!
@@ -74,7 +74,7 @@
           t0 (:now-ns prev)
           t1 (:now-ns cur)]
       (if (or (nil? b0) (nil? t0) (nil? t1)
-              (show-time/stale? cur pulse-ns))
+              (show-time/stale? cur pulse-ns (System/currentTimeMillis)))
         b1
         (let [db (- (double b1) (double b0))
               dt (- (long t1) (long t0))
@@ -143,7 +143,7 @@
                    (when (and (showing? node) (due? pulse-ns))
                      (let [snapshot (show-time/latest)
                            data (.getUserData node)
-                           drawn [(:tick snapshot) (some-> snapshot (show-time/stale? (System/nanoTime))) data]]
+                           drawn [(:tick snapshot) (some-> snapshot (show-time/stale? (System/nanoTime) (System/currentTimeMillis))) data]]
                        (when (not= drawn @last-drawn)
                          (vreset! last-drawn drawn)
                          (vreset! last-at pulse-ns)

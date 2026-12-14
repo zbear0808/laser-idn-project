@@ -12,6 +12,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.app :as app]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -43,9 +44,10 @@
                                          renderer))
                   fx/mount-renderer (fn [ref renderer] (swap! mounts conj [ref renderer]) nil)
                   event-handler/wrap-async (fn [f options]
-                                             (let [handler (wrap-async f options)]
-                                               (swap! async conj {:options options :handler handler})
-                                               handler))]
+                                             (let [handler (wrap-async f options)
+                                                   queued (atom [])]
+                                               (swap! async conj {:options options :handler handler :queued queued})
+                                               (fn [event] (swap! queued conj event))))]
       {:app (#'app/create-app) :renderers @renderers :mounts @mounts :async @async})))
 
 (defn- through-middleware
@@ -104,10 +106,12 @@
       (is (identical? renderer (:renderer app))))
     (testing "what a render throws goes to the app's renderer error handler"
       (is (identical? @#'app/default-error-handler (:error-handler args))))
-    (testing "the app's one handler: the renderer's map event handler, on its own agent on the event thread"
+    (testing "the app's one handler: the renderer's map event handler, latching on the calling thread, then queued on its own agent on the event thread"
       (is (identical? (:handler app) (get-in args [:opts :fx.opt/map-event-handler])))
       (is (= 1 (count async)))
-      (is (identical? (:handler app) (:handler (first async))))
+      ((:handler app) {:event/type :vibe/release :role :blackout})
+      (is (= [{:event/type :vibe/release :role :blackout :dark-latch/gen (dark-latch/generation)}]
+             @(get-in async [0 :queued])))
       (is (identical? @#'app/agent-error-handler (get-in async [0 :options :error-handler])))
       (is (identical? events/event-executor (get-in async [0 :options :fx/executor]))))
     (testing "under cljfx's context and desc-fn middleware, the app's"

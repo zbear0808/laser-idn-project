@@ -25,7 +25,7 @@
   (let [decide #(keyboard/decide (merge {:key-id :space :phase :pressed :enabled? true
                                          :modifiers #{} :bound? true} %))
         pass {:consume? false :emit nil :cancel-learn? false}
-        cancel {:consume? false :emit nil :cancel-learn? true}
+        cancel {:consume? true :emit nil :cancel-learn? true}
         press {:consume? true :emit :pressed :cancel-learn? false}
         release {:consume? true :emit :released :cancel-learn? false}
         repeat-down {:consume? true :emit nil :cancel-learn? false}]
@@ -49,7 +49,7 @@
         (is (= pass (decide {:modifiers modifiers :learning :press})) (str modifiers)))
       (doseq [id [:shift :control :alt :alt_graph :meta :windows :command :shortcut :undefined nil]]
         (is (= pass (decide {:key-id id :learning :press})) (str id))))
-    (testing "Escape cancels either kind of learn, only on a plain press, and always passes through"
+    (testing "Escape cancels either kind of learn, only on a plain press, and then goes no further (dark-means-dark R5)"
       (are [ctx expected] (= expected (decide (assoc ctx :key-id :escape)))
         {} pass
         {:learning :press :reserved? true} cancel

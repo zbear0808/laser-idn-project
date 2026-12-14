@@ -111,4 +111,4 @@
         (ui/right-click-node! (ui/robot) (ui/first-node "#cue-browser-place-0"))
         (ui/fire-context-menu-item! {:id "cue-browser-unpin-0"})
         (ui/wait-for! #(not (ui/visible? "#cue-browser-place-0")))
-        (is (= [] (get-in (state/get-raw-state) [:places :folders])))))))
+        (is (= [] (get-in (state/get-raw-state) [:config :places])))))))

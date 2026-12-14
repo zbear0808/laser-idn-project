@@ -8,6 +8,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.output.api]
@@ -32,12 +33,11 @@
 
 (defn addons-dir
   "The add-ons folder: the laser-show.addons-dir JVM property if it is set,
-   else LaserShowProjects/addons in the user's home, next to
-   persistent/default-projects-dir."
+   else addons in the app folder (app-dirs/app-dir)."
   ^File []
   (let [prop (System/getProperty "laser-show.addons-dir")]
     (if (str/blank? prop)
-      (io/file (System/getProperty "user.home") "LaserShowProjects" "addons")
+      (io/file (app-dirs/app-dir) "addons")
       (io/file prop))))
 
 (defn- lower-name [^File file]
@@ -64,22 +64,6 @@
 (defn- files-in
   [^File dir keep?]
   (sort-by #(.getName ^File %) (filter keep? (.listFiles dir))))
-
-(defn current-platform
-  "{:os :arch} of this machine, from os.name and os.arch, or of the ones
-   given: :os is :macos, :windows, :linux or :other, :arch :aarch64,
-   :x86-64 or :other."
-  ([] (current-platform (System/getProperty "os.name") (System/getProperty "os.arch")))
-  ([os-name os-arch]
-   (let [os-name (str os-name)]
-     {:os (cond (str/starts-with? os-name "Mac") :macos
-                (str/starts-with? os-name "Windows") :windows
-                (= "Linux" os-name) :linux
-                :else :other)
-      :arch (case (str os-arch)
-              ("aarch64" "arm64") :aarch64
-              ("amd64" "x86_64") :x86-64
-              :other)})))
 
 (defn supports-platform?
   "Whether an add-on with :platforms platforms runs on platform. Each entry
@@ -351,7 +335,7 @@
   [{:keys [dir platform parent-loader] :as opts}]
   (let [context (.getContextClassLoader (Thread/currentThread))
         dir (io/file dir)
-        platform (or platform (current-platform))
+        platform (or platform (app-dirs/platform))
         dir-status (ensure-dir! dir)
         swap-statuses (when-not dir-status (swap-pending! dir))
         sources (concat (classpath-sources (get opts :classpath-loader context))

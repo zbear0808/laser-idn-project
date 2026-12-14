@@ -1,6 +1,6 @@
 (ns laser-show.css.buttons
-  "Button styles: transport, action (primary, secondary, danger, warning), icon and
-   small buttons."
+  "Button styles: transport, BLACKOUT, action (primary, secondary, danger, warning), icon
+   and small buttons."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))
@@ -12,7 +12,7 @@
                   text-primary text-muted
                   accent-success accent-info accent-warning accent-danger]} theme/semantic-colors
           {:keys [accent-success-hover accent-danger-hover]} theme/computed-colors
-          {:keys [border]} theme/base-colors
+          {:keys [border red]} theme/base-colors
           
           radius-standard 2
           radius-small 1
@@ -63,6 +63,33 @@
        
        ".transport-btn-active"
        (transport accent-success accent-success-hover)
+
+       ".blackout-btn"
+       {:-fx-background-color bg-interactive
+        :-fx-text-fill red
+        :-fx-font-size 13
+        :-fx-font-weight "bold"
+        :-fx-min-height 32
+        :-fx-padding ["0px" "12px"]
+        :-fx-alignment "center"
+        :-fx-border-color red
+        :-fx-border-width 2
+        :-fx-border-radius radius-standard
+        :-fx-background-radius radius-standard
+        :-fx-cursor "hand"}
+
+       ".blackout-btn.blackout-btn-on"
+       {:-fx-background-color red
+        :-fx-text-fill text-primary}
+
+       ".blackout-btn.blackout-btn-held"
+       {:-fx-border-color text-primary}
+
+       ".blackout-hold-bar"
+       {:-fx-pref-height 4
+        :-fx-max-height 4
+        " .track" {:-fx-background-color bg-primary :-fx-background-radius 0}
+        " .bar" {:-fx-background-color text-primary :-fx-background-insets 0 :-fx-background-radius 0}}
 
        ".tab-btn"
        {:-fx-background-color bg-primary

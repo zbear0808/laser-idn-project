@@ -1,6 +1,6 @@
 # Views that follow cljfx: native values, kept names, timers that end with their node, an id on every control
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** `70b87435`
+**Status:** In progress (P3 built by show-recovery Q3: `7ec6bd0f`, `01cdd279`, alpha wave 2)   **Last verified against:** `70b87435`
 **Depends on:** performance-recording/T2 (P7 only)   **Supersedes:** none   **Related findings:** V5, V6, V7, V8, V10, V14; 01 #7, #8, #11, #13, #14 (01 QW5 and MR4, the view part of item 3.10)
 
 ## Start here

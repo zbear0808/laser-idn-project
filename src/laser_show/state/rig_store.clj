@@ -6,16 +6,16 @@
    last submit, and flush! now (Exit, stop!, a shutdown hook)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser])
   (:import [java.io File]
            [java.nio ByteBuffer]
            [java.nio.channels FileChannel FileLock OverlappingFileLockException]
-           [java.nio.file AccessDeniedException AtomicMoveNotSupportedException CopyOption FileSystemException
-            Files NoSuchFileException OpenOption StandardCopyOption StandardOpenOption]
+           [java.nio.file AtomicMoveNotSupportedException CopyOption Files OpenOption StandardCopyOption
+            StandardOpenOption]
            [java.time Instant ZoneId]
            [java.time.format DateTimeFormatter]
            [java.util Locale]
@@ -40,16 +40,6 @@
     (catch Exception e
       (log/warn "The rig file" (str file) "can't be read:" (.getMessage e))
       nil)))
-
-(defn- reason
-  [^Throwable e]
-  (let [file-name #(or (some-> (.getFile ^FileSystemException e) io/file .getName) "the rig file")]
-    (cond
-      (instance? AccessDeniedException e) (str "no permission to write " (file-name))
-      (instance? NoSuchFileException e) (str (file-name) " doesn't exist")
-      (and (instance? FileSystemException e) (.getReason ^FileSystemException e)) (.getReason ^FileSystemException e)
-      (not (str/blank? (.getMessage e))) (.getMessage e)
-      :else (.getSimpleName (class e)))))
 
 (defn- time-text [pattern ms ^ZoneId zone]
   (.format (DateTimeFormatter/ofPattern pattern Locale/ENGLISH) (.atZone (Instant/ofEpochMilli ms) zone)))
@@ -144,7 +134,7 @@
       {:at (System/currentTimeMillis)}
       (catch Exception e
         (log/error e "Could not write the rig file" (str path))
-        {:error (reason e)}))))
+        {:error (u/file-error-text e (.getName (io/file path)))}))))
 
 (defonce ^{:private true}
   !held

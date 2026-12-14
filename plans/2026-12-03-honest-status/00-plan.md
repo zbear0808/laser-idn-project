@@ -1,15 +1,17 @@
 # Status you can trust: one band, honest laser tiles, a problems list
 
-**Status:** Proposed (2026-12-03)   **Last verified against:** 426648c2
+**Status:** In progress: P0 (the words first) built on `first-light/all` (`d1f50c93`; [as-built-wording.md](as-built-wording.md)), not merged; P1–P5 still to do   **Last verified against:** a59fc769 (P0's citations and the table in §8 P0; §1–§7's line numbers are 426648c2's)
 **Depends on:** none   **Supersedes:** none   **Related findings:** 08 ER-2, ER-3, ER-4, ER-5, ER-9, ER-10, ER-11; 04 LV-3, LV-7, LV-9; 01 FR-2, FR-3, FR-4, FR-11, FR-12; 05 RS-6, RS-12; 06 IN-8; 07 HX-1; 09 TA-9, TA-13
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. First-light Q1 ★: this plan's wording (P3, the plain-words part of P1, grey for off, P4's empty-pane text) is built first, as a phase of its own.
 
 One **status band** under the toolbar, on every tab, says the state of the whole show: BLACKOUT, NO OUTPUT, OUTPUT OFF, DEGRADED, STARTING, SHOW LOCK, LIVE or LASERS OFF. One pure function derives it from app state (§7.1), names what is wrong in plain words and links to where it is fixed. Failures stop being 6-second notices: they go into a **problems list** that stays, beside the live conditions that clear themselves (§7.2). Laser errors, Open, Save, the OSC port and the scan say what happened in sentences, with the raw text a hover away (§7.3). A **laser strip** in the preview header shows each laser's real state in rig order, "off" is grey everywhere, and a lost MIDI input, a dropped Link or a lost CDJ network turns the band amber.
 
 Nothing here changes the output path, a saved file's format or the safety stage. IDN reachability on the wire (the IDN-RT acknowledge, 04 MR5) is a later Tier 2 plan; its slot is reserved here (§7.5).
 
-Nothing is built. Next is the owner's answers below, then P1. Read §1, then §7.
+P0, the words first, is built (first-light Q1 ★): the scan's result in words on Projectors, a card's laser error as a sentence, grey for off on the toolbar's dot, and empty preview panes that say why. The band, the problems list, the strip and the device checks (P1–P5) are still to do; P1 is next, and it is smaller now (§8 P0 says what moved). Read §1, then §7.
 
 ### Decisions for the owner
 
@@ -30,6 +32,7 @@ Nothing is built. Next is the owner's answers below, then P1. Read §1, then §7
 
 | Phase | Branch | What the user gets | Size | Tier |
 |---|---|---|---|---|
+| P0 ✓ | `first-light/all` | the words first (first-light Q1): the scan's result in words (P3's whole), laser errors in sentences on the cards (P1's `words/laser-error`), grey for off (P1's `status-indicator-off`), empty panes that say why (P4's `empty-message`) | S | 1 |
 | P1 | `honest-status/p1` | the band on every tab; plain words for laser errors; grey for off; NO OUTPUT when every laser fails | M | 1 |
 | P2 | `honest-status/p2` | the problems list; Open, Save, OSC, MIDI, Carabiner, add-on, scan and rig failures stay, with their reasons | M | 1 |
 | P3 | `honest-status/p3` | the scan's result in words on Projectors and in the band | S | 1 |
@@ -381,6 +384,33 @@ Card captions (`preview.clj:215-223`) become: Sent, Sent dark, Sent dark (recove
 ## 8. Phases and tests
 
 Fixtures: unit tests use plain maps or `fx/create-context`; UI tests use `fixtures/with-toolkit` (once) and `fixtures/with-app` (each), the fake DAC and `with-unresolvable` as in `test/laser_show/ui_test/streaming_status_test.clj:25-50`, and no hardware or network. Error fixtures are made by the real code: `(output-errors/message (java.net.UnknownHostException. "balcony-laser.invalid"))`.
+
+**P0 · `first-light/all` · the words first · S · Tier 1 · built (`d1f50c93`).** First-light Q1 ★ took these out of P1, P3 and P4 so the alpha's blockers didn't wait for the band:
+- NEW `status/words.clj` (pure; `status` joined kondo's `core-code` and `pure-code` groups, and AGENTS.md's table): `laser-error` (§7.3's laser rows; the card's `:short`, its tooltip the sentence, the fix and the raw text) and `scan-summary` (§7.6). `rig_strip/card-status-text` uses `laser-error`; `output-status-text` no longer words errors.
+- `[:rig-ui :last-scan]` (NEW in `defstate rig-ui`, `state/domains.clj:351`), written by `handle-projectors-scan-complete` and `-scan-failed` (`events/handlers/projector.clj:154`, `:179`). `discovery/scan` (`output/discovery.clj:152`) returns the `:networks` it read and `:timeout-ms`, so `effect-projectors-scan` (`events/core.clj:311`) is unchanged. `rig_strip/header-lines` puts the sentence beside the count (`#rig-header-scan`), or in the hint's place with no cards.
+- `.status-indicator-off` (`css/layout.clj:47`) on the toolbar's dot for `:stopped` and `:idle` (`views/toolbar.clj:258`).
+- `preview/empty-message` (`views/components/preview.clj:118`): "Nothing playing", "Nothing aimed at Left", "Show clock stalled".
+- Not in P0, still P1's: `connection-status`'s `:errors` (the toolbar tooltip) stay raw, since the band rewords them; the card's dot colour; the theme's state tokens.
+- What's left for each phase: P1 drops `words/laser-error` and `.status-indicator-off` from its list; P3 is done but for the band's LASERS OFF text, which P1 builds from `scan-summary`; P4 drops `empty-message`.
+
+Citations at a59fc769 for what P1–P5 still build (§1–§6 give 426648c2's):
+
+| Thing | Now |
+|---|---|
+| `subs/connection-status` | `subs.clj:693` (its pure core `connection-status-of` `:650`) |
+| `subs/held-cue-count`, `playing-cues`, `playing-shows` | `subs.clj:389`, `:451`, `:2276` |
+| `subs/dark-status` (dark-means-dark P3, on master) | `subs.clj:404`: the band's `:dark` reads it, so P1's `dark-today` isn't needed |
+| `subs/vibe-show-lock`, private `binding-learn` | `subs.clj:2050`, `:126` |
+| `subs/low-fps-projectors`, `projector-output-status`, `rig-cards`, `vibe-output-banner` | `subs.clj:608`, `:593`, `:1330`, `:2063` |
+| toolbar `connection-indicator`, `output-held-chip`, `low-fps-chip`, `connection-status`, `#stream-btn` | `views/toolbar.clj:258`, `:271`, `:283`, `:292`, `:316` |
+| Perform `banner`, `output-banner`, `status-line` | `views/tabs/perform.clj:20`, `:28`, `:186` |
+| `h/show-notice`, `notice-ms`, `merge-notice` | `events/helpers.clj:64`, `:60`, `:81` |
+| `[:ui :notice]` in `defstate ui` | `state/domains.clj:132` (`defstate ui` `:126`) |
+| `output-runtime/projector-status`, `thumbnail-observation` | `backend/output_runtime.clj:193`, `:76` |
+| preview `thumbnail-looks`, `output-thumbnail`, `preview-cell`, `preview-grid-panel` | `views/components/preview.clj:163`, `:218`, `:349`, `:455` |
+| `persistent/read-project`, `write-project!` | `state/persistent.clj:396`, `:440` |
+| `handle-midi-listed`, `handle-midi-connected`; `handle-timing-carabiner-connected` | `events/handlers/input.clj:73`, `:93`; `events/handlers/timing.clj:314` |
+| `handle-start-multi-streaming` | `events/handlers/connection.clj:7` |
 
 **P1 · `honest-status/p1` · the band · M · Tier 1.** Files: `status/band.clj`, `status/words.clj`, `status/problems.clj` (NEW); `subs.clj`, `views/components/status_band.clj` (NEW), `views/toolbar.clj`, `views/root.clj`, `views/tabs/perform.clj`, `views/components/rig_strip.clj`, `css/theme.clj`, `css/layout.clj`, `css/vibes.clj`, `.clj-kondo/config.edn` (the two groups), AGENTS.md (the table row).
 - NEW: `laser-show.status.band-test/band-table-test` (every row of §7.1), `band-invariants-exhaustive-test` (every consistent combination of running?, the 7 connection states, lit, `:dark`'s three states, held, locked?, learn and a live row's group, at most 2 016: invariants 1 and 3; small enough to enumerate, so no seed), `dark-words-come-from-dark-test` (any `:chip` and `:line` show as given), `learn-label-test`; `laser-show.subs-test/dark-today-matches-dark-status-shape-test`; `laser-show.status.words-test/laser-error-sentences-test` (§7.3's laser rows), `unknown-message-is-kept-test`; `laser-show.subs-test/status-band-follows-state-test`, `status-band-ignores-fps-test` (the harness, `test/laser_show/views/harness.clj`: no band body runs for an fps-only publish); `laser-show.css.theme-test/state-tokens-contrast-test` (each state's word on its band background ≥ 4.5:1).
