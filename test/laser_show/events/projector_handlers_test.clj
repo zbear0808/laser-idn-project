@@ -566,7 +566,7 @@
                        [:state :ui :dialogs :confirm])]
     (is (:open? dialog))
     (is (= "Remove Laser L?" (:title dialog)))
-    (is (= "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off."
+    (is (= "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off."
            (:message dialog)))
     (is (= {:event/type :projectors/remove :projector-id :p1} (:confirm-event dialog)))))
 
@@ -628,17 +628,17 @@
         removed (fn [& {:as opts}] (:state (projector-handlers/handle (merge {:event/type :projectors/remove :projector-id :p1
                                                                              :state pinned}
                                                                             opts))))]
-    (testing "asked first: how many cues are pinned to it, and where they go (All by default)"
+    (testing "asked first: how many cues are pinned to it, and where they go (left pinned by default)"
       (let [dialog (get-in (projector-handlers/handle {:event/type :projectors/request-remove :projector-id :p1 :state pinned})
                            [:state :ui :dialogs :confirm])
             options (mapv :value (get-in dialog [:choice :options]))]
-        (is (= (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off. "
+        (is (= (str "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. "
                     "2 cues are pinned to it.")
                (:message dialog)))
         (is (= "A1 Intro · A2 Drop" (:details dialog)))
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
-        (is (= :all (:choice-value dialog)))
-        (is (= [:all :auto/left] (take 2 options)))
+        (is (= :keep (:choice-value dialog)))
+        (is (= [:keep :all :auto/left] (take 3 options)))
         (is (some #{:auto.laser/p2} options) "another laser can take them")
         (is (not (some #{:auto.laser/p1} options)) "never the laser that goes")
         (is (= :inherit (peek options)))
@@ -670,7 +670,7 @@
                        [:state :ui :dialogs :confirm])
         state (:state (projector-handlers/handle {:event/type :projectors/remove :projector-id :p1
                                                   :retarget-to :auto/left :state pinned}))]
-    (is (= (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off. "
+    (is (= (str "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. "
                 "1 show is pinned to it.")
            (:message dialog)))
     (is (= :retarget-to (get-in dialog [:choice :key])))
@@ -689,14 +689,14 @@
                                                                  :retarget-to target :state state})))
         pattern-of (fn [s] (get-in s [:chains :effect-chains [3 2] :items 0 :items 0]))]
     (testing "both questions count the effect cell, list no cue, and ask where its references go"
-      (is (= "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off. 1 effect cell refers to it."
+      (is (= "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. 1 effect cell refers to it."
              (:message removing)))
       (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 effect cell refers to it."
              (:message forgetting)))
       (doseq [dialog [removing forgetting]]
         (is (nil? (:details dialog)))
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
-        (is (= :all (:choice-value dialog)))
+        (is (= :keep (:choice-value dialog)))
         (is (not (some #{:auto.laser/p1} (map :value (get-in dialog [:choice :options])))) "never the laser that goes")))
     (testing "removed: its references name the laser chosen"
       (let [s (removed :auto.laser/p2)]
@@ -1991,3 +1991,38 @@
     (is (= (get-in first-light-state [:projectors :s2 :safety])
            (get-in (pipeline/run-event first-light-state (assoc copy :from :s2 :to [:s1])) [:projectors :s1 :safety]))
         "from a set zone it copies")))
+
+(deftest remove-leaves-pins-by-default-test
+  (let [s (-> base-state
+              (assoc :projectors {:p1 {:name "Truss 2" :host "10.0.0.1" :enabled? true}
+                                  :p2 {:name "Stage" :host "10.0.0.2" :enabled? true}})
+              (assoc-in [:chains :cue-chains [0 0]] {:name "Intro" :target :auto.laser/p1 :items []})
+              (assoc-in [:chains :cue-chains [1 0]] {:name "Drop" :target :auto.laser/p1 :items []}))
+        asked (pipeline/run-event s {:event/type :projectors/request-remove :projector-id :p1})
+        dialog (get-in asked [:ui :dialogs :confirm])]
+    (is (= :keep (:choice-value dialog)) "the preset: leave them pinned")
+    (is (= {:value :keep :text "Leave them pinned (they draw nowhere)"} (first (get-in dialog [:choice :options]))))
+    (let [removed (pipeline/run-event asked {:event/type :ui/confirm})]
+      (is (not (contains? (:projectors removed) :p1)))
+      (is (= [:auto.laser/p1 :auto.laser/p1] (mapv #(get-in removed [:chains :cue-chains % :target]) [[0 0] [1 0]]))
+          "the cues keep naming the laser")
+      (is (= "Removed Truss 2 · references in 2 cues stay pinned to it: they draw nowhere" (get-in removed [:ui :notice :text])))
+      (testing "Undo brings it and its pins back"
+        (is (contains? (:projectors (pipeline/run-event removed {:event/type :edit/undo})) :p1))))))
+
+(deftest copy-onto-an-audience-laser-asks-off-the-air-test
+  (let [s (-> base-state
+              (assoc :projectors {:s2 {:name "Stage Left" :host "10.0.0.2" :enabled? true :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []}}
+                                  :aud {:name "Truss 2" :host "10.0.0.3" :enabled? false :tags #{:crowd-scanning}
+                                        :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}
+                                  :plain {:name "Stage 3" :host "10.0.0.4" :enabled? false
+                                          :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}}))
+        copy {:event/type :projectors/copy-safety :from :s2 :to [:aud]}
+        asked (pipeline/run-event s copy)]
+    (is (= [-0.5 -0.5 0.5 0.5] (get-in asked [:projectors :aud :safety :limit])) "it asks first, Stream off")
+    (is (= "Allow light in a larger area on Truss 2?" (get-in asked [:ui :dialogs :confirm :title])))
+    (is (= "Truss 2 scans the audience. Light can reach places it couldn't before."
+           (get-in asked [:ui :dialogs :confirm :message])))
+    (is (= [-0.9 -0.9 0.9 0.9] (get-in (pipeline/run-event asked (first-light-allow asked)) [:projectors :aud :safety :limit])))
+    (testing "a laser that isn't one, off the air: at once"
+      (is (= [-0.9 -0.9 0.9 0.9] (get-in (pipeline/run-event s (assoc copy :to [:plain])) [:projectors :plain :safety :limit]))))))

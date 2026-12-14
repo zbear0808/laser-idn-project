@@ -981,3 +981,83 @@
                                                                 :history/gesture-id press-g :time 60000}))))))
     (testing "another press's changes nothing"
       (is (= begun (pipeline/run-event begun {:event/type :history/keep-gesture-open :history/gesture-id press-h :time 50000}))))))
+
+(defn- sbd-rig-state [running?]
+  (-> (test-state)
+      (assoc :projectors {:s2 {:name "Stage Left" :host "10.0.0.2" :port 7255 :enabled? true
+                               :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}
+                          :aud {:name "Truss 2" :host "10.0.0.3" :port 7255 :enabled? true :zone-groups []
+                                :exclude-from-all? true :tags #{} :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}})
+      (assoc-in [:backend :streaming :running?] running?)))
+
+(defn- sbd-allow [state]
+  {:event/type :ui/confirm :review-id (get-in state [:ui :dialogs :confirm :safety-review :id])})
+
+(deftest undo-that-turns-a-live-laser-on-asks-test
+  (let [turned-off (pipeline/run-event (sbd-rig-state true) {:event/type :projectors/set-enabled :projector-id :s2 :enabled? false})
+        asked (pipeline/run-event turned-off {:event/type :edit/undo})
+        question (get-in asked [:ui :dialogs :confirm])]
+    (is (false? (get-in asked [:projectors :s2 :enabled?])) "nothing is undone yet")
+    (is (= "Undo Turn Projector On or Off?" (:title question)))
+    (is (= "Stage Left turns on, and Stream is on." (:message question)))
+    (is (= "Undo" (:confirm-label question)))
+    (is (= {:event/type :edit/undo :changes {:starting [:s2] :growing [] :unmarked [] :rejoined [] :audience-growing []}}
+           (get-in question [:safety-review :intent])))
+    (testing "its Undo restores it"
+      (let [undone (pipeline/run-event asked (sbd-allow asked))]
+        (is (true? (get-in undone [:projectors :s2 :enabled?])))
+        (is (= {:open? false} (get-in undone [:ui :dialogs :confirm])))))
+    (testing "a bare :confirmed? is no permission"
+      (is (false? (get-in (pipeline/run-event turned-off {:event/type :edit/undo :confirmed? true}) [:projectors :s2 :enabled?]))))
+    (testing "Undo of a Remove of a laser that was on asks too"
+      (let [removed (pipeline/run-event (sbd-rig-state true) {:event/type :projectors/remove :projector-id :s2})
+            asked (pipeline/run-event removed {:event/type :edit/undo})]
+        (is (not (contains? (:projectors asked) :s2)))
+        (is (= "Undo Remove Projector?" (get-in asked [:ui :dialogs :confirm :title])))))))
+
+(deftest undo-that-unmarks-an-audience-laser-asks-test
+  (doseq [running? [false true]]
+    (testing (str "streaming " running?)
+      (let [marked (pipeline/run-event (sbd-rig-state running?) {:event/type :projectors/set-tag :projector-id :aud
+                                                                 :tag :crowd-scanning :on? true})
+            asked (pipeline/run-event marked {:event/type :edit/undo})]
+        (is (contains? (get-in asked [:projectors :aud :tags]) :crowd-scanning) "nothing is undone yet")
+        (is (= "Undo Change Tags?" (get-in asked [:ui :dialogs :confirm :title])))
+        (is (= "Truss 2 no longer scans the audience, so vibes may send it All, Left, Right, Odd and Even cues."
+               (get-in asked [:ui :dialogs :confirm :message])))
+        (is (empty? (get-in (pipeline/run-event asked (sbd-allow asked)) [:projectors :aud :tags])))))))
+
+(deftest undo-that-puts-an-audience-laser-back-in-all-asks-test
+  (let [s (assoc-in (sbd-rig-state false) [:projectors :aud :tags] #{:crowd-scanning})
+        undo-exclude (-> s
+                         (assoc-in [:projectors :aud :exclude-from-all?] false)
+                         (pipeline/run-event {:event/type :projectors/set-exclude-from-all :projector-id :aud :exclude? true})
+                         (pipeline/run-event {:event/type :edit/undo}))]
+    (is (= "Truss 2, which scans the audience, goes back in All." (get-in undo-exclude [:ui :dialogs :confirm :message])))))
+
+(deftest redo-of-a-set-up-asks-nothing-test
+  (let [s (-> (sbd-rig-state true)
+              (assoc :projectors {})
+              (assoc-in [:ui :dialogs :rig-report]
+                        {:open? true :mode :set-up :file "friday.zip" :chains {} :pins {}
+                         :hardware {:projectors {:n1 {:name "New" :host "10.0.0.9" :enabled? true :zone-groups []}}
+                                    :rig {:order [:n1]}}}))
+        set-up (pipeline/run-event s {:event/type :rig/set-up-from-show})
+        undone (pipeline/run-event set-up {:event/type :edit/undo})
+        redone (pipeline/run-event undone {:event/type :edit/redo})]
+    (is (false? (get-in set-up [:projectors :n1 :enabled?])) "it comes in off")
+    (is (contains? (:projectors redone) :n1) "Redo restores it")
+    (is (not (get-in redone [:ui :dialogs :confirm :open?])) "and asks nothing: the laser comes back off")))
+
+(deftest undo-off-the-air-says-what-it-did-test
+  (let [turned-off (pipeline/run-event (sbd-rig-state false) {:event/type :projectors/set-enabled :projector-id :s2 :enabled? false})
+        undone (pipeline/run-event turned-off {:event/type :edit/undo})
+        redone (pipeline/run-event undone {:event/type :edit/redo})]
+    (is (true? (get-in undone [:projectors :s2 :enabled?])) "with Stream off, no question")
+    (is (not (get-in undone [:ui :dialogs :confirm :open?])))
+    (is (= "Undo: Stage Left is on." (get-in undone [:ui :notice :text])))
+    (is (= "Redo: Stage Left is off." (get-in redone [:ui :notice :text])))
+    (testing "a step that switches no laser says nothing"
+      (let [renamed (pipeline/run-event (sbd-rig-state false) {:event/type :projectors/update-settings :projector-id :s2
+                                                               :updates {:name "SL"}})]
+        (is (nil? (get-in (pipeline/run-event renamed {:event/type :edit/undo}) [:ui :notice])))))))
