@@ -159,7 +159,9 @@
             "with the raw text a hover away")
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(= (Color/web (css/text-muted)) (fill-of "#projector-dot-a")))
-        (ui/wait-for! #(nil? (ui/query "#projector-status-b")))))))
+        (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))
+        (is (= "No answer from unresolvable.test" (ui/node-text "#projector-status-b"))
+            "Stream off: what Stream on's address check found (a UI test checks loopback only)")))))
 
 (deftest host-field-commits-on-enter-test
   (let [robot (ui/robot)
@@ -228,7 +230,7 @@
                         (ui/node-text "#projector-status-a"))
             "1 001 samples at 25 000 pts/s: about 25 fps")
         (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(nil? (ui/query "#projector-status-a")))))))
+        (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))
 
 (deftest low-fps-chip-names-the-laser-and-opens-its-card-test
   (let [robot (ui/robot)]

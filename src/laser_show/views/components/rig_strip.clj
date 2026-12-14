@@ -53,16 +53,21 @@
        (when-not (str/includes? (str/lower-case text) (str/lower-case raw)) (str " (" raw ")"))))
 
 (defn card-status-text
-  "{:text :tooltip} of a card's status: an error in words (status.words/laser-error),
-   short on the card, the sentence, what to do and the raw text in the tooltip;
-   output-status-text; or \"Not found in the last scan\"; nil for none."
-  [status {:keys [found?] :as card}]
-  (let [text (output-status-text status)]
+  "{:text :tooltip :tone} of a card's status, :tone :fault, :attention or nil: an
+   error in words (status.words/laser-error), the stream's line (with \" · no answer\"
+   when its address check went unanswered), the check's line, \"Not found in the last scan\", or nil."
+  [{:keys [state warning busy? detail] :as status} {:keys [found? reach] :as card}]
+  (let [text (output-status-text status)
+        line (words/reach-line reach)
+        unanswered? (and (= :streaming state) (#{:silent :failed} (:state reach)))]
     (if-let [error (words/laser-error status card)]
-      {:text (:short error) :tooltip (error-tooltip error)}
+      {:text (:short error) :tooltip (error-tooltip error) :tone (if busy? :attention :fault)}
       (cond
-        text {:text text :tooltip (or (:detail status) text)}
-        (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan"}))))
+        text {:text (cond-> text unanswered? (str " · no answer"))
+              :tooltip (cond-> (or detail text) line (str "\n" (:tooltip line)))
+              :tone (when (or warning unanswered?) :attention)}
+        line line
+        (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan" :tone :attention}))))
 
 (defn header-text
   "What the strip's header says of its cards: \"4 outputs · 3 on\", or what
@@ -173,14 +178,12 @@
 (defn- card-status
   [{:keys [fx/context card]}]
   (let [id (:id card)
-        {:keys [state warning low? busy?] :as status} (fx/sub-ctx context subs/projector-output-status id)
-        {:keys [text tooltip]} (card-status-text status card)
+        {:keys [state low?] :as status} (fx/sub-ctx context subs/projector-output-status id)
+        {:keys [text tooltip tone]} (card-status-text status card)
         colour (cond
-                 (and (= :error state) busy?) (str "-fx-text-fill: " (css/orange) ";")
-                 (= :error state) (str "-fx-text-fill: " (css/red) ";")
                  (and (= :streaming state) low?) (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
-                 (and (= :streaming state) warning) (str "-fx-text-fill: " (css/orange) ";")
-                 (nil? (output-status-text status)) (str "-fx-text-fill: " (css/orange) ";"))]
+                 (= :fault tone) (str "-fx-text-fill: " (css/red) ";")
+                 (= :attention tone) (str "-fx-text-fill: " (css/orange) ";"))]
     {:fx/type :h-box
      :spacing 6
      :alignment :top-left
@@ -282,6 +285,11 @@
 (defn- card-menu-items
   [{:keys [id host driver device-key enabled? multi-output? identifiable?]} outputting?]
   (cond-> []
+    (and (= :idn driver) (not (str/blank? (str host))))
+    (conj {:fx/type :menu-item
+           :id (str "rig-card-check-" (text/id-text id))
+           :text "Check address"
+           :on-action {:event/type :projectors/check-address :projector-id id}})
     identifiable? (conj {:fx/type :menu-item
                          :id (str "rig-card-identify-" (text/id-text id))
                          :text "Identify"

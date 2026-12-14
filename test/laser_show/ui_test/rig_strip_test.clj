@@ -5,6 +5,7 @@
    offer in the inspector."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [idn-mock.receiver :as dac]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.state.core :as state]
@@ -458,3 +459,40 @@
                        :timeout-ms 3000 :networks []})
     (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "found 1 output, 1 new: it's Off until you tick On."))
     (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")))
+
+(deftest add-manual-says-whether-it-answers-test
+  (let [robot (ui/robot)
+        fake (dac/start! {:name "StageMate Truss"})]
+    (try
+      (ui/click! robot "#projectors-tab")
+      (ui/click! robot "#projectors-add-manual-button")
+      (ui/wait-for! #(ui/window-showing? "Add Projector"))
+      (ui/fill! robot "#add-projector-host-field" "127.0.0.1")
+      (ui/fill! robot "#add-projector-port-field" (str (:port fake)))
+      (ui/wait-for! #(= (str (:port fake)) (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :port])))
+      (ui/click! robot "#add-projector-confirm-button")
+      (let [added #(some (fn [[id p]] (when (= "127.0.0.1" (:host p)) id)) (:projectors (state/get-raw-state)))
+            _ (ui/wait-for! added)
+            id (added)
+            status (str "#projector-status-" (name id))]
+        (ui/wait-for! 5000 #(= "Answers · StageMate Truss" (ui/node-text status)))
+        (is (str/includes? (ui/tooltip-text status) "127.0.0.1 answered an IDN-Hello check"))
+        (is (= [0x10 0x12] (mapv :cmd @(:hellos fake))) "one scan request, then one service map request: never more")
+        (is (empty? @(:received fake)) "nothing but Hello: no stream"))
+      (finally (dac/stop! fake)))))
+
+(deftest check-address-menu-item-test
+  (let [robot (ui/robot)
+        silent (dac/start! {:respond? false})]
+    (try
+      (events/write-state! assoc :projectors {:p {:name "Truss" :host "127.0.0.1" :port (:port silent) :service-id 1
+                                                  :enabled? false :zone-groups [] :exclude-from-all? false
+                                                  :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+      (ui/click! robot "#projectors-tab")
+      (ui/wait-for! #(some? (ui/query "#rig-card-p")))
+      (ui/right-click-node! robot (ui/query "#rig-card-p"))
+      (ui/wait-for! #(some? (ui/query "#rig-card-check-p")))
+      (ui/click! robot "#rig-card-check-p")
+      (ui/wait-for! 5000 #(= "No answer from 127.0.0.1" (ui/node-text "#projector-status-p")))
+      (is (false? (get-in (state/get-raw-state) [:projectors :p :enabled?])) "a check never turns a laser on")
+      (finally (dac/stop! silent)))))

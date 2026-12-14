@@ -1327,8 +1327,13 @@
                         :else [[address 0]])))
         devices))
 
+(defn projector-reach
+  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach])."
+  [context]
+  (select-keys (fx/sub-val context get-in [:rig-ui :reach]) (keys (fx/sub-val context :projectors))))
+
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host :port
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach
    :service-id :driver :driver-installed? :host-label :address-lines :enabled? :excluded?
    :tags :identity :selected? :found? :multi-output? :device-key :identifiable? :limit}."
   [context]
@@ -1339,18 +1344,21 @@
         selected (fx/sub-ctx context active-projector-id)
         found (when (fx/sub-val context get-in [:rig-ui :scanned?])
                 (found-outputs (fx/sub-ctx context discovered-devices)))
-        devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
+        devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))
+        reaches (fx/sub-ctx context projector-reach)]
     (mapv (fn [id]
             (let [{:keys [host port service-id tags] :as p} (get projectors id)
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
-                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))]
+                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))
+                  reach (get reaches id)]
               {:id id
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
                :port (when idn port)
+               :reach reach
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))
@@ -1361,7 +1369,7 @@
                :tags (set tags)
                :identity (rig/identity-label p)
                :selected? (= id selected)
-               :found? (or (nil? found) (not looked-for?) (contains? found output))
+               :found? (or (nil? found) (not looked-for?) (contains? found output) (= :answering (:state reach)))
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))

@@ -108,3 +108,31 @@
                      (str new " new: they're Off until you tick On."))
                    (when (pos? missing)
                      (str " " missing (if (= 1 missing) " laser in the rig wasn't found." " lasers in the rig weren't found."))))))))
+
+(defn- outputs-list
+  [outputs]
+  (str/join ", " (map #(str/trim (str (:service-id %) " " (:name %))) outputs)))
+
+(defn reach-line
+  "{:text :tooltip :tone} of an address check ([:rig-ui :reach id], hello/check-unit's
+   result), :tone :attention when it needs a look, else nil; nil before any check.
+   It never says the laser receives nothing."
+  [{:keys [state host address unit-name outputs missing-output at-ms error]}]
+  (case state
+    :checking {:text (str "Checking " host "…") :tooltip (str "Asking " host " whether it answers IDN-Hello") :tone nil}
+    :answering (if missing-output
+                 {:text (str "Answers, but has no output " missing-output)
+                  :tooltip (str "Its laser outputs: " (outputs-list outputs)) :tone :attention}
+                 {:text (str "Answers · " (if (str/blank? unit-name) address unit-name))
+                  :tooltip (str address " answered an IDN-Hello check at " (clock-text at-ms) ": "
+                                (case (count outputs)
+                                  0 "it listed no laser outputs"
+                                  1 "1 laser output"
+                                  (str (count outputs) " laser outputs")))
+                  :tone nil})
+    :silent {:text (str "No answer from " host)
+             :tooltip (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
+                           "A firewall can block answers even when the laser receives.")
+             :tone :attention}
+    :failed {:text (str "Couldn't check " host) :tooltip (str error) :tone :attention}
+    nil))

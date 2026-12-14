@@ -1884,3 +1884,108 @@
     (testing "a stale scan's result keeps nothing"
       (is (= {} (projector-handlers/handle {:event/type :projectors/scan-complete :scan-id :old :time 5000
                                             :devices [] :state scanning}))))))
+
+(defn- fl-handle [event] (projector-handlers/handle event))
+
+(defn- fl-check-of [result id] (get-in result [:state :rig-ui :reach id]))
+
+(defn- fl-with-idn
+  [state id host]
+  (assoc-in state [:projectors id] {:name (str "Laser " (name id)) :host host :port 7255 :service-id 1
+                                    :enabled? true :zone-groups [] :tags #{}}))
+
+(deftest add-manual-checks-the-address-test
+  (let [result (fl-handle {:event/type :projectors/add-manual :name "Truss" :host "10.0.0.5" :port 7300
+                           :time 1000 :state sample-state})
+        [id] (keys (get-in result [:state :projectors]))
+        {:keys [check-id] :as reach} (fl-check-of result id)]
+    (is (= {:state :checking :batch nil :host "10.0.0.5" :port 7300} (dissoc reach :check-id)))
+    (is (uuid? check-id))
+    (is (= [{:projector-id id :check-id check-id :host "10.0.0.5" :port 7300}] (:projectors/check result))
+        "one check of the address it was given"))
+  (testing "an add-on driver's laser: no IDN check"
+    (with-redefs [driver/coerce-config (fn [_ c] {:config c})]
+      (let [result (fl-handle {:event/type :projectors/add-manual :driver :lsps :driver-config {}
+                               :state (assoc-in sample-state [:backend :output :drivers :lsps] {:fields []})})]
+        (is (nil? (:projectors/check result)))))))
+
+(deftest host-edit-checks-again-test
+  (let [s0 (fl-with-idn sample-state :p "10.0.0.5")
+        edit #(fl-handle {:event/type :projectors/update-settings :projector-id :p :updates % :state s0})]
+    (is (= [{:host "10.0.0.6" :port 7255}] (map #(select-keys % [:host :port]) (:projectors/check (edit {:host "10.0.0.6"})))))
+    (is (= [{:host "10.0.0.5" :port 7300}] (map #(select-keys % [:host :port]) (:projectors/check (edit {:port 7300})))))
+    (is (nil? (:projectors/check (edit {:name "Renamed"}))) "a rename checks nothing")
+    (is (nil? (:projectors/check (edit {:host "10.0.0.5"}))) "the same host again checks nothing")))
+
+(deftest check-address-menu-event-test
+  (let [s0 (fl-with-idn sample-state :p "10.0.0.5")]
+    (is (= 1 (count (:projectors/check (fl-handle {:event/type :projectors/check-address :projector-id :p :state s0})))))
+    (is (nil? (:projectors/check (fl-handle {:event/type :projectors/check-address :projector-id :gone :state s0}))))))
+
+(defn- fl-checking
+  [state id check-id batch]
+  (assoc-in state [:rig-ui :reach id] {:state :checking :check-id check-id :batch batch :host "10.0.0.5" :port 7255}))
+
+(deftest stale-check-result-changes-nothing-test
+  (let [s0 (-> sample-state (fl-with-idn :p "10.0.0.5") (fl-checking :p :c2 nil))]
+    (is (= {} (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id :c1
+                          :reach {:state :silent :address "10.0.0.5"} :state s0}))
+        "an older check's answer, once another started")
+    (is (= :silent (:state (fl-check-of (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id :c2
+                                                    :reach {:state :silent :address "10.0.0.5"} :state s0})
+                                        :p))))))
+
+(deftest check-result-for-a-removed-laser-changes-nothing-test
+  (let [s0 (-> sample-state (fl-with-idn :p "10.0.0.5") (fl-checking :p :c1 nil))
+        removed (:state (fl-handle {:event/type :projectors/remove :projector-id :p :state s0}))]
+    (is (nil? (get-in removed [:rig-ui :reach :p])) "Remove forgets its check")
+    (is (= {} (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id :c1
+                          :reach {:state :answering :address "10.0.0.5" :outputs []} :state removed})))))
+
+(deftest check-never-turns-a-laser-on-or-off-test
+  (doseq [enabled? [true false]
+          running? [true false]
+          reach [{:state :answering :address "10.0.0.5" :unit-name "Truss" :outputs [{:service-id 1 :name "L"}]}
+                 {:state :answering :address "10.0.0.5" :outputs [{:service-id 3 :name "L"}]}
+                 {:state :silent :address "10.0.0.5"}
+                 {:state :failed :error "x" :class "java.net.UnknownHostException"}]]
+    (let [s0 (-> sample-state (fl-with-idn :p "10.0.0.5")
+                 (assoc-in [:projectors :p :enabled?] enabled?)
+                 (assoc-in [:backend :streaming :running?] running?))
+          checked (fl-handle {:event/type :projectors/check-address :projector-id :p :state s0})
+          check-id (get-in checked [:state :rig-ui :reach :p :check-id])
+          after (:state (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id check-id
+                                    :reach reach :state (:state checked)}))]
+      (is (= (dissoc s0 :rig-ui) (dissoc (:state checked) :rig-ui)) "a check changes only its reach")
+      (is (= (dissoc s0 :rig-ui :ui) (dissoc after :rig-ui :ui)) (pr-str enabled? running? (:state reach)))
+      (is (= (get-in s0 [:backend :streaming]) (get-in after [:backend :streaming]))))))
+
+(deftest answering-without-its-output-is-marked-test
+  (let [s0 (-> sample-state (fl-with-idn :p "10.0.0.5") (fl-checking :p :c1 nil))
+        reach #(fl-check-of (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id :c1
+                                        :reach {:state :answering :address "10.0.0.5" :outputs %} :state s0})
+                            :p)]
+    (is (= 1 (:missing-output (reach [{:service-id 3 :name "Other"}]))) "the unit answers, without output 1")
+    (is (nil? (:missing-output (reach [{:service-id 1 :name "Laser"}]))))
+    (is (nil? (:missing-output (reach []))) "no service map: nothing to say")))
+
+(deftest stream-on-notice-names-the-silent-lasers-test
+  (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.5") (fl-with-idn :b "10.0.0.6")
+               (assoc-in [:projectors :a :name] "Truss") (assoc-in [:projectors :b :name] "Balcony")
+               (fl-checking :a :ca :batch1) (fl-checking :b :cb :batch1)
+               (assoc-in [:backend :streaming :running?] true))
+        result (fn [state id check-id r] (fl-handle {:event/type :projectors/check-result :projector-id id :check-id check-id
+                                                     :reach r :state state}))
+        one (result s0 :a :ca {:state :silent :address "10.0.0.5"})
+        two (result (:state one) :b :cb {:state :failed :error "x" :class "java.net.UnknownHostException"})]
+    (is (= {:id [:check-notice :batch1] :level :warning
+            :text "Truss (10.0.0.5) didn't answer at Stream on. It may not get the show: check its cable, or a firewall."}
+           (get-in one [:state :ui :notice])))
+    (is (= "2 lasers didn't answer at Stream on: Truss, Balcony. They may not get the show: check their cables, or a firewall."
+           (get-in two [:state :ui :notice :text]))
+        "one notice per batch, rewritten as each result comes")
+    (is (nil? (get-in (result s0 :a :ca {:state :answering :address "10.0.0.5" :outputs []}) [:state :ui :notice]))
+        "nothing when it answers")
+    (is (nil? (get-in (result (assoc-in s0 [:backend :streaming :running?] false) :a :ca {:state :silent :address "10.0.0.5"})
+                      [:state :ui :notice]))
+        "nor once Stream is off again")))

@@ -2,6 +2,7 @@
   "Unit tests for IDN-Hello protocol implementation."
   (:require [clojure.test :refer [deftest testing is]]
             [clojure.string :as str]
+            [idn-mock.receiver :as dac]
             [laser-show.idn.hello :as hello]
             [laser-show.test-support.alloc :as alloc]))
 
@@ -248,3 +249,55 @@
   (is (thrown-with-msg? java.net.SocketException #"No route to 255.255.255.255"
                         (fl-scan ["255.255.255.255" "10.0.0.255"] :fail? (constantly true)))
       "the first send's exception, as a scan with one address throws it"))
+
+(defn- fl-service-map-response
+  []
+  (byte-array (concat [0x13 0 0 1 4 24 0 1]
+                      [1 0x80 0 0] (map int "Laser") (repeat 15 0))))
+
+(deftest check-sends-only-hello-requests-test
+  (let [sent (atom [])
+        loopback (java.net.InetAddress/getByName "127.0.0.1")]
+    (testing "an answer: the scan request, then the service map request, to host:port"
+      (let [replies (atom [{:data valid-scan-response :address loopback :port 7300}
+                           {:data (fl-service-map-response) :address loopback :port 7300}])]
+        (with-redefs [hello/send-packet (fn [_ data host port & _] (swap! sent conj [host port (fl-hex data)]))
+                      hello/receive-packet (fn [& _] (let [[r] @replies] (swap! replies rest) r))]
+          (is (= {:state :answering :address "127.0.0.1" :unit-name "TestDAC" :unit-id (str/join " " (repeat 16 "00"))
+                  :outputs [{:service-id 1 :name "Laser"}]}
+                 (hello/check-unit "127.0.0.1" 7300 50)))
+          (is (= [["127.0.0.1" 7300 "10000001"] ["127.0.0.1" 7300 "12000001"]] @sent)))))
+    (testing "nothing answers: the scan request alone"
+      (reset! sent [])
+      (with-redefs [hello/send-packet (fn [_ data host port & _] (swap! sent conj [host port (fl-hex data)]))
+                    hello/receive-packet (fn [& _] nil)]
+        (is (= {:state :silent :address "127.0.0.1"} (hello/check-unit "127.0.0.1" 7300 50)))
+        (is (= [["127.0.0.1" 7300 "10000001"]] @sent))))
+    (testing "an answer from another address doesn't count"
+      (let [replies (atom [{:data valid-scan-response :address (java.net.InetAddress/getByName "10.9.9.9") :port 7300}])]
+        (with-redefs [hello/send-packet (fn [& _] nil)
+                      hello/receive-packet (fn [& _] (let [[r] @replies] (swap! replies rest) r))]
+          (is (= :silent (:state (hello/check-unit "127.0.0.1" 7300 50)))))))))
+
+(deftest check-unit-answers-test
+  (let [fake (dac/start! {:name "StageMate Truss"})]
+    (try
+      (is (= {:state :answering :address "127.0.0.1" :unit-name "StageMate Truss"}
+             (select-keys (hello/check-unit "127.0.0.1" (:port fake) 1000) [:state :address :unit-name])))
+      (is (= [1] (mapv :service-id (:outputs (hello/check-unit "127.0.0.1" (:port fake) 1000))))
+          "its laser output, from the service map")
+      (finally (dac/stop! fake)))))
+
+(deftest check-unit-silent-test
+  (let [fake (dac/start! {:respond? false})
+        t0 (System/nanoTime)]
+    (try
+      (is (= {:state :silent :address "127.0.0.1"} (hello/check-unit "127.0.0.1" (:port fake) 200)))
+      (is (< (- (System/nanoTime) t0) (* 2 200 1000000)) "within twice the timeout")
+      (finally (dac/stop! fake)))))
+
+(deftest check-unit-unknown-host-test
+  (let [{:keys [state class error]} (hello/check-unit "x.invalid" 7255 100)]
+    (is (= :failed state) "a name that doesn't resolve is a result, not a throw")
+    (is (= "java.net.UnknownHostException" class))
+    (is (string? error))))
