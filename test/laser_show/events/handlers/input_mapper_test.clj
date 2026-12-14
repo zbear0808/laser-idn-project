@@ -197,6 +197,20 @@
     (is (= [[:gamepad 1 :right-x]] (input-mapper/store-keys (first (gamepad/diff-controller-states {} {1 {:buttons {} :axes {:right-x 0.9}}}))))
         "a gamepad's axis")))
 
+(deftest cc-writes-device-and-any-keys-test
+  (let [sent (atom [])
+        handler (midi/create-midi-handler "APC40 mkII" #(swap! sent conj %)
+                                          (constantly {:enabled? true :connected-devices #{"APC40 mkII"}}))
+        _ (handler (input-fixtures/control-change 0 7 64))
+        event (first @sent)]
+    (is (= [[:midi "APC40 mkII" 0 7] [:midi 0 7]] (input-mapper/store-keys event))
+        "the device's key first, which a fader's learn takes; the any-device key the :midi modulator reads")
+    (is (= [:midi "APC40 mkII" 0 7] (store/device-store-key :midi "APC40 mkII" 0 7)))
+    (with-macro-map {}
+      (fn [_]
+        (router/dispatch! event)
+        (is (= {[:midi "APC40 mkII" 0 7] (:value event) [:midi 0 7] (:value event)} (written)))))))
+
 (defn- with-held-roles
   [f]
   (state/init-state! (-> (vibe-starter/state)

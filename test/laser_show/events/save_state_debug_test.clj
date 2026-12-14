@@ -1,14 +1,14 @@
 (ns laser-show.events.save-state-debug-test
-  "Help > Save State Debug…: the state written under ~/LaserShowProjects,
+  "Help > Save State Debug…: the state written in the app folder's debug-output,
    and a notice with its path, or with why it couldn't be written."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files])
   (:import [java.io File]))
 
@@ -16,16 +16,16 @@
                       (state/init-state! (domains/build-initial-state))
                       (f)))
 
-(deftest the-item-asks-for-a-write-under-the-projects-folder-test
-  (is (= {:debug/save-state {:dir (str persistent/default-projects-dir "/debug-output")
+(deftest the-item-asks-for-a-write-in-the-app-folder-test
+  (is (= {:debug/save-state {:dir (str (io/file (app-dirs/app-dir) "debug-output"))
                              :on-result {:event/type :help/state-debug-saved}}}
          (menu/handle {:event/type :help/save-state-debug :state (domains/build-initial-state)}))))
 
 (deftest the-notice-names-the-file-or-the-error-test
   (let [s (domains/build-initial-state)]
-    (is (= {:text "State saved to /home/me/LaserShowProjects/debug-output/state-debug.edn" :level :info}
+    (is (= {:text "State saved to /home/me/.config/lasershow/debug-output/state-debug.edn" :level :info}
            (dissoc (get-in (:state (menu/handle {:event/type :help/state-debug-saved
-                                                 :path "/home/me/LaserShowProjects/debug-output/state-debug.edn"
+                                                 :path "/home/me/.config/lasershow/debug-output/state-debug.edn"
                                                  :state s}))
                            [:ui :notice])
                    :id)))

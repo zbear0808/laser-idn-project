@@ -113,7 +113,7 @@ Implements ILDA Digital Network Hello Protocol and IDN Stream Protocol:
 
 Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [`src/laser_show/idn/stream.clj`](src/laser_show/idn/stream.clj) (the IDN-Stream encoding) and [`src/laser_show/backend/streaming_engine.clj`](src/laser_show/backend/streaming_engine.clj) (one streaming thread per projector).
 
-Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from `~/LaserShowProjects/addons` (**Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
+Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from the `addons` folder in the app folder (see [Where your files are](#where-your-files-are); **Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
 
 ## Input System
 
@@ -122,12 +122,12 @@ Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_s
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows), from any input or the one picked in **Settings → Timecode**.
 - **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on). **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. **Clock and MMC input** takes them from one MIDI input only (Any input by default). None of them lights the lasers during BLACKOUT. Song Position Pointer and MMC Locate are ignored.
 - **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, but not of BLACKOUT's key (see **BLACKOUT** in [Vibe Mode](#vibe-mode)) nor of the cue.
-- The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the OSC server, its port and mappings) is saved with the show: when the app starts or a show is opened, its inputs reconnect and its server starts. Opening a show never turns MIDI off, disconnects an input or stops the server. A show saved before this keeps the setup in use, and so does **File → New**. The window opens at the size the show was last saved at.
+- The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the MIDI Clock switches, the OSC server, its port and mappings), the CDJ network switch and latency, the timecode source and the window's size are saved on this computer, not in the show (settings.edn in the app folder, see [Where your files are](#where-your-files-are)). A change in **Settings** saves itself and doesn't make the show unsaved. When the app starts, the inputs reconnect, the OSC server starts and the CDJ network joins as they were left; opening a show or **File → New** never changes them. The window opens at the size it had when you quit.
 - **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off for the session.
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
 
-To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. **Settings → Keyboard** turns keyboard controls on or off for the session.
+To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. A MIDI binding names its controller as your computer reports it ("APC40 mkII · Ch 1 Note 36"), so two controllers on one channel play their own bindings; on a computer where the controller has another name, learn it again. **Settings → Keyboard** turns keyboard controls on or off for the session.
 
 Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound; Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
 
@@ -237,10 +237,22 @@ the bar under a pad flashes on each press
 
 ## Saving Your Work
 
-- **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `~/LaserShowProjects/` by default. One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
-- **The rig** (your projectors, their order, calibration and safety zones) lives on its own in `~/LaserShowProjects/rig.edn` and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
+- **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `Documents/LaserShow` by default (your home folder's `LaserShow` when there's no Documents folder). One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
+- **The rig** (your projectors, their order, calibration and safety zones) lives on its own in the app folder (rig.edn) and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
 - **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu.
 - **File → Import from rekordbox…**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
+
+### Where your files are
+
+Shows go where you save them. Everything else is this computer's, in the app folder, and no show carries it:
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Shows (the choosers start here) | `~/Documents/LaserShow` | `%USERPROFILE%\Documents\LaserShow` | `~/Documents/LaserShow` |
+| The app folder: the rig (rig.edn), the recent shows (recent.edn), this computer's settings (settings.edn), `addons/`, `debug-output/` | `~/Library/Application Support/LaserShow` | `%LOCALAPPDATA%\LaserShow` | `$XDG_CONFIG_HOME/lasershow` (`~/.config/lasershow`) |
+| Logs | `~/Library/Logs/LaserShow` | `%LOCALAPPDATA%\LaserShow\logs` | `$XDG_STATE_HOME/lasershow/logs` (`~/.local/state/lasershow/logs`) |
+
+With no Documents folder, shows start in `~/LaserShow`. The JVM property `-Dlaser-show.app-dir=<path>` puts the app folder anywhere (a portable install), with the logs in its `logs` folder.
 
 ## Testing
 

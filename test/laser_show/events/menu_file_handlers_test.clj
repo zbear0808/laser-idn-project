@@ -197,6 +197,22 @@
                                                                        :contents (zip-contents-of loaded-doc)
                                                                        :state current})))))))
 
+(deftest open-sends-no-device-sync-test
+  (let [theirs {:osc {:enabled? true :port 9001} :djlink {:enabled? true} :midi {:devices #{"X"}}
+                :timecode {:source :ltc :ltc {:device "Their Card" :channel 1}}}
+        contents (update-in (zip-contents-of (domains/build-initial-state)) ["project-metadata.edn" :config] merge theirs)
+        current (assoc-in (with-runtime document-state) [:project :dirty?] false)
+        effects (events/handle-event-pipeline {:event/type :file/project-loaded :file-path test-file
+                                               :contents contents :state current :time 0})
+        opened (:state effects)]
+    (is (= test-file (get-in opened [:project :current-file])) "the show opened")
+    (doseq [k [:osc :djlink :midi :timecode :window]]
+      (is (= (get-in current [:config k]) (get-in opened [:config k])) (str k " as before the Open")))
+    (is (empty? (filter #{:input/sync :djlink/sync :timecode/sync}
+                        (map :event/type (cons (:dispatch effects) (:dispatch-n effects))))))
+    (is (not-any? #(contains? effects %) [:input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
+        "no listener, network or audio input is opened")))
+
 (deftest project-loaded-fills-missing-config-defaults-test
   (let [contents {"project-metadata.edn" {:config {:cue {:trigger-mode :toggle}}}
                   "content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
@@ -341,7 +357,7 @@
         "an empty show")
     (is (identical? (:projectors current) (:projectors state)) "on the same rig")
     (is (false? (get-in state [:project :dirty?])))
-    (is (= [{:event/type :djlink/sync} {:event/type :timecode/sync}] dispatch-n)))
+    (is (nil? dispatch-n) "no device syncs: this machine's settings stay as they are"))
   (testing "the default show read: no notice"
     (is (nil? (get-in (menu/new-project document-state @persistent/default-show) [:state :ui :notice])))))
 
@@ -460,9 +476,7 @@
   (testing "same effect maps as before the guard existed"
     (let [new-result (menu/handle {:event/type :file/new-project :state clean-document-state})]
       (is (= 120.0 (get-in new-result [:state :timing :bpm])))
-      (is (= #{:state :dispatch-n} (set (keys new-result))) "nothing but the new show")
-      (is (= [{:event/type :djlink/sync} {:event/type :timecode/sync}] (:dispatch-n new-result))
-          "and the CDJ network following its switch, and the timecode source its setting"))
+      (is (= #{:state} (set (keys new-result))) "nothing but the new show: no device sync"))
     (is (nil? (:multi-engine/refresh
                (events/handle-event-pipeline
                 {:event/type :file/new-project
@@ -999,8 +1013,7 @@
                              :contents (zip-contents-of document-state)
                              :state (assoc-in document-state [:recent :path] recent-path)})]
     (is (= {:path recent-path :file-path test-file} (:recent/remember result)))
-    (is (= [{:event/type :djlink/sync} {:event/type :input/sync :opened? true} {:event/type :timecode/sync}]
-           (:dispatch-n result)) "Open's own effects stay, and the show's controller setup is applied")))
+    (is (= #{:state :recent/remember} (set (keys result))) "and no device sync")))
 
 (deftest failed-open-remembers-nothing-test
   (let [s (assoc-in document-state [:recent :path] recent-path)]

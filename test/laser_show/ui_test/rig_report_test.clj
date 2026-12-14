@@ -2,7 +2,7 @@
   "The rig file on screen (plans/2026-11-19-zones/09@e842569c §7): the Projectors
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
-   own for its rig file, so none reaches the user's ~/LaserShowProjects."
+   own for its rig file, so none reaches the user's app folder."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
