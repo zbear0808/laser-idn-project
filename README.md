@@ -349,7 +349,12 @@ For more help, see [`QUICKSTART.md`](QUICKSTART.md).
 
 ## License
 
-agplv3
+Laser Show is free software under the [GNU General Public License version 3](LICENSE), with two additional permissions ([`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md)):
+
+- **Libraries:** it may be combined with Clojure, beat-link and the other libraries it uses, many of which are under the Eclipse Public License, a licence the GPL alone doesn't allow combining with.
+- **Add-ons:** an add-on that talks to Laser Show only through its add-on interface (`laser-show-addon.edn`, `laser-show.output.api` and the driver contract in [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md)) may use any licence, open or closed.
+
+The libraries and files it includes, and their licences, are listed in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 ## Contributing
 
