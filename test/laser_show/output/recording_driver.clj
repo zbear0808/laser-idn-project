@@ -10,9 +10,9 @@
 
 (def clauses
   "The clauses of docs/OUTPUT_DRIVERS.md §1.7 a recording driver checks, the
-   keys of :unchecked: :c-1 is a frame's shape, :c-1-doubles its values, :c-2
+   keys of :unchecked: :c-1 is a frame's shape and its finite numbers, :c-2
    the [] after a failed call (§1.4)."
-  #{:c-1 :c-1-doubles :c-2 :c-3 :c-4 :c-7 :c-8 :c-12})
+  #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12})
 
 (defn- answers
   [ready]
@@ -69,9 +69,6 @@
         (not points?) (conj [:c-1 (str "a point that isn't 5 finite numbers: " (pr-str (first (remove point? frame))))])
         (= 1 n) (conj [:c-1 "a frame of one point"])
         (and points? (pos? n) (not (api/blanked? (first frame)))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
-        (and points? (not-every? #(every? double? %) frame))
-        (conj [:c-1-doubles (str "a point whose values aren't all doubles: "
-                                 (pr-str (first (remove #(every? double? %) frame))))])
         (and limit (> n (long limit))) (conj [:c-12 (str n " points, over its :max-points-per-frame of " limit)])))))
 
 (defn- thread-problems

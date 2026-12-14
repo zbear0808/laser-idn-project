@@ -26,7 +26,7 @@ Contents:
 
 ### 1.1 Points and frames
 
-A **point** is a vector `[x y r g b]` of doubles:
+A **point** is a vector `[x y r g b]` of numbers (usually doubles, but a long can reach a driver: C-1):
 
 - `x` and `y` are normalized to −1.0 … 1.0. +x is right and +y is up (front projection). (0, 0) is the centre;
 - `r`, `g` and `b` are normalized to 0.0 … 1.0;
@@ -136,7 +136,7 @@ At 60 fps (16.7 ms a frame):
 
 What the app guarantees, and what your driver must do:
 
-- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step: a vector of `[x y r g b]` doubles, all finite, either empty or at least two points with a dark first point. Values are **not** guaranteed to be in range, so clamp them. The point encoder (§2) does.
+- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step: a vector of `[x y r g b]` points of finite numbers (not always doubles: a long gets through), either empty or at least two points with a dark first point. Values are **not** guaranteed to be in range, so clamp them. The point encoder (§2) does.
 - **C-2.** `[]` means "dark now". Blank the beam as soon as you can.
 - **C-3.** `:send-frame!` and `:ready?` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
 - **C-4.** `:close!` is called at most once per session. It must work even while a `:send-frame!` is still stuck on the streaming thread (the app gave up waiting for it), for example by closing the socket or handle, which ends the stuck call.
@@ -472,7 +472,7 @@ This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s1
 
 **Splitting a frame.** Each packet carries up to `floor((max-packet-bytes − 20) / 10)` points: 138 at the default of 1400, and at least 10 at the minimum of 120. A frame's packets go out in order, with contiguous indexes from 0, and each but the last carries that many. Only an empty frame has a packet of 0 points. A frame longer than 65,535 points is cut to 65,535 that end dark (C-12), and its duration counts only those. The same bounds hold for an IPv6 host: 65,507, IPv4's largest UDP payload, fits IPv6's too.
 
-**Duration.** For a frame of n points at the projector's scan rate, `round(10^6 × (n − 1) / scan-rate)` µs (the first point isn't timed), at least 1 and at most 16,777,215 (0xFFFFFF, reached only below about 3,906 pts/s: over 16,778 points at 1,000 pts/s). For an empty frame, it is one frame interval at the projector's frame rate, `floor(10^6 / fps)`: 16,666 µs at 60 fps.
+**Duration.** For a frame of n points at the projector's scan rate, `round(10^6 × (n − 1) / scan-rate)` µs (the first point isn't timed), at least 1, with no cap below the field's 32 bits (65,534,000 µs for 65,535 points at 1,000 pts/s). For an empty frame, it is one frame interval at the projector's frame rate, `floor(10^6 / fps)`: 16,666 µs at 60 fps.
 
 **Special packets:**
 
@@ -514,7 +514,9 @@ Each one says total 600 and duration 23,960 µs (599 / 25000 s).
 - Draw a frame only once all of its packets have arrived. A frame with a missing packet is dropped, and the previous one keeps drawing.
 - Frame numbers may skip: a frame whose packets were all lost, or whose send failed, leaves a gap. Otherwise each frame's number is the last one's + 1.
 - With no packet for more than 1 s, or on `CLOSE`, go dark.
-- Ignore a packet whose magic or version you don't know.
+- Ignore a packet whose magic or version you don't know, and a datagram that isn't exactly `20 + 10 × count` bytes.
+- Ignore a flag bit you don't know (all but `LAST` and `CLOSE`), not the packet: a later version may add flags.
+- A sender that dies without `CLOSE` goes quiet: the 1 s rule above makes the bridge go dark.
 
 What always holds for a stream:
 
@@ -550,6 +552,8 @@ while True:
     magic, version, flags, seq, frame, total, index, count, duration_us = HEADER.unpack_from(data)
     if magic != b"LSPS" or version != 1:
         continue
+    if len(data) != HEADER.size + POINT.size * count:
+        continue                        # a datagram of the wrong size
     if flags & 0x02:                    # CLOSE
         go_dark()
         points, frame_no, expected = [], None, 0
