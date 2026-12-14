@@ -192,7 +192,10 @@
     :file/new-project
     :file/open
     :file/open-result
-    :file/project-loaded})
+    :file/project-loaded
+    :file/open-recent
+    :file/open-example
+    :file/example-loaded})
 
 (def gesture-begin-events
   "The events that begin a press's gesture: their :history/gesture-id is the
