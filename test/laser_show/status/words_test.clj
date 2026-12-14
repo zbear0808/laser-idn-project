@@ -1,5 +1,6 @@
 (ns laser-show.status.words-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.status.words :as words])
   (:import [java.time LocalDate LocalTime ZoneId ZonedDateTime]))
@@ -96,7 +97,7 @@
                 "This computer isn't on a network. A firewall can block UDP port 7255. "
                 "Or add it by its address: Add Manual...")
            (words/scan-summary (assoc scan :found 0 :new 0 :networks (take 1 networks)) [])))
-    (is (= "Scan at 14:02 found no laser: none of the 3 in the rig answered."
+    (is (= "Scan at 14:02 found no laser: none of the 3 in the rig answered. A firewall can block UDP port 7255."
            (words/scan-summary (assoc scan :found 0 :new 0) [{:found? false} {:found? false} {:found? false}])))
     (is (= "Scan at 14:02 failed: Network is unreachable."
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"} [])))
@@ -126,3 +127,67 @@
     (is (= {:text "Couldn't check truss.local" :tooltip "truss.local: nodename nor servname provided" :tone :attention}
            (words/reach-line {:state :failed :host "truss.local" :error "truss.local: nodename nor servname provided"
                               :class "java.net.SocketException"})))))
+
+(def ^:private home-networks
+  [{:name "lo0" :up? true :loopback? true :broadcasts ["127.255.255.255"] :networks [{:address "127.0.0.1" :prefix 8}]}
+   {:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"] :networks [{:address "192.168.1.20" :prefix 24}]}])
+
+(deftest on-networks-test
+  (is (true? (words/on-networks? "192.168.1.50" home-networks)))
+  (is (false? (words/on-networks? "10.0.0.5" home-networks)))
+  (is (nil? (words/on-networks? "fe80::1" home-networks)) "not IPv4: no claim")
+  (is (nil? (words/on-networks? "truss.local" home-networks)))
+  (is (false? (words/on-networks? "127.0.0.2" home-networks)) "loopback isn't a network a laser is on")
+  (is (true? (words/on-networks? "10.1.200.7" [{:name "eth0" :up? true :loopback? false :networks [{:address "10.1.0.1" :prefix 16}]}]))))
+
+(deftest os-scan-sentences-test
+  (let [scan {:at-ms (at-ms 14 2) :timeout-ms 3000 :found 0 :new 0 :networks networks}
+        empty-start (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
+                         "Is it on a network this computer is on (en0, en7)? ")]
+    (is (= (str empty-start "Windows Firewall may be blocking the answers: allow Laser Show on Private networks "
+                "(Windows Security → Firewall & network protection → Allow an app). Or add it by its address: Add Manual...")
+           (words/scan-summary (assoc scan :os :windows) [])))
+    (is (= (str empty-start "A firewall (ufw, firewalld) may drop the answers: allow UDP from port 7255. "
+                "Or add it by its address: Add Manual...")
+           (words/scan-summary (assoc scan :os :linux) [])))
+    (is (= (str empty-start "If macOS asked about the local network, allow it in System Settings → Privacy & Security → "
+                "Local Network. Or add it by its address: Add Manual...")
+           (words/scan-summary (assoc scan :os :macos) [])))
+    (is (= (str empty-start "A firewall can block UDP port 7255. Or add it by its address: Add Manual...")
+           (words/scan-summary (assoc scan :os :other) [])))
+    (is (= (str "Scan at 14:02 failed: macOS is keeping Laser Show off the local network. Turn Laser Show on in "
+                "System Settings → Privacy & Security → Local Network, then Scan again.")
+           (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "No route to host" :os :macos} [])))
+    (is (= "Scan at 14:02 failed: No route to host."
+           (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "No route to host" :os :linux} []))
+        "elsewhere it means what it says")
+    (is (= (str "Scan at 14:02 found no laser: the one in the rig didn't answer. The scan found nothing, but Truss "
+                "(10.0.0.5) answers when asked directly: a firewall is probably dropping the scan's answers.")
+           (words/scan-summary (assoc scan :os :windows)
+                               [{:name "Truss" :found? true :reach {:state :answering :address "10.0.0.5"}}]))
+        "the check answers, the scan doesn't: a firewall's signature")))
+
+(deftest check-sentence-test
+  (let [at (at-ms 14 2)]
+    (is (= (str "10.0.0.5 isn't on this computer's networks (192.168.1.20/24 on en0). Put the laser and this computer "
+                "on one network, or check its address.")
+           (:tooltip (words/reach-line {:state :silent :host "10.0.0.5" :address "10.0.0.5" :at-ms at
+                                        :os :macos :networks home-networks}))))
+    (is (= "No answer from 10.0.0.5"
+           (:text (words/reach-line {:state :silent :host "10.0.0.5" :address "10.0.0.5" :at-ms at
+                                     :os :macos :networks home-networks}))))
+    (is (str/starts-with? (:tooltip (words/reach-line {:state :silent :host "192.168.1.50" :address "192.168.1.50" :at-ms at
+                                                       :os :macos :networks home-networks}))
+                          "Nothing answered within 1 s.")
+        "on this computer's network: the plain sentence")
+    (is (= "Can't find truss.local on the network: check its name, or use its IP address."
+           (:tooltip (words/reach-line {:state :failed :host "truss.local" :error "truss.local: unknown host"
+                                        :class "java.net.UnknownHostException" :os :linux}))))
+    (is (= (str "macOS is keeping Laser Show off the local network. Turn Laser Show on in System Settings → "
+                "Privacy & Security → Local Network, then Scan again.")
+           (:tooltip (words/reach-line {:state :failed :host "10.0.0.5" :error "No route to host"
+                                        :class "java.net.NoRouteToHostException" :os :macos}))))
+    (is (= "No route to host"
+           (:tooltip (words/reach-line {:state :failed :host "10.0.0.5" :error "No route to host"
+                                        :class "java.net.NoRouteToHostException" :os :other})))
+        "an OS this doesn't know: the raw text")))

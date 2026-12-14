@@ -18,17 +18,18 @@
 
 (defn- interface-data [^NetworkInterface ni]
   (try
-    {:name (.getName ni) :up? (.isUp ni) :loopback? (.isLoopback ni)
-     :broadcasts (into [] (keep (fn [^InterfaceAddress a]
-                                  (when (instance? Inet4Address (.getAddress a))
-                                    (some-> (.getBroadcast a) .getHostAddress))))
-                       (.getInterfaceAddresses ni))}
+    (let [ipv4 (filterv (fn [^InterfaceAddress a] (instance? Inet4Address (.getAddress a))) (.getInterfaceAddresses ni))]
+      {:name (.getName ni) :up? (.isUp ni) :loopback? (.isLoopback ni)
+       :broadcasts (into [] (keep (fn [^InterfaceAddress a] (some-> (.getBroadcast a) .getHostAddress))) ipv4)
+       :networks (mapv (fn [^InterfaceAddress a]
+                         {:address (.getHostAddress (.getAddress a)) :prefix (long (.getNetworkPrefixLength a))})
+                       ipv4)})
     (catch SocketException _ nil)))
 
 (defn interfaces
-  "This machine's network interfaces in order, as data: [{:name :up?
-   :loopback? :broadcasts [\"192.168.1.255\"]}], :broadcasts their IPv4
-   broadcast addresses. [] when the OS's list can't be read."
+  "This machine's network interfaces in order, as data: [{:name :up? :loopback?
+   :broadcasts [\"192.168.1.255\"] :networks [{:address \"192.168.1.20\" :prefix 24}]}],
+   IPv4 only. [] when the OS's list can't be read."
   []
   (try
     (into [] (keep interface-data) (some-> (NetworkInterface/getNetworkInterfaces) enumeration-seq))

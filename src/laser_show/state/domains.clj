@@ -351,7 +351,7 @@
    :reach {:default {}
            :doc "{projector-id reach}: the last address check of each IDN laser (hello/check-unit's result with :check-id :batch :host :port :at-ms :os :networks, or {:state :checking …} while it runs). helpers/with-checks starts one; a result counts only under its :check-id"}
    :last-scan {:default nil
-               :doc "The last scan's result, for the Projectors header's sentence (status.words/scan-summary): {:at-ms :failed? false :found n :new n :moved n :timeout-ms :networks [interface …]} or {:at-ms :failed? true :error s}; nil before one"}
+               :doc "The last scan's result, for the Projectors header's sentence (status.words/scan-summary): {:at-ms :failed? false :found n :new n :moved n :timeout-ms :networks [interface …] :os} or {:at-ms :failed? true :error s :os}; :os app-dirs/platform's, read in the effect; nil before one"}
    :divider {:default nil
              :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
 

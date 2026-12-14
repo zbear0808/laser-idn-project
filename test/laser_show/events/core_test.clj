@@ -983,7 +983,13 @@
 (defn- scan!
   [opts]
   (let [event (scan-with-networks! opts)]
-    (cond-> event (map? event) (dissoc :networks :timeout-ms))))
+    (cond-> event (map? event) (dissoc :networks :timeout-ms :os))))
+
+(deftest scan-result-carries-the-os-test
+  (is (contains? #{:macos :windows :linux :other} (:os (scan-with-networks! {}))))
+  (is (contains? #{:macos :windows :linux :other}
+                 (:os (scan-with-networks! {:idn (fn [& _] (throw (java.net.SocketException. "No route to host")))})))
+      "a failed scan too, so its words can name the OS's reason"))
 
 (deftest scan-result-carries-the-networks-test
   (is (= {:networks fake-interfaces :timeout-ms 3000}
@@ -1161,7 +1167,7 @@
     (log-test/with-log
       (with-redefs [discovery/scan (fn [_] (throw (StackOverflowError. "deep")))]
         ((get events/effects :projectors/scan) {:broadcast-address "255.255.255.255" :scan-id id} #(deliver got %))
-        (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (deref got 3000 ::timeout))
+        (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (dissoc (deref got 3000 ::timeout) :os))
             "an Error still ends the scan, so Scan isn't left stuck"))
       (is (log-test/logged? 'laser-show.events.effects.async :error [StackOverflowError #"deep"] #"Device scan failed")))))
 
