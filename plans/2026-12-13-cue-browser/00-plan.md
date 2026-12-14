@@ -1,6 +1,6 @@
 # A cue browser: project and pinned folders, and a grid that grows
 
-**Status:** In progress (p1 3f420ef1, p2 4c1c8c24)   **Last verified against:** ae55a75c
+**Status:** In progress (p1 3f420ef1, p2 4c1c8c24, p3 067b209c)   **Last verified against:** ae55a75c
 **Depends on:** none   **Supersedes:** none   **Related findings:** ux-review 02 BL-1 and F1 (`plans/2026-12-03-ux-review/02-building-looks.md:63`, `:205`), 00 Q15
 
 Tier 2. It adds a saved file (a cue, as plain EDN), a machine file (`places.edn`), and it drops `[:grid :size]` from the show.
@@ -23,7 +23,9 @@ The owner answered all ★ (§11) and added: **every file we store is an EDN fil
 
 - **P2: built** (`4c1c8c24`, branch `cue-browser/p2`). As built: `state.cue-file` (`write!`, `read-file`, `cue-of`, `unique-name`, `cue-doc`, `cue-name`); effects `:cue-file/read` and `:cue-file/write`; events `:grid/save-cue-to-project` (the cell menu's **Save to Project Folder**, id `save-cue-to-project-menu-item`, off while the show has no file; the folder is `extractors/project-folder`, read by the handler), `:grid/save-cue-file` (an explicit `:folder`, which P3's folder drop dispatches), `:grid/cue-file-saved`, `:grid/load-cue-file`, `:grid/cue-file-read` (undo label "Load Cue", stamped with `h/for-document`, both show-locked). The file has no header comment: `clipboard/<-system-text` reads only text that starts with `{`. `grid-cell/cell-label` moved to `cue-chains/label` so a handler can name a cue's file. Tests: `cue-file-test` (10), `grid-handlers-test/save-cue-to-project-test` and `load-cue-file-replaces-undoably-test`, `open-sweep-test/every-cue-file-number-made-bad-keeps-the-clock-running-test`, UI `grid-test/save-cue-to-project-folder-test` (saves to a temp folder for real, loads it back onto row D, which grows the grid).
 
-Next is P3 (the browser panel), on `cue-browser/p3` from `cue-browser/p2`.
+- **P3: built** (`067b209c`, branch `cue-browser/p3`). As built: `state.places-file` (places.edn, `laser-show.places-file` isolated in tests like recent.edn); `[:places]` set by `app/start!`; `cue-file/list-folder`; effects `:browser/list` (a vector of requests, one per folder) and `:places/write`; `events.handlers.browser`; `views.components.cue-browser` (`tree-rows` pure, the panel, `toggle-button`); the grid tab is a border-pane with the browser `:left` while open; `:grid/drop-file` and `:grid/ilda-dropped` ("Load ILDA File"), both show-locked. Changed from §4: the browser is **closed at start** (`[:ui :browser :open?]` false): open, the 8 columns' 64 px minimum needs more width than a 1024-wide window gives the grid. A folder lists on a click, not by itself. Tests: `places-file-test`, `cue-file-test/list-folder-test`, `browser-handlers-test` (6), `cue-browser-test/tree-rows-test`, UI `cue-browser-test` (toggle, a cue file and an .ild dragged onto cells, a cell dragged into This Project, pin and unpin). places.edn holds no numbers, so the open sweep has nothing to sweep in it; its garbage reads are `places-file-test/read-garbage-test`.
+
+Next is the integration of P1–P3 onto master (the `integrate` skill); P4 (inside other shows) after it lands.
 
 ## 1. Current behaviour
 
