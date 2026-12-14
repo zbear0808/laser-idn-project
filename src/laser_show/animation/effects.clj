@@ -182,6 +182,9 @@
 (def ^:private failed-to-build
   (map identity))
 
+(def ^:private unknown-effect
+  (map identity))
+
 (defn- instance-key [effect-instance]
   (or (:id effect-instance) (:effect-id effect-instance)))
 
@@ -262,13 +265,13 @@
   (:clamp-after? ctx true))
 
 (defn make-effect-transducer
-  "The transducer of effect-instance in frame-ctx, or nil when it is disabled
-   or unknown: its keyframes or modulated params, automation over them, each
-   in its declared range; params it can't read are reported as a throw."
+  "The transducer of effect-instance in frame-ctx, nil when it is disabled:
+   its params each in its declared range, a throw reported. An id no effect
+   has is reported and gives a transducer that apply-effect-chain plays dark."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
-      (when-let [effect-def (get-effect effect-id)]
+      (if-let [effect-def (get-effect effect-id)]
         (try
           (report-nan-param! effect-instance effect-def)
           (let [xf-fn (:apply-transducer effect-def)
@@ -289,7 +292,9 @@
                      (assoc :clamp-after? false))))
           (catch Throwable e
             (output-errors/report! (effect-error-key effect-instance) e)
-            failed-to-build))))))
+            failed-to-build))
+        (do (output-errors/report! (effect-error-key effect-instance) (str "Unknown effect " (pr-str effect-id)))
+            unknown-effect)))))
 
 (defn- effect-transducers
   [chain frame-ctx]
@@ -298,6 +303,20 @@
                 (when-let [xf (make-effect-transducer effect frame-ctx)]
                   [effect xf])))
         (chains/flatten-chain (:effects chain))))
+
+(defn- unknown-in? [pairs]
+  (some #(identical? unknown-effect (second %)) pairs))
+
+(defn unknown-effect-ids
+  "The ids of every effect instance in chains, at any depth, enabled or
+   not, that no registered effect has: #{:acme/mask}. For Open's notice."
+  [chains]
+  (into #{}
+        (comp (filter map?)
+              (keep :effect-id)
+              (filter keyword?)
+              (remove get-effect))
+        (tree-seq coll? seq chains)))
 
 (defn- deferred-xy? [pairs]
   (some (fn [[effect _]]
@@ -327,28 +346,30 @@
 
 (defn apply-effect-chain
   "frame through chain's effects at timing-ctx, in one pass; when it throws,
-   one at a time, skipping and reporting each that throws. A standalone chain
-   finishes deferred XY clamping; a staged cue passes :defer-final-xy!."
+   one at a time, skipping each that throws. [] (dark) when one is unknown.
+   A standalone chain clamps deferred XY; a staged cue passes :defer-final-xy!."
   ([frame chain]
    (apply-effect-chain frame chain nil))
   ([frame chain timing-ctx]
    (if (or (nil? chain) (empty? (:effects chain)))
      frame
      (let [frame-ctx (frame-context (count frame) timing-ctx)
-           pairs (effect-transducers chain frame-ctx)
-           deferred? (deferred-xy? pairs)
-           defer-final! (:defer-final-xy! timing-ctx)
-           clamp-final? (and deferred? (not defer-final!))]
-       (when (and deferred? defer-final!) (defer-final!))
-       (try
-         (let [out (into [] (compose-pairs pairs clamp-final?) frame)]
-           (when (output-errors/failing?)
-             (doseq [[effect xf] pairs
-                     :when (not (identical? xf failed-to-build))]
-               (output-errors/ok! (effect-error-key effect))))
-           out)
-         (catch Throwable _
-           (apply-pairs-one-by-one frame pairs clamp-final?)))))))
+           pairs (effect-transducers chain frame-ctx)]
+       (if (unknown-in? pairs)
+         []
+         (let [deferred? (deferred-xy? pairs)
+               defer-final! (:defer-final-xy! timing-ctx)
+               clamp-final? (and deferred? (not defer-final!))]
+           (when (and deferred? defer-final!) (defer-final!))
+           (try
+             (let [out (into [] (compose-pairs pairs clamp-final?) frame)]
+               (when (output-errors/failing?)
+                 (doseq [[effect xf] pairs
+                         :when (not (identical? xf failed-to-build))]
+                   (output-errors/ok! (effect-error-key effect))))
+               out)
+             (catch Throwable _
+               (apply-pairs-one-by-one frame pairs clamp-final?)))))))))
 
 (defn resolve-params-global
   "raw-params resolved once, not per point, at time-ms and bpm in a frame
