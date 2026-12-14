@@ -188,6 +188,28 @@
       (ui/wait-for! #(some? (group-named "Gallery")))
       (is (nil? (group-named "Balcony"))))))
 
+(deftest create-group-twice-before-a-render-creates-the-name-typed-last-once-test
+  (let [robot (ui/robot)
+        names #(map :name (vals (:zone-groups (state/get-raw-state))))]
+    (ui/click! robot "#zones-tab")
+    (ui/click! robot "#zone-groups-add-button")
+    (ui/wait-for! #(ui/window-showing? "New Zone Group"))
+    (ui/fill! robot "#zone-group-name-field" "Balcony")
+    (ui/assert-enabled! "#zone-group-save-button")
+    (let [before (count (names))
+          ^Scene scene (ui/on-fx-thread #(.getScene ^Node (ui/query "#zone-group-name-field")))]
+      (ui/on-fx-thread #(let [^Parent root (.getRoot scene)
+                              ^Button save (.lookup root "#zone-group-save-button")]
+                          (.setText ^TextField (.lookup root "#zone-group-name-field") "Gallery")
+                          (.fire save)
+                          (.fire save)))
+      (ui/wait-for! #(not (ui/window-showing? "New Zone Group")))
+      (ui/wait-for! #(some #{"Gallery"} (names)))
+      (is (events/flush!))
+      (is (= 1 (count (filter #{"Gallery"} (names)))) "one group, with the name typed last")
+      (is (not-any? #{"Balcony"} (names)) "none with the name the button showed")
+      (is (= (inc before) (count (names)))))))
+
 (deftest zone-group-editor-esc-cancels-test
   (let [robot (ui/robot)
         group-count #(count (:zone-groups (state/get-raw-state)))
