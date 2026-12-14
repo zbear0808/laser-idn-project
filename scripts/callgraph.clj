@@ -13,7 +13,7 @@
 (defn read-config
   "The config at path: :paths (each linted path's origin), :config-dir, the
   roots (:roots, :root-namespaces, :root-macros, :api-namespaces), and :keep,
-  :keep-regex and :keep-public, each with the reason it stays."
+  :keep-regex, :keep-public and :staged, each with the reason it stays."
   [path]
   (edn/read-string (slurp path)))
 
@@ -245,11 +245,7 @@
   (or (type-defs (:defined-by n))
       (= '-main (:name n))))
 
-(defn dead
-  "The src vars no app root reaches, in file order, as maps of :var, :file,
-  :line, :class (none, dev-only, test-only), :how (direct, transitive) and
-  :test-callers; records' vars and -main are left out."
-  [g]
+(defn- unreached [g]
   (let [nodes (:nodes g)
         adj (adjacency g all-kinds)
         rev (reverse-adjacency g use-kinds)
@@ -264,6 +260,28 @@
        :class (cond (dev id) "dev-only" (tst id) "test-only" :else "none")
        :how (if (some #(= :src (origin-of-node %)) callers) "transitive" "direct")
        :test-callers (count (filter #(= :test (origin-of-node %)) callers))})))
+
+(defn- staged? [config]
+  (let [patterns (map re-pattern (keys (:staged config)))]
+    (fn [{id :var}] (some #(re-matches % (str id)) patterns))))
+
+(defn dead
+  "The src vars no app root reaches, in file order, as maps of :var, :file,
+  :line, :class (none, dev-only, test-only), :how (direct, transitive) and
+  :test-callers; records' vars, -main and what :staged matches are left out."
+  [config g]
+  (remove (staged? config) (unreached g)))
+
+(defn uncalled
+  "dead's rows of class none: src vars no root of any origin reaches."
+  [config g]
+  (filter #(= "none" (:class %)) (dead config g)))
+
+(defn staged
+  "The unreached src vars that config's :staged matches, as dead's maps: code
+  built before its caller, each pattern with the plan step that wires it."
+  [config g]
+  (filter (staged? config) (unreached g)))
 
 (defn internal
   "The public src fns and macros the app reaches that only their own namespace
@@ -382,8 +400,11 @@
                 (with-open [w (io/writer (io/file dir "callgraph.edn"))] (write-edn w g))
                 (when (:dot opts) (spit (io/file dir "callgraph.dot") (->dot g nil)))
                 (println (str "Wrote " (count (:nodes g)) " nodes and " (count (:edges g)) " edges to " (.getPath ^File dir))))
-      "dead" (print-rows (map (juxt :class :how file-line :var :test-callers)
-                              (concat (dead g) (internal (read-config (:config opts)) g))))
+      "dead" (let [config (read-config (:config opts))]
+               (print-rows (map (juxt :class :how file-line :var :test-callers)
+                                (concat (dead config g) (internal config g))))
+               (binding [*out* *err*]
+                 (println (str (count (staged config g)) " staged vars left out (:staged in " (:config opts) ")"))))
       "why" (do (known! g target)
                 (if-let [[c p] (why g target)]
                   (println (str (name c) " root " (str/join "\n  -> " p)))
