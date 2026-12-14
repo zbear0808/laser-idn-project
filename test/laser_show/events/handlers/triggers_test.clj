@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.triggers-test
-  (:require [clojure.java.io :as io]
+  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
@@ -23,15 +23,13 @@
   (let [input {:type :trigger :source :keyboard :id :space :timestamp 1000}
         state {:config {:input {:trigger-map
                                 {{:source :keyboard :id :space}
-                                 {:type :trigger-cue :target [2 1]}}}}
+                                 {:type :trigger-cue :target (tg/ck 2 1)}}}}
                :trigger-runtime {}}
         result (triggers/handle {:event/type :trigger/input
                                  :state state
                                  :input-event input
                                  :time 1000})]
-    (is (= :grid/trigger-cell (:event/type (:dispatch result))))
-    (is (= 2 (:col (:dispatch result))))
-    (is (= 1 (:row (:dispatch result))))
+    (is (= {:event/type :grid/trigger-key :key (tg/ck 2 1)} (select-keys (:dispatch result) [:event/type :key])))
     (is (= #{{:source :keyboard :id :space}}
            (get-in result [:state :trigger-runtime :held-inputs])))))
 
@@ -65,11 +63,12 @@
 (def ^:private P {:type :preset :preset-id :circle})
 
 (defn- momentary-state [action-type]
-  {:config {:input {:trigger-map
-                    {note-key {:type action-type :target [0 0] :behavior :momentary}}}}
-   :chains {:cue-chains {[0 0] {:items [P]}}}
-   :playback {:active-cues {}}
-   :trigger-runtime {}})
+  (tg/placed {:config {:input {:trigger-map
+                               {note-key {:type action-type :target (if (= :trigger-cue action-type) (tg/ck 0 0) [0 0])
+                                          :behavior :momentary}}}}
+              :chains {:cue-chains {[0 0] {:items [P]}}}
+              :playback {:active-cues {}}
+              :trigger-runtime {}}))
 
 (defn- input [state type]
   (triggers/handle {:event/type :trigger/input
@@ -106,18 +105,18 @@
   (every? empty? ((juxt :activations :held-inputs) trigger-runtime)))
 
 (deftest keyboard-release-balances-a-momentary-cue-press-test
-  (let [cue {:type :trigger-cue :target [0 0] :behavior :momentary}
-        state {:chains {:cue-chains {[0 0] {:items [P]}}}
-               :config {:input {:trigger-map {{:source :keyboard :id :j} cue}}}}
+  (let [cue {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}
+        state (tg/placed {:chains {:cue-chains {[0 0] {:items [P]}}}
+                          :config {:input {:trigger-map {{:source :keyboard :id :j} cue}}}})
         press (keyboard-edge state :j :pressed)
         playing (:state (handlers/handle-event (assoc (:dispatch press) :state (:state press))))
         release (keyboard-edge playing :j :released)
         stopped (:state (handlers/handle-event (assoc (:dispatch release) :state (:state release))))]
-    (is (contains? (get-in playing [:playback :active-cues]) [0 0]))
+    (is (contains? (get-in playing [:playback :active-cues]) (tg/ck 0 0)))
     (is (bindings/bound? playing (input-events/trigger :keyboard :j :released)))
-    (is (= [:grid/release-cell cue] [(get-in release [:dispatch :event/type])
+    (is (= [:grid/release-key cue] [(get-in release [:dispatch :event/type])
                                      (get-in release [:dispatch :source-trigger])]))
-    (is (not (contains? (get-in stopped [:playback :active-cues]) [0 0])))
+    (is (not (contains? (get-in stopped [:playback :active-cues]) (tg/ck 0 0))))
     (is (no-trigger-holds? stopped))))
 
 (deftest keyboard-release-survives-remap-or-removal-test
@@ -153,7 +152,7 @@
 (deftest new-or-open-forgets-previous-shows-keyboard-activations-test
   (let [key {:source :keyboard :id :a}
         show (assoc-in (domains/build-initial-state) [:config :input :trigger-map]
-                       {key {:type :trigger-cue :behavior :momentary :target [0 0]}
+                       {key {:type :trigger-cue :behavior :momentary :target (tg/ck 0 0)}
                         note-key {:type :tap-tempo}})
         midi-held (:state (input show :note-on))
         both-held (:state (keyboard-edge midi-held :a :pressed))
@@ -170,41 +169,41 @@
         pressed (input state :note-on)
         press (:dispatch pressed)
         release (:dispatch (input (:state pressed) :note-off))]
-    (is (= :grid/activate-cell (:event/type press)))
-    (is (= :grid/release-cell (:event/type release)))
+    (is (= :grid/activate-key (:event/type press)))
+    (is (= :grid/release-key (:event/type release)))
     (is (nil? (:dispatch (input state :note-off))) "a release whose press nobody saw ends nothing")
     (testing "press then release through the routed grid handler starts then stops the cue"
       (let [started (:state (handlers/handle-event (assoc press :state state)))
             stopped (:state (handlers/handle-event (assoc release :state started)))]
-        (is (contains? (get-in started [:playback :active-cues]) [0 0]))
-        (is (not (contains? (get-in stopped [:playback :active-cues]) [0 0])))))
+        (is (contains? (get-in started [:playback :active-cues]) (tg/ck 0 0)))
+        (is (not (contains? (get-in stopped [:playback :active-cues]) (tg/ck 0 0))))))
     (testing "press on an already playing cue keeps it playing (no toggle-off)"
       (let [started (:state (handlers/handle-event (assoc press :state state)))
             again (:state (handlers/handle-event (assoc press :state started)))]
-        (is (contains? (get-in again [:playback :active-cues]) [0 0]))))
+        (is (contains? (get-in again [:playback :active-cues]) (tg/ck 0 0)))))
     (testing "a name and an empty group aren't a cue: a press leaves the selection and playback alone (plan 10 §7.3)"
       (let [draft (-> state
-                      (assoc-in [:config :input :trigger-map note-key :target] [2 1])
-                      (assoc-in [:chains :cue-chains] {[2 1] {:name "Draft" :items [{:type :group :items []}]}})
+                      (assoc-in [:config :input :trigger-map note-key :target] (tg/ck 2 1))
+                      (tg/set-cues {[2 1] {:name "Draft" :items [{:type :group :items []}]}})
                       (assoc-in [:grid :selected-cell] [0 0]))]
-        (is (= :grid/activate-cell (get-in (input draft :note-on) [:dispatch :event/type])))
+        (is (= :grid/activate-key (get-in (input draft :note-on) [:dispatch :event/type])))
         (is (= (grid-outcome draft) (grid-outcome (routed draft (note :note-on)))))))
     (testing "held twice, emptied, let go twice: a release ends the intent that is there (plan 10 §7.5)"
-      (let [run #(get-in % [:playback :active-cues [0 0] :run])
+      (let [run #(get-in % [:playback :active-cues (tg/ck 0 0) :run])
             two-keys (-> state
-                         (assoc-in [:chains :cue-chains [0 0] :trigger-mode] :toggle)
+                         (tg/assoc-cue-in [0 0] [:trigger-mode] :toggle)
                          (assoc-in [:config :input :trigger-map (assoc note-key :note 61)]
-                                   {:type :trigger-cue :target [0 0] :behavior :momentary}))
+                                   {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}))
             s1 (routed two-keys (note :note-on))
             s2 (routed s1 (note :note-on 61))
             emptied (:state (handlers/handle-event {:event/type :chain/set-items :domain :cue-chains
-                                                    :entity-key [0 0] :items [] :state s2}))
+                                                    :entity-key (tg/cid 0 0) :items [] :state s2}))
             let-go (routed emptied (note :note-off))
             let-go-again (routed let-go (note :note-off 61))]
         (is (every? uuid? [(run s1) (run s2)]))
         (is (not= (run s1) (run s2)) "a momentary press starts it again, whatever its :toggle says")
         (is (= [{:id 1} {:id 2}] (map #(get-in % [:playback :pulses :cue]) [s1 s2])))
-        (is (= {[0 0] {:run (run s2)}} (get-in emptied [:playback :active-cues])) "its items gone, its intent not")
+        (is (= {(tg/ck 0 0) {:run (run s2)}} (get-in emptied [:playback :active-cues])) "its items gone, its intent not")
         (is (= {} (get-in let-go [:playback :active-cues])) "the release ends it, though the cell has no cue now")
         (is (= (:playback let-go) (:playback let-go-again)) "the second release does nothing")
         (is (= {:id 2} (get-in let-go-again [:playback :pulses :cue])) "nor does either pulse")
@@ -224,22 +223,23 @@
 (deftest non-momentary-release-does-nothing
   (let [state (assoc-in (momentary-state :trigger-cue)
                         [:config :input :trigger-map note-key :behavior] :follow)]
-    (is (= :grid/trigger-cell (:event/type (:dispatch (input state :note-on)))))
+    (is (= :grid/trigger-key (:event/type (:dispatch (input state :note-on)))))
     (is (nil? (:dispatch (input state :note-off)))))
   (testing "a bound MIDI note and OSC button press A as a click on A does, by what A holds when handled (plan 10 §7)"
     (let [A [2 1]
+          K (tg/ck 2 1)
           sources {:midi [(midi/midi-msg->event (input-fixtures/note-on 0 60 100))
                           (midi/midi-msg->event (input-fixtures/note-off 0 60))]
                    :osc [(first (osc/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 1.0)) {}))
                          (first (osc/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 0.0)) {}))]}
           show (fn [cue]
-                 {:config {:cue {:trigger-mode :default}
-                           :input {:trigger-map {note-key {:type :trigger-cue :target A}
-                                                 {:source :osc :id "/1/push1"} {:type :trigger-cue :target A}}}}
-                  :chains {:cue-chains (cond-> {[0 0] {:items [P]}} cue (assoc A cue))}
-                  :grid {:selected-cell [0 0]}
-                  :playback {:active-cues {} :active-cell nil :playing? false}
-                  :trigger-runtime {}})]
+                 (tg/placed {:config {:cue {:trigger-mode :default}
+                                      :input {:trigger-map {note-key {:type :trigger-cue :target K}
+                                                            {:source :osc :id "/1/push1"} {:type :trigger-cue :target K}}}}
+                             :chains {:cue-chains (cond-> {[0 0] {:items [P]}} cue (assoc A cue))}
+                             :grid {:selected-cell [0 0]}
+                             :playback {:active-cues {} :active-cell nil :playing? false}
+                             :trigger-runtime {}}))]
       (doseq [[what cue plays?] [["a preset" {:items [P]} true]
                                  ["a preset in a disabled group" {:items [{:type :group :enabled? false :items [P]}]} true]
                                  ["a timeline without clips" {:editor-type :timeline :items []} true]
@@ -249,14 +249,15 @@
           (let [s0 (show cue)
                 clicked (grid-outcome (:state (handlers/handle-event {:event/type :grid/trigger-cell :col 2 :row 1 :state s0})))]
             (is (= (if plays?
-                     {:selected A :intents {A (cond-> {:run :run} (:editor-type cue) (assoc :timeline? true :start-beat 0.0))}
-                      :active-cell A :playing? true :pulse {:id 1}}
+                     {:selected A :intents {K (cond-> {:run :run} (:editor-type cue) (assoc :timeline? true :start-beat 0.0))}
+                      :active-cell K :playing? true :pulse {:id 1}}
                      (assoc (grid-outcome s0) :selected A))
                    clicked))
             (doseq [[source [on off]] sources]
               (testing (name source)
                 (let [pressed (routed s0 on)]
-                  (is (= clicked (grid-outcome pressed)))
+                  (is (= (if cue clicked (grid-outcome s0)) (grid-outcome pressed))
+                      "a binding to no cue does nothing")
                   (is (nil? (:dispatch (triggers/handle {:event/type :trigger/input :state pressed
                                                          :input-event off :time 2})))
                       "its release does nothing"))))))))))
@@ -408,8 +409,8 @@
     (is (nil? (:dispatch (pad (:state press) :note-off 1090))))
     (is (= (bookkeeping state) (bookkeeping (:state press))))))
 
-(def ^:private a1 {:type :trigger-cue :target [0 0] :behavior :momentary})
-(def ^:private b1 {:type :trigger-cue :target [1 0] :behavior :momentary})
+(def ^:private a1 {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
+(def ^:private b1 {:type :trigger-cue :target (tg/ck 1 0) :behavior :momentary})
 (def ^:private note-60 {:source :midi :channel 0 :note 60})
 (def ^:private push {:source :osc :id "/1/push1"})
 
@@ -418,7 +419,7 @@
   (let [fx-cell (fn [effect-id] {:items [{:type :effect :effect-id effect-id :id (random-uuid) :enabled? true}]})]
     (-> (vibe-starter/state)
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-        (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
+        (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
         (assoc-in [:chains :effect-chains [1 3]] (fx-cell :scale))
         (assoc-in [:chains :effect-chains [2 3]] (fx-cell :rotation))
         (assoc-in [:config :input :trigger-map] bindings))))
@@ -449,7 +450,7 @@
 
 (defn- keyboard [id edge] (key-event (input-events/trigger :keyboard id edge)))
 
-(defn- playing [s cell] (get-in s [:playback :active-cues cell]))
+(defn- playing [s cell] (get-in s [:playback :active-cues (tg/k cell)]))
 (defn- effect-on? [s cell] (true? (get-in s [:chains :effect-chains cell :active?])))
 (defn- held-role [s role] (get-in s [:vibe-runtime :held role :src]))
 (defn- activations [s] (get-in s [:trigger-runtime :activations]))
@@ -522,7 +523,7 @@
     (is (empty? (activations released))))
   (testing "a press that holds nothing (a toggled cue) plays each time, a bang's too"
     (let [bang (map key-event (osc/osc-msg->events (input-fixtures/osc-msg "/go") {}))
-          on (apply played (world {{:source :osc :id "/go"} {:type :trigger-cue :target [2 0]}}) bang)
+          on (apply played (world {{:source :osc :id "/go"} {:type :trigger-cue :target (tg/ck 2 0)}}) bang)
           off (apply played on bang)]
       (is (some? (playing on [2 0])))
       (is (nil? (playing off [2 0])) "the second bang toggles C1 off"))))
@@ -592,7 +593,7 @@
       (let [pad (played s0 {:event/type :vibe/press :role :hit :src :pad :input-time 500})
             pressed (played (empty-pool pad) (note-on 1000))
             again (played pressed (note-on 2000))
-            refilled (played (assoc-in again [:config :vibes :library :vibe-1 :hit :cells] [[3 0]]) (note-on 3000))]
+            refilled (played (assoc-in again [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)]) (note-on 3000))]
         (is (= :pad (held-role pressed :hit)) "the pad's hold stays")
         (is (= {:id 2 :held? true :src :input} (pulse pressed)) "the pulse is the key's")
         (is (= (pulse pressed) (pulse again)) "the repeat neither plays nor pulses")
@@ -625,7 +626,7 @@
         j {:source :keyboard :id :j}
         held (played (world {note-60 a1
                              hit-key {:type :vibe :role :hit}
-                             toggle-key {:type :trigger-cue :target [2 0]}
+                             toggle-key {:type :trigger-cue :target (tg/ck 2 0)}
                              push {:type :trigger-effect :target [1 3] :behavior :momentary}
                              h b1
                              j {:type :vibe :role :accent}})
@@ -647,7 +648,7 @@
       (let [s (disconnected held false)]
         (midi-gone? s)
         (testing "and a note-off that comes later ends nothing, whatever the note is bound to now"
-          (let [later (played (assoc-in s [:config :input :trigger-map note-60] {:type :trigger-cue :target [5 0] :behavior :momentary})
+          (let [later (played (assoc-in s [:config :input :trigger-map note-60] {:type :trigger-cue :target (tg/ck 5 0) :behavior :momentary})
                               {:event/type :grid/activate-cell :col 5 :row 0}
                               (midi-note 60 0) (midi-note 36 0))]
             (is (some? (playing later [5 0])))
@@ -740,7 +741,7 @@
             (is (effect-on? s [2 3]) "C4 stays on")))))))
 
 (def ^:private c-performer-events
-  #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
+  #{:grid/trigger-key :grid/activate-key :grid/release-key :effects/toggle-cell
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :pattern-pads/press :pattern-pads/step
@@ -766,7 +767,7 @@
 
 (defn- c-actions
   []
-  (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
+  (let [targets [nil [2 1] (tg/ck 2 1) [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
     (concat
      (for [type [:trigger-cue :trigger-effect :toggle-show :pattern-pad :zone-step :stop-all
                  :tap-tempo :record :capture :no-such-type]

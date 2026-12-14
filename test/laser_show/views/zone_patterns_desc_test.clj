@@ -3,7 +3,7 @@
    the cue editor's Pattern chip names the places in its styles, and the
    pattern pads show for a pattern stored anywhere. Choosing, playing and learning them is
    laser-show.ui-test.zone-patterns-test's."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
@@ -39,13 +39,13 @@
                                                   {:fx/type cue-editor/cue-chain-editor-dialog})
                                      "cue-reroute-chip"))
         s0 (desc/starter-state)
-        with (fn [fx] (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns] [fx]))
+        with (fn [fx] (tg/assoc-cue-in s0 [0 0] [:zone-patterns] [fx]))
         rr {:id #uuid "00000000-0000-0000-0000-0000000000e5" :effect-id :reroute :enabled? true
             :params {:table {:auto/right :auto/even :auto/left :auto/odd}}}]
     (is (= "None" (:text (open s0))))
-    (is (= {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
+    (is (= {:event/type :zone-patterns/add-cue-reroute :cue-key (tg/ck 0 0)} (:on-action (open s0))) "none: a click adds one")
     (is (= "Left → Odd, Right → Even" (:text (open (with rr)))))
-    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0] :effect-id :reroute}}
+    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0) :effect-id :reroute}}
            (:on-action (open (with rr))))
         "one: a click opens it")
     (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")

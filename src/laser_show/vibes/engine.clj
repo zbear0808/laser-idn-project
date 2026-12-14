@@ -20,12 +20,12 @@
   (and (some? run) (= run (get-in state [:playback :active-cues cell :run]))))
 
 (defn- start
-  [state [col row] opts t]
+  [state k opts t]
   (let [n (long (get-in state [:vibe-runtime :started] 0))
         run (UUID. (long t) n)]
     [run (-> state
              (assoc-in [:vibe-runtime :started] (inc n))
-             (playback/start-cue col row (assoc opts :run run)))]))
+             (playback/start-cue k (assoc opts :run run)))]))
 
 (defn- stop-voice
   [state voice]

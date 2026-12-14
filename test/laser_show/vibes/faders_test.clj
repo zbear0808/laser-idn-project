@@ -1,7 +1,7 @@
 (ns laser-show.vibes.faders-test
   "laser-show.vibes.faders: the Master and Morph templates, where they go,
    and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05@f4139d43 §7)."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
@@ -91,9 +91,9 @@
                       (assoc-in [:chains :effect-chains [2 3]] size-cell)
                       (assoc-in [:config :vibes :library :vibe-2 :flash :fx] [[2 3]]))
                   :vibe-2 :slider-2))
-      (is (wired? (assoc-in s [:chains :cue-chains [5 0] :items 0 :effects] (:items size-cell)) :vibe-2 :slider-2)
+      (is (wired? (tg/assoc-cue-in s [5 0] [:items 0 :effects] (:items size-cell)) :vibe-2 :slider-2)
           "Lines' HIT cue [5 0]")
-      (is (not (wired? (assoc-in s [:chains :cue-chains [5 0] :items 0 :effects] (:items size-cell)) :vibe-1 :slider-2))
+      (is (not (wired? (tg/assoc-cue-in s [5 0] [:items 0 :effects] (:items size-cell)) :vibe-1 :slider-2))
           "not Shapes'")
       (is (wired? (assoc-in s [:chains :effect-chains [3 3]] (assoc size-cell :active? true)) :vibe-1 :slider-2))
       (is (not (wired? (assoc-in s [:chains :effect-chains [3 3]] size-cell) :vibe-1 :slider-2)) "off, in no vibe"))
@@ -105,10 +105,10 @@
   (let [size-effects (:items (faders/morph-cell :size "Lines"))
         s (-> (starter)
               (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
-              (assoc-in [:chains :cue-chains [5 0] :items 0 :effects] size-effects))]
+              (tg/assoc-cue-in [5 0] [:items 0 :effects] size-effects))]
     (is (not (faders/slot-wired? s :vibe-1 :slider-2)) "a vibe that names no cue")
     (doseq [slot library/cue-slots]
-      (is (faders/slot-wired? (update-in s [:config :vibes] library/toggle-cell :vibe-1 slot [5 0]) :vibe-1 :slider-2)
+      (is (faders/slot-wired? (update-in s [:config :vibes] library/toggle-cell :vibe-1 slot (tg/ck 5 0)) :vibe-1 :slider-2)
           (str "its " slot)))))
 
 (deftest fader-values-follow-the-bindings-test

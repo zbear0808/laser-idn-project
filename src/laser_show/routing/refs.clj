@@ -204,14 +204,15 @@
                   (pattern-refs (:zone-patterns cue))))))
 
 (defn cues-using
-  "The sorted set of grid cells [col row] whose cue names ref, from
-   cue-chains ([:chains :cue-chains]). Effect cells and the preview are not
+  "The sorted set of slots [col row] whose cue names ref: cue-chains {id cue}
+   placed by layout {[col row] id}. Effect cells and the preview are not
    cues, so they never count."
-  [cue-chains ref]
+  [cue-chains layout ref]
   (into (sorted-set)
-        (keep (fn [[cell cue]]
-                (when (and cue (contains? (cue-refs cue) ref)) cell)))
-        cue-chains))
+        (keep (fn [[slot id]]
+                (let [cue (get cue-chains id)]
+                  (when (and cue (contains? (cue-refs cue) ref)) slot))))
+        layout))
 
 (defn effect-cells-using
   "The sorted set of effect cells [col row] whose zone patterns store ref,

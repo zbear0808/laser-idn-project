@@ -3,7 +3,7 @@
    instance and change their own field of the param as stored now, so two edits
    of one render both stay; a gone effect or another kind does nothing. An off
    modulator keeps only a typed number, through Save and Open."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.zone]
@@ -242,7 +242,7 @@
         (is (= {} (modulator/handle (assoc event :state (assoc-in {} [:chains :effect-chains [1 0] :items] [fx-a]))))
             "never another cell's")))
     (testing "an effect an owner has: the owner, then the effect among its own"
-      (doseq [[what domain k root owner] [["a cue item" :cue-chains [0 0] [:chains :cue-chains [0 0] :items]
+      (doseq [[what domain k root owner] [["a cue item" :cue-chains (tg/cid 0 0) [:chains :cue-chains (tg/cid 0 0) :items]
                                            {:id p :type :preset :preset-id :circle}]
                                           ["a timeline clip" :timeline-items [:show show-u] [:chains :shows show-u :items]
                                            {:id p :type :preset :preset-id :circle :track-id :t1}]]]
@@ -328,7 +328,7 @@
         intensity {:effect-id :intensity :enabled? true}
         amount-id #uuid "55555555-5555-5555-5555-555555555555"
         before (-> (domains/build-initial-state)
-                   (assoc-in [:chains :cue-chains [0 0]] {:name "Example" :items [{:type :preset :preset-id :circle}]})
+                   (tg/with-cue [0 0] {:name "Example" :items [{:type :preset :preset-id :circle}]})
                    (assoc-in [:chains :effect-chains [0 0] :items]
                              [(assoc intensity :id amount-id :params {:amount amount})])
                    (assoc-in [:chains :effect-chains [1 0] :items]
@@ -360,7 +360,7 @@
         (is (= [0.3 0.66] (frames-in content)))
         (is (= (assoc amount :value 0.42) (amount-in reopened)))
         (is (= [0.3 0.66] (frames-in reopened)))
-        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened [:chains :cue-chains [0 0]])))
+        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened (tg/cue-path reopened [0 0]))))
             "the unrelated cue reopens too")
         (is (false? (get-in reopened [:project :dirty?]))))
       (finally
@@ -373,7 +373,7 @@
         triangle {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         intensity {:effect-id :intensity :enabled? true}
         before (-> (domains/build-initial-state)
-                   (assoc-in [:chains :cue-chains [0 0]] {:name "Example" :items [{:type :preset :preset-id :circle}]})
+                   (tg/with-cue [0 0] {:name "Example" :items [{:type :preset :preset-id :circle}]})
                    (assoc-in [:chains :effect-chains [0 0] :items] [(assoc intensity :id off-id :params {:amount off})])
                    (assoc-in [:chains :effect-chains [1 0] :items] [(assoc intensity :id wave-id :params {:amount triangle})])
                    history/mark-clean)
@@ -402,7 +402,7 @@
         (is (map? content) "content.edn reads back")
         (is (= (assoc off :value 0.42) (off-in reopened)) "the typed number")
         (is (= (assoc triangle :min 0.3 :max 0.9) (wave-in reopened)) "both field edits")
-        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened [:chains :cue-chains [0 0]])))
+        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened (tg/cue-path reopened [0 0]))))
             "the unrelated cue reopens too")
         (is (false? (get-in reopened [:project :dirty?])) "the show opens clean")
         (is (= [[] []] ((juxt :undo-stack :redo-stack) (:history reopened))) "with fresh history"))
@@ -466,8 +466,8 @@
                                            :state (assoc-in {} cell [(fx a)]))))
             "nor a place: a toggle that names no instance does nothing")))
     (testing "a cue item's effect: the owner, then the effect among its own"
-      (let [root [:chains :cue-chains [0 0] :items]
-            event (toggle :cue-chains [0 0] :owner-id p)
+      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
+            event (toggle :cue-chains (tg/cid 0 0) :owner-id p)
             moved (assoc-in {} root [{:id other :type :preset :preset-id :circle :effects [(fx b)]}
                                      {:id p :type :preset :preset-id :circle :effects [(fx b) (fx a)]}])]
         (turns-on-only moved event (conj root 1 :effects 1))

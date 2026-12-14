@@ -208,6 +208,7 @@
    :grid/move-cell "Move Cell"
    :grid/paste-cell "Paste Cell"
    :grid/set-column-target "Change Column Target"
+   :grid/set-size "Resize Grid"
    :chain/set-items "Modify Chain"
    :chain/edit-ref-table "Edit Reroute"
    :modulator/toggle "Toggle Modulation"

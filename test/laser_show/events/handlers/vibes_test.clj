@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.vibes-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.state.domains :as domains]
@@ -126,12 +126,12 @@
 (deftest flash-release-while-armed-advances-test
   (let [s1 (pipeline/run-event (armed) {:event/type :vibe/press :role :flash :input-time 47000})]
     (testing "beyond-vibe phrase_gap_waits_for_flash_release: FLASH held defers the gap"
-      (is (some? (get-in s1 [:playback :active-cues [6 0]])))
+      (is (some? (get-in s1 [:playback :active-cues (tg/ck 6 0)])))
       (is (nil? (rotation/due s1 60000 120.0))))
     (let [s2 (pipeline/run-event s1 {:event/type :vibe/release :role :flash :input-time 60000})]
       (is (= [:vibe-2 :active 60000] [(rt s2 :current) (rt s2 :rotation) (rt s2 :entered-at)])
           "and its release changes the vibe")
-      (is (nil? (get-in s2 [:playback :active-cues [6 0]])) "the flash let go of"))
+      (is (nil? (get-in s2 [:playback :active-cues (tg/ck 6 0)])) "the flash let go of"))
     (testing "not while HIT or ACCENT is held"
       (doseq [role [:hit :accent]]
         (let [s (-> s1
@@ -148,7 +148,7 @@
       (is (= :vibe-1 (rt (pipeline/run-event s1 {:event/type :vibe/release-all :input-time 60000}) :current))))
     (testing "what the solo flash kept waiting doesn't start: it would end with Shapes' look at once"
       (let [s (-> (starter)
-                  (assoc-in [:config :vibes :library :vibe-1 :hit] {:cells [[0 0] [1 0]] :select :sequence :mode :sustain})
+                  (assoc-in [:config :vibes :library :vibe-1 :hit] {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :sequence :mode :sustain})
                   (pipeline/run-event {:event/type :vibe/set-auto :auto? true})
                   (press-release :accent 1000)
                   (pipeline/run-event (assoc arm :time 46000))
@@ -361,10 +361,10 @@
                          {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}
                           {:source :keyboard :id :h} {:type :vibe :role :hit}
                           accent {:type :vibe :role :accent}
-                          cell {:type :trigger-cue :target [0 0]}})
+                          cell {:type :trigger-cue :target (tg/ck 0 0)}})
                (history/mark-clean))
         s1 (pipeline/run-event s0 {:event/type :vibe/clear-control :role :hit})]
-    (is (= {accent {:type :vibe :role :accent} cell {:type :trigger-cue :target [0 0]}}
+    (is (= {accent {:type :vibe :role :accent} cell {:type :trigger-cue :target (tg/ck 0 0)}}
            (get-in s1 [:config :input :trigger-map])))
     (is (= "Clear Control" (history/undo-label (:history s1))) "an undoable edit, labelled")
     (is (true? (get-in s1 [:project :dirty?])))))
@@ -425,9 +425,11 @@
     (is (= s0 (click s0 :vibe/toggle-cell :bed 0 2)))
     (is (= s0 (click s0 :vibe/toggle-fx :fx 5 3)) "nor an empty effect cell")
     (testing "a cell in the pool comes out, whatever it holds"
-      (let [s (assoc-in s0 [:config :vibes :library :vibe-1 :hit :cells] [[0 0] [0 2]])]
-        (is (= [[0 0]] (get-in (click s :vibe/toggle-cell :hit 0 2) [:config :vibes :library :vibe-1 :hit :cells])))))
-    (is (= [0 0] (get-in (pipeline/run-event s0 {:event/type :vibe/toggle-cell :vibe :vibe-2 :slot :bed :cell [0 0]})
+      (let [s (-> s0
+                  (tg/with-cue [0 2] {:items []})
+                  (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0) (tg/ck 0 2)]))]
+        (is (= [(tg/ck 0 0)] (get-in (click s :vibe/toggle-cell :hit 0 2) [:config :vibes :library :vibe-1 :hit :cells])))))
+    (is (= (tg/ck 0 0) (get-in (pipeline/run-event s0 {:event/type :vibe/toggle-cell :vibe :vibe-2 :slot :bed :cell [0 0]})
                          [:config :vibes :library :vibe-2 :bed]))
         "or given as :cell")
     (testing "an effect cell by what it stores: a disabled tree goes in, a named cell with no items doesn't (plan 11 §6)"
@@ -782,20 +784,20 @@
     (let [crowd {:items [{:type :preset :preset-id :circle}] :target :crowd}
           s0 (-> (starter)
                  (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-                 (assoc-in [:chains :cue-chains [0 1]] crowd)
-                 (assoc-in [:chains :cue-chains [1 1]] crowd)
+                 (tg/with-cue [0 1] crowd)
+                 (tg/with-cue [1 1] crowd)
                  (update-in [:config :vibes :library :vibe-1] merge
                             {:allow-audience? true
-                             :hit {:cells [[0 1]] :select :shuffle :mode :sustain :beats 1.0}
-                             :accent {:cells [[4 0]] :select :shuffle :mode :sustain :beats 2.0}
-                             :flash {:cue [1 1] :fx [[0 3]] :solo? false}}))
+                             :hit {:cells [(tg/ck 0 1)] :select :shuffle :mode :sustain :beats 1.0}
+                             :accent {:cells [(tg/ck 4 0)] :select :shuffle :mode :sustain :beats 2.0}
+                             :flash {:cue (tg/ck 1 1) :fx [[0 3]] :solo? false}}))
           playing (-> s0
                       (pipeline/run-event {:event/type :vibe/press :role :hit :input-time 1000})
                       (pipeline/run-event {:event/type :vibe/release :role :hit :input-time 1050})
                       (pipeline/run-event {:event/type :vibe/press :role :accent :input-time 1100})
                       (pipeline/run-event {:event/type :vibe/release :role :accent :input-time 1150})
                       (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1200}))
-          active #(set (keys (get-in % [:playback :active-cues])))]
+          active #(into #{} (map tg/->slot) (keys (get-in % [:playback :active-cues])))]
       (is (= #{[0 1] [4 0] [1 1]} (active playing)) "HIT and the FLASH cue reach the crowd, ACCENT doesn't")
       (let [s (pipeline/run-event playing {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value false :time 1300})]
         (is (= #{[4 0]} (active s)) "the two audience cues stop; ACCENT plays on")

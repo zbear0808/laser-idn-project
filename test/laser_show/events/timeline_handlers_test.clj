@@ -1,5 +1,5 @@
 (ns laser-show.events.timeline-handlers-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
             [laser-show.animation.presets :as presets]
@@ -306,9 +306,9 @@
         (is (= {:enabled? true :start 4.0 :duration 4.0} (loop-of s)) "one that starts inside ends at 8")))
     (testing "a grid timeline (an older file's, in [:chains :cue-chains]) made shorter: its loop too"
       (let [cell (show-of s0)
-            s (-> s0 (assoc-in [:chains :cue-chains [0 0]] cell) (history/mark-clean))
-            out (pipe s {:event/type :chain/set-items :domain :timeline-items :entity-key [0 0] :items [(clip :a 0.0)]})]
-        (is (= {:enabled? false :start 8.0 :duration 6.0} (get-in out [:chains :cue-chains [0 0] :loop])))))
+            s (-> s0 (tg/with-cue [0 0] cell) (history/mark-clean))
+            out (pipe s {:event/type :chain/set-items :domain :timeline-items :entity-key (tg/ck 0 0) :items [(clip :a 0.0)]})]
+        (is (= {:enabled? false :start 8.0 :duration 6.0} (get-in out (tg/cue-path out [0 0] :loop))))))
     (testing "an edit that doesn't shorten the show leaves a loop inside it alone"
       (is (= (loop-of s0) (loop-of (op s0 {:op :set-length :beats 32.0})))))
     (testing "a file opened over it, another document, is as it was saved: its loop past its end too"
@@ -481,7 +481,7 @@
 (deftest no-handler-touches-cue-chains-test
   (let [grid-timeline (assoc (a-show) :timeline/chase :mtc)
         s0 (-> base-state
-               (assoc-in [:chains :cue-chains] {[0 0] grid-timeline})
+               (tg/set-cues {[0 0] grid-timeline})
                (assoc-in [:chains :shows] {u (a-show)})
                (assoc-in [:ui :timeline-editor u :selection] #{:c1})
                (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u}))
@@ -492,7 +492,7 @@
         (let [s1 (:state (events/handle-event-pipeline (assoc event :state s0)))]
           (is (identical? ccs (get-in s1 [:chains :cue-chains])))
           (is (nil? (get-in s1 [:ui :timeline-editor [0 0]])))
-          (is (nil? (get-in s1 [:playback :active-cues [0 0]]))))))))
+          (is (nil? (get-in s1 [:playback :active-cues (tg/ck 0 0)]))))))))
 
 (defn- transport-state []
   (show-state {:editor-type :timeline
@@ -519,7 +519,7 @@
 
 (deftest show-transport-uses-show-key-test
   (let [s0 (-> (transport-state)
-               (assoc-in [:chains :cue-chains [0 0]] (a-show))
+               (tg/with-cue [0 0] (a-show))
                (assoc-in [:ui :timeline-editor u :cursor-beat] 6.0))
         steps (reductions (fn [s ev] (:state (run s ev))) s0
                           [{:event/type :timeline/play}
@@ -664,15 +664,15 @@
         (testing "an ordinary show's edit, and a new follower"
           (is (= (sources s0) (sources (edit s0 u2 (assoc ordinary :name "x")))))
           (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 (k u3) 5}} (sources (edit s0 u3 follower)))))
-        (testing "a grid cue that follows (an older file's timeline cell) is versioned by its cell, as before"
-          (let [s (timeline-handlers/reconcile-chase-sources s0 (assoc-in s0 [:chains :cue-chains [2 0]] follower))]
-            (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 [2 0] 5}} (sources s)))))
+        (testing "a grid cue that follows is versioned by its cue key"
+          (let [s (timeline-handlers/reconcile-chase-sources s0 (tg/with-cue s0 [2 0] follower))]
+            (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 (tg/ck 2 0) 5}} (sources s)))))
         (testing "a new document: its followers start at 0, shows' and cells' alike, the counter at the new one's"
           (let [s (timeline-handlers/reconcile-chase-sources s0 (-> s0
                                                                     (assoc-in [:project :document-id] :d2)
-                                                                    (assoc-in [:chains :cue-chains [5 5]] follower)
+                                                                    (tg/with-cue [5 5] follower)
                                                                     (assoc :playback (:playback base-state))))]
-            (is (= {:next 1 :cells {(k u0) 0 (k u1) 0 [5 5] 0}} (sources s)))))))
+            (is (= {:next 1 :cells {(k u0) 0 (k u1) 0 (tg/ck 5 5) 0}} (sources s)))))))
     (testing "through the pipeline: Follow on and off, undo and redo"
       (let [s0 (-> base-state
                    (assoc-in [:project :document-id] :d)
@@ -1462,10 +1462,10 @@
     (is (= #{} (off-keys s1)) "nor on the show that shares its id"))
   (testing "a grid cell's timeline cue, edited in the timeline's domain, is no show: no override"
     (let [cue (show-of (automated-state))
-          s0 (-> (automated-state) (assoc-in [:chains :cue-chains [1 1]] cue))
-          s1 (pipeline/run-event s0 (assoc clip-fx :entity-key [1 1] :event/type :chain/update-param :param-key :x-scale :value 2.0))]
-      (is (= 2.0 (get-in s1 [:chains :cue-chains [1 1] :items 0 :effects 0 :params :x-scale])))
-      (is (= #{} (automation/off-keys (get-in s1 [:chains :cue-chains [1 1]])))))))
+          s0 (-> (automated-state) (tg/with-cue [1 1] cue))
+          s1 (pipeline/run-event s0 (assoc clip-fx :entity-key (tg/ck 1 1) :event/type :chain/update-param :param-key :x-scale :value 2.0))]
+      (is (= 2.0 (get-in s1 (tg/cue-path s1 [1 1] :items 0 :effects 0 :params :x-scale))))
+      (is (= #{} (automation/off-keys (get-in s1 (tg/cue-path s1 [1 1]))))))))
 
 (deftest a-keyframe-edit-of-an-automated-param-overrides-it-test
   (let [kfs {:enabled? true :selected-keyframe 0

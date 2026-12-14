@@ -2,7 +2,8 @@
   "Record in the timeline editor: performance tracks, Arm, Record and its count-in, a
    pass written as a take, the overlay, ● REC on Perform, learning Record and Capture,
    the audience mark and F9 (the disabled texts are recording-test's)."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
@@ -285,7 +286,7 @@
 (defn- tr-hit-log
   [ended?]
   (cond-> [{:seq 1 :t 0 :kind :press :role :hit :src :pad}
-           (assoc (recording/voice-entry (tr-state) :hit {:cell [0 0] :run :r1 :mode :decay}) :seq 2 :t 0 :cause 1)]
+           (assoc (recording/voice-entry (tr-state) :hit {:cell (tg/ck 0 0) :run :r1 :mode :decay}) :seq 2 :t 0 :cause 1)]
     ended? (into [{:seq 3 :t 0 :kind :release :role :hit} {:seq 4 :t 0 :kind :voice-end :run :r1}])))
 
 (deftest overlay-draws-each-clip-as-it-grows-test
@@ -531,7 +532,7 @@
         clip {:id #uuid "00000000-0000-4000-8000-00000000c10d" :type :group :enabled? true :name "Shapes · Cue 1.1"
               :target :crowd :track-id track :timeline/start 0.0 :timeline/duration 2.0
               :items [{:id #uuid "00000000-0000-4000-8000-00000000c10e" :type :preset :preset-id :circle :enabled? true}]
-              :recorded {:role :hit :voice :hit :cell [0 0] :vibe :vibe-1 :session :s :pass 1 :allow-audience? false}}]
+              :recorded {:role :hit :voice :hit :cell (tg/ck 0 0) :vibe :vibe-1 :session :s :pass 1 :allow-audience? false}}]
     (events/write-state! update-in (conj (shows/show-path show-id) :items) conj clip)
     (let [ids #(subs/audience-clip-ids (tr-state) (get-in (tr-state) (conj (shows/show-path show-id) :items)))
           canvas-ids #(ui/on-fx-thread

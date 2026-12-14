@@ -2,7 +2,8 @@
   "A cue too heavy for a laser, from the show clock's estimate to the screen: ⚠ on its
    cell, the tooltip naming the laser, and Decimate's advice; the clock ticked from the
    test, nothing streams."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -38,7 +39,7 @@
       (is (= "Too heavy for Laser A: about 8 fps (minimum 20)" (cell-tooltip 7 3)))
       (testing "a light cue gets none"
         (fixtures/play! [6 3] {:items [(assoc ring :id (random-uuid) :params {:num-points 99})]})
-        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings [7 3]])))
+        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings (tg/key-at (state/get-raw-state) [7 3])])))
         (Thread/sleep 400)
         (is (not (ui/visible? "#grid-cell-warning-6-3")))))))
 

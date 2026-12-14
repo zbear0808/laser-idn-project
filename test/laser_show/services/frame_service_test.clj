@@ -1,7 +1,8 @@
 (ns laser-show.services.frame-service-test
   "Frame service: frames by zone and cue destinations independent of the
    preview, preview-data from a tick's cues, and per-item zone routing."
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -771,7 +772,7 @@
   (testing "the cue's Alternate moves its picture, then the show's look (a translate) runs, then the grid's Scale"
     (let [P (the-circle)
           cue (circle-cue (pattern-fx :cue-p :alternate :cue))
-          look [{:offset 0.0 :cells [[0 1]]
+          look [{:offset 0.0 :cells [(tg/ck 0 1)]
                  :effects [{:id :t :effect-id :translate :enabled? true :params {:x 0.1 :y 0.0}}]}]
           grid {:effects [{:id :s :effect-id :scale :enabled? true :params {:x-scale 1.2 :y-scale 1.0 :uniform? false}}]}
           out (frame-service/generate-frames-by-zone

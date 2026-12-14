@@ -1,5 +1,6 @@
 (ns laser-show.events.handlers.grid-trigger-test
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.test :refer [deftest testing is]]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.triggers :as triggers]
@@ -22,7 +23,7 @@
   {:click {:event/type :grid/trigger-cell :col col :row row}
    :key (:dispatch (triggers/handle-input
                     {:state {:config {:input {:trigger-map {{:source :keyboard :id :a}
-                                                            {:type :trigger-cue :target [col row]}}}}}
+                                                            {:type :trigger-cue :target (tg/ck col row)}}}}}
                      :input-event (input-events/trigger :keyboard :a :pressed)
                      :time 1}))})
 
@@ -30,10 +31,14 @@
 
 (defn- show
   [cues]
-  {:chains {:cue-chains cues}
-   :config {:cue {:trigger-mode :default}}
-   :grid {:selected-cell [0 0]}
-   :playback {:active-cues {} :active-cell nil :playing? false}})
+  (tg/placed {:chains {:cue-chains cues}
+              :config {:cue {:trigger-mode :default}}
+              :grid {:selected-cell [0 0]}
+              :playback {:active-cues {} :active-cell nil :playing? false}}))
+
+(def ^:private K (tg/ck 2 1))
+
+(def ^:private K0 (tg/ck 0 0))
 
 (defn- grid-outcome [state]
   {:selected (get-in state [:grid :selected-cell])
@@ -45,16 +50,16 @@
 (deftest grid-trigger-cell-test
   (testing "Triggering cell with content in toggle mode activates playback"
     (let [cue-data {:items [P] :trigger-mode :toggle}
-          initial-state {:chains {:cue-chains {[0 0] cue-data}}
-                         :config {:cue {:trigger-mode :toggle}}
-                         :playback {:active-cues {}}}
+          initial-state (tg/placed {:chains {:cue-chains {[0 0] cue-data}}
+                                    :config {:cue {:trigger-mode :toggle}}
+                                    :playback {:active-cues {}}})
           res (grid/handle {:event/type :grid/trigger-cell
                             :col 0
                             :row 0
                             :state initial-state})
           st (:state res)]
       (is (true? (get-in st [:playback :playing?])))
-      (is (contains? (get-in st [:playback :active-cues]) [0 0]))
+      (is (contains? (get-in st [:playback :active-cues]) K0))
 
       (testing "Triggering again in toggle mode untriggers"
         (let [untrig-res (grid/handle {:event/type :grid/trigger-cell
@@ -63,7 +68,7 @@
                                        :state st})
               untrig-st (:state untrig-res)]
           (is (false? (get-in untrig-st [:playback :playing?])))
-          (is (not (contains? (get-in untrig-st [:playback :active-cues]) [0 0])))))))
+          (is (not (contains? (get-in untrig-st [:playback :active-cues]) K0)))))))
 
   (testing "Triggering empty cell selects it without starting playback"
     (let [initial-state {:chains {:cue-chains {}}
@@ -81,9 +86,9 @@
       (doseq [[source press] (presses A)]
         (testing (name source)
           (let [s1 (pressed s0 press)
-                run (get-in s1 [:playback :active-cues A :run])]
+                run (get-in s1 [:playback :active-cues K :run])]
             (is (uuid? run))
-            (is (= {:selected A :intents {A {:run run}} :active-cell A :playing? true :pulse {:id 1}}
+            (is (= {:selected A :intents {K {:run run}} :active-cell K :playing? true :pulse {:id 1}}
                    (grid-outcome s1)))
             (is (= {:selected A :intents {} :active-cell nil :playing? false :pulse {:id 1}}
                    (grid-outcome (pressed s1 press)))
@@ -93,7 +98,7 @@
     (let [s0 (show {A {:name "Draft" :items [{:type :group :items []}]}})]
       (doseq [[source press] (presses A)]
         (testing (name source)
-          (is (= (assoc s0 :grid {:selected-cell A}) (pressed s0 press)))))
+          (is (= (assoc-in s0 [:grid :selected-cell] A) (pressed s0 press)))))
       (is (= s0 (pressed s0 {:event/type :grid/activate-cell :col 2 :row 1}))
           "a momentary press leaves even the selection as it was")))
 
@@ -104,20 +109,20 @@
       (testing (str what ", " (name source))
         (let [s0 (-> (show {A cue [0 0] {:items [P]}})
                      (assoc-in [:config :cue :trigger-mode] :retrigger)
-                     (assoc :playback {:active-cues {[0 0] {:run r0} A {:run r1 :timeline? true :start-beat 0.0}}
-                                       :active-cell A :playing? true :pulses {:cue {:id 4}}}))
+                     (assoc :playback {:active-cues {K0 {:run r0} K {:run r1 :timeline? true :start-beat 0.0}}
+                                       :active-cell K :playing? true :pulses {:cue {:id 4}}}))
               s1 (pressed s0 press)
-              run (get-in s1 [:playback :active-cues A :run])]
+              run (get-in s1 [:playback :active-cues K :run])]
           (is (and (uuid? run) (not= r1 run)) "a new run")
-          (is (= {:selected A :intents {[0 0] {:run r0} A {:run run :timeline? true :start-beat 0.0}}
-                  :active-cell A :playing? true :pulse {:id 5}}
+          (is (= {:selected A :intents {K0 {:run r0} K {:run run :timeline? true :start-beat 0.0}}
+                  :active-cell K :playing? true :pulse {:id 5}}
                  (grid-outcome s1)))))))
 
   (testing "a timeline following MIDI timecode: a press selects it, and the timecode starts it (plan 10 §7.4)"
     (let [s0 (show {A {:editor-type :timeline :timeline/chase :mtc :items []}})]
       (doseq [[source press] (presses A)]
         (testing (name source)
-          (is (= (assoc s0 :grid {:selected-cell A}) (pressed s0 press)))))))
+          (is (= (assoc-in s0 [:grid :selected-cell] A) (pressed s0 press)))))))
 
   (testing "the show's trigger mode overrides the cue's, unless it is :default"
     (doseq [[show-mode cue-mode does] [[:default :toggle :stop]
@@ -129,37 +134,37 @@
       (testing (str show-mode " over " (pr-str cue-mode) ", " (name source))
         (let [s0 (-> (show {A (cond-> {:items [P]} cue-mode (assoc :trigger-mode cue-mode)) [0 0] {:items [P]}})
                      (assoc-in [:config :cue :trigger-mode] show-mode)
-                     (assoc :playback {:active-cues {[0 0] {:run r0} A {:run r1}}
-                                       :active-cell A :playing? true :pulses {:cue {:id 4}}}))
+                     (assoc :playback {:active-cues {K0 {:run r0} K {:run r1}}
+                                       :active-cell K :playing? true :pulses {:cue {:id 4}}}))
               s1 (pressed s0 press)
               intents (get-in s1 [:playback :active-cues])]
-          (is (= {:run r0} (intents [0 0])) "the other cue plays on")
+          (is (= {:run r0} (intents K0)) "the other cue plays on")
           (case does
-            :stop (do (is (not (contains? intents A)))
+            :stop (do (is (not (contains? intents K)))
                       (is (= {:id 4} (get-in s1 [:playback :pulses :cue])) "stopping doesn't pulse"))
-            :restart (do (is (and (uuid? (:run (intents A))) (not= r1 (:run (intents A)))) "a new run")
+            :restart (do (is (and (uuid? (:run (intents K))) (not= r1 (:run (intents K)))) "a new run")
                          (is (= {:id 5} (get-in s1 [:playback :pulses :cue]))))))))))
 
-(deftest grid-cell-move-migrates-triggers-test
-  (testing "Moving cue cell migrates trigger mappings to new coordinates"
+(deftest grid-cell-move-keeps-triggers-test
+  (testing "A binding names its cue, so a move leaves the trigger map as it was"
     (let [trigger-key {:source :midi :channel 0 :note 60}
-          initial-state {:chains {:cue-chains {[0 0] {:items [:preset]}}}
-                         :config {:input {:trigger-map {trigger-key {:type :trigger-cue :target [0 0]}}}}}
+          initial-state (tg/placed {:chains {:cue-chains {[0 0] {:items [:preset]}}}
+                                    :config {:input {:trigger-map {trigger-key {:type :trigger-cue :target K0}}}}})
           res (grid/handle {:event/type :grid/move-cell
                             :from-col 0 :from-row 0
                             :to-col 2 :to-row 3
                             :state initial-state})
           st (:state res)]
-      (is (= {:type :trigger-cue :target [2 3]}
-             (get-in st [:config :input :trigger-map trigger-key]))))))
+      (is (identical? (get-in initial-state [:config :input :trigger-map]) (get-in st [:config :input :trigger-map])))
+      (is (= K0 (tg/key-at st [2 3]))))))
 
 (deftest grid-cell-clear-removes-triggers-test
   (testing "Clearing cue cell removes associated trigger mappings"
     (let [trigger-key {:source :midi :channel 0 :note 60}
           other-key {:source :midi :channel 0 :note 64}
-          initial-state {:chains {:cue-chains {[0 0] {:items [:preset]}}}
-                         :config {:input {:trigger-map {trigger-key {:type :trigger-cue :target [0 0]}
-                                                        other-key {:type :trigger-cue :target [1 1]}}}}}
+          initial-state (tg/placed {:chains {:cue-chains {[0 0] {:items [:preset]}}}
+                                    :config {:input {:trigger-map {trigger-key {:type :trigger-cue :target K0}
+                                                                   other-key {:type :trigger-cue :target (tg/ck 1 1)}}}}})
           res (grid/handle {:event/type :grid/clear-cell
                             :col 0 :row 0
                             :state initial-state})
@@ -195,30 +200,29 @@
 
 (defn- vibe [state id & ks] (get-in state (into [:config :vibes :library id] ks)))
 
-(deftest grid-cell-move-follows-vibe-pools-test
-  (let [st (:state (grid/handle {:event/type :grid/move-cell
+(deftest grid-cell-move-leaves-vibe-pools-test
+  (let [s0 (starter-vibes)
+        st (:state (grid/handle {:event/type :grid/move-cell
                                  :from-col 0 :from-row 0 :to-col 2 :to-row 3
-                                 :state (starter-vibes)}))]
-    (is (= [[2 3] [1 0] [2 0] [3 0]] (vibe st :vibe-1 :hit :cells)) "the pool keeps its order"))
-  (testing "a moved flash cue, and a playing voice: its release still stops it"
+                                 :state s0}))]
+    (is (identical? (get-in s0 [:config :vibes]) (get-in st [:config :vibes])) "the pools name the cue, wherever it sits")
+    (is (= (tg/ck 0 0) (tg/key-at st [2 3]))))
+  (testing "a moved cue a voice plays: its release still stops it"
     (let [s0 (:state (engine/press (starter-vibes) {:role :hit :time 1000}))
-          [col row] (get-in s0 [:vibe-runtime :voices :hit :cell])
+          k (get-in s0 [:vibe-runtime :voices :hit :cell])
+          [col row] (tg/->slot k)
           moved (:state (grid/handle {:event/type :grid/move-cell
                                       :from-col col :from-row row :to-col 5 :to-row 3 :state s0}))
           released (:state (engine/release moved {:role :hit :time 1400}))]
-      (is (= [5 3] (get-in moved [:vibe-runtime :voices :hit :cell])))
-      (is (some? (get-in moved [:playback :active-cues [5 3]])))
-      (is (nil? (get-in released [:playback :active-cues [5 3]])))))
-  (is (= [5 3] (vibe (:state (grid/handle {:event/type :grid/move-cell
-                                           :from-col 6 :from-row 0 :to-col 5 :to-row 3
-                                           :state (starter-vibes)}))
-                     :vibe-1 :flash :cue))))
+      (is (= k (get-in moved [:vibe-runtime :voices :hit :cell])))
+      (is (some? (get-in moved [:playback :active-cues k])))
+      (is (nil? (get-in released [:playback :active-cues k]))))))
 
 (deftest grid-cell-clear-leaves-vibe-pools-test
   (let [st (:state (grid/handle {:event/type :grid/clear-cell :col 6 :row 0 :state (starter-vibes)}))]
     (is (nil? (vibe st :vibe-1 :flash :cue)))
     (is (= [] (vibe st :vibe-2 :accent :cells)))
-    (is (= [[5 0] [7 0]] (vibe st :vibe-2 :hit :cells)) "other cells stay")))
+    (is (= [(tg/ck 5 0) (tg/ck 7 0)] (vibe st :vibe-2 :hit :cells)) "other cells stay")))
 
 (deftest effects-cell-move-and-clear-follow-fx-sets-test
   (let [s0 (-> (starter-vibes)
@@ -230,7 +234,7 @@
         cleared (:state (effects-handlers/handle {:event/type :effects/clear-cell :col 1 :row 1 :state moved}))]
     (is (= [[1 1]] (vibe moved :vibe-1 :fx)) "the vibe's FX set")
     (is (= [[1 1]] (vibe moved :vibe-2 :flash :fx)) "a flash's effect cells")
-    (is (= [[0 0] [1 0] [2 0] [3 0]] (vibe moved :vibe-1 :hit :cells)) "cue cell [0 0] is another cell")
+    (is (= [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)] (vibe moved :vibe-1 :hit :cells)) "cue cell [0 0] is another cell")
     (is (= [] (vibe cleared :vibe-1 :fx)))
     (is (= [] (vibe cleared :vibe-2 :flash :fx)))))
 
@@ -247,7 +251,7 @@
         (let [s (assoc-in s0 [:config :cue :trigger-mode] :retrigger)
               s1 (run s {:event/type :grid/trigger-cell :col 0 :row 0})
               s2 (run s1 {:event/type :grid/trigger-cell :col 0 :row 0})
-              run-of #(get-in % [:playback :active-cues [0 0] :run])]
+              run-of #(get-in % [:playback :active-cues K0 :run])]
           (is (= [{:id 1} {:id 2}] [(cue-pulse s1) (cue-pulse s2)]))
           (is (not= (run-of s1) (run-of s2)))))
       (testing "a cell trigger, and momentary presses"
@@ -258,13 +262,13 @@
       (testing "a vibe's pick"
         (is (= {:id 1} (cue-pulse (:state (engine/press (starter/apply-starter-vibes s0) {:role :hit :time 1000}))))))
       (testing "a timeline that follows MIDI timecode isn't started, so no pulse"
-        (let [s (assoc-in s0 [:chains :cue-chains [0 1]] {:editor-type :timeline :timeline/chase :mtc
+        (let [s (tg/with-cue s0 [0 1] {:editor-type :timeline :timeline/chase :mtc
                                                           :items [{:type :preset :preset-id :circle}]})]
           (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 0 :row 1}))))
           (is (nil? (cue-pulse (run s {:event/type :grid/activate-cell :col 0 :row 1}))))))
       (testing "an empty cell starts nothing"
         (is (nil? (cue-pulse (run s0 {:event/type :grid/activate-cell :col 7 :row 3}))))
         (testing ", nor one with only a name and an empty group"
-          (let [s (assoc-in s0 [:chains :cue-chains [7 3]] {:name "Draft" :items [{:type :group :items []}]})]
+          (let [s (tg/with-cue s0 [7 3] {:name "Draft" :items [{:type :group :items []}]})]
             (is (nil? (cue-pulse (run s {:event/type :grid/activate-cell :col 7 :row 3}))))
             (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 7 :row 3}))))))))))

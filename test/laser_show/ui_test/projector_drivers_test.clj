@@ -4,7 +4,7 @@
    output runtime, to the loopback LSPS receiver or a recording driver; an add-on's
    driver from a real jar."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.java.io :as io]
             [laser-show.app :as app]
@@ -584,9 +584,9 @@
         (ui/wait-for! #(ui/window-showing? "Turn on Bridge?"))
         (ui/click! robot "#confirm-ok")
         (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors id :enabled?])))
-        (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
+        (events/write-state! tg/with-cue [7 3] (fixtures/circle-cue 300 :zone-group-id :all))
         (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))
+        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 7 3)])))
         (fixtures/with-clock
           (fn [_]
             (ui/click! robot "#stream-btn")

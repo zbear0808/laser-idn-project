@@ -4,7 +4,8 @@
    the newest files only; a clear after a write in flight leaves nothing;
    offered at start unless its source was saved since; a declined copy kept,
    the newest five. Every test works in a temp folder of its own."
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging]
@@ -122,7 +123,7 @@
 
 (deftest a-refused-write-logs-once-test
   (let [ghost {:sha "00000000000000000000000000000000000000000000000000000000000000ab" :name "GHOST.ild" :frames 1}
-        files (assoc-in (rec-files 120.0) ["content.edn" :chains :cue-chains [0 0] :items]
+        files (assoc-in (rec-files 120.0) ["content.edn" :chains :cue-chains (tg/cid 0 0) :items]
                         [{:type :preset :id #uuid "11111111-1111-1111-1111-111111111111" :preset-id :ilda
                           :params {:file ghost} :effects [] :enabled? true}])]
     (is (some? (persistent/save-problem files)) "the fixture is refused")

@@ -3,7 +3,7 @@
    descriptions on a real context: each shows the stored value and edits by an event the
    lock refuses, which with the lock off applies. It sees only what renders here and
    what a change prop sends once; the adapter's own behaviour is applied-value-test's."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
@@ -126,9 +126,9 @@
 (defn- pattern-window
   [pattern mode]
   (cond-> (-> (desc/starter-state)
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc pattern :id pattern-id)])
-              (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}))
-    (= :numeric mode) (desc/run {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+              (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc pattern :id pattern-id)])
+              (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}}))
+    (= :numeric mode) (desc/run {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0]
                                  :effect-instance-id pattern-id :mode :numeric})))
 
 (def ^:private alternate
@@ -285,7 +285,7 @@
 
 (deftest pad-bars-test
   (let [state (-> (desc/starter-state) lasers
-                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc alternate :id pattern-id)]))]
+                  (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc alternate :id pattern-id)]))]
     (check-view!
      {:view "the grid's pad strip: Switch on the bar, on a pattern pad"
       :state state
@@ -294,9 +294,9 @@
 
 (deftest targets-test
   (let [state (-> (desc/starter-state)
-                  (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :auto/left)
+                  (tg/assoc-cue-in [0 0] [:items 0 :target] :auto/left)
                   (desc/run {:event/type :cue-chain/open-editor :col 0 :row 0}))
-        item (get-in state [:chains :cue-chains [0 0] :items 0 :id])
+        item (get-in state (tg/cue-path state [0 0] :items 0 :id))
         set-target {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id item}]
     (check-view!
      {:view "an item's target chip, Combine too"
@@ -367,7 +367,7 @@
   (check-view!
    {:view "the step grid window: its length, Rate, Moves, Follows the pattern pads"
     :state (desc/run (desc/starter-state)
-                     {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key [0 0]} :create-first? true})
+                     {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0)} :create-first? true})
     :desc {:fx/type step-grid-dialog/step-grid-editor-dialog}
     :place shown-grid
     :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :chain/update-param]

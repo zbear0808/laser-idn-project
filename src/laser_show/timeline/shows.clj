@@ -1,12 +1,13 @@
 (ns laser-show.timeline.shows
   "The show library at [:chains :shows] ({uuid show}, a show a timeline cue
-   holding no :id), and the key [:show id] its shows play under beside the
-   grid's [col row]. Pure. cue-at is where a key's cue lives, key-order the
-   one order over keys (plain compare throws on the mix)."
+   holding no :id), and the key [:show id] its shows play under beside a
+   cue's [:cue id] (state.grid). Pure. cue-at is where a key's cue lives,
+   key-order the one order over keys (plain compare throws on the mix)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]))
 
@@ -19,11 +20,6 @@
   "Is k a show's playback key: exactly [:show uuid]?"
   [k]
   (and (vector? k) (= 2 (count k)) (= :show (nth k 0)) (uuid? (nth k 1))))
-
-(defn grid-cell?
-  "Is k a grid cell's playback key: [int int]?"
-  [k]
-  (and (vector? k) (= 2 (count k)) (int? (nth k 0)) (int? (nth k 1))))
 
 (defn key-show-id
   "The show id of a show's playback key, else nil."
@@ -43,11 +39,12 @@
 
 (defn cue-path
   "Where the cue a playback key plays lives: a show's under [:chains
-   :shows], anything else under [:chains :cue-chains] (the grid)."
+   :shows], a cue's [:cue id] under [:chains :cue-chains]; nil for any other
+   key."
   [k]
   (if (play-key? k)
     (show-path (key-show-id k))
-    [:chains :cue-chains k]))
+    (when (grid/cue-key? k) (grid/path k))))
 
 (def untitled
   "The name of a show or track without one."
@@ -66,8 +63,9 @@
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
   [state k]
-  (when (some? k)
-    (get-in state (cue-path k))))
+  (if (play-key? k)
+    (get (get-in state [:chains :shows]) (key-show-id k))
+    (grid/chain state k)))
 
 (defn audition-at
   "The audition {track-id take-id} of the show at playback key k while the
@@ -79,24 +77,28 @@
       (when (and open? (some? show-id) (= show-id (key-show-id k)))
         (not-empty (get-in state [:ui :timeline-editor show-id :audition]))))))
 
-(defn- key-rank ^long [k]
-  (cond (grid-cell? k) 0
-        (play-key? k) 1
-        :else 2))
+(defn- key-rank ^long [slots k]
+  (cond (and (grid/cue-key? k) (contains? @slots (nth k 1))) 0
+        (grid/cue-key? k) 1
+        (play-key? k) 2
+        :else 3))
 
 (defn key-order
-  "Comparator over playback keys: grid cells first, in compare's order as
-   today; then show keys, by their id's string; anything else (nil, a key
-   of another shape) last, by its printed form. Total: it never throws."
-  [a b]
-  (let [ra (key-rank a)
-        rb (key-rank b)]
-    (if (not= ra rb)
-      (compare ra rb)
-      (case ra
-        0 (compare a b)
-        1 (compare (str (key-show-id a)) (str (key-show-id b)))
-        (compare (pr-str a) (pr-str b))))))
+  "A total comparator over playback keys for state: placed cues by slot
+   [col row], then unplaced cues by id, then shows by id, then anything else
+   by its printed form."
+  [state]
+  (let [slots (delay (persistent! (reduce-kv (fn [m slot id] (assoc! m id slot)) (transient {}) (grid/layout state :cues))))]
+    (fn [a b]
+      (let [ra (key-rank slots a)
+            rb (key-rank slots b)]
+        (if (not= ra rb)
+          (compare ra rb)
+          (case ra
+            0 (compare (get @slots (nth a 1)) (get @slots (nth b 1)))
+            1 (compare (str (nth a 1)) (str (nth b 1)))
+            2 (compare (str (key-show-id a)) (str (key-show-id b)))
+            (compare (pr-str a) (pr-str b))))))))
 
 (defn- follows-mtc? [cue]
   (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
@@ -109,11 +111,11 @@
 
 (defn playable-shows
   "{(play-key id) show} of every show following MIDI timecode or the CDJs,
-   and grid cells whose cue follows, by cell: what the show clock chases."
+   and the cues that follow, by cue key: what the show clock chases."
   [state]
-  (let [grid (reduce-kv (fn [acc cell cue] (if (chased? cue) (assoc acc cell cue) acc))
+  (let [grid (reduce-kv (fn [acc id cue] (if (chased? cue) (assoc acc (grid/cue-key id) cue) acc))
                         {}
-                        (get-in state [:chains :cue-chains]))]
+                        (get-in state (grid/chains-path :cues)))]
     (reduce-kv (fn [acc id show] (if (chased? show) (assoc acc (play-key id) show) acc))
                grid
                (get-in state [:chains :shows]))))

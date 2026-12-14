@@ -20,13 +20,14 @@
   :zone-groups {:crowd {:id :crowd :name "Crowd Scanning" :description "Audience scanning projectors" :color "#E67E22"}
                 :graphics {:id :graphics :name "Graphics" :description "Graphics-specific projectors" :color "#9B59B6"}}}
  "show"
- {"project-metadata.edn" {:config {}}
+ {"project-metadata.edn" {:config {}
+                          :grid {:cues {[0 0] #uuid "63756500-0000-0000-0000-000000000000" [1 0] #uuid "63756500-0000-0000-0000-0000000003e8" [2 0] #uuid "63756500-0000-0000-0000-0000000007d0"}}}
   "hardware.edn" {:projectors {}
                   :virtual-projectors {}
                   :rig {:order [:a :b :c :d :e :f]}
                   :zone-groups {:crowd {:id :crowd :name "Crowd Scanning" :color "#E67E22"}
                                 :graphics {:id :graphics :name "Graphics" :color "#9B59B6"}}}
-  "content.edn" {:chains {:cue-chains {[0 0] {:target :crowd :items [{:type :preset :preset-id :circle}]}
-                                       [1 0] {:target :all :items [{:type :preset :preset-id :circle}]}
-                                       [2 0] {:target :graphics :items [{:type :preset :preset-id :circle}]}}
+  "content.edn" {:chains {:cue-chains {#uuid "63756500-0000-0000-0000-000000000000" {:target :crowd :items [{:type :preset :preset-id :circle}]}
+                                       #uuid "63756500-0000-0000-0000-0000000003e8" {:target :all :items [{:type :preset :preset-id :circle}]}
+                                       #uuid "63756500-0000-0000-0000-0000000007d0" {:target :graphics :items [{:type :preset :preset-id :circle}]}}
                          :effect-chains {}}}}}

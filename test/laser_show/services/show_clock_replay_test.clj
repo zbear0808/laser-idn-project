@@ -3,7 +3,7 @@
    frames, its look keeps the live FX set off them, its BLACKOUT darkens
    only it, and an operator's input hands look and bed back until Back to
    show. Fixture: test-resources/recorded-shows/replay-show.edn."
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.color]
@@ -47,7 +47,7 @@
   [shows cues]
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:timing :bpm] 120.0)
-                         (assoc-in [:chains :cue-chains] cues)
+                         (tg/set-cues cues)
                          (assoc-in [:chains :shows] shows)))
   (show-time/reset-runtime!))
 
@@ -95,13 +95,13 @@
     (let [run (fn [show]
                 (init! {s1 show} {[0 0] (grid-cue)})
                 (play! s1 1.0)
-                (trigger! [0 0])
+                (trigger! (tg/ck 0 0))
                 (quiet #(ticks! 0 3)))
           with (run (with-h1-punch (fixture)))
           without (run (without-presses (with-h1-punch (fixture))))]
       (is (< (* 1.3 (width (:all (frames without k1)))) (width (:all (frames with k1))))
           "F's circle punches at its own press")
-      (is (= (frames without [0 0]) (frames with [0 0])) "the grid cue sees no show press")
+      (is (= (frames without (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue sees no show press")
       (is (empty? (:pulses with)) "the snapshot's presses are the live ones: none"))))
 
 (deftest a-grid-reaction-follows-show-presses-on-the-show-only-test
@@ -110,12 +110,12 @@
                 (init! {s1 show} {[0 0] (grid-cue)})
                 (state/swap-state! assoc-in [:chains :effect-chains [3 3]] {:active? true :items [(punch-scale :hit)]})
                 (play! s1 1.0)
-                (trigger! [0 0])
+                (trigger! (tg/ck 0 0))
                 (quiet #(ticks! 0 3)))
           with (run (fixture))
           without (run (without-presses (fixture)))]
       (is (< (* 1.3 (width (:all (frames without k1)))) (width (:all (frames with k1)))))
-      (is (= (frames without [0 0]) (frames with [0 0]))))))
+      (is (= (frames without (tg/ck 0 0)) (frames with (tg/ck 0 0)))))))
 
 (deftest live-press-still-reaches-a-show-test
   (testing "a live HIT reaches F's frames as any cue's, joined with F's own presses"
@@ -168,7 +168,7 @@
                         vr (assoc :vibe-runtime (merge (:vibe-runtime %) vr))))
   (play! s1 beat)
   (doseq [id (keys extra-shows)] (play! id beat))
-  (trigger! [0 0])
+  (trigger! (tg/ck 0 0))
   (quiet #(ticks! 0 n)))
 
 (def ^:private fx-set
@@ -184,7 +184,7 @@
           off (run-f (fixture) 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
       (is (seq (frames on k1)))
       (is (= (frames hop-only k1) (frames on k1)) "F: as if only the FX set's Zone hop were on")
-      (is (not= (frames off [0 0]) (frames on [0 0])) "the grid cue: the FX set applies")))
+      (is (not= (frames off (tg/ck 0 0)) (frames on (tg/ck 0 0))) "the grid cue: the FX set applies")))
   (testing "a show with no FX item gets the whole live grid, as today"
     (let [plain (without (fixture) :f1 :f2 :f3 :f4)
           on (run-f plain 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
@@ -268,8 +268,8 @@
         with (run-f (fixture) 5.5 2 :extra-shows other)
         none (run-f (without (fixture) :b1) 5.5 2 :extra-shows other)]
     (is (= {} (frames with k1)))
-    (is (seq (frames with [0 0])))
-    (is (= (frames none [0 0]) (frames with [0 0])) "the grid cue as without b1")
+    (is (seq (frames with (tg/ck 0 0))))
+    (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue as without b1")
     (is (= (frames none (shows/play-key s2)) (frames with (shows/play-key s2))) "the second show as without b1")))
 
 (deftest an-fx-items-zone-pattern-never-plays-at-replay-test
@@ -315,10 +315,10 @@
    (state/swap-state! #(-> %
                            (starter/apply-starter-cue-chains)
                            (starter/apply-starter-vibes)
-                           (assoc-in [:chains :cue-chains [0 0]] (grid-cue))
+                           (tg/with-cue [0 0] (grid-cue))
                            (assoc-in [:chains :effect-chains [0 1]] (assoc (get fx-set [0 1]) :active? false))
-                           (assoc-in [:chains :cue-chains [3 3]] (grid-cue))
-                           (assoc-in [:config :vibes :library :vibe-1 :bed] [3 3])
+                           (tg/with-cue [3 3] (grid-cue))
+                           (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 3 3))
                            (assoc-in [:config :vibes :library :vibe-1 :fx] [[0 1]])))
    (fire! {:event/type :vibe/select :vibe :vibe-1})
    (play! s1 2.0)))
@@ -474,7 +474,7 @@
                         vr (assoc :vibe-runtime (merge (:vibe-runtime %) vr))))
   (faders! levels)
   (play! s1 beat)
-  (trigger! [0 0])
+  (trigger! (tg/ck 0 0))
   (quiet #(ticks! 0 1))
   (when overridden (swap! show-time/!runtime assoc-in [:automation :overridden k1] overridden))
   (quiet #(ticks! 1 n)))
@@ -502,7 +502,7 @@
   (testing "the curve reaches only F: the grid cue beside it, and the snapshot's live faders, as without it"
     (let [with (run-faders (curves-only) 5.0 1 {:slider-1 0.8} :chains live-master)
           none (run-faders (without (curves-only) :a1 :a3) 5.0 1 {:slider-1 0.8} :chains live-master)]
-      (is (= (frames none [0 0]) (frames with [0 0])))
+      (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))))
       (is (= {:slider-1 0.8 :slider-2 nil} (select-keys (merge {:slider-2 nil} (:faders with)) [:slider-1 :slider-2])))
       (is (near? 0.5 (get-in with [:automation :slider-1])) "the meters' show value")
       (is (nil? (get-in none [:automation :slider-1])) "a2 still plays there, on slot 2"))))
@@ -522,7 +522,7 @@
           none (run (without show :a2))]
       (is (< (* 2.5 (width (:all (frames none k1)))) (width (:all (frames with k1))))
           "at 6.5 a2 is at 1.0 (1.5x) where the live fader is at 0 (0.5x)")
-      (is (= (frames none [0 0]) (frames with [0 0])) "the grid cue's Morph follows the live fader")
+      (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue's Morph follows the live fader")
       (is (near? 1.0 (get-in with [:automation :slider-2]))))))
 
 (deftest live-master-caps-fader-automation-test

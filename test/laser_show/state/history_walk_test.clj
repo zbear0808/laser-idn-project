@@ -4,9 +4,10 @@
    and k redos (as after, redo empty). An edit is one step or none, a gesture
    one; non-undoable events leave the stacks; the unsaved flag always matches.
    UNDO_FUZZ_SEED=<seed>, UNDO_FUZZ_SEEDS=<n>."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.test-support.pipeline :as pipeline]
@@ -53,7 +54,7 @@
 
 (defn- one-of [^SplittableRandom rng xs] (when (seq xs) (nth (vec xs) (.nextInt rng (count xs)))))
 
-(defn- cue-cells [state] (sort (keys (get-in state [:chains :cue-chains]))))
+(defn- cue-cells [state] (sort (keys (get-in state [:grid :cues]))))
 (defn- effect-cells [state] (sort (keys (get-in state [:chains :effect-chains]))))
 (defn- projector-ids [state] (sort (keys (:projectors state))))
 (defn- show-ids [state] (sort (keys (get-in state [:chains :shows]))))
@@ -68,7 +69,7 @@
 (defn- preset-item
   [rng state]
   (one-of rng (for [cell (cue-cells state)
-                    [i item] (map-indexed vector (get-in state [:chains :cue-chains cell :items]))
+                    [i item] (map-indexed vector (get-in state (tg/cue-path state cell :items)))
                     :when (= :preset (:type item))]
                 [cell i item])))
 
@@ -91,7 +92,7 @@
      (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
                        {:event/type :cue-chain/set-trigger-mode :col c :row r :fx/event {:id (one-of rng [:toggle :retrigger])}}))
      (fn [^SplittableRandom rng state] (when-let [[[c r] i] (preset-item rng state)]
-                                         {:event/type :chain/update-param :domain :cue-chains :entity-key [c r]
+                                         {:event/type :chain/update-param :domain :cue-chains :entity-key (grid-layout/id-at state :cues [c r])
                                           :effect-path [i] :param-key :red :value (one-of rng [0.0 0.5 1.0])}))
      (fn [rng state] (when-let [[c r] (one-of rng (effect-cells state))] {:event/type :effects/clear-cell :col c :row r}))
      (fn [rng state] (when-let [[fc fr] (one-of rng (effect-cells state))]
@@ -187,7 +188,7 @@
   (when-let [[[c r] i] (preset-item rng state)]
     {:kind :gesture :id (UUID. (.nextLong rng) (.nextLong rng))
      :events (vec (for [v (take (inc (.nextInt rng 3)) (shuffle-with rng [0.2 0.4 0.6 0.8]))]
-                    {:event/type :chain/update-param :domain :cue-chains :entity-key [c r]
+                    {:event/type :chain/update-param :domain :cue-chains :entity-key (grid-layout/id-at state :cues [c r])
                      :effect-path [i] :param-key :green :value v}))}))
 
 (defn- next-step

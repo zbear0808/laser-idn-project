@@ -2,7 +2,7 @@
   "laser-show.vibes.engine: one test per row of the press-and-release table
    (plans/2026-11-18-vibe-mode/01@f4139d43 §7), then the beyond-vibe cases. States are
    the starter cues and vibes; times are the events' own (ms)."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -19,8 +19,8 @@
 (defn- starter
   []
   (-> (vibe-starter/state)
-      (assoc-in [:chains :cue-chains [0 1]] shape)
-      (assoc-in [:chains :cue-chains [1 1]] shape)
+      (tg/with-cue (tg/ck 0 1) shape)
+      (tg/with-cue (tg/ck 1 1) shape)
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})
       (assoc-in [:chains :effect-chains [1 3]] {:items [{:effect-id :hue-shift}] :active? false})))
 
@@ -38,7 +38,7 @@
 (defn- playing [state] (set (keys (get-in state [:playback :active-cues]))))
 (defn- fx-on? [state cell] (true? (get-in state [:chains :effect-chains cell :active?])))
 
-(def ^:private pool-1 #{[0 0] [1 0] [2 0] [3 0]})
+(def ^:private pool-1 #{(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)})
 
 (deftest a-bad-bpm-times-the-phrase-gap-at-the-default-test
   (doseq [bad [##NaN ##Inf "60" nil]]
@@ -107,8 +107,8 @@
   (let [s1 (press (starter) :hit 1000)
         {:keys [state dispatch]} (engine/press s1 {:role :accent :time 1520})
         {:keys [cell run]} (rt state :voices :accent)]
-    (is (= [4 0] cell))
-    (is (= {:run run :decay-beats 2.0 :hold? true} (intent state [4 0])))
+    (is (= (tg/ck 4 0) cell))
+    (is (= {:run run :decay-beats 2.0 :hold? true} (intent state (tg/ck 4 0))))
     (is (= (rt s1 :voices :hit) (rt state :voices :hit)) "HIT untouched")
     (is (= (intent s1 (rt s1 :voices :hit :cell)) (intent state (rt s1 :voices :hit :cell))))
     (is (nil? dispatch) "only HIT taps the tempo")))
@@ -122,13 +122,13 @@
         accent (press hit :accent 1520)]
     (is (= {:run (rt hit :voices :hit :run) :decay-beats 1.0 :hold? true} (intent hit (rt hit :voices :hit :cell)))
         "HIT without a mode or a length decays over 1 beat, as a new vibe's")
-    (is (= {:run (rt accent :voices :accent :run) :decay-beats 2.0 :hold? true} (intent accent [4 0]))
+    (is (= {:run (rt accent :voices :accent :run) :decay-beats 2.0 :hold? true} (intent accent (tg/ck 4 0)))
         "ACCENT over 2, as a new vibe's")))
 
 (defn- sustained-hit
   []
   (-> (starter)
-      (with-vibe :vibe-1 {:hit {:cells [[0 0]] :select :shuffle :mode :sustain}})
+      (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0)] :select :shuffle :mode :sustain}})
       (tap :hit 1000)
       (tap :accent 1100)))
 
@@ -137,28 +137,28 @@
         hit-run (rt s1 :voices :hit :run)
         s2 (press s1 :flash 1200)
         flash-run (rt s2 :voices :flash :run)]
-    (is (= #{[0 0] [4 0]} (playing s1)))
-    (is (nil? (intent s2 [4 0])) "a decaying voice is dropped, not restored")
+    (is (= #{(tg/ck 0 0) (tg/ck 4 0)} (playing s1)))
+    (is (nil? (intent s2 (tg/ck 4 0))) "a decaying voice is dropped, not restored")
     (is (nil? (rt s2 :voices :accent)))
-    (is (nil? (intent s2 [0 0])) "the sustained hit steps aside")
-    (is (= {:hit {:cell [0 0] :mode :sustain}} (rt s2 :duck)))
-    (is (= {:run flash-run :hold? true} (intent s2 [6 0])))
-    (is (= #{[6 0]} (playing s2)))
+    (is (nil? (intent s2 (tg/ck 0 0))) "the sustained hit steps aside")
+    (is (= {:hit {:cell (tg/ck 0 0) :mode :sustain}} (rt s2 :duck)))
+    (is (= {:run flash-run :hold? true} (intent s2 (tg/ck 6 0))))
+    (is (= #{(tg/ck 6 0)} (playing s2)))
     (testing "row 7: the release"
       (let [s3 (release s2 :flash 1800)
             {:keys [cell run]} (rt s3 :voices :hit)]
-        (is (nil? (intent s3 [6 0])))
-        (is (= [0 0] cell))
+        (is (nil? (intent s3 (tg/ck 6 0))))
+        (is (= (tg/ck 0 0) cell))
         (is (not= hit-run run) "started again as a new run")
-        (is (= {:run run} (intent s3 [0 0])))
+        (is (= {:run run} (intent s3 (tg/ck 0 0))))
         (is (empty? (rt s3 :duck)))
-        (is (= #{[0 0]} (playing s3)) "the accent doesn't come back")
+        (is (= #{(tg/ck 0 0)} (playing s3)) "the accent doesn't come back")
         (is (nil? (rt s3 :voices :flash)))
         (is (nil? (rt s3 :held :flash)))))))
 
 (deftest flash-fx-switches-and-restores-test
   (let [s0 (-> (starter)
-               (with-vibe :vibe-1 {:flash {:cue [6 0] :fx [[0 3] [1 3]] :solo? false}})
+               (with-vibe :vibe-1 {:flash {:cue (tg/ck 6 0) :fx [[0 3] [1 3]] :solo? false}})
                (assoc-in [:chains :effect-chains [1 3] :active?] true)
                (tap :hit 1000))
         hit (rt s0 :voices :hit)
@@ -166,11 +166,11 @@
     (is (fx-on? s1 [0 3]))
     (is (= [[0 3]] (rt s1 :voices :flash :fx-on)) "[1 3] was on already: not the flash's")
     (is (= hit (rt s1 :voices :hit)) "not solo: the hit plays on")
-    (is (= #{(:cell hit) [6 0]} (playing s1)))
+    (is (= #{(:cell hit) (tg/ck 6 0)} (playing s1)))
     (let [s2 (release s1 :flash 1500)]
       (is (not (fx-on? s2 [0 3])) "what it switched on is switched off")
       (is (fx-on? s2 [1 3]) "what was on stays on")
-      (is (nil? (intent s2 [6 0]))))
+      (is (nil? (intent s2 (tg/ck 6 0)))))
     (testing "a flash of effect cells only"
       (let [s (with-vibe (starter) :vibe-1 {:flash {:cue nil :fx [[0 3]] :solo? true}})
             s1 (press s :flash 1000)]
@@ -181,19 +181,19 @@
 (defn- two-looks
   []
   (-> (starter)
-      (with-vibe :vibe-1 {:hit {:cells [[0 0]] :select :shuffle :mode :sustain} :bed [0 1] :fx [[0 3]]})
-      (with-vibe :vibe-2 {:bed [1 1] :fx [[1 3]]})))
+      (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0)] :select :shuffle :mode :sustain} :bed (tg/ck 0 1) :fx [[0 3]]})
+      (with-vibe :vibe-2 {:bed (tg/ck 1 1) :fx [[1 3]]})))
 
 (deftest vibe-tap-next-wraps-test
   (let [s1 (-> (two-looks) (tap :hit 1000) (tap :accent 1100))
         bags (rt s1 :bags)]
     (is (= :vibe-1 (rt s1 :current)))
-    (is (= #{[0 0] [4 0] [0 1]} (playing s1)) "the first press entered vibe-1: its bed plays")
+    (is (= #{(tg/ck 0 0) (tg/ck 4 0) (tg/ck 0 1)} (playing s1)) "the first press entered vibe-1: its bed plays")
     (is (fx-on? s1 [0 3]))
     (let [s2 (-> s1 (press :vibe 1000) (release :vibe 1200))]
       (is (= [:vibe-2 1200] [(rt s2 :current) (rt s2 :entered-at)]))
-      (is (= #{[4 0] [1 1]} (playing s2)) "old bed and sustain voices stop, the decaying accent plays on, the new bed starts")
-      (is (= [1 1] (rt s2 :voices :bed :cell)))
+      (is (= #{(tg/ck 4 0) (tg/ck 1 1)} (playing s2)) "old bed and sustain voices stop, the decaying accent plays on, the new bed starts")
+      (is (= (tg/ck 1 1) (rt s2 :voices :bed :cell)))
       (is (not (fx-on? s2 [0 3])) "old FX set off")
       (is (fx-on? s2 [1 3]) "new FX set on")
       (is (= [[1 3]] (rt s2 :fx-on)))
@@ -201,7 +201,7 @@
       (testing "it wraps"
         (let [s3 (-> s2 (press :vibe 2000) (release :vibe 2100))]
           (is (= :vibe-1 (rt s3 :current)))
-          (is (= #{[4 0] [0 1]} (playing s3)))
+          (is (= #{(tg/ck 4 0) (tg/ck 0 1)} (playing s3)))
           (is (= [true false] [(fx-on? s3 [0 3]) (fx-on? s3 [1 3])])))))))
 
 (deftest vibe-hold-locks-test
@@ -212,12 +212,12 @@
 
 (deftest blackout-is-sticky-test
   (let [s0 (-> (two-looks)
-               (with-vibe :vibe-1 {:flash {:cue [6 0] :fx [[1 3]] :solo? false}})
+               (with-vibe :vibe-1 {:flash {:cue (tg/ck 6 0) :fx [[1 3]] :solo? false}})
                (press :hit 1000)
                (tap :accent 1100)
                (press :flash 1200))
         {:keys [state dispatch]} (engine/press s0 {:role :blackout :time 1300})]
-    (is (= #{[0 0] [4 0] [6 0] [0 1]} (playing s0)))
+    (is (= #{(tg/ck 0 0) (tg/ck 4 0) (tg/ck 6 0) (tg/ck 0 1)} (playing s0)))
     (is (empty? (playing state)) "every voice stopped")
     (is (= [{} {} {} []] [(rt state :held) (rt state :voices) (rt state :duck) (rt state :fx-on)]))
     (is (not-any? #(fx-on? state %) [[0 3] [1 3]]) "the FX set and the flash's effect cells off")
@@ -244,9 +244,9 @@
         {:keys [cell run]} (rt state :voices :bed)]
     (is (false? (rt state :blackout?)))
     (is (= {:event/type :transport/play} dispatch))
-    (is (= [0 1] cell) "the bed starts again")
+    (is (= (tg/ck 0 1) cell) "the bed starts again")
     (is (not= bed-run run))
-    (is (= #{[0 1]} (playing state)) "the sustained hit doesn't")
+    (is (= #{(tg/ck 0 1)} (playing state)) "the sustained hit doesn't")
     (is (fx-on? state [0 3]) "and the FX set")))
 
 (deftest blackout-on-is-idempotent-test
@@ -290,7 +290,7 @@
     (is (false? (rt state :blackout?)))
     (is (= {} (rt state :held)))
     (is (= 10500 (rt state :entered-at)))
-    (is (= [0 1] (rt state :voices :bed :cell)) "the bed comes back")
+    (is (= (tg/ck 0 1) (rt state :voices :bed :cell)) "the bed comes back")
     (is (fx-on? state [0 3]) "and the FX set")
     (is (= {:event/type :transport/play} dispatch) "then the held cues, through Play")))
 
@@ -316,14 +316,14 @@
 
 (deftest empty-pool-reports-a-problem-test
   (let [s0 (-> (starter)
-               (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0] [2 0]] :select :shuffle :mode :decay :beats 1.0}})
-               (update-in [:chains :cue-chains] dissoc [1 0])
-               (assoc-in [:chains :cue-chains [2 0] :items] []))]
-    (is (= [[0 0]] (rt (tap s0 :hit 1000) :bags [:vibe-1 :hit] :items)) "the bag is over the one playable cell")
-    (is (= #{[0 0]} (set (map #(rt % :voices :hit :cell) (rest (reductions #(tap %1 :hit %2) s0 [1000 2000 3000])))))
+               (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0)] :select :shuffle :mode :decay :beats 1.0}})
+               (update-in [:chains :cue-chains] dissoc (tg/cid 1 0))
+               (tg/assoc-cue-in (tg/ck 2 0) [:items] []))]
+    (is (= [(tg/ck 0 0)] (rt (tap s0 :hit 1000) :bags [:vibe-1 :hit] :items)) "the bag is over the one playable cell")
+    (is (= #{(tg/ck 0 0)} (set (map #(rt % :voices :hit :cell) (rest (reductions #(tap %1 :hit %2) s0 [1000 2000 3000])))))
         "and plays it every time")
     (let [s1 (press s0 :accent 900)
-          empty (update-in s1 [:chains :cue-chains] dissoc [0 0])
+          empty (update-in s1 [:chains :cue-chains] dissoc (tg/cid 0 0))
           s2 (press empty :hit 1000)]
       (is (= {:role :hit :why :empty-pool} (rt s2 :problem)))
       (is (= (-> empty
@@ -345,7 +345,7 @@
 
 (deftest gate-mode-stops-on-any-release-test
   (let [s1 (-> (starter)
-               (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :shuffle :mode :gate}})
+               (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :shuffle :mode :gate}})
                (press :hit 1000))
         {:keys [cell run]} (rt s1 :voices :hit)]
     (is (= {:run run} (intent s1 cell)) "no decay: it plays while held")
@@ -353,7 +353,7 @@
 
 (deftest sustain-mode-stays-until-replaced-test
   (let [s1 (-> (starter)
-               (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :shuffle :mode :sustain}})
+               (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :shuffle :mode :sustain}})
                (press :hit 1000)
                (release :hit 1400))
         {c1 :cell r1 :run} (rt s1 :voices :hit)]
@@ -370,8 +370,8 @@
               (release :accent 1050)
               (release :hit 1100))]
     (is (nil? (rt s :voices :hit)) "held 1.1 s: cut")
-    (is (= #{[4 0]} (playing s)) "beyond-vibe releasing_main_does_not_cut_sub_cue")
-    (is (false? (:hold? (intent s [4 0]))))))
+    (is (= #{(tg/ck 4 0)} (playing s)) "beyond-vibe releasing_main_does_not_cut_sub_cue")
+    (is (false? (:hold? (intent s (tg/ck 4 0)))))))
 
 (deftest flash-release-stops-its-own-voice-after-a-vibe-change-test
   (let [s0 (-> (starter)
@@ -380,9 +380,9 @@
                (press :flash 100))
         s1 (-> s0 (press :vibe 200) (release :vibe 300))
         s2 (release s1 :flash 400)]
-    (is (contains? (playing s0) [6 0]))
+    (is (contains? (playing s0) (tg/ck 6 0)))
     (is (= :vibe-2 (rt s1 :current)))
-    (is (nil? (intent s2 [6 0])) "vibe-1's solo flash stops, though vibe-2's flash is effect cells")
+    (is (nil? (intent s2 (tg/ck 6 0))) "vibe-1's solo flash stops, though vibe-2's flash is effect cells")
     (is (not (fx-on? s2 [0 3])) "and vibe-2's flash isn't touched")
     (is (nil? (rt s2 :voices :flash)))
     (is (empty? (rt s2 :duck)))))
@@ -395,47 +395,47 @@
     (is (= :locked (rt s :rotation)))))
 
 (deftest sequence-select-walks-in-order-test
-  (let [s0 (with-vibe (starter) :vibe-1 {:hit {:cells [[3 0] [0 0] [2 0]] :select :sequence :mode :decay :beats 1.0}})
+  (let [s0 (with-vibe (starter) :vibe-1 {:hit {:cells [(tg/ck 3 0) (tg/ck 0 0) (tg/ck 2 0)] :select :sequence :mode :decay :beats 1.0}})
         cells (map #(rt % :voices :hit :cell) (rest (reductions #(tap %1 :hit %2) s0 (range 1000 8000 1000))))]
-    (is (= [[3 0] [0 0] [2 0] [3 0] [0 0] [2 0] [3 0]] cells))))
+    (is (= [(tg/ck 3 0) (tg/ck 0 0) (tg/ck 2 0) (tg/ck 3 0) (tg/ck 0 0) (tg/ck 2 0) (tg/ck 3 0)] cells))))
 
 (deftest never-stops-someone-elses-cue-test
-  (let [s1 (-> (starter) (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :sequence :mode :decay :beats 1.0}})
+  (let [s1 (-> (starter) (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :sequence :mode :decay :beats 1.0}})
                (press :hit 1000))
-        theirs (update s1 :playback cue-timing/activate-cue [0 0] :their-run {})]
+        theirs (update s1 :playback cue-timing/activate-cue (tg/ck 0 0) :their-run {})]
     (testing "the release finds the voice's run gone"
       (let [s (release theirs :hit 1400)]
-        (is (= {:run :their-run} (intent s [0 0])))
+        (is (= {:run :their-run} (intent s (tg/ck 0 0))))
         (is (nil? (rt s :voices :hit)))))
     (testing "nor does the next press stop it"
       (let [s (-> theirs (release :hit 1050) (press :hit 2000))]
-        (is (= {:run :their-run} (intent s [0 0])))
-        (is (= [1 0] (rt s :voices :hit :cell)))))
+        (is (= {:run :their-run} (intent s (tg/ck 0 0))))
+        (is (= (tg/ck 1 0) (rt s :voices :hit :cell)))))
     (testing "nor does blackout, which stops every voice"
       (let [s (press theirs :blackout 1500)]
-        (is (= {:run :their-run} (intent s [0 0])))
+        (is (= {:run :their-run} (intent s (tg/ck 0 0))))
         (is (empty? (rt s :voices)))))
     (testing "nor does leaving a vanished vibe's look, which stops its bed"
-      (let [s0 (-> (starter) (with-vibe :vibe-2 {:bed [1 1]}) (press :vibe 0) (release :vibe 100))
+      (let [s0 (-> (starter) (with-vibe :vibe-2 {:bed (tg/ck 1 1)}) (press :vibe 0) (release :vibe 100))
             gone (-> s0
-                     (update :playback cue-timing/activate-cue [1 1] :their-run {})
+                     (update :playback cue-timing/activate-cue (tg/ck 1 1) :their-run {})
                      (update-in [:config :vibes :library] dissoc :vibe-2)
                      (assoc-in [:config :vibes :order] [:vibe-1]))
             s (press gone :hit 1000)]
-        (is (= [1 1] (rt s0 :voices :bed :cell)))
+        (is (= (tg/ck 1 1) (rt s0 :voices :bed :cell)))
         (is (= :vibe-1 (rt s :current)))
-        (is (= {:run :their-run} (intent s [1 1])))))))
+        (is (= {:run :their-run} (intent s (tg/ck 1 1))))))))
 
 (deftest vanished-vibe-falls-back-test
-  (let [s1 (-> (starter) (with-vibe :vibe-2 {:bed [1 1]}) (press :vibe 0) (release :vibe 100))
+  (let [s1 (-> (starter) (with-vibe :vibe-2 {:bed (tg/ck 1 1)}) (press :vibe 0) (release :vibe 100))
         gone (-> s1
                  (update-in [:config :vibes :library] dissoc :vibe-2)
                  (assoc-in [:config :vibes :order] [:vibe-1]))
         s2 (press gone :hit 1000)]
-    (is (= [:vibe-2 [1 1]] [(rt s1 :current) (rt s1 :voices :bed :cell)]))
+    (is (= [:vibe-2 (tg/ck 1 1)] [(rt s1 :current) (rt s1 :voices :bed :cell)]))
     (is (= [:vibe-1 1000] [(rt s2 :current) (rt s2 :entered-at)]) "the first of :order")
     (is (contains? pool-1 (rt s2 :voices :hit :cell)))
-    (is (nil? (intent s2 [1 1])) "the gone vibe's bed stops")
+    (is (nil? (intent s2 (tg/ck 1 1))) "the gone vibe's bed stops")
     (testing "with no vibes left: a problem, no exception"
       (let [none (assoc-in gone [:config :vibes] library/empty-library)]
         (doseq [role [:hit :accent :flash]]
@@ -465,24 +465,24 @@
     (is (nil? (intent ended cell)) "the clock ended its run")
     (is (nil? (rt (press ended :accent 1500) :voices :hit)) "the next event forgets the voice")
     (testing "a flash whose cue went keeps its effect cells to switch off"
-      (let [s (-> (with-vibe (starter) :vibe-1 {:flash {:cue [6 0] :fx [[0 3]] :solo? false}})
+      (let [s (-> (with-vibe (starter) :vibe-1 {:flash {:cue (tg/ck 6 0) :fx [[0 3]] :solo? false}})
                   (press :flash 1000)
-                  (update :playback cue-timing/deactivate-cue [6 0]))
+                  (update :playback cue-timing/deactivate-cue (tg/ck 6 0)))
             s' (press s :hit 1100)]
         (is (= {:fx [[0 3]] :fx-on [[0 3]] :solo? false} (rt s' :voices :flash)))
         (is (not (fx-on? (release s' :flash 1200) [0 3])))))))
 
 (deftest hit-during-a-solo-flash-waits-for-its-release-test
   (let [s0 (-> (starter)
-               (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :sequence :mode :sustain}})
+               (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :sequence :mode :sustain}})
                (press :flash 1000))
         {:keys [state dispatch]} (engine/press s0 {:role :hit :time 1100})]
-    (is (= #{[6 0]} (playing state)) "the solo flash plays alone (beyond-vibe janitor.rs:27-40)")
+    (is (= #{(tg/ck 6 0)} (playing state)) "the solo flash plays alone (beyond-vibe janitor.rs:27-40)")
     (is (= {:hit {:mode :sustain}} (rt state :duck)) "a :sustain press waits for the flash")
     (is (= (rt s0 :bags) (rt state :bags)) "and picks nothing yet: no cell loses its turn")
     (is (= {:at 1100 :src :input} (rt state :held :hit)))
     (is (= {:event/type :timing/tap-tempo :input-time 1100} dispatch) "the press still taps")
-    (is (= {[0 0] [:sustain]} (let [s (release state :flash 1200)]
+    (is (= {(tg/ck 0 0) [:sustain]} (let [s (release state :flash 1200)]
                                 {(rt s :voices :hit :cell) [(rt s :voices :hit :mode)]}))
         "it picks and starts when the flash lets go")
     (testing "a :decay press is lost, and leaves the bag as it was"
@@ -496,7 +496,7 @@
         (is (= (rt s1 :bags) (rt s :bags)))))
     (testing "a :gate press let go of before the flash plays nothing"
       (let [s (-> (starter)
-                  (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :sequence :mode :gate}})
+                  (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :sequence :mode :gate}})
                   (press :flash 1000) (press :hit 1100) (release :hit 1200) (release :flash 1300))]
         (is (empty? (playing s)))
         (is (nil? (rt s :bags [:vibe-1 :hit])))))))
@@ -520,13 +520,13 @@
 
 (deftest release-all-lets-go-of-one-source-test
   (let [s0 (-> (starter)
-               (with-vibe :vibe-1 {:flash {:cue [6 0] :fx [] :solo? false}})
+               (with-vibe :vibe-1 {:flash {:cue (tg/ck 6 0) :fx [] :solo? false}})
                (press :hit 1000)
                (#(:state (engine/press % {:role :flash :time 1010 :src :pad})))
                (press :vibe 1020))
         s1 (:state (engine/release-all s0 {:only :pad :time 1030}))]
     (is (= #{:hit :vibe} (set (keys (rt s1 :held)))) "only the pad's hold")
-    (is (nil? (intent s1 [6 0])))
+    (is (nil? (intent s1 (tg/ck 6 0))))
     (is (some? (rt s1 :voices :hit)))
     (let [s2 (:state (engine/release-all s1 {:only nil :time 1040}))]
       (is (empty? (rt s2 :held)))
@@ -584,21 +584,21 @@
 
 (deftest removing-the-current-vibe-leaves-its-look-test
   (let [s0 (-> (starter)
-               (with-vibe :vibe-1 {:fx [[0 3]] :bed [0 1]})
-               (with-vibe :vibe-2 {:fx [[1 3]] :bed [1 1]})
+               (with-vibe :vibe-1 {:fx [[0 3]] :bed (tg/ck 0 1)})
+               (with-vibe :vibe-2 {:fx [[1 3]] :bed (tg/ck 1 1)})
                (tap :hit 1000))
         hit (rt s0 :voices :hit)
         s1 (edited s0 2000 library/remove-vibe :vibe-1)]
-    (is (and (fx-on? s0 [0 3]) (some? (intent s0 [0 1]))) "vibe-1's look: its FX set and its bed")
+    (is (and (fx-on? s0 [0 3]) (some? (intent s0 (tg/ck 0 1)))) "vibe-1's look: its FX set and its bed")
     (is (not (fx-on? s1 [0 3])) "its FX set goes off")
-    (is (nil? (intent s1 [0 1])) "its bed stops")
+    (is (nil? (intent s1 (tg/ck 0 1))) "its bed stops")
     (is (= [:vibe-2 2000] [(rt s1 :current) (rt s1 :entered-at)]) "the first of :order takes over (01 invariant 9)")
-    (is (and (fx-on? s1 [1 3]) (= [1 1] (rt s1 :voices :bed :cell))) "with its look")
+    (is (and (fx-on? s1 [1 3]) (= (tg/ck 1 1) (rt s1 :voices :bed :cell))) "with its look")
     (is (= (:run hit) (:run (intent s1 (:cell hit)))) "a decaying HIT plays out, as after a switch")
     (testing "the last vibe: its look goes, and nothing is current"
       (let [s2 (edited s1 3000 library/remove-vibe :vibe-2)]
         (is (not (fx-on? s2 [1 3])))
-        (is (nil? (intent s2 [1 1])))
+        (is (nil? (intent s2 (tg/ck 1 1))))
         (is (nil? (rt s2 :current)))))
     (testing "another vibe: nothing plays differently"
       (is (= (:vibe-runtime s0) (:vibe-runtime (edited s0 2000 library/remove-vibe :vibe-2)))))
@@ -641,49 +641,49 @@
         (is (and (not (fx-on? s3 [0 3])) (fx-on? s3 [1 3])))))))
 
 (deftest bed-edits-restart-the-bed-test
-  (let [s0 (-> (starter) (with-vibe :vibe-1 {:bed [0 1]}) (tap :hit 1000))
+  (let [s0 (-> (starter) (with-vibe :vibe-1 {:bed (tg/ck 0 1)}) (tap :hit 1000))
         bed (rt s0 :voices :bed)
-        s1 (edited s0 2000 library/set-single :vibe-1 :bed [1 1])]
-    (is (= [0 1] (:cell bed)))
-    (is (nil? (intent s1 [0 1])) "the old bed stops")
-    (is (and (= [1 1] (rt s1 :voices :bed :cell)) (some? (intent s1 [1 1]))) "the new one plays, as the bed")
+        s1 (edited s0 2000 library/set-single :vibe-1 :bed (tg/ck 1 1))]
+    (is (= (tg/ck 0 1) (:cell bed)))
+    (is (nil? (intent s1 (tg/ck 0 1))) "the old bed stops")
+    (is (and (= (tg/ck 1 1) (rt s1 :voices :bed :cell)) (some? (intent s1 (tg/ck 1 1)))) "the new one plays, as the bed")
     (testing "cleared, it stops"
       (let [s2 (edited s1 3000 library/set-single :vibe-1 :bed nil)]
-        (is (nil? (intent s2 [1 1])))
+        (is (nil? (intent s2 (tg/ck 1 1))))
         (is (nil? (rt s2 :voices :bed)))))
     (testing "an edit that leaves the bed as it is doesn't restart it"
       (is (= bed (rt (edited s0 2000 library/rename-vibe :vibe-1 "Calm") :voices :bed))))
     (testing "a bed cell the grid started again is the grid's: it plays on"
       (let [taken (:state (handlers/handle-event {:event/type :grid/activate-cell :col 0 :row 1 :time 1500 :state s0}))
-            s (edited taken 2000 library/set-single :vibe-1 :bed [1 1])]
-        (is (not= (:run bed) (:run (intent taken [0 1]))))
-        (is (= (intent taken [0 1]) (intent s [0 1])))
-        (is (= [1 1] (rt s :voices :bed :cell)))))
+            s (edited taken 2000 library/set-single :vibe-1 :bed (tg/ck 1 1))]
+        (is (not= (:run bed) (:run (intent taken (tg/ck 0 1)))))
+        (is (= (intent taken (tg/ck 0 1)) (intent s (tg/ck 0 1))))
+        (is (= (tg/ck 1 1) (rt s :voices :bed :cell)))))
     (testing "Allow audience cells: an audience bed plays only while the vibe allows it"
       (let [crowd (-> s0
-                      (assoc-in [:chains :cue-chains [1 1] :target] :crowd)
-                      (edited 2000 library/set-single :vibe-1 :bed [1 1]))
+                      (tg/assoc-cue-in (tg/ck 1 1) [:target] :crowd)
+                      (edited 2000 library/set-single :vibe-1 :bed (tg/ck 1 1)))
             allowed (edited crowd 3000 library/set-role-option :vibe-1 nil :allow-audience? true)]
-        (is (nil? (intent crowd [0 1])))
-        (is (nil? (intent crowd [1 1])) "not allowed: it doesn't start")
-        (is (= [1 1] (rt allowed :voices :bed :cell)))
-        (is (nil? (intent (edited allowed 4000 library/set-role-option :vibe-1 nil :allow-audience? false) [1 1])))))
+        (is (nil? (intent crowd (tg/ck 0 1))))
+        (is (nil? (intent crowd (tg/ck 1 1))) "not allowed: it doesn't start")
+        (is (= (tg/ck 1 1) (rt allowed :voices :bed :cell)))
+        (is (nil? (intent (edited allowed 4000 library/set-role-option :vibe-1 nil :allow-audience? false) (tg/ck 1 1))))))
     (testing "while a solo flash holds the bed back, the new bed waits for its release"
-      (let [s (-> s0 (press :flash 1500) (edited 2000 library/set-single :vibe-1 :bed [1 1]))]
-        (is (nil? (intent s [1 1])))
-        (is (= {:cell [1 1]} (rt s :duck :bed)))
-        (is (= [1 1] (rt (release s :flash 2500) :voices :bed :cell)))))))
+      (let [s (-> s0 (press :flash 1500) (edited 2000 library/set-single :vibe-1 :bed (tg/ck 1 1)))]
+        (is (nil? (intent s (tg/ck 1 1))))
+        (is (= {:cell (tg/ck 1 1)} (rt s :duck :bed)))
+        (is (= (tg/ck 1 1) (rt (release s :flash 2500) :voices :bed :cell)))))))
 
 (deftest pool-edits-wait-for-the-next-press-test
   (let [s0 (-> (starter)
-               (with-vibe :vibe-1 {:hit {:cells [[0 0] [1 0]] :select :sequence :mode :sustain}})
+               (with-vibe :vibe-1 {:hit {:cells [(tg/ck 0 0) (tg/ck 1 0)] :select :sequence :mode :sustain}})
                (tap :hit 1000))
         {:keys [cell run]} (rt s0 :voices :hit)
-        s1 (edited s0 2000 library/toggle-cell :vibe-1 :hit [0 0])]
-    (is (= [0 0] cell))
+        s1 (edited s0 2000 library/toggle-cell :vibe-1 :hit (tg/ck 0 0))]
+    (is (= (tg/ck 0 0) cell))
     (is (= run (:run (intent s1 cell))) "the cue a press started plays on")
     (is (= (:vibe-runtime s0) (:vibe-runtime s1)))
-    (is (= [1 0] (rt (press s1 :hit 3000) :voices :hit :cell)) "the next press picks from the pool as it is now")))
+    (is (= (tg/ck 1 0) (rt (press s1 :hit 3000) :voices :hit :cell)) "the next press picks from the pool as it is now")))
 
 (deftest edits-after-an-undo-converge-test
   (testing "an undo took the vibe that plays away (an undo runs no handler): the next edit leaves its look"
@@ -858,9 +858,9 @@
       (is (some? (rt s :voices :hit)) "HIT played its cue all the same")))
   (testing "the flash's: its cue plays, the pattern stays off, and no pad says it had nothing to play"
     (let [s (-> (crowd-rig)
-                (with-vibe :vibe-1 {:flash {:cue [6 0] :fx [[0 3] [2 3]] :solo? true}})
+                (with-vibe :vibe-1 {:flash {:cue (tg/ck 6 0) :fx [[0 3] [2 3]] :solo? true}})
                 (press :flash 1000))]
-      (is (some? (intent s [6 0])))
+      (is (some? (intent s (tg/ck 6 0))))
       (is (fx-on? s [0 3]))
       (is (not (fx-on? s [2 3])))
       (is (= {:why :audience-fx :cell [2 3]} (rt s :problem)))))

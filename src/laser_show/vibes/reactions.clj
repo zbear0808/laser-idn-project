@@ -11,7 +11,8 @@
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.state.grid :as grid]))
 
 (defn- envelope [source lo hi & {:as opts}]
   (merge {:type :envelope :active? true :source source :min lo :max hi
@@ -218,7 +219,6 @@
   [state vibe-id & {:keys [own?]}]
   (if-let [vibe (get-in state [:config :vibes :library vibe-id])]
     (let [effect-chains (get-in state [:chains :effect-chains])
-          cue-chains (get-in state [:chains :cue-chains])
           on-grid (when-not own?
                     (sort-by (fn [[col row]] [row col]) (keep (fn [[cell c]] (when (:active? c) cell)) effect-chains)))
           cells (distinct (concat (for [cell (concat (:fx vibe) (get-in vibe [:flash :fx]) on-grid)] [:effects cell])
@@ -227,7 +227,7 @@
                                         :when cell]
                                     [:cues cell])))]
       (reduce (fn [acc [grid cell]]
-                (let [chain (get (if (= :effects grid) effect-chains cue-chains) cell)
+                (let [chain (if (= :effects grid) (get effect-chains cell) (grid/chain state cell))
                       entry {:grid grid :cell cell :name (display-name grid chain (:name vibe))}]
                   (reduce (fn [acc role] (update acc role (fnil conj []) entry))
                           acc

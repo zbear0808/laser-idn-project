@@ -1,6 +1,7 @@
 (ns laser-show.events.menu-handlers-test
   "Tests for menu event handlers, focusing on Edit menu clipboard operations."
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
    [laser-show.events.handlers.effects :as effects-handlers]
@@ -15,15 +16,15 @@
 (def sample-state-with-cues
   (-> base-state
       (assoc-in [:ui :active-tab] :grid)
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:preset-id :circle}]})
+      (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
       (assoc-in [:grid :selected-cell] [0 0])))
 
 (def sample-state-playing
   (-> base-state
       (assoc-in [:ui :active-tab] :grid)
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:preset-id :circle}]})
+      (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
       (assoc-in [:grid :selected-cell] nil)
-      (assoc-in [:playback :active-cues [0 0]] {:trigger-time 1000})))
+      (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1000})))
 
 (def sample-state-with-effects
   (-> base-state
@@ -59,10 +60,10 @@
           state (-> base-state
                     (assoc-in [:ui :active-tab] :grid)
                     (assoc-in [:grid :selected-cell] nil)
-                    (assoc-in [:chains :cue-chains [1 0]] {:items [{:preset-id :square}]})
+                    (tg/with-cue [1 0] {:items [{:preset-id :square}]})
                     (assoc-in [:chains :shows u] {:editor-type :timeline :items []})
                     (assoc-in [:playback :active-cues] (array-map (shows/play-key u) {:run (random-uuid)}
-                                                                  [1 0] {:run (random-uuid)})))
+                                                                  (tg/ck 1 0) {:run (random-uuid)})))
           result (menu/handle {:event/type :edit/copy :state state :time 77})]
       (is (= :cue-chain (get-in result [:state :ui :clipboard :type])))
       (is (= {:items [{:preset-id :square}]} (get-in result [:state :ui :clipboard :data]))))))
@@ -87,7 +88,7 @@
           event {:event/type :edit/paste
                  :state state}
           result (menu/handle event)]
-      (is (= clipboard-data (get-in result [:state :chains :cue-chains [1 1]])))
+      (is (= clipboard-data (get-in (:state result) (tg/cue-path (:state result) [1 1]))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest edit-paste-with-an-empty-slot-asks-for-the-system-clipboard-test
@@ -104,7 +105,7 @@
     (let [event {:event/type :edit/clear-cell
                  :state sample-state-with-cues}
           result (menu/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
+      (is (nil? (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest edit-copy-on-an-empty-cell-keeps-the-clipboard-test
@@ -117,7 +118,7 @@
   (testing "a clip of an empty cell (another build's, read from the OS clipboard) never empties a cell"
     (let [state (assoc-in sample-state-with-cues [:ui :clipboard] {:type :cue-chain :data nil :copied-at 1})
           result (menu/handle {:event/type :edit/paste :state state :time 9})]
-      (is (= {:items [{:preset-id :circle}]} (get-in result [:state :chains :cue-chains [0 0]]))))))
+      (is (= {:items [{:preset-id :circle}]} (get-in (:state result) (tg/cue-path (:state result) [0 0])))))))
 
 (deftest edit-cell-commands-test
   (testing "Edit > Copy, Paste and Clear Cell: the cell event each becomes on each tab, or none"
@@ -126,7 +127,8 @@
                       (assoc-in [:ui :active-tab] tab)
                       (assoc-in [:grid :selected-cell] grid-cell)
                       (assoc-in [:effects :selected-cell] effects-cell)
-                      (assoc-in [:playback :active-cues] (zipmap playing (repeat {:run 1})))))
+                      (tg/set-cues (zipmap playing (repeat {:items [{:preset-id :circle}]})))
+                      (assoc-in [:playback :active-cues] (zipmap (map tg/k playing) (repeat {:run 1})))))
           sent (fn [op s]
                  (let [calls (atom [])
                        record (fn [event] (swap! calls conj (select-keys event [:event/type :col :row])) {:state (:state event)})

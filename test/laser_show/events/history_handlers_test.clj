@@ -1,5 +1,5 @@
 (ns laser-show.events.history-handlers-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -19,8 +19,7 @@
   (-> (domains/build-initial-state)
       (assoc-in [:grid :size] [8 4])
       (assoc-in [:timing :bpm] 120.0)
-      (assoc-in [:chains :cue-chains [0 0] :items]
-                [{:id item-id
+      (tg/assoc-cue-in [0 0] [:items] [{:id item-id
                   :type :preset
                   :preset-id :test-preset
                   :enabled? true
@@ -35,10 +34,10 @@
 (def pipeline events/handle-event-pipeline)
 
 (def edit-size {:event/type :chain/update-param
-                :domain :cue-chains :entity-key [0 0] :effect-path [0]
+                :domain :cue-chains :entity-key (tg/cid 0 0) :effect-path [0]
                 :param-key :size :value 2.0})
 
-(defn- size-of [s] (get-in s [:chains :cue-chains [0 0] :items 0 :params :size]))
+(defn- size-of [s] (get-in s (tg/cue-path s [0 0] :items 0 :params :size)))
 
 (def ^:private press-g #uuid "00000000-0000-0000-0000-0000000016c1")
 (def ^:private press-h #uuid "00000000-0000-0000-0000-0000000016c2")
@@ -63,21 +62,21 @@
     (let [s0 (test-state)
           s1 (:state (pipeline {:event/type :grid/clear-cell :col 0 :row 0 :state s0}))
           h1 (:history s1)]
-      (is (nil? (get-in s1 [:chains :cue-chains [0 0]])))
+      (is (nil? (get-in s1 (tg/cue-path s1 [0 0]))))
       (is (true? (history/can-undo? h1)))
       (is (false? (history/can-redo? h1)))
       (is (= "Clear Cell" (history/undo-label h1)))
 
       (let [s2 (:state (pipeline {:event/type :edit/undo :state s1}))
             h2 (:history s2)]
-        (is (= 1 (count (get-in s2 [:chains :cue-chains [0 0] :items]))))
+        (is (= 1 (count (get-in s2 (tg/cue-path s2 [0 0] :items)))))
         (is (false? (history/can-undo? h2)))
         (is (true? (history/can-redo? h2)))
         (is (= "Clear Cell" (history/redo-label h2)))
 
         (let [s3 (:state (pipeline {:event/type :edit/redo :state s2}))
               h3 (:history s3)]
-          (is (nil? (get-in s3 [:chains :cue-chains [0 0]])))
+          (is (nil? (get-in s3 (tg/cue-path s3 [0 0]))))
           (is (true? (history/can-undo? h3)))
           (is (false? (history/can-redo? h3))))))))
 
@@ -196,10 +195,10 @@
         list-event (fn [type & {:as extra}]
                      (merge {:event/type type
                              :component-id component-id
-                             :items-path [:chains :cue-chains [0 0] :items]
+                             :items-path [:chains :cue-chains (tg/cid 0 0) :items]
                              :item-id item-id
                              :on-change-event :chain/set-items
-                             :on-change-params {:domain :cue-chains :entity-key [0 0]}}
+                             :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}}
                             extra))
         label-after #(history/undo-label (:history (pipeline/run-event base %)))]
     (is (= "Delete Item(s)" (label-after (list-event :list/delete-selected))))
@@ -208,9 +207,9 @@
     (is (= "Enable/Disable Item" (label-after (list-event :list/set-enabled :enabled? false))))
     (testing "collapse is view state: no undo step"
       (let [grouped (pipeline/run-event base (list-event :list/group-selected))
-            group-id (:id (first (get-in grouped [:chains :cue-chains [0 0] :items])))
+            group-id (:id (first (get-in grouped (tg/cue-path grouped [0 0] :items))))
             collapsed (pipeline/run-event grouped (list-event :list/toggle-collapse :item-id group-id))]
-        (is (true? (get-in collapsed [:chains :cue-chains [0 0] :items 0 :collapsed?])))
+        (is (true? (get-in collapsed (tg/cue-path collapsed [0 0] :items 0 :collapsed?))))
         (is (= (pipeline/undo-depth grouped) (pipeline/undo-depth collapsed)))))))
 
 (deftest coalesced-events-form-one-undo-step-test
@@ -240,13 +239,12 @@
 (deftest undo-prunes-active-cues-for-removed-cells-test
   (let [s0 (test-state)
         s1 (-> s0
-               (pipeline/run-event {:event/type :chain/set-items :domain :cue-chains :entity-key [3 3]
-                     :items [{:id #uuid "44444444-4444-4444-4444-444444444444" :type :preset}]})
-               (assoc-in [:playback :active-cues [3 3]] {:trigger-time 1})
-               (assoc-in [:playback :active-cues [0 0]] {:trigger-time 1}))
+               (pipeline/run-event {:event/type :cue-chain/add-preset :col 3 :row 3 :item-id :circle})
+               (#(assoc-in % [:playback :active-cues (tg/key-at % [3 3])] {:trigger-time 1}))
+               (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1}))
         s2 (pipeline/run-event s1 {:event/type :edit/undo})]
-    (is (nil? (get-in s2 [:chains :cue-chains [3 3]])))
-    (is (= #{[0 0]} (set (keys (get-in s2 [:playback :active-cues])))))))
+    (is (nil? (get-in s2 (tg/cue-path s2 [3 3]))))
+    (is (= #{(tg/ck 0 0)} (set (keys (get-in s2 [:playback :active-cues])))))))
 
 (def ^:private show-u #uuid "00000000-0000-0000-0000-0000000005a1")
 
@@ -263,13 +261,13 @@
 
 (deftest undo-removing-show-stops-it-test
   (testing "the undo takes the show away: its key goes, the grid cue plays on"
-    (let [s0 (play (test-state) [0 0])
+    (let [s0 (play (test-state) (tg/ck 0 0))
           s1 (pipeline/run-event s0 {:event/type :shows/create :title "Added"})
           id (first (get-in s1 [:ui :shows :selected]))
           s2 (pipeline/run-event (play s1 (shows/play-key id)) {:event/type :edit/undo})]
       (is (some? (get-in s1 [:chains :shows id])))
       (is (not (contains? (get-in s2 [:chains :shows]) id)))
-      (is (= #{[0 0]} (set (keys (get-in s2 [:playback :active-cues])))))
+      (is (= #{(tg/ck 0 0)} (set (keys (get-in s2 [:playback :active-cues])))))
       (is (true? (get-in s2 [:playback :playing?])))))
   (testing "the show was the only cue: the transport stops"
     (let [s1 (pipeline/run-event (test-state) {:event/type :shows/create :title "Added"})
@@ -304,12 +302,12 @@
 
 (def ^:private grid-id #uuid "00000000-0000-0000-0000-0000000016d1")
 (def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000016d2")
-(def ^:private grid-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id grid-id})
+(def ^:private grid-target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id grid-id})
 
 (defn- valid-events
   []
   (let [s (-> (test-state)
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
+              (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
               (pipeline/run-event {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
         press {:editor-id grid-session :target grid-target :history/gesture-id press-g}
         pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
@@ -329,7 +327,7 @@
                      :input/update-cell-trigger-action
                      (let [s (-> (persistent/begin-document (test-state))
                                  (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue}))]
-                       {:state s :target-action {:type :trigger-cue :target [0 0]}
+                       {:state s :target-action {:type :trigger-cue :target (tg/ck 0 0)}
                         :document-id (get-in s [:project :document-id]) :fx/event :momentary}))]
     (doseq [event-type (keys history-handlers/event-descriptions)]
       (let [event (get valid event-type {:state (test-state)})
@@ -457,7 +455,7 @@
   (testing "a show that skipped normalization is normalized on open as a backfill"
     (let [raw (-> (clean-state)
                   (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
-                                                          :items (get-in (clean-state) [:chains :cue-chains [0 0] :items])})
+                                                          :items (get-in (clean-state) (tg/cue-path (clean-state) [0 0] :items))})
                   history/mark-clean)
           s0 (pipeline/run-event raw edit-size)
           s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id timeline-u})
@@ -470,12 +468,12 @@
 
 (deftest pipeline-normalizes-items-added-by-cue-chain-editor-test
   (let [s0 (-> (clean-state)
-               (update-in [:chains :cue-chains [0 0]] model/convert-to-timeline {})
+               (tg/update-cue-in [0 0] [] model/convert-to-timeline {})
                history/mark-clean)
         steps (pipeline/undo-depth s0)
         s1 (pipeline/run-event s0 {:event/type :cue-chain/add-preset :col 0 :row 0 :preset-id :circle})
-        items (get-in s1 [:chains :cue-chains [0 0] :items])
-        leaf-ids (model/leaf-track-ids (get-in s1 [:chains :cue-chains [0 0] :tracks]))]
+        items (get-in s1 (tg/cue-path s1 [0 0] :items))
+        leaf-ids (model/leaf-track-ids (get-in s1 (tg/cue-path s1 [0 0] :tracks)))]
     (is (= 2 (count items)))
     (is (every? #(number? (:timeline/start %)) items))
     (is (every? #(number? (:timeline/duration %)) items))
@@ -660,7 +658,7 @@
     (is (= 1 (pipeline/undo-depth s)))))
 
 (deftest learned-binding-is-undoable-and-unsaved-test
-  (let [target {:type :trigger-cue :target [0 0]}
+  (let [target {:type :trigger-cue :target (tg/ck 0 0)}
         input {:type :note-on :source :midi :channel 0 :note 60 :velocity 1.0}
         s0 (persistent/begin-document (clean-state))
         doc (get-in s0 [:project :document-id])
@@ -717,8 +715,8 @@
         (let [started (pipeline/run-event s0 {:event/type :grid/trigger-cell :col 0 :row 0})
               stopped (pipeline/run-event started {:event/type :grid/trigger-cell :col 0 :row 0})
               selected (pipeline/run-event stopped {:event/type :grid/trigger-cell :col 1 :row 0})]
-          (is (some? (get-in started [:playback :active-cues [0 0]])))
-          (is (nil? (get-in stopped [:playback :active-cues [0 0]])))
+          (is (some? (get-in started [:playback :active-cues (tg/ck 0 0)])))
+          (is (nil? (get-in stopped [:playback :active-cues (tg/ck 0 0)])))
           (is (= [1 0] (get-in selected [:grid :selected-cell])) "an empty neighbour, selected")
           (doseq [s [started stopped selected]]
             (kept s0 s)))))

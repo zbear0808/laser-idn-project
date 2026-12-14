@@ -2,7 +2,7 @@
   "Zone patterns: the Pattern chip, the pattern window and its fold, the Zone tab and an
    empty effects cell's menu, the pads and STEP; texts are asserted through the fns that
    make them."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -26,7 +26,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- cue [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row]]))
+(defn- cue [col row] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [col row])))
 
 (defn- cue-pattern [] (first (:zone-patterns (cue 0 0))))
 
@@ -82,7 +82,7 @@
 
 (deftest pattern-window-shows-the-fold-test
   (lasers! 3)
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
+  (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
   (fixtures/open-cue-editor! 0 0)
   (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
   (let [^MenuItem edit (some #(when (= "Edit pattern…" (ui/menu-label %)) %) (ui/menu-items (ui/query "#pattern-chip-cue")))]
@@ -112,7 +112,7 @@
     (ui/click! (ui/robot) "#zone-pattern-place-remove-2")
     (ui/wait-for! #(= [:auto/left :auto/right] (get-in (cue-pattern) [:params :zones]))))
   (testing "Chase shows Path and Width"
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :style] :chase)
+    (events/write-state! tg/assoc-cue-in [0 0] [:zone-patterns 0 :params :style] :chase)
     (ui/wait-for! #(some? (ui/query "#zone-pattern-row-path")))
     (is (some? (ui/query "#zone-pattern-row-width"))))
   (testing "Remove takes the pattern away and closes the window"
@@ -125,10 +125,9 @@
   (let [robot (ui/robot)
         param #(get-in (cue-pattern) [:params %])]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-                              (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                                        [(assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000000c1")])))
-    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+                              (tg/assoc-cue-in [0 0] [:name] "Beams")
+                              (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000000c1")])))
+    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}})
     (ui/wait-for! #(ui/window-showing? window-title))
     (ui/wait-for! #(some? (ui/query "#zone-pattern-row-offset .modulator-toggle")))
     (ui/click! robot "#zone-pattern-row-offset .modulator-toggle")
@@ -270,7 +269,7 @@
 
 (deftest cue-reroute-chip-adds-and-opens-test
   (lasers! 3)
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
+  (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
   (let [robot (ui/robot)]
     (fixtures/open-cue-editor! 0 0)
     (ui/wait-for! #(some? (ui/query "#cue-reroute-chip")))
@@ -298,7 +297,7 @@
       (is (= 1 (count (filter #(= :reroute (:effect-id %)) (:zone-patterns (cue 0 0)))))))
     (testing "the Pattern chip's window edits the pattern, wherever the Reroute is"
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
-      (events/write-state! update-in [:chains :cue-chains [0 0] :zone-patterns] conj
+      (events/write-state! tg/update-cue-in [0 0] [:zone-patterns] conj
                            (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000000c7"))
       (ui/wait-for! #(= [:reroute :zone-pattern] (mapv :effect-id (:zone-patterns (cue 0 0)))))
       (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
@@ -334,7 +333,7 @@
 (defn- uses-a-pattern!
   ([] (uses-a-pattern! {}))
   ([extra]
-   (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
+   (events/write-state! tg/assoc-cue-in [0 0] [:zone-patterns]
                         [(-> (zone-patterns/preset-instance :alternate :cue)
                              (assoc :id pattern-id)
                              (update :params merge extra))])))
@@ -444,7 +443,7 @@
     (is (= (pattern-pads/tooltip :step nil) (ui/tooltip-text "#pattern-pad-step")))
     (ui/assert-text! "#pattern-pad-step-count" "0")
     (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
-    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])))
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])))
     (fixtures/with-clock
      (fn [_]
        (testing "the cue plays its pattern at step 0 before a press"
@@ -463,7 +462,7 @@
         push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode codes)) (ui/sync-fx!))
         zones #(get-in (cue-pattern) [:params :zones])]
     (lasers! 3)
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
+    (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
     (fixtures/open-cue-editor! 0 0)
     (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
     (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   Left ⇄ Right")
@@ -495,10 +494,9 @@
         undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
     (lasers! 3)
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-                              (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                                        [(assoc (zone-patterns/preset-instance :alternate :cue) :id pattern-id)])))
-    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+                              (tg/assoc-cue-in [0 0] [:name] "Beams")
+                              (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :alternate :cue) :id pattern-id)])))
+    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}})
     (ui/wait-for! #(ui/window-showing? window-title))
     (ui/wait-for! #(true? (ui/ticked "#zone-pattern-source-auto")))
     (events/dispatch! {:event/type :vibe/set-show-lock :locked? true})
@@ -553,11 +551,11 @@
   [pattern selector]
   (lasers! 3)
   (events/write-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-                            (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc pattern :id pattern-id)])))
-  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+                            (tg/assoc-cue-in [0 0] [:name] "Beams")
+                            (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc pattern :id pattern-id)])))
+  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}})
   (ui/wait-for! #(ui/window-showing? window-title))
-  (events/dispatch! {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+  (events/dispatch! {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0]
                      :effect-instance-id pattern-id :mode :numeric})
   (ui/wait-for! #(some? (ui/query selector))))
 

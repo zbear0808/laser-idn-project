@@ -1,12 +1,13 @@
 (ns laser-show.animation.chain-paths
   "Where each chain domain keeps its items in app state, and its editor's UI
    state. Pure."
-  (:require [laser-show.timeline.shows :as shows]))
+  (:require [laser-show.state.grid :as grid]
+            [laser-show.timeline.shows :as shows]))
 
 (defn chain-config
-  "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain
-   at entity-key: :effect-chains, :cue-chains, :projector-effects, or inside a
-   cue (:timeline-items, :timeline-tracks, :cue-zone-patterns, by playback key)."
+  "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain at
+   entity-key: an effect cell's slot, a cue's id, a projector, or inside a cue
+   by playback key (:timeline-items, :timeline-tracks, :cue-zone-patterns)."
   [domain entity-key]
   (let [base-path (case domain
                     (:timeline-items :timeline-tracks :cue-zone-patterns) (shows/cue-path entity-key)
@@ -39,10 +40,10 @@
    :zone-patterns for :cue-zone-patterns, an effects cell's :items for
    :effect-chains; nil for any other domain or entity-key shape."
   [domain entity-key]
-  (when (and (contains? #{:cue-zone-patterns :effect-chains} domain)
-             (or (and (vector? entity-key)
-                      (= 2 (count entity-key))
-                      (every? nat-int? entity-key))
-                 (and (= :cue-zone-patterns domain)
-                      (shows/play-key? entity-key))))
+  (when (or (and (= :effect-chains domain)
+                 (vector? entity-key)
+                 (= 2 (count entity-key))
+                 (every? nat-int? entity-key))
+            (and (= :cue-zone-patterns domain)
+                 (or (grid/cue-key? entity-key) (shows/play-key? entity-key))))
     (:items-path (chain-config domain entity-key))))

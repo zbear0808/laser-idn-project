@@ -3,6 +3,7 @@
    edit takes only a plain colour for the effect it names by instance, an :int
    param stores a whole number, and calibration edits find their effect."
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects.intensity]
    [laser-show.animation.effects.points]
@@ -78,10 +79,10 @@
         white {:red 1.0 :green 1.0 :blue 1.0}
         set-color (fn [id] {:id id :effect-id :set-color :enabled? true :params white})
         pick (fn [domain & {:as more}]
-               (merge {:domain domain :entity-key [0 0] :effect-instance-id a :effect-path [0] :color [0.0 0.5 1.0]}
+               (merge {:domain domain :entity-key (if (= :cue-chains domain) (tg/cid 0 0) [0 0]) :effect-instance-id a :effect-path [0] :color [0.0 0.5 1.0]}
                       more))
         commit (fn [state event]
-                 (params/handle-update-color-param state (chain-paths/chain-config (:domain event) [0 0]) event))
+                 (params/handle-update-color-param state (chain-paths/chain-config (:domain event) (:entity-key event)) event))
         colour-of #(select-keys (get-in %1 (conj %2 :params)) [:red :green :blue])
         lands-on (fn [state event leaf]
                    (let [after (commit state event)]
@@ -97,16 +98,16 @@
         (let [unnamed (assoc-in {} cell [(set-color a)])]
           (is (identical? unnamed (commit unnamed (assoc event :effect-instance-id nil))) "an instance it can't find: nothing"))))
     (testing "a cue item's effect: the owner, then the effect among its own"
-      (let [root [:chains :cue-chains [0 0] :items]
+      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
             event (pick :cue-chains :owner-id p)
             moved (assoc-in {} root [{:id other :type :preset :preset-id :circle :effects [(set-color b)]}
                                      {:id p :type :preset :preset-id :circle :effects [(set-color b) (set-color a)]}])]
         (lands-on moved event (conj root 1 :effects 1))
         (is (identical? moved (commit moved (dissoc event :owner-id))) "no owner named: nothing")))
     (testing "one that names no instance, only a place: nothing"
-      (let [root [:chains :cue-chains [0 0] :items]
+      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
             items (assoc-in {} root [{:id p :type :preset :preset-id :circle :params (assoc white :radius 0.5)}])]
-        (is (identical? items (commit items {:domain :cue-chains :entity-key [0 0] :effect-path [0] :color [0.0 0.5 1.0]})))))))
+        (is (identical? items (commit items {:domain :cue-chains :entity-key (tg/cid 0 0) :effect-path [0] :color [0.0 0.5 1.0]})))))))
 
 (deftest update-param-rounds-an-int-param-test
   (let [cell (assoc-in {} [:chains :effect-chains [0 0] :items]
@@ -126,13 +127,12 @@
       (is (= {:type :sine :min 1.0 :max 2.0} (param (commit {:param-key :kpps :fx/event {:type :sine :min 1.0 :max 2.0}}) 0 :kpps)))
       (is (false? (param (commit {:param-key :kpps :fx/event false}) 0 :kpps))))
     (testing "a preset's :int parameter, in a cue chain"
-      (let [cue (assoc-in {} [:chains :cue-chains [0 0] :items]
-                          [{:id #uuid "eeeeeeee-0000-0000-0000-0000000000e3" :type :preset :preset-id :star
+      (let [cue (tg/assoc-cue-in {} [0 0] [:items] [{:id #uuid "eeeeeeee-0000-0000-0000-0000000000e3" :type :preset :preset-id :star
                             :params {:spikes 5 :outer-radius 0.5}}])
-            cue-config (chain-paths/chain-config :cue-chains [0 0])
+            cue-config (chain-paths/chain-config :cue-chains (tg/cid 0 0))
             edited #(params/handle-update-param cue cue-config {:effect-path [0] :param-key %1 :fx/event %2})]
-        (is (= 7 (get-in (edited :spikes 6.7) [:chains :cue-chains [0 0] :items 0 :params :spikes])))
-        (is (= 0.45 (get-in (edited :outer-radius 0.45) [:chains :cue-chains [0 0] :items 0 :params :outer-radius]))
+        (is (= 7 (get-in (edited :spikes 6.7) (tg/cue-path (edited :spikes 6.7) [0 0] :items 0 :params :spikes))))
+        (is (= 0.45 (get-in (edited :outer-radius 0.45) (tg/cue-path (edited :outer-radius 0.45) [0 0] :items 0 :params :outer-radius)))
             "its :float parameter keeps its decimals")))))
 
 (deftest update-param-unchecked-checkbox-test

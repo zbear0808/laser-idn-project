@@ -3,7 +3,7 @@
    editors, the grid's badges and column targets, the show's default on the
    Zone Groups tab. What a chip says for a state (where an inherited target
    comes from, the cue editor's footer) is laser-show.views.zones-desc-test's."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -19,7 +19,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- cue [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row]]))
+(defn- cue [col row] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [col row])))
 
 (defn- combine-boxes
   [selector]
@@ -95,8 +95,8 @@
   (let [[circle square] (:items (cue 0 0))]
     (events/dispatch! {:event/type :list/perform-drop :component-id [:cue-chain 0 0]
                        :dragging-ids #{(:id square)} :target-id (:id circle) :drop-position :before
-                       :items-path [:chains :cue-chains [0 0] :items]
-                       :on-change-event :chain/set-items :on-change-params {:domain :cue-chains :entity-key [0 0]}})
+                       :items-path [:chains :cue-chains (tg/cid 0 0) :items]
+                       :on-change-event :chain/set-items :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
     (ui/wait-for! #(= (mapv :id [square circle]) (mapv :id (:items (cue 0 0)))))
     (ui/wait-for! #(some (fn [i] (= "   Right" (ui/on-fx-thread (fn [] (.getText ^MenuItem i)))))
                          (row-target-items "Circle")))
@@ -117,9 +117,9 @@
     (is (some? item) "Circle's Target menu offers Right")
     (ui/on-fx-thread #(do (events/dispatch! {:event/type :list/perform-drop :component-id [:cue-chain 0 0]
                                              :dragging-ids #{(:id square)} :target-id (:id circle) :drop-position :before
-                                             :items-path [:chains :cue-chains [0 0] :items]
+                                             :items-path [:chains :cue-chains (tg/cid 0 0) :items]
                                              :on-change-event :chain/set-items
-                                             :on-change-params {:domain :cue-chains :entity-key [0 0]}})
+                                             :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
                           (.fire ^MenuItem item)))
     (ui/wait-for! #(= (mapv :id [square circle]) (mapv :id (:items (cue 0 0)))))
     (is (events/flush!))
@@ -209,8 +209,8 @@
 
 (deftest grid-badge-and-column-target-test
   (events/write-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :auto/left)
-                            (assoc-in [:chains :cue-chains [1 0]] {:items [{:type :preset :id :b1 :preset-id :wave
+                            (tg/assoc-cue-in [0 0] [:items 0 :target] :auto/left)
+                            (tg/with-cue [1 0] {:items [{:type :preset :id :b1 :preset-id :wave
                                                                             :params {} :effects []}]})))
   (testing "a cue's badge, top right, and its line in the cell's tooltip"
     (ui/wait-for! #(some? (ui/query "#grid-cell-badge-0-0")))

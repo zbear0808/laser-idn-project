@@ -2,7 +2,7 @@
   "What the grid cell and both editors show of a cue too heavy for a laser, as
    descriptions, from the warning the show clock writes: ⚠ on the cell, the editors'
    line naming the laser and heaviest item, none once it stops."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.test-support.desc :as desc]
@@ -48,19 +48,19 @@
   []
   (-> (desc/starter-state)
       with-laser-a
-      (assoc-in [:chains :cue-chains [7 3]] {:items [ring]})
+      (tg/with-cue [7 3] {:items [ring]})
       (desc/run {:event/type :grid/trigger-cell :col 7 :row 3})))
 
 (deftest warning-goes-when-the-cue-stops-test
   (let [s0 (playing-a-ring-at-h4)
-        s (warned s0 [7 3] (clock-warning s0 false))]
+        s (warned s0 (tg/ck 7 3) (clock-warning s0 false))]
     (is (= "⚠" (:text (desc/by-id (desc/main-window s :grid) "grid-cell-warning-7-3"))))
     (is (nil? (desc/by-id (desc/main-window (unwarned s) :grid) "grid-cell-warning-7-3"))
         "while it plays only (Q-Z3-3 A): the clock drops the warning when the cue stops")))
 
 (deftest cue-editor-names-the-laser-and-the-heaviest-item-test
   (let [s0 (desc/run (playing-a-ring-at-h4) {:event/type :cue-chain/open-editor :col 7 :row 3})
-        s (warned s0 [7 3] (clock-warning s0 true))]
+        s (warned s0 (tg/ck 7 3) (clock-warning s0 true))]
     (is (= line (editor-line s cue-editor/cue-chain-editor-dialog))
         "open, its render counts each item's points: the circle's")
     (testing "gone when the cue stops"

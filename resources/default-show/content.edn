@@ -4,7 +4,7 @@
 ;; it differs from what this build writes: export it again then.
 {:chains
  {:cue-chains
-  {[0 0]
+  {#uuid "63756500-0000-0000-0000-000000000000"
    {:items
     [{:type :preset,
       :id #uuid "f7dd548c-2b79-46d1-93c7-bf18492d9c3d",
@@ -13,7 +13,7 @@
       {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
       :effects [],
       :enabled? true}]},
-   [1 0]
+   #uuid "63756500-0000-0000-0000-0000000003e8"
    {:items
     [{:type :preset,
       :id #uuid "10ad9a30-7ee9-4f99-bd0d-2d5012165922",
@@ -22,7 +22,7 @@
       {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 16},
       :effects [],
       :enabled? true}]},
-   [2 0]
+   #uuid "63756500-0000-0000-0000-0000000007d0"
    {:items
     [{:type :preset,
       :id #uuid "09981185-5825-433f-953d-6bc3f2155f8f",
@@ -31,7 +31,7 @@
       {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 21},
       :effects [],
       :enabled? true}]},
-   [3 0]
+   #uuid "63756500-0000-0000-0000-000000000bb8"
    {:items
     [{:type :preset,
       :id #uuid "401369d0-eff4-4714-9b7e-8c8d9472bf5f",
@@ -46,7 +46,7 @@
        :num-points 8},
       :effects [],
       :enabled? true}]},
-   [4 0]
+   #uuid "63756500-0000-0000-0000-000000000fa0"
    {:items
     [{:type :preset,
       :id #uuid "b67d0e15-e975-4a11-9d88-854fdb78907b",
@@ -61,7 +61,7 @@
        :num-points 128},
       :effects [],
       :enabled? true}]},
-   [5 0]
+   #uuid "63756500-0000-0000-0000-000000001388"
    {:items
     [{:type :preset,
       :id #uuid "715719b9-5d8d-44cd-b14b-d30ba5830dfe",
@@ -75,7 +75,7 @@
        :num-points 64},
       :effects [],
       :enabled? true}]},
-   [6 0]
+   #uuid "63756500-0000-0000-0000-000000001770"
    {:items
     [{:type :preset,
       :id #uuid "88b1dcb0-10dd-4a91-8c4f-8fb7a9951911",
@@ -88,7 +88,7 @@
        :repeats-per-beam 1},
       :effects [],
       :enabled? true}]},
-   [7 0]
+   #uuid "63756500-0000-0000-0000-000000001b58"
    {:items
     [{:type :preset,
       :id #uuid "a9de06bf-28d4-4c88-93ab-05989f502b56",

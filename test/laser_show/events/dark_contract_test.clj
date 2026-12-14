@@ -4,7 +4,8 @@
    asserts the contract's column for the code as it is; a phase that changes
    a row changes its test in the same commit. States go through the real
    pipeline, each :dispatch run inline in the same turn."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.state.grid :as grid-layout]
+            [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.show-lock :as show-lock]
@@ -39,16 +40,16 @@
 
 (def ^:private dc-vibe
   {:id :vibe-1 :name "Shapes" :color "#4A90D9" :energy 2 :allow-audience? false
-   :hit {:cells [[0 0]] :select :shuffle :mode :decay :beats 1.0}
+   :hit {:cells [(tg/ck 0 0)] :select :shuffle :mode :decay :beats 1.0}
    :accent {:cells [] :select :shuffle :mode :decay :beats 2.0}
    :flash {:cue nil :fx [] :solo? false}
-   :bed [0 1] :fx [[0 3]]})
+   :bed (tg/ck 0 1) :fx [[0 3]]})
 
 (defn- dark-contract-world []
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:project :document-id] dc-doc)
-      (assoc-in [:chains :cue-chains] {[0 0] {:items [dc-circle] :trigger-mode :toggle}
+      (tg/set-cues {[0 0] {:items [dc-circle] :trigger-mode :toggle}
                                        [1 0] {:items [dc-circle] :trigger-mode :retrigger}
                                        [2 0] {:items [dc-circle]}
                                        [0 1] {:items [dc-circle]}})
@@ -79,17 +80,21 @@
                   [state t0]
                   events))))
 
+(defn- dc-intents
+  [state]
+  (into #{} (map #(or (grid-layout/slot-of state %) %)) (keys (get-in state [:playback :active-cues]))))
+
 (defn- dc-lit
   [state]
   (if (true? (get-in state [:playback :playing?]))
-    (set (keys (get-in state [:playback :active-cues])))
+    (dc-intents state)
     #{}))
 
 (defn- dc-held
   [state]
   (if (true? (get-in state [:playback :playing?]))
     #{}
-    (set (keys (get-in state [:playback :active-cues])))))
+    (dc-intents state)))
 
 (defn- dc-dark? [state] (true? (get-in state [:vibe-runtime :blackout?])))
 
@@ -158,7 +163,7 @@
   (let [stopped (dark-contract-run (dc-playing-world) [dc-stop])]
     (let [s (dark-contract-run stopped [(dc-click 1 0)])]
       (is (= #{[1 0]} (dc-lit s)) "the started one only")
-      (is (= #{[1 0]} (set (keys (get-in s [:playback :active-cues])))) "the held cues are let go"))
+      (is (= #{[1 0]} (dc-intents s)) "the held cues are let go"))
     (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}])))
         "a show's start too")
     (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-cell :col 0 :row 0}])))
@@ -422,6 +427,6 @@
               redone (dark-contract-run undone [{:event/type :edit/redo}] 5000)]
           (is (= #{[3 0] [1 0]} (dc-held dark)))
           (is (= #{} (dc-lit undone)) "the transport stays stopped")
-          (is (= #{[1 0]} (dc-held undone)) "the emptied cell's intent goes, and none starts")
+          (is (= #{[0 0] [1 0]} (dc-held undone)) "the moved cue goes back with its intent, and none starts")
           (is (= #{} (dc-lit redone)))
-          (is (= #{[1 0]} (dc-held redone))))))))
+          (is (= #{[3 0] [1 0]} (dc-held redone))))))))

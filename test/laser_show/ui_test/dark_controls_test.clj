@@ -3,7 +3,8 @@
    (plans/2026-12-03-dark-means-dark): what a start lights after Stop, that
    nothing lights during BLACKOUT, the toolbar's BLACKOUT on every tab and its
    hold, and Escape."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.state.grid :as grid-layout]
+            [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.helpers :as h]
             [laser-show.state.core :as state]
@@ -16,7 +17,10 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- dark-controls-playing? [] (true? (get-in (state/get-raw-state) [:playback :playing?])))
-(defn- dark-controls-cues [] (set (keys (get-in (state/get-raw-state) [:playback :active-cues]))))
+(defn- dark-controls-cues
+  []
+  (let [s (state/get-raw-state)]
+    (set (keep #(grid-layout/slot-of s %) (keys (get-in s [:playback :active-cues]))))))
 (defn- dark-controls-dark? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
 
 (deftest start-after-stop-plays-alone-test
@@ -140,7 +144,7 @@
            learning #(get-in (state/get-raw-state) [:ui :input-learn :active])]
        (ui/click! robot "#grid-cell-0-0")
        (ui/wait-for! dark-controls-playing?)
-       (events/dispatch! {:event/type :input/start-learn :target-action {:type :trigger-cue :target [1 0]}
+       (events/dispatch! {:event/type :input/start-learn :target-action {:type :trigger-cue :target (tg/ck 1 0)}
                           :document-id (h/document-id (state/get-raw-state))})
        (ui/wait-for! #(some? (learning)))
        (ui/focus! robot "#main-layout")

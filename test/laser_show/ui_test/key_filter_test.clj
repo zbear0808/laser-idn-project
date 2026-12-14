@@ -1,6 +1,6 @@
 (ns ^:os-specific laser-show.ui-test.key-filter-test
   "A scene filter gets the key before the menu accelerator (keyboard Phase 5, step 0)."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.router :as router]
@@ -38,7 +38,7 @@
 
 (deftest disposing-or-replacing-a-scene-removes-its-filter-test
   (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :j}]
-                       {:type :trigger-cue :target [0 0] :behavior :momentary})
+                       {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (let [heard (atom [])
         desc (fn [k] (key-triggers/wrap-scene {:fx/type fx/ext-recreate-on-key-changed :key k
                                                :desc {:fx/type :scene :root {:fx/type :pane}}} #{}))
