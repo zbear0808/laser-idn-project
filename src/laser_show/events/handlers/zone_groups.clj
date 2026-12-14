@@ -65,7 +65,7 @@
 
 (defn- strip-membership
   [state group-id]
-  (let [tag (some (fn [[t g]] (when (= g group-id) t)) rig/tag-groups)
+  (let [tag (rig/group-tag group-id)
         strip (fn [outputs]
                 (reduce-kv (fn [m id output]
                              (assoc m id (if tag

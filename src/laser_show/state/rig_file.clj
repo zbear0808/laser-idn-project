@@ -333,7 +333,7 @@
     (let [adopt (fn [outputs]
                   (reduce-kv (fn [m id o]
                                (if (and (some #{from} (:zone-groups o)) (not (some #{group-id} (:zone-groups o))))
-                                 (assoc m id (if-let [tag (some (fn [[t g]] (when (= g group-id) t)) rig/tag-groups)]
+                                 (assoc m id (if-let [tag (rig/group-tag group-id)]
                                                (rig/with-switch o tag true)
                                                (update o :zone-groups #(conj (vec %) group-id))))
                                  m))

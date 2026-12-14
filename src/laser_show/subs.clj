@@ -1352,6 +1352,7 @@
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
     (mapv (fn [id]
             (let [{:keys [host service-id tags] :as p} (get projectors id)
+                  zone (safety/readable (:safety p))
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
@@ -1374,11 +1375,11 @@
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))
-               :limit (:limit (safety/readable (:safety p)))
-               :blocked-areas (:blocked (safety/readable (:safety p)))
+               :limit (:limit zone)
+               :blocked-areas (:blocked zone)
                :audience? (rig/audience? p)
                :zone (card-zone p)
-               :blocked (count (:blocked (safety/readable (:safety p))))}))
+               :blocked (count (:blocked zone))}))
           (:order inputs))))
 
 (defn- rig-check-inputs
