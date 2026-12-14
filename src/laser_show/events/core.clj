@@ -31,6 +31,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.handlers.output-sync :as output-sync]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.input.devices :as devices]
@@ -406,7 +407,7 @@
 (def ^:private folder-opener
   {:desktop-open desktop-open!
    :xdg-open xdg-open!
-   :os #(:os (addons/current-platform))})
+   :os #(:os (app-dirs/platform))})
 
 (defonce ^{:private true}
   !folder-opener

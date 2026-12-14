@@ -51,5 +51,6 @@
 
 (deftest path-text-test
   (let [home (System/getProperty "user.home")]
-    (is (= "~/LaserShowProjects/rig.edn" (rig-file-status/path-text (str home "/LaserShowProjects/rig.edn"))))
+    (is (= "~/Library/Application Support/LaserShow/rig.edn"
+           (rig-file-status/path-text (str home "/Library/Application Support/LaserShow/rig.edn"))))
     (is (= "/elsewhere/rig.edn" (rig-file-status/path-text "/elsewhere/rig.edn")))))

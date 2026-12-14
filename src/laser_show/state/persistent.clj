@@ -10,6 +10,7 @@
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
@@ -22,17 +23,17 @@
            [java.nio.file.attribute FileAttribute]))
 
 (def default-projects-dir
-  "Default directory for saving projects."
-  (str (System/getProperty "user.home") "/LaserShowProjects"))
+  "The folder the Open and Save As choosers start in (app-dirs/shows-dir)."
+  (app-dirs/shows-dir))
 
 (defn default-rig-file
   "This machine's rig file: the JVM property laser-show.rig-file when set
-   (the test runner points it at a temp folder), else rig.edn in
-   default-projects-dir."
+   (the test runner points it at a temp folder), else rig.edn in the app
+   folder (app-dirs/app-dir)."
   []
   (let [property (System/getProperty "laser-show.rig-file")]
     (if (str/blank? property)
-      (str default-projects-dir "/rig.edn")
+      (app-dirs/app-file "rig.edn")
       property)))
 
 (def zip-filenames

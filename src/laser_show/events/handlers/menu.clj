@@ -4,6 +4,7 @@
    Fullscreen) and Help (docs, About, logging and debug)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
@@ -436,7 +437,7 @@
 (defn- handle-help-save-state-debug
   [_event]
   (log/info "Help > Save State Debug")
-  {:debug/save-state {:dir (str persistent/default-projects-dir "/debug-output")
+  {:debug/save-state {:dir (app-dirs/app-file "debug-output")
                       :on-result {:event/type :help/state-debug-saved}}})
 
 (defn- handle-help-state-debug-saved

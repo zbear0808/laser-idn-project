@@ -50,3 +50,10 @@
         (is (= "/f-iso/own/rig.edn" rig) "the one already set, as it was")
         (is (f-iso-temp? addons) "the other one isolated")
         (is (= ["/f-iso/own/rig.edn" nil] (f-iso-values)) "after: the set one untouched, only the other cleared")))))
+
+(deftest isolated-puts-the-app-folder-in-a-temp-folder-test
+  (isolation/with-system-properties {"laser-show.app-dir" nil}
+    (fn []
+      (let [app (isolation/isolated #(System/getProperty "laser-show.app-dir"))]
+        (is (and (f-iso-temp? app) (= "app" (.getName (io/file app)))) (str "the app folder in a temp folder: " app))
+        (is (nil? (System/getProperty "laser-show.app-dir")) "unset after")))))
