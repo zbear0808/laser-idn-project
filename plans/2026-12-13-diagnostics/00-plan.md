@@ -1,9 +1,11 @@
 # Diagnostics: a log a stranger can send, and failures that say why
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** 2779e7f0 (`src/` and `resources/` unchanged since `ae55a75c`)
+**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (`src/` and `resources/` unchanged since `ae55a75c`)
 **Depends on:** machine-settings/P1 (`app-dirs/logs-dir`; P2 here runs without it, on a stopgap)   **Supersedes:** none   **Related findings:** 02 F2, F4, F5, F6; 05 #4, #5; 06 F4 (the visible-version half), F5; 2026-12-03-ux-review ER-5, FR-6; 2026-12-03-improvement-review 02 Q5 (logback at INFO), 06 #2; 2026-12-12-simple-ux-review U3
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 A stranger who meets a bug has nothing to send today: a packaged build logs only to a console it doesn't have, About shows no version, a failed start quits with nothing on screen, and Save/Open failures say "Could not save friday.zip" with the reason only in that lost log. This plan gives the app a rolling log file at INFO with its version on the first line, logs uncaught exceptions and a failed start (and shows the latter), adds Help › Open Log Folder, shows the version in About, hides the three debug items outside dev mode, points Help › Documentation at user docs, and puts the reason in the Save and Open notices.
 

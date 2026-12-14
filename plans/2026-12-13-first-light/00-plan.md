@@ -1,12 +1,14 @@
 # From install to first light: a scan that says what it found, an address that answers, a table of what works
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** 2779e7f0 (its `src/` is `ae55a75c`'s)
+**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (its `src/` is `ae55a75c`'s)
 **Depends on:** honest-status/P1, honest-status/P3, honest-status/P4, safe-by-default/P2, tech-debt/07-idn-hello/P3 (Q2), release-build/P3, release-build/P5, and the branch `license-exception/notices` (no plan folder)   **Supersedes:** none
 **Related findings:** alpha-readiness 04 F1, F6, F8; 05 #3, #6, #11; 01 F5, F6, F7; ux-review FR-2, FR-3, RS-6; 06 F7, F8
 
 Tier 2: path rule 2 (IDN is a wire format). FL1 sends the scan request to more addresses, and FL2 sends the existing Hello requests to one laser's address. No other byte changes, and no saved file, add-on API or safety-stage file is touched. The contract is `01-contract.md`. Nothing made by an earlier build has to keep working (AGENTS.md § No Users Yet), and the alpha's file and API versions (owner, 2026-12-13) don't apply here, since nothing here is saved or crosses the add-on API. Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`.
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 Nothing is built. Next come the owner's answers (below), then FL1, which waits on no other plan. FL0 (docs) follows once the README edits of `license-exception/notices` and release-build P5 are in.
 
