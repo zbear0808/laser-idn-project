@@ -4,6 +4,7 @@
    each. State: [:ui :dialogs :rig-report], kept while the show is open."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.common.text :as words]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
@@ -99,13 +100,6 @@
   (mapv (fn [id] {:id id :name (rig/projector-name state id)})
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
 
-(defn- owners-text
-  [cues effect-cells shows]
-  (u/and-list (cond-> []
-                (pos? cues) (conj (text/count-text cues "cue" "cues"))
-                (pos? (or effect-cells 0)) (conj (text/count-text effect-cells "effect cell" "effect cells"))
-                (pos? (or shows 0)) (conj (text/count-text shows "show" "shows")))))
-
 (defn- button [id text event]
   {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button-secondary"] :on-action event})
 
@@ -125,13 +119,13 @@
   (let [g (text/id-text group-id)]
     (report-row (str "rig-report-group-" g) "⚠"
                 (str group-name
-                     (if effect-cells
-                       (str " (referenced by " (owners-text cues effect-cells shows) ")")
-                       (str " (used by " (if shows (owners-text cues nil shows) (text/count-text cues "cue" "cues")) ")"))
+                     (if (pos? effect-cells)
+                       (str " (referenced by " (words/owners-text cues effect-cells shows) ")")
+                       (str " (used by " (words/owners-text cues 0 shows) ")"))
                      " has no laser on this rig.")
                 (cond-> []
                   same-name (conj (button (str "rig-report-use-group-" g)
-                                          (str "Use this rig's \"" (:name same-name) "\" (" (text/count-text (:lasers same-name) "laser" "lasers") ")")
+                                          (str "Use this rig's \"" (:name same-name) "\" (" (words/count-text (:lasers same-name) "laser" "lasers") ")")
                                           {:event/type :rig/adopt-group :group-id group-id :from (:group-id same-name)}))
                   true (conj (button (str "rig-report-choose-" g) "Choose lasers…"
                                      {:event/type :rig/choose-lasers :group-id group-id}))))))
@@ -139,12 +133,12 @@
 (defn- pin-row
   [lasers {:keys [ref cues effect-cells shows] laser-name :name}]
   (let [l (text/id-text (rig/laser-of ref))
-        n (+ cues (or effect-cells 0) (or shows 0))
+        n (+ cues effect-cells shows)
         them (if (= 1 n) "it" "them")]
     (report-row (str "rig-report-pin-" l) "⚠"
-                (if effect-cells
-                  (str laser-name ", which isn't on this rig, is referenced by " (owners-text cues effect-cells shows) ".")
-                  (str (if shows (owners-text cues nil shows) (text/count-text cues "cue" "cues")) (if (= 1 n) " is" " are")
+                (if (pos? effect-cells)
+                  (str laser-name ", which isn't on this rig, is referenced by " (words/owners-text cues effect-cells shows) ".")
+                  (str (words/owners-text cues 0 shows) (if (= 1 n) " is" " are")
                        " pinned to " laser-name ", which isn't on this rig."))
                 [{:fx/type :menu-button
                   :id (str "rig-report-pin-to-" l)
@@ -180,7 +174,7 @@
    (map #(pin-row lasers %) missing-pins)
    (when (not= show-lasers rig-lasers)
      [(report-row "rig-report-counts" "ℹ"
-                  (str file " was made on " (text/count-text show-lasers "laser" "lasers") "; this rig has " rig-lasers
+                  (str file " was made on " (words/count-text show-lasers "laser" "lasers") "; this rig has " rig-lasers
                        ". Left, Right, Odd and Even follow this rig.")
                   [])])
    (when (seq rig-groups-not-in-show)
@@ -223,7 +217,7 @@
                  :spacing 8
                  :children (cond-> []
                              (seq new-lasers) (conj (button "rig-report-import"
-                                                            (str "Import " (text/count-text (count new-lasers) "new laser" "new lasers") "…")
+                                                            (str "Import " (words/count-text (count new-lasers) "new laser" "new lasers") "…")
                                                             {:event/type :rig/import-new-lasers}))
                              true (conj {:fx/type :button
                                          :id "rig-report-close"

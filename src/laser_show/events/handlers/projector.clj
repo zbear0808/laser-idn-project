@@ -5,6 +5,7 @@
    virtual projectors, connection status and test patterns."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.common.text :as words]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
@@ -419,7 +420,7 @@
   [{:keys [projector-id state] :as event}]
   (if-let [p (get-in state [:projectors projector-id])]
     (let [pin (rig/laser-ref projector-id)
-          owners (apply zone-groups/owners-text (map count (zone-groups/ref-users state pin)))
+          owners (apply words/owners-text (map count (zone-groups/ref-users state pin)))
           target (zone-groups/retarget-value state pin event)
           removed (-> state
                       (refs/replace-refs {pin target})
