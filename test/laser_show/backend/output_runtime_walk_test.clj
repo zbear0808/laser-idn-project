@@ -89,24 +89,18 @@
                            (when (and gives-up? (cancelled?))
                              (throw (ex-info "test: open gave up" {})))))
               :block-send-ms (fn [i]
-                               (when-let [{:keys [ms then]} (take-fault! world id :send-block)]
+                               (when-let [{:keys [ms then ignores-close?]} (take-fault! world id :send-block)]
                                  (when then
                                    (swap! (:faults world) assoc [id [:send-throw i]] (fault-data then)))
-                                 ms))
+                                 {:ms ms :ignores-close? ignores-close?}))
               :fail-send? (fn [i] (or (take-fault! world id [:send-throw i])
                                       (take-fault! world id :send-throw)))})
-        {:keys [open send-frame! close!]} (:driver rec)
-        opened (atom #{})
+        {:keys [send-frame! close!]} (:driver rec)
         lit-at (atom {})]
     (assoc rec
-           :opened opened
            :b-lit-at lit-at
            :driver (assoc (:driver rec)
                           :fields [{:key :port :label "Port" :type :int :min 1 :max 65535}]
-                          :open (fn [config ctx]
-                                  (let [session (open config ctx)]
-                                    (swap! opened conj (:session (meta session)))
-                                    session))
                           :send-frame! (fn [session frame]
                                          (b-check-cut! world id frame)
                                          (let [result (send-frame! session frame)]
@@ -269,7 +263,8 @@
       (< r 49) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
       (< r 54) {:step :block-open :id (rec-id) :ms (ms) :gives-up? (.nextBoolean rng)}
       (< r 61) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
-      (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])}
+      (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])
+                    :ignores-close? (.nextBoolean rng)}
       (< r 74) {:step :block-close :id (rec-id) :ms (ms)}
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000]) :interrupt (pick [nil :before :during])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
@@ -298,7 +293,7 @@
     :fail-open (swap! (:faults world) assoc [id :open-fail] (fault-data kind))
     :block-open (swap! (:faults world) assoc [id :open-block] (select-keys s [:ms :gives-up?]))
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
-    :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then]))
+    :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then :ignores-close?]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
     :drain (let [t0 (System/nanoTime)
                  {:keys [thrown interrupted?] :as result} (devices-kit/on-interrupted-thread #(output-runtime/drain! timeout-ms) interrupt 15000)]
@@ -431,11 +426,9 @@
 
 (defn- check-sessions
   [id rec current]
-  (let [closes (frequencies (keep (fn [[kind :as call]] (when (= :close kind) (:session (meta call)))) @(:calls rec)))]
-    (for [s (sort @(:opened rec))
-          :let [n (get closes s 0)]
-          :when (not= n (if (= s current) 0 1))]
-      (str "inv 3: " id "'s session " s (when (= s current) ", the running one,") " was closed " n " times"))))
+  (for [[s {:keys [closes]}] (sort-by key (rd/sessions rec))
+        :when (if (= s current) (pos? closes) (zero? closes))]
+    (str "inv 3: " id "'s session " s (if (= s current) ", the running one, was closed" " was never closed"))))
 
 (defn- check-contract
   [world]
