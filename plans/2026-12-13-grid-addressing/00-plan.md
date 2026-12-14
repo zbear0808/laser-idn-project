@@ -7,7 +7,7 @@ Tier 2: it changes saved files (`content.edn`'s `[:chains :cue-chains]` and `[:c
 
 ## Start here
 
-**Owner (2026-12-13):** every question in this plan is answered ★. Halve review H-1 is not answered: the Shows stack stays, so P1t runs.
+**Owner (2026-12-13):** every question in this plan is answered ★. **Later the same day, G3 changed to (b)-like: the grid grows by itself** (`plans/2026-12-13-cue-browser/00-plan.md` P1, on master first): an empty row always at the bottom, 8 columns, 4 to 26 rows, no saved size. So P3's `:grid/set-size`, its control (`grid-size-rows`) and `[:grid :size]` don't land: when this plan merges master, the size comes from the layout's last placed row (`extractors/cue-grid-size` over `[:grid :cues]`' slots), and P3 is deleted. Halve review H-1 is not answered: the Shows stack stays, so P1t runs.
 
 Nothing is built. **Next is** the owner's answers to G1–G3 below. Then P0 (the pins), P1, P2 and P3 in order, by one agent, because every phase changes the same state shape and `vibes/refs.clj`. The contract (`01-contract.md`) has the saved-file and binding examples, before and after.
 

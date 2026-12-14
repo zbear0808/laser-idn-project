@@ -48,6 +48,7 @@
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.offline-render :as offline-render]
+            [laser-show.state.cue-file :as cue-file]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording :as recording])
@@ -617,6 +618,37 @@
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 
+(defn- effect-cue-file-read
+  [{:keys [path on-result]} dispatch]
+  (async/submit! dispatch {:task :cue-file/read
+                           :on :pool
+                           :work #(cue-file/read-file path)
+                           :done #(merge on-result %)
+                           :failed #(assoc on-result :error (str "Couldn't read " path ": " (u/error-text %) "."))
+                           :level :warn
+                           :message (str "Couldn't read the cue file " path)}))
+
+(defn- effect-cue-file-write
+  [{:keys [folder cell on-result]} dispatch]
+  (async/submit! dispatch {:task :cue-file/write
+                           :on :pool
+                           :work #(cue-file/write! folder cell)
+                           :done #(merge on-result %)
+                           :failed #(assoc on-result :error (str "Couldn't save the cue in " folder ": " (u/error-text %) "."))
+                           :level :warn
+                           :message (str "Couldn't save a cue in " folder)}))
+
+(defn- effect-browser-list
+  [requests dispatch]
+  (doseq [{:keys [path on-result]} requests]
+    (async/submit! dispatch {:task :browser/list
+                             :on :pool
+                             :work #(cue-file/list-folder path)
+                             :done #(merge on-result %)
+                             :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
+                             :level :warn
+                             :message (str "Couldn't list the folder " path)})))
+
 (defn- effect-ilda-write
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
@@ -826,6 +858,9 @@
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
     :ilda/write effect-ilda-write
+    :cue-file/read effect-cue-file-read
+    :cue-file/write effect-cue-file-write
+    :browser/list effect-browser-list
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url

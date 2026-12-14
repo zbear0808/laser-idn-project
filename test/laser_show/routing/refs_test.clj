@@ -114,7 +114,7 @@
                                 :tracks [{:id "f" :type :group :target :balcony :items [{:id "t" :type :track :target [:balcony :auto/center]}]}]
                                 :items [(preset "clip" :track-id "t" :target :balcony)]}
                          [3 0] {:target :auto/left :items [(preset "p" :target :graphics)]}}}
-   :grid {:size [8 4] :column-targets {2 :balcony 3 [:balcony :auto/even] 4 :auto/left}}
+   :grid {:column-targets {2 :balcony 3 [:balcony :auto/even] 4 :auto/left}}
    :config {:default-target :balcony}})
 
 (deftest z4-places-are-re-targeted-test

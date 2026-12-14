@@ -11,7 +11,8 @@
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.state.extractors :as ex]))
 
 (defn- envelope [source lo hi & {:as opts}]
   (merge {:type :envelope :active? true :source source :min lo :max hi
@@ -127,7 +128,7 @@
   "The first empty effect cell from the bottom row up, each row left to
    right: where a new reaction goes; nil when the grid is full."
   [state]
-  (let [[cols rows] (get-in state [:grid :size])
+  (let [[cols rows] ex/effects-grid-size
         chains (get-in state [:chains :effect-chains])]
     (first (for [row (range (dec rows) -1 -1)
                  col (range cols)

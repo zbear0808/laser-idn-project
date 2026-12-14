@@ -74,4 +74,4 @@
     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
     :max-hold-secs 60}}},
  :timing {:bpm 120.0},
- :grid {:size [8 4], :column-targets {}}}
+ :grid {:column-targets {}}}

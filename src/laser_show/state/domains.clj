@@ -13,8 +13,6 @@
 (def default-osc-port 9000)
 (def default-window-width 1200)
 (def default-window-height 800)
-(def default-grid-cols 8)
-(def default-grid-rows 4)
 
 (defstate timing
   "Timing and BPM management for animation synchronization."
@@ -114,12 +112,10 @@
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
 (defstate grid
-  "The cue grid's selection and size; cue content is in [:chains
-   :cue-chains]."
+  "The cue grid's selection and column targets; cue content is in [:chains
+   :cue-chains], and its size follows from that (extractors/grid-size)."
   {:selected-cell {:default nil
                    :doc "[col row] of selected cell for editing"}
-   :size {:default [default-grid-cols default-grid-rows]
-          :doc "[cols rows] grid dimensions"}
    :column-targets {:default {}
                     :doc "{col target}: each column's default target (zones plan Z4, routing.targets), what a cue there without one of its own draws to. Positional: a cue moved to another column follows that one. Show content: undoable, unsaved, saved"}})
 
@@ -204,6 +200,8 @@
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
+   :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
+             :doc "The cue browser left of the cue grid (views/components/cue_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cue-file/list-folder); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
@@ -233,6 +231,8 @@
   "Application configuration settings."
   {:window {:default {:width default-window-width :height default-window-height}
             :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Exit writes the size it has now ([:ui :window-size]) into settings.edn, which the next start opens at (app/start!, persistent/apply-settings). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). This machine's settings.edn, never a show's"}
+   :places {:default []
+            :doc "The folders pinned in the cue browser's Places (events/handlers/browser.clj), absolute and normalized, in pin order; read through extractors/pinned-folders. This machine's settings.edn, never a show's, never undone"}
    :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}
                                     {:target :auto/left}
@@ -484,7 +484,7 @@
 
 (def machine-config-keys
   "The [:config] keys this machine's settings.edn carries, never a show."
-  [:window :midi :osc :djlink :timecode])
+  [:window :midi :osc :djlink :timecode :places])
 
 (def document-paths
   "Each saved path, in write order, the one place one is named: {:path :file (a
@@ -494,8 +494,8 @@
     :keys show-config-keys :document show-config-keys}
    {:path [:config] :file :settings :owner :machine :merge-defaults? true :keys machine-config-keys}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
-   {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets]
-    :document [:size :column-targets] :undo? true}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets]
+    :document [:column-targets] :undo? true}
    {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}

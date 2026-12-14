@@ -10,6 +10,7 @@
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
+            [laser-show.state.extractors :as ex]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
@@ -188,7 +189,7 @@
     :vibe/add (handle-add event library/add-vibe)
     :vibe/duplicate (handle-add event library/duplicate-vibe vibe)
     :vibe/make-from-rows (handle-add event library/make-from-rows
-                                     (get-in state [:chains :cue-chains]) (get-in state [:grid :size]))
+                                     (get-in state [:chains :cue-chains]) (ex/grid-size state))
     :vibe/remove (handle-remove event)
     :vibe/move (handle-edit event library/move-vibe vibe (:to event))
     :vibe/rename (handle-edit event library/rename-vibe vibe (:name event))

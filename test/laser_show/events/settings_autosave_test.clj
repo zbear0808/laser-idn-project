@@ -28,7 +28,7 @@
         s (:state effects)]
     (is (= sa-path (get-in effects [:settings/write :path])))
     (is (= 9123 (get-in effects [:settings/write :doc :osc :port])))
-    (is (= #{:window :midi :osc :djlink :timecode} (set (keys (get-in effects [:settings/write :doc])))))
+    (is (= #{:window :midi :osc :djlink :timecode :places} (set (keys (get-in effects [:settings/write :doc])))))
     (is (false? (get-in s [:project :dirty?])) "the show isn't unsaved")
     (is (empty? (get-in s [:history :undo-stack])) "nor is there an undo step")
     (testing "each Settings change"
