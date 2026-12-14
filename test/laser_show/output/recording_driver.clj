@@ -3,6 +3,9 @@
    (plans/2026-11-19-output-drivers/02@639000ae D1), and checks each call
    against what the app owes a driver (docs/OUTPUT_DRIVERS.md §1.7). Not a
    -test namespace: tests require it."
+  (:require [clojure.test :as test :refer [is]]
+            [laser-show.output.api :as api]
+            [laser-show.output.driver :as driver])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def clauses
@@ -50,20 +53,11 @@
     :close (str "output-close-" (id-name id))
     (str "output-streaming-" (id-name id))))
 
-(defn- frame-limit
-  [capabilities]
-  (let [n (:max-points-per-frame capabilities)]
-    (when (and (number? n) (Double/isFinite (double n)) (pos? (double n)))
-      (max 2.0 (Math/floor (double n))))))
-
 (defn- finite-number? [v]
   (and (number? v) (Double/isFinite (double v))))
 
 (defn- point? [p]
   (and (vector? p) (= 5 (count p)) (every? finite-number? p)))
-
-(defn- dark? [[_ _ r g b]]
-  (and (< (double r) 1e-6) (< (double g) 1e-6) (< (double b) 1e-6)))
 
 (defn- frame-problems
   [frame limit]
@@ -74,11 +68,11 @@
       (cond-> []
         (not points?) (conj [:c-1 (str "a point that isn't 5 finite numbers: " (pr-str (first (remove point? frame))))])
         (= 1 n) (conj [:c-1 "a frame of one point"])
-        (and points? (pos? n) (not (dark? (first frame)))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
+        (and points? (pos? n) (not (api/blanked? (first frame)))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
         (and points? (not-every? #(every? double? %) frame))
         (conj [:c-1-doubles (str "a point whose values aren't all doubles: "
                                  (pr-str (first (remove #(every? double? %) frame))))])
-        (and limit (> n (double limit))) (conj [:c-12 (str n " points, over its :max-points-per-frame of " (long limit))])))))
+        (and limit (> n (long limit))) (conj [:c-12 (str n " points, over its :max-points-per-frame of " limit)])))))
 
 (defn- thread-problems
   [call id thread]
@@ -112,12 +106,12 @@
     state))
 
 (defn- left
-  [state {:keys [call session outcome]}]
+  [state {:keys [call session outcome blank?]}]
   (if (and (#{:send :ready?} call) (get-in state [:sessions session :opened?]))
     (update-in state [:sessions session]
                #(cond-> (update % :in disj call)
                   (= :reopen outcome) (assoc :reopened? true)
-                  (= :error outcome) (assoc :dark-next? true)))
+                  (and (= :error outcome) (not blank?)) (assoc :dark-next? true)))
     state))
 
 (defn- opened
@@ -151,10 +145,16 @@
   (let [unchecked (:unchecked rec)]
     (into [] (remove #(contains? unchecked (:clause %))) (:found @(:contract rec)))))
 
+(defn sessions
+  "The sessions rec's :open returned, {n {:closes k}}: how often the app
+   closed each."
+  [rec]
+  (update-vals (:sessions @(:contract rec)) #(select-keys % [:closes])))
+
 (defn recording-driver
   "{:driver d :calls :frames :threads :blocked}: d records each call, numbers sessions in
-   metadata and checks the contract (violations). opts script failures and blocks
-   (:block-send-ms ends, throwing, at its session's close), :capabilities, :unchecked {clause why}."
+   metadata and checks the contract (violations). opts script failures and blocks (:block-send-ms
+   ms ends, throwing, at its session's close; {:ms :ignores-close? true} doesn't), :unchecked {clause why}."
   ([] (recording-driver {}))
   ([{:keys [id ready fail-open? block-open-ms on-open fail-send? block-send-ms fail-ready?
             block-close-ms result status capabilities unchecked]
@@ -172,7 +172,7 @@
          opens (atom -1)
          sends (atom -1)
          readies (atom -1)
-         limit (frame-limit capabilities)
+         limit (driver/frame-limit {:capabilities capabilities} nil)
          ready-fn (when ready (answers ready))
          thread-name #(.getName (Thread/currentThread))
          record! (fn [call]
@@ -180,13 +180,13 @@
                    (swap! calls conj call))
          check! (fn [event]
                   (swap! contract step (assoc event :thread (thread-name))))
-         checked (fn [call s f]
+         checked (fn [call f]
                    (try
                      (let [answer (f)]
-                       (check! {:call call :at :exit :session s :outcome :ok})
+                       (check! (assoc call :at :exit :outcome :ok))
                        answer)
                      (catch Throwable t
-                       (check! {:call call :at :exit :session s :outcome (outcome t)})
+                       (check! (assoc call :at :exit :outcome (outcome t)))
                        (throw t))))
          blocking! (fn [f]
                      (swap! blocked inc)
@@ -195,11 +195,13 @@
                        (finally
                          (swap! blocked dec))))
          sleep! (fn [ms] (blocking! #(Thread/sleep (long ms))))
-         stuck! (fn [s ms]
-                  (blocking! #(if-let [^CountDownLatch closed (get @closes s)]
-                                (when (.await closed (long ms) TimeUnit/MILLISECONDS)
-                                  (throw (ex-info "test: send ended by its session's :close!" {})))
-                                (Thread/sleep (long ms)))))]
+         stuck! (fn [s block]
+                  (let [{:keys [ms ignores-close?]} (if (map? block) block {:ms block})
+                        ^CountDownLatch closed (when-not ignores-close? (get @closes s))]
+                    (blocking! #(if closed
+                                  (when (.await closed (long ms) TimeUnit/MILLISECONDS)
+                                    (throw (ex-info "test: send ended by its session's :close!" {})))
+                                  (Thread/sleep (long ms))))))]
      {:calls calls
       :frames frames
       :threads threads
@@ -214,7 +216,7 @@
                                (let [i (swap! opens inc)]
                                  (record! (with-meta [:open config ctx] {:session i}))
                                  (check! {:call :open :at :enter :session i :id (:id ctx)})
-                                 (checked :open i
+                                 (checked {:call :open :session i}
                                           (fn []
                                             (when-let [ms (and block-open-ms (block-open-ms i))]
                                               (sleep! ms))
@@ -229,7 +231,7 @@
                                         (swap! frames conj-kept keep-n frame)
                                         (record! (of-session session [:send (count frame)]))
                                         (check! {:call :send :at :enter :session s :frame frame :limit limit})
-                                        (checked :send s
+                                        (checked {:call :send :session s :blank? (empty? frame)}
                                                  (fn []
                                                    (when-let [ms (and block-send-ms (block-send-ms i))]
                                                      (stuck! s ms))
@@ -249,7 +251,7 @@
                 ready-fn (assoc :ready? (fn [session]
                                           (let [i (swap! readies inc)]
                                             (check! {:call :ready? :at :enter :session (session-of session)})
-                                            (checked :ready? (session-of session)
+                                            (checked {:call :ready? :session (session-of session)}
                                                      (fn []
                                                        (let [answer (boolean (ready-fn))]
                                                          (record! (of-session session [:ready? answer]))
@@ -259,3 +261,25 @@
                                         (record! (of-session session [:status]))
                                         (check! {:call :status :at :enter :session (session-of session)})
                                         (status session))))})))
+
+(defn keeps-the-contract
+  "A clojure.test :each fixture: each recording driver the test makes has no
+   violations after it."
+  [f]
+  (let [made (atom [])
+        make recording-driver
+        tested (volatile! nil)
+        report test/report]
+    (binding [test/report (fn [m]
+                            (when (= :begin-test-var (:type m))
+                              (vreset! tested (:var m)))
+                            (report m))]
+      (with-redefs [recording-driver (fn [& args]
+                                       (let [rec (apply make args)]
+                                         (swap! made conj rec)
+                                         rec))]
+        (f)))
+    (binding [test/*testing-vars* (cond-> test/*testing-vars* @tested (conj @tested))]
+      (doseq [rec (distinct @made)]
+        (is (= [] (violations rec))
+            (str "the app broke the driver contract calling " (get-in rec [:driver :id])))))))

@@ -4,7 +4,8 @@
    hand-made bad one leaves the clause it breaks. A :block-send-ms send ends
    when its session closes (C-4)."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.output.recording-driver :as rd]))
+            [laser-show.output.recording-driver :as rd]
+            [laser-show.test-support.wait :as wait]))
 
 (def ^:private streaming "output-streaming-p")
 
@@ -30,6 +31,9 @@
 
 (defn- open! [rec]
   (value! (call! rec :open streaming {} ctx)))
+
+(defn- blocked! [rec]
+  (wait/until #(pos? @(:blocked rec)) {:timeout-ms 2000}))
 
 (defn- found [rec]
   (mapv (juxt :clause :call) (rd/violations rec)))
@@ -77,7 +81,15 @@
         (value! (call! rec :on-error streaming s (ex-info "test" {})))
         (value! (call! rec :send-frame! streaming s good-frame))
         (value! (call! rec :send-frame! streaming s good-frame))
-        (is (= [[:c-2 :send]] (found rec)) (str fail))))))
+        (is (= [[:c-2 :send]] (found rec)) (str fail)))))
+  (testing "a [] that throws needs no second []: the engine sends its next frame (§1.4)"
+    (let [rec (rd/recording-driver {:fail-send? #{0 1}})
+          s (open! rec)]
+      (is (:thrown (call! rec :send-frame! streaming s good-frame)))
+      (value! (call! rec :on-error streaming s (ex-info "test" {})))
+      (is (:thrown (call! rec :send-frame! streaming s [])))
+      (value! (call! rec :send-frame! streaming s good-frame))
+      (is (= [] (found rec))))))
 
 (deftest c-3-sessions-test
   (testing "a call after the session's :close!"
@@ -97,7 +109,7 @@
     (let [rec (rd/recording-driver {:ready (constantly true) :block-send-ms {0 5000}})
           s (open! rec)
           stuck (future (call! rec :send-frame! streaming s good-frame))]
-      (is (deref (future (while (zero? @(:blocked rec)) (Thread/sleep 1)) true) 2000 false))
+      (is (blocked! rec))
       (value! (call! rec :ready? streaming s))
       (value! (call! rec :close! "output-close-p" s))
       (is (:thrown @stuck))
@@ -168,7 +180,7 @@
           s (open! rec)
           t0 (System/nanoTime)
           stuck (future (call! rec :send-frame! streaming s good-frame))]
-      (is (deref (future (while (zero? @(:blocked rec)) (Thread/sleep 1)) true) 2000 false))
+      (is (blocked! rec))
       (value! (call! rec :close! "output-close-p" s))
       (let [{:keys [thrown]} (deref stuck 2000 nil)
             ms (/ (- (System/nanoTime) t0) 1e6)]
@@ -176,6 +188,18 @@
         (is (< ms 2000) (str "the send took " ms " ms"))
         (is (zero? @(:blocked rec))))
       (is (= [] (rd/violations rec)) "a send stuck while its session closes breaks nothing")))
+  (testing "{:ms n :ignores-close? true} sleeps through the close, as a send no close can end does, and
+            returns as it would have"
+    (let [rec (rd/recording-driver {:block-send-ms {0 {:ms 300 :ignores-close? true}} :result (constantly {:transfers 1})})
+          s (open! rec)
+          t0 (System/nanoTime)
+          stuck (future (call! rec :send-frame! streaming s good-frame))]
+      (is (blocked! rec))
+      (value! (call! rec :close! "output-close-p" s))
+      (is (= 1 @(:blocked rec)) "still blocked after the close")
+      (is (= {:transfers 1} (value! (deref stuck 2000 {:timed-out "the send"}))))
+      (is (<= 300 (/ (- (System/nanoTime) t0) 1e6)))
+      (is (= [] (rd/violations rec)))))
   (testing "without a close, it blocks for its ms and returns"
     (let [rec (rd/recording-driver {:block-send-ms {0 100} :result (constantly {:transfers 1})})
           s (open! rec)
