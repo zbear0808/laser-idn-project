@@ -85,7 +85,7 @@
        (boolean (some false? last-sends))))
 
 (defn- call-problems
-  [{:keys [id opened? closes in reopened? dark-next?] :as session} {:keys [call thread frame]}]
+  [{:keys [id opened? closes in reopened? dark-next?] :as session} {:keys [call thread frame sender-alive?]}]
   (if-not opened?
     [[:c-3 "on a session its :open never returned"]]
     (concat
@@ -99,7 +99,7 @@
      (thread-problems call id thread)
      (when (and (= :send call) dark-next? (seq frame))
        [[:c-2 (str "sent " (count frame) " points after a call that threw, not []")]])
-     (when (and (= :close call) (zero? (long closes)) (no-dark-tail? session))
+     (when (and (= :close call) (zero? (long closes)) (not sender-alive?) (no-dark-tail? session))
        [[:c-13 "closed after a lit frame with no dark tail"]]))))
 
 (defn- entered
@@ -178,6 +178,7 @@
          threads (atom [])
          contract (atom {:opening {} :sessions {} :found []})
          closes (atom {})
+         senders (atom {})
          blocked (atom 0)
          opens (atom -1)
          sends (atom -1)
@@ -239,6 +240,7 @@
                                       (let [i (swap! sends inc)
                                             s (session-of session)]
                                         (swap! frames conj-kept keep-n frame)
+                                        (swap! senders assoc s (Thread/currentThread))
                                         (record! (of-session session [:send (count frame)]))
                                         (check! {:call :send :at :enter :session s :frame frame :limit limit})
                                         (checked {:call :send :session s :blank? (empty? frame)}
@@ -253,7 +255,9 @@
                        :close! (fn [session]
                                  (let [s (session-of session)]
                                    (record! (of-session session [:close]))
-                                   (check! {:call :close :at :enter :session s})
+                                   (check! {:call :close :at :enter :session s
+                                            :sender-alive? (let [^Thread sender (get @senders s)]
+                                                             (boolean (and sender (not= sender (Thread/currentThread)) (.isAlive sender))))})
                                    (some-> ^CountDownLatch (get @closes s) .countDown)
                                    (when block-close-ms
                                      (sleep! block-close-ms))))}
