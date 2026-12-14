@@ -1,6 +1,6 @@
 # Cue grid addressing: stable cue ids, the grid a layout over them
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (base ae55a75c)
+**Status:** In progress: P0, P1 (+P1t), P3 built (`eb69669d`, `eb6e1519`, `3e728b1a`; as-built-p0-p3.md); P2 built on `grid-addressing/p2` (`563d8d8e`; as-built-p2.md), not merged (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (base ae55a75c)
 **Depends on:** 2026-12-12-halve-review/H-1 (P1's timeline steps only), 2026-12-03-dark-means-dark (merge order only)   **Supersedes:** none   **Related findings:** alpha-readiness 04 F7, 05 #13; ux-review 02 BL-1, BL-10, F1, Q15; alpha-readiness 03 A1 (format versions)
 
 Tier 2: it changes saved files (`content.edn`'s `[:chains :cue-chains]` and `[:chains :effect-chains]`, `project-metadata.edn`'s `[:grid]`, `[:config :vibes]` and `[:config :input :trigger-map]`, and a show's recorded items).
