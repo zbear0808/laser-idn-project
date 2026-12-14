@@ -478,14 +478,15 @@
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
                                  :title (str "Remove " (rig/projector-name state projector-id) "?")
-                                 :message (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off."
+                                 :message (str "Its safety zone, blocked areas and calibration go too; Undo brings them back. "
+                                               "If it's still on the network, the next scan finds it again, turned off."
                                                (when pinned (str " " pinned)))
                                  :confirm-label "Remove"
                                  :danger? true
                                  :confirm-event {:event/type :projectors/remove :projector-id projector-id}}
                           (seq cues) (assoc :details (zone-groups/cue-list-text state cues))
                           pinned (assoc :choice (zone-groups/retarget-choice state pin)
-                                        :choice-value :all)))})))
+                                        :choice-value :keep)))})))
 
 (defn- drop-discovered-output
   [devices {:keys [host service-id stable-id] :as p}]
@@ -508,7 +509,7 @@
           owners (apply zone-groups/owners-text (map count (zone-groups/ref-users state pin)))
           target (zone-groups/retarget-value state pin event)
           removed (-> state
-                      (refs/replace-refs {pin target})
+                      (cond-> (not= :keep target) (refs/replace-refs {pin target}))
                       (update :projectors dissoc projector-id)
                       (update-in [:chains :projector-effects] dissoc projector-id)
                       (update-in [:ui :projector-effect-ui-state] dissoc projector-id)
@@ -609,19 +610,33 @@
             area [(max x0 (- cx 0.2)) (max y0 (- cy 0.1)) (min x1 (+ cx 0.2)) (min y1 (+ cy 0.1))]]
         {:state (assoc-in state [:projectors projector-id :safety] (update zone :blocked conj area))}))))
 
+(defn- copy-changes
+  [state after]
+  (select-keys (guard/light-changes state after) [:growing :audience-growing]))
+
+(defn- copy-message
+  [state {:keys [growing audience-growing]}]
+  (let [names #(guard/names-text (map (fn [id] (rig/projector-name state id)) %))]
+    (if (empty? audience-growing)
+      "They are on. Light can reach places it couldn't before."
+      (str (when (seq growing) (str (names growing) (if (= 1 (count growing)) " is on. " " are on. ")))
+           (names audience-growing) (if (= 1 (count audience-growing)) " scans" " scan")
+           " the audience. Light can reach places it couldn't before."))))
+
 (defn- handle-projectors-copy-safety
   [{:keys [review-id state] :as event}]
   (if (some? review-id)
     (if-let [{:keys [intent closed stale? zones]} (guard/review-answer state event)]
       (let [after (:after (guard/copy-proposal closed intent))]
-        (if (and after (not stale?) (= zones (guard/growth closed after)))
+        (if (and after (not stale?) (= zones (guard/light-zones after (copy-changes closed after))))
           {:state after}
           (h/show-notice closed guard/zone-changed-text :warning)))
       {:state state})
     (let [intent (select-keys event [:event/type :from :to :mirror?])
           after (when (rig/zone-set? (get-in state [:projectors (:from event)]))
                   (:after (guard/copy-proposal state intent)))
-          grown (when after (guard/growing state after))]
+          changes (when after (copy-changes state after))
+          grown (sort-by str (mapcat val changes))]
       (cond
         (nil? after) {:state state}
         (empty? grown) {:state after}
@@ -629,9 +644,9 @@
         :else {:state (guard/ask-review state {:title (str "Allow light in a larger area on "
                                                            (guard/names-text (map #(rig/projector-name state %) grown))
                                                            "?")
-                                               :message "They are on. Light can reach places it couldn't before."
+                                               :message (copy-message state changes)
                                                :intent intent
-                                               :zones (guard/growth state after)})}))))
+                                               :zones (guard/light-zones after changes)})}))))
 
 (defn- handle-projectors-toggle-calibration
   [{:keys [projector-id state]}]

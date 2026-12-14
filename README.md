@@ -249,7 +249,7 @@ the bar under a pad flashes on each press
 
 - **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `Documents/LaserShow` by default (your home folder's `LaserShow` when there's no Documents folder). One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
 - **The rig** (your projectors, their order, calibration and safety zones) lives on its own in the app folder (rig.edn) and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
-- **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu.
+- **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu. An Undo or Redo that would let light out (turn a laser on while streaming, take an audience laser out of Crowd Scanning or put it back in All, or give a zone a larger area) asks first; one that turns a laser on or off says so.
 - **File → Import from rekordbox…**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
 
 ### Where your files are

@@ -405,3 +405,13 @@
     (is (= :graphics (get-in (zone-groups/handle {:event/type :zone-groups/set-default-target :fx/event {:id :graphics} :state base-state})
                              [:state :config :default-target]))
         "from a picker")))
+
+(deftest keep-is-offered-for-a-laser-only-test
+  (let [s (-> (build-initial-state)
+              (assoc :projectors {:p1 {:name "L" :host "10.0.0.1" :enabled? true}})
+              (assoc-in [:zone-groups :group-a] {:id :group-a :name "A" :color "#000000"}))
+        values (fn [ref] (set (map :value (:options (zone-groups/retarget-choice s ref)))))]
+    (is (contains? (values :auto.laser/p1) :keep))
+    (is (not (contains? (values :group-a) :keep)) "a group's references can't stay on a group that's gone")
+    (is (= :keep (zone-groups/retarget-value s :auto.laser/p1 {:retarget-to :keep})))
+    (is (= :all (zone-groups/retarget-value s :group-a {:retarget-to :keep})))))

@@ -91,15 +91,16 @@
 
 (defn- retarget-options
   [state ref]
-  (-> (into []
-            (comp (remove #(= ref (:id %)))
+  (-> (cond-> [] (rig/laser-of ref) (conj {:value :keep :text "Leave them pinned (they draw nowhere)"}))
+      (into (comp (remove #(= ref (:id %)))
                   (map (fn [g] {:value (:id g) :text (:name g)})))
             (rig/target-groups state))
       (conj {:value :inherit :text "Clear references"})))
 
 (defn retarget-choice
   "The confirm's choice of where the references to ref go, when a group or
-   a laser goes: retarget-options, kept in :retarget-to."
+   a laser goes: retarget-options (a laser's first: leave them pinned), kept
+   in :retarget-to."
   [state ref]
   {:key :retarget-to
    :label "Replace references with:"
@@ -141,12 +142,13 @@
 
 (defn replaced-text
   "What a notice says became of the references owners had to a group or
-   laser that went: \"references in 2 cues now name Graphics\", or for a nil
-   target \"… cleared: targets inherit, patterns drop it\"."
+   laser that went: \"references in 2 cues now name Graphics\", for :keep
+   \"… stay pinned to it: they draw nowhere\", for nil \"… cleared\"."
   [state owners target]
-  (if target
-    (str "references in " owners " now name " (rig/ref-name state target))
-    (str "references in " owners " cleared: targets inherit, patterns drop it")))
+  (case target
+    nil (str "references in " owners " cleared: targets inherit, patterns drop it")
+    :keep (str "references in " owners " stay pinned to it: they draw nowhere")
+    (str "references in " owners " now name " (rig/ref-name state target))))
 
 (defn- columns-using
   [state ref]
@@ -195,12 +197,13 @@
 
 (defn retarget-value
   "Where the references to ref (a group or laser that goes) go: :retarget-to
-   (All when absent, or when it is ref or no known ref), or nil (cleared) for
-   :inherit or an explicit nil."
+   (All when absent, or when it is ref or no known ref), :keep (a laser's
+   only: left pinned), or nil (cleared) for :inherit or an explicit nil."
   [state ref event]
   (let [target (get event :retarget-to :all)]
     (cond
       (or (nil? target) (= :inherit target)) nil
+      (and (= :keep target) (rig/laser-of ref)) :keep
       (or (= target ref) (not (rig/known-ref? state target))) :all
       :else target)))
 

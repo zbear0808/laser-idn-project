@@ -127,11 +127,28 @@
                                              :intent intent
                                              :zones (guard/growth state after)})})))
 
+(defn- ask-if-it-lets-light-out
+  [state after intent]
+  (let [changes (guard/light-changes state after)]
+    (cond
+      (not (guard/lets-light-out? (dissoc changes :growing))) (ask-if-it-grows state after intent)
+      (guard/asking? state) {:state state}
+      :else {:state (guard/ask-review state {:title "Set up rig from the show?"
+                                             :message (guard/light-text state "Set up rig" changes)
+                                             :confirm-label "Set up rig"
+                                             :intent (assoc intent :changes changes)
+                                             :zones (guard/light-zones after changes)})})))
+
 (defn- allowed
   [state event after-of]
   (if-let [{:keys [intent closed stale? zones]} (guard/review-answer state event)]
-    (let [after (after-of closed intent)]
-      (if (and after (not stale?) (= zones (guard/growth closed after)))
+    (let [after (after-of closed intent)
+          changes (when after (guard/light-changes closed after))]
+      (if (and after (not stale?)
+               (if (contains? intent :changes)
+                 (and (= (:changes intent) changes) (= zones (guard/light-zones after changes)))
+                 (and (= zones (guard/growth closed after))
+                      (not (guard/lets-light-out? (dissoc changes :growing))))))
         {:state after}
         (h/show-notice closed guard/zone-changed-text :warning)))
     {:state state}))
@@ -149,7 +166,7 @@
   (if (some? review-id)
     (allowed state event (fn [s _] (set-up-after s)))
     (if-let [after (set-up-after state)]
-      (ask-if-it-grows state after {:event/type :rig/set-up-from-show})
+      (ask-if-it-lets-light-out state after {:event/type :rig/set-up-from-show})
       {:state state})))
 
 (defn- handle-open-report
@@ -255,7 +272,7 @@
                                  :confirm-event {:event/type :rig/forget-projector :projector-id projector-id}}
                           (seq cues) (assoc :details (zone-groups/cue-list-text state cues))
                           pinned (assoc :choice (zone-groups/retarget-choice state pin)
-                                        :choice-value :all)))})))
+                                        :choice-value :keep)))})))
 
 (defn- handle-forget-projector
   [{:keys [projector-id state] :as event}]

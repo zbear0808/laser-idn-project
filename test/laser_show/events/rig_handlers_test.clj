@@ -182,6 +182,19 @@
     (is (= [-1.0 -1.0 1.0 1.0] (get-in (handle asked allow) [:projectors :a :safety :limit]))
         "allowed, it applies")))
 
+(deftest set-up-asks-before-unmarking-an-audience-laser-test
+  (let [here (-> (asking-to-set-up (assoc-in show-hardware [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []}))
+                 (assoc-in [:projectors :a :enabled?] true)
+                 (assoc-in [:projectors :a :tags] #{:crowd-scanning})
+                 (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []}))
+        asked (handle here {:event/type :rig/set-up-from-show})]
+    (is (= (:projectors here) (:projectors asked)) "nothing changes yet, streaming or not")
+    (is (= "Set up rig from the show?" (get-in asked [:ui :dialogs :confirm :title])))
+    (is (= "A no longer scans the audience, so vibes may send it All, Left, Right, Odd and Even cues."
+           (get-in asked [:ui :dialogs :confirm :message])))
+    (let [allowed (handle asked (get-in asked [:ui :dialogs :confirm :confirm-event]))]
+      (is (= "Laser A (show)" (get-in allowed [:projectors :a :name])) "its Set up rig applies"))))
+
 (deftest set-up-allows-only-the-zones-it-asked-about-test
   (let [live (-> (asking-to-set-up (assoc-in show-hardware [:projectors :a :safety] {:limit [-1.0 -1.0 1.0 1.0] :blocked []}))
                  (assoc-in [:projectors :a :enabled?] true)
@@ -384,7 +397,7 @@
       (let [pinned (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target :auto.laser/c})
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))
-        (is (= :all (:choice-value asked)))
+        (is (= :keep (:choice-value asked)))
         (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue is pinned to it."
                (:message asked)))
         (is (= :auto.laser/b (get-in (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})
