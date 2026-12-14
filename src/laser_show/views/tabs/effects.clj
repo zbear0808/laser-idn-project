@@ -14,6 +14,7 @@
    line says what they are for."
   [{:keys [fx/context]}]
   {:fx/type grid-tab/generic-grid-tab
+   :size-sub subs/effects-grid-size
    :cell-component grid-cell/effects-cell
    :header-text "Effects Grid"
    :hint-text "Click: on or off · Double-click or right-click: edit · Drag: move"

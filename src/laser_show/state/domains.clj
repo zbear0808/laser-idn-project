@@ -14,8 +14,6 @@
 (def default-osc-port 9000)
 (def default-window-width 1200)
 (def default-window-height 800)
-(def default-grid-cols 8)
-(def default-grid-rows 4)
 
 (defstate timing
   "Timing and BPM management for animation synchronization."
@@ -115,12 +113,10 @@
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
 (defstate grid
-  "The cue grid's selection and size; cue content is in [:chains
-   :cue-chains]."
+  "The cue grid's selection and column targets; cue content is in [:chains
+   :cue-chains], and its size follows from that (extractors/grid-size)."
   {:selected-cell {:default nil
                    :doc "[col row] of selected cell for editing"}
-   :size {:default [default-grid-cols default-grid-rows]
-          :doc "[cols rows] grid dimensions"}
    :column-targets {:default {}
                     :doc "{col target}: each column's default target (zones plan Z4, routing.targets), what a cue there without one of its own draws to. Positional: a cue moved to another column follows that one. Show content: undoable, unsaved, saved"}})
 
@@ -230,9 +226,7 @@
 
 (defstate config
   "Application configuration settings."
-  {:grid {:default {:cols default-grid-cols :rows default-grid-rows}
-          :doc "grid dimensions config"}
-   :window {:default {:width default-window-width :height default-window-height}
+  {:window {:default {:width default-window-width :height default-window-height}
             :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Save writes the size it has now ([:ui :window-size]), which the next start opens at (app/startup-show); Open and New keep the size in use (persistent/apply-loaded-project). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). Prefs: saved, not undoable"}
    :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}
@@ -470,8 +464,8 @@
    undo holds; absent: live) :undo?}."
   [{:path [:config] :file :project-metadata :owner :show :merge-defaults? true :document :whole :undo? true}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
-   {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets]
-    :document [:size :column-targets] :undo? true}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets]
+    :document [:column-targets] :undo? true}
    {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}

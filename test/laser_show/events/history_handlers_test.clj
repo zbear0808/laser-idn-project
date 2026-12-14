@@ -17,7 +17,6 @@
 
 (defn test-state []
   (-> (domains/build-initial-state)
-      (assoc-in [:grid :size] [8 4])
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :cue-chains [0 0] :items]
                 [{:id item-id

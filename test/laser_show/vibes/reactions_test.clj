@@ -94,7 +94,10 @@
     (is (= [0 2] (reactions/first-empty-effect-cell
                   (update-in s [:chains :effect-chains] merge (into {} (for [c (range 8)] [[c 3] {:items []}]))))))
     (is (nil? (reactions/first-empty-effect-cell
-               (update-in s [:chains :effect-chains] merge (into {} (for [c (range 8) r (range 4)] [[c r] {:items []}]))))))))
+               (update-in s [:chains :effect-chains] merge (into {} (for [c (range 8) r (range 4)] [[c r] {:items []}]))))))
+    (is (= [0 3] (reactions/first-empty-effect-cell
+                  (assoc-in s [:chains :cue-chains [0 9]] {:items []})))
+        "cues far down the cue grid don't move it: the effects grid stays 8 × 4")))
 
 (deftest reaction-cell-test
   (is (= {:name "Groove · Punch size" :active? false

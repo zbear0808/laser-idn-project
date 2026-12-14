@@ -18,7 +18,12 @@
     (is (= [166 62] (grid-tab/cell-size 8 4 1400 300))))
   (testing "never under 64×48"
     (is (= [64 48] (grid-tab/cell-size 8 4 400 200)))
-    (is (= [64 48] (grid-tab/cell-size 8 4 0 0)))))
+    (is (= [64 48] (grid-tab/cell-size 8 4 0 0))))
+  (testing "more than 4 rows: sized as 4 rows are, the rest scroll, and the scroll bar takes its width"
+    (is (= [69 69] (grid-tab/cell-size 8 5 633 472)))
+    (is (= [69 69] (grid-tab/cell-size 8 26 633 472)))
+    (is (= [165 62] (grid-tab/cell-size 8 10 1400 300)))
+    (is (= [64 48] (grid-tab/cell-size 8 26 400 200)))))
 
 (deftest label-size-test
   (testing "12 px at the smallest cell, 16 px at most"

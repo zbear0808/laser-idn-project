@@ -9,3 +9,22 @@
   (doseq [bad [nil ##NaN ##Inf ##-Inf "128" 0.0 -40.0]]
     (is (= domains/default-bpm (ex/bpm {:timing {:bpm bad}})) (pr-str bad)))
   (is (= domains/default-bpm (ex/bpm {})) "no timing at all"))
+
+(defn- cue-rows [cells]
+  (second (ex/grid-size {:chains {:cue-chains (zipmap cells (repeat {:items []}))}})))
+
+(deftest grid-rows-grow-with-content-test
+  (is (= [8 4] (ex/grid-size {})) "no cues: 8 × 4")
+  (is (= 4 (cue-rows (for [c (range 8)] [c 0]))) "row A full: still 4")
+  (is (= 4 (cue-rows [[0 2]])) "a cue on row C: row D is the empty one")
+  (is (= 5 (cue-rows [[3 3]])) "a cue on row D: an empty row E")
+  (is (= 11 (cue-rows [[0 9]])))
+  (is (= 26 (cue-rows [[0 24]])) "rows stop at Z")
+  (is (= 26 (cue-rows [[0 25]])) "a cue on row Z: no row after it")
+  (is (= 4 (cue-rows [[:not "a cell"]])) "a key that isn't [col row] counts for nothing"))
+
+(deftest effects-grid-stays-eight-by-four-test
+  (is (= [8 4] (ex/effects-grid-size)))
+  (is (= [8 4] (ex/grid-size {:chains {:cue-chains {}
+                                       :effect-chains {[0 3] {:items []}}}}))
+      "effect cells don't grow the cue grid"))

@@ -44,8 +44,16 @@
 (defn playing? [context]
   (fx/sub-val context ex/playing?))
 
-(defn grid-size [context]
-  (fx/sub-val context ex/grid-size))
+(defn grid-size
+  "[cols rows] of the cue grid (extractors/grid-size), described again only
+   when its cells change."
+  [context]
+  (ex/cue-grid-size (fx/sub-val context get-in [:chains :cue-chains])))
+
+(defn effects-grid-size
+  "[cols rows] of the effects grid (extractors/effects-grid-size)."
+  [_context]
+  (ex/effects-grid-size))
 
 (defn- selected-grid-cell
   [context]
@@ -2002,8 +2010,7 @@
      :wired? (faders/slot-wired? state id slot)}))
 
 (defn- fader-cells [state]
-  {:chains {:effect-chains (get-in state [:chains :effect-chains])}
-   :grid {:size (get-in state [:grid :size])}})
+  {:chains {:effect-chains (get-in state [:chains :effect-chains])}})
 
 (defn vibe-fader-actions
   "What the Controls panel's fader buttons can do: {:master (the cell of

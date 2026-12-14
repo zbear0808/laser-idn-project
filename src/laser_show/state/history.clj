@@ -314,7 +314,6 @@
                                (select-keys current-config prefs-config-keys))]
     (-> state
         (assoc :config restored-config)
-        (assoc-in [:grid :size] (:size grid))
         (assoc-in [:grid :column-targets] (:column-targets grid))
         (assoc :projectors projectors)
         (assoc :virtual-projectors virtual-projectors)
