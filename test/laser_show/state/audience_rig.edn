@@ -1,0 +1,32 @@
+{"rig.edn"
+ {:projectors
+  {:a {:name "Truss A" :host "10.0.0.11" :port 7255 :service-id 0 :stable-id [:host "10.0.0.11" 0]
+       :enabled? true :exclude-from-all? true :zone-groups [] :tags #{:crowd-scanning}
+       :safety {:limit [-0.8 -0.2 0.8 0.6] :blocked []}}
+   :b {:name "Truss B" :host "10.0.0.12" :port 7255 :service-id 0 :stable-id [:host "10.0.0.12" 0]
+       :enabled? true :exclude-from-all? false :zone-groups [:crowd] :tags #{}}
+   :c {:name "Truss C" :host "10.0.0.13" :port 7255 :service-id 0 :stable-id [:host "10.0.0.13" 0]
+       :enabled? true :exclude-from-all? true :zone-groups [:crowd] :tags [:crowd-scanning]
+       :safety {:limit [-0.7 0.0 0.7 0.7] :blocked [[-0.1 0.0 0.1 0.2]]}}
+   :d {:name "Stage D" :host "10.0.0.14" :port 7255 :service-id 0 :stable-id [:host "10.0.0.14" 0]
+       :enabled? true :exclude-from-all? false :zone-groups [] :tags #{}}
+   :e {:name "Gfx E" :host "10.0.0.15" :port 7255 :service-id 0 :stable-id [:host "10.0.0.15" 0]
+       :enabled? false :exclude-from-all? false :zone-groups [:graphics] :tags #{}}
+   :f {:name "Stage F" :host "10.0.0.16" :port 7255 :service-id 0 :stable-id [:host "10.0.0.16" 0]
+       :enabled? true :exclude-from-all? false :zone-groups [] :tags #{:graphics}}}
+  :virtual-projectors {:vb {:name "D upper" :parent-projector-id :d :zone-groups [:crowd] :tags #{}}}
+  :rig {:order [:a :b :c :d :e :f] :middle :split :split-width 0.75}
+  :chains {:projector-effects {}}
+  :zone-groups {:crowd {:id :crowd :name "Crowd Scanning" :description "Audience scanning projectors" :color "#E67E22"}
+                :graphics {:id :graphics :name "Graphics" :description "Graphics-specific projectors" :color "#9B59B6"}}}
+ "show"
+ {"project-metadata.edn" {:config {}}
+  "hardware.edn" {:projectors {}
+                  :virtual-projectors {}
+                  :rig {:order [:a :b :c :d :e :f]}
+                  :zone-groups {:crowd {:id :crowd :name "Crowd Scanning" :color "#E67E22"}
+                                :graphics {:id :graphics :name "Graphics" :color "#9B59B6"}}}
+  "content.edn" {:chains {:cue-chains {[0 0] {:target :crowd :items [{:type :preset :preset-id :circle}]}
+                                       [1 0] {:target :all :items [{:type :preset :preset-id :circle}]}
+                                       [2 0] {:target :graphics :items [{:type :preset :preset-id :circle}]}}
+                         :effect-chains {}}}}}
