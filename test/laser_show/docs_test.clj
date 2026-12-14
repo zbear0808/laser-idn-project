@@ -203,7 +203,7 @@
                           ": pin it with clj -M .agents/skills/next-plan/plan_links.clj")))]
     (is (zero? (count problems)) (str/join "\n" problems))))
 
-(defn- readme-section
+(defn- safety-lane-readme-section
   [heading]
   (let [lines (str/split-lines (slurp "README.md"))]
     (->> lines
@@ -214,7 +214,7 @@
          str/trim)))
 
 (deftest readme-carries-the-laser-safety-notice-test
-  (is (= (str/join "\n\n" hazard/notice) (readme-section "## Laser safety"))
+  (is (= (str/join "\n\n" hazard/notice) (safety-lane-readme-section "## Laser safety"))
       "README § Laser safety is the app's notice, word for word")
   (let [readme (slurp "README.md")]
     (is (str/includes? readme "- [Laser safety](#laser-safety)") "the table of contents names it")

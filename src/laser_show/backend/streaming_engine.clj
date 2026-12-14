@@ -283,30 +283,31 @@
                                #(if % (+ (* 0.9 (double %)) (* 0.1 (double tick-to-send-us)))
                                     (double tick-to-send-us)))))))
 
+(defn- dark-frame!
+  [engine session owner woke interval-ns in-time?]
+  (let [driver (:driver engine)]
+    (try
+      (when (or (nil? (:ready? driver))
+                (await-ready! driver session woke interval-ns in-time?))
+        (send-frame! engine (t/empty-frame) session owner :stop))
+      true
+      (catch Throwable e
+        (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
+                   (:id engine) "closed; closing it now")
+        false))))
+
 (defn- send-dark-tail!
   [engine session owner interval-ns last-sent]
-  (let [{:keys [driver stop-deadline]} engine
-        device-paced? (some? (:ready? driver))
-        cutoff (- (long @stop-deadline) (long interval-ns))
+  (let [cutoff (- (long @(:stop-deadline engine)) (long interval-ns))
         in-time? (fn [] (and (< (System/nanoTime) cutoff)
                              (identical? session @(:session engine))))]
     (loop [i 0
            at (+ (long last-sent) (quot (long interval-ns) 2))]
       (when (< i DARK_FRAMES)
         (timing/park-until at in-time?)
-        (when (in-time?)
-          (let [woke (System/nanoTime)
-                sent? (try
-                        (when (or (not device-paced?)
-                                  (await-ready! driver session woke interval-ns in-time?))
-                          (send-frame! engine (t/empty-frame) session owner :stop))
-                        true
-                        (catch Throwable e
-                          (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
-                                     (:id engine) "closed; closing it now")
-                          false))]
-            (when sent?
-              (recur (inc i) (+ woke (long interval-ns))))))))))
+        (let [woke (System/nanoTime)]
+          (when (and (in-time?) (dark-frame! engine session owner woke interval-ns in-time?))
+            (recur (inc i) (+ woke (long interval-ns)))))))))
 
 (defn- streaming-loop
   [engine session owner]
@@ -527,11 +528,9 @@
   (log/info "Streaming engine stopped:" (:id engine)))
 
 (defn stop-all!
-  "Stop engines together: clear each running? flag first, end each run,
-   then join each thread (one STOP_JOIN_MS deadline) and close its session.
-   A thread that sent a frame sends its dark tail first (C-13), up to one
-   frame interval before that deadline.
-   An interrupt ends the waits, never the closes. Returns the engines stopped."
+  "Stop engines together: clear each running? flag, end each run, join each
+   thread (one STOP_JOIN_MS deadline; its dark tail, C-13, ends an interval
+   before it), then close its session. An interrupt ends the waits, never the closes."
   [engines]
   (let [deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
         _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))

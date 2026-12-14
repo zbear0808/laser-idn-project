@@ -1,10 +1,9 @@
 (ns laser-show.views.dialogs.hazard
   "Help > Laser safety…: what the app can't do to keep light safe, shown at
-   every start (app/start!) until I understand is pressed. State: [:ui
-   :dialogs :hazard] {:open?}, set by :help/laser-safety. No button is the
-   default, so Enter doesn't skip it; Quit, Escape and the window's close
-   all quit the app through :file/exit. README § Laser safety holds notice
-   word for word (laser-show.docs-test)."
+   every start (app/start!) until I understand. State: [:ui :dialogs :hazard]
+   {:open?}, set by :help/laser-safety. No default button, so Enter doesn't
+   skip it; Quit, Escape and the close box quit (:file/exit). README § Laser
+   safety holds notice word for word (laser-show.docs-test)."
   (:require [laser-show.events.core :as events]
             [laser-show.views.dialogs.common :as common])
   (:import [javafx.stage WindowEvent]))
