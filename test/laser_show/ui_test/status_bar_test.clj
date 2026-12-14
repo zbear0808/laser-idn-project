@@ -36,7 +36,7 @@
   (let [robot (ui/robot)]
     (ui/assert-no-node! "#status-notice")
     (fail-to-open! "no-such-show.zip")
-    (ui/assert-text! "#status-notice-text" "Could not open no-such-show.zip")
+    (ui/assert-text! "#status-notice-text" "Could not open no-such-show.zip: it isn't there")
     (ui/click! robot "#status-notice")
     (ui/wait-for! #(nil? (ui/query "#status-notice")))
     (is (nil? (get-in (state/get-raw-state) [:ui :notice])))))
@@ -68,18 +68,18 @@
                                        (handle event))]
       (with-redefs [h/notice-ms 1500]
         (fail-to-open! "first.zip")
-        (ui/assert-text! "#status-notice-text" "Could not open first.zip"))
+        (ui/assert-text! "#status-notice-text" "Could not open first.zip: it isn't there"))
       (let [first-id (:id (notice))]
         (testing "a later failure replaces it, and the first one's timer leaves it"
           (with-redefs [h/notice-ms 2000]
             (fail-to-open! "second.zip")
-            (ui/assert-text! "#status-notice-text" "Could not open second.zip"))
+            (ui/assert-text! "#status-notice-text" "Could not open second.zip: it isn't there"))
           (let [second-id (:id (notice))]
             (ui/wait-for! 5000 #(showing-when-cleared first-id))
             (is (= second-id (showing-when-cleared first-id)) "the first one's timer came while the second showed")
             (is (events/flush!))
             (is (= second-id (:id (notice))))
-            (is (= "Could not open second.zip" (ui/node-text "#status-notice-text")))
+            (is (= "Could not open second.zip: it isn't there" (ui/node-text "#status-notice-text")))
             (testing "its own timer takes it away"
               (ui/wait-for! 5000 #(nil? (ui/query "#status-notice")))
               (is (= second-id (showing-when-cleared second-id))))))))))

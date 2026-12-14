@@ -325,7 +325,7 @@
               (is (= {:event/type :file/open :force? true} on-saved))
               (state/swap-state! (constantly (:state effects)))
               (is (empty? (waiting)) "the answer took it")
-              (is (true? (persistent/write-project! file-path files)))
+              (is (true? (:saved? (persistent/write-project! file-path files))))
               (events/event-handler {:event/type :project/mark-clean :file-path file-path})
               (events/event-handler exit)
               (is (= 1 @exits))))))

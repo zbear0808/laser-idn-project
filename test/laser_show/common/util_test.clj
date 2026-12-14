@@ -101,6 +101,8 @@
          (u/file-error-text (java.nio.file.AccessDeniedException. "/shows/friday.zip.1234.tmp") "friday.zip"))
       "the file's name the user knows, not the staging file's")
   (is (= "rig.edn doesn't exist" (u/file-error-text (java.nio.file.NoSuchFileException. "/x/rig.edn.tmp") "rig.edn")))
+  (is (= "A.zip is in the way" (u/file-error-text (java.nio.file.FileAlreadyExistsException. "/shows/A.zip") "inside.zip"))
+      "a file where a folder goes")
   (is (= "Read-only file system"
          (u/file-error-text (java.nio.file.FileSystemException. "/x/rig.edn" nil "Read-only file system") "rig.edn"))
       "a file system's reason")

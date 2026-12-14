@@ -1,5 +1,7 @@
 (ns laser-show.common.util
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str])
+  (:import [java.io File]
+           [java.nio.file AccessDeniedException FileAlreadyExistsException FileSystemException NoSuchFileException]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -239,14 +241,15 @@
 (defn file-error-text
   "What a notice says of throwable t from writing or reading a file, naming
    it file-name (the one the user knows, not a staging file's): \"no
-   permission to write friday.zip\", \"rig.edn doesn't exist\", a file
-   system's reason, else error-text."
+   permission to write friday.zip\", \"rig.edn doesn't exist\", \"A.zip is
+   in the way\" (a file where a folder goes), a file system's reason, else
+   error-text."
   [^Throwable t file-name]
   (cond
-    (instance? java.nio.file.AccessDeniedException t) (str "no permission to write " file-name)
-    (instance? java.nio.file.NoSuchFileException t) (str file-name " doesn't exist")
-    (and (instance? java.nio.file.FileSystemException t) (.getReason ^java.nio.file.FileSystemException t))
-    (.getReason ^java.nio.file.FileSystemException t)
+    (instance? AccessDeniedException t) (str "no permission to write " file-name)
+    (instance? NoSuchFileException t) (str file-name " doesn't exist")
+    (instance? FileAlreadyExistsException t) (str (.getName (File. (str (.getFile ^FileSystemException t)))) " is in the way")
+    (and (instance? FileSystemException t) (.getReason ^FileSystemException t)) (.getReason ^FileSystemException t)
     :else (error-text t)))
 
 (defn cell-label

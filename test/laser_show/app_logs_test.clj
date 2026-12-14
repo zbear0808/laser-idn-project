@@ -34,7 +34,7 @@
         (spit show "")
         (recent-file/write! recent [show])
         (log-test/with-log
-          (with-redefs [persistent/open-project (constantly {})
+          (with-redefs [persistent/open-project (constantly {:files {}})
                         menu/prepare-open (thrower e)]
             (is (false? (:reopened? (app/startup-show (domains/build-initial-state) recent)))))
           (is (log-test/logged? 'laser-show.app :error e #"Can't reopen .*show\.zip")))))))

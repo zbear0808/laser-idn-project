@@ -148,28 +148,28 @@
 (defn startup-show
   "{:state :reopened? :notice}: state on the first show recent.edn names,
    opened as File > Open opens it, at its saved window size, else as it is,
-   with [:recent :path] set either way; :notice when that show couldn't open."
+   with [:recent :path] set either way; :notice, with the reason, when that
+   show couldn't open."
   [state recent-path]
   (let [state (assoc-in state [:recent :path] recent-path)
         file-path (first (:projects (recent-file/read-file recent-path)))]
     (if-not file-path
       {:state state :reopened? false}
-      (let [there? (.exists (io/file file-path))
-            opened (when-let [contents (when there? (persistent/open-project file-path))]
-                     (try
-                       (menu/prepare-open (persistent/with-saved-window-size state contents) contents file-path)
-                       (catch Exception e
-                         (log/error e "Can't reopen" file-path)
-                         nil)))
-            show-name (.getName (io/file file-path))]
+      (let [{contents :files read-reason :reason} (persistent/open-project file-path)
+            {:keys [opened reason]} (if contents
+                                      (try
+                                        {:opened (menu/prepare-open (persistent/with-saved-window-size state contents)
+                                                                    contents file-path)}
+                                        (catch Exception e
+                                          (log/error e "Can't reopen" file-path)
+                                          {:reason (u/error-text e)}))
+                                      {:reason read-reason})]
         (if opened
           (do (log/info "Reopened" file-path)
               {:state opened :reopened? true})
           {:state state
            :reopened? false
-           :notice (if there?
-                     (str "Couldn't reopen " show-name ". Started on the default show.")
-                     (str "Couldn't reopen " show-name ": it isn't there. Started on the default show."))})))))
+           :notice (str "Couldn't reopen " (.getName (io/file file-path)) ": " reason ". Started on the default show.")})))))
 
 (defn- after-rig-loaded!
   [{:keys [notice recovered?]}]
