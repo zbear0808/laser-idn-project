@@ -529,7 +529,7 @@
         (is (some? (in-state ctx' :vibe-runtime :voices :hit)))
         (is (nil? (:playing (fx/sub-ctx ctx' subs/vibe-pad :hit))))))
     (testing "the grid starts the cell again: a run that isn't HIT's"
-      (let [ctx' (handle ctx {:event/type :grid/activate-cell :col (first (tg/->slot cell)) :row (second (tg/->slot cell))})]
+      (let [ctx' (handle ctx {:event/type :grid/activate-key :key cell})]
         (is (some? (in-state ctx' :playback :active-cues cell)))
         (is (nil? (:playing (fx/sub-ctx ctx' subs/vibe-pad :hit))))))))
 
@@ -539,8 +539,8 @@
                   (handle {:event/type :vibe/press :role :hit :time 1000})
                   (handle {:event/type :vibe/press :role :blackout :time 1100}))
           banner #(:banner (fx/sub-ctx % subs/vibe-header))
-          one (handle ctx {:event/type :grid/activate-cell :col 7 :row 0})
-          two (handle one {:event/type :grid/activate-cell :col 5 :row 0})]
+          one (handle ctx {:event/type :grid/activate-key :key (tg/ck 7 0)})
+          two (handle one {:event/type :grid/activate-key :key (tg/ck 5 0)})]
       (is (= "BLACKOUT · hold BLACKOUT 1 s to bring the light back" (banner ctx)))
       (is (true? (in-state one :vibe-runtime :blackout?)) "the vibe keys stay off")
       (is (false? (in-state one :playback :playing?)) "and the room stays dark")

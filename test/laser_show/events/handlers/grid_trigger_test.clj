@@ -99,7 +99,7 @@
       (doseq [[source press] (presses A)]
         (testing (name source)
           (is (= (assoc-in s0 [:grid :selected-cell] A) (pressed s0 press)))))
-      (is (= s0 (pressed s0 {:event/type :grid/activate-cell :col 2 :row 1}))
+      (is (= s0 (pressed s0 {:event/type :grid/activate-key :key (tg/ck 2 1)}))
           "a momentary press leaves even the selection as it was")))
 
   (testing "a timeline without clips is a cue: the show's :retrigger restarts it over its own :toggle (plan 10 §7.4)"
@@ -257,18 +257,18 @@
       (testing "a cell trigger, and momentary presses"
         (is (= {:id 1} (cue-pulse (run s0 {:event/type :grid/trigger-cell :col 1 :row 0}))))
         (is (= {:id 2} (cue-pulse (-> s0
-                                      (run {:event/type :grid/activate-cell :col 1 :row 0})
-                                      (run {:event/type :grid/activate-cell :col 2 :row 0}))))))
+                                      (run {:event/type :grid/activate-key :key (tg/ck 1 0)})
+                                      (run {:event/type :grid/activate-key :key (tg/ck 2 0)}))))))
       (testing "a vibe's pick"
         (is (= {:id 1} (cue-pulse (:state (engine/press (starter/apply-starter-vibes s0) {:role :hit :time 1000}))))))
       (testing "a timeline that follows MIDI timecode isn't started, so no pulse"
         (let [s (tg/with-cue s0 [0 1] {:editor-type :timeline :timeline/chase :mtc
                                                           :items [{:type :preset :preset-id :circle}]})]
           (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 0 :row 1}))))
-          (is (nil? (cue-pulse (run s {:event/type :grid/activate-cell :col 0 :row 1}))))))
+          (is (nil? (cue-pulse (run s {:event/type :grid/activate-key :key (tg/ck 0 1)}))))))
       (testing "an empty cell starts nothing"
-        (is (nil? (cue-pulse (run s0 {:event/type :grid/activate-cell :col 7 :row 3}))))
+        (is (nil? (cue-pulse (run s0 {:event/type :grid/activate-key :key (tg/ck 7 3)}))))
         (testing ", nor one with only a name and an empty group"
           (let [s (tg/with-cue s0 [7 3] {:name "Draft" :items [{:type :group :items []}]})]
-            (is (nil? (cue-pulse (run s {:event/type :grid/activate-cell :col 7 :row 3}))))
+            (is (nil? (cue-pulse (run s {:event/type :grid/activate-key :key (tg/ck 7 3)}))))
             (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 7 :row 3}))))))))))

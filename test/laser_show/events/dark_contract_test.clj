@@ -166,7 +166,7 @@
       (is (= #{[1 0]} (dc-intents s)) "the held cues are let go"))
     (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}])))
         "a show's start too")
-    (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-cell :col 0 :row 0}])))
+    (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-key :key (tg/ck 0 0)}])))
         "a momentary press on a held cell restarts it alone")
     (testing "a Toggle click on a held cell stops it and lights nothing"
       (let [s (dark-contract-run stopped [(dc-click 0 0)])]

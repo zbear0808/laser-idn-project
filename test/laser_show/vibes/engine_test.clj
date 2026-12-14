@@ -654,7 +654,7 @@
     (testing "an edit that leaves the bed as it is doesn't restart it"
       (is (= bed (rt (edited s0 2000 library/rename-vibe :vibe-1 "Calm") :voices :bed))))
     (testing "a bed cell the grid started again is the grid's: it plays on"
-      (let [taken (:state (handlers/handle-event {:event/type :grid/activate-cell :col 0 :row 1 :time 1500 :state s0}))
+      (let [taken (:state (handlers/handle-event {:event/type :grid/activate-key :key (tg/ck 0 1) :time 1500 :state s0}))
             s (edited taken 2000 library/set-single :vibe-1 :bed (tg/ck 1 1))]
         (is (not= (:run bed) (:run (intent taken (tg/ck 0 1)))))
         (is (= (intent taken (tg/ck 0 1)) (intent s (tg/ck 0 1))))

@@ -313,7 +313,7 @@
   (with-held-keys
     (fn []
       (router/dispatch! (cc 0 123 0))
-      (events/event-handler {:event/type :grid/activate-cell :col 0 :row 0})
+      (events/event-handler {:event/type :grid/activate-key :key (tg/ck 0 0)})
       (events/event-handler {:event/type :vibe/press :role :hit :src :pad})
       (let [run (a1-run)]
         (is (uuid? run))

@@ -70,7 +70,7 @@
       (testing (name id)
         (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
         (events/dispatch! {:event/type :ui/set-active-tab :tab-id id})
-        (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+        (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
         (ui/wait-for! #(and (dark-controls-playing?) (= id (get-in (state/get-raw-state) [:ui :active-tab]))))
         (ui/assert-text! "#blackout-btn" "BLACKOUT")
         (ui/mouse-click! robot "#blackout-btn")
