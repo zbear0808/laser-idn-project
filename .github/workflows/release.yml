@@ -216,11 +216,20 @@ jobs:
           [ "$(plutil -extract NSAppSleepDisabled raw "$plist")" = true ] || { echo "::error::The app's Info.plist doesn't set NSAppSleepDisabled"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/installed/LaserShow.app"
 
+      # First on the bare runner, which like a server or WSL has no desktop
+      # menu (/etc/xdg/menus): packaging/linux's scripts still install and
+      # remove it. Then as on a desktop, with the menu entry.
       - name: Install the deb
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y ./target/dist/lasershow_*.deb
+          deb=$(echo target/dist/lasershow_*.deb)
+          [ -d /etc/xdg/menus ] && echo "The runner has /etc/xdg/menus: the install without a desktop menu isn't checked"
+          sudo apt-get install -y "./$deb"
+          test -x /opt/lasershow/bin/LaserShow || { echo "::error::The deb installed no /opt/lasershow/bin/LaserShow"; exit 1; }
+          sudo apt-get remove -y lasershow
+          sudo mkdir -p /etc/xdg/menus
+          sudo apt-get install -y "./$deb"
           test -x /opt/lasershow/bin/LaserShow || { echo "::error::The deb installed no /opt/lasershow/bin/LaserShow"; exit 1; }
           ls /usr/share/applications/lasershow*.desktop || { echo "::error::The deb installed no menu entry in /usr/share/applications"; exit 1; }
 
@@ -256,6 +265,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get remove -y lasershow
+          ! ls /usr/share/applications/lasershow*.desktop 2>/dev/null || { echo "::error::Uninstalling left the menu entry"; exit 1; }
           [ ! -e /opt/lasershow ] || { echo "::error::Uninstalling left /opt/lasershow"; find /opt/lasershow | head -n 40; exit 1; }
 
       - name: Upload the install and launcher logs
@@ -269,10 +279,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Attaches the jars and installers to the GitHub Release. Only a release
-  # event on a tag runs it, never a dispatch on a branch. It's the only job
-  # with write access, and it uses no third-party code apart from the
-  # SHA-pinned action-gh-release.
+  # Attaches the jars, the installers and the notes (scripts/release-notes)
+  # to the GitHub Release. Only a release event on a tag runs it, never a
+  # dispatch on a branch. It's the only job with write access, and it uses
+  # no third-party code apart from the SHA-pinned action-gh-release.
   upload-release-assets:
     needs: [version, build]
     if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
@@ -282,6 +292,16 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # INSTALL.md's Laser safety and Known issues, after whatever the
+      # release's own description says.
+      - name: Write the release notes
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: scripts/release-notes "$TAG" > "$RUNNER_TEMP/notes.md"
+
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
@@ -310,5 +330,7 @@ jobs:
           # otherwise publish a draft after uploading).
           draft: ${{ github.event.release.draft }}
           prerelease: ${{ github.event.release.prerelease }}
+          body_path: ${{ runner.temp }}/notes.md
+          append_body: true
           files: release/*
           fail_on_unmatched_files: true

@@ -1,6 +1,7 @@
 (ns build-test
   (:require [build]
             [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.test :as test :refer [deftest is testing]]))
 
 (deftest package-version-examples-test
@@ -47,7 +48,9 @@
     (is (= build/upgrade-uuid (value-of args "--win-upgrade-uuid")))
     (is (every? (set args) ["--win-menu" "--win-shortcut" "--win-dir-chooser"]))
     (is (= "packaging/macos" (value-of (build/jpackage-args :mac-arm "dmg" "26.12.7") "--resource-dir")))
-    (is (every? (set (build/jpackage-args :linux "deb" "26.12.7")) ["--linux-shortcut" "lasershow"]))))
+    (is (every? (set (build/jpackage-args :linux "deb" "26.12.7")) ["--linux-shortcut" "lasershow"]))
+    (is (= "packaging/linux" (value-of (build/jpackage-args :linux "deb" "26.12.7") "--resource-dir")))
+    (is (every? #(.isFile (io/file "packaging/linux" %)) ["postinst" "prerm"]))))
 
 (deftest shipped-basis-test
   (let [shipped (set (keys (:libs (build/shipped-basis (build/make-platform-basis :linux)))))
