@@ -41,6 +41,8 @@
 
 (def ^:private c-device "Walk Pad")
 
+(def ^:private c-device-2 "Walk Keys")
+
 (def ^:private c-osc-port 9000)
 
 (def ^:private c-show-id #uuid "00000000-0000-0000-0000-00000000c5e1")
@@ -48,16 +50,17 @@
 (def ^:private c-show [:show c-show-id])
 
 (def ^:private c-controls
-  {:m60 {:kind :button :key {:source :midi :channel 0 :note 60}}
-   :m61 {:kind :button :key {:source :midi :channel 0 :note 61}}
-   :m36 {:kind :button :key {:source :midi :channel 0 :note 36}}
-   :m44 {:kind :button :key {:source :midi :channel 0 :note 44}}
-   :m48 {:kind :button :key {:source :midi :channel 0 :note 48}}
-   :m50 {:kind :button :key {:source :midi :channel 0 :note 50}}
-   :m52 {:kind :button :key {:source :midi :channel 0 :note 52}}
-   :m64 {:kind :button :key {:source :midi :channel 0 :note 64}}
-   :m62 {:kind :button :key {:source :midi :channel 0 :note 62}}
-   :c60 {:kind :button :key {:source :midi :channel 1 :note 60}}
+  {:m60 {:kind :button :key {:source :midi :device c-device :channel 0 :note 60}}
+   :m61 {:kind :button :key {:source :midi :device c-device :channel 0 :note 61}}
+   :m36 {:kind :button :key {:source :midi :device c-device :channel 0 :note 36}}
+   :m44 {:kind :button :key {:source :midi :device c-device :channel 0 :note 44}}
+   :m48 {:kind :button :key {:source :midi :device c-device :channel 0 :note 48}}
+   :m50 {:kind :button :key {:source :midi :device c-device :channel 0 :note 50}}
+   :m52 {:kind :button :key {:source :midi :device c-device :channel 0 :note 52}}
+   :m64 {:kind :button :key {:source :midi :device c-device :channel 0 :note 64}}
+   :m62 {:kind :button :key {:source :midi :device c-device :channel 0 :note 62}}
+   :c60 {:kind :button :key {:source :midi :device c-device-2 :channel 1 :note 60}}
+   :k60 {:kind :button :key {:source :midi :device c-device-2 :channel 0 :note 60}}
    :push1 {:kind :button :key {:source :osc :id "/w/push1"}}
    :push2 {:kind :button :key {:source :osc :id "/w/push2"}}
    :push3 {:kind :button :key {:source :osc :id "/w/push3"}}
@@ -87,6 +90,7 @@
     {(k :m60) {:type :trigger-cue :target [0 1] :behavior :momentary}
      (k :push3) {:type :trigger-cue :target [0 1] :behavior :momentary}
      (k :c60) {:type :trigger-cue :target [1 1] :behavior :momentary}
+     (k :k60) {:type :trigger-cue :target [4 1] :behavior :momentary}
      (k :go) {:type :trigger-cue :target [3 1] :behavior :momentary}
      (k :key-h) {:type :trigger-cue :target [4 1] :behavior :momentary}
      (k :m61) {:type :trigger-cue :target [2 1]}
@@ -118,10 +122,10 @@
         (assoc-in [:chains :effect-chains [2 3]] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
         (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
         (assoc-in [:config :input :trigger-map] c-bindings)
-        (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device})
+        (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device c-device-2})
         (update-in [:backend :input :osc] assoc :enabled? true :server-running? true :listening-port c-osc-port
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
-        (update-in [:config :midi] assoc :enabled? true :devices #{c-device})
+        (update-in [:config :midi] assoc :enabled? true :devices #{c-device c-device-2})
         (update-in [:config :osc] assoc :enabled? true :port c-osc-port
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
         (history/mark-clean))))
@@ -234,8 +238,8 @@
     (cond-> world id (c-handle (assoc answer :request-id id)))))
 
 (defn- c-midi!
-  [state msg]
-  ((midi/create-midi-handler c-device router/dispatch! (constantly (get-in state [:backend :input :midi]))) msg))
+  [state device msg]
+  ((midi/create-midi-handler device router/dispatch! (constantly (get-in state [:backend :input :midi]))) msg))
 
 (defn- c-osc!
   [state msg]
@@ -282,9 +286,9 @@
   (assoc world :kb-held {}))
 
 (defn- c-key-of
-  [{:keys [type source channel note id]}]
+  [{:keys [type source device channel note id]}]
   (case type
-    (:note-on :note-off) {:source source :channel channel :note note}
+    (:note-on :note-off) {:source source :device device :channel channel :note note}
     (:trigger :trigger-release) {:source source :id id}
     nil))
 
@@ -299,11 +303,11 @@
 
 (defn- c-send
   [world id down? {:keys [velocity-0?]}]
-  (let [{:keys [source channel note] :as key} (get-in c-controls [id :key])
+  (let [{:keys [source device channel note] :as key} (get-in c-controls [id :key])
         state (:state world)]
     (c-flush
      (case source
-       :midi (do (c-midi! state (cond down? (input-fixtures/note-on channel note 100)
+       :midi (do (c-midi! state device (cond down? (input-fixtures/note-on channel note 100)
                                       velocity-0? (input-fixtures/note-on channel note 0)
                                       :else (input-fixtures/note-off channel note)))
                  world)
@@ -349,7 +353,7 @@
   (let [state (:state world)]
     (c-flush
      (case what
-       :midi (do (c-midi! state (input-fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
+       :midi (do (c-midi! state c-device (input-fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
        :osc (do (c-osc! state (input-fixtures/osc-msg "/1/fader1" (float value))) world)
        :axis (c-poll (assoc world :axis value))))))
 
@@ -403,11 +407,11 @@
       :midi-on (c-handle world {:event/type :input/midi-enable})
       :midi-disconnect (c-answer world {:event/type :input/midi-disconnect-device :device-name c-device}
                                  [:backend :input :midi :requests :connections]
-                                 {:event/type :input/midi-disconnected :connected-devices #{}})
+                                 {:event/type :input/midi-disconnected :connected-devices #{c-device-2}})
       :midi-connect (c-answer world {:event/type :input/midi-connect-device :device-name c-device}
                               [:backend :input :midi :requests :connections]
-                              {:event/type :input/midi-connected :connected-devices #{c-device}})
-      :all-notes-off (do (c-midi! (:state world) (input-fixtures/control-change 0 123 0))
+                              {:event/type :input/midi-connected :connected-devices #{c-device c-device-2}})
+      :all-notes-off (do (c-midi! (:state world) c-device (input-fixtures/control-change 0 123 0))
                          (c-flush world))
       :filter-1 (c-handle world {:event/type :input/midi-set-channel-filter :channels #{1}})
       :filter-all (c-handle world {:event/type :input/midi-set-channel-filter :channels nil})
@@ -737,7 +741,7 @@
       (fn []
         (let [world (c-new-world)
               press {:event/type :trigger/input
-                     :input-event {:type :note-on :source :midi :channel 0 :note 60 :velocity 1.0 :timestamp 1}}
+                     :input-event {:type :note-on :source :midi :device c-device :channel 0 :note 60 :velocity 1.0 :timestamp 1}}
               handle triggers/handle]
           (with-redefs [triggers/handle (fn [event]
                                           (cond-> (handle event)

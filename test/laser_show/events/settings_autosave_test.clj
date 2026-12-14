@@ -1,0 +1,76 @@
+(ns laser-show.events.settings-autosave-test
+  "settings.edn follows this machine's settings (plans/2026-12-13-machine-settings
+   §6): after an event that changes one, the pipeline asks for :settings/write;
+   a show edit or a resize never does, and nothing is written with no file set.
+   Events run through the real pipeline; only the write test writes a file."
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.events.core :as events]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
+            [laser-show.state.settings-file :as settings-file]
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.pipeline :as pipeline])
+  (:import [java.io File]))
+
+(def ^:private sa-path "/a/settings.edn")
+
+(defn- sa-state
+  []
+  (-> (domains/build-initial-state)
+      (assoc-in [:settings-file :path] sa-path)
+      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
+      (history/mark-clean)))
+
+(deftest machine-change-writes-test
+  (let [effects (pipeline/event-effects (sa-state) {:event/type :input/osc-set-port :port 9123})
+        s (:state effects)]
+    (is (= sa-path (get-in effects [:settings/write :path])))
+    (is (= 9123 (get-in effects [:settings/write :doc :osc :port])))
+    (is (= #{:window :midi :osc :djlink :timecode} (set (keys (get-in effects [:settings/write :doc])))))
+    (is (false? (get-in s [:project :dirty?])) "the show isn't unsaved")
+    (is (empty? (get-in s [:history :undo-stack])) "nor is there an undo step")
+    (testing "each Settings change"
+      (doseq [event [{:event/type :input/midi-disable}
+                     {:event/type :input/midi-set-channel-filter :channels [0 9]}
+                     {:event/type :input/osc-load-default-mappings}
+                     {:event/type :djlink/set-enabled :enabled? true}
+                     {:event/type :djlink/set-latency :ms 40}
+                     {:event/type :ui/set-grid-split :position 0.4}]]
+        (let [effects (pipeline/event-effects (sa-state) event)]
+          (is (some? (:settings/write effects)) (str (:event/type event)))
+          (is (false? (get-in effects [:state :project :dirty?])) (str (:event/type event))))))))
+
+(deftest show-edit-writes-nothing-test
+  (doseq [event [{:event/type :timing/set-bpm :bpm 128.0}
+                 {:event/type :grid/clear-cell :col 0 :row 0}
+                 {:event/type :ui/set-active-tab :tab-id :projectors}
+                 {:event/type :ui/window-resized :dimension :width :fx/event 1300.0}]]
+    (let [effects (pipeline/event-effects (sa-state) event)]
+      (is (some? (:state effects)) (str (:event/type event)))
+      (is (nil? (:settings/write effects)) (str (:event/type event))))))
+
+(deftest no-path-writes-nothing-test
+  (let [effects (pipeline/event-effects (assoc-in (sa-state) [:settings-file :path] nil)
+                                        {:event/type :input/osc-set-port :port 9123})]
+    (is (= 9123 (get-in effects [:state :config :osc :port])))
+    (is (nil? (:settings/write effects)))))
+
+(deftest write-failure-shows-a-notice-test
+  (test-files/with-temp-dir "settings-autosave-test"
+    (fn [^File dir]
+      (let [blocker (io/file dir "blocker")
+            path (str (io/file blocker "settings.edn"))]
+        (spit blocker "a file, not a folder")
+        (state/init-state! (assoc-in (sa-state) [:settings-file :path] path))
+        (events/event-handler {:event/type :input/osc-set-port :port 9123})
+        (let [s (state/get-raw-state)]
+          (is (string? (get-in s [:settings-file :error])))
+          (is (= :error (get-in s [:ui :notice :level])))
+          (is (re-find #"settings to .*settings\.edn: " (get-in s [:ui :notice :text])) "names the path and the reason"))
+        (testing "and a write that works writes the file"
+          (let [ok (str (io/file dir "settings.edn"))]
+            (state/init-state! (assoc-in (sa-state) [:settings-file :path] ok))
+            (events/event-handler {:event/type :input/osc-set-port :port 9124})
+            (is (= 9124 (get-in (settings-file/read-file ok) [:doc :osc :port])))))))))

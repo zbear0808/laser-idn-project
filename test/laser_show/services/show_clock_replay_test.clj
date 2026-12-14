@@ -376,7 +376,8 @@
                          ["the watchdog's release" {:event/type :vibe/release :role :flash :reason :watchdog}]
                          ["BLACKOUT" {:event/type :vibe/press :role :blackout}]
                          ["a FLASH during BLACKOUT" {:event/type :vibe/press :role :flash :src :pad}]
-                         ["BLACKOUT's release" {:event/type :vibe/press :role :blackout}]]]
+                         ["BLACKOUT's hold" {:event/type :vibe/press :role :blackout :input-time 0}]
+                         ["BLACKOUT's release" {:event/type :vibe/release :role :blackout :input-time 1000}]]]
     (fire! event)
     (quiet #(ticks! 4 2))
     (is (= {} (overridden)) label))
@@ -396,7 +397,8 @@
       (quiet #(ticks! 4 2))
       (is (= {k1 #{:look}} (overridden)) "BLACKOUT")
       (is (empty? (vr :fx-on)) "the look off in the dark")
-      (fire! {:event/type :vibe/press :role :blackout})
+      (fire! {:event/type :vibe/press :role :blackout :input-time 0})
+      (fire! {:event/type :vibe/release :role :blackout :input-time 1000})
       (let [s (quiet #(ticks! 6 2))]
         (is (= {k1 #{:look}} (overridden)) "its release")
         (testing "04 §8: after the release, what was there before is there again"

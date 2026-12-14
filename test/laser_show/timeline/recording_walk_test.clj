@@ -23,7 +23,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes])
+            [laser-show.timeline.takes :as takes]
+            [laser-show.vibes.engine :as engine])
   (:import [java.util SplittableRandom]))
 
 (def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
@@ -33,6 +34,8 @@
 (def ^:private o-ms 1.0e6)
 
 (def ^:private tick (/ 1000.0 60))
+
+(def ^:private hold-ticks (long (Math/ceil (/ (inc engine/restore-hold-ms) tick))))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
 (def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005e2")
@@ -202,6 +205,7 @@
     (:press :release) {:event/type (if (= :press kind) :vibe/press :vibe/release) :role a :src b
                        :input-time (when (= :input b) (- t latency))}
     :blackout {:event/type :vibe/press :role :blackout}
+    :blackout-up {:event/type :vibe/release :role :blackout}
     :record {:event/type :recording/toggle}
     :stop {:event/type :transport/stop}
     :play {:event/type :transport/play}
@@ -524,8 +528,9 @@
   (let [t (+ (double (:now w)) o-ms)]
     (case kind
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
-      :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout]])
-      :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout]))
+      :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout-restore]])
+      :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout-restore]))
+      :blackout-restore (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick hold-ticks] [:blackout-up]])
       :pause (cond-> w (get-in (:state w) [:playback :active-cues (shows/play-key (show-of (:state w)))]) (run-step [:toggle-play]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :touch (let [[_ kind v target] step

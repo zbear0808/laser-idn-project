@@ -24,7 +24,7 @@
     (spit f code)
     (str f)))
 
-(def ^:private f-isolation-props ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.recent-file"])
+(def ^:private f-isolation-props ["laser-show.app-dir" "laser-show.rig-file" "laser-show.addons-dir" "laser-show.recent-file"])
 
 (defn- f-unisolated
   [f]
@@ -43,15 +43,17 @@
      (let [script (f-script! (str "(reset! @#'laser-show.probe-test/f-seen\n"
                                   "  {:rig (laser-show.state.persistent/default-rig-file)\n"
                                   "   :addons (str (laser-show.output.addons/addons-dir))\n"
+                                  "   :app (laser-show.common.app-dirs/app-dir)\n"
                                   "   :test-mode? (laser-show.app/test-mode?)\n"
                                   "   :window? (some? (main-window))})\n"))
            code (f-unisolated #(run-script script))
-           {:keys [rig addons test-mode? window?]} @f-seen]
+           {:keys [rig addons app test-mode? window?]} @f-seen]
        (is (= 0 code))
        (is (true? test-mode?) "the script ran on an app start-test! mounted")
        (is (true? window?) "in user, with plorer's helpers loaded and the main window up")
        (is (and rig (f-in-temp? rig) (str/ends-with? rig "rig.edn")) (str "the rig file in a temp folder, not the user's: " rig))
        (is (and addons (f-in-temp? addons)) (str "the add-ons folder in a temp folder, not the user's: " addons))
+       (is (and app (f-in-temp? app)) (str "the app folder in a temp folder, not the user's: " app))
        (is (not (app/test-mode?)) "and the app stopped after it")))))
 
 (deftest probe-exits-1-when-the-script-throws-test

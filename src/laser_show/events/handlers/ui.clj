@@ -21,7 +21,8 @@
 (def ^:private handler-owned
   {:confirm #{:choice-value}
    :unsaved-confirm #{}
-   :rig-report #{}})
+   :rig-report #{}
+   :recovery-offer #{}})
 
 (defn- handle-ui-open-dialog
   [{:keys [dialog-id data state]}]

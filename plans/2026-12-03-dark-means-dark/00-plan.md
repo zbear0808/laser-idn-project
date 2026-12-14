@@ -1,11 +1,13 @@
 # Dark means dark: Stop and BLACKOUT that stay dark, from every tab
 
-**Status:** Ready (2026-12-03; the owner answered all ★ 2026-12-12, the safety-stage yeses included: "go with all your recommendations"; each commit that lands one carries `Safety-reviewed: decision n, owner all ★ 2026-12-12`)   **Last verified against:** 426648c2
+**Status:** Done (P1–P3 alpha wave 1, P4 alpha wave 2; as built: `as-built-p1-p3.md`, `as-built-p4.md`)   **Last verified against:** a59fc769 (P4's citations, as-built-p4.md)
 **Depends on:** none (honest-status's band is optional: §9, "Where this meets the other plans")   **Supersedes:** none   **Related findings:** 04 LV-1, LV-2, LV-7 (its BLACKOUT part); 01 FR-4 (▶ and the two Stops); 05 RS-4 (a test pattern through Stop); 06 IN-2; 08 ER-12; 07 HX-3 (the Stop and Blackout rows); 09 task 18; overview §7 Q1–Q4
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen contract (the semantics table, its EDN, the pin) is [01-contract.md](01-contract.md).
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 Today the next cue start undoes a Stop or a BLACKOUT: one grid click, key, pad or Space brings back every held cue at once (LV-1, Critical). This plan makes two controls with two rules:
 - **■ Stop** (and Space) stops the show and holds its cues for ▶. A new cue start after it plays alone, and the held cues are let go.

@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.learn-controls-test
   "Learn Control… on the Shows row menu (a show's :toggle-show) and on the
    toolbar's Stop (:stop-all): the learn waits with a prompt, a MIDI note
-   binds, the bound control is named, it plays the action, and Clear
+   from a named input binds, the bound control is named with its input, it plays the action, and Clear
    unbinds it."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -19,15 +19,19 @@
 
 (def ^:private headliner #uuid "00000000-0000-0000-0000-0000000000c1")
 
-(def ^:private k36 {:source :midi :channel 0 :note 36})
+(def ^:private lc-device "APC40 mkII")
+
+(def ^:private k36 {:source :midi :device lc-device :channel 0 :note 36})
+
+(defn- lc-note [type n] (assoc (fixtures/note type n) :device lc-device))
 
 (defn- lc-state [] (state/get-raw-state))
 
 (defn- lc-learning [] (:target (learn-attempt/binding-attempt (lc-state))))
 
 (defn- lc-tap! [n]
-  (router/dispatch! (fixtures/note :note-on n))
-  (router/dispatch! (fixtures/note :note-off n)))
+  (router/dispatch! (lc-note :note-on n))
+  (router/dispatch! (lc-note :note-off n)))
 
 (defn- lc-menu-item
   ^MenuItem [id]
@@ -62,10 +66,10 @@
     (ui/wait-for! #(= target (lc-learning)))
     (ui/assert-text! (str "#shows-learn-" headliner) "LEARN")
     (is (not (lc-show-playing?)) "the menu played nothing")
-    (router/dispatch! (fixtures/note :note-on 36))
+    (router/dispatch! (lc-note :note-on 36))
     (ui/wait-for! #(= target (get-in (lc-state) [:config :input :trigger-map k36])))
     (ui/wait-for! #(empty? (ui/query-all (str "#shows-learn-" headliner))))
-    (router/dispatch! (fixtures/note :note-off 36))
+    (router/dispatch! (lc-note :note-off 36))
     (testing "the note starts the show, and again stops it"
       (lc-tap! 36)
       (ui/wait-for! lc-show-playing?)
@@ -73,7 +77,7 @@
       (ui/wait-for! #(not (lc-show-playing?))))
     (testing "the row menu names the control, and Clear unbinds it"
       (ui/right-click-node! robot (ui/query row-cell))
-      (ui/wait-for! #(= "Clear Control (MIDI Ch 1 Note 36)" (lc-item-text (str "shows-row-" headliner "-clear"))))
+      (ui/wait-for! #(= "Clear Control (APC40 mkII · Ch 1 Note 36)" (lc-item-text (str "shows-row-" headliner "-clear"))))
       (ui/fire-context-menu-item! {:id (str "shows-row-" headliner "-clear")})
       (ui/wait-for! #(nil? (get-in (lc-state) [:config :input :trigger-map k36]))))
     (testing "Cancel ends a learn that waits"
@@ -96,24 +100,24 @@
     (ui/wait-for! #(= {:type :stop-all} (lc-learning)))
     (ui/assert-text! "#transport-learn-prompt" "Press the control for Stop")
     (is (not (playing?)) "the menu played nothing")
-    (router/dispatch! (fixtures/note :note-on 36))
+    (router/dispatch! (lc-note :note-on 36))
     (ui/wait-for! #(= {:type :stop-all} (get-in (lc-state) [:config :input :trigger-map k36])))
     (ui/wait-for! #(not (ui/visible? "#transport-learn-prompt")))
-    (router/dispatch! (fixtures/note :note-off 36))
+    (router/dispatch! (lc-note :note-off 36))
     (testing "the tooltip names the control"
-      (ui/wait-for! #(str/includes? (str (lc-tooltip "#play-btn")) "Stop control: MIDI Ch 1 Note 36")))
+      (ui/wait-for! #(str/includes? (str (lc-tooltip "#play-btn")) "Stop control: APC40 mkII · Ch 1 Note 36")))
     (testing "the note stops the transport"
       (ui/click! robot "#play-btn")
       (ui/wait-for! playing?)
-      (ui/wait-for! #(str/includes? (str (lc-tooltip "#stop-btn")) "Stop control: MIDI Ch 1 Note 36"))
+      (ui/wait-for! #(str/includes? (str (lc-tooltip "#stop-btn")) "Stop control: APC40 mkII · Ch 1 Note 36"))
       (lc-tap! 36)
       (ui/wait-for! #(not (playing?))))
     (testing "the menu names the control, and Clear unbinds it"
       (ui/right-click-node! robot (ui/query "#play-btn"))
-      (ui/wait-for! #(= "Clear Stop Control (MIDI Ch 1 Note 36)" (lc-item-text "transport-stop-clear")))
+      (ui/wait-for! #(= "Clear Stop Control (APC40 mkII · Ch 1 Note 36)" (lc-item-text "transport-stop-clear")))
       (ui/fire-context-menu-item! {:id "transport-stop-clear"})
       (ui/wait-for! #(nil? (get-in (lc-state) [:config :input :trigger-map k36])))
-      (ui/wait-for! #(= "Play" (lc-tooltip "#play-btn"))))
+      (ui/wait-for! #(= "Play · Space" (lc-tooltip "#play-btn"))))
     (testing "Cancel ends a learn that waits"
       (ui/right-click-node! robot (ui/query "#play-btn"))
       (ui/fire-context-menu-item! {:id "transport-stop-learn"})

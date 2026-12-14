@@ -37,12 +37,12 @@ clj -M:mac:laser-show
 clj -M:linux:laser-show
 ```
 
-This launches a graphical interface.
+This launches a graphical interface. Read [Laser safety](README.md#laser-safety) before you connect a laser.
 
 **Usage:**
 1. The **Grid** tab is the performer's screen: 8 × 4 pads, one cue each (a new project starts with 32 cues converted from BEYOND's stock workspace: statics, moving shapes, rings and lines, a row each; **File > Open Example** opens whole BEYOND pages). Click a pad to play it and again to stop it; the preview beside the grid shows what goes out.
 2. Double-click a pad, or right-click it and choose Edit Cue... (Create Cue on an empty pad), to pick its presets and effects. Drag a pad onto another to move it.
-3. In **Projectors**, click **Scan** to find the IDN projectors on your network and tick **On** on the cards of the outputs to use (found ones start off), or **Add Manual...** to type one's address. Drag the cards into the order the lasers stand in, left to right: Left, Right, Center and the other automatic groups follow that order. Then select a card and draw its **Safety Zone**: drag the green limit and add red blocked areas where the light must never go; with Stream on, **Show test pattern** draws the zone on the laser so you can check it.
+3. In **Projectors**, click **Scan** to find the IDN projectors on your network and tick **On** on the cards of the outputs to use (found and added ones start off; turning one on before its zone is drawn asks first), or **Add Manual...** to type one's address. Drag the cards into the order the lasers stand in, left to right: Left, Right, Center and the other automatic groups follow that order. Then select a card and draw its **Safety Zone**: drag the green limit and add red blocked areas where the light must never go; with Stream on, **Show test pattern** draws the zone on the laser so you can check it.
 4. Click **Stream** in the toolbar to send the show to the enabled projectors. **Stop** blacks the output out and keeps the cues; **Play** brings them back. Space is the default Play/Stop shortcut unless you've bound it to another action.
 
 The **Perform** tab has five big pads for playing vibe mode from across the room.
@@ -60,7 +60,7 @@ Vibe mode plays your cues with five keys and two faders (see [Vibe Mode](README.
    - **HIT** and **ACCENT**: a tap plays a cue that decays after a beat or two; hold to keep it until you let go.
    - **FLASH**: hold for the big moment.
    - **VIBE**: tap for the next vibe; hold 0.6 s to lock it.
-   - **BLACKOUT**: dark until you press it again.
+   - **BLACKOUT**: dark until you hold it for 1 s and let go. Esc and the red BLACKOUT button in the toolbar turn it on from any tab.
    - **Intensity** is the master brightness; **Morph** is whatever the vibe wires to it.
    - Turn on **AUTO** to change vibe by itself at the next phrase gap after 45 s.
 7. Before the doors open, turn on **SHOW LOCK** in the Perform header: until you unlock it, nothing moves, clears or undoes the show by accident, and the pads, BLACKOUT, Stop and Play still work.
@@ -138,7 +138,9 @@ clj -T:build uber :platform :linux    # Linux JAR
 ```
 
 The JAR will be created at `target/laser-show-<version>-standalone.jar`, where
-`<version>` comes from the `VERSION` file (also used for installer versions).
+`<version>` comes from the `VERSION` file. The installers carry
+`<yy>.<month>.<run>` instead (`build.clj` `package-version`), so each one
+upgrades over the last.
 
 ## Troubleshooting
 btw, i've mostly tested on Windows, if you're not on it maybe it'll cause issues

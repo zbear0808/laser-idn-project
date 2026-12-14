@@ -34,3 +34,8 @@ See [QUICKSTART.md](QUICKSTART.md) for project-specific setup instructions. The 
 We recommend [VS Code](https://code.visualstudio.com/) with the [Calva](https://calva.io/) extension for Clojure development. Calva provides:
 
 - There are already some default calva settings for vscode added for this project
+
+
+## Licence of contributions
+
+By sending a contribution, you agree to license it under the GNU General Public License version 3 with the two additional permissions in [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md), the same terms as the rest of the project. A new dependency is listed, with its licence, in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and its licence text goes in `licenses/` if it isn't there yet.

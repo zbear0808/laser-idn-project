@@ -219,6 +219,7 @@
     (doseq [event [{:event/type :vibe/press :role :hit}
                    {:event/type :vibe/release :role :hit}
                    {:event/type :vibe/press :role :blackout}
+                   {:event/type :vibe/blackout-on}
                    {:event/type :vibe/select :vibe :vibe-2}
                    {:event/type :vibe/release-all}
                    {:event/type :vibe/set-auto :auto? true}
@@ -233,6 +234,12 @@
                    {:event/type :pattern-pads/step :src :pad}
                    {:event/type :show-clock/pattern-due :id :x :style :off}]]
       (is (same? event) (str (:event/type event) " is the same locked or not")))
+    (testing "BLACKOUT's hold, and its release a second later, bring the light back (dark-means-dark R15)"
+      (let [dark (run s0 {:event/type :vibe/press :role :blackout} 1000)
+            back #(-> % (run {:event/type :vibe/press :role :blackout} 2000) (run {:event/type :vibe/release :role :blackout} 3000))]
+        (is (true? (get-in dark [:vibe-runtime :blackout?])))
+        (is (false? (get-in (back (lock dark)) [:vibe-runtime :blackout?])))
+        (is (= (norm (lock (back dark))) (norm (back (lock dark)))))))
     (testing "a grid click starts its cue (its run id is random)"
       (is (some? (get-in (run (lock s0) {:event/type :grid/trigger-cell :col 0 :row 0}) [:playback :active-cues [0 0]]))))
     (testing "Stream, Play, and learning a key"
@@ -397,6 +404,7 @@
                 :message "P1 is on. Light can reach places it couldn't before."
                 :confirm-label "Allow"
                 :confirm-event {:event/type :projectors/set-safety-coordinate :review-id id :confirmed? true}
+                :safety? true
                 :safety-review {:id id :geometry 0
                                 :intent {:event/type :projectors/set-safety-coordinate :projector-id :p1
                                          :path [:limit 2] :value 0.75}}}
@@ -523,12 +531,13 @@
       (let [asked (run live (coord [:limit 2] 0.75))
             id (review-id asked)
             gone (run asked {:event/type :projectors/remove :projector-id :p1})
-            back (run gone {:event/type :edit/undo})
+            back (-> (run (assoc-in gone [:backend :streaming :running?] false) {:event/type :edit/undo})
+                     (assoc-in [:backend :streaming :running?] true))
             allowed-gone (run gone (allow id))
             allowed-back (run back (allow id))]
         (is (not (contains? (:projectors allowed-gone) :p1)) "nothing makes it again")
         (is (= {:open? false} (question allowed-gone)))
-        (is (= z (zone back)) "Undo puts it back")
+        (is (= z (zone back)) "Undo puts it back (off the air: on the air it would ask, and a question is open)")
         (is (= z (zone allowed-back)))
         (is (= {:open? false} (question allowed-back)))
         (is (= changed (get-in allowed-back [:ui :notice :text])))))))
@@ -627,7 +636,8 @@
 (deftest enable-device-is-refused-while-locked-test
   (let [s0 (-> (starter)
                (assoc-in [:projectors :n1] {:name "Nova 1" :driver :acme/nova :enabled? false :zone-groups []
-                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]})
+                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
+                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (history/mark-clean))
         event {:event/type :projectors/enable-device :driver :acme/nova :device-key "NV-1" :enabled? true}]
     (is (contains? show-lock/blocked-events :projectors/enable-device) "next to :projectors/enable-all-by-ip")

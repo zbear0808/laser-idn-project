@@ -136,21 +136,21 @@
     (is (true? (:on? (first (a-log s)))))
     (is (false? (get-in s [:playback :playing?])) "dark at once")
     (is (= :all (get-in s [:playback :requests :restart :keep])) "its restart resets no clock")
-    (let [released (a-press s :blackout 103300)]
+    (let [released (-> s (a-press :blackout 103300) (a-release :blackout 104300))]
       (is (= [:blackout :voice-end :blackout :voice-start] (map :kind (a-log released))))
       (is (false? (:on? (nth (a-log released) 2))))
       (is (nil? (get-in released [:recording :session :stop])) "its release starts nothing new"))
-    (testing "the toolbar's Play in the dark closes the dark; the release's then closes nothing"
+    (testing "the toolbar's Play in the dark is refused, so the dark stays until the hold's release closes it"
       (let [played (a-run s {:event/type :transport/play} 102800)
-            released (a-press played :blackout 103300)]
-        (is (= [false 102800] ((juxt :on? :t) (last (a-log played)))))
-        (is (= [:blackout :voice-end :blackout :blackout :voice-start] (map :kind (a-log released))))))
+            released (-> played (a-press :blackout 103300) (a-release :blackout 104300))]
+        (is (= [:blackout :voice-end] (map :kind (a-log played))))
+        (is (= [:blackout :voice-end :blackout :voice-start] (map :kind (a-log released))))))
     (testing "the transport's Stop in the dark ends the session"
       (is (= :stop (get-in (a-run s {:event/type :transport/stop} 102900) [:recording :session :stop :why]))))
     (testing "and its pass holds the dark, the bed's return after it"
       (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000)
-                  (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
-                  (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000) c-stop (c-for 400))
+                  (c-event {:event/type :vibe/press :role :blackout}) (c-event {:event/type :vibe/press :role :blackout})
+                  (c-for 1000) (c-event {:event/type :vibe/release :role :blackout}) (c-for 1000) c-stop (c-for 400))
             cue (get-in w [:state :chains :shows s1])
             lane (filter #(and (= t-vibe (:track-id %)) (:take-id %)) (:items cue))
             [d] (filter #(= :blackout (:type %)) lane)]
@@ -162,8 +162,9 @@
 (deftest blackout-across-a-loop-wrap-test
   (let [w (-> (c-world (assoc-in (a-world) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
               (c-record 16.0) (c-for 3000)
-              (c-event {:event/type :vibe/press :role :blackout}) (c-for 2000)
-              (c-event {:event/type :vibe/press :role :blackout}) (c-for 500) c-stop (c-for 400))
+              (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
+              (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
+              (c-event {:event/type :vibe/release :role :blackout}) (c-for 500) c-stop (c-for 400))
         cue (get-in w [:state :chains :shows s1])
         darks (sort-by (juxt (comp :pass :recorded) :timeline/start)
                        (filter #(and (= :blackout (:type %)) (:take-id %)) (:items cue)))]
@@ -253,7 +254,8 @@
                 [[:fx-on [1 3] :set :vibe-1 "Shapes" :self]]]
                ["BLACKOUT" rec {:event/type :vibe/press :role :blackout}
                 [[:fx-off [1 3] nil :vibe-1 "Shapes" :blackout]]]
-               ["BLACKOUT's release" (a-press rec :blackout 101000) {:event/type :vibe/press :role :blackout}
+               ["BLACKOUT's release" (-> rec (a-press :blackout 100000) (a-press :blackout 101000))
+                {:event/type :vibe/release :role :blackout}
                 [[:fx-on [1 3] :set :vibe-1 "Shapes" :blackout]]]]]
         (is (= expected (look-logged state event 102000)) cause))))
   (testing "without a route that takes :fx, no look entries"
