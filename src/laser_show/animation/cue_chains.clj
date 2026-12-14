@@ -5,6 +5,7 @@
              :enabled? true}
             {:type :group :id uuid :name \"…\" :items [...] :effects [] :enabled? true}]}"
   (:require
+   [clojure.string :as str]
    [laser-show.animation.chains :as chains]
    [laser-show.animation.presets :as presets]))
 
@@ -55,3 +56,17 @@
              :first-preset-id (:preset-id (first presets))
              :has-content? (or timeline? (pos? (count presets)))}
       (some? label) (assoc :first-label label))))
+
+(defn label
+  "A cue's text on its cell, from grid-content's map with :name: its name, else its
+   first preset's (its :first-label when it has one) and the count of the others;
+   'Timeline' for a timeline cue an Open couldn't move."
+  [{:keys [name first-preset-id first-label preset-count timeline?]}]
+  (let [first-text (if (some? first-label)
+                     first-label
+                     (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
+    (cond
+      (seq name) name
+      (nil? first-preset-id) (if timeline? "Timeline" "")
+      (= preset-count 1) first-text
+      :else (str first-text " +" (dec preset-count)))))

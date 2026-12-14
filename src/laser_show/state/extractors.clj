@@ -70,6 +70,13 @@
   []
   [grid-cols min-rows])
 
+(defn project-folder
+  "The folder the open show's file is in, or nil while the show has no file."
+  [state]
+  (let [file (get-in state [:project :current-file])]
+    (when (string? file)
+      (.getParent (.getAbsoluteFile (java.io.File. ^String file))))))
+
 (defn- ui [state]
   (:ui state))
 

@@ -5,6 +5,7 @@
    vibes and why it never plays."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
             [laser-show.vibes.library :as library]
             [laser-show.views.components.grid-cell :as grid-cell]
@@ -78,7 +79,7 @@
      :id (format "vibe-pick-%d-%d" col row)
      :kind "vibe-pick"
      :cell-type :pick
-     :label-fn grid-cell/cell-label
+     :label-fn cue-chains/label
      :event {:event/type :vibe/toggle-cell :vibe vibe :slot slot}
      :label (fx/sub-ctx context subs/vibe-pick-label col row)
      :pick (fx/sub-ctx context subs/vibe-pick-cell col row)}))

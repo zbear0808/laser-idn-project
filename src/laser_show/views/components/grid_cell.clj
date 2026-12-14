@@ -5,6 +5,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -26,19 +27,6 @@
     (not has-content?) (conj "grid-cell-empty")
     has-trigger? (conj "grid-cell-has-trigger")
     learning? (conj "grid-cell-learning")))
-
-(defn cell-label
-  "A cue cell's text: its name, else its first preset's (its :first-label when it has
-   one), else the preset count; 'Timeline' for a timeline cue an Open couldn't move."
-  [{:keys [name first-preset-id first-label preset-count timeline?]}]
-  (let [first-text (if (some? first-label)
-                     first-label
-                     (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
-    (cond
-      (seq name) name
-      (nil? first-preset-id) (if timeline? "Timeline" "")
-      (= preset-count 1) first-text
-      :else (str first-text " +" (dec preset-count)))))
 
 (defn- effect-text
   [effect-id]
@@ -236,6 +224,11 @@
                             :id "export-ild-menu-item"
                             :text "Export .ild…"
                             :on-action {:event/type :ilda/export :key [col row]}}
+                           {:fx/type :menu-item
+                            :id "save-cue-to-project-menu-item"
+                            :text "Save to Project Folder"
+                            :disable (nil? (fx/sub-ctx context subs/project-folder))
+                            :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
                            {:fx/type :separator-menu-item}
                            {:fx/type :menu-item
                             :text "Clear Cell"
@@ -268,7 +261,7 @@
      :on-right-click open-editor-event
      :drag-config {:drag-type :grid-cell
                    :on-drop {:event/type :grid/move-cell}}
-     :label-fn cell-label
+     :label-fn cue-chains/label
      :tooltip-fn cue-tooltip
      :badge (when (or badge pattern?) (target-badge col row (assoc badge :pattern? pattern?)))
      :context-menu-items (into base-menu-items trigger-menu-items)}))
