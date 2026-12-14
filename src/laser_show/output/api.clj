@@ -2,8 +2,8 @@
   "Output API 1 for add-on drivers: the only namespace an add-on may use
    (docs/OUTPUT_DRIVERS.md). A frame is opaque, read only with point-count,
    x y r g b, blanked-at?, the point encoder and cut-frame; its Clojure type
-   can change in any release. Each fn re-exports the namespace behind it;
-   nothing here reaches app state or events."
+   can change in any release. The rest re-export the namespaces behind
+   them; nothing here reaches app state or events."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
