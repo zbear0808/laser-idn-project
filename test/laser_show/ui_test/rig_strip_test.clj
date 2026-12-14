@@ -338,9 +338,14 @@
       (ui/uncheck! robot "#projector-exclude-from-all")
       (ui/wait-for! #(false? (:exclude-from-all? (projector))))
       (ui/wait-for! #(some? (ui/query "#projector-audience-in-all"))))
-    (testing "Graphics is a tag too"
+    (testing "the box and the Crowd Scanning row are one switch"
+      (is (some #{:crowd} (:zone-groups (projector))))
+      (ui/wait-for! #(= "■" (mark "crowd" :b))))
+    (testing "Graphics is the Graphics group's switch: it puts b in the group too"
       (ui/check! robot "#projector-tag-graphics")
-      (ui/wait-for! #(= #{:crowd-scanning :graphics} (:tags (projector)))))))
+      (ui/wait-for! #(= #{:crowd-scanning :graphics} (:tags (projector))))
+      (is (some #{:graphics} (:zone-groups (projector))))
+      (ui/wait-for! #(= "■" (mark "graphics" :b))))))
 
 (deftest group-only-audience-laser-gets-the-offer-test
   (let [robot (ui/robot)
@@ -354,7 +359,9 @@
       (ui/scroll-into-view! "#rig-cell-crowd-b")
       (ui/click! robot "#rig-cell-crowd-b")
       (ui/wait-for! #(some #{:crowd} (:zone-groups (projector))))
-      (ui/wait-for! #(some? (ui/query "#projector-audience-in-all"))))
+      (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
+      (ui/wait-for! #(ui/selected? "#projector-tag-crowd-scanning"))
+      (is (= #{:crowd-scanning} (:tags (projector))) "the row is the box's switch: both keys set"))
     (testing "and its Exclude from All excludes it"
       (ui/scroll-into-view! "#projector-audience-exclude-button")
       (ui/click! robot "#projector-audience-exclude-button")

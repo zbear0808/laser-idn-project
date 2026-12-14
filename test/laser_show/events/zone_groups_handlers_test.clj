@@ -415,3 +415,14 @@
     (is (not (contains? (values :group-a) :keep)) "a group's references can't stay on a group that's gone")
     (is (= :keep (zone-groups/retarget-value s :auto.laser/p1 {:retarget-to :keep})))
     (is (= :all (zone-groups/retarget-value s :group-a {:retarget-to :keep})))))
+
+(deftest crowd-scanning-cannot-be-deleted-test
+  (let [s (assoc (build-initial-state) :projectors {:p {:name "P" :host "10.0.0.1" :tags #{:crowd-scanning} :zone-groups [:crowd]}})]
+    (doseq [event [{:event/type :zone-groups/request-remove :group-id :crowd}
+                   {:event/type :zone-groups/remove :group-id :crowd}]]
+      (is (= s (:state (zone-groups/handle (assoc event :state s)))) (pr-str event)))
+    (testing "Graphics can, and its box goes with it"
+      (let [g (assoc (build-initial-state) :projectors {:p {:name "P" :host "10.0.0.1" :tags #{:graphics} :zone-groups [:graphics]}})
+            removed (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :graphics :state g}))]
+        (is (not (contains? (:zone-groups removed) :graphics)))
+        (is (= {:tags #{} :zone-groups []} (select-keys (get-in removed [:projectors :p]) [:tags :zone-groups])))))))

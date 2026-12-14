@@ -312,9 +312,9 @@
               :doc "Graphics-specific projectors group"}
    :crowd {:default {:id :crowd
                      :name "Crowd Scanning"
-                     :description "Audience scanning projectors"
+                     :description "Lasers set to Scans the audience"
                      :color "#E67E22"}
-           :doc "Audience scanning projectors group"}})
+           :doc "Crowd Scanning: the Scans the audience switch's group, built in"}})
 
 (defstate pattern-pads
   "The pattern pads' style for every zone pattern that follows them. Live:

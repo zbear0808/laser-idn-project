@@ -138,3 +138,21 @@
         (is (= [:graphics] (groups :b)))
         (is (false? (ui/ticked "#zone-output-b .check-box"))))
       (is (= depth (undo-depth)) "no undo step"))))
+
+(deftest crowd-scanning-is-built-in-test
+  (let [robot (ui/robot)]
+    (with-rig!)
+    (events/write-state! update-in [:projectors :c] assoc :tags #{:crowd-scanning} :zone-groups [:crowd])
+    (ui/click! robot "#zones-tab")
+    (events/dispatch! {:event/type :zone-groups/select :group-id :crowd})
+    (ui/wait-for! #(some? (ui/query "#zone-group-built-in")))
+    (ui/assert-text! "#zone-group-kind" "built in")
+    (ui/assert-text! "#zone-group-description"
+                     (str "Every laser set to Scans the audience: Laser C. Vibes keep every cue that reaches one of them "
+                          "out of their picks unless the vibe allows the audience."))
+    (ui/assert-text! "#zone-group-built-in" "Built in: can't be deleted. Tick a laser here, or Scans the audience on its card.")
+    (is (nil? (ui/query "#zone-group-delete-button")) "no Delete…")
+    (ui/assert-visible! "#zone-group-edit-button")
+    (testing "Graphics can still be deleted"
+      (events/dispatch! {:event/type :zone-groups/select :group-id :graphics})
+      (ui/wait-for! #(some? (ui/query "#zone-group-delete-button"))))))
