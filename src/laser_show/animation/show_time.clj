@@ -637,6 +637,21 @@
   [snapshot now-ns now-wall-ms]
   (> (snapshot-age-ms snapshot now-ns now-wall-ms) STALE_MS))
 
+(def ^:const WAKE_GAP_MS
+  "A gap this long between two of the show clock's iterations, on either
+   clock, is a wake: the computer slept, or the app hung."
+  5000)
+
+(defn woke?
+  "Is it WAKE_GAP_MS or more from prev to now, each {:nano-ns :wall-ms}, by
+   either clock? A sleeping Mac's nano time stops, so the wall clock says it;
+   a wall clock stepped back doesn't count. No prev (the first iteration): no."
+  [prev now]
+  (boolean
+   (and prev
+        (or (>= (timing/nanos->ms (- (long (:nano-ns now)) (long (:nano-ns prev)))) WAKE_GAP_MS)
+            (>= (- (long (:wall-ms now)) (long (:wall-ms prev))) WAKE_GAP_MS)))))
+
 (defn global-beats-at
   "{:current :settled}, the global clock's effective beats at now-ns
    (System/nanoTime) at bpm and where they settle once its phase glides; nil
