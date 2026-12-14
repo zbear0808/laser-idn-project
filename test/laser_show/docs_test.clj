@@ -7,7 +7,8 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is]]))
+            [clojure.test :refer [deftest is]]
+            [laser-show.views.dialogs.hazard :as hazard]))
 
 (def ^:private allowed-paths
   #{"v2/" "v3/" "cljfx/coerce.clj"})
@@ -38,7 +39,7 @@
        sort))
 
 (defn- instruction-files []
-  (->> (concat ["AGENTS.md" ".github/copilot-instructions.md" "README.md" "QUICKSTART.md" "CONTRIBUTING.md"]
+  (->> (concat ["AGENTS.md" ".github/copilot-instructions.md" "README.md" "INSTALL.md" "QUICKSTART.md" "CONTRIBUTING.md"]
                (files-under ".agents" #"\.md$")
                (files-under ".opencode/commands" #"\.md$")
                (files-under ".opencode/agent" #"\.md$")
@@ -201,3 +202,28 @@
                           " (and broken across lines: join it, then pin it)"
                           ": pin it with clj -M .agents/skills/next-plan/plan_links.clj")))]
     (is (zero? (count problems)) (str/join "\n" problems))))
+
+(defn- safety-lane-doc-section
+  [file heading]
+  (let [lines (str/split-lines (slurp file))]
+    (->> lines
+         (drop-while #(not= heading %))
+         rest
+         (take-while #(not (str/starts-with? % "## ")))
+         (str/join "\n")
+         str/trim)))
+
+(deftest readme-carries-the-laser-safety-notice-test
+  (is (= (str/join "\n\n" hazard/notice) (safety-lane-doc-section "README.md" "## Laser safety"))
+      "README § Laser safety is the app's notice, word for word")
+  (let [readme (slurp "README.md")]
+    (is (str/includes? readme "- [Laser safety](#laser-safety)") "the table of contents names it")
+    (doseq [guarantee ["one sure way to dark" "a failure goes dark"]]
+      (is (not (str/includes? readme guarantee)) guarantee))))
+
+(deftest install-carries-the-laser-safety-notice-and-known-issues-test
+  (is (= (str/join "\n\n" hazard/notice) (safety-lane-doc-section "INSTALL.md" "## Laser safety"))
+      "INSTALL.md § Laser safety is the app's notice, word for word")
+  (is (re-find #"(?m)^- " (safety-lane-doc-section "INSTALL.md" "## Known issues in this alpha"))
+      "INSTALL.md lists the known issues scripts/release-notes copies into each release")
+  (is (str/includes? (slurp "README.md") "[`INSTALL.md`](INSTALL.md)") "README's Installation points to it"))

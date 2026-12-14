@@ -18,17 +18,18 @@
 
 (defn- interface-data [^NetworkInterface ni]
   (try
-    {:name (.getName ni) :up? (.isUp ni) :loopback? (.isLoopback ni)
-     :broadcasts (into [] (keep (fn [^InterfaceAddress a]
-                                  (when (instance? Inet4Address (.getAddress a))
-                                    (some-> (.getBroadcast a) .getHostAddress))))
-                       (.getInterfaceAddresses ni))}
+    (let [ipv4 (filterv (fn [^InterfaceAddress a] (instance? Inet4Address (.getAddress a))) (.getInterfaceAddresses ni))]
+      {:name (.getName ni) :up? (.isUp ni) :loopback? (.isLoopback ni)
+       :broadcasts (into [] (keep (fn [^InterfaceAddress a] (some-> (.getBroadcast a) .getHostAddress))) ipv4)
+       :networks (mapv (fn [^InterfaceAddress a]
+                         {:address (.getHostAddress (.getAddress a)) :prefix (long (.getNetworkPrefixLength a))})
+                       ipv4)})
     (catch SocketException _ nil)))
 
 (defn interfaces
-  "This machine's network interfaces in order, as data: [{:name :up?
-   :loopback? :broadcasts [\"192.168.1.255\"]}], :broadcasts their IPv4
-   broadcast addresses. [] when the OS's list can't be read."
+  "This machine's network interfaces in order, as data: [{:name :up? :loopback?
+   :broadcasts [\"192.168.1.255\"] :networks [{:address \"192.168.1.20\" :prefix 24}]}],
+   IPv4 only. [] when the OS's list can't be read."
   []
   (try
     (into [] (keep interface-data) (some-> (NetworkInterface/getNetworkInterfaces) enumeration-seq))
@@ -46,9 +47,10 @@
         interfaces))
 
 (defn- idn-devices
-  [{:keys [broadcast-address timeout-ms]}]
-  (log/info (format "Scanning network for IDN devices (broadcast: %s)..." broadcast-address))
-  (let [devices (mapv (fn [device]
+  [{:keys [broadcast-address broadcast-addresses timeout-ms]}]
+  (let [addresses (into [broadcast-address] broadcast-addresses)
+        _ (log/info (format "Scanning network for IDN devices (broadcast: %s)..." (str/join ", " addresses)))
+        devices (mapv (fn [device]
                         {:address (:address device)
                          :host-name (let [name (:host-name device)]
                                       (if (str/blank? name) (:address device) name))
@@ -59,7 +61,7 @@
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
-                      (hello/discover-devices-with-services broadcast-address timeout-ms 1000))]
+                      (hello/discover-devices-with-services addresses timeout-ms 1000))]
     (log/info (format "Found %d IDN device(s)" (count devices)))
     (doseq [device devices]
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))
@@ -150,12 +152,13 @@
     (if-let [error (:error result)] (assoc result :warnings [(str label ": " error)]) result)))
 
 (defn scan
-  "Run every discoverer at once: {:devices [IDN's … each driver's …]
-   :warnings [...]}, or {:error <IDN's message>} when every one failed. A
-   device whose shape the core can't use is left out, with a warning."
+  "Run every discoverer at once: {:devices [IDN's … driver's …] :warnings}, or
+   {:error <IDN's>} when all failed; both with :networks (the interfaces read)
+   and :timeout-ms. A device of a shape the core can't use is left out, warned."
   [{:keys [broadcast-address timeout-ms] :or {timeout-ms TIMEOUT_MS}}]
-  (let [opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
-              :broadcast-addresses (broadcast-addresses (interfaces))}
+  (let [networks (interfaces)
+        opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
+              :broadcast-addresses (broadcast-addresses networks)}
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
                           (sort-by :id (driver/registered)))
@@ -164,6 +167,8 @@
         results (mapv #(collect-result %1 deadline timeout-ms (:name %2)) jobs discoverers)
         warnings (into [] (mapcat :warnings) results)]
     (doseq [warning warnings] (log/warn warning))
-    (if (every? :error results)
-      (select-keys (first results) [:error])
-      {:devices (into [] (mapcat :devices) results) :warnings warnings})))
+    (assoc (if (every? :error results)
+             (select-keys (first results) [:error])
+             {:devices (into [] (mapcat :devices) results) :warnings warnings})
+           :networks networks
+           :timeout-ms timeout-ms)))

@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.input
   "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
    learn attempt at a time in [:ui :input-learn]. A device action is a request
-   to input.devices with an id; only the latest's result counts. The show keeps
-   the setup (F-2): Settings writes the live status and [:config :midi|:osc];
-   :input/sync applies the saved setup, never disconnecting or stopping."
+   to input.devices with an id; only the latest's result counts. Settings writes
+   the live status and [:config :midi|:osc] (settings.edn's); :input/sync, at
+   start, applies them, never disconnecting or stopping."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
@@ -11,9 +11,9 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
-            [laser-show.input.events :as input-events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.shows :as shows]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
@@ -47,13 +47,13 @@
       (assoc-in [:config device k] v)))
 
 (defn- saving
-  [request state]
-  (h/for-document (assoc request :save? true) state))
+  [request]
+  (assoc request :save? true))
 
 (defn- with-saved
-  [state device k v {:keys [save?] :as event}]
+  [state device k v {:keys [save?]}]
   (cond-> state
-    (and save? (h/same-document? state event)) (assoc-in [:config device k] v)))
+    save? (assoc-in [:config device k] v)))
 
 (defn- handle-midi-enable
   [{:keys [state]}]
@@ -82,13 +82,13 @@
   [{:keys [state device-name]}]
   (let [[state id] (request state :midi :connections)]
     {:state state
-     :input/midi-connect (saving {:request-id id :device-name device-name} state)}))
+     :input/midi-connect (saving {:request-id id :device-name device-name})}))
 
 (defn- handle-midi-auto-connect
   [{:keys [state]}]
   (let [[state id] (request state :midi :connections)]
     {:state state
-     :input/midi-connect (saving {:request-id id :auto? true} state)}))
+     :input/midi-connect (saving {:request-id id :auto? true})}))
 
 (defn- handle-midi-connected
   [{:keys [state connected-devices error] :as event}]
@@ -104,13 +104,13 @@
   [{:keys [state device-name]}]
   (let [[state id] (request state :midi :connections)]
     {:state state
-     :input/midi-disconnect (saving {:request-id id :device-name device-name} state)}))
+     :input/midi-disconnect (saving {:request-id id :device-name device-name})}))
 
 (defn- handle-midi-disconnect-all
   [{:keys [state]}]
   (let [[state id] (request state :midi :connections)]
     {:state state
-     :input/midi-disconnect (saving {:request-id id :all? true} state)}))
+     :input/midi-disconnect (saving {:request-id id :all? true})}))
 
 (defn- handle-midi-disconnected
   [{:keys [state connected-devices] :as event}]
@@ -132,7 +132,7 @@
   [effects save?]
   (let [[state id] (request (:state effects) :osc :server)]
     (assoc effects :state state :input/osc-start (cond-> {:request-id id :port (get-in state (status/osc-path :port))}
-                                                   save? (saving state)))))
+                                                   save? saving))))
 
 (defn- handle-osc-start-server
   [{:keys [state]}]
@@ -231,11 +231,10 @@
     (assoc effects :state state :input/midi-connect {:request-id id :device-names (vec (sort devices))})))
 
 (defn- handle-sync
-  [{:keys [state opened?]}]
+  [{:keys [state]}]
   (let [midi (saved-midi (get-in state [:config :midi]))
         osc (saved-osc (get-in state [:config :osc]))
         was-on? (status/midi-enabled? (get-in state (status/midi-path)))
-        midi (cond-> midi (and opened? (false? (:enabled? midi))) (dissoc :enabled?))
         state (-> state
                   (update-in (status/midi-path) merge (select-keys midi [:enabled? :channel-filter]))
                   (update-in (status/osc-path) merge (select-keys osc [:port :address-mappings])))
@@ -319,12 +318,8 @@
 
 (defn- learn-lookup-key
   [input-event]
-  (cond
-    (input-events/note-on? input-event)
-    {:source (:source input-event) :channel (:channel input-event) :note (:note input-event)}
-
-    (input-events/trigger? input-event)
-    {:source (:source input-event) :id (:id input-event)}))
+  (when (bindings/pressed? input-event)
+    (bindings/lookup-key input-event)))
 
 (defn- action-name
   [state {:keys [type target role]}]
@@ -351,7 +346,7 @@
         (h/show-notice state "Learn stopped: that input can't be learned" :warning)))))
 
 (def ^:private shown-fields
-  [:type :source :channel :note :control :program :id :path])
+  [:type :source :device :channel :note :control :program :id :path])
 
 (defn- identified
   [state attempt input-event]

@@ -2,6 +2,7 @@
   (:require
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]
+   [clojure.tools.logging.test :as log-test]
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
    [laser-show.state.history :as history]
@@ -150,6 +151,18 @@
       (is (true? (get-in result [:state :playback :playing?])))
       (is (uuid? (get-in result [:state :playback :active-cues [0 0] :run]))
           "the cue's intent names a new run; the show clock starts it at its next tick"))))
+
+(deftest a-press-logs-nothing-at-info-test
+  (log-test/with-log
+    (grid/handle {:event/type :grid/trigger-cell
+                  :col 0
+                  :row 0
+                  :state (assoc-in sample-state-empty [:chains :cue-chains [0 0]]
+                                   {:items [{:type :preset :preset-id :circle}]})
+                  :time 5000})
+    (is (seq (log-test/the-log)) "the press still logs, at DEBUG")
+    (is (not-any? #(#{:info :warn :error :fatal} (:level %)) (log-test/the-log))
+        "a show's presses don't fill the INFO log")))
 
 (deftest handle-grid-trigger-cell-empty
   (testing "Clicking empty cell selects it"

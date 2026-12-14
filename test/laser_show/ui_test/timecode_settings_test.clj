@@ -43,7 +43,7 @@
   (ui/assert-text! "#timecode-offset-field" "-500")
   (commit! "#timecode-freewheel-field" "2000")
   (ui/wait-for! #(= 2000 (:freewheel-ms (timecode))))
-  (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "saved with the show")
+  (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "this computer's setting (settings.edn), so the show stays saved")
   (ui/select! (ui/robot) "#timecode-source" "SMPTE LTC (audio input)")
   (ui/wait-for! #(= :ltc (:source (timecode))))
   (ui/assert-visible! "#timecode-ltc-device")

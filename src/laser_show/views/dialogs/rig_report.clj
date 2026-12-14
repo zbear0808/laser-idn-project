@@ -47,6 +47,7 @@
                (text-line "rig-setup-intro" (str "No laser on this rig is turned on yet. " file " was made with " (count lasers) ":"))
                (assoc (text-line "rig-setup-lasers" (str/join " · " lasers) "label-bold") :style "-fx-padding: 0 0 0 16;")
                (text-line "rig-setup-what" "Their order, groups, safety zones and calibration become your rig.")
+               (text-line "rig-setup-off" "They come in off. Turn each on from its card once its safety zone is right for this room.")
                (text-line "rig-setup-addresses" "Lasers found on this network keep their addresses.")
                (when (seq matched-by-ip)
                  (text-line "rig-setup-by-ip" (str "Matched by IP only, check them: "
@@ -96,7 +97,7 @@
 
 (defn- lasers-in-order
   [state]
-  (mapv (fn [id] {:id id :name (rig/projector-name state id)})
+  (mapv (fn [id] {:id id :name (rig/projector-name state id) :audience? (rig/audience? (get-in state [:projectors id]))})
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
 
 (defn- owners-text
@@ -151,11 +152,12 @@
                   :text (str "Pin " them " to…")
                   :disable (empty? lasers)
                   :style-class ["button-secondary"]
-                  :items (mapv (fn [{:keys [id] n :name}]
-                                 {:fx/type :menu-item
-                                  :id (str "rig-report-pin-" l "-to-" (text/id-text id))
-                                  :text n
-                                  :on-action {:event/type :rig/repin :from ref :to (rig/laser-ref id)}})
+                  :items (mapv (fn [{:keys [id audience?] n :name}]
+                                 (cond-> {:fx/type :menu-item
+                                          :id (str "rig-report-pin-" l "-to-" (text/id-text id))
+                                          :text (cond-> n audience? (str " · audience"))
+                                          :on-action {:event/type :rig/repin :from ref :to (rig/laser-ref id)}}
+                                   audience? (assoc :style-class ["menu-item" "target-menu-audience"])))
                                lasers)}
                  (button (str "rig-report-send-to-all-" l) (str "Send " them " to All")
                          {:event/type :rig/repin :from ref :to :all})])))
@@ -222,9 +224,11 @@
                  :alignment :center-right
                  :spacing 8
                  :children (cond-> []
-                             (seq new-lasers) (conj (button "rig-report-import"
-                                                            (str "Import " (text/count-text (count new-lasers) "new laser" "new lasers") "…")
-                                                            {:event/type :rig/import-new-lasers}))
+                             (seq new-lasers) (conj (assoc (button "rig-report-import"
+                                                                   (str "Import " (text/count-text (count new-lasers) "new laser" "new lasers") "…")
+                                                                   {:event/type :rig/import-new-lasers})
+                                                           :tooltip {:fx/type :tooltip
+                                                                     :text (str "They come in off, with " file "'s safety zones and calibration.")}))
                              true (conj {:fx/type :button
                                          :id "rig-report-close"
                                          :text "Close"

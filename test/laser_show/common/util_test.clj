@@ -96,6 +96,20 @@
   (is (= "D8" (u/cell-name nil 7 3)) "no name: the grid's label")
   (is (= "A1" (u/cell-name "" 0 0)) "an empty name too"))
 
+(deftest file-error-text-test
+  (is (= "no permission to write friday.zip"
+         (u/file-error-text (java.nio.file.AccessDeniedException. "/shows/friday.zip.1234.tmp") "friday.zip"))
+      "the file's name the user knows, not the staging file's")
+  (is (= "rig.edn doesn't exist" (u/file-error-text (java.nio.file.NoSuchFileException. "/x/rig.edn.tmp") "rig.edn")))
+  (is (= "A.zip is in the way" (u/file-error-text (java.nio.file.FileAlreadyExistsException. "/shows/A.zip") "inside.zip"))
+      "a file where a folder goes")
+  (is (= "Read-only file system"
+         (u/file-error-text (java.nio.file.FileSystemException. "/x/rig.edn" nil "Read-only file system") "rig.edn"))
+      "a file system's reason")
+  (is (= "No space left on device" (u/file-error-text (java.io.IOException. "No space left on device") "friday.zip"))
+      "the message")
+  (is (= "IOException" (u/file-error-text (java.io.IOException.) "friday.zip")) "else the class"))
+
 (deftest error-text-test
   (is (= "disk full" (u/error-text (java.io.IOException. "disk full"))) "its message")
   (is (= "NoSuchFileException" (u/error-text (java.nio.file.NoSuchFileException. nil)))

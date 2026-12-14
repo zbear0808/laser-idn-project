@@ -25,6 +25,12 @@
 (defn playing? [state]
   (:playing? (playback state)))
 
+(defn blackout?
+  "Is BLACKOUT on ([:vibe-runtime :blackout?])? Then nothing lights: the
+   transport stays stopped and a start waits with the held cues."
+  [state]
+  (true? (get-in state [:vibe-runtime :blackout?])))
+
 (defn active-cues
   "Get the map of active cues: {key intent}, a key a grid cell [col row] or
    a show [:show id] (timeline.shows/play-key)."
@@ -68,6 +74,13 @@
 (def effects-grid-size
   "[cols rows] of the effects grid: always 8 × 4."
   [grid-cols min-rows])
+
+(defn pinned-folders
+  "The folders pinned in the cue browser, [:config :places]: its texts, [] when
+   settings.edn held something else."
+  [state]
+  (let [v (get-in state [:config :places])]
+    (if (sequential? v) (filterv string? v) [])))
 
 (defn project-folder
   "The folder the open show's file is in, or nil while the show has no file."

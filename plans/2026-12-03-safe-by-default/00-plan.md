@@ -1,12 +1,14 @@
 # Light only where you said: one audience switch, lasers that never start unasked, a rig check
 
-**Status:** Proposed (rewritten 2026-12-11 for No Users Yet; needs the owner's review)   **Last verified against:** 426648c2
+**Status:** Done (P1–P5, alpha wave 2; as built: `as-built-p1-p5.md`)   **Last verified against:** 426648c2 (behaviour re-checked at ae55a75c on 2026-12-13: it holds; line citations and some names drifted, see `plans/2026-12-13-alpha-safety-gaps/00-plan.md` Start here)
 **Depends on:** none   **Supersedes:** none
 **Related findings:** 05 RS-1, RS-2, RS-3, RS-7, RS-8, RS-11, RS-14; 01 FR-1; 08 ER-1; 09 TA-6; the quick wins 00 §8 gives this plan (Remove…'s words, the "in All" stopgap, the Graphics tooltip)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. "Audience laser" means a laser that scans the audience. "Never set" means a projector map with no `:safety` key.
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 ### What changed (2026-12-11), and what to answer again
 

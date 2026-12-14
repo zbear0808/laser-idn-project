@@ -191,3 +191,9 @@
   (testing "nothing handles them: their menu items went with them"
     (is (= {} (menu/handle {:event/type :file/export :state base-state})))
     (is (= {} (menu/handle {:event/type :help/check-updates :state base-state})))))
+
+(deftest laser-safety-opens-the-notice-test
+  (let [{:keys [state] :as effects} (menu/handle {:event/type :help/laser-safety :state base-state})]
+    (is (= #{:state} (set (keys effects))))
+    (is (true? (get-in state [:ui :dialogs :hazard :open?])))
+    (is (not (history/derive-dirty base-state state)) "the document isn't touched")))

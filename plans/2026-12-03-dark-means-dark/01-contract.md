@@ -1,6 +1,6 @@
 # Dark means dark: the contract
 
-**Status:** Proposed (2026-12-03)   **Last verified against:** 426648c2
+**Status:** In progress: P1–P3 built ([as-built-p1-p3.md](as-built-p1-p3.md)); R17's `{:type :blackout}` binding no longer exists   **Last verified against:** be9706c8
 Part of [00-plan.md](00-plan.md). Paths are under `src/laser_show/` unless they start with `test/`. **NEW** marks what doesn't exist yet.
 
 This is what each stop control does, and what may light after it, today and after the plan. It's frozen by the pin in §3: one test per row, committed first, asserting **Today**. Each phase then flips its rows to **After** in the same commit as the code.

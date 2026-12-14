@@ -46,11 +46,11 @@
            :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
            :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write
            :djlink/start :djlink/stop
-           :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
-           :project/save :project/load :recent/remember :recent/read :debug/save-state
-           :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
+           :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error :output/release-dark-latch
+           :project/save :project/load :recent/remember :recent/read :settings/write :debug/save-state
+           :rig/write :rig/flush :recovery/write :recovery/clear :recovery/set-aside :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
            :window/set-fullscreen :system/exit :system/open-url :system/open-folder
-           :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
+           :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan :projectors/check}
          (set (keys events/effects))))
   (is (not-any? #(contains? events/effects %) [:clipboard/copy-effects :clipboard/paste-effects])
       "no effect copies or pastes behind the clipboard's handlers (keyboard plan Step 4a)")
@@ -473,7 +473,7 @@
             gate (promise)
             handle timing/handle]
         (events/set-exit-fn! #(swap! exits inc))
-        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) true)
+        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) {:saved? true})
                       timing/handle (fn [event]
                                       (if (= :timing/probe (:event/type event))
                                         {:project/save {:file-path "/nowhere/show.zip" :files {}
@@ -626,7 +626,7 @@
 
 (defn- a-notice [] (select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level]))
 
-(def ^:private a-failed-probe {:text "Something went wrong with Probe; see the log" :level :error})
+(def ^:private a-failed-probe {:text "Something went wrong with Probe. Help › Open Log Folder has the details" :level :error})
 
 (deftest a-throwing-handler-shows-a-notice-test
   (strict/with-strict-events false
@@ -962,7 +962,7 @@
   [id n discover]
   (assoc (:driver (rd/recording-driver {:id id})) :name n :short-name "Test" :discover discover))
 
-(defn- scan!
+(defn- scan-with-networks!
   [{:keys [idn drivers timeout-ms interfaces broadcast-address scan-id]
     :or {idn (fn [& _] []) interfaces (constantly fake-interfaces)
          broadcast-address (get-in (domains/build-initial-state) [:projector-ui :broadcast-address])}}]
@@ -979,6 +979,26 @@
         (deref got 10000 ::timeout)
         (finally
           (run! #(driver/unregister! (:id %)) drivers))))))
+
+(defn- scan!
+  [opts]
+  (let [event (scan-with-networks! opts)]
+    (cond-> event (map? event) (dissoc :networks :timeout-ms :os))))
+
+(deftest scan-result-carries-the-os-test
+  (is (contains? #{:macos :windows :linux :other} (:os (scan-with-networks! {}))))
+  (is (contains? #{:macos :windows :linux :other}
+                 (:os (scan-with-networks! {:idn (fn [& _] (throw (java.net.SocketException. "No route to host")))})))
+      "a failed scan too, so its words can name the OS's reason"))
+
+(deftest scan-result-carries-the-networks-test
+  (is (= {:networks fake-interfaces :timeout-ms 3000}
+         (select-keys (scan-with-networks! {}) [:networks :timeout-ms]))
+      "the interfaces the scan read, for the header's sentence")
+  (is (= {:networks fake-interfaces :timeout-ms 3000}
+         (select-keys (scan-with-networks! {:idn (fn [& _] (throw (java.net.SocketException. "Network is unreachable")))})
+                      [:networks :timeout-ms]))
+      "a failed scan too"))
 
 (deftest scan-runs-every-discoverer-test
   (let [^CountDownLatch started (CountDownLatch. 3)
@@ -1007,7 +1027,8 @@
         "IDN first, then the drivers by id, each device tagged with its :driver")
     (is (= #{:idn :nova :zeta} (set (keys @seen))))
     (is (every? :together? (vals @seen)) "all three ran at once")
-    (is (= ["255.255.255.255" 3000 1000] (:opts (:idn @seen))) "IDN's own scan, as before")
+    (is (= [["255.255.255.255" "192.168.1.255" "10.0.0.255"] 3000 1000] (:opts (:idn @seen)))
+        "IDN's own scan: the limited broadcast and each interface's")
     (is (= {:timeout-ms 3000 :broadcast-address "255.255.255.255" :broadcast-addresses ["192.168.1.255" "10.0.0.255"]}
            (:opts (:nova @seen))
            (:opts (:zeta @seen)))
@@ -1124,7 +1145,8 @@
             :devices [idn-found (assoc idn-found :address "10.0.0.6" :host-name "Stage DAC" :port 7300)]
             :warnings []}
            (scan! {:idn idn})))
-    (is (= [["255.255.255.255" 3000 1000]] @calls) "IDN's discovery is asked as before, once")
+    (is (= [[["255.255.255.255" "192.168.1.255" "10.0.0.255"] 3000 1000]] @calls)
+        "IDN's discovery is asked once, for every interface")
     (is (= {:event/type :projectors/scan-complete :devices [] :warnings []} (scan! {})) "nothing found")))
 
 (deftest scan-sends-its-id-back-test
@@ -1145,7 +1167,7 @@
     (log-test/with-log
       (with-redefs [discovery/scan (fn [_] (throw (StackOverflowError. "deep")))]
         ((get events/effects :projectors/scan) {:broadcast-address "255.255.255.255" :scan-id id} #(deliver got %))
-        (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (deref got 3000 ::timeout))
+        (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (dissoc (deref got 3000 ::timeout) :os))
             "an Error still ends the scan, so Scan isn't left stuck"))
       (is (log-test/logged? 'laser-show.events.effects.async :error [StackOverflowError #"deep"] #"Device scan failed")))))
 
@@ -1176,3 +1198,25 @@
       (is (= 30.0 (get-in inner [:chains :effect-chains [0 0] :items 0 :params :angle])))
       (is (= (:chains inner) (:chains full)))
       (is (= (:history s) (:history inner)) "no history of its own: the outer wrappers add it"))))
+
+(deftest check-effect-dispatches-each-result-test
+  (let [got (atom [])
+        done (java.util.concurrent.CountDownLatch. 2)]
+    (with-redefs [hello/check-unit (fn [host port timeout-ms]
+                                     (if (= "x.invalid" host)
+                                       (throw (java.net.UnknownHostException. "x.invalid"))
+                                       {:state :silent :address host :port port :timeout timeout-ms}))
+                  discovery/interfaces (constantly fake-interfaces)]
+      ((get events/effects :projectors/check) [{:projector-id :a :check-id :ca :host "10.0.0.5" :port 7300}
+                                              {:projector-id :b :check-id :cb :host "x.invalid" :port 7255}]
+                                             (fn [e] (swap! got conj e) (.countDown done)))
+      (is (.await done 5 java.util.concurrent.TimeUnit/SECONDS)))
+    (let [by-id (into {} (map (juxt :projector-id identity)) @got)]
+      (is (= {:event/type :projectors/check-result :projector-id :a :check-id :ca
+              :reach {:state :silent :address "10.0.0.5" :port 7300 :timeout 1000}
+              :networks fake-interfaces}
+             (dissoc (:a by-id) :os))
+          "one result per check, with its id, waiting 1 s for each answer")
+      (is (contains? #{:macos :windows :linux :other} (:os (:a by-id))) "the OS, read in the effect")
+      (is (= {:state :failed :error "x.invalid" :class "java.net.UnknownHostException"} (:reach (:b by-id)))
+          "a throw is a :failed result"))))

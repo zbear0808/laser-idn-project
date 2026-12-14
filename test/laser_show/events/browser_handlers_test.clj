@@ -2,7 +2,9 @@
   "The cue browser's events (plans/2026-12-13-cue-browser/00-plan.md P3)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.browser :as browser]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
+            [laser-show.state.persistent :as persistent]))
 
 (def ^:private base (domains/build-initial-state))
 
@@ -42,26 +44,31 @@
     (is (= ["/a"] (map :path (:browser/list (handle s {:event/type :browser/refresh :path "/a"})))))
     (is (nil? (:browser/list (handle s {:event/type :browser/refresh :path "/closed"}))) "a folder not open isn't listed")))
 
-(deftest pin-writes-places-only-with-a-file-test
-  (testing "test mode: no places.edn, the folder is pinned for the session"
-    (let [r (handle base {:event/type :browser/pinned :file-path "/shows/Club"})]
-      (is (= ["/shows/Club"] (get-in r [:state :places :folders])))
-      (is (nil? (:places/write r)))
-      (is (contains? (get-in r [:state :ui :browser :expanded]) "/shows/Club") "opened, and listed")
-      (is (= ["/shows/Club"] (map :path (:browser/list r))))))
-  (testing "with places.edn: written"
-    (let [s (assoc-in base [:places :path] "/tmp/places.edn")
-          r (handle s {:event/type :browser/pinned :file-path "/shows/Club"})]
-      (is (= {:path "/tmp/places.edn" :folders ["/shows/Club"]} (:places/write r)))
-      (is (= {:path "/tmp/places.edn" :folders []}
-             (:places/write (handle (:state r) {:event/type :browser/unpin :path "/shows/Club"}))))))
-  (testing "a folder pinned already: it opens, places.edn isn't written again"
-    (let [s (-> base (assoc-in [:places :path] "/tmp/places.edn") (assoc-in [:places :folders] ["/a" "/b"]))
+(deftest pin-keeps-places-in-the-machine-settings-test
+  (let [r (handle base {:event/type :browser/pinned :file-path "/shows/Club"})]
+    (is (= ["/shows/Club"] (get-in r [:state :config :places])))
+    (is (= ["/shows/Club"] (:places (persistent/settings-document (:state r)))) "settings.edn carries them")
+    (is (contains? (get-in r [:state :ui :browser :expanded]) "/shows/Club") "opened, and listed")
+    (is (= ["/shows/Club"] (map :path (:browser/list r))))
+    (is (= [] (get-in (handle (:state r) {:event/type :browser/unpin :path "/shows/Club"}) [:state :config :places]))))
+  (testing "pinned again, or with .. in it: once, in its normal form"
+    (is (= ["/shows/Club"] (-> base
+                               (handle {:event/type :browser/pinned :file-path "/shows/Club"}) :state
+                               (handle {:event/type :browser/pinned :file-path "/shows/x/../Club"}) :state
+                               (get-in [:config :places])))))
+  (testing "a folder pinned already: it opens, the one chosen, not the last"
+    (let [s (assoc-in base [:config :places] ["/a" "/b"])
           r (handle s {:event/type :browser/pinned :file-path "/a"})]
-      (is (nil? (:places/write r)))
-      (is (= ["/a"] (map :path (:browser/list r))) "the one chosen, not the last")))
+      (is (= ["/a" "/b"] (get-in r [:state :config :places])))
+      (is (= ["/a"] (map :path (:browser/list r))))))
   (testing "the chooser cancelled: nothing"
     (is (= base (:state (handle base {:event/type :browser/pinned :file-path nil}))))))
+
+(deftest pinned-folders-read-safe-test
+  (is (= [] (ex/pinned-folders {})))
+  (doseq [bad ["/a" 7 {:a 1} nil]]
+    (is (= [] (ex/pinned-folders {:config {:places bad}})) (pr-str bad)))
+  (is (= ["/a"] (ex/pinned-folders {:config {:places ["/a" 7 nil]}}))))
 
 (deftest open-a-show-goes-through-open-recent-test
   (is (= {:event/type :file/open-recent :file-path "/shows/Club.zip"}

@@ -8,6 +8,7 @@
    (laser-show.events.handlers.history/wrap-dirty)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.timeline.playback :as playback]
@@ -70,6 +71,29 @@
     {:state (assoc-in state [:ui :notice] {:id id :text text :level level})
      :dispatch-later {:event {:event/type :ui/clear-notice :id id}
                       :delay-ms notice-ms}}))
+
+(defn with-checks
+  "result (a handler's {:state …}) with an address check of each of projector-ids
+   that is an IDN laser with a host and port: its [:rig-ui :reach id] :checking under
+   a new :check-id, and a :projectors/check entry. batch ties Stream on's together."
+  [{:keys [state] :as result} projector-ids batch]
+  (let [checks (for [id projector-ids
+                     :let [{:keys [host port] :as p} (get-in state [:projectors id])]
+                     :when (and p (rig/idn? p) (rig/idn-host? host) (int? port))]
+                 {:projector-id id :check-id (random-uuid) :host host :port port})]
+    (if (empty? checks)
+      result
+      (-> result
+          (update :state #(reduce (fn [s {:keys [projector-id check-id host port]}]
+                                    (assoc-in s [:rig-ui :reach projector-id]
+                                              {:state :checking :check-id check-id :batch batch :host host :port port}))
+                                  % checks))
+          (assoc :projectors/check (vec checks))))))
+
+(def blackout-hint
+  "The one sentence that says how the light comes back while BLACKOUT is on:
+   the notice of a refused Play or a tap on BLACKOUT."
+  "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back.")
 
 (def ^:private level-rank {:info 0 :warning 1 :error 2})
 
