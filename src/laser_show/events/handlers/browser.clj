@@ -93,8 +93,6 @@
   [{:keys [event/type] :as event}]
   (case type
     :browser/toggle (handle-toggle event)
-    :browser/expand (handle-expand event)
-    :browser/collapse (handle-collapse event)
     :browser/refresh (handle-refresh event)
     :browser/listed (handle-listed event)
     :browser/pin (handle-pin event)

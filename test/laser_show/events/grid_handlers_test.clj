@@ -303,7 +303,7 @@
                    [:state :ui :notice :text])))))
 
 (deftest load-cue-file-replaces-undoably-test
-  (let [asked (grid/handle {:event/type :grid/load-cue-file :path "/shows/Club/Tunnel.edn" :col 0 :row 0 :state saved-show})
+  (let [asked (grid/handle {:event/type :grid/drop-file :kind :cue :path "/shows/Club/Tunnel.edn" :col 0 :row 0 :state saved-show})
         on-result (get-in asked [:cue-file/read :on-result])
         cell {:items [{:type :preset :id #uuid "c0000000-0000-4000-8000-000000000009" :preset-id :star}]}]
     (is (= "/shows/Club/Tunnel.edn" (get-in asked [:cue-file/read :path])))

@@ -12,7 +12,7 @@
   (browser/handle (assoc event :state state)))
 
 (deftest expand-lists-and-collapse-hides-test
-  (let [{:keys [state] :as r} (handle base {:event/type :browser/expand :path "/shows/Club"})]
+  (let [{:keys [state] :as r} (handle base {:event/type :browser/open :kind :folder :path "/shows/Club"})]
     (is (contains? (get-in state [:ui :browser :expanded]) "/shows/Club"))
     (is (= [{:path "/shows/Club" :on-result {:event/type :browser/listed :path "/shows/Club" :request 1}}]
            (:browser/list r)))
@@ -21,12 +21,12 @@
       (is (= {:entries [{:name "Tunnel.edn" :kind :cue :path "/shows/Club/Tunnel.edn"}]}
              (get-in listed [:ui :browser :listings "/shows/Club"])))
       (is (empty? (get-in listed [:ui :browser :pending])))
-      (is (not (contains? (get-in (:state (handle listed {:event/type :browser/collapse :path "/shows/Club"}))
+      (is (not (contains? (get-in (:state (handle listed {:event/type :browser/open :kind :folder :path "/shows/Club"}))
                                   [:ui :browser :expanded])
                           "/shows/Club"))))))
 
 (deftest stale-listing-ignored-test
-  (let [s1 (:state (handle base {:event/type :browser/expand :path "/a"}))
+  (let [s1 (:state (handle base {:event/type :browser/open :kind :folder :path "/a"}))
         s2 (:state (handle s1 {:event/type :browser/refresh}))]
     (is (= 2 (get-in s2 [:ui :browser :pending "/a"])))
     (testing "the first listing comes back after the refresh asked again: dropped"

@@ -203,7 +203,6 @@
     :grid/save-cue-to-project (handle-grid-save-cue-to-project event)
     :grid/save-cue-file (handle-grid-save-cue-file event)
     :grid/cue-file-saved (handle-grid-cue-file-saved event)
-    :grid/load-cue-file (handle-grid-load-cue-file event)
     :grid/cue-file-read (handle-grid-cue-file-read event)
     :grid/drop-file (handle-grid-drop-file event)
     :grid/ilda-dropped (handle-grid-ilda-dropped event)
