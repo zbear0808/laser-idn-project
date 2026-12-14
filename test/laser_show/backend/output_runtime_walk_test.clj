@@ -1,9 +1,9 @@
 (ns laser-show.backend.output-runtime-walk-test
-  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable,
-   port and depth edits, failing or blocking opens, sends and closes, drain!
-   on an interrupted thread, clock pauses) through the real output runtime,
-   to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
-   rd/violations after each settle, and the status every millisecond (inv 9). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits,
+   failing or blocking opens, sends and closes, drain! on an interrupted thread, clock pauses) through
+   the real output runtime, to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
+   rd/violations after each settle, and the status every millisecond (inv 9).
+   OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
