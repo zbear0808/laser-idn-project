@@ -9,6 +9,7 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+[laser-show.timeline.takes :as takes]
             [laser-show.timeline.replay :as replay]))
 
 (def drag-threshold-px
@@ -377,7 +378,7 @@
           :loop-move (assoc g :op {:op :move-loop :delta delta :snap? snap?})
           :loop-trim-start (assoc g :op {:op :trim-loop-start :to (+ (:original g) delta) :snap? snap?})
           :loop-trim-end (assoc g :op {:op :trim-loop-end :to (+ (:original g) delta) :snap? snap?})
-          :end (assoc g :op {:op :set-length :beats (max model/min-clip-length (+ (:original g) delta)) :snap? snap?})
+          :end (assoc g :op {:op :set-length :beats (max takes/min-clip-length (+ (:original g) delta)) :snap? snap?})
           (:point :add-point) (if (:samples g) (draw-step g pointer view) (point-step g pointer view))
           :segment (segment-step g pointer view)
           :time-select (time-select-step g pointer view)
