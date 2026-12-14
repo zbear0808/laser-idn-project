@@ -60,7 +60,7 @@
     (ui/assert-text! "#streaming-status-label" "Not streaming")
     (ui/assert-text! "#stream-btn" "Stream")
     (ui/click! robot "#stream-btn")
-    (ui/assert-text! "#stream-btn" "Stop")
+    (ui/assert-text! "#stream-btn" "Stop streaming")
     (ui/assert-text! "#streaming-status-label" "Streaming to 1 of 1")
     (ui/assert-visible! ".status-indicator-connected")
     (ui/click! robot "#stream-btn")
@@ -127,7 +127,7 @@
     (events/write-state! assoc :projectors {:b (assoc (projector 2 "127.0.0.1") :enabled? false)})
     (ui/click! robot "#stream-btn")
     (ui/assert-text! "#streaming-status-label" "No projectors enabled")
-    (ui/assert-text! "#stream-btn" "Stop")
+    (ui/assert-text! "#stream-btn" "Stop streaming")
     (ui/assert-visible! "#streaming-projectors-link")
     (ui/click! robot "#streaming-projectors-link")
     (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
@@ -152,12 +152,16 @@
         (ui/wait-for! #(= (Color/web (css/green)) (fill-of "#projector-dot-a")))
         (ui/wait-for! #(= (Color/web (css/red)) (fill-of "#projector-dot-b")))
         (ui/wait-for! #(str/starts-with? (str (ui/node-text "#projector-status-a")) "Streaming"))
-        (is (str/includes? (ui/node-text "#projector-status-b")
-                           "UnknownHostException: unresolvable.test")
-            "the error says why")
+        (ui/assert-text! "#projector-status-b" "Can't find host")
+        (is (str/includes? (ui/tooltip-text "#projector-status-b") "can't find unresolvable.test on the network")
+            "the error says why, in words")
+        (is (str/includes? (ui/tooltip-text "#projector-status-b") "(java.net.UnknownHostException: unresolvable.test")
+            "with the raw text a hover away")
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(= (Color/web (css/text-muted)) (fill-of "#projector-dot-a")))
-        (ui/wait-for! #(nil? (ui/query "#projector-status-b")))))))
+        (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))
+        (is (= "No answer from unresolvable.test" (ui/node-text "#projector-status-b"))
+            "Stream off: what Stream on's address check found (a UI test checks loopback only)")))))
 
 (deftest host-field-commits-on-enter-test
   (let [robot (ui/robot)
@@ -226,7 +230,7 @@
                         (ui/node-text "#projector-status-a"))
             "1 001 samples at 25 000 pts/s: about 25 fps")
         (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(nil? (ui/query "#projector-status-a")))))))
+        (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))
 
 (deftest low-fps-chip-names-the-laser-and-opens-its-card-test
   (let [robot (ui/robot)]

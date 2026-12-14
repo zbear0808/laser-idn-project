@@ -60,23 +60,19 @@
   [action role]
   (and (= :vibe (:type action)) (= role (:role action))))
 
-(defn- crowd?
-  [output]
-  (boolean (some #{:crowd-scanning} (:tags output))))
-
 (defn- crowd-virtual-projectors
   [state]
   (let [projectors (:projectors state)]
-    (filter #(or (crowd? %) (crowd? (get projectors (:parent-projector-id %))))
+    (filter #(or (rig/audience? %) (rig/audience? (get projectors (:parent-projector-id %))))
             (vals (:virtual-projectors state)))))
 
 (defn audience-groups
-  "The refs that reach the audience: :crowd, every ref reaching a projector
-   tagged :crowd-scanning, and All and the groups of a tagged virtual
-   projector."
+  "The refs that reach the audience: :crowd, every ref reaching an audience
+   projector (rig/audience?: either switch), and All and the groups of a
+   virtual projector that is one or whose parent is one."
   [state]
   (-> #{:crowd}
-      (into (rig/refs-reaching state crowd?))
+      (into (rig/refs-reaching state rig/audience?))
       (into (mapcat rig/stored-refs) (crowd-virtual-projectors state))))
 
 (defn- cue-refs
@@ -417,7 +413,7 @@
   [state group]
   (let [projectors (:projectors state)]
     (or (some (fn [id]
-                (when (and (crowd? (get projectors id)) (some #{group} (rig/reaching state id)))
+                (when (and (rig/audience? (get projectors id)) (some #{group} (rig/reaching state id)))
                   (rig/projector-name state id)))
               (rig/effective-order (get-in state [:rig :order]) projectors))
         (some #(when (some #{group} (rig/stored-refs %)) (:name %)) (crowd-virtual-projectors state)))))

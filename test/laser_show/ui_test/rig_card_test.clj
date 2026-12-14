@@ -132,9 +132,9 @@
                      #'output-runtime/thumbnail-observation
                      (fn [id] (swap! reads conj id) (get @observations id :off))
                      #'preview/draw-thumbnail!
-                     (fn [^Canvas canvas points limit]
+                     (fn [^Canvas canvas points limit blocked]
                        (swap! paints conj [limit (.getWidth canvas) (.getHeight canvas) points])
-                       (draw! canvas points limit))
+                       (draw! canvas points limit blocked))
                      #'timing/nanotime
                      (fn ^long [] (long @now))}
       (fn []
@@ -386,3 +386,38 @@
       (ui/fill! robot "#projector-fit-dim-floor" "70")
       (ui/submit! robot "#projector-fit-dim-floor")
       (ui/wait-for! #(= 0.7 (:dim-floor (fit)))))))
+
+(deftest badges-say-audience-and-zone-test
+  (events/write-state! assoc :projectors
+                       {:a (laser :name "Stage Left")
+                        :b (laser :name "Stage Right" :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked [[0.0 0.0 0.1 0.1] [0.2 0.2 0.3 0.3]]})
+                        :c (laser :name "Truss 2" :tags #{:crowd-scanning} :zone-groups [:crowd] :exclude-from-all? true
+                                  :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []})})
+  (ui/click! (ui/robot) "#projectors-tab")
+  (ui/wait-for! #(some? (ui/query "#rig-card-badge-zone-a")))
+  (ui/assert-text! "#rig-card-badge-zone-a" "Zone: never set")
+  (ui/assert-text! "#rig-card-badge-zone-b" "Zone · 2 blocked")
+  (ui/assert-text! "#rig-card-badge-zone-c" "Zone: whole range")
+  (ui/assert-text! "#rig-card-badge-audience-c" "Audience")
+  (ui/assert-text! "#rig-card-badge-not-in-all-c" "Not in All")
+  (is (nil? (ui/query "#rig-card-badge-audience-a")))
+  (is (nil? (ui/query "#rig-card-badge-not-in-all-a")))
+  (is (some #{"rig-badge-warn"} (ui/on-fx-thread #(vec (.getStyleClass ^Node (ui/query "#rig-card-badge-zone-c")))))
+      "the whole range, amber on an audience laser")
+  (testing "a zone drawn: the badge follows"
+    (events/write-state! assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
+    (ui/assert-text! "#rig-card-badge-zone-a" "Zone set")))
+
+(defn- sbd-grey-pixels
+  [selector]
+  (count (filter (fn [argb] (let [r (bit-and (bit-shift-right argb 16) 0xFF)] (< 50 r 90))) (ui/node-pixels selector))))
+
+(deftest thumbnail-outlines-blocked-areas-test
+  (events/write-state! assoc :projectors
+                       {:a (laser :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
+                        :b (laser :name "Laser B" :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.2 -0.2 0.2 0.2]]})})
+  (ui/click! (ui/robot) "#projectors-tab")
+  (ui/wait-for! #(pos? (sbd-grey-pixels "#rig-card-thumbnail-a")))
+  (ui/wait-for! #(< (sbd-grey-pixels "#rig-card-thumbnail-a") (sbd-grey-pixels "#rig-card-thumbnail-b")))
+  (is (< (sbd-grey-pixels "#rig-card-thumbnail-a") (sbd-grey-pixels "#rig-card-thumbnail-b"))
+      "the blocked area is outlined in the limit's grey too"))

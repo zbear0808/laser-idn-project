@@ -66,7 +66,8 @@
   ([service-id enabled?] (projector service-id enabled? (:port *dac*)))
   ([service-id enabled? port]
    {:name (str "Fake " service-id) :host "127.0.0.1" :port port
-    :service-id service-id :enabled? enabled? :output-config {:color-bit-depth 8 :xy-bit-depth 16}}))
+    :service-id service-id :enabled? enabled? :output-config {:color-bit-depth 8 :xy-bit-depth 16}
+    :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []}}))
 
 (defn- init-with-projectors! [projectors]
   (state/init-state! (assoc (domains/build-initial-state) :projectors projectors)))
@@ -249,7 +250,7 @@
             "the other projector kept its engine")
         (is (= 1 (count (dac/closed-senders *dac*))) "only A's first engine was closed here"))
       (is (stop-streaming!))
-      (is (empty? (dac/violations other :commands fake-dac/app-commands)) "the new address got a valid stream too")
+      (is (empty? (dac/violations other :commands fake-dac/app-and-check-commands)) "the new address got a valid stream too")
       (finally
         (dac/stop! other)))))
 
@@ -532,13 +533,14 @@
       (testing "Stream §2.2: a frame that takes 250 ms to make leaves the slow channel's configurations
                 more than 250 ms apart, each on its own frame; the fast channel keeps the rule"
         (let [port-of (into {} (map (juxt :channel-id :port)) (dac/frames *dac*))
-              found (dac/violations *dac* :commands fake-dac/app-commands)]
+              found (dac/violations *dac* :commands fake-dac/app-and-check-commands)]
           (is (seq found))
           (is (every? #(and (= :config (:rule %)) (= (port-of 2) (:port %))
                             (str/includes? (:detail %) "after the last configuration"))
                       found)
               (pr-str (take 3 found)))
-          (is (every? :has-config? (filter #(= 2 (:channel-id %)) (dac/frames *dac*)))))))))
+          (is (every? :has-config? (drop-last se/DARK_FRAMES (filter #(= 2 (:channel-id %)) (dac/frames *dac*))))
+              "each made frame; C-13's dark tail after them comes an interval apart, inside the 250 ms"))))))
 
 (deftest ^:timing every-projector-sends-every-tick-once-test
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"

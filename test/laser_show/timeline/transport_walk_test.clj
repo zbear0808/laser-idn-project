@@ -1,9 +1,9 @@
 (ns laser-show.timeline.transport-walk-test
-  "A seeded walk of the transport, shows, loops, timecode and a CDJ through
-   the real pipeline, the show clock's reports late or twice: stale reports
-   change nothing, Stop keeps intents, loops and playheads stay inside, a bad
-   show stops only itself. TRANSPORT_FUZZ_SEED=<seed> for one seed,
-   TRANSPORT_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
+  "A seeded walk of the transport, shows, loops, timecode, a CDJ and BLACKOUT through the
+   real pipeline, the show clock's reports late or twice: stale reports change nothing, Stop
+   keeps intents, nothing plays during BLACKOUT, a start that opens the transport plays
+   alone, loops and playheads stay inside, a bad show stops only itself.
+   TRANSPORT_FUZZ_SEED=<seed> for one seed, TRANSPORT_FUZZ_SEEDS=<n> for 1 to n; shrunk."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -256,8 +256,10 @@
   (let [event (fn [e] {:kind :event :event e})
         show #(one-of rng (if (zero? (.nextInt rng 4)) all-shows manual-shows))
         [c r] (one-of rng grid-cells)
-        r100 (.nextInt rng 100)]
+        r100 (.nextInt rng 100)
+        dark-step? (< (.nextInt rng 100) 3)]
     (cond
+      dark-step? {:kind :blackout :on? (.nextBoolean rng)}
       (< r100 24) {:kind :tick :n (inc (.nextInt rng 40)) :seed (.nextLong rng)}
       (< r100 25) {:kind :malform :what (one-of rng [:tempo :loop-start :tc-start :anchor])}
       (< r100 35) (event {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})
@@ -283,6 +285,22 @@
       (< r100 98) (event {:event/type :timeline/apply-op :show-id (one-of rng [mtc-show cdj-show])
                           :op {:op :set-chase :source (one-of rng [nil :mtc :djlink])}})
       :else (event {:event/type (one-of rng [:edit/undo :edit/redo])}))))
+
+(defn- dark? [state] (true? (get-in state [:vibe-runtime :blackout?])))
+
+(defn- own-key
+  [{:keys [event/type col row show-id]}]
+  (if (#{:grid/trigger-cell :grid/activate-cell} type)
+    [col row]
+    (shows/play-key show-id)))
+
+(defn- blackout-events
+  [state on?]
+  (cond
+    (= on? (dark? state)) []
+    on? [[{:event/type :vibe/press :role :blackout :src :pad} 0]]
+    :else [[{:event/type :vibe/press :role :blackout :src :pad} 0]
+           [{:event/type :vibe/release :role :blackout :src :pad} 1000]]))
 
 (defn- quiet-events
   [state]
@@ -320,6 +338,11 @@
                             (and (not (playing? before)) (playing? after)) (conj (str (:event/type e) " opened the stopped transport")))]))
                      [world []]
                      (quiet-events (:state world)))
+      :blackout (let [before (:state world)
+                      after (reduce (fn [s [e dt]] (run s e (+ t dt))) before (blackout-events before (:on? step)))]
+                  [(assoc world :state after)
+                   (when (and (:on? step) (not (dark? before)) (or (playing? after) (not= (intents before) (intents after))))
+                     ["BLACKOUT didn't close the transport and keep the grid's and shows' intents"])])
       :deck (let [{:keys [track ms] deck-playing? :playing?} step
                   before (:state world)
                   after (run before (deck-event track deck-playing?) t)]
@@ -333,6 +356,9 @@
                 (concat
                  (when (and (not (playing? before)) (playing? after) (not (openers type)))
                    [(str type " opened the stopped transport")])
+                 (when (and (not (playing? before)) (playing? after) (not= :transport/play type)
+                            (not= #{(own-key event)} (set (keys (intents after)))))
+                   [(str type " opened the stopped transport and left " (vec (keys (intents after))) " in play, not only its own")])
                  (when (and (= :transport/stop type) (or (playing? after) (not= (intents before) (intents after))))
                    ["Stop didn't keep the intents and close the transport"])
                  (loop-problems after))]))))
@@ -345,7 +371,9 @@
 
 (defn- take-step [world step]
   (try
-    (step! world step)
+    (let [[w problems] (step! world step)]
+      [w (cond-> (vec problems)
+           (and (dark? (:state w)) (playing? (:state w))) (conj "the transport plays while BLACKOUT is on"))])
     (catch Throwable e
       [world [(str "exception: " (.getName (class e)) ": " (.getMessage e))]])))
 

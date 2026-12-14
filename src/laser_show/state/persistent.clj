@@ -1,15 +1,18 @@
 (ns laser-show.state.persistent
-  "What of app state is saved, and which of it is the show's and which the
-   machine's rig's (:owner): Open and New replace the show only; the rig has
-   its own file (state.rig-file, rig-store) and the zip keeps a copy. Each ILDA
-   file a clip plays rides in the zip as ilda/<sha-256>.ild (referenced-ilda)."
+  "What of app state is saved, and whose (:owner): Open and New replace the
+   show only; the rig has its own file (state.rig-file, rig-store) and the zip
+   keeps a copy; the machine's settings are settings.edn's (state.settings-file),
+   never a zip's. Each ILDA file a clip plays rides in the zip as
+   ilda/<sha-256>.ild (referenced-ilda)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [clojure.walk :as cwalk]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
@@ -22,17 +25,17 @@
            [java.nio.file.attribute FileAttribute]))
 
 (def default-projects-dir
-  "Default directory for saving projects."
-  (str (System/getProperty "user.home") "/LaserShowProjects"))
+  "The folder the Open and Save As choosers start in (app-dirs/shows-dir)."
+  (app-dirs/shows-dir))
 
 (defn default-rig-file
   "This machine's rig file: the JVM property laser-show.rig-file when set
-   (the test runner points it at a temp folder), else rig.edn in
-   default-projects-dir."
+   (the test runner points it at a temp folder), else rig.edn in the app
+   folder (app-dirs/app-dir)."
   []
   (let [property (System/getProperty "laser-show.rig-file")]
     (if (str/blank? property)
-      (str default-projects-dir "/rig.edn")
+      (app-dirs/app-file "rig.edn")
       property)))
 
 (def zip-filenames
@@ -149,12 +152,9 @@
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.
-   Effect cells vibe mode switched on are written off (vibe-switches-off),
-   and [:config :window] has the window's size now ([:ui :window-size])."
+   Effect cells vibe mode switched on are written off (vibe-switches-off)."
   [state]
-  (let [state (-> state
-                  vibe-switches-off
-                  (update-in [:config :window] merge (get-in state [:ui :window-size])))]
+  (let [state (vibe-switches-off state)]
     (into {}
           (keep (fn [[file-key filename]]
                   (when-let [{:keys [paths]} (get persistent-state-mapping file-key)]
@@ -170,14 +170,23 @@
       (assoc-in [:project :current-file] zip-path)
       (assoc-in [:project :last-saved] now)))
 
+(defn- loaded-key
+  [{:keys [merge-defaults?]} default loaded]
+  (cond
+    (not merge-defaults?) loaded
+    (not (map? default)) loaded
+    (map? loaded) (merge default loaded)
+    :else default))
+
 (defn- replace-at-path
   [state initial file-data {:keys [path keys] :as row}]
   (let [loaded (get-in file-data path)
+        loaded (if (and keys (not (map? loaded))) {} loaded)
         default (get-in initial path)]
     (if keys
       (reduce (fn [s k]
                 (assoc-in s (conj path k)
-                          (if (contains? loaded k) (get loaded k) (get default k))))
+                          (if (contains? loaded k) (loaded-key row (get default k) (get loaded k)) (get default k))))
               state
               keys)
       (assoc-in state path (domains/loaded-value row default loaded)))))
@@ -187,19 +196,6 @@
   (reduce #(replace-at-path %1 initial file-data %2)
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
-
-(def ^:private setup-keys
-  [:midi :osc])
-
-(defn- with-setup-in-use
-  [state outgoing file-data]
-  (-> (reduce (fn [s k]
-                (if (map? (get-in file-data [:config k]))
-                  s
-                  (assoc-in s [:config k] (get-in outgoing [:config k]))))
-              state
-              setup-keys)
-      (update-in [:config :window] #(merge (when (map? %) %) (select-keys (get-in outgoing [:config :window]) [:width :height])))))
 
 (defn- clear-input-holds
   [runtime]
@@ -217,7 +213,7 @@
   (-> state
       (assoc :playback (:playback initial))
       (update :trigger-runtime clear-input-holds)
-      (assoc :vibe-runtime (:vibe-runtime initial))
+      (assoc :vibe-runtime (assoc (:vibe-runtime initial) :blackout? (true? (get-in state [:vibe-runtime :blackout?]))))
       (assoc :recording (assoc (:recording initial)
                                :settings (get-in state [:recording :settings] (get-in initial [:recording :settings]))
                                :next-seq (get-in state [:recording :next-seq] (get-in initial [:recording :next-seq]))))
@@ -263,7 +259,6 @@
         outgoing-copy (rig-file/group-copy state)]
     (-> state
         (replace-document initial file-data #{:show})
-        (with-setup-in-use state file-data)
         (reset-session initial)
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
@@ -323,7 +318,6 @@
            (apply-loaded-project state contents nil)
            (-> state
                (replace-document initial {} #{:show})
-               (with-setup-in-use state {})
                (reset-session initial)))
          (update :zone-groups merge rig-groups)
          history/mark-clean))))
@@ -331,44 +325,70 @@
 (def ^:private smallest-window
   {:width 400.0 :height 300.0})
 
-(defn with-saved-window-size
-  "state with the :width and :height contents saved in [:config :window],
-   each a finite positive number and at least smallest-window's, so the start
-   opens at the reopened show's size."
-  [state contents]
-  (let [saved (get-in contents [(:project-metadata zip-filenames) :config :window])
-        size (when (map? saved)
+(defn- with-saved-window-size
+  [state saved]
+  (let [size (when (map? saved)
                (into {} (keep (fn [k] (when-let [v (cue-timing/finite (get saved k))]
                                         (when (pos? v) [k (max v (get smallest-window k))]))))
                      [:width :height]))]
     (update-in state [:config :window] merge size)))
 
-(def ^:private machine-config-keys
-  [:window :idn :djlink :timecode :input])
-
 (defn default-show-files
-  "What default-show/export! writes: state's project files on an empty rig,
-   with machine-config-keys and the window at their defaults and no MIDI or OSC
-   setup, so New keeps the one in use."
+  "What default-show/export! writes: state's project files on an empty rig."
   [state]
-  (let [initial (domains/build-initial-state)]
-    (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
-                               (replace-document state initial {} #{:rig})
-                               machine-config-keys)
-                       (update :config #(apply dissoc % setup-keys))
-                       (assoc-in [:ui :window-size] nil)))))
+  (project-files (replace-document state (domains/build-initial-state) {} #{:rig})))
+
+(def ^:private machine-path-specs
+  (filter #(= :machine (:owner %)) all-path-specs))
+
+(defn machine-settings
+  "This machine's settings in state, as they are: [:config]'s machine keys
+   (domains/machine-config-keys)."
+  [state]
+  (:config (collect-data-for-paths state machine-path-specs)))
+
+(defn settings-document
+  "What settings.edn holds for state: machine-settings, :window with the
+   window's size now ([:ui :window-size])."
+  [state]
+  (update (machine-settings state) :window merge (get-in state [:ui :window-size])))
+
+(defn- saved-split
+  [window]
+  (when-let [split (cue-timing/finite (:grid-split window))]
+    (when (<= 0.0 split 1.0)
+      {:grid-split split})))
+
+(defn apply-settings
+  "state with this machine's settings from doc (settings-file/read-file's): each
+   machine key doc holds merged over its default, the others their defaults,
+   the window's size and divider only when each is one."
+  [state doc]
+  (let [window (:window doc)
+        window (when (map? window) window)]
+    (-> state
+        (replace-document (domains/build-initial-state)
+                          {:config (assoc doc :window (saved-split window))}
+                          #{:machine})
+        (with-saved-window-size window))))
 
 (defn referenced-ilda
   "{sha name} of every ILDA file data names (ilda/files-in)."
   [data]
   (update-vals (ilda/files-in data) #(str (:name %))))
 
+(defn- read-reason
+  [^Exception e]
+  (if (instance? java.util.zip.ZipException (ex-cause e))
+    "it isn't a show file (not a zip)"
+    (u/error-text e)))
+
 (defn- read-project-and-ilda
   [zip-path]
   (try
     (if-not (.exists (java.io.File. ^String zip-path))
       (do (log/warn "Project file does not exist:" zip-path)
-          nil)
+          {:reason "it isn't there"})
       (let [files (checked-project-files (ser/load-from-zip zip-path :filenames member-names))
             refs (referenced-ilda files)]
         {:files files
@@ -376,7 +396,7 @@
                            refs (ilda-files/read-members zip-path refs))}))
     (catch Exception e
       (log/error "Could not read project" zip-path "-" (ex-message e))
-      nil)))
+      {:reason (read-reason e)})))
 
 (defn read-project
   "A project zip's {filename data}, each member read strictly and checked,
@@ -386,18 +406,20 @@
   (:files (read-project-and-ilda zip-path)))
 
 (defn open-project
-  "read-project, then each ILDA file the clips name put in the ILDA store
-   so they play. nil, logged, as read-project, or when one isn't a whole ILDA
-   file."
+  "read-project, then each ILDA file the clips name put in the ILDA store:
+   {:files {filename data}}, else {:reason} (logged) in the notice's words: \"it
+   isn't there\", \"it isn't a show file (not a zip)\", or what was refused."
   [zip-path]
-  (when-let [{:keys [files ilda]} (read-project-and-ilda zip-path)]
-    (try
-      (doseq [[_ {file-name :name data :bytes}] ilda]
-        (ilda-files/admit! file-name data))
-      files
-      (catch Exception e
-        (log/error "Could not open project" zip-path "-" (ex-message e))
-        nil))))
+  (let [{:keys [files ilda reason]} (read-project-and-ilda zip-path)]
+    (if reason
+      {:reason reason}
+      (try
+        (doseq [[_ {file-name :name data :bytes}] ilda]
+          (ilda-files/admit! file-name data))
+        {:files files}
+        (catch Exception e
+          (log/error "Could not open project" zip-path "-" (ex-message e))
+          {:reason (u/error-text e)})))))
 
 (defn save-problem
   "Why files can't be saved, as the notice says it, or nil: an ILDA file
@@ -420,15 +442,24 @@
   [^Path staged ^Path target]
   (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 
+(defn- nan?
+  [x]
+  (and (double? x) (Double/isNaN x)))
+
+(defn- comparable
+  [data]
+  (cwalk/postwalk #(if (nan? %) ::nan %) data))
+
 (defn write-project!
-  "Write files (project-files) to zip-path, never half: staged beside it,
-   read back equal (read-project), then moved on in one step. true when
-   zip-path holds the show; false (logged) with it as it was."
+  "Write files (project-files) to zip-path, never half: staged beside it, read
+   back equal (a NaN equal to a NaN), then moved on in one step. {:saved? true}, else {:saved? false
+   :reason} (logged once, in the notice's words) with zip-path as it was."
   [zip-path files]
   (let [staged (volatile! nil)
+        show-name (.getName (io/file zip-path))
         refuse (fn [why]
                  (log/error "Not saving" zip-path "-" why)
-                 false)]
+                 {:saved? false :reason why})]
     (try
       (cond
         (not (and (map? files) (every? #(contains? files %) member-names)))
@@ -440,21 +471,16 @@
         :else
         (let [target (.toAbsolutePath (.toPath (io/file zip-path)))
               binaries (ilda-store/bytes-of (keys (referenced-ilda files)))]
-            (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
-            (vreset! staged (staging-file target))
-            (cond
-              (not (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member)))
-              (refuse "the zip couldn't be written")
-
-              (not= files (read-project (str @staged)))
-              (refuse "what was written doesn't read back as the show")
-
-              :else
-              (do (publish-project! @staged target)
-                  true))))
+          (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
+          (vreset! staged (staging-file target))
+          (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member))
+          (if (not= (comparable files) (comparable (read-project (str @staged))))
+            (refuse "what was written didn't read back the same, so the old file was kept")
+            (do (publish-project! @staged target)
+                {:saved? true}))))
       (catch Exception e
-        (log/error "Could not save project" zip-path "-" (ex-message e))
-        false)
+        (log/error e "Could not save project" zip-path)
+        {:saved? false :reason (u/file-error-text e show-name)})
       (finally
         (when-let [^Path p @staged]
           (try

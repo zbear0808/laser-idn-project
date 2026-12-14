@@ -13,6 +13,6 @@
   :crowd
   {:id :crowd,
    :name "Crowd Scanning",
-   :description "Audience scanning projectors",
+   :description "Lasers set to Scans the audience",
    :color "#E67E22"}},
  :rig {:order [], :middle :split, :split-width 0.75}}

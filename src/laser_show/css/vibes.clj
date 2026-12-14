@@ -153,6 +153,10 @@
        ".vibe-pad.vibe-pad-on"
        {:-fx-background-color red}
 
+       ".vibe-pad.vibe-pad-on.vibe-pad-held"
+       {:-fx-border-color text-primary
+        :-fx-border-width 4}
+
        ".vibe-pad.vibe-pad-learning"
        {:-fx-border-color orange
         :-fx-border-width 4}

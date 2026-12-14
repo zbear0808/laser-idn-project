@@ -275,19 +275,19 @@
 
 (defn- rename-item ^MenuItem []
   (item-by-id (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^javafx.scene.control.Control
-                                                                  (in-editor "#timeline-show-name")))))
+                                                                  (in-editor "#timeline-show-name-label")))))
               "timeline-rename-show"))
 
 (deftest timeline-show-name-renames-in-the-bar-test
   (open-toolbar-editor-at! 1280)
   (let [robot (ui/robot)]
     (testing "a double-click on the name in the bar edits it in place; Enter renames the show"
-      (ui/wait-for! #(some? (in-editor "#timeline-show-name")))
-      (.doubleClickOn ^FxRobotInterface robot (in-editor "#timeline-show-name")
+      (ui/wait-for! #(some? (in-editor "#timeline-show-name-label")))
+      (.doubleClickOn ^FxRobotInterface robot (in-editor "#timeline-show-name-label")
                       (into-array MouseButton [MouseButton/PRIMARY]))
       (rename-in-field! robot "Opening")
       (ui/wait-for! #(= "Opening" (show-name)))
-      (ui/wait-for! #(= "Opening" (some-> ^Labeled (in-editor "#timeline-show-name") .getText))))
+      (ui/wait-for! #(= "Opening" (some-> ^Labeled (in-editor "#timeline-show-name-label") .getText))))
     (testing "the name's menu has Rename show…, which edits it in place too"
       (let [rename (rename-item)]
         (is (= "Rename show…" (ui/on-fx-thread #(.getText ^MenuItem rename))))
@@ -300,7 +300,7 @@
         (rename-in-field! robot long-name)
         (ui/wait-for! #(= long-name (show-name)))
         (toolbar-size! 640)
-        (ui/wait-for! #(let [^Labeled l (in-editor "#timeline-show-name")
+        (ui/wait-for! #(let [^Labeled l (in-editor "#timeline-show-name-label")
                              shown (ui/on-fx-thread (fn [] (some-> l toolbar-shown-text)))
                              [x0 _ x1 _] (ui/scene-bounds l)]
                          (and (ui/on-fx-thread (fn [] (shown-in-tree? l)))

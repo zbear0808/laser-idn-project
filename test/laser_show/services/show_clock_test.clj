@@ -10,6 +10,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.vibes.engine :as engine]
             [laser-show.app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -117,7 +118,7 @@
 (deftest clock-survives-an-error-test
   (let [calls (atom 0)
         deadline (+ (System/currentTimeMillis) 3000)]
-    (with-redefs [show-clock/tick! (fn [_]
+    (with-redefs [show-clock/tick! (fn [_ _]
                                      (when (= 3 (swap! calls inc))
                                        (throw (AssertionError. "test: Assert failed"))))]
       (show-clock/start!)
@@ -132,7 +133,7 @@
 
 (deftest stop-on-an-interrupted-thread-still-stops-test
   (let [ticked (promise)]
-    (with-redefs [show-clock/tick! (fn [_] (deliver ticked true) (Thread/sleep 50))]
+    (with-redefs [show-clock/tick! (fn [_ _] (deliver ticked true) (Thread/sleep 50))]
       (show-clock/start!)
       (is (deref ticked 2000 false))
       (let [t (input-clock-thread)
@@ -150,7 +151,7 @@
   (log-test/with-log
     (let [stuck (CountDownLatch. 1)
           ticked (promise)]
-      (with-redefs [show-clock/tick! (fn [_] (deliver ticked true) (.await stuck))]
+      (with-redefs [show-clock/tick! (fn [_ _] (deliver ticked true) (.await stuck))]
         (show-clock/start!)
         (is (deref ticked 2000 false))
         (let [t (input-clock-thread)]
@@ -992,13 +993,13 @@
               (is (= [true {}] ((juxt #(close? full (first %)) second) (tick-faders)))))
             (testing "File > Open of a project with no fader learned: full"
               (dark!)
-              (is (persistent/write-project! file (saved {})))
+              (is (:saved? (persistent/write-project! file (saved {}))))
               (events/event-handler {:event/type :file/open-result :file-path file})
               (is (= {} (macro-map)))
               (trigger! 0 0)
               (is (close? full (first (tick-faders)))))
             (testing "and one that learned the same control follows it at once: that fader is at 0"
-              (is (persistent/write-project! file (saved {[:midi 0 7] :slider-1})))
+              (is (:saved? (persistent/write-project! file (saved {[:midi 0 7] :slider-1}))))
               (events/event-handler {:event/type :file/open-result :file-path file})
               (trigger! 0 0)
               (is (= [0.0 {:slider-1 0.0}] (tick-faders)))))))
@@ -1202,7 +1203,7 @@
             (is (= [[] nil] [(:cues s) (get (:positions s) c)]))
             (is (= [] (chases)))))
         (testing "File > Open of the same file, with the same cue at the same cell"
-          (with-redefs [persistent/open-project (fn [path] (when (= file path) saved))]
+          (with-redefs [persistent/open-project (fn [path] (if (= file path) {:files saved} {:reason "it isn't there"}))]
             (events/event-handler (assoc (get-in (menu/handle {:event/type :file/open :state (now)})
                                                  [:fx/show-file-chooser :on-result])
                                          :file-path file)))
@@ -1379,8 +1380,9 @@
           (is (empty? (#'me/projector-frame :p snapshot)) "so the laser is sent nothing")))
       (is (nil? (get-in (state/get-raw-state) [:recording :session :stop])) "the pass goes on")
       (is (some? (position [:show show-id])) "the show counts on undrawn")
-      (events/event-handler {:event/type :vibe/press :role :blackout})
-      (is (seq (:cues (ticks! 2 (* 12 16666667)))) "its release draws again"))))
+      (events/event-handler {:event/type :vibe/press :role :blackout :input-time 50000})
+      (events/event-handler {:event/type :vibe/release :role :blackout :input-time (+ 50000 engine/restore-hold-ms)})
+      (is (seq (:cues (ticks! 2 (* 12 16666667)))) "held a second and let go, it draws again"))))
 
 (def ^:private live-fx #uuid "00000000-0000-0000-0000-0000000000e1")
 (def ^:private live-item #uuid "00000000-0000-0000-0000-0000000000e2")
@@ -1557,3 +1559,32 @@
         (show-clock/tick! (+ t 56666667)))
       (is (= :running (get-in (state/get-raw-state) [:backend :timecode :state])))
       (is (= :running (get-in (state/get-raw-state) [:backend :input :midi :clock :state]))))))
+
+(deftest a-gap-while-streaming-turns-blackout-on-test
+  (let [streaming (assoc-in (domains/build-initial-state) [:backend :streaming :running?] true)
+        dark (assoc-in streaming [:vibe-runtime :blackout?] true)
+        idle (assoc-in streaming [:backend :streaming :running?] false)
+        before {:nano-ns 0 :wall-ms 0}
+        asleep {:nano-ns 16000000 :wall-ms 192000}
+        next-one {:nano-ns 32000000 :wall-ms 192016}]
+    (testing "no gap: a tick"
+      (is (= {:tick? true} (show-clock/plan-iteration before {:nano-ns 16000000 :wall-ms 16} streaming)))
+      (is (= {:tick? true} (show-clock/plan-iteration nil before streaming)) "the first iteration"))
+    (testing "a gap while streaming: BLACKOUT on, the gap by the clock that saw it, and no tick"
+      (is (= {:tick? false :waiting? true :dispatch {:event/type :vibe/blackout-on :reason :wake :gap-ms 192000}}
+             (show-clock/plan-iteration before asleep streaming)))
+      (is (= {:event/type :vibe/blackout-on :reason :wake :gap-ms 6000}
+             (:dispatch (show-clock/plan-iteration before {:nano-ns 6000000000 :wall-ms 6000} streaming)))))
+    (testing "waiting with BLACKOUT still off: no tick, and no second dispatch"
+      (is (= {:tick? false :waiting? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one streaming))))
+    (testing "waiting ends once BLACKOUT is in state, or streaming is off"
+      (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one dark)))
+      (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one idle))))
+    (testing "a gap with Stream off, or with BLACKOUT already on: a tick, nothing dispatched"
+      (is (= {:tick? true} (show-clock/plan-iteration before asleep idle)))
+      (is (= {:tick? true} (show-clock/plan-iteration before asleep dark))))
+    (testing "the dispatch, handled, puts BLACKOUT in state, which ends the wait"
+      (state/init-state! streaming)
+      (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
+      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
+      (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))

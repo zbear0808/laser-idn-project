@@ -1,10 +1,11 @@
 (ns laser-show.ui-test.settings-test
-  "The Settings tab's cards, the MIDI card's buttons and fields, the OSC, keyboard and
-   gamepad switches and each Identify; no device or socket opens (fakes and a stand-in
-   OSC server)."
+  "The Settings tab's cards, the MIDI card's buttons and fields, the OSC, CDJ, keyboard and
+   gamepad switches, which leave the show saved, and each Identify; no device or socket
+   opens (fakes, a stand-in OSC server, the CDJ worker's requests caught)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.devices :as devices]
+            [laser-show.input.djlink :as djlink]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
@@ -13,7 +14,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control Button CheckBox Labeled]))
+           [javafx.scene.control Button CheckBox Labeled]
+           [javafx.stage Stage]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -64,7 +66,7 @@
         switch "#keyboard-enabled"
         enabled? #(get-in (state/get-raw-state) [:backend :input :keyboard :enabled?])]
     (is (every? (texts) ["Ableton Link" "MIDI Configuration" "OSC Configuration" "Keyboard"]))
-    (ui/assert-text! "#keyboard-reserved" "Escape is reserved for Stop.")
+    (ui/assert-text! "#keyboard-reserved" "Escape is reserved for BLACKOUT.")
     (ui/assert-selected! switch)
     (ui/scroll-into-view! switch)
     (ui/click! robot switch)
@@ -177,6 +179,35 @@
             (ui/wait-for! #(and (false? (:server-running? (osc))) (nil? (:osc (devices/open-ports)))))))))))
 
 (defn- port-text [] (ui/node-text "#osc-port-field"))
+
+(defn- window-title []
+  (ui/on-fx-thread #(.getTitle ^Stage (ui/main-window))))
+
+(deftest machine-settings-never-mark-the-show-unsaved-test
+  (with-fake-osc-server
+    (fn [opened]
+      (let [djlink-requests (atom [])
+            robot (ui/robot)]
+        (with-redefs [djlink/submit! (fn [request _dispatch] (swap! djlink-requests conj (:op request)))]
+          (open-settings!)
+          (ui/wait-for! #(= "Laser Show" (window-title)))
+          (ui/scroll-into-view! "#djlink-enabled")
+          (ui/click! robot "#djlink-enabled")
+          (ui/wait-for! #(true? (get-in (state/get-raw-state) [:config :djlink :enabled?])))
+          (ui/wait-for! #(= [:start] @djlink-requests))
+          (ui/scroll-into-view! "#osc-server-button")
+          (ui/click! robot "#osc-server-button")
+          (ui/wait-for! #(:server-running? (osc)))
+          (is (= [9000] @opened))
+          (ui/wait-for! #(true? (get-in (state/get-raw-state) [:config :osc :enabled?])))
+          (is (events/flush!))
+          (ui/sync-fx!)
+          (is (= "Laser Show" (window-title)) "no unsaved mark")
+          (is (false? (get-in (state/get-raw-state) [:project :dirty?])))
+          (ui/scroll-into-view! "#djlink-enabled")
+          (ui/click! robot "#djlink-enabled")
+          (ui/wait-for! #(false? (get-in (state/get-raw-state) [:config :djlink :enabled?])))
+          (ui/wait-for! #(= [:start :stop] @djlink-requests)))))))
 
 (deftest typed-port-then-start-listens-on-it-test
   (with-fake-osc-server

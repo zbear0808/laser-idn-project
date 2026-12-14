@@ -9,7 +9,9 @@
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
+            [laser-show.css.core :as css]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -206,17 +208,22 @@
                                     :row-version row-version}}))}))
 
 (defn- copy-menu
-  [{:keys [id text projector-id others mirror?]}]
+  [{:keys [id text projector-id others mirror? never-set?]}]
   {:fx/type :menu-button
    :id id
    :text text
    :min-width :use-pref-size
+   :disable never-set?
+   :tooltip {:fx/type :tooltip :text (if never-set? "Set this laser's zone first" text)}
    :style-class ["button-secondary"]
    :items (u/concatv
-                (for [{other :id other-name :name} others]
-                  {:fx/type :menu-item
-                   :text (or other-name (name other))
-                   :on-action {:event/type :projectors/copy-safety :from projector-id :to [other] :mirror? mirror?}})
+                (for [{other :id other-name :name :as o} others
+                      :let [audience? (rig/audience? o)]]
+                  (cond-> {:fx/type :menu-item
+                           :id (str id "-" (name other))
+                           :text (cond-> (or other-name (name other)) audience? (str " · audience"))
+                           :on-action {:event/type :projectors/copy-safety :from projector-id :to [other] :mirror? mirror?}}
+                    audience? (assoc :style-class ["menu-item" "target-menu-audience"])))
                 (when (< 1 (count others))
                   [{:fx/type :separator-menu-item}
                    {:fx/type :menu-item
@@ -240,7 +247,8 @@
                                  projector-id)
         asking? (fx/sub-ctx context subs/dialog-open? :confirm)
         others (filterv #(not= projector-id (:id %)) (fx/sub-ctx context subs/projectors-list))
-        full? (>= (count (:blocked zone)) 8)]
+        full? (>= (count (:blocked zone)) 8)
+        never-set? (boolean (and projector (not (rig/zone-set? projector))))]
     {:fx/type :v-box
      :id "safety-section"
      :spacing 6
@@ -248,6 +256,22 @@
      (filterv some?
               [{:fx/type :label :text "SAFETY ZONE"
                 :style "-fx-text-fill: #808080; -fx-font-size: 11; -fx-font-weight: bold;"}
+               (when never-set?
+                 {:fx/type :h-box
+                  :spacing 8
+                  :alignment :center-left
+                  :children [{:fx/type :label :id "safety-never-set"
+                              :text "Never set: it can draw anywhere it can reach."
+                              :wrap-text true
+                              :max-width 160
+                              :min-height :use-pref-size
+                              :style (str "-fx-text-fill: " (css/orange) ";")}
+                             {:fx/type :button
+                              :id "safety-keep-whole-range"
+                              :text "Keep the whole range"
+                              :min-width :use-pref-size
+                              :style-class ["button-secondary"]
+                              :on-action {:event/type :projectors/accept-whole-range :projector-id projector-id}}]})
                (when-not stored
                  {:fx/type :label :id "safety-unreadable"
                   :text "This safety zone can't be read, so the projector stays dark. Reset it to draw a new one."
@@ -321,6 +345,6 @@
                   :spacing 6
                   :alignment :center-left
                   :children [{:fx/type copy-menu :id "safety-copy-menu" :text "Copy to…"
-                              :projector-id projector-id :others others :mirror? false}
+                              :projector-id projector-id :others others :mirror? false :never-set? never-set?}
                              {:fx/type copy-menu :id "safety-mirror-menu" :text "Mirror to…"
-                              :projector-id projector-id :others others :mirror? true}]})])}))
+                              :projector-id projector-id :others others :mirror? true :never-set? never-set?}]})])}))

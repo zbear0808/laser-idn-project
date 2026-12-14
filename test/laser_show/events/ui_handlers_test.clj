@@ -141,7 +141,7 @@
 (defn- grid-split [state]
   (subs/grid-split (fx/create-context state state/cache-factory)))
 
-(deftest grid-split-is-a-saved-preference-test
+(deftest grid-split-is-this-machines-setting-test
   (let [clean (history/mark-clean base-state)
         moved (:state (events/handle-event-pipeline {:event/type :ui/set-grid-split
                                                      :position 0.42
@@ -151,11 +151,11 @@
     (testing "where the user left it is remembered"
       (is (= 0.42 (get-in moved [:config :window :grid-split])))
       (is (= 0.42 (grid-split moved))))
-    (testing "a preference: saved with the project, so a change to save, but nothing to undo"
-      (is (true? (get-in moved [:project :dirty?])))
+    (testing "this computer's setting: settings.edn's, never the show's, nothing to save or undo"
+      (is (false? (get-in moved [:project :dirty?])))
       (is (empty? (get-in moved [:history :undo-stack])))
-      (is (= 0.42 (get-in (persistent/project-files moved)
-                          ["project-metadata.edn" :config :window :grid-split]))))))
+      (is (= 0.42 (get-in (persistent/settings-document moved) [:window :grid-split])))
+      (is (nil? (get-in (persistent/project-files moved) ["project-metadata.edn" :config :window]))))))
 
 (deftest grid-split-refuses-a-bad-number-test
   (doseq [bad [##NaN ##Inf "0.5" nil]]
