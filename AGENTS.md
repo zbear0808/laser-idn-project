@@ -37,6 +37,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `djlink/` | CDJ decks as plain data. Pure |
 | `dmx/` | Art-Net 4 and sACN (E1.31) as data: the codecs, merging a universe's sources, the press edges (`docs/DMX_ARTNET_SACN.md`). Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
+| `status/` | The words for what went wrong: a laser's error, a scan's result (`words.clj`). Pure |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |

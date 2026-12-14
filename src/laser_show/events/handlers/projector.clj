@@ -143,8 +143,16 @@
           (update :projectors #(-> (merge new-projectors %) move upgrade))
           (update-in [:chains :projector-effects] #(merge new-effects %))))))
 
+(defn- output-count
+  [devices]
+  (transduce (map (fn [device]
+                    (if (rig/idn? device)
+                      (max 1 (count (:services device)))
+                      (count (:outputs device)))))
+             + 0 devices))
+
 (defn- handle-projectors-scan-complete
-  [{:keys [devices warnings state] :as event}]
+  [{:keys [devices warnings networks timeout-ms os state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the result of a scan that is over or was replaced")
         {})
@@ -156,7 +164,11 @@
           new-state (-> (found state)
                         (scan-over)
                         (assoc-in [:projector-ui :discovered-devices] (vec devices))
-                        (assoc-in [:rig-ui :scanned?] true))]
+                        (assoc-in [:rig-ui :scanned?] true)
+                        (assoc-in [:rig-ui :last-scan] {:at-ms (h/current-time-ms event) :failed? false
+                                                        :found (output-count (filter #(or (not (rig/idn? %)) (:address %)) devices))
+                                                        :new (count new-projectors) :moved (count moves)
+                                                        :timeout-ms timeout-ms :networks (vec networks) :os os}))]
       (cond-> (cond
                 (seq warnings) (h/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
                 (seq notices) (h/show-notice new-state (str/join " " notices) :info)
@@ -165,12 +177,13 @@
         (assoc :history/backfill found)))))
 
 (defn- handle-projectors-scan-failed
-  [{:keys [error state] :as event}]
+  [{:keys [error os state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the failure of a scan that is over or was replaced:" error)
         {})
     (do (log/warn "Network scan failed:" error)
-        (h/show-notice (scan-over state)
+        (h/show-notice (assoc-in (scan-over state) [:rig-ui :last-scan]
+                                 {:at-ms (h/current-time-ms event) :failed? true :error error :os os})
                        (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
                        :error))))
 
@@ -226,7 +239,7 @@
                                 :host host
                                 :port port
                                 :enabled? true})]
-        {:state (added state projector-id projector-config)}))))
+        (h/with-checks {:state (added state projector-id projector-config)} [projector-id] nil)))))
 
 (def ^:private manual-dialog-path [:ui :dialogs :add-projector-manual])
 
@@ -298,9 +311,57 @@
                         (if (and (contains? updates :host) (= :host kind))
                           (assoc p :stable-id [:host (:host p) s])
                           p)))]
-    {:state (if (contains? (:projectors state) projector-id)
-              (update-in state [:projectors projector-id] #(follow-host (merge % updates)))
-              state)}))
+    (if-let [p (get-in state [:projectors projector-id])]
+      (let [p' (follow-host (merge p updates))
+            result {:state (assoc-in state [:projectors projector-id] p')}]
+        (if (= (select-keys p [:host :port]) (select-keys p' [:host :port]))
+          result
+          (h/with-checks result [projector-id] nil)))
+      {:state state})))
+
+(defn- handle-projectors-check-address
+  [{:keys [projector-id state]}]
+  (h/with-checks {:state state} [projector-id] nil))
+
+(defn- missing-output
+  [{:keys [service-id]} {:keys [state outputs]}]
+  (when (and (= :answering state) (seq outputs) (int? service-id) (pos? service-id)
+             (not-any? #(= service-id (rig/output-number (:service-id %))) outputs))
+    service-id))
+
+(defn- silent-at-stream-on
+  [state batch]
+  (for [id (:order (rig/rig-inputs (select-keys state [:projectors :rig])))
+        :let [{reach-state :state :as reach} (get-in state [:rig-ui :reach id])]
+        :when (and (= batch (:batch reach)) (#{:silent :failed} reach-state))]
+    [(rig/projector-name state id) (:host reach)]))
+
+(defn- stream-on-notice
+  [state batch]
+  (let [silent (silent-at-stream-on state batch)
+        id [:check-notice batch]
+        text (if (= 1 (count silent))
+               (let [[n host] (first silent)]
+                 (str n " (" host ") didn't answer at Stream on. It may not get the show: check its cable, or a firewall."))
+               (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map first silent))
+                    ". They may not get the show: check their cables, or a firewall."))]
+    {:state (assoc-in state [:ui :notice] {:id id :text text :level :warning})
+     :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms h/notice-ms}}))
+
+(defn- handle-projectors-check-result
+  [{:keys [projector-id check-id reach os networks state] :as event}]
+  (let [current (get-in state [:rig-ui :reach projector-id])
+        p (get-in state [:projectors projector-id])]
+    (if (and p (some? check-id) (= check-id (:check-id current)))
+      (let [missing (missing-output p reach)
+            reach (cond-> (merge (select-keys current [:check-id :batch :host :port]) reach
+                                 {:at-ms (h/current-time-ms event) :os os :networks networks})
+                    missing (assoc :missing-output missing))
+            new-state (assoc-in state [:rig-ui :reach projector-id] reach)]
+        (if (and (:batch reach) (#{:silent :failed} (:state reach)) (get-in state [:backend :streaming :running?]))
+          (stream-on-notice new-state (:batch reach))
+          {:state new-state}))
+      {})))
 
 (defn- handle-projectors-update-driver-config
   [{:keys [projector-id key value state]}]
@@ -430,6 +491,7 @@
                       (update :list-ui dissoc [:projector-effects projector-id])
                       (update :virtual-projectors (fnil u/remove-vals {}) #(= projector-id (:parent-projector-id %)))
                       (update-in [:rig :order] #(u/removev #{projector-id} %))
+                      (update-in [:rig-ui :reach] dissoc projector-id)
                       (h/prune-projector-ui)
                       (update-in [:projector-ui :discovered-devices] drop-discovered-output p))]
       (if owners
@@ -580,6 +642,8 @@
     :projectors/select-projector (handle-projectors-select-projector event)
     :projectors/update-settings (handle-projectors-update-settings event)
     :projectors/update-driver-config (handle-projectors-update-driver-config event)
+    :projectors/check-address (handle-projectors-check-address event)
+    :projectors/check-result (handle-projectors-check-result event)
     
     :projectors/toggle-zone-group (handle-projectors-toggle-zone-group event)
     

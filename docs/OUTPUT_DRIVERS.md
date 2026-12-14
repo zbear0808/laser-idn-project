@@ -231,7 +231,7 @@ The levels are `:trace :debug :info :warn :error`; any other throws an `IllegalA
  :broadcast-addresses ["192.168.1.255" "10.0.0.255"]} ; one per network interface
 ```
 
-`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently.
+`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently. The built-in IDN scan does the same: it sends one scan request to `:broadcast-address` and one to each of these, and lists a unit that answers twice from the same address once.
 
 | Machine | `:broadcast-addresses` |
 |---|---|

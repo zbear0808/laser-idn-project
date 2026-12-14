@@ -137,7 +137,7 @@
   (let [playing? (fx/sub-ctx context subs/playing?)
         dark? (:on? (fx/sub-ctx context subs/blackout-control))]
     [{:fx/type :menu-item
-      :text (if playing? "Stop (blackout)" "Play")
+      :text (if playing? "Stop" "Play")
       :accelerator [:space]
       :on-action {:event/type (if playing? :transport/stop :transport/play)}}
      
