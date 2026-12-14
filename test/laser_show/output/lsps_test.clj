@@ -9,7 +9,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.lsps-receiver :as rx :refer [with-receiver]])
-  (:import [java.net DatagramSocket]
+  (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException]
            [java.nio ByteBuffer]
            [java.util.concurrent CountDownLatch TimeUnit]
            [java.util.concurrent.locks ReentrantLock]))
@@ -391,14 +391,14 @@
 
 (deftest receiver-outlives-a-socket-error-test
   (let [calls (atom 0)
-        socket (proxy [DatagramSocket] [0 (java.net.InetAddress/getByName "127.0.0.1")]
-                 (receive [^java.net.DatagramPacket p]
+        socket (proxy [DatagramSocket] [0 (InetAddress/getByName "127.0.0.1")]
+                 (receive [^DatagramPacket p]
                    (case (long (swap! calls inc))
-                     1 (throw (java.net.SocketException. "ICMP port unreachable"))
+                     1 (throw (SocketException. "ICMP port unreachable"))
                      2 (do (System/arraycopy (byte-array [1 2 3]) 0 (.getData p) 0 3)
                            (.setLength p 3))
                      (do (.close ^DatagramSocket this)
-                         (throw (java.net.SocketException. "Socket closed"))))))
+                         (throw (SocketException. "Socket closed"))))))
         received (atom [])]
     (#'rx/receive-loop socket received)
     (is (= [[1 2 3]] (mapv (comp vec :bytes) @received))
