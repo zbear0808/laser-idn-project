@@ -1,18 +1,29 @@
 (ns laser-show.views.components.inline-edit
-  "Reusable inline-editable text component for dialog headers.
-   
-   Uses double-click to enter edit mode, similar to the existing
-   rename functionality in list items.
-   
-   The edit state is the dialog's :editing-name?, passed in as :editing?."
+  "A dialog header's name, which a double-click makes editable, as a list row's
+   rename is. Enter or focus loss applies what was typed (unchanged text only
+   ends the edit), and Escape cancels. The edit state is the dialog's
+   :editing-name?, passed in as :editing?."
   (:require [cljfx.api :as fx]
             [laser-show.events.core :as events])
-  (:import [javafx.scene.input KeyCode MouseButton MouseEvent]))
+  (:import [javafx.scene.control TextField]
+           [javafx.scene.input KeyCode MouseButton MouseEvent]))
+
+(defn- done!
+  [^TextField field]
+  (.put (.getProperties field) ::done true))
+
+(defn- on-blur!
+  [^TextField field]
+  (when-not (.get (.getProperties field) ::done)
+    (done! field)
+    (let [{:keys [value on-commit on-cancel]} (.getUserData field)
+          text (.getText field)]
+      (events/dispatch! (if (= text (or value "")) on-cancel (assoc on-commit :name text))))))
 
 (defn- rename-text-field
   [{:keys [id value placeholder on-commit on-cancel]}]
   {:fx/type fx/ext-on-instance-lifecycle
-   :on-created (fn [^javafx.scene.control.TextField node]
+   :on-created (fn [^TextField node]
                  (javafx.application.Platform/runLater
                    (fn []
                      (.requestFocus node)
@@ -21,18 +32,22 @@
                    (reify javafx.beans.value.ChangeListener
                      (changed [_ _ _ new-focused?]
                        (when-not new-focused?
-                         (events/dispatch! on-cancel))))))
+                         (on-blur! node))))))
    :desc {:fx/type :text-field
           :id id
           :text (or value "")
           :prompt-text placeholder
           :style-class "dialog-name-field"
+          :user-data {:value value :on-commit on-commit :on-cancel on-cancel}
           :on-action (fn [^javafx.event.ActionEvent e]
-                       (let [new-value (.getText ^javafx.scene.control.TextField (.getSource e))]
-                         (events/dispatch! (assoc on-commit :name new-value))))
+                       (let [^TextField field (.getSource e)]
+                         (done! field)
+                         (events/dispatch! (assoc (:on-commit (.getUserData field)) :name (.getText field)))))
           :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                             (when (= (.getCode e) KeyCode/ESCAPE)
-                              (events/dispatch! on-cancel)))}})
+                              (let [^TextField field (.getSource e)]
+                                (done! field)
+                                (events/dispatch! (:on-cancel (.getUserData field))))))}})
 
 (defn start-edit
   "The event that puts dialog-id's name into edit mode."
@@ -53,23 +68,13 @@
        :placeholder placeholder
        :on-commit on-commit
        :on-cancel on-cancel}
-      {:fx/type fx/ext-let-refs
-       :refs {::label {:fx/type fx/ext-on-instance-lifecycle
-                       :on-created (fn [^javafx.scene.control.Label node]
-                                     (.setOnMouseClicked node
-                                       (reify javafx.event.EventHandler
-                                         (handle [_ e]
-                                           (let [^MouseEvent event e
-                                                 click-count (.getClickCount event)
-                                                 button (.getButton event)]
-                                             (when (and (= button MouseButton/PRIMARY)
-                                                        (>= click-count 2))
-                                               (events/dispatch! on-start-edit)))))))
-                       :desc (cond-> {:fx/type :label
-                                      :text (if (seq value) value placeholder)
-                                      :style-class (cond-> ["dialog-name-label"]
-                                                     (empty? value) (conj "inline-edit-placeholder"))
-                                      :id (str id-prefix "-name-label")}
-                               context-menu (assoc :context-menu context-menu))}}
-       :desc {:fx/type fx/ext-get-ref
-              :ref ::label}})))
+      (cond-> {:fx/type :label
+               :id (str id-prefix "-name-label")
+               :text (if (seq value) value placeholder)
+               :style-class (cond-> ["dialog-name-label"]
+                              (empty? value) (conj "inline-edit-placeholder"))
+               :on-mouse-clicked (fn [^MouseEvent event]
+                                   (when (and (= MouseButton/PRIMARY (.getButton event))
+                                              (>= (.getClickCount event) 2))
+                                     (events/dispatch! on-start-edit)))}
+        context-menu (assoc :context-menu context-menu)))))
