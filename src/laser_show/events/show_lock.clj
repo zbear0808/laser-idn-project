@@ -15,6 +15,7 @@
   "The events the show lock refuses, each a routed event
    (show-lock-test/blocked-events-name-real-events-test)."
   #{:grid/move-cell :grid/clear-cell :grid/paste-cell :grid/load-cue-file :grid/cue-file-read
+    :grid/drop-file :grid/ilda-dropped
     :effects/move-cell :effects/clear-cell :effects/paste-cell
     :edit/clear-cell :edit/paste
     :edit/undo :edit/redo

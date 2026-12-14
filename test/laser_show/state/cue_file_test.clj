@@ -126,3 +126,20 @@
   (testing "a file written by hand, as plain EDN, loads"
     (is (= {:cell {:items [circle]} :name "Mine" :ilda-files {}}
            (cue-file/cue-of (pr-str {:type :cue-chain :name "Mine" :data {:items [circle]} :ilda-files {}}) "Mine.edn")))))
+
+(deftest list-folder-test
+  (in-temp
+   (fn [^File dir]
+     (cue-file/write! (str dir) {:name "Tunnel" :items [circle]})
+     (spit (io/file dir "notes.edn") "{:not :a-cue}")
+     (spit (io/file dir "readme.txt") "hi")
+     (spit (io/file dir ".hidden.edn") "{}")
+     (spit (io/file dir "Club.zip") "")
+     (Files/write (.toPath (io/file dir "logo.ild")) (ilda-support/fixture-bytes "GHOST.ild")
+                  ^"[Ljava.nio.file.OpenOption;" (make-array java.nio.file.OpenOption 0))
+     (.mkdir (io/file dir "Loops"))
+     (is (= [{:name "Loops" :kind :folder} {:name "Club.zip" :kind :show}
+             {:name "logo.ild" :kind :ilda} {:name "Tunnel.edn" :kind :cue}]
+            (mapv #(dissoc % :path) (:entries (cue-file/list-folder (str dir))))))
+     (is (= (str (io/file dir "Loops")) (:path (first (:entries (cue-file/list-folder (str dir)))))))
+     (is (re-find #"isn't there" (:error (cue-file/list-folder (str (io/file dir "gone")))))))))

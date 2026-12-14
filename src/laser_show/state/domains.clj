@@ -199,6 +199,8 @@
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
+   :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
+             :doc "The cue browser left of the cue grid (views/components/cue_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cue-file/list-folder); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
@@ -448,6 +450,15 @@
              :doc "The newest request a write answered (:rig/written or :rig/write-failed): a write is pending while it is below :requested"}
    :group-copy {:default {}
                 :doc "This window's copy of the definitions of the groups its lasers are in (rig-file/group-copy): kept to the rig and the show's groups after every event that changes them (handlers/rig_autosave.clj), Undo and Redo (history/restore-snapshot) and Open, whether or not the file can be written; what the next write of the file holds. Not a written file's acknowledgement"}})
+
+(defstate places
+  "The folders pinned in the cue browser (state.places-file): where that file is, and
+   its folders. Runtime: not a document root, never saved with a show, never reset
+   by New or Open."
+  {:path {:default nil
+          :doc "places.edn (places-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}
+   :folders {:default []
+             :doc "the pinned folders, absolute paths in pin order, as places.edn holds them"}})
 
 (defstate recent
   "The shows opened or saved last (state.recent-file), which start reopens:

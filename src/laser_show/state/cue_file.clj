@@ -157,3 +157,37 @@
       (catch Exception e
         (log/warn e "Couldn't read the cue file" path)
         {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))))
+
+(defn- kind-of
+  [^File file]
+  (let [n (str/lower-case (.getName file))]
+    (cond
+      (.isDirectory file) :folder
+      (str/ends-with? n ".ild") :ilda
+      (str/ends-with? n ".zip") :show
+      (str/ends-with? n extension) :cue)))
+
+(defn- cue-entry?
+  [^File file]
+  (try
+    (and (<= (.length file) (long clipboard/max-system-text-length))
+         (nil? (:error (cue-of (slurp file) (.getName file)))))
+    (catch Exception _ false)))
+
+(defn list-folder
+  "{:entries [{:name :kind :path}]} of folder, not its subfolders, :kind :folder, :cue (an
+   .edn that reads as one, cue-of), :ilda or :show (a .zip), folders first, then by name,
+   hidden and other files left out; {:error text} when it isn't a folder it can list."
+  [folder]
+  (let [dir (io/file folder)
+        files (when (.isDirectory dir) (.listFiles dir))]
+    (if (nil? files)
+      {:error (str (.getName dir) " isn't there.")}
+      {:entries (->> files
+                     (remove #(str/starts-with? (.getName ^File %) "."))
+                     (keep (fn [^File f]
+                             (when-let [kind (kind-of f)]
+                               (when (or (not= :cue kind) (cue-entry? f))
+                                 {:name (.getName f) :kind kind :path (str f)}))))
+                     (sort-by (juxt #(if (= :folder (:kind %)) 0 1) #(str/lower-case (:name %))))
+                     vec)})))

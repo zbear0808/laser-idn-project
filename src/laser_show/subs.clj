@@ -550,6 +550,16 @@
   [context]
   (fx/sub-val context ex/project-folder))
 
+(defn browser
+  "The cue browser's session state, [:ui :browser] (domains ui :browser)."
+  [context]
+  (fx/sub-val context get-in [:ui :browser]))
+
+(defn pinned-folders
+  "The folders pinned in the cue browser's Places, in pin order."
+  [context]
+  (fx/sub-val context get-in [:places :folders]))
+
 (defn project-status
   "The project's status: {:has-project? :file :dirty? :last-saved :title},
    :title the window's."

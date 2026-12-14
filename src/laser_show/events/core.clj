@@ -40,6 +40,7 @@
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.cue-file :as cue-file]
+            [laser-show.state.places-file :as places-file]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording :as recording])
@@ -586,6 +587,27 @@
                            :level :warn
                            :message (str "Couldn't save a cue in " folder)}))
 
+(defn- effect-browser-list
+  [requests dispatch]
+  (doseq [{:keys [path on-result]} requests]
+    (async/submit! dispatch {:task :browser/list
+                             :on :pool
+                             :work #(cue-file/list-folder path)
+                             :done #(merge on-result %)
+                             :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
+                             :level :warn
+                             :message (str "Couldn't list the folder " path)})))
+
+(defn- effect-places-write
+  [{:keys [path folders]} dispatch]
+  (async/submit! dispatch {:task :places/write
+                           :on :pool
+                           :work #(places-file/write! path folders)
+                           :done #(when-let [error (:error %)] {:event/type :browser/places-write-failed :error error})
+                           :failed nil
+                           :level :warn
+                           :message (str "Couldn't write the pinned folders to " path)}))
+
 (defn- effect-ilda-write
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
@@ -784,6 +806,8 @@
     :ilda/write effect-ilda-write
     :cue-file/read effect-cue-file-read
     :cue-file/write effect-cue-file-write
+    :browser/list effect-browser-list
+    :places/write effect-places-write
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url
