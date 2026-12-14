@@ -38,3 +38,9 @@ Branch `tech-debt/finite`, base `tech-debt-review/review` (b151dc39). Scope: 00-
 - `events.helpers` still has to move to `common/` and gain a kondo ban (Phase 2, dependency gaps).
 - Other hand-made finite checks: `timeline/recording.clj:1304`, `:1477`, `timeline/model.clj:282` and `timeline/replay.clj:204`. The reports rate these Low, on doubles; they weren't in this brief.
 - Two test-only copies, `test/.../recording_driver.clj` `finite-number?` and the pinned `safety_as_before.clj` copy, were left alone.
+
+**Integration (2026-12-13):**
+- A whole `:min-fps` now reads as a long: a saved `20.0` comes back as `20`.
+- `whole-in-range` treats a bound that isn't a number as no bound.
+- `addon-title` skips a blank `:name`.
+- `number-text`'s docstring now says what it does with numbers past a long.

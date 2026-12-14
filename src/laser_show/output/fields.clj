@@ -9,10 +9,10 @@
   {:key :port :label "Port" :type :int :min 1 :max 65535})
 
 (defn whole-in-range
-  "x when it is an integer within spec's :min and :max (each left out for
-   no bound), else nil."
-  [{:keys [min max]} x]
+  "x when it is an integer within spec's :min and :max, else nil. A bound
+   that is left out or isn't a number is no bound."
+  [{lo :min hi :max} x]
   (when (and (int? x)
-             (or (nil? min) (<= min x))
-             (or (nil? max) (<= x max)))
+             (or (not (number? lo)) (<= lo x))
+             (or (not (number? hi)) (<= x hi)))
     x))
