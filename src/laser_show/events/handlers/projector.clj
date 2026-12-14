@@ -143,8 +143,16 @@
           (update :projectors #(-> (merge new-projectors %) move upgrade))
           (update-in [:chains :projector-effects] #(merge new-effects %))))))
 
+(defn- output-count
+  [devices]
+  (transduce (map (fn [device]
+                    (if (rig/idn? device)
+                      (max 1 (count (:services device)))
+                      (count (:outputs device)))))
+             + 0 devices))
+
 (defn- handle-projectors-scan-complete
-  [{:keys [devices warnings state] :as event}]
+  [{:keys [devices warnings networks timeout-ms state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the result of a scan that is over or was replaced")
         {})
@@ -156,7 +164,11 @@
           new-state (-> (found state)
                         (scan-over)
                         (assoc-in [:projector-ui :discovered-devices] (vec devices))
-                        (assoc-in [:rig-ui :scanned?] true))]
+                        (assoc-in [:rig-ui :scanned?] true)
+                        (assoc-in [:rig-ui :last-scan] {:at-ms (h/current-time-ms event) :failed? false
+                                                        :found (output-count (filter #(or (not (rig/idn? %)) (:address %)) devices))
+                                                        :new (count new-projectors) :moved (count moves)
+                                                        :timeout-ms timeout-ms :networks (vec networks)}))]
       (cond-> (cond
                 (seq warnings) (h/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
                 (seq notices) (h/show-notice new-state (str/join " " notices) :info)
@@ -170,7 +182,8 @@
     (do (log/info "Ignoring the failure of a scan that is over or was replaced:" error)
         {})
     (do (log/warn "Network scan failed:" error)
-        (h/show-notice (scan-over state)
+        (h/show-notice (assoc-in (scan-over state) [:rig-ui :last-scan]
+                                 {:at-ms (h/current-time-ms event) :failed? true :error error})
                        (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
                        :error))))
 

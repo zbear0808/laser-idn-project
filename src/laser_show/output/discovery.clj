@@ -150,12 +150,13 @@
     (if-let [error (:error result)] (assoc result :warnings [(str label ": " error)]) result)))
 
 (defn scan
-  "Run every discoverer at once: {:devices [IDN's … each driver's …]
-   :warnings [...]}, or {:error <IDN's message>} when every one failed. A
-   device whose shape the core can't use is left out, with a warning."
+  "Run every discoverer at once: {:devices [IDN's … driver's …] :warnings}, or
+   {:error <IDN's>} when all failed; both with :networks (the interfaces read)
+   and :timeout-ms. A device of a shape the core can't use is left out, warned."
   [{:keys [broadcast-address timeout-ms] :or {timeout-ms TIMEOUT_MS}}]
-  (let [opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
-              :broadcast-addresses (broadcast-addresses (interfaces))}
+  (let [networks (interfaces)
+        opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
+              :broadcast-addresses (broadcast-addresses networks)}
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
                           (sort-by :id (driver/registered)))
@@ -164,6 +165,8 @@
         results (mapv #(collect-result %1 deadline timeout-ms (:name %2)) jobs discoverers)
         warnings (into [] (mapcat :warnings) results)]
     (doseq [warning warnings] (log/warn warning))
-    (if (every? :error results)
-      (select-keys (first results) [:error])
-      {:devices (into [] (mapcat :devices) results) :warnings warnings})))
+    (assoc (if (every? :error results)
+             (select-keys (first results) [:error])
+             {:devices (into [] (mapcat :devices) results) :warnings warnings})
+           :networks networks
+           :timeout-ms timeout-ms)))

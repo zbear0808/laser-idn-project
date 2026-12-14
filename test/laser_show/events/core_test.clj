@@ -962,7 +962,7 @@
   [id n discover]
   (assoc (:driver (rd/recording-driver {:id id})) :name n :short-name "Test" :discover discover))
 
-(defn- scan!
+(defn- scan-with-networks!
   [{:keys [idn drivers timeout-ms interfaces broadcast-address scan-id]
     :or {idn (fn [& _] []) interfaces (constantly fake-interfaces)
          broadcast-address (get-in (domains/build-initial-state) [:projector-ui :broadcast-address])}}]
@@ -979,6 +979,20 @@
         (deref got 10000 ::timeout)
         (finally
           (run! #(driver/unregister! (:id %)) drivers))))))
+
+(defn- scan!
+  [opts]
+  (let [event (scan-with-networks! opts)]
+    (cond-> event (map? event) (dissoc :networks :timeout-ms))))
+
+(deftest scan-result-carries-the-networks-test
+  (is (= {:networks fake-interfaces :timeout-ms 3000}
+         (select-keys (scan-with-networks! {}) [:networks :timeout-ms]))
+      "the interfaces the scan read, for the header's sentence")
+  (is (= {:networks fake-interfaces :timeout-ms 3000}
+         (select-keys (scan-with-networks! {:idn (fn [& _] (throw (java.net.SocketException. "Network is unreachable")))})
+                      [:networks :timeout-ms]))
+      "a failed scan too"))
 
 (deftest scan-runs-every-discoverer-test
   (let [^CountDownLatch started (CountDownLatch. 3)

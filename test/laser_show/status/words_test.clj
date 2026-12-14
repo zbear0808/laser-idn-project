@@ -1,0 +1,104 @@
+(ns laser-show.status.words-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.status.words :as words])
+  (:import [java.time LocalDate LocalTime ZoneId ZonedDateTime]))
+
+(def ^:private balcony {:name "Balcony" :host "10.0.0.5" :port 7255})
+
+(defn- raw [^Throwable e] (output-errors/message e))
+
+(deftest laser-error-sentences-test
+  (testing "the exceptions the IDN driver meets, as the status words them"
+    (is (= {:short "Can't find host"
+            :text "Balcony: can't find balcony-laser.invalid on the network"
+            :fix "Check its host name."
+            :raw "java.net.UnknownHostException: balcony-laser.invalid"}
+           (words/laser-error {:state :error :error (raw (java.net.UnknownHostException. "balcony-laser.invalid"))}
+                              (assoc balcony :host "balcony-laser.invalid"))))
+    (is (= "Balcony: can't find truss.local on the network"
+           (:text (words/laser-error {:state :error :error (raw (java.net.UnknownHostException. "truss.local: unknown host"))}
+                                     (assoc balcony :host "truss.local"))))
+        "the host the card has, not the JDK's \"x: unknown host\"")
+    (is (= "Balcony: can't find truss.local on the network"
+           (:text (words/laser-error {:state :error :error (raw (java.net.UnknownHostException. "truss.local: unknown host"))}
+                                     (dissoc balcony :host)))))
+    (is (= {:short "Can't reach it" :text "Balcony: no network on this computer reaches 10.0.0.5"
+            :fix "Check the cable or Wi-Fi." :raw "java.net.SocketException: Network is unreachable"}
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Network is unreachable"))} balcony)))
+    (is (= "No answer"
+           (:short (words/laser-error {:state :error :error (raw (java.net.NoRouteToHostException. "No route to host"))} balcony))
+           (:short (words/laser-error {:state :error :error (raw (java.net.SocketException. "Host is down"))} balcony))))
+    (is (= "Balcony: 10.0.0.5 doesn't answer"
+           (:text (words/laser-error {:state :error :error (raw (java.net.NoRouteToHostException. "No route to host"))} balcony))))
+    (is (= {:short "Port refused" :text "Balcony: 10.0.0.5 refuses port 7255" :fix "Check its port and IDN input."
+            :raw "java.net.PortUnreachableException: ICMP Port Unreachable"}
+           (words/laser-error {:state :error :error (raw (java.net.PortUnreachableException. "ICMP Port Unreachable"))} balcony)))
+    (is (= {:short "Not allowed" :text "Balcony: this computer won't send to 10.0.0.5"
+            :fix "A firewall may block UDP port 7255." :raw "java.net.SocketException: Permission denied"}
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony))))
+  (testing "the runtime's own messages"
+    (is (= {:short "No host" :text "Balcony has no host address" :fix "Set its host on its card." :raw "No host"}
+           (words/laser-error {:state :error :error "No host"} balcony)))
+    (is (= {:short "Driver not installed" :text "Balcony: its driver, :acme/nova, isn't installed"
+            :fix "Put its add-on in the Add-ons folder." :raw "Output driver :acme/nova is not installed"}
+           (words/laser-error {:state :error :error "Output driver :acme/nova is not installed"} balcony)))
+    (is (= {:short "Driver not responding" :text "Balcony: its driver isn't responding" :fix "Turn it off."
+            :raw "The output driver is not responding"}
+           (words/laser-error {:state :error :kind :stuck :error "The output driver is not responding"} balcony)))
+    (is (= {:short "Safety: dark" :text "Balcony: its safety check failed, so it is dark" :fix "Open its card."
+            :raw "boom"}
+           (words/laser-error {:state :error :kind :safety :error "Safety error: output off" :detail "boom"} balcony)))
+    (is (= {:short "In use by ShowCtl on 10.0.0.3" :text "Balcony: in use by ShowCtl on 10.0.0.3" :fix nil
+            :raw "In use by ShowCtl on 10.0.0.3"}
+           (words/laser-error {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} balcony)))
+    (is (= {:short "Output stopped" :text "Balcony's output stopped unexpectedly" :fix "Turn it off and on."
+            :raw "The streaming thread ended"}
+           (words/laser-error {:state :error :error "The streaming thread ended"} balcony))))
+  (testing "nil unless the status is an error"
+    (is (nil? (words/laser-error {:state :streaming :fps 60.0} balcony)))
+    (is (nil? (words/laser-error nil balcony)))))
+
+(deftest unknown-message-is-kept-test
+  (is (= {:short "E-stop active" :text "Balcony: E-stop active" :fix nil :raw "E-stop active"}
+         (words/laser-error {:state :error :error "E-stop active"} balcony)))
+  (is (= {:short "Laser R: open failed" :text "Laser R: open failed" :fix nil :raw "Laser R: open failed"}
+         (words/laser-error {:state :error :error "Laser R: open failed"} {:name "Laser R"}))
+      "a message that already starts with the laser's name isn't named twice")
+  (is (= "java.io.IOException: odd" (:short (words/laser-error {:state :error :error "java.io.IOException: odd"} balcony)))))
+
+(defn- at-ms
+  [hh mm]
+  (.toEpochMilli (.toInstant (ZonedDateTime/of (LocalDate/of 2026 12 13) (LocalTime/of hh mm) (ZoneId/systemDefault)))))
+
+(def ^:private networks
+  [{:name "lo0" :up? true :loopback? true :broadcasts []}
+   {:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}
+   {:name "en7" :up? true :loopback? false :broadcasts ["10.0.0.255"]}
+   {:name "en9" :up? false :loopback? false :broadcasts ["172.16.0.255"]}])
+
+(deftest scan-summary-test
+  (let [scan {:at-ms (at-ms 14 2) :timeout-ms 3000 :found 3 :new 1 :networks networks}]
+    (is (nil? (words/scan-summary nil [])) "no scan yet: nothing")
+    (is (= "Scan at 14:02 found 3 outputs, 1 new: it's Off until you tick On."
+           (words/scan-summary scan [{:found? true}])))
+    (is (= "Scan at 14:02 found 3 outputs, 2 new: they're Off until you tick On."
+           (words/scan-summary (assoc scan :new 2) [])))
+    (is (= "Scan at 14:02 found 1 output, none new."
+           (words/scan-summary (assoc scan :found 1 :new 0) [{:found? true}])))
+    (is (= "Scan at 14:02 found 1 output, none new. 2 lasers in the rig weren't found."
+           (words/scan-summary (assoc scan :found 1 :new 0) [{:found? true} {:found? false} {:found? false}])))
+    (is (= (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
+                "Is it on a network this computer is on (en0, en7)? A firewall can block UDP port 7255. "
+                "Or add it by its address: Add Manual...")
+           (words/scan-summary (assoc scan :found 0 :new 0) [])))
+    (is (= (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
+                "This computer isn't on a network. A firewall can block UDP port 7255. "
+                "Or add it by its address: Add Manual...")
+           (words/scan-summary (assoc scan :found 0 :new 0 :networks (take 1 networks)) [])))
+    (is (= "Scan at 14:02 found no laser: none of the 3 in the rig answered."
+           (words/scan-summary (assoc scan :found 0 :new 0) [{:found? false} {:found? false} {:found? false}])))
+    (is (= "Scan at 14:02 failed: Network is unreachable."
+           (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"} [])))
+    (is (= "Scan at 14:02 failed."
+           (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error nil} [])))))

@@ -93,17 +93,16 @@
   (.fillText gc text (- (/ width 2) (* 4.0 (count text))) (/ height 2)))
 
 (defn- draw-preview
-  ([canvas points] (draw-preview canvas points "No Preview"))
-  ([^Canvas canvas points message]
-   (let [gc (.getGraphicsContext2D canvas)
-         width (.getWidth canvas)
-         height (.getHeight canvas)]
-     (draw-background gc width height)
-     (if (seq points)
-       (let [points (as-vector points)]
-         (draw-lines! gc points width height)
-         (draw-dots! gc points width height))
-       (draw-message gc width height message)))))
+  [^Canvas canvas points message]
+  (let [gc (.getGraphicsContext2D canvas)
+        width (.getWidth canvas)
+        height (.getHeight canvas)]
+    (draw-background gc width height)
+    (if (seq points)
+      (let [points (as-vector points)]
+        (draw-lines! gc points width height)
+        (draw-dots! gc points width height))
+      (draw-message gc width height message))))
 
 (defn cell-points
   "The points a cell with config {:target ref} shows of a tick's preview: everything
@@ -116,12 +115,21 @@
       (rig/laser-of target) (or (some-> (get-in preview [:projector-frames (rig/laser-of target)]) deref :frame) [])
       :else (get-in preview [:ref-frames target] []))))
 
+(defn empty-message
+  "What an empty pane says: \"Show clock stalled\", \"Nothing playing\" while no
+   cue plays, else \"Nothing aimed at <target-name>\"."
+  [{:keys [stale? playing? target-name]}]
+  (cond
+    stale? "Show clock stalled"
+    (not playing?) "Nothing playing"
+    :else (str "Nothing aimed at " target-name)))
+
 (defn- redraw-cell!
-  [^Canvas canvas snapshot {:keys [target width height]}]
+  [^Canvas canvas snapshot {:keys [target target-name width height]}]
   (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
         preview (when-not stale? (some-> snapshot :preview deref))
         points (cell-points preview {:target target})
-        message (if stale? "Show clock stalled" "No Preview")
+        message (empty-message {:stale? stale? :playing? (boolean (seq (:points preview))) :target-name target-name})
         drawn [(not-empty points) message width height]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
@@ -375,7 +383,7 @@
                                  :id (str "preview-canvas-" cell-index)
                                  :width canvas-width
                                  :height canvas-height
-                                 :user-data {:target zone-id :width canvas-width :height canvas-height}}}])}))
+                                 :user-data {:target zone-id :target-name zone-name :width canvas-width :height canvas-height}}}])}))
 
 (defn- preview-grid
   [{:keys [fx/context width height]}]

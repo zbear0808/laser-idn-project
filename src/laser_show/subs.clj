@@ -1328,7 +1328,7 @@
         devices))
 
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host
+  "One map per rig strip card, in rig order: {:id :position :name :host :port
    :service-id :driver :driver-installed? :host-label :address-lines :enabled? :excluded?
    :tags :identity :selected? :found? :multi-output? :device-key :identifiable? :limit}."
   [context]
@@ -1341,7 +1341,7 @@
                 (found-outputs (fx/sub-ctx context discovered-devices)))
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
     (mapv (fn [id]
-            (let [{:keys [host service-id tags] :as p} (get projectors id)
+            (let [{:keys [host port service-id tags] :as p} (get projectors id)
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
@@ -1350,6 +1350,7 @@
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
+               :port (when idn port)
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))
