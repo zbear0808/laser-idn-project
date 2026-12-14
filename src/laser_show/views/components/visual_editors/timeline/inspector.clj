@@ -11,7 +11,6 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.common.text :as phrases]
-            [laser-show.subs :as subs]
             [laser-show.subs.shows :as show-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.model :as model]
