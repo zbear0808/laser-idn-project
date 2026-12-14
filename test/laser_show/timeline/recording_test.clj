@@ -12,6 +12,7 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
+[laser-show.timeline.takes :as takes]
             [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.recording-capture :as recording-capture]
@@ -497,7 +498,7 @@
             :stamps {3 8.07} :offsets {}}
         {:keys [by-role]} (recording-takes/pass-takes (get-in s [:recording :session]) (get-in s [:recording :log]) r2)
         cont (first (filter #(= :press (:type %)) (:hit by-role)))]
-    (is (= [8.5 model/min-clip-length] ((juxt :timeline/start :timeline/duration) p)) "cut at the pass's end, at least 1/16")
+    (is (= [8.5 takes/min-clip-length] ((juxt :timeline/start :timeline/duration) p)) "cut at the pass's end, at least 1/16")
     (is (= {:hit {:src :input :vibe :vibe-1}} (get-in s [:recording :session :open-press])))
     (is (= [8.0 {:continued? true :src :input} {:session rec-1 :pass 2}]
            ((juxt :timeline/start :press :recorded) cont)))

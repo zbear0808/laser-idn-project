@@ -47,12 +47,12 @@
              :timeline/start (double start) :timeline/duration (- (double end) (double start))
              :recorded {:role (:role entry) :voice (:voice entry) :cell (:cell entry) :vibe (:vibe entry)
                         :session session :pass pass :allow-audience? (boolean (:allow-audience? entry))}}
-            (model/with-offset offset))))))
+            (takes/with-offset offset))))))
 
 (defn- press-item [role start end press rec]
   {:id (random-uuid) :type :press :role role
    :timeline/start (double start)
-   :timeline/duration (max model/min-clip-length (- (double end) (double start)))
+   :timeline/duration (max takes/min-clip-length (- (double end) (double start)))
    :press press :recorded rec})
 
 (defn- carry-of [sess]
@@ -231,9 +231,10 @@
         plan (when show (plan-of show order))
         show' (when show
                 (let [with-takes (reduce (fn [cue t]
-                                           (model/add-take cue t (merge (get plan t)
-                                                                        {:span [s e] :mode mode :items (get per-track t)
-                                                                         :recorded recorded :quiet quiet})))
+                                           (model/apply-op cue {:op :add-take :track-id t
+                                                                :take (merge (get plan t)
+                                                                             {:span [s e] :mode mode :items (get per-track t)
+                                                                              :recorded recorded :quiet quiet})}))
                                          show
                                          order)
                       shown (reduce #(model/apply-op %1 {:op :show-takes :track-id %2 :shown? true}) with-takes order)
@@ -348,14 +349,14 @@
     :voice (let [{:keys [entry start offset]} voice
                  cue (:cue entry)]
              (if (copyable? cue)
-               (sp-add acc (model/with-offset {:type :group :role (:role entry) :name (voice-name entry cue)
+               (sp-add acc (takes/with-offset {:type :group :role (:role entry) :name (voice-name entry cue)
                                                :timeline/start start :timeline/duration (- (double end) (double start))}
                                               offset))
                acc))
     :press (sp-add acc {:type :press :role role :timeline/start start
-                        :timeline/duration (max model/min-clip-length (- (double end) (double start)))})
+                        :timeline/duration (max takes/min-clip-length (- (double end) (double start)))})
     :vibe-change (sp-add acc {:type :press :role :vibe :timeline/start start
-                              :timeline/duration (max model/min-clip-length (- (+ (double start) vibe-change-length) (double start)))})
+                              :timeline/duration (max takes/min-clip-length (- (+ (double start) vibe-change-length) (double start)))})
     :blackout (sp-add acc {:type :blackout :role :blackout :timeline/start start
                            :timeline/duration (- (double end) (double start))})
     :look (let [cell (:cell entry)]
@@ -655,7 +656,7 @@
                 wrapped? (and playing? lp (< (+ (double gs) off) (double (first lp))))
                 s (max 0.0 (+ g-bar off))
                 g-s (- s off)
-                e (max (+ s model/min-clip-length) (+ g-now off))
+                e (max (+ s takes/min-clip-length) (+ g-now off))
                 show-beats (into {} (map (fn [x] (let [b (+ (double (get stamps (:seq x))) off)]
                                                    [(:seq x) (when (and (>= b s) (in-window? x)) b)])))
                                  es)

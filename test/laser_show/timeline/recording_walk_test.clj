@@ -328,7 +328,7 @@
                                      log)
                      end (or (some #(when (and (= :voice-end (:kind %)) (= (:run v) (:run %))) (stamp %)) log) e)]
                :when (and (not-any? #(> (double (stamp %)) (double b)) earlier)
-                          (not (< (- (double end) (double b)) model/min-clip-length))
+                          (not (< (- (double end) (double b)) takes/min-clip-length))
                           (recording-takes/voice-clip v b end 0.0 {}))
                t (get-in sess [:routes (:role v)])
                :when (contains? leaves t)
