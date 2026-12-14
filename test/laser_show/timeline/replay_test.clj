@@ -6,6 +6,7 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
@@ -266,7 +267,11 @@
         (is (= [[3.0 [:scale :intensity]]] (mapv (juxt :offset effect-ids) (replay/look-at (index-of f) 4.5 #{}))))))
     (testing "look-ctx: the show's beats and ms moved on by the offset"
       (let [ctx (replay/look-ctx {:accumulated-beats 2.0 :effective-beats 2.0 :accumulated-ms 1000.0 :time-ms 1000.0 :bpm 120.0} 3.0)]
-        (is (= [5.0 5.0 2500.0 2500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))))
+        (is (= [5.0 5.0 2500.0 2500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))
+    (testing "look-ctx of a just-started cue's clock: its constructor gives every field"
+      (let [cue-ctx (cue-timing/get-cue-timing-context (cue-timing/create-cue-timing-state 0 0.0) 120.0)
+            ctx (replay/look-ctx cue-ctx 1.0)]
+        (is (= [1.0 1.0 500.0 500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))))
 
 (defn- zone-hop [] (first (:items (reactions/reaction-cell :zone-hop nil))))
 

@@ -66,11 +66,6 @@
   ["sp-start" "(or (:look carry) {})"]
   ["vibe-src" "(or (:src event) :input)"]
   ["voice-name" "(or (:vibe-name entry) \"Vibe\")"]]
-"src/laser_show/timeline/replay.clj"
- [["look-ctx" "(or (:accumulated-beats timing-ctx) 0.0)"]
-  ["look-ctx" "(or (:accumulated-ms timing-ctx) 0.0)"]
-  ["look-ctx" "(or (:effective-beats timing-ctx) 0.0)"]
-  ["look-ctx" "(or (:time-ms timing-ctx) 0.0)"]]
 "src/laser_show/timeline/takes.clj"
  [["clip-offset" "(or (:timeline/offset item) 0.0)"]]
 "src/laser_show/vibes/engine.clj"
