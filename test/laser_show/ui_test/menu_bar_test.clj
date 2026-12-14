@@ -146,7 +146,7 @@
   (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
 
 (deftest help-menu-is-the-users-test
-  (is (= ["Documentation" "Open Log Folder" "About"] (ui/menu-texts "#help-menu"))
+  (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"] (ui/menu-texts "#help-menu"))
       "no debug items outside dev mode"))
 
 (deftest open-log-folder-opens-it-test

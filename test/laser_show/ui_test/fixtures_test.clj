@@ -33,7 +33,7 @@
     (is (and (<= sx x) (<= sy y) (<= (+ x w) (+ sx sw)) (<= (+ y h) (+ sy sh)))
         (str "the window " window " inside the screen " screen))
     (is (= {:width 1000 :height 800} (select-keys (get-in s [:config :window]) [:width :height])))
-    (is (false? (history/derive-dirty s s)) "the saved baseline has that size too, so the show isn't unsaved for it")))
+    (is (false? (history/derive-dirty s s)) "the window is this computer's, not the show's, so the show isn't unsaved for it")))
 
 (defn- f-nested-test!
   [ns sym f]

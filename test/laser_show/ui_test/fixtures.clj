@@ -147,8 +147,7 @@
 
 (defn- fitted
   [state]
-  (let [fit #(update-in % [:config :window] merge headless-window)]
-    (-> state fit (history/backfill-baseline fit))))
+  (update-in state [:config :window] merge headless-window))
 
 (defn- no-real-carabiner
   []
