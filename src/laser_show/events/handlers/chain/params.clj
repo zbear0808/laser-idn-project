@@ -1,6 +1,7 @@
 (ns laser-show.events.handlers.chain.params
   "The chain events' parameter handlers: curves, spatial, scale, a param's
-   value, text and colour, a Reroute table's edits, and an effect's UI mode."
+   value, text and colour, a place list's and a Reroute table's edits, and
+   an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.cue-timing :as cue-timing]
@@ -124,6 +125,36 @@
         items-vec (vec (get-in state items-path []))]
     (if (map? (get-in items-vec (vec effect-path)))
       (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) zone-patterns/edit-table edit))
+      state)))
+
+(defn- ref-list
+  [value default]
+  (vec (distinct (filter keyword? (if (sequential? value) value default)))))
+
+(defn- edit-ref-list
+  [refs {:keys [op ref index]}]
+  (let [without (filterv #(not= ref %) refs)]
+    (if (keyword? ref)
+      (case op
+        :remove without
+        :toggle (if (= (count without) (count refs)) (conj refs ref) without)
+        :set-pair (if (contains? #{0 1} index)
+                    (assoc (into refs (drop (count refs)) [:auto/left :auto/right]) index ref)
+                    refs)
+        refs)
+      refs)))
+
+(defn handle-edit-ref-list
+  "A place list's :edit on the list the effect has now, so two edits of one render
+   both land: :remove takes :ref out, :toggle takes it out or puts it last,
+   :set-pair puts it at :index 0 or 1 (of Left, Right when the list is short)."
+  [state config {:keys [effect-path param-key edit]}]
+  (let [items-path (:items-path config)
+        items-vec (vec (get-in state items-path []))
+        path (conj (vec effect-path) :params param-key)]
+    (if (map? (get-in items-vec (vec effect-path)))
+      (let [refs (ref-list (get-in items-vec path) (:default (param-spec state config effect-path param-key)))]
+        (assoc-in state items-path (assoc-in items-vec path (edit-ref-list refs edit))))
       state)))
 
 (defn handle-update-param-from-text
