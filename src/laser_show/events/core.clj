@@ -316,10 +316,13 @@
                              :on :pool
                              :work #(discovery/scan (dissoc opts :scan-id))
                              :done (fn [result]
-                                     (tagged (assoc result :event/type (if (contains? result :error)
-                                                                         :projectors/scan-failed
-                                                                         :projectors/scan-complete))))
-                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (u/error-text t)}))
+                                     (tagged (assoc result
+                                                    :os (:os (app-dirs/platform))
+                                                    :event/type (if (contains? result :error)
+                                                                  :projectors/scan-failed
+                                                                  :projectors/scan-complete))))
+                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (u/error-text t)
+                                                      :os (:os (app-dirs/platform))}))
                              :level :error
                              :message "Device scan failed"})))
 

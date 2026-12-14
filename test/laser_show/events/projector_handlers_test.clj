@@ -1862,10 +1862,10 @@
         complete (fn [state devices]
                    (:state (projector-handlers/handle {:event/type :projectors/scan-complete :scan-id :s1 :time 5000
                                                        :devices devices :warnings [] :networks words-networks
-                                                       :timeout-ms 3000 :state state})))
+                                                       :timeout-ms 3000 :os :windows :state state})))
         unit {:address "10.0.0.5" :host-name "Truss" :port 7255 :unit-id "U1" :driver :idn
               :services [{:service-id 1 :name "A"} {:service-id 2 :name "B"}]}]
-    (is (= {:at-ms 5000 :failed? false :found 0 :new 0 :moved 0 :timeout-ms 3000 :networks words-networks}
+    (is (= {:at-ms 5000 :failed? false :found 0 :new 0 :moved 0 :timeout-ms 3000 :networks words-networks :os :windows}
            (get-in (complete scanning []) [:rig-ui :last-scan]))
         "an empty scan is kept, with this computer's networks, so the header can say what to check")
     (is (= {:found 2 :new 2}
@@ -1877,9 +1877,9 @@
                                 [:rig-ui :last-scan])
                         [:found]))
         "a driver device counts its outputs")
-    (is (= {:at-ms 7000 :failed? true :error "Network is unreachable"}
+    (is (= {:at-ms 7000 :failed? true :error "Network is unreachable" :os :macos}
            (get-in (projector-handlers/handle {:event/type :projectors/scan-failed :scan-id :s1 :time 7000
-                                               :error "Network is unreachable" :state scanning})
+                                               :error "Network is unreachable" :os :macos :state scanning})
                    [:state :rig-ui :last-scan])))
     (testing "a stale scan's result keeps nothing"
       (is (= {} (projector-handlers/handle {:event/type :projectors/scan-complete :scan-id :old :time 5000

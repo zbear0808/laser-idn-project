@@ -152,7 +152,7 @@
              + 0 devices))
 
 (defn- handle-projectors-scan-complete
-  [{:keys [devices warnings networks timeout-ms state] :as event}]
+  [{:keys [devices warnings networks timeout-ms os state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the result of a scan that is over or was replaced")
         {})
@@ -168,7 +168,7 @@
                         (assoc-in [:rig-ui :last-scan] {:at-ms (h/current-time-ms event) :failed? false
                                                         :found (output-count (filter #(or (not (rig/idn? %)) (:address %)) devices))
                                                         :new (count new-projectors) :moved (count moves)
-                                                        :timeout-ms timeout-ms :networks (vec networks)}))]
+                                                        :timeout-ms timeout-ms :networks (vec networks) :os os}))]
       (cond-> (cond
                 (seq warnings) (h/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
                 (seq notices) (h/show-notice new-state (str/join " " notices) :info)
@@ -177,13 +177,13 @@
         (assoc :history/backfill found)))))
 
 (defn- handle-projectors-scan-failed
-  [{:keys [error state] :as event}]
+  [{:keys [error os state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the failure of a scan that is over or was replaced:" error)
         {})
     (do (log/warn "Network scan failed:" error)
         (h/show-notice (assoc-in (scan-over state) [:rig-ui :last-scan]
-                                 {:at-ms (h/current-time-ms event) :failed? true :error error})
+                                 {:at-ms (h/current-time-ms event) :failed? true :error error :os os})
                        (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
                        :error))))
 

@@ -38,6 +38,11 @@
     (is (every? #(and (string? (:name %)) (boolean? (:up? %)) (boolean? (:loopback? %)) (vector? (:broadcasts %)))
                 found)
         "this machine's interfaces, read as data (nothing is sent)")
+    (is (every? #(and (vector? (:networks %))
+                      (every? (fn [{:keys [address prefix]}] (and (string? address) (<= 0 prefix 32))) (:networks %)))
+                found)
+        "each IPv4 address with its prefix length, for \"isn't on this computer's networks\"")
+    (is (some #(= {:address "127.0.0.1" :prefix 8} %) (mapcat :networks found)) "loopback is among them")
     (is (every? string? (discovery/broadcast-addresses found)))))
 
 (deftest idn-device-names-test
