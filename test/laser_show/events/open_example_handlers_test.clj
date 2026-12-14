@@ -8,6 +8,7 @@
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.examples :as examples]))
 
 (use-fixtures :each (fn [f]
@@ -62,7 +63,7 @@
     (is (= (get-in (examples/read-example :classic-statics) ["content.edn" :chains :cue-chains])
            (get-in s [:chains :cue-chains]))
         "the example's cues")
-    (is (= [10 6] (get-in s [:grid :size])) "on its BEYOND page's grid")
+    (is (= [8 9] (ex/grid-size s)) "its 60 BEYOND slots in eight columns, and the empty row under them")
     (is (nil? (get-in s [:project :current-file])) "no file: Save asks where")
     (is (false? (get-in s [:project :dirty?])))
     (is (empty? (get-in s [:history :undo-stack])) "no Undo back to the show it replaced, as after New")))

@@ -49,7 +49,64 @@
        :length 2.0,
        :num-points 201}}],
     :name "Cue 02"},
-   [1 1]
+   [3 0]
+   {:items
+    [{:id #uuid "373315c6-8429-3d6d-94bd-ad89e087a8c7",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 1.0,
+       :num-points 128}}],
+    :name "Cue 04"},
+   [4 1]
+   {:items
+    [{:id #uuid "b114d62b-58c7-31c8-918f-6c8a3b89903c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "0e507643-c435-3993-81f8-302a6a478781",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.4400000143055514,
+         :y-scale 1.4400000143055514,
+         :uniform? false}}],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :radius 1, :num-points 128}}],
+    :name "Cue 13"},
+   [7 0]
+   {:items
+    [{:id #uuid "1cb4b4d6-c04f-37c2-9c3c-c5620743d900",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 0.5019607843137255,
+       :green 1.0,
+       :blue 0.0,
+       :length 1.8800000286111027,
+       :num-points 201}}],
+    :name "Cue 08"},
+   [2 0]
+   {:items
+    [{:id #uuid "6c0388bf-522c-3736-b695-5afe8afef9a7",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 0.0, :length 2.0, :num-points 6}}],
+    :name "Cue 03"},
+   [3 1]
    {:items
     [{:id #uuid "4ca6ada1-adbe-3930-badf-e979313f5148",
       :enabled? true,
@@ -136,21 +193,21 @@
        :radius 0.1,
        :num-points 101}}],
     :name "Cue 12"},
-   [3 0]
+   [2 1]
    {:items
-    [{:id #uuid "373315c6-8429-3d6d-94bd-ad89e087a8c7",
+    [{:id #uuid "199dbe94-9d84-3ff3-93b6-dfd23cd39f7c",
       :enabled? true,
       :effects [],
       :type :preset,
-      :preset-id :circle,
+      :preset-id :horizontal-line,
       :params
       {:red 1.0,
        :green 1.0,
        :blue 1.0,
-       :radius 1.0,
-       :num-points 128}}],
-    :name "Cue 04"},
-   [8 0]
+       :length 2.0,
+       :num-points 201}}],
+    :name "Cue 11"},
+   [0 1]
    {:items
     [{:id #uuid "8fc85dba-eccf-39d9-9998-69cc4a63d1d6",
       :enabled? true,
@@ -173,63 +230,6 @@
        :length 2,
        :num-points 201}}],
     :name "Cue 09"},
-   [7 0]
-   {:items
-    [{:id #uuid "1cb4b4d6-c04f-37c2-9c3c-c5620743d900",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 0.5019607843137255,
-       :green 1.0,
-       :blue 0.0,
-       :length 1.8800000286111027,
-       :num-points 201}}],
-    :name "Cue 08"},
-   [2 0]
-   {:items
-    [{:id #uuid "6c0388bf-522c-3736-b695-5afe8afef9a7",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0, :green 1.0, :blue 0.0, :length 2.0, :num-points 6}}],
-    :name "Cue 03"},
-   [2 1]
-   {:items
-    [{:id #uuid "b114d62b-58c7-31c8-918f-6c8a3b89903c",
-      :enabled? true,
-      :effects
-      [{:id #uuid "0e507643-c435-3993-81f8-302a6a478781",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.4400000143055514,
-         :y-scale 1.4400000143055514,
-         :uniform? false}}],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :radius 1, :num-points 128}}],
-    :name "Cue 13"},
-   [0 1]
-   {:items
-    [{:id #uuid "199dbe94-9d84-3ff3-93b6-dfd23cd39f7c",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 201}}],
-    :name "Cue 11"},
    [4 0]
    {:items
     [{:id #uuid "6f61b333-4b62-3abd-bb29-d0458661c75f",

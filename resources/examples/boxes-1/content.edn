@@ -106,28 +106,91 @@
        :size 0.4242640518526747,
        :num-points 38}}],
     :name "Cue 02"},
-   [2 3]
+   [7 2]
    {:items
-    [{:id #uuid "53c856cc-557e-32c6-9bab-a2607b5f7819",
+    [{:id #uuid "c75e482f-026e-3d4a-b18b-9904bbdc1aea",
       :enabled? true,
       :effects
-      [{:id #uuid "e597af05-35a8-32c1-b0d6-6af3ec864a52",
+      [{:id #uuid "d2c0be7e-148c-37bc-bb64-41ac1a513376",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.4142135623730951,
+         :y-scale 1.4142135623730951,
+         :uniform? false}}
+       {:id #uuid "662e36fc-8677-39b1-82ac-7d6fc1b1c4f7",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle -150}}
-       {:id #uuid "ecc9feec-d81c-3b90-8908-86eb6d45d911",
+        :params {:angle 180}}
+       {:id #uuid "a60451d9-377f-3262-9869-cac750de72e9",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
         :params
         {:angle
-         {:type :sawtooth,
-          :min 360.0,
-          :max -0.0,
+         {:type :sine,
+          :min 30.0,
+          :max -30.0,
           :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "817f4d8f-3bcf-32af-8b44-cd8bd0864720",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.5799999833106995,
+         :y-scale 0.5799999833106995,
+         :uniform? false}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Cue 24"},
+   [1 1]
+   {:items
+    [{:id #uuid "8ebe9d07-2730-354f-b67c-0b2ffa98b382",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9800000047685171,
+       :num-points 201}}],
+    :name "Cue 10"},
+   [3 0]
+   {:items
+    [{:id #uuid "8ef63dfc-cc53-36b8-8ee6-9214250eb2e8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b2f8997c-9a34-3ec4-8dda-6cf78f59e884",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "e2ba8cfc-f6cf-3690-8d91-1909c2512baa",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 360.0,
+          :max 0.0,
+          :period 16.0,
           :phase 0,
           :loop-mode :loop,
           :time-unit :beats,
@@ -139,48 +202,11 @@
        :green 1.0,
        :blue 1.0,
        :spikes 3,
-       :outer-radius 0.75,
-       :inner-radius 0.3750000000000001,
-       :num-points 32}}
-     {:id #uuid "fd9d722b-ec7b-3a21-9873-bcaaf98cc0fb",
-      :enabled? true,
-      :effects
-      [{:id #uuid "67167f31-b01a-3558-9d21-30b8042c73a3",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.0606601717798214,
-         :y-scale 1.0606601717798214,
-         :uniform? false}}
-       {:id #uuid "dbfea135-34f0-32e2-a078-e97ba5cb5b78",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}
-       {:id #uuid "60666ae6-607e-38a3-9046-190ce104a21d",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:angle
-         {:type :sawtooth,
-          :min -360.0,
-          :max 0.0,
-          :period 8.0,
-          :phase 0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 33"},
-   [4 2]
+       :outer-radius 0.9000000238425855,
+       :inner-radius 0.45000001192129285,
+       :num-points 32}}],
+    :name "Cue 04"},
+   [0 3]
    {:items
     [{:id #uuid "10ce663f-0a78-3c04-ac7c-5937f6cb705f",
       :enabled? true,
@@ -352,63 +378,12 @@
          :inner-radius 0.10000000000000003,
          :num-points 14}}]}],
     :name "Cue 25"},
-   [3 0]
+   [7 0]
    {:items
-    [{:id #uuid "8ef63dfc-cc53-36b8-8ee6-9214250eb2e8",
+    [{:id #uuid "fd663882-29ed-3d29-855e-820fb3554d11",
       :enabled? true,
       :effects
-      [{:id #uuid "b2f8997c-9a34-3ec4-8dda-6cf78f59e884",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -150}}
-       {:id #uuid "e2ba8cfc-f6cf-3690-8d91-1909c2512baa",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:angle
-         {:type :sine,
-          :min 360.0,
-          :max 0.0,
-          :period 16.0,
-          :phase 0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}}}],
-      :type :preset,
-      :preset-id :star,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :spikes 3,
-       :outer-radius 0.9000000238425855,
-       :inner-radius 0.45000001192129285,
-       :num-points 32}}],
-    :name "Cue 04"},
-   [9 0]
-   {:items
-    [{:id #uuid "8ebe9d07-2730-354f-b67c-0b2ffa98b382",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.9800000047685171,
-       :num-points 201}}],
-    :name "Cue 10"},
-   [8 0]
-   {:items
-    [{:id #uuid "710db3b7-1b32-3fe9-9037-91af9286843d",
-      :enabled? true,
-      :effects
-      [{:id #uuid "1011cfd6-2514-3324-a2ea-da20a1d0a925",
+      [{:id #uuid "b4fd5ebb-5c80-3bb3-bd18-0c93bf457d85",
         :type :effect,
         :effect-id :scale,
         :enabled? true,
@@ -417,7 +392,7 @@
         {:x-scale 1.0889444362835816,
          :y-scale 1.0889444362835816,
          :uniform? false}}
-       {:id #uuid "da8bab33-7665-3674-8038-c9adf4bd0b95",
+       {:id #uuid "d18b7ff0-458a-380a-9644-887ec64a9192",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
@@ -426,31 +401,9 @@
       :type :preset,
       :preset-id :square,
       :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}
-     {:id #uuid "21b4b5a5-5ec5-34b3-b0dc-d579849513e3",
-      :enabled? true,
-      :effects
-      [{:id #uuid "4118c58f-5551-3228-94c6-905d7ff56ba6",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.0889444362835816,
-         :y-scale 1.0889444362835816,
-         :uniform? false}}
-       {:id #uuid "83106286-b3be-3ab0-8eb9-44f1b079710b",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
-    :name "Cue 09"},
-   [6 1]
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Cue 08"},
+   [0 2]
    {:items
     [{:id #uuid "5cca16e4-3bcb-3579-9176-39f54f726c11",
       :enabled? true,
@@ -522,31 +475,6 @@
        :inner-radius 0.12500000000000003,
        :num-points 32}}],
     :name "Cue 17"},
-   [7 0]
-   {:items
-    [{:id #uuid "fd663882-29ed-3d29-855e-820fb3554d11",
-      :enabled? true,
-      :effects
-      [{:id #uuid "b4fd5ebb-5c80-3bb3-bd18-0c93bf457d85",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.0889444362835816,
-         :y-scale 1.0889444362835816,
-         :uniform? false}}
-       {:id #uuid "d18b7ff0-458a-380a-9644-887ec64a9192",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 08"},
    [2 0]
    {:items
     [{:id #uuid "f8306102-89e8-3d64-9095-e28971c5e840",
@@ -582,6 +510,80 @@
        :size 0.9899495105204206,
        :num-points 51}}],
     :name "Cue 03"},
+   [0 4]
+   {:items
+    [{:id #uuid "53c856cc-557e-32c6-9bab-a2607b5f7819",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e597af05-35a8-32c1-b0d6-6af3ec864a52",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "ecc9feec-d81c-3b90-8908-86eb6d45d911",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.75,
+       :inner-radius 0.3750000000000001,
+       :num-points 32}}
+     {:id #uuid "fd9d722b-ec7b-3a21-9873-bcaaf98cc0fb",
+      :enabled? true,
+      :effects
+      [{:id #uuid "67167f31-b01a-3558-9d21-30b8042c73a3",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.0606601717798214,
+         :y-scale 1.0606601717798214,
+         :uniform? false}}
+       {:id #uuid "dbfea135-34f0-32e2-a078-e97ba5cb5b78",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "60666ae6-607e-38a3-9046-190ce104a21d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min -360.0,
+          :max 0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Cue 33"},
    [5 0]
    {:items
     [{:id #uuid "4eab51ab-7fac-3131-bb39-d5af3ad8641b",
@@ -632,55 +634,53 @@
       :params
       {:red 1.0, :green 1.0, :blue 0.0, :size 1, :num-points 51}}],
     :name "Cue 07"},
-   [3 2]
+   [0 1]
    {:items
-    [{:id #uuid "c75e482f-026e-3d4a-b18b-9904bbdc1aea",
+    [{:id #uuid "710db3b7-1b32-3fe9-9037-91af9286843d",
       :enabled? true,
       :effects
-      [{:id #uuid "d2c0be7e-148c-37bc-bb64-41ac1a513376",
+      [{:id #uuid "1011cfd6-2514-3324-a2ea-da20a1d0a925",
         :type :effect,
         :effect-id :scale,
         :enabled? true,
         :clamp-after? false,
         :params
-        {:x-scale 1.4142135623730951,
-         :y-scale 1.4142135623730951,
+        {:x-scale 1.0889444362835816,
+         :y-scale 1.0889444362835816,
          :uniform? false}}
-       {:id #uuid "662e36fc-8677-39b1-82ac-7d6fc1b1c4f7",
+       {:id #uuid "da8bab33-7665-3674-8038-c9adf4bd0b95",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle 180}}
-       {:id #uuid "a60451d9-377f-3262-9869-cac750de72e9",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:angle
-         {:type :sine,
-          :min 30.0,
-          :max -30.0,
-          :period 8.0,
-          :phase 0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}}}
-       {:id #uuid "817f4d8f-3bcf-32af-8b44-cd8bd0864720",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 0.5799999833106995,
-         :y-scale 0.5799999833106995,
-         :uniform? false}}],
+        :params {:angle 180}}],
       :type :preset,
       :preset-id :square,
       :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 24"},
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}
+     {:id #uuid "21b4b5a5-5ec5-34b3-b0dc-d579849513e3",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4118c58f-5551-3228-94c6-905d7ff56ba6",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.0889444362835816,
+         :y-scale 1.0889444362835816,
+         :uniform? false}}
+       {:id #uuid "83106286-b3be-3ab0-8eb9-44f1b079710b",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
+    :name "Cue 09"},
    [4 0]
    {:items
     [{:id #uuid "e688102e-788d-3fb3-beb9-5168ee20196a",
