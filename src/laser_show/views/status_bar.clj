@@ -7,7 +7,7 @@
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.clock-view :as clock-view]
-            [laser-show.views.components.grid-cell :as grid-cell]
+            [laser-show.animation.cue-chains :as cue-chains]
             [clj-font-awesome.core :as fa])
   (:import [javafx.scene Node]
            [javafx.scene.layout Pane]))
@@ -78,7 +78,7 @@
   ([cues] (playing-list cues nil))
   ([cues shows]
    (let [names (concat (for [{:keys [col row] :as cue} cues]
-                         (str/trim (str (u/cell-label col row) " " (grid-cell/cell-label cue))))
+                         (str/trim (str (u/cell-label col row) " " (cue-chains/label cue))))
                        (for [{:keys [title]} shows]
                          (str "♪ " title)))]
      (when (seq names)

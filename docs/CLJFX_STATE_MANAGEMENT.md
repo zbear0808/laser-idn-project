@@ -51,6 +51,8 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:debug/save-state` | effects pool | `{:dir :on-result}` | `:on-result` with `:path`, or `:error` |
 | `:rekordbox/read` | effects pool | `{:source :library :playlist-id :request-id :on-result}` | `:on-result` with `:request-id :playlist-id` and `:library`, or `:error` |
 | `:ilda/read` | effects pool | `{:path}` or `{:resource}`, and `:on-result` | `:on-result` with `:file :projector :skipped-projectors`, or `:error` |
+| `:cue-file/read` | effects pool | `{:path :on-result}`, a cue file (`state.cue-file`) | `:on-result` with `:cell :name` (its `.ild` files read into the store), or `:error`, a sentence |
+| `:cue-file/write` | effects pool | `{:folder :cell :on-result}` | `:on-result` with `:path :name`, or `:error`, a sentence |
 | `:ilda/write` | effects pool | `{:path :state :export :on-result}`, rendered with the faders as they are now | `:on-result` with `:path`, or `:error`, a sentence |
 | `:rig/flush` | effects pool | `{:then}`: wait at most `rig-store/flush-ms` for the rig writer | `:then`, even when the wait fails |
 | `:addons/install` | effects pool | `{:file-path :dir}`, copied in as `<name>.jar.new` | `:addons/installed` `{:file :replaced? :descriptor}`, or `:addons/install-failed` `{:file-path :error}` |

@@ -6,9 +6,9 @@
    can't press it again."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
             [laser-show.views.components.clock-view :as clock-view]
-            [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene Node]))
@@ -37,7 +37,7 @@
     problem "Nothing to play"
     (= :vibe role) (if next (str "→ " next) "–")
     (= :blackout role) (if on? "ON" "")
-    playing (grid-cell/cell-label cue-label)
+    playing (cue-chains/label cue-label)
     :else "–"))
 
 (defn- badge-text [{:keys [role learning? locked?]}]

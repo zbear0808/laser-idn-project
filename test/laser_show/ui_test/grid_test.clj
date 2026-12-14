@@ -9,6 +9,7 @@
             [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
@@ -17,6 +18,7 @@
            [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
+           [java.io File]
            [javafx.stage Stage]
            [org.testfx.api FxRobot FxRobotInterface]
            [org.testfx.robot Motion]))
@@ -794,3 +796,25 @@
     (dotimes [_ 10] (events/dispatch! {:event/type :edit/undo}))
     (ui/wait-for! #(= 4 (row-count)))
     (ui/wait-for! #(false? (grid-scrolls?)))))
+
+(defn- save-to-project-disabled? []
+  (let [^MenuItem item (ui/menu-item (holder "#grid-cell-0-0") {:id "save-cue-to-project-menu-item"})]
+    (ui/on-fx-thread #(.isDisable item))))
+
+(deftest save-cue-to-project-folder-test
+  (ui/assert-visible! "#grid-cell-0-0")
+  (testing "a show with no file has no folder to save into"
+    (is (true? (save-to-project-disabled?))))
+  (test-files/with-temp-dir "grid-save-cue"
+    (fn [^File dir]
+      (events/write-state! assoc-in [:project :current-file] (str (File. dir "Club.zip")))
+      (ui/wait-for! #(false? (save-to-project-disabled?)))
+      (fire-menu-item! "#grid-cell-0-0" "Save to Project Folder")
+      (ui/wait-for! #(.isFile (File. dir "circle.edn")))
+      (ui/wait-for! #(= (str "Saved circle as circle.edn in " (.getName dir) ".")
+                        (get-in (state/get-raw-state) [:ui :notice :text])))
+      (testing "the file loads back onto another cell"
+        (events/dispatch! {:event/type :grid/load-cue-file :path (str (File. dir "circle.edn")) :col 4 :row 3})
+        (ui/wait-for! #(ui/has-style-class? "#grid-cell-4-3" "grid-cell-content"))
+        (is (= "circle" (label-text "#grid-cell-4-3 .grid-cell-label")))
+        (ui/wait-for! #(= 5 (row-count)))))))

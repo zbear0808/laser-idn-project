@@ -545,6 +545,11 @@
           {}
           (filter #(offered? scope %) (vals (fx/sub-ctx context effect-descriptors)))))
 
+(defn project-folder
+  "The folder the open show's file is in (extractors/project-folder), or nil."
+  [context]
+  (fx/sub-val context ex/project-folder))
+
 (defn project-status
   "The project's status: {:has-project? :file :dirty? :last-saved :title},
    :title the window's."

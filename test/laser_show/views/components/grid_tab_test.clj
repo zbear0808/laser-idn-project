@@ -4,6 +4,7 @@
   (:require [cljfx.api :as fx]
             [clojure.core.cache :as cache]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.grid-tab :as grid-tab]))
@@ -198,7 +199,7 @@
         (is (= momentary (fx/sub-val captured get-in [:config :input :trigger-map key-h]))
             "the binding keeps its behavior")))
     (testing "a cell with content, renamed: it is described again, with its new name"
-      (let [labels (fn [descs] [(grid-cell/cell-label (:display-data (descs [:trigger-cue [3 2]])))
+      (let [labels (fn [descs] [(cue-chains/label (:display-data (descs [:trigger-cue [3 2]])))
                                 (grid-cell/effects-label (:display-data (descs [:trigger-effect [3 2]])))])
             both #{[:trigger-cue [3 2]] [:trigger-effect [3 2]]}]
         (walk ctx labels
@@ -212,11 +213,11 @@
                 both ["Outro" "Wiggle"]]])))))
 
 (deftest cell-label-says-an-ilda-file-test
-  (is (= "GHOST.ild" (grid-cell/cell-label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 1})))
-  (is (= "GHOST.ild +1" (grid-cell/cell-label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 2})))
-  (is (= "ilda" (grid-cell/cell-label {:first-preset-id :ilda :preset-count 1})))
-  (is (= "spiral wave" (grid-cell/cell-label {:first-preset-id :spiral-wave :preset-count 1}))))
+  (is (= "GHOST.ild" (cue-chains/label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 1})))
+  (is (= "GHOST.ild +1" (cue-chains/label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 2})))
+  (is (= "ilda" (cue-chains/label {:first-preset-id :ilda :preset-count 1})))
+  (is (= "spiral wave" (cue-chains/label {:first-preset-id :spiral-wave :preset-count 1}))))
 
 (deftest cell-label-says-a-texts-words-test
-  (is (= "“DROP”" (grid-cell/cell-label {:first-preset-id :text :first-label "“DROP”" :preset-count 1})))
-  (is (= "“DROP” +1" (grid-cell/cell-label {:first-preset-id :text :first-label "“DROP”" :preset-count 2}))))
+  (is (= "“DROP”" (cue-chains/label {:first-preset-id :text :first-label "“DROP”" :preset-count 1})))
+  (is (= "“DROP” +1" (cue-chains/label {:first-preset-id :text :first-label "“DROP”" :preset-count 2}))))

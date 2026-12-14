@@ -1,13 +1,11 @@
 (ns laser-show.events.handlers.grid
-  "Event handlers for grid cell operations.
-   
-   Handles:
-   - Cell triggering and selection (with toggle/retrigger modes)
-   - Cell content management (clear, move)
-   - Clipboard operations (copy, paste)"
+  "Event handlers for grid cell operations: triggering and selection (toggle or
+   retrigger), content (clear, move), the clipboard (copy, paste), and cue files
+   (state.cue-file): a cell saved to one, one loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.animation.chains :as chains]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.extractors :as ex]
             [laser-show.routing.targets :as targets]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
@@ -113,6 +111,55 @@
               (cond-> (contains? (get-in state [:playback :active-cues]) [col row])
                 (update :playback cue-timing/deactivate-cue [col row])))})
 
+(defn- save-cue
+  [state col row folder]
+  (if (cue-content? state col row)
+    {:state state
+     :cue-file/write {:folder folder
+                      :cell (get-in state [:chains :cue-chains [col row]])
+                      :on-result {:event/type :grid/cue-file-saved}}}
+    {:state state}))
+
+(defn- handle-grid-save-cue-to-project
+  [{:keys [col row state]}]
+  (if-let [folder (ex/project-folder state)]
+    (save-cue state col row folder)
+    (h/show-notice state "Save the show first: a cue is saved in the show's folder." :info)))
+
+(defn- handle-grid-save-cue-file
+  [{:keys [col row folder state]}]
+  (if (string? folder)
+    (save-cue state col row folder)
+    {:state state}))
+
+(defn- file-name [path]
+  (.getName (java.io.File. ^String path)))
+
+(defn- folder-name [path]
+  (some-> (java.io.File. ^String path) .getAbsoluteFile .getParentFile .getName))
+
+(defn- handle-grid-cue-file-saved
+  [{:keys [state path name error]}]
+  (if (string? error)
+    (h/show-notice state error :error)
+    (h/show-notice state (str "Saved " name " as " (file-name path) " in " (folder-name path) ".") :info)))
+
+(defn- handle-grid-load-cue-file
+  [{:keys [col row path state]}]
+  (if (and (string? path) (nat-int? col) (nat-int? row))
+    {:state state
+     :cue-file/read {:path path
+                     :on-result (h/for-document {:event/type :grid/cue-file-read :col col :row row} state)}}
+    {:state state}))
+
+(defn- handle-grid-cue-file-read
+  [{:keys [col row cell error state] :as event}]
+  (cond
+    (not (h/same-document? state event)) {:state state}
+    (string? error) (h/show-notice state error :error)
+    (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
+    :else {:state state}))
+
 (defn- handle-grid-set-column-target
   [{:keys [col state] :as event}]
   (if (integer? col)
@@ -135,5 +182,10 @@
     :grid/paste-cell (handle-grid-paste-cell event)
     :grid/clear-cell (handle-grid-clear-cell event)
     :grid/set-column-target (handle-grid-set-column-target event)
+    :grid/save-cue-to-project (handle-grid-save-cue-to-project event)
+    :grid/save-cue-file (handle-grid-save-cue-file event)
+    :grid/cue-file-saved (handle-grid-cue-file-saved event)
+    :grid/load-cue-file (handle-grid-load-cue-file event)
+    :grid/cue-file-read (handle-grid-cue-file-read event)
     
     {}))
