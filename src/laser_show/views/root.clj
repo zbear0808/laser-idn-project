@@ -28,6 +28,7 @@
    [laser-show.views.dialogs.rekordbox-import :as rekordbox-import]
    [laser-show.views.dialogs.confirm :as confirm]
    [laser-show.views.dialogs.about :as about]
+   [laser-show.views.dialogs.hazard :as hazard]
    [laser-show.views.status-bar :as status-bar]
    [laser-show.views.tabs.effects :as effects-tab]
    [laser-show.views.tabs.grid :as grid-tab]
@@ -178,7 +179,8 @@
    [:rekordbox-import #'rekordbox-import/rekordbox-import-dialog]
    [:ilda-export #'ilda-export/ilda-export-dialog]
    [:confirm #'confirm/confirm-dialog]
-   [:about #'about/about-dialog]])
+   [:about #'about/about-dialog]
+   [:hazard #'hazard/hazard-dialog]])
 
 (defn root-view
   "Root view with theming and dialog management.

@@ -173,6 +173,7 @@
                                           :timecode {:scheme :hour-per-track :gap-s 0 :fps tc/default-fps}}
                        :confirm {:open? false}
                        :about {:open? false}
+                       :hazard {:open? false}
                        :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
                                      :format (first ilda/export-formats) :beats 4.0}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}
