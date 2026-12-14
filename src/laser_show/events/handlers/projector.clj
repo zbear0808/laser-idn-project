@@ -6,6 +6,8 @@
    virtual projectors, connection status and test patterns."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
@@ -18,6 +20,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.safety-guard :as guard]
             [laser-show.output.driver :as driver]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
@@ -356,10 +359,6 @@
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
-(defn- valid-port?
-  [port]
-  (and (int? port) (<= 1 port 65535)))
-
 (defn- clamp-scan-rate-update
   [updates descriptor]
   (if-let [rate (scan-rate/clamp-to-range descriptor (:scan-rate updates))]
@@ -375,7 +374,7 @@
                                  (not (str/blank? (:host updates))))))
                   (dissoc :host)
 
-                  (and (contains? updates :port) (not (valid-port? (:port updates))))
+                  (and (contains? updates :port) (not (fields/whole-in-range fields/port (:port updates))))
                   (dissoc :port)
 
                   (contains? updates :scan-rate)
@@ -492,7 +491,7 @@
   [key value]
   (case key
     (:reduce-points? :dim?) (boolean? value)
-    (:min-fps :point-floor :dim-floor) (h/finite-number? value)
+    (:min-fps :point-floor :dim-floor) (some? (cue-timing/finite value))
     false))
 
 (defn- handle-projectors-set-fit
@@ -568,7 +567,7 @@
   [{:keys [projector-id state] :as event}]
   (if-let [p (get-in state [:projectors projector-id])]
     (let [pin (rig/laser-ref projector-id)
-          owners (apply zone-groups/owners-text (map count (zone-groups/ref-users state pin)))
+          owners (apply phrases/owners-text (map count (zone-groups/ref-users state pin)))
           target (zone-groups/retarget-value state pin event)
           removed (-> state
                       (cond-> (not= :keep target) (refs/replace-refs {pin target}))

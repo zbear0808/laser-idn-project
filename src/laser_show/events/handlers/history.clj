@@ -64,9 +64,7 @@
       (history/stale-transaction? h now) {:state (assoc state :history (history/commit-transaction h state))}
       :else {:history/gesture-alarm {:arm {:gesture-id id :delay-ms (- (history/transaction-deadline h) now)}}})))
 
-(defn handle-keep-gesture-open
-  "The open press's activity while none of its edits reach app state: its
-   deadline moves to stale-transaction-ms from now, no step. Another press: {}."
+(defn- handle-keep-gesture-open
   [{:keys [state time] id :history/gesture-id}]
   (let [h (:history state)]
     (if (and (some? id) (= id (history/gesture-id h)))

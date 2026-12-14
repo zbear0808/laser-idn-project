@@ -1015,10 +1015,6 @@
       (str/split #"[/\\]")
       last))
 
-(defn- addon-title
-  [{:keys [id name version]} fallback]
-  (str/join " " (remove str/blank? [(or name (some-> id str) fallback) version])))
-
 (defn addon-rows
   "Settings → Add-ons: a row per add-on the loader tried, in its order:
    {:title :state :state-text :drivers :file}."
@@ -1026,7 +1022,7 @@
   (let [descriptors (fx/sub-ctx context driver-descriptors)]
     (mapv (fn [{:keys [state error drivers source] :as status}]
             (let [file (source-file-name source)]
-              {:title (addon-title status file)
+              {:title (driver/addon-title status file)
                :state state
                :state-text (case state
                              :loaded "Loaded"
@@ -1047,7 +1043,7 @@
   [context]
   (mapv (fn [{:keys [file] :as pending}]
           (let [file-name (source-file-name file)]
-            {:title (addon-title pending file-name)
+            {:title (driver/addon-title pending file-name)
              :state-text "Installed, loads at next start"
              :file file-name}))
         (fx/sub-val context get-in [:backend :output :pending-installs])))

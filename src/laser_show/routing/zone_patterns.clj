@@ -11,6 +11,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]))
 
@@ -133,12 +134,6 @@
       (into (conj (subvec items 0 i) fx) (subvec items i))
       (conj items fx))))
 
-(defn- number-text [x]
-  (let [x (double x)]
-    (if (== x (Math/rint x))
-      (str (long x))
-      (str/replace (format "%.2f" x) #"0$" ""))))
-
 (defn- lane-place-name
   [names ref]
   (if (= :lane/lasers ref)
@@ -169,12 +164,12 @@
         step-on (zone-remap/step-on params)]
     (cond
       (zero? a) "still"
-      (not= :clock step-on) (str (if (== 1.0 a) "on each " (str (number-text a) " on each "))
+      (not= :clock step-on) (str (if (== 1.0 a) "on each " (str (phrases/number-text a) " on each "))
                                  (get press-words step-on (name step-on))
                                  (when (neg? r) ", backwards"))
       :else (str (if (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a))))
-                   (str "1 every " (number-text (/ 1.0 a)) " beats")
-                   (str (number-text a) " a beat"))
+                   (str "1 every " (phrases/number-text (/ 1.0 a)) " beats")
+                   (str (phrases/number-text a) " a beat"))
                  (when (neg? r) ", backwards")))))
 
 (defn describe

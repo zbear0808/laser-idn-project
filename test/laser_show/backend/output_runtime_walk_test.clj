@@ -1,9 +1,9 @@
 (ns laser-show.backend.output-runtime-walk-test
-  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable,
-   port and depth edits, failing or blocking opens, sends and closes, drain!
-   on an interrupted thread, clock pauses) through the real output runtime,
-   to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
-   rd/violations after each settle. OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits,
+   failing or blocking opens, sends and closes, drain! on an interrupted thread, clock pauses) through
+   the real output runtime, to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
+   rd/violations after each settle, and the status every millisecond (inv 9).
+   OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
@@ -185,6 +185,23 @@
       (.setDaemon true)
       (.start))))
 
+(defn- start-status-sampler!
+  ^Thread [world]
+  (doto (Thread. (fn []
+                   (loop [said #{}]
+                     (when @(:sampling? world)
+                       (let [ended (into #{}
+                                         (keep (fn [[id s]] (when (= "The streaming thread ended" (:error s)) id)))
+                                         (:projectors (output-runtime/status)))]
+                         (doseq [id (remove said ended)]
+                           (problem! world (str "inv 9: the status said " id "'s streaming thread ended, but no thread"
+                                                " in this walk ends while its engine runs")))
+                         (Thread/sleep 1)
+                         (recur (into said ended))))))
+                 "walk-status-sampler")
+    (.setDaemon true)
+    (.start)))
+
 (defn- set-walk-clock!
   [world on?]
   (let [lock (:clock-lock world)]
@@ -206,6 +223,7 @@
                :clock-on? (atom false)
                :paused-until (atom 0)
                :clock-done? (atom false)
+               :sampling? (atom true)
                :timing? timing?}
         world (assoc world :recs {:a (walk-driver world :a) :b (walk-driver world :b)})
         create-driver-engine se/create-driver-engine
@@ -218,7 +236,8 @@
     (set-walk-clock! world false)
     (set-walk-clock! world (:clock? setup))
     (run! (comp driver/register! :driver) (vals (:recs world)))
-    (let [clock (start-walk-clock! world)]
+    (let [clock (start-walk-clock! world)
+          sampler (start-status-sampler! world)]
       (try
         (state/init-state! (-> (domains/build-initial-state)
                                (assoc :projectors (projectors (:port (first dacs))))
@@ -237,6 +256,8 @@
                                           (ok! k))]
           (f world))
         (finally
+          (reset! (:sampling? world) false)
+          (.join sampler 1000)
           (output-runtime/drain! 2000)
           (run! (comp test-engines/stop! :engine) @(:engines world))
           (dac/wait-for! #(zero? (blocked world)) 3000)
