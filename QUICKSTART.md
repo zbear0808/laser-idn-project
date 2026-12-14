@@ -138,7 +138,9 @@ clj -T:build uber :platform :linux    # Linux JAR
 ```
 
 The JAR will be created at `target/laser-show-<version>-standalone.jar`, where
-`<version>` comes from the `VERSION` file (also used for installer versions).
+`<version>` comes from the `VERSION` file. The installers carry
+`<yy>.<month>.<run>` instead (`build.clj` `package-version`), so each one
+upgrades over the last.
 
 ## Troubleshooting
 btw, i've mostly tested on Windows, if you're not on it maybe it'll cause issues
