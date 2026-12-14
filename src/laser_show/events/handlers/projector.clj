@@ -19,6 +19,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.safety-guard :as guard]
             [laser-show.output.driver :as driver]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]))
@@ -270,10 +271,6 @@
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
-(defn- valid-port?
-  [port]
-  (and (int? port) (<= 1 port 65535)))
-
 (defn- clamp-scan-rate-update
   [updates descriptor]
   (if-let [rate (scan-rate/clamp-to-range descriptor (:scan-rate updates))]
@@ -289,7 +286,7 @@
                                  (not (str/blank? (:host updates))))))
                   (dissoc :host)
 
-                  (and (contains? updates :port) (not (valid-port? (:port updates))))
+                  (and (contains? updates :port) (not (fields/whole-in-range fields/port (:port updates))))
                   (dissoc :port)
 
                   (contains? updates :scan-rate)
