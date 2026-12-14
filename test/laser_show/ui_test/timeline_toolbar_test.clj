@@ -199,9 +199,10 @@
                             (assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
                             (assoc-in [:backend :timecode] {:source :ltc :state :running :fps 25 :text "01:02:03:10"})))
   (ui/wait-for! #(some? (in-editor "#timeline-mtc-chip")))
-  (doseq [id ["#timeline-to-start" "#timeline-play" "#timeline-stop"]]
-    (ui/wait-for! #(= "Following LTC (Settings → Timecode)"
-                      (ui/on-fx-thread (fn [] (some-> ^javafx.scene.control.Control (in-editor id) .getTooltip .getText)))))))
+  (let [tip (fn [id] (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (in-editor id) .getTooltip .getText)))
+        ids ["#timeline-to-start" "#timeline-play" "#timeline-stop"]]
+    (ui/wait-for! #(= "Following LTC (Settings → Timecode)" (tip "#timeline-play")))
+    (is (= (repeat 3 "Following LTC (Settings → Timecode)") (map tip ids)))))
 
 (deftest timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)
