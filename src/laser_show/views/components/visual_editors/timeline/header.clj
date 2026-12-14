@@ -17,9 +17,12 @@
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.visual-editors.timeline.drop :as drop])
-  (:import [javafx.css PseudoClass]
+  (:import [javafx.application Platform]
+           [javafx.beans.value ChangeListener]
+           [javafx.css PseudoClass]
            [javafx.event EventHandler EventType]
            [javafx.scene Node]
+           [javafx.scene.control TextField]
            [javafx.scene.input DragEvent KeyCode KeyEvent MouseButton MouseEvent TransferMode]
            [javafx.scene.layout Region]
            [javafx.scene.shape Rectangle]))
@@ -141,20 +144,54 @@
               (conj {:fx/type :separator-menu-item}
                     (delete-item show-id r)))}))
 
+(defn- rename-done!
+  [^TextField field]
+  (.put (.getProperties field) ::done true))
+
+(defn- rename-commit!
+  [^TextField field]
+  (rename-done! field)
+  (let [{:keys [commit! close!]} (.getUserData field)]
+    (commit! (.getText field))
+    (close!)))
+
+(defn- rename-cancel!
+  [^TextField field]
+  (rename-done! field)
+  ((:close! (.getUserData field))))
+
+(defn- rename-blur!
+  [^TextField field]
+  (when-not (.get (.getProperties field) ::done)
+    (if (= (.getText field) (:text (.getUserData field)))
+      (rename-cancel! field)
+      (rename-commit! field))))
+
 (defn- rename-field
   [id text swap-state commit!]
-  {:fx/type :text-field
-   :id id
-   :text text
-   :style-class ["text-field" "tl-header-name-input"]
+  {:fx/type fx/ext-on-instance-lifecycle
    :h-box/hgrow :always
-   :on-action (fn [^javafx.event.ActionEvent e]
-                (commit! (.getText ^javafx.scene.control.TextField (.getSource e)))
-                (swap-state assoc :renaming-id nil))
-   :on-key-pressed (fn [^KeyEvent e]
-                     (when (= KeyCode/ESCAPE (.getCode e))
-                       (.consume e)
-                       (swap-state assoc :renaming-id nil)))})
+   :on-created (fn [^TextField field]
+                 (Platform/runLater
+                   (fn []
+                     (.requestFocus field)
+                     (Platform/runLater #(.selectAll field))))
+                 (.addListener (.focusedProperty field)
+                   (reify ChangeListener
+                     (changed [_ _ _ focused?]
+                       (when-not focused?
+                         (rename-blur! field))))))
+   :desc {:fx/type :text-field
+          :id id
+          :text text
+          :style-class ["text-field" "tl-header-name-input"]
+          :user-data {:text text :commit! commit! :close! #(swap-state assoc :renaming-id nil)}
+          :on-action (fn [^javafx.event.ActionEvent e]
+                       (rename-commit! (.getSource e)))
+          :on-key-pressed (fn [^KeyEvent e]
+                            (when (= KeyCode/ESCAPE (.getCode e))
+                              (.consume e)
+                              (rename-cancel! (.getSource e))))}})
 
 (defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
