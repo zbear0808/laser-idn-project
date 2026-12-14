@@ -202,7 +202,7 @@
   [state]
   (when-let [ids (seq (sort (map pr-str (effects/unknown-effect-ids (select-keys (:chains state) [:cue-chains :effect-chains :shows])))))]
     (str "This show uses effects this version doesn't have: " (str/join ", " ids)
-         ". Cues with them stay dark.")))
+         ". Cues with them stay dark; a zone pattern this version doesn't have is left out of its cue.")))
 
 (defn- handle-file-project-loaded
   [{:keys [state file-path contents authorized]}]

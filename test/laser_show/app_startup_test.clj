@@ -85,7 +85,7 @@
         (recent-file/write! recent [show])
         (let [{:keys [reopened? notice]} (app/startup-show (default-show) recent)]
           (is (true? reopened?))
-          (is (= "This show uses effects this version doesn't have: :acme/mask. Cues with them stay dark." notice)))))))
+          (is (= "This show uses effects this version doesn't have: :acme/mask. Cues with them stay dark; a zone pattern this version doesn't have is left out of its cue." notice)))))))
 
 (deftest missing-show-starts-on-default-with-notice-test
   (test-files/with-temp-dir "app-startup-test"
