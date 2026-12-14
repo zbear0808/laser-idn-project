@@ -3,7 +3,7 @@
    A tick (tick!) steps it, renders every playing cue once, publishes the
    snapshot that wakes the engines, then sends back events; it writes app
    state no other way. A gap of show-time/WAKE_GAP_MS while streaming turns
-   BLACKOUT on first (iteration). Only app requires it."
+   BLACKOUT on first (plan-iteration). Only app requires it."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -254,7 +254,7 @@
   (max (timing/nanos->ms (- (long (:nano-ns now)) (long (:nano-ns prev))))
        (- (long (:wall-ms now)) (long (:wall-ms prev)))))
 
-(defn iteration
+(defn plan-iteration
   "{:tick? :waiting? :dispatch} at now after prev ({:nano-ns :wall-ms}, and
    :waiting?) from state: while streaming with BLACKOUT off, a wake dispatches
    BLACKOUT on once, and no tick until it is in state. Else a tick. Pure."
@@ -280,7 +280,7 @@
   [prev]
   (let [now {:nano-ns (System/nanoTime) :wall-ms (System/currentTimeMillis)}]
     (try
-      (let [{:keys [tick? waiting? dispatch]} (iteration prev now (state/get-raw-state))
+      (let [{:keys [tick? waiting? dispatch]} (plan-iteration prev now (state/get-raw-state))
             log? (and waiting? (or (some? dispatch) (>= (- (long (:wall-ms now)) (long (:logged-ms prev))) waiting-log-ms)))]
         (if dispatch
           (do (log/warn "Show clock: a gap of" (:gap-ms dispatch) "ms while streaming; BLACKOUT on")
