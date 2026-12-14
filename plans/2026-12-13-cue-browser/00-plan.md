@@ -1,9 +1,9 @@
 # A cue browser: project and pinned folders, and a grid that grows
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** ae55a75c
+**Status:** Ready (owner: all ★, cue files are plain EDN, 2026-12-13)   **Last verified against:** ae55a75c
 **Depends on:** none   **Supersedes:** none   **Related findings:** ux-review 02 BL-1 and F1 (`plans/2026-12-03-ux-review/02-building-looks.md:63`, `:205`), 00 Q15
 
-Tier 2. It adds a saved file kind (a cue file), a machine file (`places.edn`), and it drops `[:grid :size]` from the show.
+Tier 2. It adds a saved file (a cue, as plain EDN), a machine file (`places.edn`), and it drops `[:grid :size]` from the show.
 
 ## Start here
 
@@ -11,13 +11,15 @@ Nothing is built yet. The owner wants more room for cues than BEYOND-style pages
 
 The phases ship one at a time. Each phase is useful without the next.
 - **P1** The grid grows downward.
-- **P2** Cue files (`.lscue`): save a cell to a file, and load a file into a cell.
+- **P2** Cue files: a cue saved as a plain `.edn` file (no new file type; the owner, 2026-12-13), and loaded back into a cell.
 - **P3** The browser panel: This Project, Places, drag in and drag out.
 - **P4** (Q4) Browse into other shows' zips, and drag their cues in.
 
 Read first: `views/components/grid_tab.clj`, `state/clipboard.clj`, `views/components/drag_drop_cell.clj`, `state/recent_file.clj`.
 
-Next is: the owner answers §11.
+The owner answered all ★ (§11) and added: **every file we store is an EDN file of structured data, not a new file type.** A cue file is `Tunnel.edn`, readable and editable by hand. An ILDA file a cue plays stays the `.ild` it already is (an outside format), copied beside the cue.
+
+Next is P1, on branch `cue-browser/p1`.
 
 ## 1. Current behaviour
 
@@ -38,8 +40,9 @@ There are two problems. The grid is the only place a cue can live and still be p
 |---|---|
 | `clipboard/<-system-text`, `payload` (`clipboard.clj:99,126`) | A cue file's `cue.edn` is the clip copy makes, so reading one runs the same checks (known type, parts hold, keyframes filled, no timeline). |
 | `chains/fresh-ids`, used by `handle-grid-paste-cell` (`events/handlers/grid.clj:93`) | A dropped cue gets new ids, exactly as a paste does. |
-| `ser/save-to-zip!`, `load-from-zip`, `member-bytes` (`state/serialization.clj:30,141,124`) | A cue file is a small zip, read and written the way a show is. |
-| `ilda-files/zip-member`, `read-members`, `admit!` (`state/ilda_files.clj:118,123,26`), `ilda-store/bytes-of` (`animation/ilda_store.clj:47`), `persistent/referenced-ilda` (`persistent.clj:357`) | A cue file carries the ILDA bytes it plays: written from the store, checked by sha and admitted on read. |
+| `ser/serialize` with `:pretty? true`, `rig-store/write-text!` (`rig_store.clj:119`) | A cue file is pretty-printed EDN, written through a temp file and moved into place, as `recent.edn` is. |
+| `persistent/referenced-ilda` (`persistent.clj:357`), `ilda-store/bytes-of` (`animation/ilda_store.clj:47`) | Saving a cue finds the ILDA files its items play and writes each one's bytes as an `.ild` beside the cue. |
+| `ilda-files/read-file` (`state/ilda_files.clj:82`) | Loading a cue reads each `.ild` it names, which admits it to the store; its sha must be the one the cue names. |
 | `async/submit!` (`events/effects/async.clj:61`), as in `effect-ilda-read` (`events/core.clj:555`) | The three new file effects run on the pool and dispatch their result. |
 | `rig-store/write-text!` (`rig_store.clj:119`), `recent-file/read-file` (`recent_file.clj:38`) | `places.edn` is written and read the way `recent.edn` is. |
 | `:fx/show-file-chooser` `:mode :directory` (`core.clj:760`, `:504`) | Places' "Add Folder…". |
@@ -59,10 +62,11 @@ There are two problems. The grid is the only place a cue can live and still be p
 
 **P2: cue files**
 - `state.cue-file` (**NEW**, pure plus file I/O like `recent_file`). It has to be NEW because no namespace writes one cue on its own, and `persistent` is about whole shows.
-  - `cue-files [cell name]` → `{"cue.edn" clip}` plus `{:ilda {sha name}}`.
-  - `write! [path cell]` → `{:path}` or `{:error}`. It writes the zip with the ILDA bytes and refuses, with `save-problem`'s wording, when it's missing some.
-  - `read [path]` → `{:cell :name}` or `{:error}`. It checks the clip with `clipboard/<-system-text` and admits the ILDA files.
-  - `unique-path [folder name]` → `"Tunnel 2.lscue"` when `Tunnel.lscue` exists.
+  - `cue-doc [cell name ilda-names]` (pure) → the EDN map written (§7). `ilda-names` is `{sha "logo.ild"}`, the file names beside it.
+  - `cue-of [doc]` (pure) → `{:cell :name :ilda-files}` or `{:error}`, checked with `clipboard/<-system-text`'s rules (type, parts, keyframes filled, no timeline).
+  - `write! [folder cell name]` → `{:path}` or `{:error}`. It writes each ILDA file the cue plays as `<name>.ild` in the same folder (skipped when a file there already has that sha), then the `.edn`. It refuses, in `save-problem`'s words, when the store lacks some bytes.
+  - `read [path]` → `{:cell :name}` or `{:error}`. It reads the EDN, then each `.ild` it names from its folder (`ilda-files/read-file`), and refuses when one is missing or its sha differs.
+  - `unique-name [folder name ext]` (pure over a set of names) → `"Tunnel 2.edn"` when `Tunnel.edn` exists; the same for a clashing `.ild`.
 - `events.core`: **NEW** effects `:cue-file/write` and `:cue-file/read` (pool, `async/submit!`).
 - `events.handlers.grid`: **NEW** `:grid/load-cue-file` `{:path :col :row}` → `:cue-file/read` → **NEW** `:grid/cue-file-read` `{:col :row :cell | :error}`, which writes the cell with fresh ids (undoable, like paste). **NEW** `:grid/save-cue-file` `{:col :row :folder}` → `:cue-file/write` → **NEW** `:grid/cue-file-saved` (a notice, plus a re-list of that folder).
 - `views.components.grid-cell`: the cell menu gains **Save to Project Folder** (enabled when the show has a file).
@@ -71,13 +75,13 @@ There are two problems. The grid is the only place a cue can live and still be p
 - `state.places-file` (**NEW**, mirrors `recent_file`): `places.edn` beside `recent.edn`, `{:folders ["/abs/path" …]}`. `read-file`, `pin`, `unpin` (pure) and `write!` (through `rig-store/write-text!`).
 - `state.domains`: **NEW** `places` defstate `{:path nil :folders []}`, shaped like `recent` (`:458`).
 - `app` (`start!` `app.clj:174`): sets `[:places :path]` and reads the folders, as it does for `recent`. `start-test!` (`:300`) leaves the path nil.
-- `events.core`: **NEW** effects `:browser/list` (lists one folder, not its subfolders: folders, `.lscue`, `.ild` and `.zip` only, sorted folders first then by name) and `:places/write`.
+- `events.core`: **NEW** effects `:browser/list` (lists one folder, not its subfolders: folders, `.edn` files that read as a cue (`cue-file/cue-of`, at most `clipboard/max-system-text-length` long: other EDN is left out), `.ild` and show `.zip` files, folders first then by name) and `:places/write`.
 - `events.handlers.browser` (**NEW**, routed in `events/handlers.clj`): `:browser/toggle`, `:browser/expand`, `:browser/collapse`, `:browser/refresh`, `:browser/listed`, `:browser/pin` (chooser) → `:browser/pinned`, `:browser/unpin`, `:browser/open` (double-click: a show `.zip` → `:file/open-result`, a folder → expand).
 - `views.components.cue-browser` (**NEW**): a tree of rows built from `[:ui :browser :listings]`. It's a plain `:v-box` of rows, not a JavaFX `TreeView`, so each row's drag and drop matches the grid's. A file row starts a `:browser-file` drag, and a folder row accepts `:grid-cell`.
 - `views.tabs.grid` (`:18`): the browser goes left of the grid, shown while `[:ui :browser :open?]` is true, with a toggle in `header-extra` (id `cue-browser-toggle`).
-- `views.components.grid-cell` (`:269`): the cell also accepts `:browser-file`. An `.lscue` drop dispatches `:grid/load-cue-file`. An `.ild` drop dispatches `:ilda/read`, whose `:then` makes a one-item cue at that cell. That's a **NEW** handler `:grid/ilda-dropped`, which reuses `handlers/ilda.clj` `handle-imported`'s refusal notices.
+- `views.components.grid-cell` (`:269`): the cell also accepts `:browser-file`. A cue `.edn` drop dispatches `:grid/load-cue-file`. An `.ild` drop dispatches `:ilda/read`, whose `:then` makes a one-item cue at that cell. That's a **NEW** handler `:grid/ilda-dropped`, which reuses `handlers/ilda.clj` `handle-imported`'s refusal notices.
 
-**P4 (Q4): inside other shows.** A `.zip` row expands into its grid's cues, read by `persistent/read-project` (`:377`) on the pool, and they drag in like `.lscue` files. The design is only sketched here, and gets written in full once P3 lands.
+**P4 (Q4): inside other shows.** A `.zip` row expands into its grid's cues, read by `persistent/read-project` (`:377`) on the pool, and they drag in like cue files. The design is only sketched here, and gets written in full once P3 lands.
 
 ## 5. State placement
 
@@ -122,17 +126,24 @@ There are two problems. The grid is the only place a cue can live and still be p
 | `[0 25]` | 26 |
 | a timeline show key, `#uuid "…"` | 4 (it's not a cell) |
 
-**A cue file** `Tunnel.lscue` is a zip:
+**A cue file**, `Club/Tunnel.edn`: plain EDN, the clip copy makes plus the name and the `.ild` files beside it:
+```clojure
+{:type :cue-chain
+ :name "Tunnel"
+ :data {:items [{:type :preset :id #uuid "…" :preset-id :circle
+                 :params {:red 1.0 :green 1.0 :blue 1.0 :radius 0.5 :num-points 64}
+                 :effects [] :enabled? true}
+                {:type :preset :id #uuid "…" :preset-id :ilda
+                 :params {:file {:sha "9f2c…" :name "logo.ild" :frames 120}} …}]}
+ :ilda-files {"9f2c…" "logo.ild"}}
 ```
-cue.edn            {:type :cue-chain :name "Tunnel" :data {:items [{:type :preset :preset-id :circle …}]}}
-ilda/<sha>.ild     the bytes of each ILDA file its items play
-```
+`Club/logo.ild` sits beside it. A cue that plays no ILDA file has `:ilda-files {}`, and is the whole of what's saved.
 
 **A listing:**
 ```clojure
 {:event/type :browser/listed :path "/Users/z/Shows/Club" :request 7
  :entries [{:name "Loops" :kind :folder :path "/Users/z/Shows/Club/Loops"}
-           {:name "Tunnel.lscue" :kind :cue :path "…"}
+           {:name "Tunnel.edn" :kind :cue :path "…"}
            {:name "logo.ild" :kind :ilda :path "…"}
            {:name "Club.zip" :kind :show :path "…"}]}
 ```
@@ -141,24 +152,28 @@ ilda/<sha>.ild     the bytes of each ILDA file its items play
 
 | drop | on | result |
 |---|---|---|
-| `Tunnel.lscue` | empty `[2 4]` (the empty bottom row) | `[2 4]` holds the cue with fresh ids, and the grid becomes 6 rows |
-| `Tunnel.lscue` | filled `[0 0]` | Q3 ★: replaced, and ⌘Z brings the old cue back |
+| `Tunnel.edn` | empty `[2 4]` (the empty bottom row) | `[2 4]` holds the cue with fresh ids, and the grid becomes 6 rows |
+| `Tunnel.edn` | filled `[0 0]` | Q3 ★: replaced, and ⌘Z brings the old cue back |
 | `logo.ild` | `[1 1]` | a cue with one `:ilda` item that plays it |
-| an `.lscue` holding a timeline | any cell | refused, with the paste notice: "Timeline shows live in the Shows tab…" |
-| cell `[0 0]` "Tunnel" | the folder Club, which already has a Tunnel | `Club/Tunnel 2.lscue` |
+| a cue `.edn` holding a timeline | any cell | refused, with the paste notice: "Timeline shows live in the Shows tab…" |
+| cell `[0 0]` "Tunnel" | the folder Club, which already has a Tunnel | `Club/Tunnel 2.edn` |
+| `Tunnel.edn` whose `logo.ild` was deleted | any cell | refused: "Tunnel plays logo.ild, which isn't in Club" |
+| cell "Logo" playing `logo.ild` (sha A) | Club, whose `logo.ild` has sha B | `Club/logo 2.ild` and `Club/Logo.edn` naming it |
 
 **Invariants:**
 - A drop never changes a cell's `[col row]` key, the trigger map or the vibes.
 - `rows-for` is between 4 and 26 and is always more than the last filled row (there's always an empty bottom row, unless the grid is at 26).
+- Every file the app writes here is EDN, plus copies of `.ild` files the user imported. No new file type, no zip.
 - Reading a cue file never runs code: it's EDN through the clipboard's reader.
-- An ILDA member whose bytes don't match its sha refuses the whole file.
+- An `.ild` whose sha isn't the one the cue names refuses the whole cue.
+- Saving never overwrites an existing `.ild` or `.edn`: a clash gets the next free name.
 - Nothing is ever written outside the folder the user chose.
 - In test mode, nothing reads or writes `places.edn`.
 
 ## 8. Tests
 
 - P1: `laser-show.state.extractors-test/grid-rows-grow-with-content-test` (the table above). `laser-show.vibes.reactions-test/first-empty-effect-cell-ignores-cue-rows-test`. `laser-show.state.document-paths-test` loses `[:grid :size]` on purpose. `laser-show.ui-test.grid-test/grid-grows-and-scrolls-test`: paste into the bottom row, then `ui/wait-for!` a fifth row letter `E` and a scrollable `grid-scroll`.
-- P2: first the pin, `laser-show.state.cue-file-test/round-trip-test`: a cell with a preset and an ILDA item, written then read, comes back equal, with the bytes admitted. Then `refuses-bad-sha-test`, `refuses-timeline-test`, `missing-ilda-refuses-write-test`, `unique-path-test`. In `laser-show.events.grid-handlers-test`: `load-cue-file-replaces-undoably-test`.
+- P2: first the pin, `laser-show.state.cue-file-test/round-trip-test`: a cell with a preset and an ILDA item, written to a temp folder then read, comes back equal, with the bytes admitted, and the `.edn` reads with `clojure.edn/read-string` as the map in §7. Then `refuses-bad-sha-test`, `refuses-missing-ild-test`, `refuses-timeline-test`, `missing-ilda-refuses-write-test`, `unique-name-test`, `clashing-ild-gets-next-name-test`, `non-cue-edn-not-listed-test`. In `laser-show.events.grid-handlers-test`: `load-cue-file-replaces-undoably-test`.
 - P3: `laser-show.state.places-file-test/pin-unpin-round-trip-test`. `laser-show.events.browser-handlers-test/stale-listing-ignored-test`, `this-project-follows-current-file-test`. `laser-show.ui-test.cue-browser-test` (temp folders, `^:os-specific` because of the paths and drag and drop): `drag-cue-file-onto-cell-test`, `drag-cell-into-folder-test`, `pin-folder-test` (chooser mocked), `browser-toggle-test`. Every new control gets an `:id`.
 
 ## 9. Out of scope / alternatives considered
@@ -167,7 +182,10 @@ ilda/<sha>.ild     the bytes of each ILDA file its items play
 - **A "+ Row" button:** one more control, and the size would have to be saved. A grid that grows by itself needs neither.
 - **A file watcher** (`WatchService`): it's a thread, and it behaves differently on each OS. Re-listing on expand, on Refresh and after our own writes covers the use. Maybe later.
 - **Files dragged in from Finder or Explorer:** `drag_drop_cell` refuses outside formats on purpose. That's a separate change.
+- **A cue file format of our own** (a `.lscue` zip carrying the ILDA bytes): the owner said no (2026-12-13). EDN keeps a cue readable and editable by hand.
+- **ILDA bytes inside the EDN** (base64): it would make the file large and unreadable; the `.ild` beside it is the file the user imported anyway.
 - **A live link to the file** (editing the file updates the cue): a drop copies, as Ableton's does.
+- **Shows stay `.zip` files** (of EDN members, `persistent.clj`). Making a show a folder of plain EDN would follow the same rule, but it changes Save, Open and the default show: a plan of its own if the owner wants it.
 - **Tags or search:** later, and they'd apply to the folders.
 - Replace or refactor (rule 12): refactor in place. `grid_tab`, `grid_cell` and `drag_drop_cell` gain props, and nothing is regenerated.
 
@@ -175,13 +193,13 @@ ilda/<sha>.ild     the bytes of each ILDA file its items play
 
 One lane per phase, in order (P2's file format is what P3 drags). No parallel lanes.
 
-## 11. Questions for the owner
+## 11. Decisions (answered 2026-12-13: all ★)
 
 - **Q1 · What "This Project" shows.** ★ The folder your show's `.zip` is in. Save doesn't change, and an unsaved show says "Save the show to give it a folder". Or: Save As makes a `<Name> Project/` folder holding the zip, as Ableton does. That changes Save and every show's layout on disk. Blocks P3.
 - **Q2 · The Effects grid.** ★ Stays 8 × 4, because a show has few effect cells. Or it grows like the cue grid. Blocks P1.
 - **Q3 · Dropping a file on a cell that already holds a cue.** ★ It replaces the cue, and ⌘Z undoes it, as paste does today. Or it's refused: only empty cells take a drop. Or the two cues swap places. Blocks P2.
-- **Q4 · Browsing inside other shows' zips** (pin your shows folder and drag any old show's cue in). ★ Yes, as P4 after P3 lands. Or never: keep cues you want to reuse as `.lscue` files. Blocks P4.
+- **Q4 · Browsing inside other shows' zips** (pin your shows folder and drag any old show's cue in). ★ Yes, as P4 after P3 lands. Or never: keep cues you want to reuse as cue files. Blocks P4.
 - **Q5 · The size limit.** ★ 26 rows (A–Z), 208 cues. Or no limit, with rows AA, AB… after Z. Blocks P1.
-- **Q6 · What the browser lists.** ★ Only what the app can use: folders, `.lscue`, `.ild` and show `.zip` files. Or every file, with the ones it can't use greyed out. Blocks P3.
+- **Q6 · What the browser lists.** ★ Only what the app can use: folders, cue `.edn`s, `.ild` and show `.zip` files. Or every file, with the ones it can't use greyed out. Blocks P3.
 
-Reply all ★, or name the ids you'd change.
+- **Q7 · File format** (the owner's addition): every file stored is EDN of structured data; no new file type. Cue files are `.edn` (§7).
