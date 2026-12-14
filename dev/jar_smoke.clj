@@ -10,6 +10,7 @@
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
            [java.util ServiceLoader ServiceLoader$Provider]
+           [java.util.jar JarFile]
            [javafx.application Platform]
            [org.slf4j LoggerFactory]
            [org.slf4j.spi SLF4JServiceProvider]))
@@ -73,6 +74,29 @@
       (throw (ex-info "The app didn't start on the default show" {})))
     url))
 
+(defn- app-jar
+  ^java.io.File []
+  (let [location (.getLocation (.getCodeSource (.getProtectionDomain (Class/forName "laser_show.app"))))
+        file (io/file (.toURI location))]
+    (when-not (and (.isFile file) (.endsWith (.getName file) ".jar"))
+      (throw (ex-info (str "laser_show.app isn't loaded from a jar: " location) {})))
+    file))
+
+(defn- check-manifest!
+  []
+  (let [version (.trim ^String (slurp "VERSION"))
+        attrs (with-open [jar (JarFile. (app-jar))]
+                (.getMainAttributes (.getManifest jar)))
+        attr #(.getValue attrs ^String %)]
+    (when-not (= "ALL-UNNAMED" (attr "Enable-Native-Access"))
+      (throw (ex-info (str "The manifest's Enable-Native-Access is " (pr-str (attr "Enable-Native-Access"))) {})))
+    (when-not (= version (attr "Implementation-Version"))
+      (throw (ex-info (str "The manifest's Implementation-Version is " (pr-str (attr "Implementation-Version"))
+                           ", not VERSION's " (pr-str version)) {})))
+    (when (empty? (attr "Laser-Show-Commit"))
+      (throw (ex-info "The manifest has no Laser-Show-Commit" {})))
+    {:version version :commit (attr "Laser-Show-Commit")}))
+
 (defn- smoke!
   []
   (let [dir (isolate!)]
@@ -82,8 +106,10 @@
       (when-not (app/test-mode?)
         (throw (ex-info "start-test! didn't leave the app in test mode" {})))
       (let [config (check-logging!)
-            show (check-default-show!)]
+            show (check-default-show!)
+            {:keys [version commit]} (check-manifest!)]
         (println "Jar smoke: the main window showed, and the app logs through logback, from" (str config))
+        (println (str "  The manifest says version " version " at commit " commit ", with native access enabled"))
         (println "  It started on the default show, from" (str show))
         (println "  The rig file and the add-ons folder were in" (str dir)))
       0
