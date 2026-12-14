@@ -205,7 +205,8 @@
           "--win-upgrade-uuid" upgrade-uuid]
     (:mac :mac-arm) ["--mac-package-identifier" "com.zubair.lasershow" "--resource-dir" "packaging/macos"]
     :linux ["--linux-shortcut" "--linux-menu-group" "AudioVideo" "--linux-app-category" "misc"
-            "--linux-package-name" "lasershow" "--linux-deb-maintainer" "zahmed0808@gmail.com"]))
+            "--linux-package-name" "lasershow" "--linux-deb-maintainer" "zahmed0808@gmail.com"
+            "--resource-dir" "packaging/linux"]))
 
 (defn jpackage-args
   "Every jpackage argument for platform's installer of type, at the installers'

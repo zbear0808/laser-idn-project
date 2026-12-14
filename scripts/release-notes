@@ -1,0 +1,27 @@
+#!/bin/bash
+# Prints the notes of the release tagged TAG: INSTALL.md's Laser safety and
+# Known issues sections, with a link to TAG's install steps. release.yml's
+# upload job appends them to the GitHub Release.
+set -u -o pipefail
+
+[ $# -eq 1 ] || { echo "usage: scripts/release-notes TAG (from the repo root)" >&2; exit 2; }
+tag=$1
+install=INSTALL.md
+[ -r "$install" ] || { echo "release-notes: can't read $install" >&2; exit 2; }
+
+section() {
+  awk -v heading="$1" '
+    $0 == heading { on = 1; print; next }
+    on && /^## / { exit }
+    on { print }
+  ' "$install"
+}
+
+safety=$(section "## Laser safety")
+issues=$(section "## Known issues in this alpha")
+[ -n "$safety" ] || { echo "release-notes: $install has no \"## Laser safety\"" >&2; exit 1; }
+[ -n "$issues" ] || { echo "release-notes: $install has no \"## Known issues in this alpha\"" >&2; exit 1; }
+
+printf '%s\n\n' "$safety"
+printf '## Installing\n\nRead [INSTALL.md](https://github.com/zbear0808/laser-idn-project/blob/%s/INSTALL.md) first: the steps past the unsigned-build warnings and the firewall, where your files are, and how to uninstall. Report the version in Help → About.\n\n' "$tag"
+printf '%s\n' "$issues"
