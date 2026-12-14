@@ -4,7 +4,8 @@
    → chooser → :addons/install effect → installed or failed) and
    :addons/open-folder."
   (:require [clojure.string :as str]
-            [laser-show.events.helpers :as h])
+            [laser-show.events.helpers :as h]
+            [laser-show.output.driver :as driver])
   (:import [java.io File]))
 
 (defn- handle-loaded
@@ -31,14 +32,10 @@
     {:addons/install {:file-path file-path
                       :dir (get-in state [:backend :output :dir])}}))
 
-(defn- addon-title
-  [{:keys [id name version]}]
-  (str/join " " (remove str/blank? [(or name (some-> id str)) version])))
-
 (defn- handle-installed
   [{:keys [file replaced? descriptor state]}]
   (let [entry (assoc (select-keys descriptor [:id :name :version]) :file file :replaced? (boolean replaced?))
-        text (str (if replaced? "Replaced " "Installed ") (addon-title descriptor)
+        text (str (if replaced? "Replaced " "Installed ") (driver/addon-title descriptor nil)
                   ". Restart Laser Show to load it.")]
     (h/show-notice (update-in state [:backend :output :pending-installs]
                               (fn [pending] (conj (filterv #(not= file (:file %)) pending) entry)))
