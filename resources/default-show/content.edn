@@ -4,99 +4,5343 @@
 ;; it differs from what this build writes: export it again then.
 {:chains
  {:cue-chains
-  {[0 0]
+  {[7 1]
    {:items
-    [{:type :preset,
-      :id #uuid "f7dd548c-2b79-46d1-93c7-bf18492d9c3d",
-      :preset-id :circle,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :radius 0.5, :num-points 64},
+    [{:id #uuid "c585f887-a603-3318-bc18-5f8eb2deb7c2",
+      :enabled? true,
       :effects [],
-      :enabled? true}]},
-   [1 0]
-   {:items
-    [{:type :preset,
-      :id #uuid "10ad9a30-7ee9-4f99-bd0d-2d5012165922",
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 16},
-      :effects [],
-      :enabled? true}]},
-   [2 0]
-   {:items
-    [{:type :preset,
-      :id #uuid "09981185-5825-433f-953d-6bc3f2155f8f",
-      :preset-id :triangle,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 0.5, :num-points 21},
-      :effects [],
-      :enabled? true}]},
-   [3 0]
-   {:items
-    [{:type :preset,
-      :id #uuid "401369d0-eff4-4714-9b7e-8c8d9472bf5f",
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "5ce57008-37d5-385f-95bb-27b209f2ba22",
+        :enabled? true,
+        :effects
+        [{:id #uuid "97876065-2084-3248-b440-ac304b878266",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "e218460c-44b0-368d-970f-8c688c939622",
+        :enabled? true,
+        :effects
+        [{:id #uuid "cb963569-e85b-305a-a54e-968f40b73a8d",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "3fcc487c-b141-3448-8516-b36a52a0d624",
+        :enabled? true,
+        :effects
+        [{:id #uuid "a1e4c317-d5ff-3bfc-bd53-e598b0e48f56",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "611b6c90-3eb1-3ce6-b81f-593878da1093",
+        :enabled? true,
+        :effects
+        [{:id #uuid "4a025902-badc-3575-bb02-3eaffc77dcd2",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "11791787-a2b0-3807-ba37-09a074b93618",
+        :enabled? true,
+        :effects
+        [{:id #uuid "3d90cbec-e9e7-3bb5-b8ea-87336f1f2821",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "a1e55468-b103-3620-8b4d-01008947118d",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1d543532-534c-30c2-a4d1-8c855fa64d66",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "7549f35c-d10a-3935-8ead-67c75ccebbf2",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1ec2c2ca-3b4e-3cef-b2f3-497afa353145",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "b5e56ab9-cca7-3fed-842d-3daf8e75e347",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8ccede17-cd1b-3b69-a8c0-dddd6ca9e112",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "4c5d1884-0ffb-32a7-93da-9591bd88613a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9f1bf385-cb7b-3b95-a45c-509b7ad94a37",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :radius 0.1, :num-points 41}}
+       {:id #uuid "c9153825-86c6-3ffe-89df-076b9ff0130b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "bceb6c4f-e566-31f3-abc5-3b1035f268b1",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000032783555,
+           :y-scale 0.800000032783555,
+           :uniform? false}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.1,
+         :num-points 41}}]}
+     {:id #uuid "d4ad50ff-7f87-3670-a722-3767a62c689f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "3e2755f1-e131-3667-9205-86fd9ccebf5d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "a154d8ad-6d55-3bdb-8872-3cd252e569b1",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min -360.0,
+          :max 0.0,
+          :period 32.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
       :preset-id :star,
       :params
       {:red 1.0,
        :green 1.0,
        :blue 1.0,
-       :spikes 5,
-       :outer-radius 0.5,
-       :inner-radius 0.25,
-       :num-points 8},
-      :effects [],
-      :enabled? true}]},
-   [4 0]
+       :spikes 3,
+       :outer-radius 0.75,
+       :inner-radius 0.3750000000000001,
+       :num-points 32}}],
+    :name "Triangle and Dot"},
+   [4 3]
    {:items
-    [{:type :preset,
-      :id #uuid "b67d0e15-e975-4a11-9d88-854fdb78907b",
-      :preset-id :spiral,
+    [{:id #uuid "f0544e95-7798-3652-be7b-5f4a6a9f8ad2",
+      :enabled? true,
+      :effects [],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "c32756ff-e2a6-307c-9d8a-5b53e740b571",
+        :enabled? true,
+        :effects
+        [{:id #uuid "bd960a96-6713-3960-b187-4372a4368034",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.9900000023880731,
+           :bl-x -0.9900000023880731,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.9108000049008904,
+           :br-x -0.9108000049008904,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9900000023880731,
+              :bl-x -0.9900000023880731,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.9108000049008904,
+              :br-x -0.9108000049008904,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9910800521869811,
+              :bl-x -0.9910800521869811,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.9194705397325263,
+              :br-x -0.9194705397325263,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9924629678508105,
+              :bl-x -0.9924629678508105,
+              :tl-y 0.014925225344667383,
+              :bl-y 0.014925225344667383,
+              :tr-x -0.9302078627556225,
+              :br-x -0.9302078627556225,
+              :tr-y 0.12783455866168483,
+              :br-y 0.12783455866168483}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9924629678508105,
+              :bl-x -0.9924629678508105,
+              :tl-y -0.014925225344667383,
+              :bl-y -0.014925225344667383,
+              :tr-x -0.9302078627556225,
+              :br-x -0.9302078627556225,
+              :tr-y -0.12783455866168483,
+              :br-y -0.12783455866168483}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9924629678508105,
+              :bl-x -0.9924629678508105,
+              :tl-y -0.014925225344667383,
+              :bl-y -0.014925225344667383,
+              :tr-x -0.9302078627556225,
+              :br-x -0.9302078627556225,
+              :tr-y -0.12783455866168483,
+              :br-y -0.12783455866168483}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9919988865891086,
+              :bl-x -0.9919988865891086,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.9263911994905072,
+              :br-x -0.9263911994905072,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9924629678508105,
+              :bl-x -0.9924629678508105,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.9302078627556225,
+              :br-x -0.9302078627556225,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "78ab6cc6-28a4-3194-ba43-f516d0df099a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "7460103f-5fe6-3b1c-adff-d61444f41d36",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.9108000049008904,
+           :bl-x -0.9108000049008904,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.8316000202198963,
+           :br-x -0.8316000202198963,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9108000049008904,
+              :bl-x -0.9108000049008904,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.8316000202198963,
+              :br-x -0.8316000202198963,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9194705397325263,
+              :bl-x -0.9194705397325263,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.8462408346576724,
+              :br-x -0.8462408346576724,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9302078627556225,
+              :bl-x -0.9302078627556225,
+              :tl-y 0.12783455866168483,
+              :bl-y 0.12783455866168483,
+              :tr-x -0.8636676493168887,
+              :br-x -0.8636676493168887,
+              :tr-y 0.23133493193557322,
+              :br-y 0.23133493193557322}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9302078627556225,
+              :bl-x -0.9302078627556225,
+              :tl-y -0.12783455866168483,
+              :bl-y -0.12783455866168483,
+              :tr-x -0.8636676493168887,
+              :br-x -0.8636676493168887,
+              :tr-y -0.23133493193557322,
+              :br-y -0.23133493193557322}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9302078627556225,
+              :bl-x -0.9302078627556225,
+              :tl-y -0.12783455866168483,
+              :bl-y -0.12783455866168483,
+              :tr-x -0.8636676493168887,
+              :br-x -0.8636676493168887,
+              :tr-y -0.23133493193557322,
+              :br-y -0.23133493193557322}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9263911994905072,
+              :bl-x -0.9263911994905072,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.8570471234381511,
+              :br-x -0.8570471234381511,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.9302078627556225,
+              :bl-x -0.9302078627556225,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.8636676493168887,
+              :br-x -0.8636676493168887,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "1f5d5607-0357-32dc-bc37-8efcd013eb23",
+        :enabled? true,
+        :effects
+        [{:id #uuid "cef73d98-0262-38d0-85fc-c5ed1ffe9e96",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.8316000202198963,
+           :bl-x -0.8316000202198963,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.7524000597156094,
+           :br-x -0.7524000597156094,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8316000202198963,
+              :bl-x -0.8316000202198963,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.7524000597156094,
+              :br-x -0.7524000597156094,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8462408346576724,
+              :bl-x -0.8462408346576724,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.771519037217984,
+              :br-x -0.771519037217984,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8636676493168887,
+              :bl-x -0.8636676493168887,
+              :tl-y 0.23133493193557322,
+              :bl-y 0.23133493193557322,
+              :tr-x -0.7932149394088184,
+              :br-x -0.7932149394088184,
+              :tr-y 0.32542634516633223,
+              :br-y 0.32542634516633223}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8636676493168887,
+              :bl-x -0.8636676493168887,
+              :tl-y -0.23133493193557322,
+              :bl-y -0.23133493193557322,
+              :tr-x -0.7932149394088184,
+              :br-x -0.7932149394088184,
+              :tr-y -0.32542634516633223,
+              :br-y -0.32542634516633223}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8636676493168887,
+              :bl-x -0.8636676493168887,
+              :tl-y -0.23133493193557322,
+              :bl-y -0.23133493193557322,
+              :tr-x -0.7932149394088184,
+              :br-x -0.7932149394088184,
+              :tr-y -0.32542634516633223,
+              :br-y -0.32542634516633223}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8570471234381511,
+              :bl-x -0.8570471234381511,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.7843043400750147,
+              :br-x -0.7843043400750147,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.8636676493168887,
+              :bl-x -0.8636676493168887,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.7932149394088184,
+              :br-x -0.7932149394088184,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "d58a8f21-9e5e-36b9-9a4c-aea6bbcda7c5",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f0a9b03d-5191-3739-aee5-5be628992a8c",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.7524000597156094,
+           :bl-x -0.7524000597156094,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.6732001347585475,
+           :br-x -0.6732001347585475,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7524000597156094,
+              :bl-x -0.7524000597156094,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.6732001347585475,
+              :br-x -0.6732001347585475,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.771519037217984,
+              :bl-x -0.771519037217984,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.6954332476690249,
+              :br-x -0.6954332476690249,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7932149394088184,
+              :bl-x -0.7932149394088184,
+              :tl-y 0.32542634516633223,
+              :bl-y 0.32542634516633223,
+              :tr-x -0.71922234490562,
+              :br-x -0.71922234490562,
+              :tr-y 0.4101087983539622,
+              :br-y 0.4101087983539622}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7932149394088184,
+              :bl-x -0.7932149394088184,
+              :tl-y -0.32542634516633223,
+              :bl-y -0.32542634516633223,
+              :tr-x -0.71922234490562,
+              :br-x -0.71922234490562,
+              :tr-y -0.4101087983539622,
+              :br-y -0.4101087983539622}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7932149394088184,
+              :bl-x -0.7932149394088184,
+              :tl-y -0.32542634516633223,
+              :bl-y -0.32542634516633223,
+              :tr-x -0.71922234490562,
+              :br-x -0.71922234490562,
+              :tr-y -0.4101087983539622,
+              :br-y -0.4101087983539622}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7843043400750147,
+              :bl-x -0.7843043400750147,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.7085005310440713,
+              :br-x -0.7085005310440713,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7932149394088184,
+              :bl-x -0.7932149394088184,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.71922234490562,
+              :br-x -0.71922234490562,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "57ba9cd1-7116-355c-8a06-aaa1ccc9fe74",
+        :enabled? true,
+        :effects
+        [{:id #uuid "726e7f92-5fe0-3deb-8034-c40824bd769d",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.6732001347585475,
+           :bl-x -0.6732001347585475,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.594000256719229,
+           :br-x -0.594000256719229,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6732001347585475,
+              :bl-x -0.6732001347585475,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.594000256719229,
+              :br-x -0.594000256719229,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6954332476690249,
+              :bl-x -0.6954332476690249,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.6181115662663598,
+              :br-x -0.6181115662663598,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.71922234490562,
+              :bl-x -0.71922234490562,
+              :tl-y 0.4101087983539622,
+              :bl-y 0.4101087983539622,
+              :tr-x -0.6420624776815027,
+              :br-x -0.6420624776815027,
+              :tr-y 0.4853822914984629,
+              :br-y 0.4853822914984629}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.71922234490562,
+              :bl-x -0.71922234490562,
+              :tl-y -0.4101087983539622,
+              :bl-y -0.4101087983539622,
+              :tr-x -0.6420624776815027,
+              :br-x -0.6420624776815027,
+              :tr-y -0.4853822914984629,
+              :br-y -0.4853822914984629}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.71922234490562,
+              :bl-x -0.71922234490562,
+              :tl-y -0.4101087983539622,
+              :bl-y -0.4101087983539622,
+              :tr-x -0.6420624776815027,
+              :br-x -0.6420624776815027,
+              :tr-y -0.4853822914984629,
+              :br-y -0.4853822914984629}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.7085005310440713,
+              :bl-x -0.7085005310440713,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.6299733779882956,
+              :br-x -0.6299733779882956,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.71922234490562,
+              :bl-x -0.71922234490562,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.6420624776815027,
+              :br-x -0.6420624776815027,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "7ba52c88-7387-3e24-ad3e-c435ff76e12c",
+        :enabled? true,
+        :effects
+        [{:id #uuid "40203775-d8e4-31a2-8b8a-8cd078d45eac",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.594000256719229,
+           :bl-x -0.594000256719229,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.5148004369681711,
+           :br-x -0.5148004369681711,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.594000256719229,
+              :bl-x -0.594000256719229,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.5148004369681711,
+              :br-x -0.5148004369681711,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6181115662663598,
+              :bl-x -0.6181115662663598,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.539682093265552,
+              :br-x -0.539682093265552,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6420624776815027,
+              :bl-x -0.6420624776815027,
+              :tl-y 0.4853822914984629,
+              :bl-y 0.4853822914984629,
+              :tr-x -0.5621079496106748,
+              :br-x -0.5621079496106748,
+              :tr-y 0.5512468245998341,
+              :br-y 0.5512468245998341}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6420624776815027,
+              :bl-x -0.6420624776815027,
+              :tl-y -0.4853822914984629,
+              :bl-y -0.4853822914984629,
+              :tr-x -0.5621079496106748,
+              :br-x -0.5621079496106748,
+              :tr-y -0.5512468245998341,
+              :br-y -0.5512468245998341}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6420624776815027,
+              :bl-x -0.6420624776815027,
+              :tl-y -0.4853822914984629,
+              :bl-y -0.4853822914984629,
+              :tr-x -0.5621079496106748,
+              :br-x -0.5621079496106748,
+              :tr-y -0.5512468245998341,
+              :br-y -0.5512468245998341}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6299733779882956,
+              :bl-x -0.6299733779882956,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.5490605625506602,
+              :br-x -0.5490605625506602,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.6420624776815027,
+              :bl-x -0.6420624776815027,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.5621079496106748,
+              :br-x -0.5621079496106748,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "d068145c-3c32-30e3-b43d-58d5f285ea6a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "736a2b5a-1056-3adb-9d13-7b834ef94a15",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.5148004369681711,
+           :bl-x -0.5148004369681711,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.4356006868758924,
+           :br-x -0.4356006868758924,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.5148004369681711,
+              :bl-x -0.5148004369681711,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.4356006868758924,
+              :br-x -0.4356006868758924,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.539682093265552,
+              :bl-x -0.539682093265552,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.4602729289221661,
+              :br-x -0.4602729289221661,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.5621079496106748,
+              :bl-x -0.5621079496106748,
+              :tl-y 0.5512468245998341,
+              :bl-y 0.5512468245998341,
+              :tr-x -0.479731372567345,
+              :br-x -0.479731372567345,
+              :tr-y 0.6077023976580764,
+              :br-y 0.6077023976580764}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.5621079496106748,
+              :bl-x -0.5621079496106748,
+              :tl-y -0.5512468245998341,
+              :bl-y -0.5512468245998341,
+              :tr-x -0.479731372567345,
+              :br-x -0.479731372567345,
+              :tr-y -0.6077023976580764,
+              :br-y -0.6077023976580764}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.5621079496106748,
+              :bl-x -0.5621079496106748,
+              :tl-y -0.5512468245998341,
+              :bl-y -0.5512468245998341,
+              :tr-x -0.479731372567345,
+              :br-x -0.479731372567345,
+              :tr-y -0.6077023976580764,
+              :br-y -0.6077023976580764}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.5490605625506602,
+              :bl-x -0.5490605625506602,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.4660997663741395,
+              :br-x -0.4660997663741395,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.5621079496106748,
+              :bl-x -0.5621079496106748,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.479731372567345,
+              :br-x -0.479731372567345,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "a5f01d53-2d94-384f-bcd4-d8445f342508",
+        :enabled? true,
+        :effects
+        [{:id #uuid "55858a21-8dd3-3ebe-8e80-25079f0477eb",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.4356006868758924,
+           :bl-x -0.4356006868758924,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.3564010178129107,
+           :br-x -0.3564010178129107,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.4356006868758924,
+              :bl-x -0.4356006868758924,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.3564010178129107,
+              :br-x -0.3564010178129107,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.4602729289221661,
+              :bl-x -0.4602729289221661,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.3800121734917662,
+              :br-x -0.3800121734917662,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.479731372567345,
+              :bl-x -0.479731372567345,
+              :tl-y 0.6077023976580764,
+              :bl-y 0.6077023976580764,
+              :tr-x -0.3953053584257224,
+              :br-x -0.3953053584257224,
+              :tr-y 0.6547490106731895,
+              :br-y 0.6547490106731895}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.479731372567345,
+              :bl-x -0.479731372567345,
+              :tl-y -0.6077023976580764,
+              :bl-y -0.6077023976580764,
+              :tr-x -0.3953053584257224,
+              :br-x -0.3953053584257224,
+              :tr-y -0.6547490106731895,
+              :br-y -0.6547490106731895}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.479731372567345,
+              :bl-x -0.479731372567345,
+              :tl-y -0.6077023976580764,
+              :bl-y -0.6077023976580764,
+              :tr-x -0.3953053584257224,
+              :br-x -0.3953053584257224,
+              :tr-y -0.6547490106731895,
+              :br-y -0.6547490106731895}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.4660997663741395,
+              :bl-x -0.4660997663741395,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.3814286711017074,
+              :br-x -0.3814286711017074,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.479731372567345,
+              :bl-x -0.479731372567345,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.3953053584257224,
+              :br-x -0.3953053584257224,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "974c9a76-b0ef-3664-84e5-c6ef9cff4393",
+        :enabled? true,
+        :effects
+        [{:id #uuid "3cb29462-0ad5-3cf9-ac9e-731e8087688f",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.3564010178129107,
+           :bl-x -0.3564010178129107,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.27720144114974393,
+           :br-x -0.27720144114974393,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3564010178129107,
+              :bl-x -0.3564010178129107,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.27720144114974393,
+              :br-x -0.27720144114974393,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3800121734917662,
+              :bl-x -0.3800121734917662,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.29902792722991617,
+              :br-x -0.29902792722991617,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3953053584257224,
+              :bl-x -0.3953053584257224,
+              :tl-y 0.6547490106731895,
+              :bl-y 0.6547490106731895,
+              :tr-x -0.3092025190600152,
+              :br-x -0.3092025190600152,
+              :tr-y 0.6923866636451731,
+              :br-y 0.6923866636451731}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3953053584257224,
+              :bl-x -0.3953053584257224,
+              :tl-y -0.6547490106731895,
+              :bl-y -0.6547490106731895,
+              :tr-x -0.3092025190600152,
+              :br-x -0.3092025190600152,
+              :tr-y -0.6923866636451731,
+              :br-y -0.6923866636451731}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3953053584257224,
+              :bl-x -0.3953053584257224,
+              :tl-y -0.6547490106731895,
+              :bl-y -0.6547490106731895,
+              :tr-x -0.3092025190600152,
+              :br-x -0.3092025190600152,
+              :tr-y -0.6923866636451731,
+              :br-y -0.6923866636451731}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3814286711017074,
+              :bl-x -0.3814286711017074,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.2953849583763372,
+              :br-x -0.2953849583763372,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3953053584257224,
+              :bl-x -0.3953053584257224,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.3092025190600152,
+              :br-x -0.3092025190600152,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "7bc14d2f-5f95-3404-b89f-09caefb9dcd9",
+        :enabled? true,
+        :effects
+        [{:id #uuid "e8efaa56-07f9-309e-99bf-b579cac88ae2",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.27720144114974393,
+           :bl-x -0.27720144114974393,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.19800196825691005,
+           :br-x -0.19800196825691005,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.27720144114974393,
+              :bl-x -0.27720144114974393,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.19800196825691005,
+              :br-x -0.19800196825691005,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.29902792722991617,
+              :bl-x -0.29902792722991617,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.21744829039218005,
+              :br-x -0.21744829039218005,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3092025190600152,
+              :bl-x -0.3092025190600152,
+              :tl-y 0.6923866636451731,
+              :bl-y 0.6923866636451731,
+              :tr-x -0.22179546634443242,
+              :br-x -0.22179546634443242,
+              :tr-y 0.7206153565740278,
+              :br-y 0.7206153565740278}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3092025190600152,
+              :bl-x -0.3092025190600152,
+              :tl-y -0.6923866636451731,
+              :bl-y -0.6923866636451731,
+              :tr-x -0.22179546634443242,
+              :br-x -0.22179546634443242,
+              :tr-y -0.7206153565740278,
+              :br-y -0.7206153565740278}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3092025190600152,
+              :bl-x -0.3092025190600152,
+              :tl-y -0.6923866636451731,
+              :bl-y -0.6923866636451731,
+              :tr-x -0.22179546634443242,
+              :br-x -0.22179546634443242,
+              :tr-y -0.7206153565740278,
+              :br-y -0.7206153565740278}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.2953849583763372,
+              :bl-x -0.2953849583763372,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.20830630984100304,
+              :br-x -0.20830630984100304,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.3092025190600152,
+              :bl-x -0.3092025190600152,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.22179546634443242,
+              :br-x -0.22179546634443242,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "70620c07-4f55-312f-822a-4e7ad44b08e9",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8701a80c-88ca-3961-ae89-886d9b7521b7",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.19800196825691005,
+           :bl-x -0.19800196825691005,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.11880261050492708,
+           :br-x -0.11880261050492708,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.19800196825691005,
+              :bl-x -0.19800196825691005,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.11880261050492708,
+              :br-x -0.11880261050492708,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.21744829039218005,
+              :bl-x -0.21744829039218005,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.13540136323412222,
+              :br-x -0.13540136323412222,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.22179546634443242,
+              :bl-x -0.22179546634443242,
+              :tl-y 0.7206153565740278,
+              :bl-y 0.7206153565740278,
+              :tr-x -0.13345681215318272,
+              :br-x -0.13345681215318272,
+              :tr-y 0.739435089459753,
+              :br-y 0.739435089459753}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.22179546634443242,
+              :bl-x -0.22179546634443242,
+              :tl-y -0.7206153565740278,
+              :bl-y -0.7206153565740278,
+              :tr-x -0.13345681215318272,
+              :br-x -0.13345681215318272,
+              :tr-y -0.739435089459753,
+              :br-y -0.739435089459753}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.22179546634443242,
+              :bl-x -0.22179546634443242,
+              :tl-y -0.7206153565740278,
+              :bl-y -0.7206153565740278,
+              :tr-x -0.13345681215318272,
+              :br-x -0.13345681215318272,
+              :tr-y -0.739435089459753,
+              :br-y -0.739435089459753}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.20830630984100304,
+              :bl-x -0.20830630984100304,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.1205304071386785,
+              :br-x -0.1205304071386785,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.22179546634443242,
+              :bl-x -0.22179546634443242,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.13345681215318272,
+              :br-x -0.13345681215318272,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "c0c9e158-51a4-3ca0-966a-bd94f6b35105",
+        :enabled? true,
+        :effects
+        [{:id #uuid "b00c23c1-e80b-33b2-ba12-4809b33b4f90",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.11880261050492708,
+           :bl-x -0.11880261050492708,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x -0.03960337926431299,
+           :br-x -0.03960337926431299,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.11880261050492708,
+              :bl-x -0.11880261050492708,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.03960337926431299,
+              :br-x -0.03960337926431299,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.13540136323412222,
+              :bl-x -0.13540136323412222,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.05301524601130655,
+              :br-x -0.05301524601130655,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.13345681215318272,
+              :bl-x -0.13345681215318272,
+              :tl-y 0.739435089459753,
+              :bl-y 0.739435089459753,
+              :tr-x -0.044559168360474834,
+              :br-x -0.044559168360474834,
+              :tr-y 0.7488458623023487,
+              :br-y 0.7488458623023487}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.13345681215318272,
+              :bl-x -0.13345681215318272,
+              :tl-y -0.739435089459753,
+              :bl-y -0.739435089459753,
+              :tr-x -0.044559168360474834,
+              :br-x -0.044559168360474834,
+              :tr-y -0.7488458623023487,
+              :br-y -0.7488458623023487}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.13345681215318272,
+              :bl-x -0.13345681215318272,
+              :tl-y -0.739435089459753,
+              :bl-y -0.739435089459753,
+              :tr-x -0.044559168360474834,
+              :br-x -0.044559168360474834,
+              :tr-y -0.7488458623023487,
+              :br-y -0.7488458623023487}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.1205304071386785,
+              :bl-x -0.1205304071386785,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.03239493191233744,
+              :br-x -0.03239493191233744,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.13345681215318272,
+              :bl-x -0.13345681215318272,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x -0.044559168360474834,
+              :br-x -0.044559168360474834,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "355e6b44-642f-30d1-9946-5b00769e11bf",
+        :enabled? true,
+        :effects
+        [{:id #uuid "661685b6-4915-324a-89c2-cbf34f6a60b0",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x -0.03960337926431299,
+           :bl-x -0.03960337926431299,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.03959571409441419,
+           :br-x 0.03959571409441419,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.03960337926431299,
+              :bl-x -0.03960337926431299,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.03959571409441419,
+              :br-x 0.03959571409441419,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.05301524601130655,
+              :bl-x -0.05301524601130655,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.029581961020702752,
+              :br-x 0.029581961020702752,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.044559168360474834,
+              :bl-x -0.044559168360474834,
+              :tl-y 0.7488458623023487,
+              :bl-y 0.7488458623023487,
+              :tr-x 0.044524853159482534,
+              :br-x 0.044524853159482534,
+              :tr-y 0.7488476751018156,
+              :br-y 0.7488476751018156}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.044559168360474834,
+              :bl-x -0.044559168360474834,
+              :tl-y -0.7488458623023487,
+              :bl-y -0.7488458623023487,
+              :tr-x 0.044524853159482534,
+              :br-x 0.044524853159482534,
+              :tr-y -0.7488476751018156,
+              :br-y -0.7488476751018156}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.044559168360474834,
+              :bl-x -0.044559168360474834,
+              :tl-y -0.7488458623023487,
+              :bl-y -0.7488458623023487,
+              :tr-x 0.044524853159482534,
+              :br-x 0.044524853159482534,
+              :tr-y -0.7488476751018156,
+              :br-y -0.7488476751018156}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.03239493191233744,
+              :bl-x -0.03239493191233744,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.05576243419504641,
+              :br-x 0.05576243419504641,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x -0.044559168360474834,
+              :bl-x -0.044559168360474834,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.044524853159482534,
+              :br-x 0.044524853159482534,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "e1c9cdf5-69b2-35fe-8d1e-223263f29580",
+        :enabled? true,
+        :effects
+        [{:id #uuid "c93cab6c-c179-329b-9d7c-2b30aa259a08",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.03959571409441419,
+           :bl-x 0.03959571409441419,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.11879465820073652,
+           :br-x 0.11879465820073652,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.03959571409441419,
+              :bl-x 0.03959571409441419,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.11879465820073652,
+              :br-x 0.11879465820073652,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.029581961020702752,
+              :bl-x 0.029581961020702752,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.11226215760634159,
+              :br-x 0.11226215760634159,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.044524853159482534,
+              :bl-x 0.044524853159482534,
+              :tl-y 0.7488476751018156,
+              :bl-y 0.7488476751018156,
+              :tr-x 0.13342264053248065,
+              :br-x 0.13342264053248065,
+              :tr-y 0.7394405278581532,
+              :br-y 0.7394405278581532}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.044524853159482534,
+              :bl-x 0.044524853159482534,
+              :tl-y -0.7488476751018156,
+              :bl-y -0.7488476751018156,
+              :tr-x 0.13342264053248065,
+              :br-x 0.13342264053248065,
+              :tr-y -0.7394405278581532,
+              :br-y -0.7394405278581532}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.044524853159482534,
+              :bl-x 0.044524853159482534,
+              :tl-y -0.7488476751018156,
+              :bl-y -0.7488476751018156,
+              :tr-x 0.13342264053248065,
+              :br-x 0.13342264053248065,
+              :tr-y -0.7394405278581532,
+              :br-y -0.7394405278581532}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.05576243419504641,
+              :bl-x 0.05576243419504641,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.14360400954049926,
+              :br-x 0.14360400954049926,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.044524853159482534,
+              :bl-x 0.044524853159482534,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.13342264053248065,
+              :br-x 0.13342264053248065,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "2cf59f6a-2e35-3f7a-a415-aece748a4a70",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1c5c3e14-35e9-3a3d-aa17-f6be2455e495",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.11879465820073652,
+           :bl-x 0.11879465820073652,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.19799344168413582,
+           :br-x 0.19799344168413582,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.11879465820073652,
+              :bl-x 0.11879465820073652,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.19799344168413582,
+              :br-x 0.19799344168413582,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.11226215760634159,
+              :bl-x 0.11226215760634159,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.19489724349004567,
+              :br-x 0.19489724349004567,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.13342264053248065,
+              :bl-x 0.13342264053248065,
+              :tl-y 0.7394405278581532,
+              :bl-y 0.7394405278581532,
+              :tr-x 0.22176158188431058,
+              :br-x 0.22176158188431058,
+              :tr-y 0.7206244205713616,
+              :br-y 0.7206244205713616}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.13342264053248065,
+              :bl-x 0.13342264053248065,
+              :tl-y -0.7394405278581532,
+              :bl-y -0.7394405278581532,
+              :tr-x 0.22176158188431058,
+              :br-x 0.22176158188431058,
+              :tr-y -0.7206244205713616,
+              :br-y -0.7206244205713616}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.13342264053248065,
+              :bl-x 0.13342264053248065,
+              :tl-y -0.7394405278581532,
+              :bl-y -0.7394405278581532,
+              :tr-x 0.22176158188431058,
+              :br-x 0.22176158188431058,
+              :tr-y -0.7206244205713616,
+              :br-y -0.7206244205713616}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.14360400954049926,
+              :bl-x 0.14360400954049926,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.23079211248104706,
+              :br-x 0.23079211248104706,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.13342264053248065,
+              :bl-x 0.13342264053248065,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.22176158188431058,
+              :br-x 0.22176158188431058,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "532f06d6-924d-3634-8b10-625adf75adfd",
+        :enabled? true,
+        :effects
+        [{:id #uuid "738a3191-c15f-3683-963a-5fc7921d4a37",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.19799344168413582,
+           :bl-x 0.19799344168413582,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.27719205317409445,
+           :br-x 0.27719205317409445,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.19799344168413582,
+              :bl-x 0.19799344168413582,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.27719205317409445,
+              :br-x 0.27719205317409445,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.19489724349004567,
+              :bl-x 0.19489724349004567,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.2773591184162513,
+              :br-x 0.2773591184162513,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.22176158188431058,
+              :bl-x 0.22176158188431058,
+              :tl-y 0.7206244205713616,
+              :bl-y 0.7206244205713616,
+              :tr-x 0.309169065340764,
+              :br-x 0.309169065340764,
+              :tr-y 0.6923993532414406,
+              :br-y 0.6923993532414406}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.22176158188431058,
+              :bl-x 0.22176158188431058,
+              :tl-y -0.7206244205713616,
+              :bl-y -0.7206244205713616,
+              :tr-x 0.309169065340764,
+              :br-x 0.309169065340764,
+              :tr-y -0.6923993532414406,
+              :br-y -0.6923993532414406}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.22176158188431058,
+              :bl-x 0.22176158188431058,
+              :tl-y -0.7206244205713616,
+              :bl-y -0.7206244205713616,
+              :tr-x 0.309169065340764,
+              :br-x 0.309169065340764,
+              :tr-y -0.6923993532414406,
+              :br-y -0.6923993532414406}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.23079211248104706,
+              :bl-x 0.23079211248104706,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.3169890613737165,
+              :br-x 0.3169890613737165,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.22176158188431058,
+              :bl-x 0.22176158188431058,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.309169065340764,
+              :br-x 0.309169065340764,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "1e97b5bb-c672-3117-b962-a126a864d6b7",
+        :enabled? true,
+        :effects
+        [{:id #uuid "92249c6c-bc33-3cdf-8f78-b810208b0ed5",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.27719205317409445,
+           :bl-x 0.27719205317409445,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.3563904813000946,
+           :br-x 0.3563904813000946,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.27719205317409445,
+              :bl-x 0.27719205317409445,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.3563904813000946,
+              :br-x 0.3563904813000946,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.2773591184162513,
+              :bl-x 0.2773591184162513,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.3595196821293946,
+              :br-x 0.3595196821293946,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.309169065340764,
+              :bl-x 0.309169065340764,
+              :tl-y 0.6923993532414406,
+              :bl-y 0.6923993532414406,
+              :tr-x 0.3952724790276324,
+              :br-x 0.3952724790276324,
+              :tr-y 0.6547653258683905,
+              :br-y 0.6547653258683905}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.309169065340764,
+              :bl-x 0.309169065340764,
+              :tl-y -0.6923993532414406,
+              :bl-y -0.6923993532414406,
+              :tr-x 0.3952724790276324,
+              :br-x 0.3952724790276324,
+              :tr-y -0.6547653258683905,
+              :br-y -0.6547653258683905}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.309169065340764,
+              :bl-x 0.309169065340764,
+              :tl-y -0.6923993532414406,
+              :bl-y -0.6923993532414406,
+              :tr-x 0.3952724790276324,
+              :br-x 0.3952724790276324,
+              :tr-y -0.6547653258683905,
+              :br-y -0.6547653258683905}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3169890613737165,
+              :bl-x 0.3169890613737165,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.40185717457553405,
+              :br-x 0.40185717457553405,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.309169065340764,
+              :bl-x 0.309169065340764,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.3952724790276324,
+              :br-x 0.3952724790276324,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "e67f1a9b-4adf-3511-b68e-a621d825c0d9",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f7c4ba77-3ffc-3f12-8a2e-7700244b69a5",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.3563904813000946,
+           :bl-x 0.3563904813000946,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.43558871469161775,
+           :br-x 0.43558871469161775,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3563904813000946,
+              :bl-x 0.3563904813000946,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.43558871469161775,
+              :br-x 0.43558871469161775,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3595196821293946,
+              :bl-x 0.3595196821293946,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.44125083437391077,
+              :br-x 0.44125083437391077,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3952724790276324,
+              :bl-x 0.3952724790276324,
+              :tl-y 0.6547653258683905,
+              :bl-y 0.6547653258683905,
+              :tr-x 0.47969921107070645,
+              :br-x 0.47969921107070645,
+              :tr-y 0.6077223384522112,
+              :br-y 0.6077223384522112}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3952724790276324,
+              :bl-x 0.3952724790276324,
+              :tl-y -0.6547653258683905,
+              :bl-y -0.6547653258683905,
+              :tr-x 0.47969921107070645,
+              :br-x 0.47969921107070645,
+              :tr-y -0.6077223384522112,
+              :br-y -0.6077223384522112}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3952724790276324,
+              :bl-x 0.3952724790276324,
+              :tl-y -0.6547653258683905,
+              :bl-y -0.6547653258683905,
+              :tr-x 0.47969921107070645,
+              :br-x 0.47969921107070645,
+              :tr-y -0.6077223384522112,
+              :br-y -0.6077223384522112}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.40185717457553405,
+              :bl-x 0.40185717457553405,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.48505877044352513,
+              :br-x 0.48505877044352513,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.3952724790276324,
+              :bl-x 0.3952724790276324,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.47969921107070645,
+              :br-x 0.47969921107070645,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "452b093b-b12e-3049-99c0-298c44d1eecd",
+        :enabled? true,
+        :effects
+        [{:id #uuid "7777b7dd-b7ea-3016-b64d-e5d8cb303c56",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.43558871469161775,
+           :bl-x 0.43558871469161775,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.514786741978146,
+           :br-x 0.514786741978146,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.43558871469161775,
+              :bl-x 0.43558871469161775,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.514786741978146,
+              :br-x 0.514786741978146,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.44125083437391077,
+              :bl-x 0.44125083437391077,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.5224244748942358,
+              :br-x 0.5224244748942358,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.47969921107070645,
+              :bl-x 0.47969921107070645,
+              :tl-y 0.6077223384522112,
+              :bl-y 0.6077223384522112,
+              :tr-x 0.5620766495957775,
+              :br-x 0.5620766495957775,
+              :tr-y 0.5512703909929026,
+              :br-y 0.5512703909929026}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.47969921107070645,
+              :bl-x 0.47969921107070645,
+              :tl-y -0.6077223384522112,
+              :bl-y -0.6077223384522112,
+              :tr-x 0.5620766495957775,
+              :br-x 0.5620766495957775,
+              :tr-y -0.5512703909929026,
+              :br-y -0.5512703909929026}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.47969921107070645,
+              :bl-x 0.47969921107070645,
+              :tl-y -0.6077223384522112,
+              :bl-y -0.6077223384522112,
+              :tr-x 0.5620766495957775,
+              :br-x 0.5620766495957775,
+              :tr-y -0.5512703909929026,
+              :br-y -0.5512703909929026}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.48505877044352513,
+              :bl-x 0.48505877044352513,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.5662561673347163,
+              :br-x 0.5662561673347163,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.47969921107070645,
+              :bl-x 0.47969921107070645,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.5620766495957775,
+              :br-x 0.5620766495957775,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "990883a7-6a35-389f-8b9f-f779361487cc",
+        :enabled? true,
+        :effects
+        [{:id #uuid "870bef54-3fed-3db5-a25b-b64aa1498469",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.514786741978146,
+           :bl-x 0.514786741978146,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.5939845517891617,
+           :br-x 0.5939845517891617,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.514786741978146,
+              :bl-x 0.514786741978146,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.5939845517891617,
+              :br-x 0.5939845517891617,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5224244748942358,
+              :bl-x 0.5224244748942358,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.6029125034348062,
+              :br-x 0.6029125034348062,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5620766495957775,
+              :bl-x 0.5620766495957775,
+              :tl-y 0.5512703909929026,
+              :bl-y 0.5512703909929026,
+              :tr-x 0.6420321827286372,
+              :br-x 0.6420321827286372,
+              :tr-y 0.48540948349046487,
+              :br-y 0.48540948349046487}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5620766495957775,
+              :bl-x 0.5620766495957775,
+              :tl-y -0.5512703909929026,
+              :bl-y -0.5512703909929026,
+              :tr-x 0.6420321827286372,
+              :br-x 0.6420321827286372,
+              :tr-y -0.48540948349046487,
+              :br-y -0.48540948349046487}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5620766495957775,
+              :bl-x 0.5620766495957775,
+              :tl-y -0.5512703909929026,
+              :bl-y -0.5512703909929026,
+              :tr-x 0.6420321827286372,
+              :br-x 0.6420321827286372,
+              :tr-y -0.48540948349046487,
+              :br-y -0.48540948349046487}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5662561673347163,
+              :bl-x 0.5662561673347163,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.6451116836061339,
+              :br-x 0.6451116836061339,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5620766495957775,
+              :bl-x 0.5620766495957775,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.6420321827286372,
+              :br-x 0.6420321827286372,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "4a9d31c8-af0a-325b-a7de-05646e129375",
+        :enabled? true,
+        :effects
+        [{:id #uuid "c297ece7-b048-3a1c-bf90-5cf1878e1691",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.5939845517891617,
+           :bl-x 0.5939845517891617,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.6731821327541462,
+           :br-x 0.6731821327541462,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.5939845517891617,
+              :bl-x 0.5939845517891617,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.6731821327541462,
+              :br-x 0.6731821327541462,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6029125034348062,
+              :bl-x 0.6029125034348062,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.6825868197400569,
+              :br-x 0.6825868197400569,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6420321827286372,
+              :bl-x 0.6420321827286372,
+              :tl-y 0.48540948349046487,
+              :bl-y 0.48540948349046487,
+              :tr-x 0.7191931985950761,
+              :br-x 0.7191931985950761,
+              :tr-y 0.4101396159448982,
+              :br-y 0.4101396159448982}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6420321827286372,
+              :bl-x 0.6420321827286372,
+              :tl-y -0.48540948349046487,
+              :bl-y -0.48540948349046487,
+              :tr-x 0.7191931985950761,
+              :br-x 0.7191931985950761,
+              :tr-y -0.4101396159448982,
+              :br-y -0.4101396159448982}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6420321827286372,
+              :bl-x 0.6420321827286372,
+              :tl-y -0.48540948349046487,
+              :bl-y -0.48540948349046487,
+              :tr-x 0.7191931985950761,
+              :br-x 0.7191931985950761,
+              :tr-y -0.4101396159448982,
+              :br-y -0.4101396159448982}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6451116836061339,
+              :bl-x 0.6451116836061339,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.7212876376148036,
+              :br-x 0.7212876376148036,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6420321827286372,
+              :bl-x 0.6420321827286372,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.7191931985950761,
+              :br-x 0.7191931985950761,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "5cc75669-ba74-3a9c-b33b-07eac1b1c845",
+        :enabled? true,
+        :effects
+        [{:id #uuid "a5027c0f-d636-338f-a09f-06c479a7a96b",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.6731821327541462,
+           :bl-x 0.6731821327541462,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.7523794735025825,
+           :br-x 0.7523794735025825,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6731821327541462,
+              :bl-x 0.6731821327541462,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.7523794735025825,
+              :br-x 0.7523794735025825,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.6825868197400569,
+              :bl-x 0.6825868197400569,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.7613193235544249,
+              :br-x 0.7613193235544249,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7191931985950761,
+              :bl-x 0.7191931985950761,
+              :tl-y 0.4101396159448982,
+              :bl-y 0.4101396159448982,
+              :tr-x 0.7931870853208867,
+              :br-x 0.7931870853208867,
+              :tr-y 0.3254607883562018,
+              :br-y 0.3254607883562018}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7191931985950761,
+              :bl-x 0.7191931985950761,
+              :tl-y -0.4101396159448982,
+              :bl-y -0.4101396159448982,
+              :tr-x 0.7931870853208867,
+              :br-x 0.7931870853208867,
+              :tr-y -0.3254607883562018,
+              :br-y -0.3254607883562018}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7191931985950761,
+              :bl-x 0.7191931985950761,
+              :tl-y -0.4101396159448982,
+              :bl-y -0.4101396159448982,
+              :tr-x 0.7931870853208867,
+              :br-x 0.7931870853208867,
+              :tr-y -0.3254607883562018,
+              :br-y -0.3254607883562018}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7212876376148036,
+              :bl-x 0.7212876376148036,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.7944463477177528,
+              :br-x 0.7944463477177528,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7191931985950761,
+              :bl-x 0.7191931985950761,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.7931870853208867,
+              :br-x 0.7931870853208867,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "28f67a22-ce03-3880-84eb-be9edfacca77",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f281866f-ef11-3a04-ae20-4b434838b552",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.7523794735025825,
+           :bl-x 0.7523794735025825,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.8315765626639521,
+           :br-x 0.8315765626639521,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7523794735025825,
+              :bl-x 0.7523794735025825,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.8315765626639521,
+              :br-x 0.8315765626639521,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7613193235544249,
+              :bl-x 0.7613193235544249,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.8389819146223455,
+              :br-x 0.8389819146223455,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7931870853208867,
+              :bl-x 0.7931870853208867,
+              :tl-y 0.3254607883562018,
+              :bl-y 0.3254607883562018,
+              :tr-x 0.8636412310318593,
+              :br-x 0.8636412310318593,
+              :tr-y 0.23137300072437628,
+              :br-y 0.23137300072437628}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7931870853208867,
+              :bl-x 0.7931870853208867,
+              :tl-y -0.3254607883562018,
+              :bl-y -0.3254607883562018,
+              :tr-x 0.8636412310318593,
+              :br-x 0.8636412310318593,
+              :tr-y -0.23137300072437628,
+              :br-y -0.23137300072437628}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7931870853208867,
+              :bl-x 0.7931870853208867,
+              :tl-y -0.3254607883562018,
+              :bl-y -0.3254607883562018,
+              :tr-x 0.8636412310318593,
+              :br-x 0.8636412310318593,
+              :tr-y -0.23137300072437628,
+              :br-y -0.23137300072437628}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7944463477177528,
+              :bl-x 0.7944463477177528,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.8642501322720069,
+              :br-x 0.8642501322720069,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.7931870853208867,
+              :bl-x 0.7931870853208867,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.8636412310318593,
+              :br-x 0.8636412310318593,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "3e6c156f-1b63-3ae2-955d-0315eea0c446",
+        :enabled? true,
+        :effects
+        [{:id #uuid "25ecf1e5-96b7-31d9-9638-1fb69ae802a8",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.8315765626639521,
+           :bl-x 0.8315765626639521,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.9107733888677366,
+           :br-x 0.9107733888677366,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8315765626639521,
+              :bl-x 0.8315765626639521,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9107733888677366,
+              :br-x 0.9107733888677366,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8389819146223455,
+              :bl-x 0.8389819146223455,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9154464926882544,
+              :br-x 0.9154464926882544,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8636412310318593,
+              :bl-x 0.8636412310318593,
+              :tl-y 0.23137300072437628,
+              :bl-y 0.23137300072437628,
+              :tr-x 0.9301830238537854,
+              :br-x 0.9301830238537854,
+              :tr-y 0.12787625304942188,
+              :br-y 0.12787625304942188}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8636412310318593,
+              :bl-x 0.8636412310318593,
+              :tl-y -0.23137300072437628,
+              :bl-y -0.23137300072437628,
+              :tr-x 0.9301830238537854,
+              :br-x 0.9301830238537854,
+              :tr-y -0.12787625304942188,
+              :br-y -0.12787625304942188}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8636412310318593,
+              :bl-x 0.8636412310318593,
+              :tl-y -0.23137300072437628,
+              :bl-y -0.23137300072437628,
+              :tr-x 0.9301830238537854,
+              :br-x 0.9301830238537854,
+              :tr-y -0.12787625304942188,
+              :br-y -0.12787625304942188}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8642501322720069,
+              :bl-x 0.8642501322720069,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.930361309634592,
+              :br-x 0.930361309634592,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.8636412310318593,
+              :bl-x 0.8636412310318593,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9301830238537854,
+              :br-x 0.9301830238537854,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 9}}
+       {:id #uuid "a27ab131-7b3b-3a93-922a-e49aba1fd5ec",
+        :enabled? true,
+        :effects
+        [{:id #uuid "af73f749-cdea-3062-9a25-97c04a0998e3",
+          :type :effect,
+          :effect-id :corner-pin,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:tl-x 0.9107733888677366,
+           :bl-x 0.9107733888677366,
+           :tl-y 0.0,
+           :bl-y 0.0,
+           :tr-x 0.9899699407434188,
+           :br-x 0.9899699407434188,
+           :tr-y 0.0,
+           :br-y 0.0},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :time,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 16.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.9107733888677366,
+              :bl-x 0.9107733888677366,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9899699407434188,
+              :br-x 0.9899699407434188,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.1,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.9154464926882544,
+              :bl-x 0.9154464926882544,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9905849574965881,
+              :br-x 0.9905849574965881,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.9301830238537854,
+              :bl-x 0.9301830238537854,
+              :tl-y 0.12787625304942188,
+              :bl-y 0.12787625304942188,
+              :tr-x 0.9924398519124564,
+              :br-x 0.9924398519124564,
+              :tr-y 0.014970545331337968,
+              :br-y 0.014970545331337968}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.9301830238537854,
+              :bl-x 0.9301830238537854,
+              :tl-y -0.12787625304942188,
+              :bl-y -0.12787625304942188,
+              :tr-x 0.9924398519124564,
+              :br-x 0.9924398519124564,
+              :tr-y -0.014970545331337968,
+              :br-y -0.014970545331337968}}
+            {:position 0.76,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.9301830238537854,
+              :bl-x 0.9301830238537854,
+              :tl-y -0.12787625304942188,
+              :bl-y -0.12787625304942188,
+              :tr-x 0.9924398519124564,
+              :br-x 0.9924398519124564,
+              :tr-y -0.014970545331337968,
+              :br-y -0.014970545331337968}}
+            {:position 0.9,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.930361309634592,
+              :bl-x 0.930361309634592,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9924421981625349,
+              :br-x 0.9924421981625349,
+              :tr-y 0.0,
+              :br-y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:tl-x 0.9301830238537854,
+              :bl-x 0.9301830238537854,
+              :tl-y 0.0,
+              :bl-y 0.0,
+              :tr-x 0.9924398519124564,
+              :br-x 0.9924398519124564,
+              :tr-y 0.0,
+              :br-y 0.0}}]}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 2,
+         :num-points 9}}]}],
+    :name "Bend"},
+   [2 2]
+   {:items
+    [{:id #uuid "54049d3e-9b77-3a6e-bda3-c25e37a6da6d",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
       :params
       {:red 1.0,
        :green 1.0,
-       :blue 1.0,
-       :turns 3,
-       :start-radius 0.1,
-       :end-radius 0.5,
-       :num-points 128},
-      :effects [],
-      :enabled? true}]},
-   [5 0]
+       :blue 0.0,
+       :radius 0.25,
+       :num-points 128}}],
+    :name "Yellow Ring"},
+   [0 0]
    {:items
-    [{:type :preset,
-      :id #uuid "715719b9-5d8d-44cd-b14b-d30ba5830dfe",
-      :preset-id :wave,
+    [{:id #uuid "d35e5a4f-cdcc-3c40-aab1-c7babb02347b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "8297823f-0541-353e-ac86-2883ef9fbce5",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.9798990210408411,
+         :y-scale 1.9798990210408411,
+         :uniform? false}}
+       {:id #uuid "2abfbe68-b42f-3640-963a-90c48a005d5d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}],
+      :type :preset,
+      :preset-id :square,
       :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :amplitude 0.3,
-       :frequency 2,
-       :num-points 64},
-      :effects [],
-      :enabled? true}]},
-   [6 0]
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
+    :name "Box"},
+   [1 0]
    {:items
-    [{:type :preset,
-      :id #uuid "88b1dcb0-10dd-4a91-8c4f-8fb7a9951911",
-      :preset-id :beam-fan,
+    [{:id #uuid "42489e11-a13b-37b9-a2ca-950a5b66ea87",
+      :enabled? true,
+      :effects
+      [{:id #uuid "8f0eeaac-1551-32fc-aa5c-8da228ea58aa",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.3859292978693347,
+         :y-scale 1.3859292978693347,
+         :uniform? false}}
+       {:id #uuid "04cce456-6d63-38d3-85f8-95c3303eb423",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "1a15729d-fc14-307e-8df3-685b007970fa",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}],
+      :type :preset,
+      :preset-id :square,
       :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :num-points 8,
-       :repeats-per-beam 1},
-      :effects [],
-      :enabled? true}]},
-   [7 0]
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Diamond"},
+   [2 3]
    {:items
-    [{:type :preset,
-      :id #uuid "a9de06bf-28d4-4c88-93ab-05989f502b56",
+    [{:id #uuid "112c1860-f243-3cb9-b544-63f2ace6de56",
+      :enabled? true,
+      :effects
+      [{:id #uuid "8fae203c-144d-30ae-be7c-0cebd81e409e",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 360.0,
+          :max 0.0,
+          :period 16.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
       :preset-id :horizontal-line,
       :params
-      {:red 1.0, :green 1.0, :blue 1.0, :length 1.0, :num-points 64},
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9800000047685171,
+       :num-points 201}}
+     {:id #uuid "e9bdac3d-33f4-3e03-9cdd-6133df656475",
+      :enabled? true,
       :effects [],
-      :enabled? true}]}},
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9800000047685171,
+       :num-points 201}}],
+    :name "Half Sweep"},
+   [7 2]
+   {:items
+    [{:id #uuid "ac19aa0d-0f89-3f30-a278-38b92500c470",
+      :enabled? true,
+      :effects [],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "c91a2887-edd6-3930-877e-5b429382eaf0",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9b098834-cede-3885-9aca-adc43d050afa",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max -0.0,
+            :period 8.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "e8954372-c955-310b-88ea-5989e1967bdd",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.5, :y 0.0}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.25,
+         :num-points 128}}
+       {:id #uuid "fe193670-7e36-3ce3-9b7f-179067660568",
+        :enabled? true,
+        :effects
+        [{:id #uuid "e22928ab-a600-3208-8180-dad9fafae8f7",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max -0.0,
+            :period 8.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "61edd746-37be-37f6-88f3-916b022128ad",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.010000000409794438, :y 0.0}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.25,
+         :num-points 128}}
+       {:id #uuid "6593a999-005d-36fe-8385-f5db36033225",
+        :enabled? true,
+        :effects
+        [{:id #uuid "0c63dbe6-674e-3aa1-bb19-f54e56cecff2",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max -0.0,
+            :period 8.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "56f1cdc8-c9aa-3605-bd8c-1951fbe249a0",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.5199999952314829, :y 0.0}}],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.24000000238425856,
+         :num-points 128}}
+       {:id #uuid "213b5b8a-c19e-39b1-a370-7cc444a37a0b",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.9600000095370342,
+         :num-points 128}}]}],
+    :name "Rings in a Ring"},
+   [3 3]
+   {:items
+    [{:id #uuid "3dfc45aa-25fc-3766-906c-fb64aefb53af",
+      :enabled? true,
+      :effects
+      [{:id #uuid "c677751d-4a8d-3508-9b51-3fc68f89ebc3",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x-scale 0.0, :y-scale 1, :uniform? false},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 12.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}
+          {:position 0.4950000011921293,
+           :interpolation :linear,
+           :params {:x-scale 1, :y-scale 1, :uniform? false}}
+          {:position 0.5,
+           :interpolation :linear,
+           :params {:x-scale 1, :y-scale 1, :uniform? false}}
+          {:position 0.5049999984899793,
+           :interpolation :linear,
+           :params {:x-scale 1, :y-scale 1, :uniform? false}}
+          {:position 0.8,
+           :interpolation :linear,
+           :params
+           {:x-scale 0.40404036453504105, :y-scale 1, :uniform? false}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}]}}
+       {:id #uuid "af420740-a5e4-35a7-b2fb-7e48539ae75f",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.007782219916379284, :y -0.695364238410596}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9800000047685171,
+       :num-points 201}}],
+    :name "Growing Line"},
+   [1 1]
+   {:items
+    [{:id #uuid "f8306102-89e8-3d64-9095-e28971c5e840",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5bf1ec82-6d45-3c1b-b9a0-e1ec925eaf82",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "820aba1f-5672-34c0-8ff8-3e6a8a351e4d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :size 0.9899495105204206,
+       :num-points 51}}],
+    :name "Turning Square"},
+   [6 3]
+   {:items
+    [{:id #uuid "55e43e27-0e0e-32a5-bcb6-aad2bc7f83c8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "390f8a69-de12-3c2f-a60d-11a63f9e3be5",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 30.0,
+          :max -30.0,
+          :period 2.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "131fb386-639a-34e6-b882-4c81b0a3ba77",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 1},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :pos-x,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 4.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.2750022788882107,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.2750022888882107,
+           :interpolation :linear,
+           :params {:amount 1}}
+          {:position 0.6250038148136845,
+           :interpolation :linear,
+           :params {:amount 1}}
+          {:position 0.6250038248136845,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1, :interpolation :linear, :params {:amount 0}}]}}
+       {:id #uuid "953df9a6-d8d9-3619-bd68-68b00c655614",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 330.0,
+          :max -30.0,
+          :period 6.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "8fed35f9-982d-31b1-a76a-669d8a2e55ae",
+        :enabled? true,
+        :effects
+        [{:id #uuid "010a64e2-01e7-3565-b4cf-1ba603ff6a25",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1, :green 1, :blue 1},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :point-index,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 4.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 0.0}}
+            {:position 0.004975124378109453,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 0.0}}
+            {:position 0.009950248756218905,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.06274509803921569, :blue 0.0}}
+            {:position 0.07960199004975124,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.5019607843137255, :blue 0.0}}
+            {:position 0.08955223880597014,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5450980392156862,
+              :blue 0.08627450980392157}}
+            {:position 0.09950248756218906,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5843137254901961,
+              :blue 0.1607843137254902}}
+            {:position 0.1044776119402985,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6039215686274509,
+              :blue 0.20784313725490197}}
+            {:position 0.12437810945273632,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6862745098039216,
+              :blue 0.3686274509803922}}
+            {:position 0.12935323383084577,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7098039215686275,
+              :blue 0.41568627450980394}}
+            {:position 0.15422885572139303,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.807843137254902,
+              :blue 0.615686274509804}}
+            {:position 0.15920398009950248,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8313725490196079,
+              :blue 0.6627450980392157}}
+            {:position 0.19900497512437812,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.996078431372549,
+              :blue 0.9921568627450981}}
+            {:position 0.20398009950248755,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.984313725490196,
+              :blue 0.9686274509803922}}
+            {:position 0.208955223880597,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9647058823529412,
+              :blue 0.9294117647058824}}
+            {:position 0.21393034825870647,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9411764705882353,
+              :blue 0.8823529411764706}}
+            {:position 0.23383084577114427,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8627450980392157,
+              :blue 0.7215686274509804}}
+            {:position 0.23880597014925373,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8392156862745098,
+              :blue 0.6745098039215687}}
+            {:position 0.25870646766169153,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7568627450980392,
+              :blue 0.5137254901960784}}
+            {:position 0.263681592039801,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7333333333333333,
+              :blue 0.4666666666666667}}
+            {:position 0.2885572139303483,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6352941176470588,
+              :blue 0.26666666666666666}}
+            {:position 0.2935323383084577,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.611764705882353,
+              :blue 0.2196078431372549}}
+            {:position 0.31343283582089554,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5294117647058824,
+              :blue 0.058823529411764705}}
+            {:position 0.31840796019900497,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5098039215686274,
+              :blue 0.011764705882352941}}
+            {:position 0.32338308457711445,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.4823529411764706, :blue 0.0}}
+            {:position 0.39800995024875624,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.01568627450980392, :blue 0.0}}
+            {:position 0.40298507462686567,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.0196078431372549, :blue 0.0}}
+            {:position 0.47761194029850745,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.48627450980392156, :blue 0.0}}
+            {:position 0.48258706467661694,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5137254901960784,
+              :blue 0.027450980392156862}}
+            {:position 0.4925373134328358,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5529411764705883,
+              :blue 0.10196078431372549}}
+            {:position 0.5074626865671642,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6196078431372549,
+              :blue 0.23529411764705882}}
+            {:position 0.5174129353233831,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6588235294117647,
+              :blue 0.30980392156862746}}
+            {:position 0.5373134328358209,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7411764705882353,
+              :blue 0.4823529411764706}}
+            {:position 0.5472636815920398,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7803921568627451,
+              :blue 0.5568627450980392}}
+            {:position 0.5621890547263682,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8431372549019608,
+              :blue 0.6901960784313725}}
+            {:position 0.572139303482587,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8823529411764706,
+              :blue 0.7647058823529411}}
+            {:position 0.5771144278606966,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9058823529411765,
+              :blue 0.8117647058823529}}
+            {:position 0.5920398009950248,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9686274509803922,
+              :blue 0.9333333333333333}}
+            {:position 0.5970149253731343,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9882352941176471,
+              :blue 0.9725490196078431}}
+            {:position 0.6019900497512438,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9921568627450981,
+              :blue 0.9803921568627451}}
+            {:position 0.6268656716417911,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8901960784313725,
+              :blue 0.7803921568627451}}
+            {:position 0.6318407960199005,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8666666666666667,
+              :blue 0.7333333333333333}}
+            {:position 0.681592039800995,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6627450980392157,
+              :blue 0.3254901960784314}}
+            {:position 0.6865671641791045,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6392156862745098,
+              :blue 0.2784313725490196}}
+            {:position 0.7064676616915423,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5607843137254902,
+              :blue 0.11764705882352941}}
+            {:position 0.7114427860696517,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5372549019607843,
+              :blue 0.07058823529411765}}
+            {:position 0.7213930348258707,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.4980392156862745, :blue 0.0}}
+            {:position 0.7960199004975125,
+             :interpolation :linear,
+             :params
+             {:red 1.0, :green 0.023529411764705882, :blue 0.0}}
+            {:position 0.8009950248756219,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.00392156862745098, :blue 0.0}}
+            {:position 0.8756218905472637,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.47843137254901963, :blue 0.0}}
+            {:position 0.8805970149253731,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5058823529411764,
+              :blue 0.00784313725490196}}
+            {:position 0.9502487562189055,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.792156862745098,
+              :blue 0.5843137254901961}}
+            {:position 0.9552238805970149,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8156862745098039,
+              :blue 0.6313725490196078}}
+            {:position 0.9651741293532339,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8549019607843137,
+              :blue 0.7058823529411765}}
+            {:position 0.9800995024875622,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9176470588235294,
+              :blue 0.8392156862745098}}
+            {:position 0.9900497512437811,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9568627450980393,
+              :blue 0.9137254901960784}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}]}}
+         {:id #uuid "e5534399-4080-3a37-b747-ef946f343959",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0,
+           :y
+           {:type :triangle,
+            :min 0.25,
+            :max 0.5,
+            :period 4.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :name "Mirror line 1",
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 1.780000052453688,
+         :num-points 201}}
+       {:id #uuid "7318da91-3eb3-3542-b792-d4f715855be3",
+        :enabled? true,
+        :effects
+        [{:id #uuid "a20bb0ae-cdb2-3fe5-8b76-23d9a81b6b01",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1, :green 1, :blue 1},
+          :keyframe-modulator
+          {:enabled? true,
+           :driver :point-index,
+           :edge-behavior :clamp,
+           :normalize? true,
+           :period 4.0,
+           :time-unit :beats,
+           :loop-mode :loop,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 0.0}}
+            {:position 0.004975124378109453,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 0.0}}
+            {:position 0.009950248756218905,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9568627450980393,
+              :blue 0.9137254901960784}}
+            {:position 0.01990049751243781,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9176470588235294,
+              :blue 0.8392156862745098}}
+            {:position 0.03482587064676617,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8549019607843137,
+              :blue 0.7058823529411765}}
+            {:position 0.04477611940298507,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8156862745098039,
+              :blue 0.6313725490196078}}
+            {:position 0.04975124378109453,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.792156862745098,
+              :blue 0.5843137254901961}}
+            {:position 0.11940298507462686,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5058823529411764,
+              :blue 0.00784313725490196}}
+            {:position 0.12437810945273632,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.47843137254901963, :blue 0.0}}
+            {:position 0.19900497512437812,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.00392156862745098, :blue 0.0}}
+            {:position 0.20398009950248755,
+             :interpolation :linear,
+             :params
+             {:red 1.0, :green 0.023529411764705882, :blue 0.0}}
+            {:position 0.27860696517412936,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.4980392156862745, :blue 0.0}}
+            {:position 0.2885572139303483,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5372549019607843,
+              :blue 0.07058823529411765}}
+            {:position 0.2935323383084577,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5607843137254902,
+              :blue 0.11764705882352941}}
+            {:position 0.31343283582089554,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6392156862745098,
+              :blue 0.2784313725490196}}
+            {:position 0.31840796019900497,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6627450980392157,
+              :blue 0.3254901960784314}}
+            {:position 0.34328358208955223,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7647058823529411,
+              :blue 0.5254901960784314}}
+            {:position 0.3482587064676617,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.788235294117647,
+              :blue 0.5725490196078431}}
+            {:position 0.3681592039800995,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8666666666666667,
+              :blue 0.7333333333333333}}
+            {:position 0.373134328358209,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8901960784313725,
+              :blue 0.7803921568627451}}
+            {:position 0.39800995024875624,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9921568627450981,
+              :blue 0.9803921568627451}}
+            {:position 0.40298507462686567,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9882352941176471,
+              :blue 0.9725490196078431}}
+            {:position 0.4228855721393035,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9058823529411765,
+              :blue 0.8117647058823529}}
+            {:position 0.42786069651741293,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8823529411764706,
+              :blue 0.7647058823529411}}
+            {:position 0.43781094527363185,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8431372549019608,
+              :blue 0.6901960784313725}}
+            {:position 0.4527363184079602,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7803921568627451,
+              :blue 0.5568627450980392}}
+            {:position 0.4626865671641791,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7411764705882353,
+              :blue 0.4823529411764706}}
+            {:position 0.48258706467661694,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6588235294117647,
+              :blue 0.30980392156862746}}
+            {:position 0.4925373134328358,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6196078431372549,
+              :blue 0.23529411764705882}}
+            {:position 0.5074626865671642,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5529411764705883,
+              :blue 0.10196078431372549}}
+            {:position 0.5174129353233831,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5137254901960784,
+              :blue 0.027450980392156862}}
+            {:position 0.5223880597014925,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.48627450980392156, :blue 0.0}}
+            {:position 0.5970149253731343,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.0196078431372549, :blue 0.0}}
+            {:position 0.6019900497512438,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.01568627450980392, :blue 0.0}}
+            {:position 0.6069651741293532,
+             :interpolation :linear,
+             :params
+             {:red 1.0, :green 0.043137254901960784, :blue 0.0}}
+            {:position 0.6766169154228856,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.4823529411764706, :blue 0.0}}
+            {:position 0.681592039800995,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5098039215686274,
+              :blue 0.011764705882352941}}
+            {:position 0.6865671641791045,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5294117647058824,
+              :blue 0.058823529411764705}}
+            {:position 0.7064676616915423,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.611764705882353,
+              :blue 0.2196078431372549}}
+            {:position 0.7114427860696517,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6352941176470588,
+              :blue 0.26666666666666666}}
+            {:position 0.736318407960199,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7333333333333333,
+              :blue 0.4666666666666667}}
+            {:position 0.7412935323383084,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7568627450980392,
+              :blue 0.5137254901960784}}
+            {:position 0.7860696517412935,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9411764705882353,
+              :blue 0.8823529411764706}}
+            {:position 0.7910447761194029,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.9647058823529412,
+              :blue 0.9294117647058824}}
+            {:position 0.7960199004975125,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.984313725490196,
+              :blue 0.9686274509803922}}
+            {:position 0.8009950248756219,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.996078431372549,
+              :blue 0.9921568627450981}}
+            {:position 0.8407960199004975,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.8313725490196079,
+              :blue 0.6627450980392157}}
+            {:position 0.845771144278607,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.807843137254902,
+              :blue 0.615686274509804}}
+            {:position 0.8706467661691543,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.7098039215686275,
+              :blue 0.41568627450980394}}
+            {:position 0.8756218905472637,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6862745098039216,
+              :blue 0.3686274509803922}}
+            {:position 0.8955223880597015,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.6039215686274509,
+              :blue 0.20784313725490197}}
+            {:position 0.900497512437811,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5843137254901961,
+              :blue 0.1607843137254902}}
+            {:position 0.9104477611940298,
+             :interpolation :linear,
+             :params
+             {:red 1.0,
+              :green 0.5450980392156862,
+              :blue 0.08627450980392157}}
+            {:position 0.9203980099502488,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.5019607843137255, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}]}}
+         {:id #uuid "dc25ffc4-8bf8-399d-b1a6-6d819877a386",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0,
+           :y
+           {:type :triangle,
+            :min -0.25,
+            :max -0.5,
+            :period 4.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :name "Mirror line 2",
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 1.780000052453688,
+         :num-points 201}}]}],
+    :name "Ember Lines"},
+   [7 3]
+   {:items
+    [{:id #uuid "abe7ae08-1763-3d28-a599-7097bf79bf6d",
+      :enabled? true,
+      :effects
+      [{:id #uuid "615c32b4-efec-3538-aab5-79b7fcc7265d",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x-scale 0.0, :y-scale 1, :uniform? false},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}
+          {:position 0.25,
+           :interpolation :linear,
+           :params {:x-scale 1, :y-scale 1, :uniform? false}}
+          {:position 0.5,
+           :interpolation :linear,
+           :params {:x-scale 1, :y-scale 1, :uniform? false}}
+          {:position 0.75,
+           :interpolation :linear,
+           :params {:x-scale 1, :y-scale 1, :uniform? false}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}]}}
+       {:id #uuid "0cfd8828-f53d-345e-be26-d3cf3f225715",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 180.0,
+          :max 0.0,
+          :period 16.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "6ab8b390-a632-3d62-a829-8c45bb8f09dd",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -90.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.0,
+       :num-points 201}}],
+    :name "Flip"},
+   [4 2]
+   {:items
+    [{:id #uuid "01f16388-2827-3f46-8997-6a0f596d0802",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 0.0,
+       :blue 0.5019607843137255,
+       :radius 0.18000000178819392,
+       :num-points 128}}],
+    :name "Pink Ring"},
+   [3 0]
+   {:items
+    [{:id #uuid "f3151d5c-8874-3a6e-83d5-7596d6fd4dc7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f4c96136-39d2-33d2-9cad-bc9af8287b6e",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.7147303036228456,
+         :y-scale 1.7147303036228456,
+         :uniform? false}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 6,
+       :outer-radius 0.5773502691896257,
+       :inner-radius 0.5,
+       :num-points 26}}],
+    :name "Hexagon"},
+   [5 3]
+   {:items
+    [{:id #uuid "a3eec0fc-5ae4-3d65-ac18-aa9135f6f4e3",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ce34cdc9-5f0f-3a77-92f3-91ca2a293fd3",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0.1},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.125,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.12502083333333333,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.1250208375,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "f2447988-e236-3b29-81b6-120781ef368a",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -38.0}}
+       {:id #uuid "d0437764-5fd4-3ff5-930b-02167c62c6e9",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.35160374767296365, :y 0.42967009491256447}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 0.5019607843137255,
+       :blue 0.5019607843137255,
+       :length 1.300000047685171,
+       :num-points 201}}
+     {:id #uuid "bd05954c-a88e-38e2-8ad4-3e476dba493c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "037c1fdf-ede4-3725-84dd-21fc60133217",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.12497916249999999,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.12497916666666667,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.125,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.25,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.25002083333333336,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.2500208375,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "612812aa-1678-3900-b063-ae08b0db4043",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -144.0}}
+       {:id #uuid "67d7085b-fac1-38e9-b052-767b1715999b",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.5390484328745384, :y 0.1718497268593402}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 0.5019607843137255,
+       :length 0.4800000047685171,
+       :num-points 201}}
+     {:id #uuid "53c49815-f685-3aae-8f4f-e29055620604",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e0cf9b7d-aa0e-3977-9c59-f2f5da5c62b1",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.2499791625,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.24997916666666667,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.25,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.375,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.37502083333333336,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.3750208375,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "f6f5ffb2-4bba-3ad8-9a76-a5425b2bcb5c",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -14.0}}
+       {:id #uuid "306f8846-eee5-3e7e-afc8-d4f80bc36478",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.4531083101901303, :y -0.7969298379467147}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 0.5019607843137255,
+       :green 1.0,
+       :blue 0.5019607843137255,
+       :length 1.0,
+       :num-points 201}}
+     {:id #uuid "f0dc178f-2d86-330c-a524-3c1fc7b83d19",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d0b950f2-c153-3775-9f37-61643a12aa82",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.37856249583333335,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.3785625,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.3785833333333333,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.5035833333333334,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.5036041666666666,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.5036041708333333,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "eab8ad40-0f16-307d-83ca-cc39b42554da",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 5.0}}
+       {:id #uuid "f66a9ed5-206e-3544-9cb5-e739a7344351",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.5703604235969115, :y 0.7890560625019074}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 0.0,
+       :green 1.0,
+       :blue 0.5019607843137255,
+       :length 0.640000026226844,
+       :num-points 201}}
+     {:id #uuid "1c6f6f4f-0162-3a23-aade-31945fcd51f7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "736805b4-39ee-3d0e-8ddb-197e8d3dd97f",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.5017708333333334,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.5017708375,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.5017916666666666,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.6267916666666666,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.6268124958333333,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.6268125,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "42181e50-4448-35d7-83fe-1c9dc46d07e1",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 96.0}}
+       {:id #uuid "fa6f6a6b-5115-369c-bfdb-65658bf432c4",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.500045777764214, :y -0.5156712546159246}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 0.5019607843137255,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.6800000166898099,
+       :num-points 201}}
+     {:id #uuid "d62356ca-df04-331d-8fe1-3206b2ba6dc8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b3157936-2983-35ee-8d84-b5de06671879",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.6249791625000001,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.6249791666666666,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.625,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.75,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.7500208333333334,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.7500208375,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "ab04b01b-22f2-3551-9895-d056c0e7f546",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 120.0}}
+       {:id #uuid "87795f02-e82f-37cc-a7b9-1fdd417bbd88",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.18747520371105075, :y -0.30472731711783196}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 0.0,
+       :green 0.5019607843137255,
+       :blue 1.0,
+       :length 0.5799999809259315,
+       :num-points 201}}
+     {:id #uuid "0220e298-2fa0-3409-8062-460940bb5fb5",
+      :enabled? true,
+      :effects
+      [{:id #uuid "fcc16e49-f018-3448-9e36-51f417ead4b6",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.7499791625,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.7499791666666666,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.75,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.875,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.8750208333333334,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 0.8750208375,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0}}]}}
+       {:id #uuid "c2e4872e-4617-3841-9bb5-74bd0c7137c6",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 82.0}}
+       {:id #uuid "41ff8f1b-2b83-3625-b990-e0d9c2911850",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.7265541550950652, :y 0.6484267708365123}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 0.5019607843137255,
+       :blue 0.7529411764705882,
+       :length 0.5799999809259315,
+       :num-points 201}}
+     {:id #uuid "c0f55b16-3293-37ae-a002-865282b9d56c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6a753e75-13f6-3aba-932e-dc9830acea3e",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0},
+        :keyframe-modulator
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
+         :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
+         :keyframes
+         [{:position 0.0, :interpolation :linear, :params {:amount 0}}
+          {:position 0.8749791625,
+           :interpolation :linear,
+           :params {:amount 0}}
+          {:position 0.8749791666666666,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 0.875,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}]}}
+       {:id #uuid "4dc4c63a-a8cf-3753-8cbf-1a372a8520b2",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.07815790276802881, :y 0.1249732963042085}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 0.5019607843137255,
+       :blue 1.0,
+       :length 0.7599999976157414,
+       :num-points 201}}],
+    :name "Colour Bars"},
+   [4 1]
+   {:items
+    [{:id #uuid "c75e482f-026e-3d4a-b18b-9904bbdc1aea",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d2c0be7e-148c-37bc-bb64-41ac1a513376",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.4142135623730951,
+         :y-scale 1.4142135623730951,
+         :uniform? false}}
+       {:id #uuid "662e36fc-8677-39b1-82ac-7d6fc1b1c4f7",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "a60451d9-377f-3262-9869-cac750de72e9",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 30.0,
+          :max -30.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "817f4d8f-3bcf-32af-8b44-cd8bd0864720",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.5799999833106995,
+         :y-scale 0.5799999833106995,
+         :uniform? false}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Wobbling Square"},
+   [5 2]
+   {:items
+    [{:id #uuid "8afeedc0-87f9-316f-ba77-804ec417775e",
+      :enabled? true,
+      :effects
+      [{:id #uuid "bbcacb89-c812-3adc-9296-e228408a1669",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 30.0,
+          :max -30.0,
+          :period 2.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "e1be4265-5ba2-3322-a250-62f98b3d95fa",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.8899999856948853,
+         :y-scale 0.8899999856948853,
+         :uniform? false}}
+       {:id #uuid "ce68d5df-7e44-3465-9cd6-926b0d76679e",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.05465865047151097, :y 0.20310068056276132}}],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 0.5019607843137255,
+       :blue 1.0,
+       :radius 0.14999999403935363,
+       :num-points 128}}
+     {:id #uuid "21c9df39-d8dd-355e-9be2-e7a31f7ae430",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4a40dff2-60ac-3304-a804-2a3f95d15dd2",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 30.0,
+          :max -30.0,
+          :period 4.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "5ac6d7d4-1927-3d94-b21c-b789355510c1",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.8899999856948853,
+         :y-scale 0.8899999856948853,
+         :uniform? false}}
+       {:id #uuid "b802bfe5-f12a-3841-b76c-53677aedf9eb",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.015594958342234566, :y -0.11722159489730521}}],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 0.5019607843137255,
+       :green 0.0,
+       :blue 1.0,
+       :radius 0.14999999403935363,
+       :num-points 128}}],
+    :name "Pink and Purple"},
+   [1 3]
+   {:items
+    [{:id #uuid "5ed2c13f-f285-3ffe-928b-85599cde90e4",
+      :enabled? true,
+      :effects
+      [{:id #uuid "68e30e50-3b87-3821-8042-d63ebaa6da95",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 0.5019607843137255,
+       :green 1.0,
+       :blue 0.0,
+       :length 1.3200000429166538,
+       :num-points 201}}
+     {:id #uuid "9cbbd71e-4e54-36a8-8091-7300954c1641",
+      :enabled? true,
+      :effects
+      [{:id #uuid "20f26c3d-7fe3-391a-9813-8250dd285fdc",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.3200000429166538,
+       :num-points 201}}],
+    :name "Green Sweep"},
+   [0 3]
+   {:items
+    [{:id #uuid "e0dbd058-438d-3bb6-8875-cb0890617e68",
+      :enabled? true,
+      :effects
+      [{:id #uuid "c0922f4f-58c9-324a-bf31-1471411df055",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 16.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "b4edeb22-857b-3755-9893-4b4f5a03df48",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 1.5,
+         :num-points 201}}
+       {:id #uuid "e57b17ee-42d9-343f-bcd1-b96295055f8b",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 1.5,
+         :num-points 201}}]}],
+    :name "Sweeping Line"},
+   [5 1]
+   {:items
+    [{:id #uuid "53c856cc-557e-32c6-9bab-a2607b5f7819",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e597af05-35a8-32c1-b0d6-6af3ec864a52",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "ecc9feec-d81c-3b90-8908-86eb6d45d911",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.75,
+       :inner-radius 0.3750000000000001,
+       :num-points 32}}
+     {:id #uuid "fd9d722b-ec7b-3a21-9873-bcaaf98cc0fb",
+      :enabled? true,
+      :effects
+      [{:id #uuid "67167f31-b01a-3558-9d21-30b8042c73a3",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.0606601717798214,
+         :y-scale 1.0606601717798214,
+         :uniform? false}}
+       {:id #uuid "dbfea135-34f0-32e2-a078-e97ba5cb5b78",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "60666ae6-607e-38a3-9046-190ce104a21d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min -360.0,
+          :max 0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Square and Triangle"},
+   [6 1]
+   {:items
+    [{:id #uuid "5cca16e4-3bcb-3579-9176-39f54f726c11",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5b567d58-cfa0-35e5-9619-b57c3e2fd97f",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "54a79a35-dcc5-33a0-befa-884ea63377b7",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.5, :y 0.0}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 0.0,
+       :blue 0.0,
+       :spikes 3,
+       :outer-radius 0.25,
+       :inner-radius 0.12500000000000003,
+       :num-points 32}}
+     {:id #uuid "e1657bb7-143c-3d3b-bb05-2f190844d49b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "822a4470-16b3-3807-b35a-4304636418d7",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 0.0,
+       :green 1.0,
+       :blue 0.0,
+       :spikes 3,
+       :outer-radius 0.25,
+       :inner-radius 0.12500000000000003,
+       :num-points 32}}
+     {:id #uuid "e2c05451-302f-3a81-a52c-b2642869184e",
+      :enabled? true,
+      :effects
+      [{:id #uuid "09eebb41-d434-3967-b9d8-35874898ab32",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "fb1c8cf7-56b4-3b0d-bb8c-c0a6a2a54ae8",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.5, :y 0.0}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 0.0,
+       :green 0.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.25,
+       :inner-radius 0.12500000000000003,
+       :num-points 32}}],
+    :name "RGB Triangles"},
+   [7 0]
+   {:items
+    [{:id #uuid "9d343dd4-6356-3ac7-a8ff-cd7d57d89ebd",
+      :enabled? true,
+      :effects
+      [{:id #uuid "9df7605b-99aa-3f23-9783-6410a175e170",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.409999961851863,
+         :y-scale 1.409999961851863,
+         :uniform? false}}
+       {:id #uuid "7ef36017-9c33-3875-b834-9148a9ed5214",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 45.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
+    :name "Diagonal"},
+   [0 2]
+   {:items
+    [{:id #uuid "dd760791-39e9-3bbb-9f04-b2a2d165e130",
+      :enabled? true,
+      :effects
+      [{:id #uuid "855de56f-650a-3110-ab9b-1c366becbd50",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 19.726027397260275,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "b79ca202-aff3-3f05-8f8f-b0e983db3e3a",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.25,
+         :num-points 128}}
+       {:id #uuid "771a5e88-a818-3eb6-a8a0-32e7ba10c6ac",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.25,
+         :num-points 128}}
+       {:id #uuid "42cbf80b-4fe1-356f-aa75-b2ee06004769",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.75,
+         :num-points 128}}]}],
+    :name "Ring in Ring"},
+   [2 0]
+   {:items
+    [{:id #uuid "f91a2a9e-7133-3f89-a564-301cb18a863b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4bcdf82a-1416-3337-9408-0bc7afdbd3f6",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.1500000238425858,
+         :y-scale 1.1500000238425858,
+         :uniform? false}}
+       {:id #uuid "2d8960a0-9b0f-3ac8-9519-c344afce5828",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.9999999999999998,
+       :inner-radius 0.5,
+       :num-points 32}}],
+    :name "Triangle"},
+   [3 1]
+   {:items
+    [{:id #uuid "e688102e-788d-3fb3-beb9-5168ee20196a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "bde77edd-07a2-3620-88dd-4502c557ab7f",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "04cc8f99-9e46-33df-a7d8-61f4dc2fe2e8",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.29999998807870726,
+       :inner-radius 0.14999999403935366,
+       :num-points 32}}],
+    :name "Little Triangle"},
+   [2 1]
+   {:items
+    [{:id #uuid "8ef63dfc-cc53-36b8-8ee6-9214250eb2e8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b2f8997c-9a34-3ec4-8dda-6cf78f59e884",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "e2ba8cfc-f6cf-3690-8d91-1909c2512baa",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 360.0,
+          :max 0.0,
+          :period 16.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.9000000238425855,
+       :inner-radius 0.45000001192129285,
+       :num-points 32}}],
+    :name "Tumbling Triangle"},
+   [5 0]
+   {:items
+    [{:id #uuid "5fa1a384-8130-311b-92f8-6aee37ccd510",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.9900000023842586,
+       :num-points 128}}
+     {:id #uuid "ad769b30-d08a-3739-bf4d-4cdda191dd58",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.6600000214583269,
+       :num-points 128}}
+     {:id #uuid "4a805e26-a5d8-3515-8066-6b8bd5c0312b",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.33000001072916346,
+       :num-points 128}}],
+    :name "Bullseye"},
+   [6 2]
+   {:items
+    [{:id #uuid "6df89b8d-d2eb-3f6e-a85c-229333e16b00",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f3b0b33e-8c75-366f-9017-01f164c953be",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.5, :y 0.0}}],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0, :green 1.0, :blue 0.0, :radius 0.25, :num-points 128}}
+     {:id #uuid "a9e51256-8dd6-30e5-b889-0b86ff042387",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 0.5019607843137255,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.25,
+       :num-points 128}}
+     {:id #uuid "bf06e7bd-5378-372e-b165-072538977212",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a92523a9-a011-3ca9-814c-1e3e91f1a72d",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.5, :y 0.0}}],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 0.0,
+       :blue 1.0,
+       :radius 0.25,
+       :num-points 128}}],
+    :name "Three Rings"},
+   [6 0]
+   {:items
+    [{:id #uuid "0764e682-11c9-370b-a184-9a85434638f3",
+      :enabled? true,
+      :effects
+      [{:id #uuid "0b68c51d-68e4-3c8e-bd6d-a777dcf2be53",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.409999961851863,
+         :y-scale 1.409999961851863,
+         :uniform? false}}
+       {:id #uuid "f50c3f2d-5749-309f-a5ce-a7b1ce7a2747",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 45.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}
+     {:id #uuid "64d6dc2e-bd24-3269-bbe6-c5257d5c50d6",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ed467744-d55a-3cc4-a5dc-717445996d36",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.409999961851863,
+         :y-scale 1.409999961851863,
+         :uniform? false}}
+       {:id #uuid "d362a874-285e-32f7-b11b-49974ce80ddf",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
+    :name "X"},
+   [1 2]
+   {:items
+    [{:id #uuid "faedfe5e-4b67-31e6-a099-f5d1e9eb3caf",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d3f18596-36ea-3fab-b4d9-4322b08a9a36",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 146.0,
+          :max 0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "d93863d5-907b-300d-b559-75a2b9a430b1",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.25,
+         :num-points 128}}
+       {:id #uuid "07aae513-84e7-3e27-bab8-ab059c9bf906",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.25,
+         :num-points 128}}
+       {:id #uuid "a4b76f53-a8b6-3694-859f-5b026875b8a9",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :circle,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :radius 0.12000000119212928,
+         :num-points 128}}]}],
+    :name "Small Bullseye"},
+   [3 2]
+   {:items
+    [{:id #uuid "161be8e9-c4bc-3cc3-ab21-c099e46613cf",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 0.5019607843137255,
+       :blue 0.0,
+       :radius 0.1999999970196768,
+       :num-points 128}}],
+    :name "Orange Ring"},
+   [0 1]
+   {:items
+    [{:id #uuid "852ed589-fcdc-3682-8323-daf432766463",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d2b3e616-75ce-36d0-867f-53bb061fde23",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "573e21b0-c480-3f4e-a0cc-0a81f75a47a9",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min -360.0,
+          :max 0.0,
+          :period 32.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.75,
+       :inner-radius 0.3750000000000001,
+       :num-points 32}}],
+    :name "Spinning Triangle"},
+   [4 0]
+   {:items
+    [{:id #uuid "d0212410-5443-3fd0-a539-47f7baca43c7",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.9800000047685171,
+       :num-points 128}}],
+    :name "Cone"}},
   :shows {},
   :effect-chains
   {[0 3]

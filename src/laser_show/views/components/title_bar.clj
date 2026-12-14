@@ -7,6 +7,7 @@
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
             [cljfx.fx.region :as fx.region]
+            [laser-show.state.examples :as examples]
             [laser-show.subs :as subs]
             [clojure.java.io :as io])
   (:import [javafx.scene.layout HeaderBar]
@@ -44,6 +45,13 @@
    :disable (not there?)
    :on-action {:event/type :file/open-recent :file-path file-path}})
 
+(defn- example-item
+  [{:keys [id name]}]
+  {:fx/type :menu-item
+   :id (str "menu-open-example-" (clojure.core/name id))
+   :text name
+   :on-action {:event/type :file/open-example :example id}})
+
 (defn- file-menu-items
   [context]
   (let [dirty? (fx/sub-ctx context subs/project-dirty?)
@@ -64,6 +72,11 @@
       :disable (empty? recent)
       :items (into [] (map-indexed recent-item) recent)}
      
+     {:fx/type :menu
+      :id "menu-open-example"
+      :text "Open Example"
+      :items (mapv example-item examples/examples)}
+
      {:fx/type :separator-menu-item}
      
      {:fx/type :menu-item

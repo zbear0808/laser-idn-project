@@ -411,10 +411,10 @@
     (is (= (:vibes domains/config-initial) (get-in loaded [:config :vibes])) "no vibes, the default settings")
     (is (false? (get-in loaded [:project :dirty?])))))
 
-(deftest new-project-has-starter-vibes-test
+(deftest new-project-has-the-default-shows-vibes-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
-    (is (= (starter/create-starter-vibes) (get-in fresh [:config :vibes])))
+    (is (= (get-in @persistent/default-show ["project-metadata.edn" :config :vibes]) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest session-reset-clears-vibe-runtime-test
@@ -563,7 +563,8 @@
         fresh (persistent/default-show-state here)]
     (doseq [path rig-paths]
       (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts (invariant 2)")))
-    (is (nil? (get-in fresh [:chains :cue-chains [3 3]])) "the show is new")
+    (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains]) (get-in fresh [:chains :cue-chains]))
+        "the show is new: the default show's cues")
     (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "with the Master")
     (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet (S-ZR-3)")
     (is (false? (get-in fresh [:project :dirty?])))))
@@ -896,12 +897,19 @@
     (is (empty? (get-in s [:history :undo-stack])))
     (is (seq (get-in s [:chains :cue-chains])))))
 
-(deftest default-show-is-the-starter-test
-  (let [no-ids #(clojure.walk/postwalk (fn [x] (if (and (map? x) (uuid? (:id x))) (dissoc x :id) x)) %)
-        show (persistent/default-show-state (domains/build-initial-state))
-        fixture (starter/starter-state)]
-    (doseq [path [[:chains :cue-chains] [:chains :effect-chains] [:config :vibes] [:zone-groups]]]
-      (is (= (no-ids (get-in fixture path)) (no-ids (get-in show path))) (str path)))))
+(deftest default-show-fills-the-grid-test
+  (let [show (persistent/default-show-state (domains/build-initial-state))
+        cues (get-in show [:chains :cue-chains])
+        [cols rows] (get-in show [:grid :size])
+        vibes (vals (get-in show [:config :vibes :library]))]
+    (is (= [8 4] [cols rows]))
+    (is (= (set (for [c (range cols) r (range rows)] [c r])) (set (keys cues))) "a cue on every pad")
+    (is (every? (comp seq :name) (vals cues)) "each named")
+    (is (= ["Shapes" "Lines" "Rings"] (mapv #(get-in show [:config :vibes :library % :name]) (get-in show [:config :vibes :order]))))
+    (is (every? cues (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
+        "every vibe plays cells that have cues")
+    (is (= "Master" (get-in show [:chains :effect-chains [0 3] :name])))
+    (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
 (deftest unreadable-default-show-starts-empty-test
   (is (nil? (persistent/read-default-show (constantly nil))) "no content.edn: nothing to open")

@@ -278,7 +278,8 @@
 (deftest blocked-events-name-real-events-test
   (let [valid (assoc (grid-press-events)
                      :cue-chain/set-item-target {:state (assoc-in (starter) [:chains :cue-chains [0 0] :items 0 :id] a1-item)
-                                                 :col 0 :row 0 :item-id a1-item :target :auto/right})]
+                                                 :col 0 :row 0 :item-id a1-item :target :auto/right}
+                     :file/open-example {:state (starter) :example :sheets-1})]
     (doseq [type show-lock/blocked-events]
       (let [event (get valid type {:state (starter) :file-path "x.zip"})
             result (try (handlers/handle-event (assoc event :event/type type))

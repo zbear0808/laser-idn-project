@@ -1,0 +1,39 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:config
+ {:default-target nil,
+  :djlink {:enabled? false, :latency-ms 0},
+  :grid {:cols 10, :rows 6},
+  :window {:width 1200, :height 800},
+  :preview
+  {:grid-layout [2 2],
+   :grid-cells
+   [{:target nil}
+    {:target :auto/left}
+    {:target :auto/right}
+    {:target :auto/center}],
+   :show-labels? true},
+  :timecode
+  {:source :mtc,
+   :offset-ms 0,
+   :freewheel-ms 500,
+   :ltc {:device nil, :channel 0},
+   :mtc-input nil},
+  :pattern-pads {},
+  :cue {:trigger-mode :default},
+  :vibes
+  {:order [],
+   :next-id 1,
+   :library {},
+   :settings
+   {:quick-tap-ms 150,
+    :lock-hold-ms 600,
+    :hit-taps-tempo? true,
+    :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
+    :max-hold-secs 60}},
+  :input {:trigger-map {}, :macro-map {}},
+  :idn {:host nil, :port 7255}},
+ :timing {:bpm 120.0},
+ :grid {:size [10 6], :column-targets {}}}
