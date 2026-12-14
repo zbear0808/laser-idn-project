@@ -281,10 +281,9 @@
   "default-show/")
 
 (defn read-show-resource
-  "A show shipped on the classpath, as read-project gives a zip: each member
-   found under folder (default-show-resource, an example's) with resource-fn
-   (io/resource: a checkout's file or the jar's), read strictly and checked.
-   nil when it doesn't read (logged)."
+  "A show shipped on the classpath as read-project gives a zip: each member
+   under folder found with resource-fn (io/resource: a checkout's file or the
+   jar's), read strictly and checked. nil when it doesn't read (logged)."
   [folder resource-fn]
   (try
     (checked-project-files

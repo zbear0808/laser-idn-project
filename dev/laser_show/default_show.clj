@@ -1,10 +1,9 @@
 (ns laser-show.default-show
-  "Ship a show made in the app as the default show or an example
-   (plans/2026-12-04-default-project.md): (export!) writes the open show into
-   resources/default-show/, which start and File > New open, and
-   (export-example! id) into the example's folder, which File > Open Example
-   opens, in a checkout and from the jar. Dev only: the jar never writes its
-   own resources."
+  "Ship a show made in the app (plans/2026-12-04-default-project.md):
+   (export!) writes the open show into resources/default-show/, which start
+   and File > New open; (export-example! id) into an example's folder, which
+   File > Open Example opens. Dev only: the jar never writes its own
+   resources."
   (:require [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.state.core :as state]
