@@ -1,0 +1,137 @@
+;; The `:or` defaults (one entry a defaulted key) and `(or (:k m) <literal>)`
+;; forms in src/laser_show/{animation,routing,timeline,vibes}, per file, as
+;; [top-level form, site] (laser-show.or-defaults-test says what counts).
+;; The test fails on a site not listed here and on one listed that is gone:
+;; delete an entry in the commit that removes its default, and a file's key
+;; when it has none. Never add one. Delete this file when it is empty.
+{
+"src/laser_show/animation/chains.clj"
+ [["create-group" "{:or {collapsed? false}}"]
+  ["create-group" "{:or {enabled? true}}"]
+  ["create-group" "{:or {name \"New Group\"}}"]]
+"src/laser_show/animation/cue_chains.clj"
+ [["create-preset-instance" "{:or {effects []}}"]
+  ["create-preset-instance" "{:or {enabled? true}}"]
+  ["create-preset-instance" "{:or {params {}}}"]]
+"src/laser_show/animation/fit_guard.clj"
+ [["smooth" "(or (:samples prev) 0)"]]
+"src/laser_show/animation/generators.clj"
+ [["beam-fan-frame" "{:or {blue 1.0}}"]
+  ["beam-fan-frame" "{:or {green 1.0}}"]
+  ["beam-fan-frame" "{:or {num-points 8}}"]
+  ["beam-fan-frame" "{:or {red 1.0}}"]
+  ["beam-fan-frame" "{:or {repeats-per-beam 1}}"]
+  ["generate-circle" "{:or {blue 1.0}}"]
+  ["generate-circle" "{:or {center [0 0]}}"]
+  ["generate-circle" "{:or {green 1.0}}"]
+  ["generate-circle" "{:or {num-points 64}}"]
+  ["generate-circle" "{:or {radius 0.5}}"]
+  ["generate-circle" "{:or {red 1.0}}"]
+  ["generate-line" "{:or {blue 1.0}}"]
+  ["generate-line" "{:or {end [0.5 0]}}"]
+  ["generate-line" "{:or {green 1.0}}"]
+  ["generate-line" "{:or {num-points 32}}"]
+  ["generate-line" "{:or {red 1.0}}"]
+  ["generate-line" "{:or {start [-0.5 0]}}"]
+  ["generate-spiral" "{:or {blue 1.0}}"]
+  ["generate-spiral" "{:or {center [0 0]}}"]
+  ["generate-spiral" "{:or {end-radius 0.5}}"]
+  ["generate-spiral" "{:or {green 1.0}}"]
+  ["generate-spiral" "{:or {num-points 128}}"]
+  ["generate-spiral" "{:or {red 1.0}}"]
+  ["generate-spiral" "{:or {start-radius 0.1}}"]
+  ["generate-spiral" "{:or {turns 3}}"]
+  ["generate-square" "{:or {blue 1.0}}"]
+  ["generate-square" "{:or {center [0 0]}}"]
+  ["generate-square" "{:or {green 1.0}}"]
+  ["generate-square" "{:or {num-points 16}}"]
+  ["generate-square" "{:or {red 1.0}}"]
+  ["generate-square" "{:or {size 0.5}}"]
+  ["generate-star" "{:or {blue 1.0}}"]
+  ["generate-star" "{:or {center [0 0]}}"]
+  ["generate-star" "{:or {green 1.0}}"]
+  ["generate-star" "{:or {inner-radius 0.25}}"]
+  ["generate-star" "{:or {num-points 8}}"]
+  ["generate-star" "{:or {outer-radius 0.5}}"]
+  ["generate-star" "{:or {red 1.0}}"]
+  ["generate-star" "{:or {spikes 5}}"]
+  ["generate-triangle" "{:or {blue 1.0}}"]
+  ["generate-triangle" "{:or {center [0 0]}}"]
+  ["generate-triangle" "{:or {green 1.0}}"]
+  ["generate-triangle" "{:or {num-points 21}}"]
+  ["generate-triangle" "{:or {red 1.0}}"]
+  ["generate-triangle" "{:or {size 0.5}}"]
+  ["horizontal-line-frame" "{:or {blue 1.0}}"]
+  ["horizontal-line-frame" "{:or {green 1.0}}"]
+  ["horizontal-line-frame" "{:or {length 1.0}}"]
+  ["horizontal-line-frame" "{:or {num-points 64}}"]
+  ["horizontal-line-frame" "{:or {red 1.0}}"]
+  ["wave-frame" "{:or {amplitude 0.3}}"]
+  ["wave-frame" "{:or {blue 1.0}}"]
+  ["wave-frame" "{:or {frequency 2}}"]
+  ["wave-frame" "{:or {green 1.0}}"]
+  ["wave-frame" "{:or {num-points 64}}"]
+  ["wave-frame" "{:or {red 1.0}}"]]
+"src/laser_show/animation/keyframes.clj"
+ [["calculate-spatial-position" "(or (:point-count context) 1)"]
+  ["calculate-spatial-position" "(or (:point-index context) 0)"]
+  ["calculate-spatial-position" "(or (:x context) 0.0)"]
+  ["calculate-spatial-position" "(or (:y context) 0.0)"]]
+"src/laser_show/animation/modulation.clj"
+ [["make-base-context" "{:or {accumulated-beats 0.0}}"]
+  ["make-base-context" "{:or {accumulated-ms 0.0}}"]
+  ["make-base-context" "{:or {input-values {}}}"]
+  ["make-base-context" "{:or {phase-offset 0.0}}"]
+  ["make-context" "{:or {accumulated-beats 0.0}}"]
+  ["make-context" "{:or {accumulated-ms 0.0}}"]
+  ["make-context" "{:or {input-values {}}}"]
+  ["make-context" "{:or {phase-offset 0.0}}"]]
+"src/laser_show/animation/modulator_evaluators.clj"
+ [["eval-midi" "(or (get input-values (store/store-key :midi ch cc)) 0.0)"]
+  ["eval-osc" "(or (get input-values [:osc path]) (when (some? control) (get input-values (store/store-key :osc channel control))) 0.0)"]
+  ["eval-random" "(or (:pulse-count context) 0)"]]
+"src/laser_show/animation/modulator_registry.clj"
+ [["get-params" "(or (:params (get (clojure.core/deref !modulators) id)) [])"]
+  ["register-modulator!" "{:or {icon-style :solid}}"]
+  ["register-modulator!" "{:or {per-point? false}}"]
+  ["register-modulator!" "{:or {retrigger? false}}"]]
+"src/laser_show/animation/pulses.clj"
+ [["join-source" "(or (:count live) 0)"]
+  ["join-source" "(or (:count show) 0)"]
+  ["press-stamp" "(or (:count stamp) 0)"]
+  ["stamp-one" "(or (:id stamp) 0)"]
+  ["step-value" "(or (:beats pulse) 0.0)"]
+  ["step-value" "(or (:count pulse) 0)"]]
+"src/laser_show/animation/show_time.clj"
+ [["apply-request" "(or (:offset request) 0.0)"]
+  ["newest-tick" "(or (:tick (clojure.core/deref !snapshot)) 0)"]
+  ["run-for" "(or (:start-beat intent) 0.0)"]]
+"src/laser_show/routing/pad_timing.clj"
+ [["schedule-slot" "(or (:beats clock) 0.0)"]]
+"src/laser_show/routing/zone_remap.clj"
+ [["pattern-t" "(or (get beats (if (= :cue (:clock params)) :cue :global)) 0.0)"]
+  ["pattern-t" "(or (get-in pulses [source :count]) 0)"]]
+"src/laser_show/timeline/model.clj"
+ [["apply-op*" "(or (:params o) {})"]
+  ["apply-op*" "(or (:start o) 0.0)"]]
+"src/laser_show/timeline/recording.clj"
+ [["capture-entries" "(or (get-in pa [:pulses r :src]) (:src event) :input)"]
+  ["draw-passes" "(or (:seq (peek log)) 0)"]
+  ["draw-passes" "(or (:stamped-to rec) (:limit cache) 0)"]
+  ["fader-value" "(or (get faders slot) 0.0)"]
+  ["open-pass" "(or (:nil-stamps rec) {})"]
+  ["sp-start" "(or (:look carry) {})"]
+  ["vibe-src" "(or (:src event) :input)"]
+  ["voice-name" "(or (:vibe-name entry) \"Vibe\")"]]
+"src/laser_show/timeline/replay.clj"
+ [["look-ctx" "(or (:accumulated-beats timing-ctx) 0.0)"]
+  ["look-ctx" "(or (:accumulated-ms timing-ctx) 0.0)"]
+  ["look-ctx" "(or (:effective-beats timing-ctx) 0.0)"]
+  ["look-ctx" "(or (:time-ms timing-ctx) 0.0)"]]
+"src/laser_show/timeline/takes.clj"
+ [["clip-offset" "(or (:timeline/offset item) 0.0)"]]
+"src/laser_show/vibes/engine.clj"
+ [["press" "(or (:src event) :input)"]]
+"src/laser_show/vibes/library.clj"
+ [["take-id" "(or (:next-id vibes) 1)"]]
+}
