@@ -46,8 +46,24 @@
 (defn playing? [context]
   (fx/sub-val context ex/playing?))
 
-(defn grid-size [context]
-  (fx/sub-val context ex/grid-size))
+(defn grid-size
+  "[cols rows] of the cue grid (extractors/grid-size), described again only
+   when its cells change."
+  [context]
+  (ex/cue-grid-size (fx/sub-val context get-in [:chains :cue-chains])))
+
+(def max-cue-rows
+  "The most rows the cue grid has (extractors/max-cue-rows), for its view's row places."
+  ex/max-cue-rows)
+
+(def effects-grid-rows
+  "The effects grid's rows (extractors/effects-grid-size)."
+  (second ex/effects-grid-size))
+
+(defn effects-grid-size
+  "[cols rows] of the effects grid (extractors/effects-grid-size)."
+  [_context]
+  ex/effects-grid-size)
 
 (defn- selected-grid-cell
   [context]
@@ -569,6 +585,26 @@
               (reduce #(update %1 %2 (fnil conj []) d) acc (disj (if (set? cat) cat #{cat}) :calibration))))
           {}
           (filter #(offered? scope %) (vals (fx/sub-ctx context effect-descriptors)))))
+
+(defn project-folder
+  "The folder the open show's file is in (extractors/project-folder), or nil."
+  [context]
+  (fx/sub-val context ex/project-folder))
+
+(defn browser
+  "The cue browser's session state, [:ui :browser] (domains ui :browser)."
+  [context]
+  (fx/sub-val context get-in [:ui :browser]))
+
+(defn browser-open?
+  "Is the cue browser shown?"
+  [context]
+  (boolean (fx/sub-val context get-in [:ui :browser :open?])))
+
+(defn pinned-folders
+  "The folders pinned in the cue browser's Places, in pin order."
+  [context]
+  (fx/sub-val context ex/pinned-folders))
 
 (defn project-status
   "The project's status: {:has-project? :file :dirty? :last-saved :title},
@@ -2065,8 +2101,7 @@
      :wired? (faders/slot-wired? state id slot)}))
 
 (defn- fader-cells [state]
-  {:chains {:effect-chains (get-in state [:chains :effect-chains])}
-   :grid {:size (get-in state [:grid :size])}})
+  {:chains {:effect-chains (get-in state [:chains :effect-chains])}})
 
 (defn vibe-fader-actions
   "What the Controls panel's fader buttons can do: {:master (the cell of
