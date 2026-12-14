@@ -118,8 +118,8 @@
       (ui/wait-for! #(nil? (ui/query ".menu-item"))))
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! #(true? (playing?)))
-    (ui/wait-for! #(= ["Stop (blackout)" "BLACKOUT" "Retrigger"] (transport-items)))
-    (is (= ["Stop (blackout)" "BLACKOUT" "Retrigger"] (transport-items)))
+    (ui/wait-for! #(= ["Stop" "BLACKOUT" "Retrigger"] (transport-items)))
+    (is (= ["Stop" "BLACKOUT" "Retrigger"] (transport-items)))
     (testing "Escape is the BLACKOUT item's shortcut (dark-means-dark R4)"
       (press-in-main-window! KeyCode/ESCAPE)
       (ui/wait-for! #(false? (playing?)))
