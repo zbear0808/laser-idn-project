@@ -143,6 +143,18 @@
              :max-width 320}
    :style-class ["label-warning"]})
 
+(defn- scan-rate-warning
+  [row]
+  {:fx/type :label
+   :fx/key :scan-rate-warning
+   :grid-pane/row row
+   :grid-pane/column 1
+   :id "projector-scan-rate-warning"
+   :text "Above 40 000 pts/s most scanners overshoot: check yours are rated for it. The safety zone assumes the mirrors follow."
+   :wrap-text true
+   :max-width 320
+   :style-class ["label-warning"]})
+
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
   (let [{:keys [id name scan-rate service-id service-name]} projector
@@ -206,6 +218,8 @@
                                               :style-class ["label-secondary"]}]
                                       (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
                                       (conj (runs-at-note descriptor runs-at)))})
+                   (cond-> (scan-rate/too-fast? runs-at)
+                     (conj (scan-rate-warning (inc rate-row))))
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
@@ -217,15 +231,15 @@
                             :style (str "-fx-text-fill: " (css/selection-bg) "; -fx-font-size: 11;")})))}))
 
 (defn- projector-rig-settings
-  [{:keys [projector]}]
-  (let [{:keys [id tags]} projector
-        tags (set tags)
+  [{:keys [fx/context projector]}]
+  (let [{:keys [id]} projector
+        graphics? (some? (fx/sub-val context get-in [:zone-groups :graphics]))
         excluded? (true? (:exclude-from-all? projector))
         tag-box (fn [tag text tip]
                   {:fx/type applied-value/applied-control
                    :property :selected
                    :address [:projector id :tags tag]
-                   :value (contains? tags tag)
+                   :value (rig/switch-on? projector tag)
                    :on-change (fn [on?] {:event/type :projectors/set-tag :projector-id id :tag tag :on? on?})
                    :desc {:fx/type :check-box
                           :id (str "projector-tag-" (name tag))
@@ -242,10 +256,12 @@
                          :style-class ["text-small" "label-secondary"]}
                         {:fx/type :h-box
                          :spacing 12
-                         :children [(tag-box :graphics "Graphics" "Graphics: a label for lasers that draw text and logos")
-                                    (tag-box :crowd-scanning "Scans the audience"
-                                             "Vibes treat every cue that can reach this laser as an audience cue, and only play it when the vibe allows the audience.")]}]
-                 (and (contains? tags :crowd-scanning) (not excluded?))
+                         :children (cond-> []
+                                     graphics? (conj (tag-box :graphics "Graphics"
+                                                              "Cues sent to the Graphics group play on this laser. The same box as its Graphics row under the cards."))
+                                     true (conj (tag-box :crowd-scanning "Scans the audience"
+                                                         "Puts it in Crowd Scanning. Vibes treat every cue that can reach it as an audience cue, and only play it when the vibe allows the audience.")))}]
+                 (and (rig/audience? projector) (not excluded?))
                  (conj {:fx/type :h-box
                         :spacing 8
                         :alignment :center-left
@@ -458,6 +474,9 @@
         projector-name (rig/display-name projector projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
+                blackout?
+                [(note "projector-pattern-note" "BLACKOUT is on: the test pattern and Identify stay off until the light comes back.")]
+
                 (and (not streaming?) calibrating?)
                 [(note "projector-pattern-note" "Not streaming: turn on Stream to see it on the laser")]
 
@@ -465,10 +484,7 @@
                 [(note "projector-identify-note" "Turn on Stream to see it on the laser")]
 
                 (not enabled?)
-                [(note "projector-identify-note" (str projector-name " is turned off"))]
-
-                (and calibrating? blackout?)
-                [(note "projector-pattern-note" "BLACKOUT is on (Perform), so the pattern stays dark")])]
+                [(note "projector-identify-note" (str projector-name " is turned off"))])]
     {:fx/type :v-box
      :spacing 6
      :children (vec
@@ -484,13 +500,14 @@
                                :text (if calibrating? "Hide test pattern" "Show test pattern")
                                :min-width :use-pref-size
                                :style-class [(if calibrating? "button-danger" "button-primary")]
+                               :disable (and blackout? (not calibrating?))
                                :on-action {:event/type :projectors/toggle-calibration
                                            :projector-id projector-id}}
                               {:fx/type :button
                                :id "projector-identify-button"
                                :text "Identify"
                                :min-width :use-pref-size
-                               :disable (or (not streaming?) (not enabled?))
+                               :disable (or blackout? (not streaming?) (not enabled?))
                                :style-class ["button-secondary"]
                                :tooltip {:fx/type :tooltip :text "Flash this projector's test pattern for 3 seconds"}
                                :on-action {:event/type :projectors/identify
@@ -685,6 +702,7 @@
                              :style "-fx-text-fill: #808080; -fx-font-size: 11;"}]}
                 {:fx/type rig-file-status/rig-file-status}
                 {:fx/type rig-strip/rig-header}
+                {:fx/type rig-strip/rig-check-panel}
                 {:fx/type fx/ext-on-instance-lifecycle
                  :v-box/vgrow :always
                  :on-created (fn [split] (when-not divider (follow-default-divider! split)))

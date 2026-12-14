@@ -1,9 +1,11 @@
 # Show recovery: a NaN can't lock a show, a crash doesn't lose the evening, a rename isn't dropped
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** `2779e7f0` (base `ae55a75c` plus plan docs)
+**Status:** Done (P1–P3, alpha wave 2; as built: `as-built-p1-p3.md`)   **Last verified against:** `2779e7f0` (base `ae55a75c` plus plan docs)
 **Depends on:** tech-debt/12-view-components/P3 (item c, typed names kept on blur)   **Supersedes:** none   **Related findings:** alpha-readiness 02 F1, F3, F7; 04 F3; 05 #8, #10; improvement-review 02 #19 and row 14 (Save inline, deferred 2026-11-23); improvement-review item 1.12 and honest-status/P2 (save failures give a reason)
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 - **Tier 2.** P1 changes `write-project!`'s read-back in `state/persistent.clj`. P2 and P3 add two files the app writes and reads back (`recovery/show.zip`, `recovery/show.edn`). Contract: `01-contract.md`. A recovery zip is an ordinary show zip, so it gets whatever format stamp the format-versions plan adds, with no work here.
 - **Neighbouring plans:**

@@ -127,11 +127,28 @@
                                              :intent intent
                                              :zones (guard/growth state after)})})))
 
+(defn- ask-if-it-lets-light-out
+  [state after intent]
+  (let [changes (guard/light-changes state after)]
+    (cond
+      (not (guard/lets-light-out? (dissoc changes :growing))) (ask-if-it-grows state after intent)
+      (guard/asking? state) {:state state}
+      :else {:state (guard/ask-review state {:title "Set up rig from the show?"
+                                             :message (guard/light-text state "Set up rig" changes)
+                                             :confirm-label "Set up rig"
+                                             :intent (assoc intent :changes changes)
+                                             :zones (guard/light-zones after changes)})})))
+
 (defn- allowed
   [state event after-of]
   (if-let [{:keys [intent closed stale? zones]} (guard/review-answer state event)]
-    (let [after (after-of closed intent)]
-      (if (and after (not stale?) (= zones (guard/growth closed after)))
+    (let [after (after-of closed intent)
+          changes (when after (guard/light-changes closed after))]
+      (if (and after (not stale?)
+               (if (contains? intent :changes)
+                 (and (= (:changes intent) changes) (= zones (guard/light-zones after changes)))
+                 (and (= zones (guard/growth closed after))
+                      (not (guard/lets-light-out? (dissoc changes :growing))))))
         {:state after}
         (h/show-notice closed guard/zone-changed-text :warning)))
     {:state state}))
@@ -149,7 +166,7 @@
   (if (some? review-id)
     (allowed state event (fn [s _] (set-up-after s)))
     (if-let [after (set-up-after state)]
-      (ask-if-it-grows state after {:event/type :rig/set-up-from-show})
+      (ask-if-it-lets-light-out state after {:event/type :rig/set-up-from-show})
       {:state state})))
 
 (defn- handle-open-report
@@ -182,12 +199,23 @@
   [{:keys [group-ids state]}]
   {:state (rig-file/add-groups-to-show state group-ids)})
 
+(defn- imported-text
+  [state after file]
+  (let [ids (rig/effective-order (get-in after [:rig :order])
+                                 (apply dissoc (:projectors after) (keys (:projectors state))))]
+    (when (seq ids)
+      (str "Imported " (guard/names-text (map #(rig/projector-name after %) ids))
+           (when file (str " from " file)) ", off."))))
+
 (defn- handle-import-new-lasers
   [{:keys [state]}]
-  (let [{:keys [hardware chains pins]} (opened-show state)]
+  (let [{:keys [hardware chains pins file]} (opened-show state)]
     (if (seq (:projectors hardware))
-      {:state (-> (rig-file/import-new-lasers state hardware chains pins)
-                  (assoc-in [:ui :dialogs :rig-report :pins] (rig-file/pin-map state hardware)))}
+      (let [after (-> (rig-file/import-new-lasers state hardware chains pins)
+                      (assoc-in [:ui :dialogs :rig-report :pins] (rig-file/pin-map state hardware)))]
+        (if-let [text (imported-text state after file)]
+          (h/show-notice after text :info)
+          {:state after}))
       {:state state})))
 
 (defn- what-text [what]
@@ -210,7 +238,8 @@
                            :title (str "Replace " n "'s " (what-text (:what row)) " with the show's?")
                            :message (str "This changes where " n " can draw.")
                            :confirm-label "Replace"
-                           :confirm-event {:event/type :rig/use-show-setup :projector-id projector-id}})}))))
+                           :confirm-event {:event/type :rig/use-show-setup :projector-id projector-id}
+                           :safety? true})}))))
 
 (defn- use-show-setup-after
   [state projector-id]
@@ -243,7 +272,7 @@
                                  :confirm-event {:event/type :rig/forget-projector :projector-id projector-id}}
                           (seq cues) (assoc :details (zone-groups/cue-list-text state cues))
                           pinned (assoc :choice (zone-groups/retarget-choice state pin)
-                                        :choice-value :all)))})))
+                                        :choice-value :keep)))})))
 
 (defn- handle-forget-projector
   [{:keys [projector-id state] :as event}]
@@ -254,6 +283,10 @@
                         :history/description "Forget Laser"}
                  (contains? event :retarget-to) (assoc :retarget-to (:retarget-to event)))}
     {:state state}))
+
+(defn- handle-toggle-check
+  [{:keys [state]}]
+  {:state (update-in state [:rig-ui :check-open?] not)})
 
 (defn handle
   "Dispatch :rig/* events."
@@ -281,4 +314,5 @@
     :rig/use-show-setup (handle-use-show-setup event)
     :rig/request-forget (handle-request-forget event)
     :rig/forget-projector (handle-forget-projector event)
+    :rig/toggle-check (handle-toggle-check event)
     {}))

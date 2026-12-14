@@ -579,3 +579,37 @@
                   (ui/press! robot KeyCode/DELETE)
                   (ui/wait-for! #(empty? (cell-effects 0 0)))
                   (is (= 1 (count (cell-effects 1 0))) "[1 0] as it was"))))))))))
+
+(defn- sr-row-rename!
+  [robot]
+  (let [rename-field (in-list ".list-item-name-input")]
+    (three-items-second-selected! robot)
+    (events/dispatch! {:event/type :list/start-rename :component-id [:cue-chain 0 0] :item-id (:id (second (cue-items)))})
+    (ui/wait-for! #(some? (ui/query rename-field)))
+    (ui/wait-for! #(instance? javafx.scene.control.TextField (focus-owner ".chain-item")))
+    (ui/on-fx-thread #(.setText ^javafx.scene.control.TextField (ui/query rename-field) "Closer"))
+    rename-field))
+
+(defn- sr-second-name [] (:name (second (cue-items))))
+
+(defn- sr-undo-count [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(deftest escape-keeps-a-rows-old-name-test
+  (let [robot (ui/robot)
+        rename-field (sr-row-rename! robot)
+        before (sr-undo-count)]
+    (ui/press! robot KeyCode/ESCAPE)
+    (ui/wait-for! #(nil? (ui/query rename-field)))
+    (events/flush!)
+    (is (nil? (sr-second-name)))
+    (is (= before (sr-undo-count)))))
+
+(deftest a-row-name-typed-then-clicked-away-is-kept-test
+  (let [robot (ui/robot)
+        rename-field (sr-row-rename! robot)
+        before (sr-undo-count)]
+    (ui/click-node! robot (ui/query "#cue-chain-close"))
+    (ui/wait-for! #(= "Closer" (sr-second-name)))
+    (ui/wait-for! #(nil? (ui/query rename-field)))
+    (events/flush!)
+    (is (= (inc before) (sr-undo-count)) "one undo step")))

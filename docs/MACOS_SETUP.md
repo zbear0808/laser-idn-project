@@ -280,7 +280,8 @@ The project uses `Jamepad` (`libjamepad`), which includes pre-compiled `.dylib` 
 1. Open **System Settings** → **Privacy & Security**.
 2. Scroll to the **Security** section and click **Allow Anyway** if a blocked library is noted.
 
-### Ableton Link Network Broadcasts
-Ableton Link communication via Carabiner uses UDP broadcast and multicast on your local network. When first launching, macOS may ask:
-> *"laser-show / java would like to find and connect to devices on your local network"*
-Click **Allow** to enable Ableton Link synchronization.
+### Local Network: Scan, address checks and Ableton Link
+**Scan** (IDN-Hello broadcasts to every network), the address check on a laser's card, and Ableton Link through Carabiner all use your local network. The packaged app asks the first time one of them runs:
+> *"Laser Show would like to find and connect to devices on your local network"*
+
+Click **Allow**. If you clicked **Don't Allow**, Scan fails or finds nothing, and the Projectors tab says macOS is keeping Laser Show off the local network: turn Laser Show on in **System Settings** → **Privacy & Security** → **Local Network**, then Scan again. macOS may refuse while the prompt is still up, so the start-up scan can fail once; Scan again after answering. Run from source in Terminal (`clj -M…`), macOS doesn't ask: Terminal is allowed already.

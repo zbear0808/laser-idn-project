@@ -91,7 +91,9 @@
            :whole (str "Click to keep " laser " out of All")
            :excluded "Excluded from All: click to include"
            (str laser " is off"))
-    :custom (str "Click to put " laser " in " (:name row) " or take it out")
+    :custom (cond-> (str "Click to put " laser " in " (:name row) " or take it out")
+              (= :crowd (:id row)) (str ". The same switch as its Scans the audience box: vibes treat a laser in it as scanning the audience")
+              (= :graphics (:id row)) (str ". The same switch as its Graphics box"))
     (case mark
       :left-half (str "Left half of " laser ".")
       :right-half (str "Right half of " laser ".")

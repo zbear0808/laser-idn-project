@@ -11,6 +11,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.extractors :as ex]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -19,7 +20,8 @@
 
 (defn- start-show
   [state k]
-  (update state :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0}))
+  (update state :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0
+                                                                   :dark? (ex/blackout? state)}))
 
 (defn- stop-show [state k]
   (update state :playback cue-timing/deactivate-cue k))
@@ -94,8 +96,8 @@
       {:state (or (h/toggle-chase state k)
                   (if (playback/chases? show)
                     state
-                    (-> (start-show state k)
-                        (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
+                    (cond-> (start-show state k)
+                      (not (ex/blackout? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
     {:state state}))
 
 (defn- by-hand-refusal

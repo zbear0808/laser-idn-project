@@ -1,11 +1,13 @@
 # File format versions: stamps on saved files, `:api 1` for add-ons, opaque frames
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** ae55a75c
+**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
 **Depends on:** 2026-12-13-diagnostics/P1 (`common.build-info/version`)   **Supersedes:** none   **Related findings:** alpha-readiness 03 A1, A2, A3, A7; 02 F8 (and F2, F4); 01 F8; frame-copying Q8 (phase 6); 2026-12-13-machine-settings (its `settings.edn`, § Ordering)
 
 Tier 2 (planning guide: saved files 1, outside APIs 3, safety 5). Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `resources/`. The contract is `01-contract.md`. NEW marks anything that doesn't exist yet.
 
 ## Start here
+
+**Owner (2026-12-13):** every question in this plan is answered ★. 
 
 Nothing is built. The owner answered (2026-12-13) that the alpha ends "No Users Yet" for saved files and the add-on API: from the alpha on, each carries a version, and a change keeps a reader for the version before it. This plan builds that, in six phases, and proposes the AGENTS.md and planning-guide text (§9.1, §9.2; the session doesn't edit either until Q1 is answered).
 

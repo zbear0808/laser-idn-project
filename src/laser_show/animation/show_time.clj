@@ -620,10 +620,37 @@
    (reset! !snapshot nil)
    nil))
 
+(defn snapshot-age-ms
+  "snapshot's age in ms: the larger of its nano age and its wall-clock age
+   (:engine-inputs :wall-ms; a sleeping Mac's nano time stops). A negative
+   wall age (a clock stepped back) or a :wall-ms not finite counts as 0."
+  ^long [snapshot now-ns now-wall-ms]
+  (let [nano-ms (timing/nanos->ms (- (long now-ns) (long (:at-ns snapshot))))
+        wall-ms (cue-timing/finite (get-in snapshot [:engine-inputs :wall-ms]))
+        wall-age (if wall-ms (long (- (double now-wall-ms) (double wall-ms))) 0)]
+    (max nano-ms wall-age)))
+
 (defn stale?
-  "Was snapshot published more than STALE_MS before now-ns?"
-  [snapshot now-ns]
-  (> (- (long now-ns) (long (:at-ns snapshot))) (timing/ms->nanos STALE_MS)))
+  "Is snapshot-age-ms over STALE_MS at now-ns (System/nanoTime) and
+   now-wall-ms (System/currentTimeMillis)? A wall clock stepped forward
+   darkens one tick; one stepped back counts as fresh."
+  [snapshot now-ns now-wall-ms]
+  (> (snapshot-age-ms snapshot now-ns now-wall-ms) STALE_MS))
+
+(def ^:const WAKE_GAP_MS
+  "A gap this long between two of the show clock's iterations, on either
+   clock, is a wake: the computer slept, or the app hung."
+  5000)
+
+(defn woke?
+  "Is it WAKE_GAP_MS or more from prev to now, each {:nano-ns :wall-ms}, by
+   either clock? A sleeping Mac's nano time stops, so the wall clock says it;
+   a wall clock stepped back doesn't count. No prev (the first iteration): no."
+  [prev now]
+  (boolean
+   (and prev
+        (or (>= (timing/nanos->ms (- (long (:nano-ns now)) (long (:nano-ns prev)))) WAKE_GAP_MS)
+            (>= (- (long (:wall-ms now)) (long (:wall-ms prev))) WAKE_GAP_MS)))))
 
 (defn global-beats-at
   "{:current :settled}, the global clock's effective beats at now-ns

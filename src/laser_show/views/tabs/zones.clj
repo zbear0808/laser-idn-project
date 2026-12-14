@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
+            [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.target-control :as target-control]
@@ -272,10 +273,24 @@
 (def ^:private kind-texts
   {:all "built in" :auto "automatic" :laser "one laser" :custom "your group"})
 
+(defn crowd-text
+  "Crowd Scanning's sentence in place of a description, naming the lasers
+   set to Scans the audience (names, in rig order)."
+  [names]
+  (str "Every laser set to Scans the audience: " (if (seq names) (u/and-list names) "none yet") ". "
+       "Vibes keep every cue that reaches one of them out of their picks unless the vibe allows the audience."))
+
+(defn- audience-names
+  [context]
+  (let [projectors (fx/sub-val context :projectors)]
+    (into [] (comp (filter #(rig/audience? (get projectors %))) (map #(rig/display-name (get projectors %) %)))
+          (rig/effective-order (fx/sub-val context get-in [:rig :order]) projectors))))
+
 (defn- zone-group-details-panel
   [{:keys [fx/context]}]
   (let [group (fx/sub-ctx context subs/selected-target-group)
-        usage (when group (fx/sub-ctx context subs/ref-usage (:id group)))]
+        usage (when group (fx/sub-ctx context subs/ref-usage (:id group)))
+        crowd? (= :crowd (:id group))]
     (if group
       {:fx/type :v-box
        :spacing 12
@@ -289,10 +304,15 @@
                                :text (:name group)
                                :style-class ["header-primary"]}]}
                   {:fx/type :label
-                   :text (kind-texts (:kind group) "")
+                   :id "zone-group-kind"
+                   :text (if crowd? "built in" (kind-texts (:kind group) ""))
                    :style-class ["label-hint"]}
                   {:fx/type :label
-                   :text (if (= :custom (:kind group)) (or (not-empty (:description group)) "No description") (str (:description group)))
+                   :id "zone-group-description"
+                   :text (cond
+                           crowd? (crowd-text (fx/sub-ctx context audience-names))
+                           (= :custom (:kind group)) (or (not-empty (:description group)) "No description")
+                           :else (str (:description group)))
                    :wrap-text true
                    :style-class ["label-hint"]}
                   {:fx/type :separator}
@@ -311,12 +331,18 @@
                                  :style-class ["button-secondary"]
                                  :on-action {:event/type :zone-groups/edit
                                              :group-id (:id group)}}
-                                {:fx/type :button
-                                 :id "zone-group-delete-button"
-                                 :text "Delete..."
-                                 :style-class ["button-danger"]
-                                 :on-action {:event/type :zone-groups/request-remove
-                                             :group-id (:id group)}}]}
+                                (if crowd?
+                                  {:fx/type :label
+                                   :id "zone-group-built-in"
+                                   :text "Built in: can't be deleted. Tick a laser here, or Scans the audience on its card."
+                                   :wrap-text true
+                                   :style-class ["label-hint"]}
+                                  {:fx/type :button
+                                   :id "zone-group-delete-button"
+                                   :text "Delete..."
+                                   :style-class ["button-danger"]
+                                   :on-action {:event/type :zone-groups/request-remove
+                                               :group-id (:id group)}})]}
                     {:fx/type :label
                      :id "zone-group-cannot-delete"
                      :text "Automatic: can't be renamed or deleted."

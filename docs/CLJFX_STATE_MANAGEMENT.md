@@ -28,7 +28,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 
 [`events/core.clj`](../src/laser_show/events/core.clj) runs every event, on one thread (`laser-show-events`, the cljfx agent), one at a time:
 
-1. A view or a service dispatches an event map; `dispatch!` queues it and returns.
+1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: a BLACKOUT press or Stop streaming engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing.
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
 3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
 
@@ -45,6 +45,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:recent/remember` | event thread | `{:path :file-path}`: put a show first in recent.edn | none |
 | `:output/write-status` | event thread | the output status, stored at `output-runtime/status-path` | none |
 | `:output/error` | event thread | `{:key :message}`; `:message nil` clears it | none |
+| `:output/release-dark-latch` | event thread | `{:gen}`: release the kill latch if `gen` is still its generation (`backend.dark-latch`) | none |
 | `:system/exit`, `:dev/reload`, `:dev/deliver` | event thread | none; `:styles` or `:app`; `events/flush!`'s promise | none |
 | `:dev/swap-state` | event thread, after this turn's `:state` | `{:f :args}` (`events/write-state!`) | none |
 | `:recent/read` | effects pool (`events.effects.async`) | `{:path :on-result}` | `:on-result` with `:shows` |
@@ -67,6 +68,8 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
 | `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
 | `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
+| `:recovery/write` | the recovery writer (`state.recovery-store`) | `{:rig-path :files :source}`: the newest show to copy, written 5 s after the last and within 30 s of the first | none |
+| `:recovery/clear`, `:recovery/set-aside` | the recovery writer, after any write in flight | `{:rig-path}`; `{:rig-path :now}` keeps the copy as `declined-<now>.zip` | none |
 | `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop` | queued on the output runtime's thread | `{:projectors …}`; none for a stop | `:output/status`, later, from the output-status thread |
 
 Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.
@@ -101,7 +104,7 @@ An event a trigger dispatched (`:source-trigger`) is never an undo step.
 - **The rig stays:** this machine's projectors, virtual projectors, `[:rig]` and calibration stay as they are (D-30). The zip's copy of the rig is only read, to match the show onto this rig, and the show's pins follow their units to this rig's ids (`rig-file/rename-pins`).
 - **The group copy:** the rig's copy keeps the definitions of the groups its lasers are in that the incoming show doesn't define, as they were; the incoming show's own definitions win, and none goes into the show (`rig-file/with-group-copy`).
 - **Clean on open:** a keyframe animation's or a vibe role's setting that is missing or no edit could make opens as one is made (`keyframes/filled`, `library/vibe-role-defaults`) before the saved baseline is taken, and a tempo that isn't a finite positive number opens as the default (`opened-bpm`), so the show isn't unsaved right after it opens. It gets a new document identity (`reset-session`).
-- **The setup in use:** the window keeps its size, and a show with no `[:config :midi]` or `[:config :osc]` of its own (the default show, an empty one) takes the outgoing show's (`with-setup-in-use`).
+- **Machine settings stay:** `[:config]`'s `:window`, `:midi`, `:osc`, `:djlink` and `:timecode` are this computer's (`domains/machine-config-keys`, saved in settings.edn by `:settings/write`), so Open and New never change them and send no device sync. The show's own `[:config]` keys are `domains/show-config-keys`; any other key a zip holds is ignored.
 
 ## Table of Contents
 

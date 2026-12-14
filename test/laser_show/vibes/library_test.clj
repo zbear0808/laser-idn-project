@@ -605,16 +605,21 @@
         groups (library/audience-groups state)
         routing (rig/routing (rig/routing-inputs state))
         refs (into [:all :auto/left :auto/right :auto/center :auto/odd :auto/even :graphics :crowd]
-                   (map :id (rig/target-groups state)))]
+                   (map :id (rig/target-groups state)))
+        audience (into #{} (keep (fn [[id p]] (when (rig/audience? p) id))) (:projectors state))
+        off-reach (into #{} (comp (remove #(rig/enabled? (get-in state [:projectors %])))
+                                  (mapcat #(rig/reaching state %)))
+                        audience)]
     (some (fn [ref]
             (let [rule (contains? groups ref)
-                  routed (boolean (some #(= :pc (first %)) (rig/resolve-ref routing ref)))]
+                  routed (boolean (or (contains? off-reach ref)
+                                      (some #(contains? audience (first %)) (rig/resolve-ref routing ref))))]
               (when (not= rule routed)
                 {:problem (str (pr-str ref) ": the audience rule says " rule ", the routing " routed)})))
           (distinct refs))))
 
 (deftest audience-rule-matches-what-the-routing-reaches-test
-  (testing "§7.2's invariant: a ref counts as reaching the crowd exactly when the routing draws it there"
+  (testing "§7.2's invariant: a ref counts as reaching the crowd exactly when the routing draws it on an audience laser (either switch), or it reaches one that is off"
     (doseq [seed (walk/seeds "ZONES_FUZZ" [20261203])]
       (let [rng (java.util.Random. (long seed))
             failure (some (fn [_] (let [steps (aud-fuzz-steps rng)]
@@ -716,3 +721,25 @@
             :rows #{"Shapes: B1 reaches the audience through its zone pattern (Left), so this vibe never plays it. Allow audience cells, or take it out"
                     "Shapes: B3 (Zone pattern) can send pictures to the crowd (Left), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
            (reach-case-answers s #(reach-case-pattern % :chase [:lane/lasers]))))))
+
+(deftest group-only-laser-is-an-audience-laser-test
+  (let [state (-> (vibe-starter/learned-all (vibe-starter/state))
+                  (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :enabled? true :zone-groups [] :tags #{}}
+                                      :aud {:name "aud" :host "10.0.0.2" :enabled? true :zone-groups [:crowd] :tags #{}}})
+                  (assoc :virtual-projectors {})
+                  (assoc-in [:rig :order] [:p1 :aud])
+                  (assoc-in [:chains :cue-chains [1 0]] {:target :all :items [{:type :preset :preset-id :circle}]}))
+        vibe (library/vibe state :vibe-1)]
+    (testing "a laser only in Crowd Scanning makes every ref reaching it an audience ref"
+      (is (= #{:crowd :all :auto/right :auto/center :auto/even :auto.laser/aud}
+             (library/audience-groups state))))
+    (testing "so the All cue is unplayable in a vibe that doesn't allow the audience"
+      (is (= :crowd (library/unplayable state [1 0] (get-in state [:chains :cue-chains [1 0]]) (library/audience-groups state))))
+      (is (not (some #{[1 0]} (library/playable-cells state vibe (get-in vibe [:hit :cells]))))))
+    (testing "and the lint names the scanner"
+      (is (some #(re-find #"A2 reaches the audience through All \(aud\)" (:text %)) (library/lint state))))
+    (testing "a virtual projector only in Crowd Scanning counts too"
+      (let [vp (-> state
+                   (assoc-in [:projectors :aud :zone-groups] [])
+                   (assoc :virtual-projectors {:v {:name "V" :parent-projector-id :p1 :zone-groups [:crowd]}}))]
+        (is (contains? (library/audience-groups vp) :all))))))

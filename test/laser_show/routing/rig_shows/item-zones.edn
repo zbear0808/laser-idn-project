@@ -4,10 +4,6 @@
 {"project-metadata.edn"
  {:config
   {:default-target nil,
-   :djlink {:enabled? false, :latency-ms 0},
-   :grid {:cols 8, :rows 4},
-   :osc {:enabled? false, :port 9000, :address-mappings {}},
-   :window {:width 1200, :height 800},
    :preview
    {:grid-layout [2 2],
     :grid-cells
@@ -16,12 +12,6 @@
      {:target :auto/right}
      {:target :auto/center}],
     :show-labels? true},
-   :timecode
-   {:source :mtc,
-    :offset-ms 0,
-    :freewheel-ms 500,
-    :ltc {:device nil, :channel 0},
-    :mtc-input nil},
    :pattern-pads {},
    :cue {:trigger-mode :default},
    :vibes
@@ -34,17 +24,7 @@
      :hit-taps-tempo? true,
      :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
      :max-hold-secs 60}},
-   :input {:trigger-map {}, :macro-map {}},
-   :midi
-   {:enabled? true,
-    :devices #{},
-    :channel-filter nil,
-    :clock-follow? false,
-    :clock-transport? false,
-    :mmc? false,
-    :mmc-device-id nil,
-    :clock-input nil},
-   :idn {:host nil, :port 7255}},
+   :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
   :grid {:size [8 4], :column-targets {}}},
  "hardware.edn"

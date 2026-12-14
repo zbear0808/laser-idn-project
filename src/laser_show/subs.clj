@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.build-info :as build-info]
             [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
@@ -26,6 +27,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.rig-check :as rig-check]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -396,6 +398,37 @@
    out, and the held cues' cells and the toolbar say so."
   [context]
   (pos? (fx/sub-ctx context held-cue-count)))
+
+(defn- cues-held-text [n]
+  (str n (if (= 1 n) " cue" " cues") " held"))
+
+(defn dark-status
+  "What keeps the show dark, for the toolbar's chip and Perform's banner: {:state
+   (:blackout or :stopped) :held n :chip :tooltip :line}; nil while the show plays and
+   BLACKOUT is off, or while it is stopped with nothing held."
+  [context]
+  (let [blackout? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+        held (fx/sub-ctx context held-cue-count)]
+    (cond
+      blackout?
+      {:state :blackout :held held
+       :chip (str "BLACKOUT · " (cues-held-text held))
+       :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."
+       :line (if (zero? held)
+               "BLACKOUT · hold BLACKOUT 1 s to bring the light back"
+               (str "BLACKOUT · " (cues-held-text held) " · hold BLACKOUT 1 s to bring them back"))}
+
+      (pos? held)
+      (let [chip (str "STOPPED · " (cues-held-text held))]
+        {:state :stopped :held held :chip chip :line chip
+         :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}))))
+
+(defn blackout-control
+  "The toolbar's BLACKOUT button: {:on? :held-at}, :held-at the ms the hold that
+   brings the light back began, nil while none is down."
+  [context]
+  {:on? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+   :held-at (fx/sub-val context get-in [:vibe-runtime :held :blackout :at])})
 
 (defn cue-label-data
   "The label of the cue at [col row]: cue-chains/grid-content's {:first-preset-id
@@ -1291,10 +1324,24 @@
                         :else [[address 0]])))
         devices))
 
+(defn projector-reach
+  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach])."
+  [context]
+  (select-keys (fx/sub-val context get-in [:rig-ui :reach]) (keys (fx/sub-val context :projectors))))
+
+(defn- card-zone
+  [p]
+  (let [zone (safety/readable (:safety p))]
+    (cond
+      (not (rig/zone-set? p)) :never-set
+      (nil? zone) :unreadable
+      (= safety/default-safety zone) :whole
+      :else :set)))
+
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host
-   :service-id :driver :driver-installed? :host-label :address-lines :enabled? :excluded?
-   :tags :identity :selected? :found? :multi-output? :device-key :identifiable? :limit}."
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :service-id
+   :driver :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
+   :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
   (let [projectors (fx/sub-val context :projectors)
         descriptors (fx/sub-ctx context driver-descriptors)
@@ -1303,17 +1350,22 @@
         selected (fx/sub-ctx context active-projector-id)
         found (when (fx/sub-val context get-in [:rig-ui :scanned?])
                 (found-outputs (fx/sub-ctx context discovered-devices)))
-        devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
+        devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))
+        reaches (fx/sub-ctx context projector-reach)]
     (mapv (fn [id]
-            (let [{:keys [host service-id tags] :as p} (get projectors id)
+            (let [{:keys [host port service-id tags] :as p} (get projectors id)
+                  zone (safety/readable (:safety p))
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
-                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))]
+                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))
+                  reach (get reaches id)]
               {:id id
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
+               :port (when idn port)
+               :reach reach
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))
@@ -1324,12 +1376,30 @@
                :tags (set tags)
                :identity (rig/identity-label p)
                :selected? (= id selected)
-               :found? (or (nil? found) (not looked-for?) (contains? found output))
+               :found? (or (nil? found) (not looked-for?) (contains? found output) (= :answering (:state reach)))
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))
-               :limit (:limit (safety/readable (:safety p)))}))
+               :limit (:limit zone)
+               :blocked-areas (:blocked zone)
+               :audience? (rig/audience? p)
+               :zone (card-zone p)
+               :blocked (count (:blocked zone))}))
           (:order inputs))))
+
+(defn- rig-check-inputs
+  [context]
+  {:projectors (fx/sub-val context :projectors)
+   :rig (fx/sub-val context :rig)
+   :projector-ui {:calibrating-projector-id (fx/sub-val context get-in [:projector-ui :calibrating-projector-id])}
+   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])}
+   :backend {:streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
+
+(defn rig-problems
+  "Check rig's rows (routing.rig-check/problems), worked out again only when
+   what it reads changes."
+  [context]
+  (rig-check/problems (fx/sub-ctx context rig-check-inputs)))
 
 (defn rig-matrix
   "The group rows under the cards (routing.rig/matrix): {:columns [id …]
@@ -1534,6 +1604,12 @@
   [_context]
   (dev-config/dev-mode?))
 
+(defn app-version
+  "This build's version (build-info/version): \"dev\" off the jar. Constant
+   for the life of the JVM, so it has no context dependencies."
+  [_context]
+  (build-info/version))
+
 (defn- vibe-config
   [context]
   (fx/sub-val context get-in [:config :vibes]))
@@ -1569,10 +1645,6 @@
                :current? (= id current) :next? (= id next-id)}))
           order)))
 
-(defn- lit-cue-count
-  [state]
-  (if (ex/playing? state) (count (ex/active-cues state)) 0))
-
 (defn- learning-role
   [context]
   (let [{:keys [type role]} (fx/sub-ctx context input-learning-target)]
@@ -1581,20 +1653,15 @@
 (defn vibe-header
   "The Perform header: the current vibe's {:name :color :energy},
    :rotation, :blackout?, :banner and :learning. :banner only while BLACKOUT
-   is on, saying dark only while nothing plays (V2 A)."
+   is on: dark-status's :line."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         {vibe-name :name :keys [color energy]} (get library (fx/sub-ctx context vibe-current-id))
-        blackout? (fx/sub-ctx context vibe-blackout?)
-        lit (when blackout? (fx/sub-val context lit-cue-count))]
+        blackout? (fx/sub-ctx context vibe-blackout?)]
     {:name vibe-name :color color :energy energy
      :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
      :blackout? blackout?
-     :banner (cond
-               (not blackout?) nil
-               (zero? lit) "BLACKOUT"
-               (= 1 lit) "BLACKOUT · vibe keys off · a grid cue is playing"
-               :else (str "BLACKOUT · vibe keys off · " lit " grid cues are playing"))
+     :banner (when blackout? (:line (fx/sub-ctx context dark-status)))
      :learning (fx/sub-ctx context learning-role)}))
 
 (defn vibe-rotation

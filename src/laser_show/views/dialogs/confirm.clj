@@ -2,7 +2,8 @@
   "The one confirm dialog the setup screens share, its state in [:ui :dialogs :confirm].
    Confirm dispatches :ui/confirm, which continues with :confirm-event (plain data from
    the handler that asked) plus the :choice's value. A safety question's Cancel, confirm
-   and close send its :safety-review :review-id, so they answer that question only."
+   and close send its :safety-review :review-id, so they answer that question only.
+   On a :safety? question (one that lets light out) Enter, Space and Esc all cancel."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.common.util :as u]
@@ -33,11 +34,30 @@
                                                 :updates {:choice-value :fx/event}}}
                             (fn [value] {:text (get text-of value "")}))]}))
 
+(defn buttons
+  "The question's [Cancel OK] button descs: Cancel first (the first focus, and
+   Esc's); Enter is OK's, except on a :safety? question, where Cancel is the
+   default too, so no key alone answers Allow."
+  [{:keys [safety? danger? confirm-label safety-review]}]
+  (let [review-id (:id safety-review)]
+    [(cond-> {:fx/type :button
+              :id "confirm-cancel"
+              :text "Cancel"
+              :cancel-button true
+              :style-class ["button-secondary"]
+              :on-action (scoped {:event/type :ui/close-dialog :dialog-id :confirm} review-id)}
+       safety? (assoc :default-button true))
+     (cond-> {:fx/type :button
+              :id "confirm-ok"
+              :text (or confirm-label "OK")
+              :style-class [(if danger? "button-danger" "button-primary")]
+              :on-action (scoped {:event/type :ui/confirm} review-id)}
+       (not safety?) (assoc :default-button true))]))
+
 (defn- confirm-content
   [{:keys [fx/context]}]
-  (let [{:keys [title message details choice confirm-label danger? safety-review] :as data}
-        (fx/sub-ctx context subs/dialog-data :confirm)
-        review-id (:id safety-review)]
+  (let [{:keys [title message details choice] :as data}
+        (fx/sub-ctx context subs/dialog-data :confirm)]
     {:fx/type :v-box
      :id "confirm-dialog"
      :spacing 16
@@ -70,18 +90,7 @@
                {:fx/type :h-box
                 :alignment :center-right
                 :spacing 8
-                :children [{:fx/type :button
-                            :id "confirm-cancel"
-                            :text "Cancel"
-                            :cancel-button true
-                            :style-class ["button-secondary"]
-                            :on-action (scoped {:event/type :ui/close-dialog :dialog-id :confirm} review-id)}
-                           {:fx/type :button
-                            :id "confirm-ok"
-                            :text (or confirm-label "OK")
-                            :default-button true
-                            :style-class [(if danger? "button-danger" "button-primary")]
-                            :on-action (scoped {:event/type :ui/confirm} review-id)}]}])}))
+                :children (buttons data)}])}))
 
 (defn confirm-dialog
   "The shared confirm window. Application-modal, so nothing else can be
