@@ -7,6 +7,7 @@
    - Color picker (preset colors or custom hex)"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.state.domains :as domains]
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))
 
@@ -61,7 +62,7 @@
                            :style "-fx-font-style: normal;"}
                           {:fx/type :text-field
                            :id "zone-group-color-field"
-                           :text (or selected-color "#808080")
+                           :text (or selected-color (:color domains/new-zone-group))
                            :pref-width 90
                            :style-class ["text-field" "text-monospace"]
                            :on-text-changed {:event/type :ui/update-dialog-data
@@ -70,7 +71,7 @@
                           {:fx/type :region
                            :pref-width 24
                            :pref-height 24
-                           :style (str "-fx-background-color: " (or selected-color "#808080") "; "
+                           :style (str "-fx-background-color: " (or selected-color (:color domains/new-zone-group)) "; "
                                       "-fx-background-radius: 4;")}]}]})
 
 (defn- zone-group-editor-content
@@ -80,7 +81,7 @@
         group-id (:group-id dialog-data)
         name-value (or (:name dialog-data) "")
         description-value (or (:description dialog-data) "")
-        color-value (or (:color dialog-data) "#808080")]
+        color-value (or (:color dialog-data) (:color domains/new-zone-group))]
     {:fx/type :v-box
      :spacing 16
      :padding 20
