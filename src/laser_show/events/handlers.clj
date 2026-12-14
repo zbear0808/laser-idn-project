@@ -6,6 +6,7 @@
    [laser-show.events.handlers.effects :as effects-handlers]
    [laser-show.events.handlers.cue-chain :as cue-chain]
    [laser-show.events.handlers.projector :as projector-handlers]
+   [laser-show.events.handlers.recovery :as recovery]
    [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
    [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
@@ -46,6 +47,7 @@
       "cue-chain" (cue-chain/handle event)
       "projectors" (projector-handlers/handle event)
       "rig" (rig-handlers/handle event)
+      "recovery" (recovery/handle event)
       "zone-groups" (zone-groups/handle event)
       "zone-patterns" (zone-patterns-handlers/handle event)
       "pattern-pads" (zone-patterns-handlers/handle event)

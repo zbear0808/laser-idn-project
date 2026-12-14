@@ -192,6 +192,11 @@
      :setup #(do (events/write-state! assoc-in [:ui :dialogs :rig-report] rig-report-show)
                  (dispatch! {:event/type :rig/open-report}))
      :about "Rig report: what an opened show file needs of this rig"}
+    {:file "dialog-recovery-offer" :shot :dialog :dialog-id :recovery-offer
+     :setup #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
+                                  {:open? true :zip "/nowhere/recovery/show.zip" :source "/nowhere/friday.zip"
+                                   :written-at 1765746000000})
+     :about "At start: the unsaved work of the last session, offered back"}
     {:file "dialog-confirm" :shot :dialog :dialog-id :confirm
      :setup #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."

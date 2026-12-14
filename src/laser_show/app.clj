@@ -183,6 +183,16 @@
            :reopened? false
            :notice (str "Couldn't reopen " (.getName (io/file file-path)) ": " reason ". Started on the default show.")})))))
 
+(defn startup-offer
+  "state with the recovery copy of its rig (recovery-store/offer) offered at
+   [:ui :dialogs :recovery-offer], when it has a rig file this window
+   locked; else state as it is, so a second window is offered nothing."
+  [state]
+  (let [{:keys [path read-only?]} (:rig-file state)
+        offer (when (and path (not read-only?)) (recovery-store/offer path))]
+    (cond-> state
+      offer (assoc-in [:ui :dialogs :recovery-offer] (assoc offer :open? true)))))
+
 (defn- after-rig-loaded!
   [{:keys [notice recovered?]}]
   (when notice
@@ -192,8 +202,9 @@
 
 (defn start!
   "Starts the app: this machine's rig and the show last opened (else the
-   default), add-ons before the output runtime, the UI with the laser-safety
-   notice open, a scan and :input/sync. Returns the app; ends test mode first."
+   default), its recovery copy offered (startup-offer), add-ons before the
+   output runtime, the UI with the laser-safety notice open, a scan and
+   :input/sync. Returns the app; ends test mode first."
   []
   (reset! *test-mode false)
   (timbre/merge-config!
@@ -207,7 +218,7 @@
         settings (load-settings (:state rig) (settings-file/default-path))
         {:keys [reopened? notice] show :state} (startup-show (:state settings) (recent-file/default-path))
         rig (assoc rig
-                   :state show
+                   :state (startup-offer show)
                    :notice (join-notices (:notice rig) (:notice settings) notice (when-not reopened? (default-show-notice))))
         loaded-addons (load-addons {:dir (addons/addons-dir)})]
     (state/init-state! (:state rig))
@@ -324,8 +335,8 @@
 
 (defn start-test!
   "Mounts the UI with no hardware, network or show clock, writes off the event
-   thread throwing; a rig, settings or add-ons only when state names [:rig-file
-   :path], [:settings-file :path] or opts :addons-dir. nil state: the default show."
+   thread throwing; a rig (and its recovery copy's offer), settings or add-ons
+   only when state names [:rig-file :path], [:settings-file :path] or opts :addons-dir. nil state: the default show."
   ([]
    (start-test! (starter-state)))
   ([initial-state]
@@ -336,7 +347,7 @@
          settings-path (get-in initial-state [:settings-file :path])
          initial-state (if settings-path (:state (load-settings initial-state settings-path)) initial-state)
          path (get-in initial-state [:rig-file :path])
-         rig (if path (load-rig initial-state path) {:state initial-state})
+         rig (if path (update (load-rig initial-state path) :state startup-offer) {:state initial-state})
          loaded-addons (if addons-dir
                          (load-addons {:dir addons-dir :platform addons-platform :classpath-loader nil})
                          {:addons [] :dir (.getAbsolutePath (addons/addons-dir))})]
