@@ -5,6 +5,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -14,7 +15,7 @@
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
-  (:import [javafx.scene.input MouseEvent MouseButton]))
+  (:import [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -26,19 +27,6 @@
     (not has-content?) (conj "grid-cell-empty")
     has-trigger? (conj "grid-cell-has-trigger")
     learning? (conj "grid-cell-learning")))
-
-(defn cell-label
-  "A cue cell's text: its name, else its first preset's (its :first-label when it has
-   one), else the preset count; 'Timeline' for a timeline cue an Open couldn't move."
-  [{:keys [name first-preset-id first-label preset-count timeline?]}]
-  (let [first-text (if (some? first-label)
-                     first-label
-                     (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
-    (cond
-      (seq name) name
-      (nil? first-preset-id) (if timeline? "Timeline" "")
-      (= preset-count 1) first-text
-      :else (str first-text " +" (dec preset-count)))))
 
 (defn- effect-text
   [effect-id]
@@ -60,6 +48,25 @@
   (cond
     (seq effect-lines) (str/join "\n" effect-lines)
     (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
+
+(defn- file-drag-over
+  [cell-over]
+  (fn [^DragEvent e]
+    (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
+      (do (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY]))
+          (.consume e))
+      (cell-over e))))
+
+(defn- file-drag-dropped
+  [cell-dropped col row]
+  (fn [^DragEvent e]
+    (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
+      (do (if-let [{:keys [path kind]} (dd/read-payload e dd/file-drag-type dd/file-payload?)]
+            (do (events/dispatch! {:event/type :grid/drop-file :path path :kind kind :col col :row row})
+                (.setDropCompleted e true))
+            (.setDropCompleted e false))
+          (.consume e))
+      (cell-dropped e))))
 
 (defn generic-grid-cell
   "A grid cell. :on-click and :on-right-click get only :col and :row (the handler reads
@@ -152,7 +159,11 @@
                                         {:drag-type drag-type
                                          :col col
                                          :row row
-                                         :on-drop on-drop})))]
+                                         :on-drop on-drop}))
+               (:file-drop? drag-config)
+               (update :on-drag-over file-drag-over)
+               (:file-drop? drag-config)
+               (update :on-drag-dropped file-drag-dropped col row))]
     (if has-context-menu?
       (cond-> {:fx/type :label
                :content-display :graphic-only
@@ -236,6 +247,11 @@
                             :id "export-ild-menu-item"
                             :text "Export .ild…"
                             :on-action {:event/type :ilda/export :key [col row]}}
+                           {:fx/type :menu-item
+                            :id "save-cue-to-project-menu-item"
+                            :text "Save to Project Folder"
+                            :disable (nil? (fx/sub-ctx context subs/project-folder))
+                            :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
                            {:fx/type :separator-menu-item}
                            {:fx/type :menu-item
                             :text "Clear Cell"
@@ -267,8 +283,9 @@
      :on-click {:event/type :grid/trigger-cell}
      :on-right-click open-editor-event
      :drag-config {:drag-type :grid-cell
+                   :file-drop? true
                    :on-drop {:event/type :grid/move-cell}}
-     :label-fn cell-label
+     :label-fn cue-chains/label
      :tooltip-fn cue-tooltip
      :badge (when (or badge pattern?) (target-badge col row (assoc badge :pattern? pattern?)))
      :context-menu-items (into base-menu-items trigger-menu-items)}))

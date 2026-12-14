@@ -1,7 +1,7 @@
 (ns laser-show.services.open-sweep-test
-  "Every number a saved show holds, one per path shape, made ##NaN, ##Inf,
-   text or nil, opened as Open opens it and played on the show clock: no
-   tick nor :input/sync may throw, and nothing that darkens every laser or
+  "Every number a saved show or cue file holds, one per path shape, made ##NaN, ##Inf,
+   text or nil, opened as Open (or a cue file's load) opens it and played on the show
+   clock: no tick nor :input/sync may throw, and nothing that darkens every laser or
    stops the status may fail. A saved field the fixture doesn't hold isn't swept;
    settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
   (:require [clojure.edn :as edn]
@@ -10,16 +10,19 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.state.cue-file :as cue-file]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files]
@@ -224,6 +227,35 @@
                           :when r]
                       [b r]))
             "a window a show still holds, of any kind, opens"))
+      (finally
+        (output-errors/clear!)
+        (show-time/reset-runtime!)))))
+
+(defn- load-cue-text
+  [st text]
+  (let [{:keys [cell error]} (cue-file/cue-of text "Sweep.edn")]
+    (if error
+      st
+      (:state (grid/handle {:event/type :grid/cue-file-read :col 3 :row 3 :cell cell
+                                     :document-id (get-in st [:project :document-id]) :state st})))))
+
+(deftest every-cue-file-number-made-bad-keeps-the-clock-running-test
+  (with-redefs [mtc/decoder (constantly {:synced? true :heard-ns 0 :anchor-ns 0 :anchor-seconds 3602.0 :fps 25 :direction :forward})
+                djlink/positions (constantly {1 {:ms 2000 :at-ns 0 :pitch 1.0 :playing? true :precise? true}})]
+    (try
+      (let [base (base-state)
+            docs (for [at [[0 1] [2 2] [6 5]]
+                       :let [cell (get-in base [:chains :cue-chains at])]]
+                   (cue-file/cue-doc cell "Sweep" (update-vals (ilda/files-in cell) :name)))
+            leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
+            failures (for [[doc p] leaves b bad-values
+                           :let [r (trouble (play (load-cue-text base (pr-str (assoc-in doc p b)))))]
+                           :when r]
+                       [p b r])]
+        (is (< 20 (count leaves)) "the cue files hold numbers: a keyframe animation, an ILDA clip, a text")
+        (is (every? #(some? (get-in (load-cue-text base (pr-str %)) [:chains :cue-chains [3 3]])) docs) "each loads as saved")
+        (is (nil? (trouble (play (reduce load-cue-text base (map pr-str docs))))) "the cues as saved")
+        (is (empty? failures) (str/join "\n" (map pr-str failures))))
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))

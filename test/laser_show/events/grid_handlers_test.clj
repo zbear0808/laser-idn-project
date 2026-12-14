@@ -265,3 +265,59 @@
                        ["a cell without items" (assoc-in state [:chains :cue-chains [2 2]] {:items []})]]]
       (is (= {:state s} (grid/handle {:event/type :grid/copy-cell :col 2 :row 2 :state s :time 9}))
           (str label ": the clipboard keeps what it had, and no OS write")))))
+
+(def ^:private doc-id #uuid "d0000000-0000-4000-8000-000000000001")
+
+(def ^:private circle-cue
+  {:items [{:type :preset :preset-id :circle}]})
+
+(def ^:private saved-show
+  (-> sample-state-empty
+      (assoc-in [:chains :cue-chains] {[0 0] circle-cue [1 1] circle-cue})
+      (assoc-in [:project :current-file] "/shows/Club/Club.zip")
+      (assoc-in [:project :document-id] doc-id)))
+
+(deftest save-cue-to-project-test
+  (testing "a show with a file: the cue goes to its folder"
+    (is (= {:folder "/shows/Club" :cell circle-cue :on-result {:event/type :grid/cue-file-saved}}
+           (:cue-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0 :state saved-show})))))
+  (testing "a show with no file: nothing written, a notice says why"
+    (let [result (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0
+                               :state (assoc-in saved-show [:project :current-file] nil)})]
+      (is (nil? (:cue-file/write result)))
+      (is (re-find #"Save the show first" (get-in result [:state :ui :notice :text])))))
+  (testing "a timeline cue isn't saved as a cue file: it couldn't load back"
+    (let [timeline (assoc-in saved-show [:chains :cue-chains [2 2]]
+                             {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
+          result (grid/handle {:event/type :grid/save-cue-to-project :col 2 :row 2 :state timeline})]
+      (is (nil? (:cue-file/write result)))
+      (is (re-find #"Shows tab" (get-in result [:state :ui :notice :text])))))
+  (testing "an empty cell saves nothing"
+    (is (nil? (:cue-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 5 :row 2 :state saved-show})))))
+  (testing "into a folder named by the event"
+    (is (= "/elsewhere" (get-in (grid/handle {:event/type :grid/save-cue-file :col 1 :row 1 :folder "/elsewhere" :state saved-show})
+                                [:cue-file/write :folder]))))
+  (testing "saved: a notice names the file and folder"
+    (is (= "Saved Tunnel as Tunnel 2.edn in Club."
+           (get-in (grid/handle {:event/type :grid/cue-file-saved :path "/shows/Club/Tunnel 2.edn" :name "Tunnel" :state saved-show})
+                   [:state :ui :notice :text])))))
+
+(deftest load-cue-file-replaces-undoably-test
+  (let [asked (grid/handle {:event/type :grid/drop-file :kind :cue :path "/shows/Club/Tunnel.edn" :col 0 :row 0 :state saved-show})
+        on-result (get-in asked [:cue-file/read :on-result])
+        cell {:items [{:type :preset :id #uuid "c0000000-0000-4000-8000-000000000009" :preset-id :star}]}]
+    (is (= "/shows/Club/Tunnel.edn" (get-in asked [:cue-file/read :path])))
+    (is (= {:event/type :grid/cue-file-read :col 0 :row 0 :document-id doc-id} on-result))
+    (testing "read: it replaces the cue there, with new ids, as one undoable edit"
+      (let [after (:state (grid/handle (assoc on-result :cell cell :name "Tunnel" :state saved-show)))
+            loaded (get-in after [:chains :cue-chains [0 0]])]
+        (is (= :star (get-in loaded [:items 0 :preset-id])))
+        (is (not= (get-in cell [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
+        (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))
+    (testing "the show was replaced while it read: nothing changes"
+      (let [other (assoc-in saved-show [:project :document-id] (random-uuid))]
+        (is (= other (:state (grid/handle (assoc on-result :cell cell :name "Tunnel" :state other)))))))
+    (testing "a file that doesn't read: the cell stays, a notice says why"
+      (let [result (grid/handle (assoc on-result :error "Tunnel.edn isn't a cue." :state saved-show))]
+        (is (= (get-in saved-show [:chains :cue-chains]) (get-in result [:state :chains :cue-chains])))
+        (is (= "Tunnel.edn isn't a cue." (get-in result [:state :ui :notice :text])))))))

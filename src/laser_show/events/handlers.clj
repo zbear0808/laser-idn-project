@@ -33,7 +33,8 @@
    [laser-show.events.handlers.history :as history-handlers]
    [laser-show.events.handlers.addons :as addons]
    [laser-show.events.handlers.registries :as registries]
-   [laser-show.events.handlers.dev :as dev]))
+   [laser-show.events.handlers.dev :as dev]
+   [laser-show.events.handlers.browser :as browser]))
 
 (defn handle-event
   "The pure event router: event (with its :state and :time co-effects) to
@@ -42,6 +43,7 @@
   (let [domain (namespace type)]
     (case domain
       "grid" (grid/handle event)
+      "browser" (browser/handle event)
       "effects" (effects-handlers/handle event)
       "effect-chain" (effects-handlers/handle event)
       "cue-chain" (cue-chain/handle event)

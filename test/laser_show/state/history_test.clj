@@ -13,8 +13,7 @@
             :tap {:taps [100 600] :bpm 120.0 :last-tap 600}}
    :playback {:playing? true
               :active-cues {[0 0] {:trigger-time 100}}}
-   :grid {:size [8 4]
-          :selected-cell [0 0]
+   :grid {:selected-cell [0 0]
           :column-targets {}}
    :ui {:active-tab :grid
         :preview {:frame {:points []}}}
@@ -45,7 +44,6 @@
       (is (= {:trigger-mode :default} (get-in d [:config :cue])))
       (is (not (contains? (:config d) :osc)) "this machine's settings are none of the document")
       (is (= 120.0 (get-in d [:timing :bpm])))
-      (is (= [8 4] (get-in d [:grid :size])))
       (is (= "Main" (get-in d [:projectors :proj-1 :name])))
       (is (= 1 (count (get-in d [:chains :cue-chains [0 0] :items]))))
       (is (not (contains? d :playback)))
@@ -83,7 +81,7 @@
     (doseq [[label edit] [["a cue" edit-content]
                           ["an effect cell" #(assoc-in % [:chains :effect-chains [1 0] :items] [])]
                           ["a group's definition" #(assoc-in % [:zone-groups :all :name] "Everything")]
-                          ["the grid" #(assoc-in % [:grid :size] [4 4])]
+                          ["a column's target" #(assoc-in % [:grid :column-targets] {1 :auto/left})]
                           ["a learned control" #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}})]]]
       (testing label
         (is (true? (history/undoable-changed? (doc clean) (doc (edit clean)))))
@@ -121,7 +119,6 @@
     (testing "content changes are undoable"
       (is (true? (changed? edit-content)))
       (is (true? (changed? #(assoc-in % [:projectors :proj-1 :enabled?] false))))
-      (is (true? (changed? #(assoc-in % [:grid :size] [4 4]))))
       (is (true? (changed? #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}}))))
       (is (true? (changed? #(update-in % [:chains :cue-chains] dissoc [0 0])))))
     (testing "selected keyframe is live once a keyframe modulator exists"
@@ -482,10 +479,10 @@
           (is (true? (history/undoable-changed? (doc clean) (doc (edit clean)))) "undoable")
           (is (true? (history/persisted-changed? (doc clean) (doc (edit clean)))) "unsaved")
           (is (true? (history/derive-dirty clean (edit clean))))))
-      (testing "the column defaults sit in the document beside the grid's size, and undo puts them back"
+      (testing "the column defaults sit in the document, and undo puts them back"
         (let [edited (assoc-in clean [:grid :column-targets] {2 :auto/left})]
-          (is (= {:size [8 4] :column-targets {2 :auto/left}} (:grid (doc edited))))
-          (is (= {:size [8 4] :column-targets {}} (:grid (doc clean))) "none is {}")
+          (is (= {:column-targets {2 :auto/left}} (:grid (doc edited))))
+          (is (= {:column-targets {}} (:grid (doc clean))) "none is {}")
           (is (= {} (get-in (history/restore-document edited (doc clean)) [:grid :column-targets])))
           (is (= {2 :auto/left} (get-in (history/restore-document clean (doc edited)) [:grid :column-targets])))
           (is (= [0 0] (get-in (history/restore-document edited (doc clean)) [:grid :selected-cell]))

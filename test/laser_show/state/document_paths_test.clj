@@ -14,7 +14,7 @@
           {:paths [{:path [:config] :owner :show :merge-defaults? true
                     :keys [:preview :input :cue :pattern-pads :default-target :vibes]}
                    {:path [:timing] :owner :show :keys [:bpm]}
-                   {:path [:grid] :owner :show :keys [:size :column-targets]}]}
+                   {:path [:grid] :owner :show :keys [:column-targets]}]}
           :hardware
           {:paths [{:path [:projectors] :owner :rig}
                    {:path [:virtual-projectors] :owner :rig}
@@ -27,7 +27,7 @@
                    {:path [:chains :projector-effects] :owner :rig}]}
           :settings
           {:paths [{:path [:config] :owner :machine :merge-defaults? true
-                    :keys [:window :midi :osc :djlink :timecode]}]}}
+                    :keys [:window :midi :osc :djlink :timecode :places]}]}}
          persistent/persistent-state-mapping)))
 
 (deftest rig-file-paths-test
@@ -37,7 +37,7 @@
 (def ^:private every-root
   {:config {:vibes {:order [:v1]} :preview {:on? true} :osc {:port 9001} :extra 1}
    :timing {:bpm 128.0 :beat-index 3}
-   :grid {:size [8 4] :column-targets {0 :left} :selected-cell [1 1]}
+   :grid {:column-targets {0 :left} :selected-cell [1 1]}
    :projectors {:p {:name "P"}}
    :virtual-projectors {:v {:name "V"}}
    :zone-groups {:g {:name "G"}}
@@ -49,7 +49,7 @@
   (testing "what the undo document takes of each root"
     (is (= {:config {:preview {:on? true} :input nil :cue nil :pattern-pads nil :default-target nil :vibes {:order [:v1]}}
             :timing {:bpm 128.0}
-            :grid {:size [8 4] :column-targets {0 :left}}
+            :grid {:column-targets {0 :left}}
             :projectors {:p {:name "P"}}
             :virtual-projectors {:v {:name "V"}}
             :zone-groups {:g {:name "G"}}
@@ -57,7 +57,7 @@
             :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
            (history/extract-document-state every-root)))
     (is (= {:config {:preview nil :input nil :cue nil :pattern-pads nil :default-target nil :vibes nil}
-            :timing {:bpm nil} :grid {:size nil :column-targets nil}
+            :timing {:bpm nil} :grid {:column-targets nil}
             :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
             :chains nil}
            (history/extract-document-state {}))
@@ -81,7 +81,6 @@
              [[:config :osc :port] 9001 false false]
              [[:config :djlink :enabled?] true false false]
              [[:timing :bpm] 99.0 false false]
-             [[:grid :size] [9 9] true true]
              [[:grid :column-targets] {0 :left} true true]
              [[:projectors :p :name] "Q" true false]
              [[:virtual-projectors :v] {:name "V"} true false]
