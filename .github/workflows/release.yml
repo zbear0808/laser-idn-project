@@ -178,6 +178,97 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # The launcher smoke: install the installer as a user would, check its
+      # shortcuts or its Info.plist, start the installed launcher headless
+      # until its log says it started (scripts/launcher-smoke), then
+      # uninstall it.
+      - name: Install the MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem target/dist/*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/l*v', 'msi-install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; throw "msiexec /i exited $($p.ExitCode)" }
+          $want = @("$env:ProgramFiles\LaserShow\LaserShow.exe",
+                    "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Laser Show\LaserShow.lnk",
+                    "$env:PUBLIC\Desktop\LaserShow.lnk")
+          $missing = @($want | Where-Object { -not (Test-Path $_) })
+          if ($missing.Count -gt 0) {
+            Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:PUBLIC\Desktop", "$env:ProgramFiles\LaserShow" -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Select-String -Pattern LaserShow
+            throw "The MSI installed no $($missing -join ', ')"
+          }
+          $want | ForEach-Object { "Installed: $_" }
+
+      - name: Install the DMG
+        if: runner.os == 'macOS'
+        run: |
+          mnt="$RUNNER_TEMP/dmg"
+          { yes || true; } | hdiutil attach -nobrowse -readonly -mountpoint "$mnt" target/dist/*.dmg >/dev/null
+          mkdir -p "$RUNNER_TEMP/installed"
+          cp -R "$mnt/LaserShow.app" "$RUNNER_TEMP/installed/"
+          hdiutil detach "$mnt"
+          plist="$RUNNER_TEMP/installed/LaserShow.app/Contents/Info.plist"
+          for key in NSLocalNetworkUsageDescription NSMicrophoneUsageDescription; do
+            value=$(plutil -extract "$key" raw "$plist" || true)
+            [ -n "$value" ] || { echo "::error::The app's Info.plist has no $key"; exit 1; }
+            echo "$key: $value"
+          done
+          [ "$(plutil -extract NSAppSleepDisabled raw "$plist")" = true ] || { echo "::error::The app's Info.plist doesn't set NSAppSleepDisabled"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/installed/LaserShow.app"
+
+      - name: Install the deb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ./target/dist/lasershow_*.deb
+          test -x /opt/lasershow/bin/LaserShow || { echo "::error::The deb installed no /opt/lasershow/bin/LaserShow"; exit 1; }
+          ls /usr/share/applications/lasershow*.desktop || { echo "::error::The deb installed no menu entry in /usr/share/applications"; exit 1; }
+
+      - name: Start the installed launcher
+        env:
+          LAUNCHER_SMOKE_VERSION: ${{ needs.version.outputs.display }}
+        run: |
+          tmp=$RUNNER_TEMP
+          case $RUNNER_OS in
+            Windows) tmp=$(cygpath -u "$RUNNER_TEMP"); launcher="$(cygpath -u "$PROGRAMFILES")/LaserShow/LaserShow.exe" ;;
+            macOS) launcher="$RUNNER_TEMP/installed/LaserShow.app/Contents/MacOS/LaserShow" ;;
+            Linux) launcher=/opt/lasershow/bin/LaserShow ;;
+          esac
+          scripts/launcher-smoke "$tmp/launcher-smoke" "$launcher"
+
+      - name: Uninstall the MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem target/dist/*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/l*v', 'msi-uninstall.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi-uninstall.log -Tail 60; throw "msiexec /x exited $($p.ExitCode)" }
+          $left = @("$env:ProgramFiles\LaserShow", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Laser Show\LaserShow.lnk", "$env:PUBLIC\Desktop\LaserShow.lnk") | Where-Object { Test-Path $_ }
+          if ($left) { throw "Uninstalling left $($left -join ', ')" }
+
+      - name: Uninstall the app
+        if: runner.os == 'macOS'
+        run: |
+          rm -rf "$RUNNER_TEMP/installed/LaserShow.app"
+          ! mount | grep -qF "$RUNNER_TEMP/dmg" || { echo "::error::The DMG is still mounted"; exit 1; }
+
+      - name: Uninstall the deb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get remove -y lasershow
+          [ ! -e /opt/lasershow ] || { echo "::error::Uninstalling left /opt/lasershow"; find /opt/lasershow | head -n 40; exit 1; }
+
+      - name: Upload the install and launcher logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: launcher-smoke-${{ matrix.name }}
+          path: |
+            msi-*.log
+            ${{ runner.temp }}/launcher-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Attaches the jars and installers to the GitHub Release. Only a release
   # event on a tag runs it, never a dispatch on a branch. It's the only job
   # with write access, and it uses no third-party code apart from the
