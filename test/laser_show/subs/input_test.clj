@@ -9,6 +9,7 @@
    [laser-show.animation.effects.shape]
    [laser-show.animation.effects.zone]
    [laser-show.output.driver]
+   [laser-show.input.status :as input-status]
    [laser-show.state.domains :as domains]
    [laser-show.subs.input :as input-subs]
    [laser-show.test-support.subs :refer [base-state context waiting-to-learn comparison-context grid-cells counting]]))
@@ -106,3 +107,17 @@
         (is (= :follow (fx/sub-ctx (chosen bound) input-subs/trigger-editor-behavior cue)))
         (is (= :momentary (fx/sub-ctx (fx/swap-context bound waiting-to-learn (assoc cue :behavior :momentary)) input-subs/trigger-editor-behavior cue))
             "the learn waiting for the cell")))))
+
+(deftest midi-and-osc-subs-read-where-input-status-keeps-them-test
+  (let [midi {:available-devices ["B" "A"] :connected-devices #{"C" "A"}
+              :clock {:state :running :bpm 128.0 :command :start :extra 1}}
+        osc {:enabled? true :port 9000}
+        ctx (context (-> base-state
+                         (assoc-in (input-status/midi-path) midi)
+                         (assoc-in (input-status/osc-path) osc)))]
+    (is (= midi (fx/sub-ctx ctx input-subs/midi-config)))
+    (is (= osc (fx/sub-ctx ctx input-subs/osc-config)))
+    (is (= #{"C" "A"} (fx/sub-ctx ctx input-subs/midi-connected-devices)))
+    (is (= ["A" "B" "C"] (fx/sub-ctx ctx input-subs/midi-input-names)))
+    (is (= {:state :running :bpm 128.0 :command :start}
+           (:clock (fx/sub-ctx ctx input-subs/midi-clock-settings))))))

@@ -1,11 +1,13 @@
 (ns laser-show.subs.input
   "The UI's reads of its inputs: input learning, the trigger map, MIDI,
    OSC, the gamepad, Link, LTC and Pro DJ Link's decks. Status comes from
-   app state, never from a device namespace."
+   app state, MIDI's and OSC's at laser-show.input.status's paths, never
+   from a device namespace."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.djlink.decks :as decks]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.status :as input-status]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.shows :as shows]))
 
@@ -42,7 +44,7 @@
 (defn midi-input-names
   "The MIDI inputs listed and connected, by name, sorted."
   [context]
-  (let [{:keys [available-devices connected-devices]} (fx/sub-val context get-in [:backend :input :midi])]
+  (let [{:keys [available-devices connected-devices]} (fx/sub-val context get-in (input-status/midi-path))]
     (vec (sort (distinct (concat available-devices connected-devices))))))
 
 (defn midi-clock-settings
@@ -50,13 +52,13 @@
    clock input, and the incoming clock {:state :bpm :command}."
   [context]
   {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc? :mmc-device-id :clock-input])
-   :clock (select-keys (fx/sub-val context get-in [:backend :input :midi :clock]) [:state :bpm :command])})
+   :clock (select-keys (fx/sub-val context get-in (input-status/midi-path :clock)) [:state :bpm :command])})
 
 (defn midi-config
   "Get the complete MIDI configuration.
    Depends on: backend domain"
   [context]
-  (fx/sub-val context get-in [:backend :input :midi]))
+  (fx/sub-val context get-in (input-status/midi-path)))
 
 (defn gamepad-enabled?
   "Is gamepad input on: the poller reads controllers only while it is.
@@ -68,7 +70,7 @@
   "Get set of connected MIDI device names.
    Depends on: backend domain"
   [context]
-  (fx/sub-val context get-in [:backend :input :midi :connected-devices]))
+  (fx/sub-val context get-in (input-status/midi-path :connected-devices)))
 
 (defn settings-learn
   "Settings' identify of an input of source (:midi, :osc): {:learn-id
@@ -83,7 +85,7 @@
   "Get the complete OSC configuration.
    Depends on: backend domain"
   [context]
-  (fx/sub-val context get-in [:backend :input :osc]))
+  (fx/sub-val context get-in (input-status/osc-path)))
 
 (defn input-trigger-map
   "Get the global trigger mapping for generalized inputs.
