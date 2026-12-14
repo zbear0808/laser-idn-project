@@ -60,7 +60,7 @@ Vibe mode plays your cues with five keys and two faders (see [Vibe Mode](README.
    - **HIT** and **ACCENT**: a tap plays a cue that decays after a beat or two; hold to keep it until you let go.
    - **FLASH**: hold for the big moment.
    - **VIBE**: tap for the next vibe; hold 0.6 s to lock it.
-   - **BLACKOUT**: dark until you press it again.
+   - **BLACKOUT**: dark until you hold it for 1 s and let go. Esc and the red BLACKOUT button in the toolbar turn it on from any tab.
    - **Intensity** is the master brightness; **Morph** is whatever the vibe wires to it.
    - Turn on **AUTO** to change vibe by itself at the next phrase gap after 45 s.
 7. Before the doors open, turn on **SHOW LOCK** in the Perform header: until you unlock it, nothing moves, clears or undoes the show by accident, and the pads, BLACKOUT, Stop and Play still work.

@@ -15,7 +15,10 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
-            [laser-show.views.components.title-bar :as title-bar]))
+            [laser-show.vibes.engine :as engine]
+            [laser-show.views.components.title-bar :as title-bar]
+            [laser-show.views.toolbar :as toolbar])
+  (:import [javafx.scene.input MouseButton MouseEvent]))
 
 (def ^:private dc-s1 #uuid "00000000-0000-0000-0000-0000000000d1")
 (def ^:private dc-tc #uuid "00000000-0000-0000-0000-0000000000d2")
@@ -96,6 +99,14 @@
 (defn- dc-press [role] {:event/type :vibe/press :role role :src :pad})
 (defn- dc-release [role] {:event/type :vibe/release :role role :src :pad})
 
+(defn- dark-contract-at
+  [state timed]
+  (reduce (fn [s [e t]] (first (dark-contract-step s e t))) state timed))
+
+(defn- dc-restore
+  [state t]
+  (dark-contract-at state [[(dc-press :blackout) t] [(dc-release :blackout) (+ t engine/restore-hold-ms)]]))
+
 (defn- dc-playing-world
   []
   (dark-contract-run (dark-contract-world)
@@ -166,23 +177,53 @@
 (deftest r04-escape-test
   (let [playing (dc-playing-world)
         stopped (dark-contract-run playing [dc-stop])]
-    (is (= {:text "Stop (blackout)" :visible false :accelerator [:escape] :disable false
-            :on-action {:event/type :transport/stop}}
-           (dc-escape-item playing))
-        "while playing: a hidden Stop")
-    (is (true? (:disable (dc-escape-item stopped))) "while stopped: nothing")
-    (is (not (dc-dark? (dark-contract-run playing [(:on-action (dc-escape-item playing))])))
-        "it never turns BLACKOUT on")
+    (doseq [[label state] [["playing" playing] ["stopped" stopped] ["idle" (dark-contract-world)]]]
+      (is (= {:text "BLACKOUT" :accelerator [:escape] :disable false :on-action {:event/type :vibe/blackout-on}}
+             (dc-escape-item state))
+          (str label ": a visible BLACKOUT"))
+      (let [dark (dark-contract-run state [(:on-action (dc-escape-item state))])]
+        (is (dc-dark? dark) (str label ": BLACKOUT on (R7's press)"))
+        (is (= #{} (dc-lit dark)) label)))
     (testing "and never off"
-      (is (= {:event/type :transport/stop} (:on-action (dc-escape-item (dc-blackout-world))))))))
+      (let [dark (dc-blackout-world)]
+        (is (= {:text "BLACKOUT is on" :accelerator [:escape] :disable true :on-action {:event/type :vibe/blackout-on}}
+               (dc-escape-item dark)))
+        (is (dc-dark? (dark-contract-run dark [{:event/type :vibe/blackout-on}] 3000)))))))
 
 (deftest r05-escape-during-a-learn-test
-  (is (= {:consume? false :emit nil :cancel-learn? true}
+  (is (= {:consume? true :emit nil :cancel-learn? true}
          (keyboard/decide {:key-id :escape :phase :pressed :learning :press}))
-      "the learn cancelled, and the key goes on to Stop")
+      "the learn cancelled, and the key consumed: nothing else")
   (is (= {:consume? false :emit nil :cancel-learn? false}
          (keyboard/decide {:key-id :escape :phase :pressed}))
       "no learn"))
+
+(defn- dc-mouse
+  [type]
+  (MouseEvent. type 0.0 0.0 0.0 0.0 MouseButton/PRIMARY 1 false false false false true false false false false false nil))
+
+(defn- dc-toolbar-label
+  [state]
+  (first (:children (#'toolbar/blackout-button {:fx/context (fx/create-context state state/cache-factory)}))))
+
+(deftest r06-toolbar-blackout-test
+  (let [before (dc-vibe-world)
+        label (dc-toolbar-label before)
+        pointer {:event/type :vibe/pointer :role :blackout}
+        press (assoc pointer :fx/event (dc-mouse MouseEvent/MOUSE_PRESSED))
+        release (assoc pointer :fx/event (dc-mouse MouseEvent/MOUSE_RELEASED))]
+    (is (= ["blackout-btn" "BLACKOUT" false] ((juxt :id :text :focus-traversable) label)))
+    (is (= [pointer pointer pointer pointer]
+           ((juxt :on-mouse-pressed :on-mouse-released :on-touch-pressed :on-touch-released) label))
+        "pressed on mouse or touch down, as Perform's pad")
+    (let [dark (dark-contract-at before [[press 2000] [release 2100]])]
+      (is (dc-dark? dark) "a press: R7's dark")
+      (is (= #{[2 0]} (dc-held dark)))
+      (is (= "BLACKOUT ON · hold 1 s" (:text (dc-toolbar-label dark))))
+      (is (dc-dark? (dark-contract-at dark [[press 3000] [release 3300]])) "a tap while on: still dark")
+      (let [back (dark-contract-at dark [[press 4000] [release 5200]])]
+        (is (not (dc-dark? back)) "a hold of a second, then its release: R12")
+        (is (= #{[0 1] [2 0]} (dc-lit back)))))))
 
 (deftest r07-blackout-pad-test
   (let [before (dc-vibe-world)
@@ -197,17 +238,25 @@
     (is (= {} (get-in dark [:vibe-runtime :voices])) "the vibe's voices off")
     (is (false? (get-in dark [:chains :effect-chains [0 3] :active?])) "its FX cells off")
     (is (nil? (get-in dark [:projector-ui :calibrating-projector-id])) "the test pattern goes off")
-    (testing "a second press: the light comes back (R12)"
-      (let [back (dark-contract-run dark [(dc-press :blackout)] 3000)]
+    (testing "while on, a tap: nothing but the notice"
+      (let [s (dark-contract-at dark [[(dc-press :blackout) 3000] [(dc-release :blackout) 3200]])]
+        (is (dc-dark? s))
+        (is (= #{} (dc-lit s)))
+        (is (= "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back." (get-in s [:ui :notice :text])))))
+    (testing "while on, a hold of 1 s, then its release: the light comes back (R12)"
+      (let [back (dc-restore dark 3000)]
         (is (not (dc-dark? back)))
         (is (= #{[0 1] [2 0]} (dc-lit back)))))
-    (testing "its learned note is the same press"
+    (testing "its learned note is the same press, and the same hold"
       (let [note {:source :midi :channel 0 :note 40}
             bound (assoc-in before [:config :input :trigger-map] {note {:type :vibe :role :blackout}})
-            s (dark-contract-run bound [{:event/type :trigger/input
-                                         :input-event (assoc note :type :note-on :velocity 1.0 :timestamp 2000)}])]
+            on (fn [t] {:event/type :trigger/input :input-event (assoc note :type :note-on :velocity 1.0 :timestamp t)})
+            off (fn [t] {:event/type :trigger/input :input-event (assoc note :type :note-off :velocity 0.0 :timestamp t)})
+            s (dark-contract-at bound [[(on 2000) 2000] [(off 2100) 2100]])]
         (is (dc-dark? s))
-        (is (= #{[2 0]} (dc-held s)))))))
+        (is (= #{[2 0]} (dc-held s)))
+        (is (dc-dark? (dark-contract-at s [[(on 3000) 3000] [(off 3400) 3400]])) "a short press: still dark")
+        (is (not (dc-dark? (dark-contract-at s [[(on 3000) 3000] [(off 4000) 4000]]))) "a second: the light")))))
 
 (deftest r08-start-during-blackout-test
   (let [dark (dc-blackout-world)
@@ -259,15 +308,16 @@
   (let [dark (dark-contract-run (dc-blackout-world)
                                 [{:event/type :projectors/toggle-calibration :projector-id :p1}]
                                 3000)
-        [back effects] (dark-contract-step dark (dc-press :blackout) 4000)]
+        [back effects] (dark-contract-step (dark-contract-at dark [[(dc-press :blackout) 4000]])
+                                           (dc-release :blackout) 5000)]
     (is (= [{:event/type :transport/play}] (keep :dispatch effects))
-        "the press dispatches Play, run inline in the same turn")
+        "the hold's release dispatches Play, run inline in the same turn")
     (is (not (dc-dark? back)))
     (is (= #{[0 1] [2 0]} (dc-lit back)) "the bed and every held cue")
     (is (true? (get-in back [:chains :effect-chains [0 3] :active?])) "and the FX set")
     (is (nil? (get-in back [:projector-ui :calibrating-projector-id])) "no test pattern comes back")
     (testing "with a start and a Toggle off during BLACKOUT"
-      (let [s (dark-contract-run dark [(dc-click 1 0) (dc-click 2 0) (dc-press :blackout)] 5000)]
+      (let [s (dc-restore (dark-contract-run dark [(dc-click 1 0) (dc-click 2 0)] 5000) 6000)]
         (is (= #{[0 1] [1 0]} (dc-lit s)) "the start comes back, the cell toggled off doesn't")))))
 
 (deftest r13-test-pattern-test
@@ -307,7 +357,7 @@
               [(dark-contract-run (dc-playing-world) [dc-stop]) [dc-play]]
               [(dark-contract-run (dc-playing-world) [dc-stop]) [(dc-click 1 0)]]
               [(dc-vibe-world) [(dc-press :blackout)]]
-              [(dc-blackout-world) [(dc-press :blackout)]]
+              [(dc-vibe-world) [{:event/type :vibe/blackout-on}]]
               [(dc-blackout-world) [(dc-click 1 0)]]
               [(assoc-in (dc-blackout-world) [:projector-ui :calibrating-projector-id] :p1)
                [{:event/type :projectors/toggle-calibration :projector-id :p1}]]
@@ -317,17 +367,23 @@
                   locked (dark-contract-run (lock state) events 5000)]]
       (is (not-any? #(contains? show-lock/blocked-events (:event/type %)) events))
       (is (not= (dc-outcome state) (dc-outcome free)) (str (mapv :event/type events) " changes something"))
-      (is (= (dc-outcome free) (dc-outcome locked)) (str (mapv :event/type events) " isn't refused")))))
+      (is (= (dc-outcome free) (dc-outcome locked)) (str (mapv :event/type events) " isn't refused")))
+    (testing "the hold that brings the light back"
+      (let [dark (dc-blackout-world)]
+        (is (= (dc-outcome (dc-restore dark 5000)) (dc-outcome (dc-restore (lock dark) 5000))))
+        (is (not (dc-dark? (dc-restore (lock dark) 5000))))))))
 
 (deftest r16-new-and-open-test
   (let [dark (dc-blackout-world)]
     (doseq [[label s] [["File → New" (persistent/default-show-state dark nil)]
                        ["File → Open" (persistent/apply-loaded-project dark (persistent/project-files dark) "x.zip")]]]
       (testing label
-        (is (not (dc-dark? s)) "BLACKOUT off")
+        (is (dc-dark? s) "BLACKOUT stays on")
         (is (= #{} (dc-lit s)) "nothing plays")))
-    (let [opened (persistent/apply-loaded-project dark (persistent/project-files dark) "x.zip")]
-      (is (= #{[1 0]} (dc-lit (dark-contract-run opened [(dc-click 1 0)]))) "the next start lights"))))
+    (let [opened (persistent/apply-loaded-project dark (persistent/project-files dark) "x.zip")
+          s (dark-contract-run opened [(dc-click 1 0)])]
+      (is (= #{} (dc-lit s)) "the next start waits held")
+      (is (= #{[1 0]} (dc-held s))))))
 
 (deftest r17-saved-stop-all-binding-test
   (let [note {:source :midi :channel 0 :note 40}
@@ -342,12 +398,16 @@
 
 (deftest r18-hold-without-release-test
   (let [dark (dc-blackout-world)]
-    (is (= {} (get-in dark [:vibe-runtime :held])) "a BLACKOUT press records no hold")
-    (doseq [[label event] [["focus lost" {:event/type :vibe/release-all :only :pad}]
-                           ["a retired device" {:event/type :vibe/release-all :only :input :roles #{:blackout}}]
-                           ["the watchdog" {:event/type :vibe/release :role :blackout :reason :watchdog}]]]
-      (let [s (dark-contract-run dark [event] 65000)]
+    (is (= {} (get-in dark [:vibe-runtime :held])) "the press that turned it on records no hold")
+    (doseq [[label src event] [["focus lost" :pad {:event/type :vibe/release-all :only :pad}]
+                               ["a retired device" :input {:event/type :vibe/release-all :only :input :roles #{:blackout}}]
+                               ["the watchdog" :pad {:event/type :vibe/release :role :blackout :reason :watchdog}]]]
+      (let [held (dark-contract-at dark [[(assoc (dc-press :blackout) :src src) 3000]])
+            s (dark-contract-run held [event] 65000)]
+        (is (= {:blackout {:at 3000 :src src}} (get-in held [:vibe-runtime :held])) label)
+        (is (= {} (get-in s [:vibe-runtime :held])) (str label ": the hold goes"))
         (is (dc-dark? s) (str label ": BLACKOUT stays on"))
+        (is (dc-dark? (dark-contract-at s [[(dc-release :blackout) 66000]])) (str label ": a late release does nothing"))
         (is (= #{} (dc-lit s)) label)))))
 
 (deftest r19-undo-while-dark-test
