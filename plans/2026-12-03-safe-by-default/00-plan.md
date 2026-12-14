@@ -1,6 +1,6 @@
 # Light only where you said: one audience switch, lasers that never start unasked, a rig check
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 426648c2 (behaviour re-checked at ae55a75c on 2026-12-13: it holds; line citations and some names drifted, see `plans/2026-12-13-alpha-safety-gaps/00-plan.md` Start here)
+**Status:** In progress: P1–P5 built on `safe-by-default/p1-p5` (`bb5419bd`…`096555e7`), not merged; see `as-built-p1-p5.md` (owner: all ★, 2026-12-13)   **Last verified against:** 426648c2 (behaviour re-checked at ae55a75c on 2026-12-13: it holds; line citations and some names drifted, see `plans/2026-12-13-alpha-safety-gaps/00-plan.md` Start here)
 **Depends on:** none   **Supersedes:** none
 **Related findings:** 05 RS-1, RS-2, RS-3, RS-7, RS-8, RS-11, RS-14; 01 FR-1; 08 ER-1; 09 TA-6; the quick wins 00 §8 gives this plan (Remove…'s words, the "in All" stopgap, the Graphics tooltip)
 
