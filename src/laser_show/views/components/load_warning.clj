@@ -7,7 +7,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.common.text :as words]
+            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.views.components.text :as text]))
 
@@ -51,7 +51,7 @@
           regions (or regions 0)]
       (str/join " · " (cond-> []
                         low? (conj (str "min " min-fps " fps"))
-                        (pos? regions) (conj (str "split · " (words/count-text regions "region" "regions")))
+                        (pos? regions) (conj (str "split · " (phrases/count-text regions "region" "regions")))
                         no-room? (conj "Safe area too small to split")
                         (pos? (or reduced-pct 0)) (conj (str "−" reduced-pct "% pts"))
                         (pos? (or dim-pct 0)) (conj (str "−" dim-pct "% bright")))))))
@@ -89,7 +89,7 @@
   [scan-rate]
   (if-let [s (cue-timing/finite scan-rate)]
     (let [k (/ (double s) 1000.0)]
-      (str (or (words/whole-long k) k)))
+      (str (or (phrases/whole-long k) k)))
     unknown))
 
 (defn- decimate-advice

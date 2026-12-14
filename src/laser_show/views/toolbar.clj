@@ -4,7 +4,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.common.text :as words]
+            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
@@ -37,7 +37,7 @@
 
 (defn- cues-text
   [n]
-  (words/count-text n "cue" "cues"))
+  (phrases/count-text n "cue" "cues"))
 
 (def ^:private stop-target
   {:type :stop-all})
