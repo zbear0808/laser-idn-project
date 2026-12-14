@@ -1,7 +1,8 @@
 (ns laser-show.output.recording-driver-keep-test
-  "The recording driver's :keep cap (agent practices 10 §5.3): with
-   {:keep n} :frames holds only the last n frames sent, while :calls still
-   records every send; without it, :frames holds them all."
+  "The recording driver's :keep cap
+   (plans/2026-12-01-agent-practices-review/10-runtime-harness.md@74a2ebef
+   §5.3): with {:keep n} :frames holds only the last n frames sent, while
+   :calls still records every send; without it, :frames holds them all."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.output.recording-driver :as rd]))
 
