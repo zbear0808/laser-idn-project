@@ -47,6 +47,7 @@
                (text-line "rig-setup-intro" (str "No laser on this rig is turned on yet. " file " was made with " (count lasers) ":"))
                (assoc (text-line "rig-setup-lasers" (str/join " · " lasers) "label-bold") :style "-fx-padding: 0 0 0 16;")
                (text-line "rig-setup-what" "Their order, groups, safety zones and calibration become your rig.")
+               (text-line "rig-setup-off" "They come in off. Turn each on from its card once its safety zone is right for this room.")
                (text-line "rig-setup-addresses" "Lasers found on this network keep their addresses.")
                (when (seq matched-by-ip)
                  (text-line "rig-setup-by-ip" (str "Matched by IP only, check them: "
@@ -223,9 +224,11 @@
                  :alignment :center-right
                  :spacing 8
                  :children (cond-> []
-                             (seq new-lasers) (conj (button "rig-report-import"
-                                                            (str "Import " (text/count-text (count new-lasers) "new laser" "new lasers") "…")
-                                                            {:event/type :rig/import-new-lasers}))
+                             (seq new-lasers) (conj (assoc (button "rig-report-import"
+                                                                   (str "Import " (text/count-text (count new-lasers) "new laser" "new lasers") "…")
+                                                                   {:event/type :rig/import-new-lasers})
+                                                           :tooltip {:fx/type :tooltip
+                                                                     :text (str "They come in off, with " file "'s safety zones and calibration.")}))
                              true (conj {:fx/type :button
                                          :id "rig-report-close"
                                          :text "Close"

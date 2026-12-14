@@ -34,6 +34,11 @@
                                        :service-id 1 :enabled? true :zone-groups [] :exclude-from-all? false
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}}]))))
 
+(defn- sbd-turn-on-anyway!
+  [robot title]
+  (ui/wait-for! #(some #{title} (ui/window-titles)))
+  (ui/click! robot "#confirm-ok"))
+
 (defn- shown-order
   []
   (->> (ui/query-all ".rig-card")
@@ -76,6 +81,7 @@
     (ui/wait-for! #(some? (ui/query "#rig-card-enable-projector-10-0-0-5-1")))
     (is (false? (enabled? :projector-10-0-0-5-1)) "a found output starts off")
     (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
+    (sbd-turn-on-anyway! robot "Turn on Head 1?")
     (ui/wait-for! #(true? (enabled? :projector-10-0-0-5-1)))
     (ui/assert-text! "#rig-card-number-projector-10-0-0-5-1" "1")
     (ui/assert-text! "#rig-header-count" "2 outputs · 1 on")
@@ -90,7 +96,32 @@
     (ui/click! robot "#projectors-tab")
     (ui/assert-visible! "#rig-card-projector-10-0-0-7-0")
     (ui/check! robot "#rig-card-enable-projector-10-0-0-7-0")
+    (sbd-turn-on-anyway! robot "Turn on DAC?")
     (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :projector-10-0-0-7-0 :enabled?])))))
+
+(deftest first-on-asks-and-keeps-the-whole-range-test
+  (let [robot (ui/robot)
+        p #(get-in (state/get-raw-state) [:projectors :projector-10-0-0-5-1])]
+    (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1)]})
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(some? (ui/query "#rig-card-enable-projector-10-0-0-5-1")))
+    (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
+    (ui/wait-for! #(some #{"Turn on Head 1?"} (ui/window-titles)))
+    (ui/assert-text! "#confirm-ok" "Turn on")
+    (testing "Cancel leaves it off, selected, with its SAFETY ZONE saying so"
+      (ui/click! robot "#confirm-cancel")
+      (ui/wait-for! #(not (some #{"Turn on Head 1?"} (ui/window-titles))))
+      (is (false? (:enabled? (p))))
+      (ui/wait-for! #(not (ui/selected? "#rig-card-enable-projector-10-0-0-5-1")))
+      (ui/wait-for! #(= :projector-10-0-0-5-1 (get-in (state/get-raw-state) [:projector-ui :active-projector])))
+      (ui/wait-for! #(some? (ui/query "#safety-never-set")))
+      (ui/assert-text! "#safety-never-set" "Never set: it can draw anywhere it can reach."))
+    (testing "Turn on: on, the whole range kept as its zone, and the line goes"
+      (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
+      (sbd-turn-on-anyway! robot "Turn on Head 1?")
+      (ui/wait-for! #(true? (:enabled? (p))))
+      (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (:safety (p))))
+      (ui/wait-for! #(nil? (ui/query "#safety-never-set"))))))
 
 (deftest ^:os-specific drop-a-card-before-another-test
   (let [robot (ui/robot)
@@ -339,6 +370,7 @@
     (ui/right-click-node! robot (ui/query "#rig-card-projector-10-0-0-5-1"))
     (ui/wait-for! #(some? (ui/query "#rig-card-identify-projector-10-0-0-5-1")))
     (ui/click! robot "#rig-card-enable-all-projector-10-0-0-5-1")
+    (sbd-turn-on-anyway! robot "Turn on 2 outputs of 10.0.0.5?")
     (ui/wait-for! #(and (true? (enabled? :projector-10-0-0-5-1)) (true? (enabled? :projector-10-0-0-5-2))))
     (is (false? (enabled? :projector-10-0-0-6-1)) "another device's output stays off")
     (testing "a card of a device with one output has no such item"

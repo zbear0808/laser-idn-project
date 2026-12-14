@@ -18,6 +18,12 @@
   [p]
   (boolean (:enabled? p true)))
 
+(defn zone-set?
+  "Was p's safety zone ever set: does it hold :safety? A scanned or added
+   projector has none (it can draw anywhere it can reach) until one is written."
+  [p]
+  (contains? p :safety))
+
 (defn idn-host?
   "Is host one an IDN projector can stream to: a string, not blank?"
   [host]
@@ -27,10 +33,9 @@
   (true? (:exclude-from-all? p)))
 
 (defn audience?
-  "Does output (a projector or virtual projector) scan the audience: its
-   :tags hold :crowd-scanning (the Scans the audience box), or its
-   :zone-groups list :crowd (it is in Crowd Scanning)? Either switch
-   protects."
+  "Does output (a projector or virtual projector) scan the audience: :tags
+   hold :crowd-scanning (the box) or :zone-groups list :crowd (Crowd
+   Scanning)? Either switch protects."
   [output]
   (boolean (or (some #{:crowd-scanning} (:tags output))
                (some #{:crowd} (:zone-groups output)))))

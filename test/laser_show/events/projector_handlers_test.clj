@@ -12,6 +12,7 @@
    [laser-show.events.safety-guard :as guard]
    [laser-show.events.show-lock :as show-lock]
    [laser-show.animation.fit-guard :as fit-guard]
+   [laser-show.animation.safety :as safety]
    [laser-show.output.driver :as driver]
    [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
@@ -161,7 +162,9 @@
         (is (nil? (fit (:state (pipeline edited {:event/type :edit/undo})))))))))
 
 (deftest set-enabled-turns-an-output-on-or-off-test
-  (let [off (assoc-in state-with-projector [:projectors test-projector-id :enabled?] false)
+  (let [off (-> state-with-projector
+                (assoc-in [:projectors test-projector-id :enabled?] false)
+                (assoc-in [:projectors test-projector-id :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []}))
         set-enabled (fn [state id on?] (:state (projector-handlers/handle {:event/type :projectors/set-enabled :projector-id id
                                                                            :enabled? on? :state state})))]
     (is (true? (get-in (set-enabled off test-projector-id true) [:projectors test-projector-id :enabled?])))
@@ -185,7 +188,7 @@
                       [:state :projectors :projector-10-0-0-6-1])]
     (doseq [p [added found]]
       (is (= {:zone-groups [] :exclude-from-all? false} (select-keys p [:zone-groups :exclude-from-all?]))))
-    (is (= :all (first (rig/refs-for {:projectors {:p added}} :p))) "and it plays All")))
+    (is (= :all (first (rig/refs-for {:projectors {:p (assoc added :enabled? true)}} :p))) "and it plays All once it is on")))
 
 (deftest handle-projectors-add-effect-test
   (testing "Adds calibration effect to projector's chain"
@@ -240,7 +243,8 @@
       (let [projector (first (vals projectors))]
         (is (= "Test Projector" (:name projector)) "Should have correct name")
         (is (= "192.168.1.100" (:host projector)) "Should have valid host")
-        (is (true? (:enabled? projector)) "Manual projectors should be enabled by default")))))
+        (is (false? (:enabled? projector)) "added off, like a scanned one")
+        (is (= (first (keys projectors)) (get-in result [:state :projector-ui :active-projector])) "its card selected")))))
 
 (deftest add-manual-closes-and-clears-its-dialog-test
   (let [open (assoc-in sample-state [:ui :dialogs :add-projector-manual]
@@ -350,11 +354,13 @@
                              (assoc-in [:projectors proj-id-1]
                                        {:name "Output A"
                                         :host host
-                                        :enabled? false})
+                                        :enabled? false
+                                        :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                              (assoc-in [:projectors proj-id-2]
                                        {:name "Output B"
                                         :host host
-                                        :enabled? false})
+                                        :enabled? false
+                                        :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                              (assoc-in [:backend :streaming :running?] true))]
     
     (testing "Enable all by IP requests a refresh when streaming is running"
@@ -1440,7 +1446,7 @@
     (is (= {:name "Bridge" :driver :lsps
             :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
             :stable-id [:manual :lsps id]
-            :zone-groups [] :exclude-from-all? false :tags #{} :enabled? true :scan-rate 25000}
+            :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 25000}
            p)
         "01 §5.1's shape: no :host, :port or :output-config, the field defaults filled in")
     (is (= id (get-in result [:state :projector-ui :active-projector])) "selected")
@@ -1474,7 +1480,7 @@
     (testing (pr-str event)
       (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :service-id nil :service-name nil :unit-id nil
               :stable-id [:host "10.0.0.5" 0] :zone-groups [] :exclude-from-all? false :tags #{}
-              :enabled? true :scan-rate 25000 :output-config {:color-bit-depth 8 :xy-bit-depth 16}}
+              :enabled? false :scan-rate 25000 :output-config {:color-bit-depth 8 :xy-bit-depth 16}}
              (second (only-projector (add-manual driver-state event))))
           "today's shape exactly: no :driver, no :driver-config")))
   (is (thrown? AssertionError (add-manual driver-state {:driver :idn :host " "})) "and still a host"))
@@ -1516,7 +1522,7 @@
       (let [result (submit-form (typed (open {:host "10.0.0.5"}) {:updates {:host "10.0.0.6" :name "Stage left" :port "7300"}}))
             [p & more] (added result)]
         (is (nil? more))
-        (is (= {:name "Stage left" :host "10.0.0.6" :port 7300 :enabled? true} (select-keys p [:name :host :port :enabled?])))
+        (is (= {:name "Stage left" :host "10.0.0.6" :port 7300 :enabled? false} (select-keys p [:name :host :port :enabled?])))
         (is (= {:open? false} (get-in result [:state :ui :dialogs :add-projector-manual])) "closed and cleared")
         (is (= "Add Projector" (history/undo-label (get-in result [:state :history]))))
         (testing "a second submit, after the first closed the dialog, adds nothing"
@@ -1818,11 +1824,12 @@
 
 (def ^:private two-novas
   (assoc discovery-state :projectors
-         {:n1a {:name "1A" :driver :acme/nova :driver-config {} :stable-id [:device :acme/nova "NV-1" 0] :enabled? false}
-          :n1b {:name "1B" :driver :acme/nova :driver-config {} :stable-id [:device :acme/nova "NV-1" 1] :enabled? false}
-          :n2 {:name "2" :driver :acme/nova :driver-config {} :stable-id [:device :acme/nova "NV-2" 0] :enabled? false}
-          :z1 {:name "Z" :driver :zeta/beam :driver-config {} :stable-id [:device :zeta/beam "NV-1" 0] :enabled? false}
-          :idn {:name "IDN" :host "10.0.0.5" :service-id 1 :stable-id [:host "10.0.0.5" 1] :enabled? false}}))
+         (update-vals {:n1a {:name "1A" :driver :acme/nova :driver-config {} :stable-id [:device :acme/nova "NV-1" 0] :enabled? false}
+                       :n1b {:name "1B" :driver :acme/nova :driver-config {} :stable-id [:device :acme/nova "NV-1" 1] :enabled? false}
+                       :n2 {:name "2" :driver :acme/nova :driver-config {} :stable-id [:device :acme/nova "NV-2" 0] :enabled? false}
+                       :z1 {:name "Z" :driver :zeta/beam :driver-config {} :stable-id [:device :zeta/beam "NV-1" 0] :enabled? false}
+                       :idn {:name "IDN" :host "10.0.0.5" :service-id 1 :stable-id [:host "10.0.0.5" 1] :enabled? false}}
+                      #(assoc % :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}))))
 
 (deftest enable-device-test
   (let [enable (fn [state event] (projector-handlers/handle (assoc event :event/type :projectors/enable-device :state state)))
@@ -1853,3 +1860,134 @@
     (is (= [(update (nova "NV-7" 0 1) :outputs #(vec (rest %))) (zeta "0x1A2B" "10.0.0.9")]
            (get-in after [:projector-ui :discovered-devices]))
         "its output leaves the scan's list; the device's other output and other devices stay")))
+
+(def ^:private first-light-state
+  (-> base-state
+      (assoc :projectors {:s1 {:name "Stage Left" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? false}
+                          :s2 {:name "Stage Right" :host "10.0.0.5" :port 7255 :service-id 2 :enabled? false
+                               :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}})
+      (assoc-in [:rig :order] [:s1 :s2])))
+
+(defn- first-light-allow
+  [state]
+  {:event/type :ui/confirm :review-id (get-in state [:ui :dialogs :confirm :safety-review :id])})
+
+(deftest first-on-of-a-never-set-laser-asks-test
+  (let [on (fn [id] {:event/type :projectors/set-enabled :projector-id id :enabled? true})]
+    (testing "a laser whose zone is set goes on at once, streaming or not"
+      (doseq [running? [false true]]
+        (is (true? (get-in (pipeline/run-event (assoc-in first-light-state [:backend :streaming :running?] running?) (on :s2))
+                           [:projectors :s2 :enabled?])))))
+    (doseq [running? [false true]]
+      (testing (str "a laser whose zone was never set asks first, streaming " running?)
+        (let [s0 (assoc-in first-light-state [:backend :streaming :running?] running?)
+              asked (pipeline/run-event s0 (on :s1))]
+          (is (= (:projectors s0) (:projectors asked)) "nothing changes but the question")
+          (is (= "Turn on Stage Left?" (get-in asked [:ui :dialogs :confirm :title])))
+          (is (= (str "Its safety zone was never set, so it can draw anywhere it can reach. "
+                      "Turning it on keeps the whole range as its zone. "
+                      "To draw a smaller one first, choose Cancel and use SAFETY ZONE.")
+                 (get-in asked [:ui :dialogs :confirm :message])))
+          (is (= "Turn on" (get-in asked [:ui :dialogs :confirm :confirm-label])))
+          (is (true? (get-in asked [:ui :dialogs :confirm :safety?])))
+          (is (= :s1 (get-in asked [:projector-ui :active-projector])) "its SAFETY ZONE in view")
+          (is (= 0 (pipeline/undo-depth asked)) "a question is no undo step")
+          (testing "its Turn on turns it on and keeps the whole range as its zone, once"
+            (let [allowed (pipeline/run-event asked (first-light-allow asked))]
+              (is (= {:enabled? true :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []}}
+                     (select-keys (get-in allowed [:projectors :s1]) [:enabled? :safety])))
+              (is (= {:open? false} (get-in allowed [:ui :dialogs :confirm])))
+              (is (= "Turn Projector On or Off" (history/undo-label (get-in allowed [:history]))))
+              (is (= 1 (pipeline/undo-depth allowed)))
+              (let [off-again (pipeline/run-event allowed {:event/type :projectors/set-enabled :projector-id :s1 :enabled? false})]
+                (is (true? (get-in (pipeline/run-event off-again (on :s1)) [:projectors :s1 :enabled?]))
+                    "it never asks again"))))
+          (testing "Cancel leaves it off"
+            (let [cancelled (pipeline/run-event asked {:event/type :ui/close-dialog :dialog-id :confirm})]
+              (is (false? (get-in cancelled [:projectors :s1 :enabled?])))
+              (is (not (rig/zone-set? (get-in cancelled [:projectors :s1])))))))))
+    (testing "turning off never asks"
+      (let [on-s1 (assoc-in first-light-state [:projectors :s1 :enabled?] true)
+            off (pipeline/run-event on-s1 {:event/type :projectors/set-enabled :projector-id :s1 :enabled? false})]
+        (is (false? (get-in off [:projectors :s1 :enabled?])))
+        (is (not (get-in off [:ui :dialogs :confirm :open?])))))))
+
+(deftest first-on-allow-applies-only-to-what-it-asked-test
+  (let [on {:event/type :projectors/set-enabled :projector-id :s1 :enabled? true}
+        asked (pipeline/run-event first-light-state on)]
+    (testing "a zone drawn while it asks: stale, nothing turns on"
+      (let [drawn (pipeline/run-event asked {:event/type :projectors/drag-safety :projector-id :s1 :path [:limit]
+                                             :coordinates {0 -0.4}})
+            stale (pipeline/run-event drawn (first-light-allow asked))]
+        (is (rig/zone-set? (get-in drawn [:projectors :s1])))
+        (is (false? (get-in stale [:projectors :s1 :enabled?])))
+        (is (= guard/zone-changed-text (get-in stale [:ui :notice :text])))))
+    (testing "the laser removed while it asks: nothing"
+      (let [gone (pipeline/run-event asked {:event/type :projectors/remove :projector-id :s1})
+            after (pipeline/run-event gone (first-light-allow asked))]
+        (is (not (contains? (:projectors after) :s1)))
+        (is (= (:projectors gone) (:projectors after)))))
+    (testing "a bare :confirmed? is no permission: it asks again"
+      (let [s (pipeline/run-event first-light-state (assoc on :confirmed? true))]
+        (is (false? (get-in s [:projectors :s1 :enabled?])))
+        (is (true? (get-in s [:ui :dialogs :confirm :open?])))))
+    (testing "while another question is open, it asks nothing and changes nothing"
+      (is (= (:projectors asked) (:projectors (pipeline/run-event asked {:event/type :projectors/set-enabled
+                                                                         :projector-id :s1 :enabled? true})))))))
+
+(deftest turning-every-output-on-asks-once-test
+  (let [asked (pipeline/run-event first-light-state {:event/type :projectors/enable-all-by-ip :address "10.0.0.5"})]
+    (is (= (:projectors first-light-state) (:projectors asked)))
+    (is (= "Turn on 2 outputs of 10.0.0.5?" (get-in asked [:ui :dialogs :confirm :title])))
+    (is (= "Stage Left has no safety zone yet, so it can draw anywhere it can reach. Turning it on keeps the whole range as its zone."
+           (get-in asked [:ui :dialogs :confirm :message])))
+    (is (= {:s1 nil} (get-in asked [:ui :dialogs :confirm :safety-review :zones])) "only the never-set one")
+    (testing "its Turn on turns both on"
+      (let [allowed (pipeline/run-event asked (first-light-allow asked))]
+        (is (= [true true] (mapv #(get-in allowed [:projectors % :enabled?]) [:s1 :s2])))
+        (is (= safety/default-safety (get-in allowed [:projectors :s1 :safety])))
+        (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (get-in allowed [:projectors :s2 :safety])) "a set zone stays")))
+    (testing "a device's outputs, the same"
+      (let [nova (-> base-state
+                     (assoc :projectors {:n1 {:name "Nova 1" :driver :acme/nova :driver-config {}
+                                              :stable-id [:device :acme/nova "NV-1" 0] :enabled? false}
+                                         :n2 {:name "Nova 2" :driver :acme/nova :driver-config {}
+                                              :stable-id [:device :acme/nova "NV-1" 1] :enabled? false}}))
+            asked (pipeline/run-event nova {:event/type :projectors/enable-device :driver :acme/nova :device-key "NV-1"
+                                            :enabled? true})]
+        (is (= "Turn on 2 outputs of NV-1?" (get-in asked [:ui :dialogs :confirm :title])))
+        (is (= "Nova 1 and Nova 2 have no safety zone yet, so they can draw anywhere they can reach. Turning them on keeps the whole range as their zones."
+               (get-in asked [:ui :dialogs :confirm :message])))
+        (is (= [true true] (mapv #(get-in (pipeline/run-event asked (first-light-allow asked)) [:projectors % :enabled?])
+                                 [:n1 :n2])))))))
+
+(deftest accept-whole-range-test
+  (let [accept {:event/type :projectors/accept-whole-range :projector-id :s1}
+        kept (pipeline/run-event first-light-state accept)]
+    (is (= safety/default-safety (get-in kept [:projectors :s1 :safety])))
+    (is (false? (get-in kept [:projectors :s1 :enabled?])) "it turns nothing on")
+    (is (= "Keep Whole Range" (history/undo-label (:history kept))))
+    (is (= (:projectors kept) (:projectors (pipeline/run-event kept accept))) "again: the same")
+    (is (= (:projectors first-light-state)
+           (:projectors (pipeline/run-event first-light-state (assoc accept :projector-id :s2))))
+        "a zone already set is left alone")
+    (is (= (:projectors first-light-state)
+           (:projectors (pipeline/run-event first-light-state (assoc accept :projector-id :nope)))))
+    (testing "it widens nothing, so the show lock lets it through"
+      (is (= safety/default-safety
+             (get-in (pipeline/run-event (assoc-in first-light-state [:ui :show-lock?] true) accept)
+                     [:projectors :s1 :safety]))))))
+
+(deftest update-settings-never-turns-a-laser-on-test
+  (let [s (pipeline/run-event first-light-state {:event/type :projectors/update-settings :projector-id :s2
+                                                 :updates {:enabled? true :name "SR"}})]
+    (is (= "SR" (get-in s [:projectors :s2 :name])))
+    (is (false? (get-in s [:projectors :s2 :enabled?])) ":enabled? is dropped, as :driver is")))
+
+(deftest copy-from-a-never-set-zone-is-refused-test
+  (let [copy {:event/type :projectors/copy-safety :from :s1 :to [:s2]}]
+    (is (= (:projectors first-light-state) (:projectors (pipeline/run-event first-light-state copy)))
+        "nothing to copy but the whole range")
+    (is (= (get-in first-light-state [:projectors :s2 :safety])
+           (get-in (pipeline/run-event first-light-state (assoc copy :from :s2 :to [:s1])) [:projectors :s1 :safety]))
+        "from a set zone it copies")))

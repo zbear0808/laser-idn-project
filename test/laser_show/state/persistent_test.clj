@@ -632,7 +632,8 @@
             set-up (rig-file/set-up-from-show (domains/build-initial-state) hardware {}
                                               (rig-file/pin-map (domains/build-initial-state) hardware))]
         (is (= nova-laser (get-in hardware [:projectors :projector-acme-nova-NV-00123-0])))
-        (is (= nova-laser (get-in set-up [:projectors :projector-acme-nova-NV-00123-0])))))))
+        (is (= (assoc nova-laser :enabled? false) (get-in set-up [:projectors :projector-acme-nova-NV-00123-0]))
+            "set up on an empty rig, it comes in off")))))
 
 (defn- pinned-patterns
   [pin]

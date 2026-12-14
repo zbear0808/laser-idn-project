@@ -1,10 +1,8 @@
 (ns laser-show.state.audience-rig-test
-  "The pin under the safe-by-default plan (plans/2026-12-03-safe-by-default/01-contract.md
-   §2, §4): one rig with every way a laser can be in the audience (the box
-   only, the group only, both, neither, and the Graphics pair) routes as
-   audience_rig_golden.edn says in every phase, a vibe's audience only ever
-   grows, and the rig file opens as saved. The golden is today's routing,
-   written once by record-golden!; never rewrite it to pass."
+  "The safe-by-default pin (its 01-contract.md §2, §4): a rig with the box
+   only, the group only, both, neither and the Graphics pair routes as
+   audience_rig_golden.edn says, its audience only grows, and it opens as
+   saved. The golden was written once by record-golden!; never rewrite it."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.set :as set]

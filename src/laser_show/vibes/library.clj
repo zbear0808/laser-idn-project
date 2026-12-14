@@ -68,9 +68,8 @@
 
 (defn audience-groups
   "The refs that reach the audience: :crowd, every ref reaching an audience
-   projector (rig/audience?: set to Scans the audience, or in Crowd
-   Scanning), and All and the groups of an audience virtual projector or of
-   one whose parent is an audience projector."
+   projector (rig/audience?: either switch), and All and the groups of a
+   virtual projector that is one or whose parent is one."
   [state]
   (-> #{:crowd}
       (into (rig/refs-reaching state rig/audience?))
