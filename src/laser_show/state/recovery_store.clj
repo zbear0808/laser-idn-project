@@ -1,9 +1,9 @@
 (ns laser-show.state.recovery-store
-  "The show's recovery copy beside the rig file (recovery-dir): one
-   recovery-writer thread writes show.edn ({:source}), then show.zip (a show zip),
-   quiet-ms after the last submit and within max-wait-ms of the first not written;
-   clear!, set-aside! and discard! run after any write in flight; offer reads it
-   at start. plans/2026-12-13-show-recovery/01-contract.md § 2."
+  "The show's recovery copy in recovery/ beside the rig file (the app folder's,
+   for this machine's rig): one recovery-writer thread writes show.edn, then
+   show.zip, quiet-ms after the last submit and within max-wait-ms of the first
+   not written; clear!, set-aside! and discard! run after any write in flight.
+   plans/2026-12-13-show-recovery/01-contract.md § 2."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
@@ -34,9 +34,7 @@
   "How many declined copies the recovery folder keeps (Q2 A)."
   5)
 
-(defn recovery-dir
-  "The recovery folder of the rig file at rig-path: recovery/ beside it, so in
-   the app folder with this machine's rig (persistent/default-rig-file)."
+(defn- recovery-dir
   ^File [rig-path]
   (io/file (.getParentFile (.getAbsoluteFile (io/file rig-path))) "recovery"))
 
