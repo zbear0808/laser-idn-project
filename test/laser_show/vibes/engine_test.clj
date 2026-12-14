@@ -251,10 +251,29 @@
 
 (deftest blackout-on-is-idempotent-test
   (let [s0 (-> (two-looks) (tap :hit 1000))
-        on (engine/blackout-on s0)]
+        on (engine/blackout-on s0 {})]
     (is (= (engine/press s0 {:role :blackout :time 1100}) on) "off: the same as a press")
     (is (true? (rt (:state on) :blackout?)))
-    (is (= {:state (:state on)} (engine/blackout-on (:state on))) "on: nothing, never off")))
+    (is (= {:state (:state on)} (engine/blackout-on (:state on) {})) "on: nothing, never off")))
+
+(deftest blackout-on-for-a-wake-says-why-test
+  (let [s0 (-> (two-looks) (tap :hit 1000))
+        {:keys [state dispatch dispatch-later]} (engine/blackout-on s0 {:reason :wake :gap-ms 192000})
+        notice (get-in state [:ui :notice])]
+    (is (true? (rt state :blackout?)))
+    (is (= {:event/type :transport/stop :reason :blackout} dispatch) "dark as any BLACKOUT")
+    (is (= {:level :warning
+            :text "The computer was asleep for 3 min 12 s: BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back."}
+           (select-keys notice [:level :text])))
+    (is (= {:event/type :ui/clear-notice :id (:id notice)} (:event dispatch-later)))
+    (testing "the gap in words"
+      (doseq [[gap-ms words] [[7400 "7 s"] [60000 "1 min"] [192000 "3 min 12 s"] [3725000 "1 h 2 min"]]]
+        (is (= (str "The computer was asleep for " words ": BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back.")
+               (get-in (engine/blackout-on s0 {:reason :wake :gap-ms gap-ms}) [:state :ui :notice :text])))))
+    (testing "on already: nothing"
+      (is (= {:state state} (engine/blackout-on state {:reason :wake :gap-ms 9000}))))
+    (testing "any other reason: no notice"
+      (is (nil? (get-in (engine/blackout-on s0 {}) [:state :ui :notice]))))))
 
 (deftest a-press-while-dark-starts-a-hold-test
   (let [dark (-> (two-looks) (tap :hit 1000) (press :blackout 1100))
