@@ -236,6 +236,19 @@
   [t]
   (or (not-empty (ex-message t)) (.getSimpleName (class t))))
 
+(defn file-error-text
+  "What a notice says of throwable t from writing or reading a file, naming
+   it file-name (the one the user knows, not a staging file's): \"no
+   permission to write friday.zip\", \"rig.edn doesn't exist\", a file
+   system's reason, else error-text."
+  [^Throwable t file-name]
+  (cond
+    (instance? java.nio.file.AccessDeniedException t) (str "no permission to write " file-name)
+    (instance? java.nio.file.NoSuchFileException t) (str file-name " doesn't exist")
+    (and (instance? java.nio.file.FileSystemException t) (.getReason ^java.nio.file.FileSystemException t))
+    (.getReason ^java.nio.file.FileSystemException t)
+    :else (error-text t)))
+
 (defn cell-label
   "A grid cell's name, as the grid's row letters and column numbers read:
    \"A1\" for [0 0], \"D8\" for col 7, row 3. A nil col or row counts as 0."
