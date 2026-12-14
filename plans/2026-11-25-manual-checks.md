@@ -24,6 +24,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
 | P2 | [H16 · Smooth visual editors on a real display](#h16--smooth-visual-editors-on-a-real-display-p2) | A desktop with a GPU pipeline (the owner's Windows box first), an IDN DAC and a projector for step 4 | ☐ |
+| P2 | [H20 · Windows folders with OneDrive](#h20--windows-folders-with-onedrive-p2) | A Windows desktop whose Documents folder is redirected to OneDrive | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -255,6 +256,14 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 2. Open both in LaserOS, LaserShowGen or Pangolin: each plays as the laser drew it (shape, colours, 30 fps); the format 1 file is never brighter than format 5.
 
 **If not:** a header the program refuses points at `encode`'s header bytes (IDTF §4.2); wrong colours in format 1 at the palette section it writes first.
+
+## H20 · Windows folders with OneDrive (P2)
+
+**Why:** the machine-settings plan (`plans/2026-12-13-machine-settings/`) keeps each machine's files in the OS's app folders and points the choosers at Documents. Windows can redirect Documents to OneDrive, and nothing automated runs on such a machine.
+
+On Windows with Documents redirected to OneDrive: the Open and Save As choosers start in the right Documents\LaserShow, and %LOCALAPPDATA%\LaserShow holds rig.edn, recent.edn, settings.edn and addons\.
+
+**If not:** the machine-settings plan's app-dirs module, where it finds Documents and %LOCALAPPDATA%.
 
 ## H6 · GPU memory after start/stop (P3)
 
