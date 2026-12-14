@@ -2,10 +2,11 @@
   "A list drop decides and dispatches from one read of app state, taken when the drop
    comes; a list takes only its own drags, and a drop that moves nothing doesn't
    complete."
-  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.list-dnd :as list-dnd])
   (:import [com.sun.javafx.scene.input DragboardHelper]
            [com.sun.javafx.tk TKClipboard]

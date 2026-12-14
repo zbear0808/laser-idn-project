@@ -4,9 +4,10 @@
    calibration brightness slider. The Add Projector dialog reopens blank
    after Add, Cancel or window close, and the projector panel's Port: label
    shows whole."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent Scene]

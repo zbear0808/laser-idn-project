@@ -1,5 +1,5 @@
 (ns laser-show.events.ilda-handlers-test
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
@@ -10,6 +10,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.rig-shows :as rig-shows]

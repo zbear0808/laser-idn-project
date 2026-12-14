@@ -1,7 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.keyboard-trigger-test
   "Keyboard triggers through the mounted app: JavaFX focus and accelerators,
    the input router and mapper, and the actions the musician actually plays."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
@@ -9,6 +9,7 @@
             [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]

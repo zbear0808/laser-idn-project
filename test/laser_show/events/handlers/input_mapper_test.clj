@@ -4,7 +4,7 @@
    catches (K-15) but not the releases. A control learned for a fader writes
    its own key only: the render derives the fader from it
    (plans/2026-11-18-vibe-mode/05@f4139d43 §11)."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
@@ -19,6 +19,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.faders :as faders]))
 

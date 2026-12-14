@@ -4,7 +4,7 @@
    keeps intents, nothing plays during BLACKOUT, a start that opens the transport plays
    alone, loops and playheads stay inside, a bad show stops only itself.
    TRANSPORT_FUZZ_SEED=<seed> for one seed, TRANSPORT_FUZZ_SEEDS=<n> for 1 to n; shrunk."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.show-time :as show-time]
@@ -13,6 +13,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid-layout]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]

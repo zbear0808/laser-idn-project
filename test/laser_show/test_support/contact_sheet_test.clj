@@ -3,12 +3,13 @@
    (lit segments in their first point's colour, nothing for a blank or outside
    the cell); cue-sheet! sheets a fixture cue as rendered, sent and calibrated,
    writing no event, state, show time or tick."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.test-support.contact-sheet :as contact-sheet]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.rig-shows :as rig-shows])
   (:import [java.awt.image BufferedImage]
            [java.io File]

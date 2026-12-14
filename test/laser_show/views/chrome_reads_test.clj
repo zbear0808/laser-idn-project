@@ -2,10 +2,11 @@
   "What the always-on chrome (toolbar, tab bar, status bar) runs for a show's and
    set-up's writes: the vibe lint once per projector write or vibe cell edit, nothing
    for the clock or output runtime."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is]]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.harness :as harness]

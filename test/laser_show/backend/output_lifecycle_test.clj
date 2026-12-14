@@ -3,7 +3,7 @@
    projectors pointed at the fake DAC. The engines live in the output runtime
    (backend/output_runtime.clj); these tests replay the races of probes p4-p7
    and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.animation.effects :as effects]
@@ -28,6 +28,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.load-warning :as load-warning])
   (:import [java.net UnknownHostException URL URLClassLoader]))
 

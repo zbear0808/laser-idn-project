@@ -4,7 +4,7 @@
    output runtime, to the loopback LSPS receiver or a recording driver; an add-on's
    driver from a real jar."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.java.io :as io]
             [laser-show.app :as app]
@@ -17,6 +17,7 @@
             [laser-show.output.recording-driver :as rd]
             [laser-show.state.core :as state]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 

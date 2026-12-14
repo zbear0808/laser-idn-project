@@ -1,7 +1,7 @@
 (ns laser-show.events.open-recent-handlers-test
   "File > Open Recent: the list it shows (recent.edn, read when the File menu
    opens) and opening one of its shows through Open's path."
-  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
@@ -9,7 +9,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg])
   (:import [java.io File]))
 
 (use-fixtures :each (fn [f]
