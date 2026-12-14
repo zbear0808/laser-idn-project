@@ -47,7 +47,7 @@
 
 (defn- scope-change [scope] {:event/type :shows/set-scope :scope scope})
 
-(defn- count-text
+(defn- summary-text
   [{:keys [total visible on-tc selected-visible]}]
   (str (if (= total visible) total (str visible " of " total))
        (if (= 1 total) " show" " shows")
@@ -110,7 +110,7 @@
                 {:fx/type :label
                  :id "shows-count"
                  :style-class "text-count"
-                 :text (count-text status)}
+                 :text (summary-text status)}
                 {:fx/type mtc-chip}]}))
 
 (defn- tab-key-filter

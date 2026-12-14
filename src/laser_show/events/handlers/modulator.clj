@@ -7,8 +7,8 @@
   (:require
    [clojure.string :as str]
    [clojure.tools.logging :as log]
-   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.cue-timing :as cue-timing]
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.modulator-defs :as mod-defs]
    [laser-show.animation.modulator-registry :as reg]
@@ -122,8 +122,8 @@
           nil)))
     (let [v (h/first-some (:value event) (:fx/event event))]
       (case type
-        (:float nil) (when (h/finite-number? v) v)
-        :int (when (h/finite-number? v) (Math/round (double v)))
+        (:float nil) (when (cue-timing/finite v) v)
+        :int (when (cue-timing/finite v) (Math/round (double v)))
         :choice (when (some #(= v %) choices) v)
         :boolean (when (boolean? v) v)
         nil))))
@@ -150,7 +150,7 @@
     (h/parse-number-text (:text event) (:min event) (:max event) (:is-int? event))
     (let [value (h/first-some (:value event) (:fx/event event))]
       (cond
-        (h/finite-number? value) (params/param-value (params/param-spec state config effect-path param-key) value)
+        (cue-timing/finite value) (params/param-value (params/param-spec state config effect-path param-key) value)
         (keyword? value) (some #{value} (:choices (params/param-spec state config effect-path param-key)))))))
 
 (defn- handle-update-static-value

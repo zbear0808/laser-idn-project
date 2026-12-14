@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.fields :as fields]
             [laser-show.output.sample-format :as sf])
   (:import [java.net DatagramPacket DatagramSocket InetAddress UnknownHostException]
            [java.nio ByteBuffer]
@@ -48,7 +49,7 @@
   "The settings a projector with this driver has (01 §5.4)."
   [{:key :host :label "Host" :type :host :required? true :summary? true
     :hint "The computer the bridge runs on, e.g. 127.0.0.1"}
-   {:key :port :label "Port" :type :int :min 1 :max 65535 :default DEFAULT_PORT :summary? true}
+   (assoc fields/port :default DEFAULT_PORT :summary? true)
    {:key :max-packet-bytes :label "Max packet size (bytes)" :type :int
     :min MIN_PACKET_BYTES :max MAX_PACKET_BYTES :default DEFAULT_MAX_PACKET_BYTES
     :hint "The largest datagram sent. 1400 fits a normal network without fragmenting"}])
@@ -90,8 +91,9 @@
         host (when (string? host) (str/trim host))]
     (when (str/blank? host)
       (throw (ex-info "LSPS needs a host" {:config config})))
-    (when-not (and (int? port) (<= 1 port 65535))
-      (throw (ex-info (str "LSPS port must be 1–65535, not " (pr-str port)) {:config config})))
+    (when-not (fields/whole-in-range fields/port port)
+      (throw (ex-info (str "LSPS port must be " (:min fields/port) "–" (:max fields/port) ", not " (pr-str port))
+                      {:config config})))
     (when-not (and (int? max-packet-bytes) (<= MIN_PACKET_BYTES max-packet-bytes MAX_PACKET_BYTES))
       (throw (ex-info (str "LSPS packet size must be " MIN_PACKET_BYTES "–" MAX_PACKET_BYTES
                            " bytes, not " (pr-str max-packet-bytes))
