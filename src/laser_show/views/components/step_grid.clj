@@ -6,7 +6,7 @@
    FX thread."
   (:require [cljfx.api :as fx]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.common.text :as words]
+            [laser-show.common.text :as phrases]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -68,8 +68,8 @@
    every 4 × rate, from the offset, while it steps on the beat at whole steps a beat;
    else none."
   [{:keys [rate offset] :as params} len]
-  (let [r (words/whole-long rate)
-        o (if (number? offset) (words/whole-long offset) 0)]
+  (let [r (phrases/whole-long rate)
+        o (if (number? offset) (phrases/whole-long offset) 0)]
     (if (and r o (pos? r) (< r (quot Long/MAX_VALUE cue-timing/beats-per-bar)) (= :clock (zone-remap/step-on params)))
       (let [bar (* cue-timing/beats-per-bar r)
             o (mod o bar)]
@@ -327,7 +327,7 @@
   [style len]
   (if (= :all-on style)
     "Lights every row on every step"
-    (str "Replaces the grid with the first " (words/count-text len "step" "steps") " of " (start-names style) " over these rows")))
+    (str "Replaces the grid with the first " (phrases/count-text len "step" "steps") " of " (start-names style) " over these rows")))
 
 (defn- small-button [id text tooltip on-action & {:keys [selected? disable]}]
   (cond-> {:fx/type :button

@@ -10,7 +10,7 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
-            [laser-show.common.text :as words]
+            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
@@ -131,7 +131,7 @@
 
 (defn- number-list-text
   [values]
-  (str/join " " (map (fn [v] (str (or (words/whole-long v) (double v)))) values)))
+  (str/join " " (map (fn [v] (str (or (phrases/whole-long v) (double v)))) values)))
 
 (defn- modulator-param-number-list
   [{:keys [param-def current-value on-change-event]}]

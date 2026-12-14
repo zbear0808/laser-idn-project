@@ -11,7 +11,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]
-            [laser-show.common.text :as words]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]))
 
@@ -164,12 +164,12 @@
         step-on (zone-remap/step-on params)]
     (cond
       (zero? a) "still"
-      (not= :clock step-on) (str (if (== 1.0 a) "on each " (str (words/number-text a) " on each "))
+      (not= :clock step-on) (str (if (== 1.0 a) "on each " (str (phrases/number-text a) " on each "))
                                  (get press-words step-on (name step-on))
                                  (when (neg? r) ", backwards"))
       :else (str (if (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a))))
-                   (str "1 every " (words/number-text (/ 1.0 a)) " beats")
-                   (str (words/number-text a) " a beat"))
+                   (str "1 every " (phrases/number-text (/ 1.0 a)) " beats")
+                   (str (phrases/number-text a) " a beat"))
                  (when (neg? r) ", backwards")))))
 
 (defn describe

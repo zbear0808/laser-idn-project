@@ -6,7 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
-            [laser-show.common.text :as words]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
@@ -66,7 +66,7 @@
       (str "Moves " (from-words names (:from params))))))
 
 (defn- steps-text [a]
-  (str (words/number-text a) (if (== 1.0 (double a)) " step" " steps")))
+  (str (phrases/number-text a) (if (== 1.0 (double a)) " step" " steps")))
 
 (defn rate-words
   "How fast a pattern steps, as its tooltips say it: \"1 step a beat\", \"2
@@ -83,7 +83,7 @@
         (cond
           (zero? a) "standing still"
           (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
-          (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a)))) (str "1 step every " (words/number-text (/ 1.0 a)) " beats" back)
+          (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a)))) (str "1 step every " (phrases/number-text (/ 1.0 a)) " beats" back)
           :else (str (steps-text a) " a beat" back))))))
 
 (defn- clock-words
@@ -278,7 +278,7 @@
                      {:fx/type :label
                       :id "zone-pattern-grid-text"
                       :text (if (pos? n)
-                              (str (words/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
+                              (str (phrases/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
                               "No steps yet")
                       :style-class ["label" "label-hint" "zone-pattern-hint"]}]}
          {:fx/type :button

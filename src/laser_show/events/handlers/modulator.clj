@@ -9,7 +9,6 @@
    [clojure.tools.logging :as log]
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.chain-paths :as chain-paths]
-   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.modulator-defs :as mod-defs]
    [laser-show.animation.modulator-registry :as reg]
