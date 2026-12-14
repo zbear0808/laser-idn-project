@@ -54,6 +54,36 @@ The fixture `keeps-the-driver-contract` (`:each`) uses `with-redefs` to collect 
   - kondo on `src test scripts`: 0 warnings.
 - `src/` was not touched, so the reflection check was not run.
 
+## Fix round 1 (integrator's review)
+Commits:
+- `f2a4b58e` test: rd's `:block-send-ms {:ms :ignores-close? true}` sleeps through the close; a failed [] needs no second []; keeps-the-contract is rd's fixture
+- `b27b9e34` test: the output walk's `:block-send` picks, seeded, whether its send ends at the close or sleeps through it
+- `68caaa82` test: the not-responding card test's send sleeps through Stop's close, and Stop returns while it is still in its block
+
+Changes, by review item:
+1. **Sends that outlive their close.** A `:block-send-ms` value of `{:ms n :ignores-close? true}` sleeps through the close (a plain `ms` still ends there). The walk's `:block-send` step now draws `:ignores-close?` from its rng, so it walks both paths. The extra draw changes the default seeds' walks; they stay green. A probe, since removed, counted how often each path ran:
+   - default seeds: 3 sends outlived a close, and none was ended by one;
+   - `OUTPUT_WALK_SEEDS=30`: 5 and 1.
+   So the default seeds alone don't walk the ended-by-close path. The 200-seed sweep does.
+2. **`not-responding-driver-shows-on-card-test`.** It now uses `:ignores-close?`, and a new assertion checks that `@(:blocked rec)` is 1 when Stop returns. Red with the plain ms (`:blocked` was 0); green after, headless (1 test, 8 assertions).
+3. **C-2.** A `[]` send that throws no longer asks for a second `[]`. Red first: `c-2-blank-after-a-failed-call-test` flagged the next send as `:c-2`.
+4. **The fixture.** It is now `rd/keeps-the-contract`, and `streaming_engine_test` uses it. It isn't adopted in other files.
+5. **Copies of src.** The C-12 limit is now `driver/frame-limit` (with no `:id`, so never IDN's), and "dark" is now `api/blanked?`. `finite-number?` stays: it is C-1's own "finite" check on each value, not part of the limit.
+6. **The poll-driver-status tests.** They now open their session through `(:open driver)`. Only `:c-7` is off ("it opens a session and polls :status from the test's own thread"); C-3, C-4 and C-8 are checked again. Wiring check: removing that `:unchecked` made the fixture fail the test, naming both C-7 calls.
+7. **Waiting for a block.** `recording-driver-test` uses one helper, `blocked!` (`wait/until`, 2 s).
+8. **The walk's bookkeeping.**
+   - Done: the walk's own `opened` atom is gone. `check-sessions` reads the new `rd/sessions`, and flags only an old session never closed or a closed running one, since rd already reports a double close (C-4).
+   - Left alone: the walk's `block!` counter for its open and close blocks. `block-open` gives up on `:cancelled?` and `block-close` blocks after rd's close, and neither of rd's fixed sleeps does that.
+
+Tests in this round:
+- `recording-driver-test` + keep test: 12 tests.
+- `streaming-engine-test`: 36 tests.
+- `output-lifecycle-test`: 41 tests.
+- `comments-test`.
+- The walk, default seeds.
+- The one UI test above.
+- kondo: 0 warnings.
+
 ## Left for the integrator and owner
 - **C-1 "doubles" vs the sanitizer.** `frame_rules/sanitize-frame` keeps any finite number, so a long reaches the driver. C-1 promises doubles. Either the doc should say "numbers", or the sanitizer should coerce to double. The sanitizer is in the safety stage, so this is the owner's call.
 - `OUTPUT_WALK_SEEDS=200` on the merged tree.
