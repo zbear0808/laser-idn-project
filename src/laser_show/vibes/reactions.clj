@@ -128,7 +128,7 @@
   "The first empty effect cell from the bottom row up, each row left to
    right: where a new reaction goes; nil when the grid is full."
   [state]
-  (let [[cols rows] (ex/effects-grid-size)
+  (let [[cols rows] ex/effects-grid-size
         chains (get-in state [:chains :effect-chains])]
     (first (for [row (range (dec rows) -1 -1)
                  col (range cols)

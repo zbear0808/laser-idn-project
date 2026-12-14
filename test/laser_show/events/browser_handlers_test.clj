@@ -2,8 +2,7 @@
   "The cue browser's events (plans/2026-12-13-cue-browser/00-plan.md P3)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.browser :as browser]
-            [laser-show.state.domains :as domains]
-            [laser-show.state.extractors :as ex]))
+            [laser-show.state.domains :as domains]))
 
 (def ^:private base (domains/build-initial-state))
 
@@ -56,6 +55,11 @@
       (is (= {:path "/tmp/places.edn" :folders ["/shows/Club"]} (:places/write r)))
       (is (= {:path "/tmp/places.edn" :folders []}
              (:places/write (handle (:state r) {:event/type :browser/unpin :path "/shows/Club"}))))))
+  (testing "a folder pinned already: it opens, places.edn isn't written again"
+    (let [s (-> base (assoc-in [:places :path] "/tmp/places.edn") (assoc-in [:places :folders] ["/a" "/b"]))
+          r (handle s {:event/type :browser/pinned :file-path "/a"})]
+      (is (nil? (:places/write r)))
+      (is (= ["/a"] (map :path (:browser/list r))) "the one chosen, not the last")))
   (testing "the chooser cancelled: nothing"
     (is (= base (:state (handle base {:event/type :browser/pinned :file-path nil}))))))
 
@@ -63,7 +67,3 @@
   (is (= {:event/type :file/open-recent :file-path "/shows/Club.zip"}
          (:dispatch (handle base {:event/type :browser/open :path "/shows/Club.zip" :kind :show}))))
   (is (contains? (get-in (handle base {:event/type :browser/open :path "/a" :kind :folder}) [:state :ui :browser :expanded]) "/a")))
-
-(deftest this-project-follows-current-file-test
-  (is (nil? (ex/project-folder base)))
-  (is (= "/shows/Club" (ex/project-folder (assoc-in base [:project :current-file] "/shows/Club/Club.zip")))))

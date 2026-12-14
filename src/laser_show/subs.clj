@@ -50,10 +50,18 @@
   [context]
   (ex/cue-grid-size (fx/sub-val context get-in [:chains :cue-chains])))
 
+(def max-cue-rows
+  "The most rows the cue grid has (extractors/max-cue-rows), for its view's row places."
+  ex/max-cue-rows)
+
+(def effects-grid-rows
+  "The effects grid's rows (extractors/effects-grid-size)."
+  (second ex/effects-grid-size))
+
 (defn effects-grid-size
   "[cols rows] of the effects grid (extractors/effects-grid-size)."
   [_context]
-  (ex/effects-grid-size))
+  ex/effects-grid-size)
 
 (defn- selected-grid-cell
   [context]
@@ -554,6 +562,11 @@
   "The cue browser's session state, [:ui :browser] (domains ui :browser)."
   [context]
   (fx/sub-val context get-in [:ui :browser]))
+
+(defn browser-open?
+  "Is the cue browser shown?"
+  [context]
+  (boolean (fx/sub-val context get-in [:ui :browser :open?])))
 
 (defn pinned-folders
   "The folders pinned in the cue browser's Places, in pin order."

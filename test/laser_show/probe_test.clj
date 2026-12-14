@@ -24,7 +24,7 @@
     (spit f code)
     (str f)))
 
-(def ^:private f-isolation-props ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.recent-file" "laser-show.places-file"])
+(def ^:private f-isolation-props ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.recent-file"])
 
 (defn- f-unisolated
   [f]

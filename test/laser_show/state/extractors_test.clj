@@ -24,7 +24,12 @@
   (is (= 4 (cue-rows [[:not "a cell"]])) "a key that isn't [col row] counts for nothing"))
 
 (deftest effects-grid-stays-eight-by-four-test
-  (is (= [8 4] (ex/effects-grid-size)))
+  (is (= [8 4] ex/effects-grid-size))
   (is (= [8 4] (ex/grid-size {:chains {:cue-chains {}
                                        :effect-chains {[0 3] {:items []}}}}))
       "effect cells don't grow the cue grid"))
+
+(deftest project-folder-is-the-show-files-folder-test
+  (is (nil? (ex/project-folder {})) "no file yet")
+  (is (= (str (.getAbsoluteFile (java.io.File. "/shows/Club")))
+         (ex/project-folder {:project {:current-file "/shows/Club/Club.zip"}}))))

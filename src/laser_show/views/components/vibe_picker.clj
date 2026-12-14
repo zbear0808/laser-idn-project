@@ -134,6 +134,7 @@
                  :font-size label-px}
                 {:fx/type grid-tab/grid-with-labels
                  :size-sub size-sub
+                 :max-rows (if fx? subs/effects-grid-rows subs/max-cue-rows)
                  :cell-component (if fx? fx-pick-cell vibe-pick-cell)
                  :size cell-size
                  :font-size label-px}]}))
