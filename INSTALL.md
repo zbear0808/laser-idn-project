@@ -84,4 +84,5 @@ With no Documents folder, shows start in `~/LaserShow`. On Linux, `XDG_CONFIG_HO
 - Gamepads don't work: the gamepad library the app uses comes without its SDL part, so the app logs "Gamepad input unavailable" at start.
 - When OSC is on, any computer on your network can send it messages.
 - An add-on runs with full access to your computer and your lasers: install only ones you trust.
+- Save pauses key, MIDI and vibe presses while the show file is written and checked (about 20–60 ms for a typical show; the lasers keep drawing). A recovery copy is kept while the show is unsaved and offered at the next start, so a crash doesn't lose the evening's work.
 - No update check: watch the [releases page](https://github.com/zbear0808/laser-idn-project/releases).
