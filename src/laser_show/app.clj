@@ -294,8 +294,8 @@
 
 (defn stop!
   "Stops the app and every service it owns (UI, clock, inputs, engines, kill
-   latch, add-ons, devices, Link, CDJs, learn, rig file, alarm, live edits), retiring the
-   instance before the rig's last write. Writes no state; idempotent."
+   latch, add-ons, devices, Link, CDJs, learn, rig file, alarm, live edits),
+   retiring the instance before the rig's last write. Writes no state; idempotent."
   []
   (reset! *test-mode false)
   (let [[app] (reset-vals! *app nil)]
