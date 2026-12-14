@@ -7,10 +7,15 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.registries :as registries]
+            [laser-show.app :as app]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.recovery-store :as recovery-store]
+            [laser-show.test-support.files :as test-files]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -138,6 +143,10 @@
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."
                                    :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
     :title "Remove Intro?"}
+   {:id :recovery-offer
+    :before #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
+                                  {:open? true :zip "/nowhere/show.zip" :source nil :written-at 1000000})
+    :title "Recover unsaved work"}
    {:id :about
     :open {:event/type :help/about}
     :title "About Laser Show"}
@@ -460,3 +469,47 @@
           (is (= (inc before) (sr-undo-count)) "one undo step")
           (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog-id})
           (ui/wait-for! #(not (dialog-open? dialog-id))))))))
+
+(defn- sr-show-files
+  [cue-name]
+  (persistent/project-files (assoc-in (domains/build-initial-state) [:chains :cue-chains [3 3]]
+                                      {:name cue-name :items []})))
+
+(defn- sr-start-with-copy!
+  [^File dir source]
+  (let [rec (io/file dir "recovery")]
+    (recovery-store/discard! recovery-store/flush-ms)
+    (.mkdirs rec)
+    (is (:saved? (persistent/write-project! (str (io/file rec "show.zip")) (sr-show-files "Recovered"))))
+    (spit (io/file rec "show.edn") (pr-str {:source source}))
+    (app/start-test! (assoc-in (persistent/default-show-state (domains/build-initial-state))
+                               [:rig-file :path] (str (io/file dir "rig.edn"))))
+    (ui/wait-for! #(ui/window-showing? "Recover unsaved work"))))
+
+(deftest recovery-offer-restores-the-show-test
+  (test-files/with-temp-dir "recovery-offer-test"
+    (fn [^File dir]
+      (try
+        (let [robot (ui/robot)
+              source (str (io/file dir "friday.zip"))
+              stage #(ui/stage-titled "Recover unsaved work")]
+          (is (:saved? (persistent/write-project! source (sr-show-files "Before"))))
+          (.setLastModified (io/file source) 1000000)
+          (testing "Restore opens the copy, unsaved, on its source's path"
+            (sr-start-with-copy! dir source)
+            (is (str/includes? (ui/on-fx-thread #(.getText ^Labeled (in-stage (stage) "#recovery-offer-message")))
+                               "friday.zip"))
+            (ui/click-node! robot (in-stage (stage) "#recovery-offer-restore"))
+            (ui/wait-for! #(= "Recovered" (cue-name 3 3)))
+            (ui/wait-for! #(not (ui/window-showing? "Recover unsaved work")))
+            (is (= source (get-in (state/get-raw-state) [:project :current-file])))
+            (is (true? (get-in (state/get-raw-state) [:project :dirty?]))))
+          (testing "Don't restore keeps the copy aside and opens nothing"
+            (sr-start-with-copy! dir source)
+            (ui/click-node! robot (in-stage (stage) "#recovery-offer-decline"))
+            (ui/wait-for! #(not (ui/window-showing? "Recover unsaved work")))
+            (ui/wait-for! #(some (fn [n] (str/starts-with? n "declined-")) (.list (io/file dir "recovery"))))
+            (is (nil? (cue-name 3 3)))
+            (is (not (.exists (io/file dir "recovery" "show.zip"))))))
+        (finally
+          (recovery-store/discard! recovery-store/flush-ms))))))

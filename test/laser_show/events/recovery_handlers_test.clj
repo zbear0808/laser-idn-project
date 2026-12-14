@@ -8,6 +8,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.recovery-store :as recovery-store]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (def ^:private rig-path "/r/rig.edn")
@@ -80,3 +81,66 @@
   (let [offering #(assoc-in % [:ui :dialogs :recovery-offer] {:open? true :source "/s/a.zip" :written-at 1000})]
     (is (= {} (rec-keys (pipeline/event-effects (offering (rec-clean)) rec-edit))))
     (is (= {} (rec-keys (pipeline/event-effects (offering (rec-dirty)) {:event/type :project/mark-clean :file-path "/s/a.zip"}))))))
+
+(defn- rec-offering
+  [source]
+  (-> (rec-clean)
+      (assoc-in [:recent :path] "/r/recent.edn")
+      (assoc-in [:ui :dialogs :recovery-offer] {:open? true :zip "/r/recovery/show.zip" :source source :written-at 1000})))
+
+(def ^:private rec-contents
+  (persistent/project-files (assoc-in (domains/build-initial-state) [:chains :cue-chains [3 3] :name] "Recovered")))
+
+(deftest restore-opens-dirty-on-the-source-path-test
+  (let [offering (rec-offering "/s/a.zip")
+        load (:project/load (pipeline/event-effects offering {:event/type :recovery/restore}))]
+    (is (= {:file-path "/r/recovery/show.zip"
+            :on-loaded {:event/type :recovery/loaded :source "/s/a.zip" :written-at 1000}
+            :on-failed {:event/type :recovery/load-failed}}
+           load))
+    (let [effects (pipeline/event-effects offering (assoc (:on-loaded load) :file-path (:file-path load) :contents rec-contents))
+          s (:state effects)]
+      (is (= "Recovered" (get-in s [:chains :cue-chains [3 3] :name])))
+      (is (= "/s/a.zip" (get-in s [:project :current-file])) "Save writes the source")
+      (is (true? (get-in s [:project :dirty?])) "unsaved")
+      (is (false? (get-in s [:ui :dialogs :recovery-offer :open?])))
+      (is (re-find #"^Restored your unsaved work from \d\d:\d\d\. Save to keep it\.$" (get-in s [:ui :notice :text])))
+      (is (= {:path "/r/recent.edn" :file-path "/s/a.zip"} (:recent/remember effects)) "recents name the source")
+      (is (= "/s/a.zip" (get-in effects [:recovery/write :source])) "and the copy is written again, as the show now is"))))
+
+(deftest restore-of-an-untitled-show-has-no-file-test
+  (let [effects (pipeline/event-effects (rec-offering nil) {:event/type :recovery/loaded :source nil :written-at 1000
+                                                            :file-path "/r/recovery/show.zip" :contents rec-contents})]
+    (is (nil? (get-in effects [:state :project :current-file])) "Save asks where")
+    (is (true? (get-in effects [:state :project :dirty?])))
+    (is (nil? (:recent/remember effects)) "never the recovery zip")))
+
+(deftest restore-after-the-offer-closed-does-nothing-test
+  (is (= {} (pipeline/event-effects (rec-clean) {:event/type :recovery/restore}))))
+
+(deftest decline-sets-the-copy-aside-test
+  (let [effects (pipeline/event-effects (rec-offering "/s/a.zip") {:event/type :recovery/decline :time 5000})]
+    (is (false? (get-in effects [:state :ui :dialogs :recovery-offer :open?])))
+    (is (= {:rig-path rig-path :now 5000} (:recovery/set-aside effects)))
+    (is (false? (get-in effects [:state :project :dirty?])) "the show as it was")
+    (is (nil? (:recovery/write effects))))
+  (is (= {} (pipeline/event-effects (rec-clean) {:event/type :recovery/decline})) "a second close: nothing"))
+
+(deftest a-copy-that-wont-open-is-set-aside-with-a-notice-test
+  (testing "the zip doesn't read"
+    (let [effects (pipeline/event-effects (rec-offering "/s/a.zip")
+                                          {:event/type :recovery/load-failed :file-path "/r/recovery/show.zip"
+                                           :reason "it isn't a show file (not a zip)" :time 5000})]
+      (is (false? (get-in effects [:state :ui :dialogs :recovery-offer :open?])))
+      (is (= :error (get-in effects [:state :ui :notice :level])))
+      (is (= (str "The recovered copy couldn't be opened: it isn't a show file (not a zip). It was kept in the recovery folder as "
+                  (recovery-store/declined-name 5000) ".")
+             (get-in effects [:state :ui :notice :text])))
+      (is (= {:rig-path rig-path :now 5000} (:recovery/set-aside effects)))))
+  (testing "it reads, but isn't a show"
+    (let [s (pipeline/run-event (rec-offering "/s/a.zip")
+                                {:event/type :recovery/loaded :source "/s/a.zip" :written-at 1000
+                                 :file-path "/r/recovery/show.zip" :contents {"content.edn" {:chains 7}}})]
+      (is (false? (get-in s [:ui :dialogs :recovery-offer :open?])))
+      (is (re-find #"^The recovered copy couldn't be opened" (get-in s [:ui :notice :text])))
+      (is (nil? (get-in s [:chains :cue-chains [3 3]])) "the show as it was"))))
