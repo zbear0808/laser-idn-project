@@ -61,6 +61,15 @@
             [fixture.lib/dev-only "dev-only" "direct" 0]}
          (dead-rows))))
 
+(deftest calls-inside-a-type-or-a-reify-are-reached
+  (let [app (cg/reach (cg/adjacency @fixture cg/all-kinds) (get-in @fixture [:roots :app]))]
+    (testing "a deftype's methods, through its constructor"
+      (is (= #{:constructs} (:kinds (first (filter #(= ['fixture.lib/->Box 'fixture.lib/Box] [(:from %) (:to %)])
+                                                   (:edges @fixture))))))
+      (is (app 'fixture.lib/in-type)))
+    (testing "a reify's methods, through the fn that makes it"
+      (is (app 'fixture.lib/in-reify)))))
+
 (deftest internal-vars
   (testing "public fns only their own namespace uses, less the roots and :keep-public"
     (is (= '[fixture.lib/helper fixture.lib/registered fixture.lib/kept-helper]
