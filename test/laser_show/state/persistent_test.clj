@@ -1072,3 +1072,22 @@
       (with-redefs [ilda-files/max-bytes 1000]
         (is (nil? (persistent/read-project test-project-file)))
         (is (nil? (:files (persistent/open-project test-project-file))))))))
+
+(deftest a-read-back-that-differs-refuses-test
+  (let [^File dir (test-files/temp-dir! "differs")
+        path (str (io/file dir "A.zip"))
+        good (persistent/project-files (test-state))
+        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
+        read-project persistent/read-project]
+    (try
+      (is (:saved? (persistent/write-project! path good)))
+      (let [saved-bytes (file-bytes path)]
+        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (update-in ["content.edn" :chains :cue-chains] dissoc [0 0])))]
+          (is (false? (:saved? (persistent/write-project! path newer))) "one cue missing from the read-back"))
+        (is (= saved-bytes (file-bytes path)) "A.zip as it was")
+        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (assoc-in ["content.edn" :sr-pin] {:a 0.0})))]
+          (is (false? (:saved? (persistent/write-project! path (assoc-in newer ["content.edn" :sr-pin] {:a ##NaN}))))
+              "a NaN that reads back as 0.0"))
+        (is (= saved-bytes (file-bytes path)) "A.zip as it was"))
+      (finally
+        (test-files/delete-tree! dir)))))
