@@ -27,7 +27,7 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:size [8 4], :column-targets {}}},
+  :grid {:column-targets {}}},
  "hardware.edn"
  {:projectors
   {:p1

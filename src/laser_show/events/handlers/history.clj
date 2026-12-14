@@ -208,6 +208,8 @@
   {:grid/clear-cell "Clear Cell"
    :grid/move-cell "Move Cell"
    :grid/paste-cell "Paste Cell"
+   :grid/cue-file-read "Load Cue"
+   :grid/ilda-dropped "Load ILDA File"
    :grid/set-column-target "Change Column Target"
    :chain/set-items "Modify Chain"
    :chain/edit-ref-table "Edit Reroute"
