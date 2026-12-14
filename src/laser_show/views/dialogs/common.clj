@@ -123,9 +123,8 @@
 
 (defn- focus-default-button!
   [^Parent root]
-  (when-let [^Button button (->> (tree-seq #(instance? Parent %) #(.getChildrenUnmodifiable ^Parent %) root)
-                                 (filter #(and (instance? Button %) (.isDefaultButton ^Button %)))
-                                 first)]
+  (when-let [^Button button (u/seek #(and (instance? Button %) (.isDefaultButton ^Button %))
+                                    (tree-seq #(instance? Parent %) #(.getChildrenUnmodifiable ^Parent %) root))]
     (.requestFocus button)))
 
 (defn- focus-default-button-in-scene!
