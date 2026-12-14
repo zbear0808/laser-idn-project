@@ -51,7 +51,7 @@
                                       (throw (ex-info "a cue that can't play" {}))
                                       (handle event)))]
           (ui/click! robot "#grid-cell-1-0")
-          (ui/assert-text! "#status-notice-text" "Something went wrong with Trigger cell; see the log"))
+          (ui/assert-text! "#status-notice-text" "Something went wrong with Trigger cell. Help › Open Log Folder has the details"))
         (is (nil? (ui/query "#status-playing")) "nothing plays")
         (testing "and the next press plays as ever"
           (ui/click! robot "#grid-cell-1-0")

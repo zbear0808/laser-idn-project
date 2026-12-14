@@ -393,12 +393,21 @@
   {:state (assoc-in state [:ui :fullscreen?] (boolean fullscreen?))})
 
 (def ^:private documentation-url
-  "https://github.com/zbear0808/laser-idn-project/tree/master/docs")
+  "https://github.com/zbear0808/laser-idn-project#a-tour-of-the-app")
 
 (defn- handle-help-documentation
   [_event]
   (log/debug "Help > Documentation")
   {:system/open-url documentation-url})
+
+(defn- handle-help-open-log-folder
+  [_event]
+  {:system/open-folder {:path (persistent/default-log-dir)
+                        :on-failed {:event/type :help/open-log-folder-failed}}})
+
+(defn- handle-help-open-log-folder-failed
+  [{:keys [path state]}]
+  (h/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
 
 (defn- handle-help-about
   [{:keys [state]}]
@@ -480,6 +489,8 @@
     :view/fullscreen-changed (handle-view-fullscreen-changed event)
     
     :help/documentation (handle-help-documentation event)
+    :help/open-log-folder (handle-help-open-log-folder event)
+    :help/open-log-folder-failed (handle-help-open-log-folder-failed event)
     :help/about (handle-help-about event)
     :help/toggle-idn-stream-logging (handle-help-toggle-idn-stream-logging event)
     :help/toggle-zone-routing-debug (handle-help-toggle-zone-routing-debug event)

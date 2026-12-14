@@ -16,6 +16,7 @@ A Clojure desktop app for running laser shows on several projectors over the ILD
 - [Rekordbox and CDJs](#rekordbox-and-cdjs)
 - [Vibe Mode](#vibe-mode)
 - [Saving Your Work](#saving-your-work)
+- [Reporting a Problem](#reporting-a-problem)
 - [Testing](#testing)
 - [Current Work](#current-work)
 - [Non-Goals](#non-goals)
@@ -241,6 +242,12 @@ the bar under a pad flashes on each press
 - **The rig** (your projectors, their order, calibration and safety zones) lives on its own in `~/LaserShowProjects/rig.edn` and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
 - **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu.
 - **File → Import from rekordbox…**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
+
+## Reporting a Problem
+
+- **Help → About** shows the version you're running.
+- **Help → Open Log Folder** opens the folder that holds `laser-show.log` (and up to four older `laser-show.1.log` … `laser-show.4.log`, 5 MB each). Each run adds to it, starting with a line that names the version, your OS and Java.
+- When something goes wrong, note the time, then attach `laser-show.log` to your report, with the version and what you did just before. If the app couldn't start at all, its message names the same folder.
 
 ## Testing
 

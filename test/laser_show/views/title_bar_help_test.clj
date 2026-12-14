@@ -1,0 +1,19 @@
+(ns laser-show.views.title-bar-help-test
+  "Help as users and dev mode see it: the debug items only in dev mode."
+  (:require [cljfx.api :as fx]
+            [clojure.test :refer [deftest is]]
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.isolation :as isolation]
+            [laser-show.views.components.title-bar :as title-bar]))
+
+(defn- help-texts
+  [dev]
+  (isolation/with-system-properties {"laser-show.dev" dev}
+    #(into [] (keep :text) (#'title-bar/help-menu-items (fx/create-context (domains/build-initial-state))))))
+
+(deftest help-items-follow-dev-mode-test
+  (is (= ["Documentation" "Open Log Folder" "About"] (help-texts nil)) "a user's Help")
+  (is (= ["Documentation" "Open Log Folder" "About"
+          "IDN Stream Logging" "Zone Routing Debug" "Reload Styles" "Reload App Code" "Save State Debug..."]
+         (help-texts "true"))
+      "dev mode adds the debug items"))
