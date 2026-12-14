@@ -440,7 +440,7 @@ The host is looked up once, when the stream starts. If it can't be found, the pr
 
 ### 3.2 Packets
 
-Each datagram is a 20-byte header followed by points.
+Each datagram is a 20-byte header followed by points: exactly `20 + 10 × count` bytes, nothing after the last point.
 
 **Header:**
 
@@ -448,15 +448,15 @@ Each datagram is a 20-byte header followed by points.
 |---|---|---|
 | 0 | 4 | magic `"LSPS"` (`4C 53 50 53`) |
 | 4 | 1 | version, `1` |
-| 5 | 1 | flags: bit 0 `LAST` (the last packet of this frame), bit 1 `CLOSE` (the stream ends). The other bits are 0 |
+| 5 | 1 | flags: bit 0 `LAST` (the last packet of this frame), bit 1 `CLOSE` (the stream ends). The other bits are 0, and `LAST` and `CLOSE` are never set together |
 | 6 | 2 | packet sequence: +1 for every packet, close included. Wraps from 0xFFFF to 0 |
-| 8 | 2 | frame number: +1 for every frame sent (resends of an unchanged frame included). Wraps |
+| 8 | 2 | frame number: +1 for every frame sent (resends of an unchanged frame and empty frames included). Wraps from 0xFFFF to 0 |
 | 10 | 2 | total points in the frame |
 | 12 | 2 | index of this packet's first point in the frame |
 | 14 | 2 | points in this packet |
 | 16 | 4 | frame duration, µs: how long the whole frame takes to draw |
 
-Both counters start at 0 each time the stream starts.
+Both counters start at 0 each time the stream starts, so the first packet after a close has sequence 0 and frame number 0. Each stream has a socket of its own, so a new stream usually comes from a new source port (the OS picks it). Each number is taken just before its packet or frame is sent and never used again: a send that fails (the network is down, or Laser Show closed a stuck socket) leaves a gap, as a lost packet does. No packet is resent: a frame sent again gets new numbers. The sender sends in order (the network may not). Every packet of a frame has the same frame number, total and duration.
 
 **Points**, 10 bytes each:
 
@@ -468,18 +468,18 @@ Both counters start at 0 each time the stream starts.
 | 6 | 2 | green, unsigned |
 | 8 | 2 | blue, unsigned |
 
-This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s16] [:r :u16] [:g :u16] [:b :u16]]}` (§2), so x and y are `round(v × 32767)` and colours `round(c × 65535)`, clamped, rounded half away from zero. A point with all three colours 0 is dark.
+This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s16] [:r :u16] [:g :u16] [:b :u16]]}` (§2), so x and y are `round(v × 32767)` and colours `round(c × 65535)`, clamped, rounded half away from zero: x and y are never −32768. A point with all three colours 0 is dark.
 
-**Splitting a frame.** Each packet carries up to `floor((max-packet-bytes − 20) / 10)` points: 138 at the default of 1400, and at least 10 at the minimum of 120. A frame's packets go out in order, with contiguous indexes. A frame longer than 65,535 points is cut to 65,535 that end dark (C-12), and its duration counts only those.
+**Splitting a frame.** Each packet carries up to `floor((max-packet-bytes − 20) / 10)` points: 138 at the default of 1400, and at least 10 at the minimum of 120. A frame's packets go out in order, with contiguous indexes from 0, and each but the last carries that many. Only an empty frame has a packet of 0 points. A frame longer than 65,535 points is cut to 65,535 that end dark (C-12), and its duration counts only those. The same bounds hold for an IPv6 host: 65,507, IPv4's largest UDP payload, fits IPv6's too.
 
-**Duration.** For a frame of n points at the projector's scan rate, `round(10^6 × (n − 1) / scan-rate)` µs (the first point isn't timed), at least 1. For an empty frame, it is one frame interval, `floor(10^6 / fps)`: 16,666 µs at 60 fps.
+**Duration.** For a frame of n points at the projector's scan rate, `round(10^6 × (n − 1) / scan-rate)` µs (the first point isn't timed), at least 1 and at most 16,777,215 (0xFFFFFF, reached only below about 3,906 pts/s: over 16,778 points at 1,000 pts/s). For an empty frame, it is one frame interval at the projector's frame rate, `floor(10^6 / fps)`: 16,666 µs at 60 fps.
 
 **Special packets:**
 
 - **Empty frame** (go dark): one packet, flags `LAST`, total 0, index 0, count 0, the duration of one frame interval, and no points.
-- **Close** (the stream ends): one packet, flags `CLOSE`. Frame number, total, index, count and duration are all 0, and there are no points. It is the last packet of the stream. If the stream's last send is stuck when Laser Show stops it, the close packet may come from a different source port.
+- **Close** (the stream ends): one packet, flags `CLOSE`. Frame number, total, index, count and duration are all 0, and there are no points. It is the last packet of the stream. Laser Show sends it whenever it closes a stream: on Stop, and when the projector restarts because a setting its stream is built from changes (host, port, packet size, scan rate; `fingerprint` in `src/laser_show/backend/output_runtime.clj`). After a failed send the same stream goes on, with a gap in its sequence and no close. A stream ends without one only when the app is killed, or the close packet is lost or can't be sent (it is sent once). If the stream's last send is stuck when Laser Show stops it, the close packet may come from a different source port, and the stuck packet's sequence number may be skipped.
 
-Laser Show sends frames at its frame rate (60 fps by default), and sends the newest frame again when no new one comes, so a healthy stream is never quiet for much more than 200 ms (50 ms at 60 fps, §1.4).
+Laser Show sends frames at its frame rate (60 fps by default), and sends the newest frame again when no new one comes, so a healthy stream is never quiet for much more than 200 ms (50 ms at 60 fps, §1.4). That holds while Laser Show makes each frame in time; a frame that takes longer to make holds the stream as long (§1.4). The 1 s in §3.4 is the bridge's timeout, with room to spare over those 200 ms.
 
 ### 3.3 Examples
 
@@ -503,19 +503,23 @@ Each one says total 600 and duration 23,960 µs (599 / 25000 s).
 
 **3.** `[]`: one 20-byte packet, flags 0x01, total 0, count 0, duration 16,666 µs at 60 fps. For the receiver this means **go dark**.
 
-**4.** Stop: one 20-byte packet, flags 0x02, frame number, total, count and duration all 0.
+**4.** Stop: one 20-byte packet, flags 0x02, frame number, total, index, count and duration all 0. For a stream that sent nothing else:
+
+```
+4C 53 50 53 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00     header: CLOSE, seq 0
+```
 
 ### 3.4 Receiver rules
 
 - Draw a frame only once all of its packets have arrived. A frame with a missing packet is dropped, and the previous one keeps drawing.
-- Frame numbers may skip.
+- Frame numbers may skip: a frame whose packets were all lost, or whose send failed, leaves a gap. Otherwise each frame's number is the last one's + 1.
 - With no packet for more than 1 s, or on `CLOSE`, go dark.
 - Ignore a packet whose magic or version you don't know.
 
 What always holds for a stream:
 
-- **L-1.** Within a frame the indexes are contiguous from 0, the counts add up to the total, and only the last packet has `LAST`.
-- **L-2.** The sequence goes up by exactly 1 per packet.
+- **L-1.** Within a frame the indexes are contiguous from 0, the counts add up to the total, only the last packet has `LAST`, and the frame number, total and duration are the same in every packet.
+- **L-2.** The sequence goes up by exactly 1 per packet, and starts at 0 after a close. Only a lost packet or a failed send leaves a gap.
 - **L-3.** No packet is larger than `max-packet-bytes`.
 - **L-4.** The points are encoded as §2 says, so E-1 to E-4 hold.
 

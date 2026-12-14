@@ -83,7 +83,7 @@
 (defn- with-track
   [snapshot player {:keys [title signature] :as track} bpm caps n]
   (let [metadata (when (and title (:metadata? caps))
-                   (cond-> (select-keys track [:title :artist :duration-ms])
+                   (cond-> (assoc (select-keys track [:title :artist :duration-ms]) :source [player "SIM" n])
                      bpm (assoc :bpm (double bpm))))]
     (-> snapshot
         (restatus player #(assoc % :loaded? (some? track) :playing? false :source [player "SIM" n]))

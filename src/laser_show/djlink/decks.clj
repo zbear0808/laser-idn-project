@@ -32,11 +32,17 @@
                     :signature signature}
                    some?)))
 
+(defn- keyed-to?
+  [status metadata]
+  (and (some? (:source metadata)) (= (:source metadata) (:source status))))
+
 (defn deck-from-status
   "One deck as the app keeps it, from a player's status, metadata, signature
-   and position entry (each nil when unknown); no :track when none is loaded."
+   and position entry (each nil when unknown); a :track only when one is
+   loaded and the metadata's :source is the status's."
   [status metadata signature position]
   (let [loaded? (boolean (:loaded? status))
+        metadata (when (keyed-to? status metadata) metadata)
         caps (caps status metadata position)]
     {:player (:player status)
      :model (:model status)
@@ -66,7 +72,8 @@
 
 (defn step-status
   "snapshot with a player's status at now-ms: :started-at when it starts
-   playing; a new track drops the last one's metadata and signature."
+   playing; a new track drops the metadata and signature, unless the metadata
+   is keyed to it (:source, as beat-link can send it before the status)."
   [snapshot {:keys [player] :as status} now-ms]
   (update-in snapshot [:players player]
              (fn [{old :status :as raw}]
@@ -74,15 +81,18 @@
                      started? (and (:playing? status) (:loaded? status)
                                    (or new-track? (not (:playing? old))))]
                  (cond-> (assoc raw :status status)
-                   new-track? (dissoc :metadata :signature)
+                   (and new-track? (not (keyed-to? status (:metadata raw)))) (dissoc :metadata :signature)
                    started? (assoc :started-at now-ms))))))
 
 (defn step-metadata
   "snapshot with player's metadata map, or without it for nil (unloaded,
-   or not found)."
+   or not found); metadata for another :source than the last drops its signature."
   [snapshot player metadata]
   (if metadata
-    (assoc-in snapshot [:players player :metadata] metadata)
+    (update-in snapshot [:players player]
+               (fn [{old :metadata :as raw}]
+                 (cond-> (assoc raw :metadata metadata)
+                   (not= (:source old) (:source metadata)) (dissoc :signature))))
     (update-in snapshot [:players player] dissoc :metadata)))
 
 (defn step-signature
