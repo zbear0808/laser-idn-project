@@ -574,27 +574,95 @@
   [wall-ms now-ms]
   (when (number? wall-ms) (- (double wall-ms) (double now-ms))))
 
-(defn- punch-opens
-  [rec rt sess show bpm now-ms pos r dated?]
+(defn- punch-open
+  [sess show pos r now dated?]
   (let [[bs be] (:punch sess)
-        now (double now-ms)
         pos (double pos)
-        r (double r)]
+        r (double r)
+        bs (double bs)]
     (cond
-      (or (< (+ pos 1e-9) (double bs)) (>= pos (double be))) rec
+      (or (< (+ pos 1e-9) bs) (>= pos (double be))) nil
 
-      (and dated? (<= (- pos (double bs)) (* r 100.0)))
-      (let [m (- now (/ (max 0.0 (- pos (double bs))) r))
-            lp (model/loop-of show)]
-        (open-pass rec (:next rec 1) bs m r
-                   (assoc (opening rt sess bpm now-ms m bs) :at-loop-start? (boolean (and lp (== (double bs) (first lp)))))))
+      (and dated? (<= (- pos bs) (* r 100.0)))
+      (let [lp (model/loop-of show)]
+        {:start bs :start-ms (- (double now) (/ (max 0.0 (- pos bs)) r))
+         :at-loop-start? (boolean (and lp (== bs (double (first lp)))))})
 
-      :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))))
+      :else {:start pos :start-ms (double now)})))
 
-(defn- boundary
-  [rec state rt sess obs show bpm now-ms wall-ms]
+(defn- jump-open
+  [sess show pos r now]
+  (if (:punch sess)
+    (punch-open sess show pos r now false)
+    {:start pos :start-ms now}))
+
+(defn- open-boundary
+  [state sess obs show r now open last]
+  (let [pos (:pos obs)]
+    (cond
+      (nil? obs)
+      {:kind :paused :close [(:pos last (:start open)) (:ms last now) :paused]}
+
+      (or (and (:run last) (not= (:run obs) (:run last)))
+          (and (contains? last :seek-id) (not= (:seek-id obs) (:seek-id last)))
+          (restart-moved? state last))
+      {:kind :jump :close [(:pos last) now :jump] :open (jump-open sess show pos r now)}
+
+      (< (double pos) (double (:pos last)))
+      (let [lp (model/loop-of show)]
+        (if (and lp (>= (double (:pos last)) (first lp)) (< (double (:pos last)) (second lp)))
+          (let [[s e] lp
+                m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
+            {:kind :wrap :close [e m :wrap] :open {:start s :start-ms m :at-loop-start? true}})
+          {:kind :jump :close [(:pos last) now :jump] :open (jump-open sess show pos r now)}))
+
+      (and (:chased? sess)
+           (> (Math/abs (- (double pos) (anchor-beat open now))) chase-jump-beats)
+           (> (Math/abs (- (double pos) (+ (double (:pos last)) (* (- now (double (:ms last))) r)))) chase-jump-beats))
+      {:kind :chase-jump :close [(:pos last) (:ms last) :jump] :open {:start pos :start-ms now}}
+
+      (and (:punch sess) (nil? (model/loop-of show)) (>= (double pos) (double (second (:punch sess)))))
+      (let [e (double (second (:punch sess)))
+            m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) r))]
+        {:kind :punch-out :close [e (min now m) :punch-out]})
+
+      :else nil)))
+
+(defn- first-open
+  [rec sess obs show r now wall-ms]
+  (let [pos (double (:pos obs))
+        punch-in (-> sess :start :punch-in)
+        first? (empty? (:closed-ms rec))
+        open (cond
+               (:punch sess) (punch-open sess show pos r now true)
+
+               (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
+               {:start pos :start-ms now}
+
+               (and first? (number? punch-in))
+               (when (>= (+ pos 1e-9) (double punch-in))
+                 (let [lp (model/loop-of show)]
+                   {:start punch-in :start-ms (- now (/ (- pos (double punch-in)) r))
+                    :at-loop-start? (boolean (and lp (== (double punch-in) (double (first lp)))))}))
+
+               (and first? (not (:chased? sess)))
+               (let [m (entry-ms (-> sess :start :t) (wall-offset wall-ms now) now)]
+                 {:start (max 0.0 (- pos (* (- now m) r))) :start-ms m})
+
+               :else {:start pos :start-ms now})]
+    (when open {:kind :open :open open})))
+
+(defn boundary-kind
+  "What the tick at now-ms makes of recording runtime rec's passes, from
+   the show's observation obs, its last (:last rec), the session sess's
+   :stop and :punch, and r the show's beats per ms: nil for no boundary,
+   else {:kind :close [end end-ms ended] :open {:start :start-ms
+   :at-loop-start?} :stopped?}, the pass it closes, the one it opens, and
+   whether the session stopped. :kind is one of :stop :stopped :paused
+   :jump :wrap :chase-jump :punch-out :open."
+  [rec state sess obs show r now-ms wall-ms]
   (let [now (double now-ms)
-        r (rate show bpm)
+        r (double r)
         last (:last rec)
         stop (:stop sess)
         open (get (:passes rec) (:current rec))]
@@ -606,78 +674,37 @@
             be (if lp
                  (when (< (double (:pos last (:start open))) (double (second lp))) (second lp))
                  (second (:punch sess)))]
-        (assoc (if (and be (> beat (double be)) (< (double (:start open)) (double be)))
-                 (close-pass rec be (- m (/ (- beat (double be)) r)) (if lp :stop :punch-out) now-ms)
-                 (close-pass rec beat m :stop now-ms))
-               :stopped? true))
+        {:kind :stop :stopped? true
+         :close (if (and be (> beat (double be)) (< (double (:start open)) (double be)))
+                  [be (- m (/ (- beat (double be)) r)) (if lp :stop :punch-out)]
+                  [beat m :stop])})
 
-      stop (assoc rec :stopped? true)
+      stop {:kind :stopped :stopped? true}
 
-      open
-      (let [pos (:pos obs)]
-        (cond
-          (nil? obs)
-          (close-pass rec (:pos last (:start open)) (:ms last now) :paused now-ms)
+      open (open-boundary state sess obs show r now open last)
 
-          (or (and (:run last) (not= (:run obs) (:run last)))
-              (and (contains? last :seek-id) (not= (:seek-id obs) (:seek-id last)))
-              (restart-moved? state last))
-          (let [closed (close-pass rec (:pos last) now :jump now-ms)]
-            (if (:punch sess)
-              (punch-opens closed rt sess show bpm now-ms pos r false)
-              (open-pass closed (:next rec) pos now r (opening rt sess bpm now-ms now pos))))
+      (nil? obs) nil
 
-          (< (double pos) (double (:pos last)))
-          (let [lp (model/loop-of show)]
-            (if (and lp (>= (double (:pos last)) (first lp)) (< (double (:pos last)) (second lp)))
-              (let [[s e] lp
-                    m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
-                (-> (close-pass rec e m :wrap now-ms)
-                    (open-pass (:next rec) s m r (assoc (opening rt sess bpm now-ms m s) :at-loop-start? true))))
-              (let [closed (close-pass rec (:pos last) now :jump now-ms)]
-                (if (:punch sess)
-                  (punch-opens closed rt sess show bpm now-ms pos r false)
-                  (open-pass closed (:next rec) pos now r (opening rt sess bpm now-ms now pos))))))
+      :else (first-open rec sess obs show r now wall-ms))))
 
-          (and (:chased? sess)
-               (> (Math/abs (- (double pos) (anchor-beat open now))) chase-jump-beats)
-               (> (Math/abs (- (double pos) (+ (double (:pos last)) (* (- now (double (:ms last))) r)))) chase-jump-beats))
-          (-> (close-pass rec (:pos last) (:ms last) :jump now-ms)
-              (open-pass (:next rec) pos now r (opening rt sess bpm now-ms now pos)))
+(defn- apply-boundary
+  [rec rt sess bpm now-ms r {:keys [close open stopped?]}]
+  (let [rec (if close
+              (let [[end end-ms ended] close] (close-pass rec end end-ms ended now-ms))
+              rec)
+        rec (if open
+              (let [{:keys [start start-ms at-loop-start?]} open]
+                (open-pass rec (:next rec 1) start start-ms r
+                           (assoc (opening rt sess bpm now-ms start-ms start) :at-loop-start? at-loop-start?)))
+              rec)]
+    (cond-> rec stopped? (assoc :stopped? true))))
 
-          (and (:punch sess) (nil? (model/loop-of show)) (>= (double pos) (double (second (:punch sess)))))
-          (let [e (double (second (:punch sess)))
-                m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) r))]
-            (close-pass rec e (min now m) :punch-out now-ms))
-
-          :else rec))
-
-      (nil? obs) rec
-
-      :else
-      (let [pos (double (:pos obs))
-            punch-in (-> sess :start :punch-in)
-            first? (empty? (:closed-ms rec))]
-        (cond
-          (:punch sess) (punch-opens rec rt sess show bpm now-ms pos r true)
-
-          (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
-          (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos))
-
-          (and first? (number? punch-in))
-          (if (>= (+ pos 1e-9) (double punch-in))
-            (let [m (- now (/ (- pos (double punch-in)) r))
-                  lp (model/loop-of show)]
-              (open-pass rec (:next rec 1) punch-in m r
-                         (assoc (opening rt sess bpm now-ms m punch-in) :at-loop-start? (boolean (and lp (== (double punch-in) (first lp)))))))
-            rec)
-
-          (and first? (not (:chased? sess)))
-          (let [m (entry-ms (-> sess :start :t) (wall-offset wall-ms now) now)
-                b (max 0.0 (- pos (* (- now m) r)))]
-            (open-pass rec (:next rec 1) b m r (opening rt sess bpm now-ms m b)))
-
-          :else (open-pass rec (:next rec 1) pos now r (opening rt sess bpm now-ms now pos)))))))
+(defn- boundary
+  [rec state rt sess obs show bpm now-ms wall-ms]
+  (let [r (rate show bpm)]
+    (if-let [b (boundary-kind rec state sess obs show r now-ms wall-ms)]
+      (apply-boundary rec rt sess bpm now-ms r b)
+      rec)))
 
 (defn- re-anchor
   [rec obs show bpm now-ms]
