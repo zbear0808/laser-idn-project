@@ -24,7 +24,7 @@ Branch `real-peers/djlink-adapter`, off `real-peers/integration` (`69a99374`). P
 ## Deviations
 - **Citation form.** The brief's example `; djl-analysis, Player Status: …` doesn't match `laser-show.test-support.source-comments/spec-citation`, which needs `Pro DJ Link <Capitalised Section>:`. The comments are written `; Pro DJ Link CDJ Status Packets: BPM at 92-93 …`, using the analysis's own section headings. "Tracking BPM, Beats, and Position" and "Mixer and CDJ Startup" fail the regex because of the comma and the lower-case "and", so the comments cite their subsections (Beat Packets, CDJ Startup).
 - **Positions.** Real `TrackPositionUpdate`s come from TimeFinder, whose precise-position listener calls `VirtualCdj.getLatestStatusFor`, and that throws unless the VirtualCdj runs (which needs the network). `precise-position-update` builds the update the way TimeFinder 8.0.0's listener does (read from its bytecode): beat 0 with no grid, definitive and precise, playing and reverse from the latest CdjStatus, and `Util/pitchToMultiplier` of the packet's pitch.
-- **No change to `djlink.clj`.** No conversion bug was found.
+- **`djlink.clj`:** no conversion was wrong; the fix round added `:source` to `metadata->map` (below).
 
 ## Findings (no change made; for the owner or a later plan)
 - The adapter reads no BPM, pitch or beat-within-bar from CdjStatus, Beat or MixerStatus. A deck's `:bpm` is always the track's (metadata tempo); pitch reaches the app only through TimeFinder's position entries; Bb is never read. `the-deck-bpm-is-the-tracks-not-the-status-test` pins this. If the deck should show the effective tempo, that's a design change.
