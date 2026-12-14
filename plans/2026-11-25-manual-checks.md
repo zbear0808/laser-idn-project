@@ -25,6 +25,8 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
 | P2 | [H16 · Smooth visual editors on a real display](#h16--smooth-visual-editors-on-a-real-display-p2) | A desktop with a GPU pipeline (the owner's Windows box first), an IDN DAC and a projector for step 4 | ☐ |
 | P2 | [H20 · Windows folders with OneDrive](#h20--windows-folders-with-onedrive-p2) | A Windows desktop whose Documents folder is redirected to OneDrive | ☐ |
+| P2 | [H21 · BLACKOUT's 1 s hold from real controls](#h21--blackouts-1-s-hold-from-real-controls-p2) | A touch screen, a MIDI pad controller and TouchOSC on a phone, with an IDN DAC and a projector | ☐ |
+| P2 | [H22 · Diagnostics on each OS](#h22--diagnostics-on-each-os-p2) | An installed build on macOS, Windows and Linux | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -264,6 +266,22 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 On Windows with Documents redirected to OneDrive: the Open and Save As choosers start in the right Documents\LaserShow, and %LOCALAPPDATA%\LaserShow holds rig.edn, recent.edn, settings.edn and addons\.
 
 **If not:** the machine-settings plan's app-dirs module, where it finds Documents and %LOCALAPPDATA%.
+
+## H21 · BLACKOUT's 1 s hold from real controls (P2)
+
+**Why:** dark-means-dark (`plans/2026-12-03-dark-means-dark/`) brings the light back only when BLACKOUT is held for 1 s and let go. A touch press, a MIDI note and a TouchOSC button each deliver the press and the release differently, and only the fake inputs have been tested.
+
+With a projector streaming and BLACKOUT on: a 1 s hold and release brings the light back from (a) the toolbar button on a touch screen, (b) a MIDI note learned for BLACKOUT, (c) a TouchOSC button that sends its release. A tap from each leaves it dark and shows the "hold 1 s" notice.
+
+**If not:** `vibes/engine.clj`'s BLACKOUT hold, and the input's release path (`input/`).
+
+## H22 · Diagnostics on each OS (P2)
+
+**Why:** the diagnostics plan (`plans/2026-12-13-diagnostics/`) shows a dialog when start fails and opens the log folder, which headless tests can't see.
+
+On each OS, in an installed build: (a) make start fail (another app holding the OSC port, with OSC on): the Alert shows the reason with an expandable trace, and the app exits 1 after closing it; (b) Help → Open Log Folder opens the real folder in Finder, Explorer or the Linux file manager, and it holds `laser-show.log`.
+
+**If not:** `app.clj`'s `-main` and `show-start-failure!`, and `:system/open-folder`.
 
 ## H6 · GPU memory after start/stop (P3)
 

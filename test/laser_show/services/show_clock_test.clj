@@ -10,6 +10,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.vibes.engine :as engine]
             [laser-show.app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -1376,8 +1377,9 @@
           (is (empty? (#'me/projector-frame :p snapshot)) "so the laser is sent nothing")))
       (is (nil? (get-in (state/get-raw-state) [:recording :session :stop])) "the pass goes on")
       (is (some? (position [:show show-id])) "the show counts on undrawn")
-      (events/event-handler {:event/type :vibe/press :role :blackout})
-      (is (seq (:cues (ticks! 2 (* 12 16666667)))) "its release draws again"))))
+      (events/event-handler {:event/type :vibe/press :role :blackout :input-time 50000})
+      (events/event-handler {:event/type :vibe/release :role :blackout :input-time (+ 50000 engine/restore-hold-ms)})
+      (is (seq (:cues (ticks! 2 (* 12 16666667)))) "held a second and let go, it draws again"))))
 
 (def ^:private live-fx #uuid "00000000-0000-0000-0000-0000000000e1")
 (def ^:private live-item #uuid "00000000-0000-0000-0000-0000000000e2")
