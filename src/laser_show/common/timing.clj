@@ -58,3 +58,9 @@
   "The event's :time, else the system time in ms."
   [event]
   (or (:time event) (System/currentTimeMillis)))
+
+(defn event-time
+  "When an input happened: the event's :input-time, else its :time, else the
+   system time in ms."
+  [event]
+  (or (:input-time event) (current-time-ms event)))

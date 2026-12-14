@@ -41,7 +41,7 @@
 
 (defn- handle-timing-tap-tempo
   [{:keys [state] :as event}]
-  (let [now (or (:input-time event) (timing/current-time-ms event))
+  (let [now (timing/event-time event)
         taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
     {:state (if (or (ex/tempo-followed? state) (identical? taps taps'))
