@@ -1,6 +1,8 @@
 (ns ^{:clojure.tools.namespace.repl/load false} jar-smoke
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [laser-show.app :as app]
+            [laser-show.common.build-info :as build-info]
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -73,6 +75,15 @@
       (throw (ex-info "The app didn't start on the default show" {})))
     url))
 
+(defn- check-version!
+  []
+  (let [expected (str/trim (slurp "VERSION"))
+        actual (build-info/version)]
+    (when-not (= expected actual)
+      (throw (ex-info (str "The jar says its version is " actual ", not VERSION's " expected)
+                      {:expected expected :actual actual})))
+    actual))
+
 (defn- smoke!
   []
   (let [dir (isolate!)]
@@ -82,8 +93,10 @@
       (when-not (app/test-mode?)
         (throw (ex-info "start-test! didn't leave the app in test mode" {})))
       (let [config (check-logging!)
-            show (check-default-show!)]
+            show (check-default-show!)
+            version (check-version!)]
         (println "Jar smoke: the main window showed, and the app logs through logback, from" (str config))
+        (println "  Its version is" version)
         (println "  It started on the default show, from" (str show))
         (println "  The rig file and the add-ons folder were in" (str dir)))
       0

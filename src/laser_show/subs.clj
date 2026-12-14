@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.build-info :as build-info]
             [laser-show.common.util :as u]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
@@ -1537,6 +1538,12 @@
    JVM, so it has no context dependencies."
   [_context]
   (dev-config/dev-mode?))
+
+(defn app-version
+  "This build's version (build-info/version): \"dev\" off the jar. Constant
+   for the life of the JVM, so it has no context dependencies."
+  [_context]
+  (build-info/version))
 
 (defn- vibe-config
   [context]

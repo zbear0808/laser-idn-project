@@ -312,6 +312,7 @@
     (ui/click! robot "#help-about")
     (when (is (waited? #(ui/window-showing? "About Laser Show")) "Help > About opens the About window")
       (is (dialog-open? :about))
+      (ui/assert-text! "#about-version" "Version dev")
       (ui/assert-visible! "#about-close")
       (ui/click! robot "#about-close")
       (ui/wait-for! #(not (ui/window-showing? "About Laser Show")))
