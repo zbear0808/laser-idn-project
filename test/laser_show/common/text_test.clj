@@ -1,6 +1,7 @@
 (ns laser-show.common.text-test
-  (:require [clojure.test :refer [deftest is]]
-            [laser-show.common.text :as phrases]))
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.common.text :as phrases])
+  (:import [javafx.event ActionEvent]))
 
 (deftest whole-long-test
   (is (= 3 (phrases/whole-long 3.0)))
@@ -33,3 +34,16 @@
   (is (= "2 cues" (phrases/owners-text 2 0 0)))
   (is (= "1 effect cell and 2 shows" (phrases/owners-text 0 1 2)))
   (is (nil? (phrases/owners-text 0 0 0)) "nil for none"))
+
+(deftest parse-number-text-test
+  (is (= 0.42 (phrases/parse-number-text "0.42" 0.0 1.0 false)))
+  (is (= 1000.0 (phrases/parse-number-text " 1e3 " nil nil false)) "spaces and exponents, as Double/parseDouble reads them")
+  (is (= 1.0 (phrases/parse-number-text "7" 0.0 1.0 false)) "clamped to max")
+  (is (= -2.0 (phrases/parse-number-text "-5" -2.0 2.0 false)) "and to min")
+  (testing "a whole number for an :int parameter"
+    (is (= 3 (phrases/parse-number-text "2.6" 1 8 true)))
+    (is (instance? Long (phrases/parse-number-text "2.6" 1 8 true)))
+    (is (= 8 (phrases/parse-number-text "12" 1 8 true))))
+  (testing "nothing for text that isn't a finite number, or isn't text"
+    (doseq [text ["abc" "" "  " "NaN" "Infinity" "-Infinity" "0,42" nil (ActionEvent.)]]
+      (is (nil? (phrases/parse-number-text text 0.0 1.0 false)) (pr-str text)))))

@@ -13,6 +13,7 @@
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
+   [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]))
@@ -208,7 +209,7 @@
 (defn- update-param-value
   [state config {:keys [effect-path keyframe-idx param-key] :as event}]
   (if (contains? event :text)
-    (some-> (h/parse-number-text (:text event) (:min event) (:max event) (:is-int? event)) vector)
+    (some-> (phrases/parse-number-text (:text event) (:min event) (:max event) (:is-int? event)) vector)
     (let [value (h/first-some (:value event) (:fx/event event))]
       (when-not (or (instance? javafx.event.Event value)
                     (and (numeric-param? state config effect-path keyframe-idx param-key)

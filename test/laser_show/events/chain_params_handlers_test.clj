@@ -31,19 +31,6 @@
   (is (= 1 (h/first-some nil 1 2)))
   (is (nil? (h/first-some nil nil))))
 
-(deftest parse-number-text-test
-  (is (= 0.42 (h/parse-number-text "0.42" 0.0 1.0 false)))
-  (is (= 1000.0 (h/parse-number-text " 1e3 " nil nil false)) "spaces and exponents, as Double/parseDouble reads them")
-  (is (= 1.0 (h/parse-number-text "7" 0.0 1.0 false)) "clamped to max")
-  (is (= -2.0 (h/parse-number-text "-5" -2.0 2.0 false)) "and to min")
-  (testing "a whole number for an :int parameter"
-    (is (= 3 (h/parse-number-text "2.6" 1 8 true)))
-    (is (instance? Long (h/parse-number-text "2.6" 1 8 true)))
-    (is (= 8 (h/parse-number-text "12" 1 8 true))))
-  (testing "nothing for text that isn't a finite number, or isn't text"
-    (doseq [text ["abc" "" "  " "NaN" "Infinity" "-Infinity" "0,42" nil (ActionEvent.)]]
-      (is (nil? (h/parse-number-text text 0.0 1.0 false)) (pr-str text)))))
-
 (deftest update-param-from-text-test
   (let [commit (fn [event]
                  (get-in (params/handle-update-param-from-text

@@ -8,6 +8,8 @@
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
@@ -37,7 +39,7 @@
 (defn- with-error
   [state error]
   (if error
-    (h/show-notice state error :error)
+    (notice/show-notice state error :error)
     {:state state}))
 
 (defn- with-setting
@@ -150,7 +152,7 @@
         (cond-> {:state (update-in state (status/osc-path) assoc
                                    :server-running? true :listening-port port :enabled? true)}
           moved? (assoc :dispatch {:event/type :trigger/retire :source :osc}))
-        (assoc (h/show-notice (update-in state (status/osc-path) assoc
+        (assoc (notice/show-notice (update-in state (status/osc-path) assoc
                                          :server-running? false :listening-port nil :enabled? false)
                               (or error (str "Could not listen for OSC on port " port))
                               :error)
@@ -342,8 +344,8 @@
     (if (= :settings (:owner attempt))
       {:state (assoc-in state [:ui :input-learn :settings (:source attempt)] {:status reason})}
       (if (= :timeout reason)
-        (h/show-notice state "Learn stopped: no input came in" :info)
-        (h/show-notice state "Learn stopped: that input can't be learned" :warning)))))
+        (notice/show-notice state "Learn stopped: no input came in" :info)
+        (notice/show-notice state "Learn stopped: that input can't be learned" :warning)))))
 
 (def ^:private shown-fields
   [:type :source :device :channel :note :control :program :id :path])
@@ -381,7 +383,7 @@
                       (update-in [:config :input :trigger-map]
                                  #(cond-> % one-key? (u/remove-vals (fn [action] (= target (learn-attempt/learn-target action))))))
                       (assoc-in [:config :input :trigger-map lookup-key] target-action)
-                      (engine/release-unbound (get-in state [:config :input :trigger-map]) (h/current-time-ms event)))]
+                      (engine/release-unbound (get-in state [:config :input :trigger-map]) (timing/current-time-ms event)))]
         {:state (if (and wizard (seq queue) fresh-learn-id)
                   (begin-learn bound {:owner :learn-all :capture :press :document-id (:document-id attempt)
                                       :target-action {:type :vibe :role (first queue)}

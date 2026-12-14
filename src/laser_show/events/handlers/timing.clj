@@ -6,6 +6,8 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
             [laser-show.input.status :as status]
@@ -39,7 +41,7 @@
 
 (defn- handle-timing-tap-tempo
   [{:keys [state] :as event}]
-  (let [now (or (:input-time event) (h/current-time-ms event))
+  (let [now (or (:input-time event) (timing/current-time-ms event))
         taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
     {:state (if (or (ex/tempo-followed? state) (identical? taps taps'))
@@ -52,7 +54,7 @@
 (defn- handle-transport-play
   [{:keys [state]}]
   (if (ex/blackout? state)
-    (h/show-notice state h/blackout-hint :info)
+    (notice/show-notice state notice/blackout-hint :info)
     (do (ze/reset-zone-debug!)
         {:state (assoc-in state [:playback :playing?] true)})))
 
@@ -320,7 +322,7 @@
                                             :carabiner-connected? false :link-enabled? false
                                             :link-bpm nil :link-peers 0))]
     (if (and (not connected?) (= :manual asked))
-      (h/show-notice state "Could not connect to Carabiner" :warning)
+      (notice/show-notice state "Could not connect to Carabiner" :warning)
       {:state state})))
 
 (defn- handle-timing-set-global-trigger-mode
@@ -348,7 +350,7 @@
     :show-clock/apply-chase (handle-show-clock-apply-chase event)
     :show-clock/status (handle-show-clock-status event)
 
-    :automation/re-enable {:state (counted-request (:state event) :re-enable (h/current-time-ms event))}
+    :automation/re-enable {:state (counted-request (:state event) :re-enable (timing/current-time-ms event))}
     :show-clock/pattern-due (handle-show-clock-pattern-due event)
     :show-clock/run-failed (handle-show-clock-run-failed event)
     
