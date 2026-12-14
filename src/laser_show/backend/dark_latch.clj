@@ -9,7 +9,8 @@
 (defonce ^:private ^AtomicLong cell (AtomicLong. 0))
 
 (defn engaged?
-  "Is the latch engaged?"
+  "Is the latch engaged? One volatile read, no allocation: every frame
+   provider asks it before each frame."
   []
   (odd? (.get cell)))
 
@@ -27,6 +28,13 @@
       (if (.compareAndSet cell v (inc (* 2 g)))
         g
         (recur)))))
+
+(defn carry-stamp
+  "event with from's :dark-latch/gen, the stamp of its dispatch, when it has
+   one: what a stamped event dispatches in its turn carries it. Pure."
+  [event from]
+  (cond-> event
+    (contains? from :dark-latch/gen) (assoc :dark-latch/gen (:dark-latch/gen from))))
 
 (defn release!
   "Release the latch if gen is still its generation: true when it did. nil,

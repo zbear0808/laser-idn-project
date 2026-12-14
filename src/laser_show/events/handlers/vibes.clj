@@ -5,6 +5,7 @@
    that what plays follows (engine/reconcile); its selection and Learn all; the
    faders; and :vibe/set-show-lock."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.timing :as timing]
@@ -44,8 +45,7 @@
   (case (pointer-action e)
     :press {:dispatch {:event/type :vibe/press :role role :src :pad}}
     :release (if (pad-holds? state role)
-               {:dispatch (cond-> {:event/type :vibe/release :role role :src :pad}
-                            (contains? event :dark-latch/gen) (assoc :dark-latch/gen (:dark-latch/gen event)))}
+               {:dispatch (dark-latch/carry-stamp {:event/type :vibe/release :role role :src :pad} event)}
                {})
     {}))
 

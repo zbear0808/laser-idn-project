@@ -278,23 +278,26 @@
 
 (defn- step!
   [prev]
-  (let [now {:nano-ns (System/nanoTime) :wall-ms (System/currentTimeMillis)}]
+  (let [now {:nano-ns (System/nanoTime) :wall-ms (System/currentTimeMillis)}
+        {:keys [tick? waiting? dispatch]} (try
+                                            (plan-iteration prev now (state/get-raw-state))
+                                            (catch Throwable t
+                                              (output-errors/report! [:show-clock] t)
+                                              {:tick? false :waiting? (:waiting? prev)}))
+        log? (and waiting? (or (some? dispatch) (>= (- (long (:wall-ms now)) (long (:logged-ms prev))) waiting-log-ms)))]
     (try
-      (let [{:keys [tick? waiting? dispatch]} (plan-iteration prev now (state/get-raw-state))
-            log? (and waiting? (or (some? dispatch) (>= (- (long (:wall-ms now)) (long (:logged-ms prev))) waiting-log-ms)))]
-        (if dispatch
-          (do (log/warn "Show clock: a gap of" (:gap-ms dispatch) "ms while streaming; BLACKOUT on")
-              (events/dispatch! dispatch))
-          (when log?
-            (log/warn "Show clock: no tick until BLACKOUT is on or streaming stops")))
-        (when tick?
-          (tick! (:nano-ns now) (:wall-ms now)))
-        (output-errors/ok! [:show-clock])
-        (cond-> (assoc now :waiting? waiting?)
-          waiting? (assoc :logged-ms (if log? (:wall-ms now) (:logged-ms prev)))))
+      (if dispatch
+        (do (log/warn "Show clock: a gap of" (:gap-ms dispatch) "ms while streaming; BLACKOUT on")
+            (events/dispatch! dispatch))
+        (when log?
+          (log/warn "Show clock: no tick until BLACKOUT is on or streaming stops")))
+      (when tick?
+        (tick! (:nano-ns now) (:wall-ms now)))
+      (output-errors/ok! [:show-clock])
       (catch Throwable t
-        (output-errors/report! [:show-clock] t)
-        (merge prev now)))))
+        (output-errors/report! [:show-clock] t)))
+    (cond-> (assoc now :waiting? waiting?)
+      waiting? (assoc :logged-ms (if log? (:wall-ms now) (:logged-ms prev))))))
 
 (defn- run-clock
   [running?]
