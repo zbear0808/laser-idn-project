@@ -51,3 +51,30 @@ The engine is not what holds the alpha back: per-tick loops catch errors, saves 
 - **Phase 3, lock-in (before outsiders have files):** format stamps; a machine settings file and OS config dirs; MIDI `:device` in bindings; opaque frames for add-ons; logging unknown effects.
 - **Phase 4, core loop and recovery:** recovery zip; NaN-proof parse and read-back; scan result in words, and scanning every interface's broadcast address; a Hello ping after Add Manual; a hardware table, plus one USB DAC add-on linked; Help → Documentation going to user docs; a rename that commits on blur.
 - **Known issues for the alpha notes:** unsigned builds (Gatekeeper/SmartScreen steps), edits go live (keep Stream off while programming), no point optimisation or corner dwell, up to 100 kpps with no warning, a fixed 32-cue grid if not changed, little content, no audio playback.
+
+## Plans (2026-12-13)
+
+The owner approved the list and chose the licence. **Licence: done.** GPL-3 with two section-7 permissions (one for the EPL and other libraries, one for add-ons under any licence), plus `THIRD-PARTY-NOTICES.md` and `licenses/`, landed on master as `853b99f6`. When a plan below mentions "the `license-exception/notices` branch", it means that commit.
+
+| Plan | Tier | Phases | Blocks on owner |
+|---|---|---|---|
+| `2026-12-13-alpha-safety-gaps/` | 2 | P0 manual-check rows · P1 Enter never answers a safety question · P2 laser-safety notice and README · P3 3 dark frames before close (C-13) · P4 scan-rate warning · P5 wall-clock stale check · P6 wake turns BLACKOUT on · P7 kill latch | Q1–Q8; P3, P5 and P7 need a safety yes |
+| `2026-12-03-dark-means-dark/`, `2026-12-03-safe-by-default/` | 2 | existing plans; behaviour unchanged at HEAD, citations drifted | safe-by-default 1, 3 |
+| `2026-12-13-release-build/` | 1 | P1 run release.yml · P2 `build.clj package` task (shortcuts, upgrade UUID, version, JVM flags) · P3 Info.plist, trimmed jar, licence files · P4 launcher smoke · P5 INSTALL.md and known issues | Q1 version scheme, Q2 App Nap |
+| `2026-12-13-diagnostics/` | 1 | P1 version in About · P2 log file, uncaught handler, failed-start alert · P3 Help menu · P4 save/open reasons | D1–D4 |
+| `2026-12-13-show-recovery/` | 2 | P1 NaN-proof Palette, Path and read-back · P2 recovery writer · P3 restore dialog | Q1–Q5 |
+| `2026-12-13-file-format-versions/` | 2 | P1 stamps · P2 newer files read-only · P3 add-on `:api 1` and frame accessors · P4 unknown effects · P5 bad zone goes dark (safety) · P6 AGENTS.md text | Q1–Q6 |
+| `2026-12-13-machine-settings/` | 2 | P1 per-OS app folders · P2 `settings.edn` out of shows · P3 MIDI device in bindings | Q1–Q5 (Q1 reverses F-2 of 2026-12-07) |
+| `2026-12-13-first-light/` | 2 | FL0 hardware table and walkthrough · FL1 per-interface scan · FL2 Check address · FL3 OS reasons | Q1–Q5 (Q5: do you own a Helios or Ether Dream?) |
+| `2026-12-13-grid-addressing/` | 2 | P0 pins · P1 cues by stable id · P2 effects by id · P3 resizable grid | G1–G3, H-1 |
+
+**Merge order.** The first saved format should be final when the alpha is tagged:
+1. Now, with no answers needed: alpha-safety-gaps P0 (docs), release-build P1 (run the workflow), and the citation refresh for dark-means-dark and safe-by-default.
+2. Safety: dark-means-dark P1–P3, safe-by-default P1–P2, then alpha-safety-gaps P1–P5 (P6 and P7 after dark-means-dark P3).
+3. Shapes of saved files: machine-settings P1–P2 and grid-addressing P1–P2 (with H-1 decided), then file-format-versions P1–P5. Stamps go last, so format 1 is born without machine keys or `[col row]`.
+4. In parallel with 3, where files don't overlap: diagnostics P1–P4, show-recovery P1–P3, first-light FL1–FL3, release-build P2–P5 (P5 last, since it lists the known issues).
+
+**Watch:**
+- After file-format-versions P1, the owner's own unstamped shows and `rig.edn` are refused until `:file/format 1` is added by hand. That plan's Q1 is where to settle it.
+- After machine-settings P1, `rig.edn` and `recent.edn` are moved by hand.
+- After P3, learned MIDI bindings need re-learning.
