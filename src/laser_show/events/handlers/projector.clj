@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.projector
   "Projector events: scans (each output matched to a projector by stable id,
    routing.rig/match-discovered; a new one disabled; only the scan in progress
-   counts), settings, enable, remove (a later scan finds it off), zone groups,
+   counts), settings, enable (a laser whose safety zone was never set asks
+   first, once), remove (a later scan finds it off), zone groups,
    virtual projectors, connection status and test patterns."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
@@ -187,23 +188,96 @@
                        (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
                        :error))))
 
-(defn- handle-projectors-enable-all-by-ip
-  [{:keys [address state]}]
-  (let [projector-ids (->> (get state :projectors {})
-                           (filter (fn [[_ p]] (and address (rig/idn? p) (= (:host p) address))))
-                           (map first))]
-    {:state (reduce #(assoc-in %1 [:projectors %2 :enabled?] true)
-                    state
-                    projector-ids)}))
+(defn- in-rig-order
+  [state pred]
+  (filterv #(pred (get-in state [:projectors %]))
+           (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
+
+(defn- of-device
+  [driver device-key]
+  (fn [p] (= [driver device-key] (some-> (rig/output-key p) pop))))
+
+(defn- on-ids
+  [state {:keys [event/type projector-id address driver device-key enabled?]}]
+  (case type
+    :projectors/set-enabled (when (and (true? enabled?) (contains? (:projectors state) projector-id)) [projector-id])
+    :projectors/enable-all-by-ip (when address (in-rig-order state #(and (rig/idn? %) (= (:host %) address))))
+    :projectors/enable-device (when (true? enabled?) (in-rig-order state (of-device driver device-key)))
+    nil))
+
+(defn- turning-on
+  [state ids]
+  (filterv #(not (true? (get-in state [:projectors % :enabled?]))) ids))
+
+(defn- never-set
+  [state ids]
+  (filterv #(not (rig/zone-set? (get-in state [:projectors %]))) ids))
+
+(defn- switched-on
+  [state ids]
+  (reduce (fn [s id]
+            (cond-> (assoc-in s [:projectors id :enabled?] true)
+              (not (rig/zone-set? (get-in s [:projectors id]))) (assoc-in [:projectors id :safety] safety/default-safety)))
+          state
+          ids))
+
+(defn- first-light-question
+  [state intent ids never]
+  (let [names (guard/names-text (map #(rig/projector-name state %) never))
+        one? (= 1 (count ids))
+        source (case (:event/type intent)
+                 :projectors/enable-all-by-ip (:address intent)
+                 (str (:device-key intent)))]
+    {:title (if one?
+              (str "Turn on " (rig/projector-name state (first ids)) "?")
+              (str "Turn on " (count ids) " outputs of " source "?"))
+     :message (cond
+                one? (str "Its safety zone was never set, so it can draw anywhere it can reach. "
+                          "Turning it on keeps the whole range as its zone. "
+                          "To draw a smaller one first, choose Cancel and use SAFETY ZONE.")
+                (= 1 (count never)) (str names " has no safety zone yet, so it can draw anywhere it can reach. "
+                                         "Turning it on keeps the whole range as its zone.")
+                :else (str names " have no safety zone yet, so they can draw anywhere they can reach. "
+                           "Turning them on keeps the whole range as their zones."))
+     :confirm-label "Turn on"}))
+
+(defn- turn-on
+  [state ids event]
+  (let [ids (turning-on state ids)
+        never (never-set state ids)]
+    (cond
+      (empty? ids) {:state state}
+      (empty? never) {:state (switched-on state ids)}
+      (guard/asking? state) {:state state}
+      :else (let [intent (dissoc (h/parked event) :confirmed? :review-id)]
+              {:state (-> state
+                          (guard/ask-review (assoc (first-light-question state intent ids never)
+                                                   :intent intent
+                                                   :zones (zipmap never (repeat nil))))
+                          (assoc-in [:projector-ui :active-projector] (first never)))}))))
+
+(defn- answer-turn-on
+  [state event]
+  (if-let [{:keys [intent closed stale? zones]} (guard/review-answer state event)]
+    (let [ids (turning-on closed (on-ids closed intent))]
+      (if (and (not stale?) (seq ids) (= (set (keys zones)) (set (never-set closed ids))))
+        {:state (switched-on closed ids)}
+        (h/show-notice closed guard/zone-changed-text :warning)))
+    {:state state}))
+
+(defn- handle-turn-on
+  [{:keys [review-id state] :as event}]
+  (if (some? review-id)
+    (answer-turn-on state event)
+    (turn-on state (on-ids state event) event)))
 
 (defn- handle-projectors-enable-device
-  [{:keys [driver device-key enabled? state]}]
-  {:state (if (boolean? enabled?)
-            (reduce-kv (fn [s id p]
-                         (if (= [driver device-key] (some-> (rig/output-key p) pop))
-                           (assoc-in s [:projectors id :enabled?] enabled?) s))
-                       state (:projectors state))
-            state)})
+  [{:keys [driver device-key enabled? state] :as event}]
+  (if (false? enabled?)
+    {:state (reduce (fn [s id] (assoc-in s [:projectors id :enabled?] false))
+                    state
+                    (in-rig-order state (of-device driver device-key)))}
+    (handle-turn-on event)))
 
 (defn- added
   [state projector-id projector]
@@ -228,7 +302,7 @@
                              :driver-config (merge (driver/field-defaults (:fields descriptor)) config)
                              :stable-id (rig/manual-stable-id driver projector-id)
                              :scan-rate (driver/default-scan-rate descriptor)
-                             :enabled? true})
+                             :enabled? false})
                 projector (cond-> projector
                             (or (not (string? name)) (str/blank? name))
                             (assoc :name (driver/default-projector-name (:projectors state) descriptor driver)))]
@@ -238,7 +312,7 @@
                                {:name proj-name
                                 :host host
                                 :port port
-                                :enabled? true})]
+                                :enabled? false})]
         (h/with-checks {:state (added state projector-id projector-config)} [projector-id] nil)))))
 
 (def ^:private manual-dialog-path [:ui :dialogs :add-projector-manual])
@@ -295,7 +369,7 @@
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
   (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
-        updates (cond-> (dissoc updates :driver :driver-config)
+        updates (cond-> (dissoc updates :driver :driver-config :enabled?)
                   (and (contains? updates :host)
                        (not (and (string? (:host updates))
                                  (not (str/blank? (:host updates))))))
@@ -378,11 +452,22 @@
       {:state state})))
 
 (defn- handle-projectors-set-enabled
-  [{:keys [projector-id enabled? state]}]
+  [{:keys [projector-id enabled? review-id state] :as event}]
+  (cond
+    (or (some? review-id) (true? enabled?)) (handle-turn-on event)
+
+    (and (false? enabled?)
+         (contains? (:projectors state) projector-id)
+         (not (false? (get-in state [:projectors projector-id :enabled?]))))
+    {:state (assoc-in state [:projectors projector-id :enabled?] false)}
+
+    :else {:state state}))
+
+(defn- handle-projectors-accept-whole-range
+  [{:keys [projector-id state]}]
   (if (and (contains? (:projectors state) projector-id)
-           (boolean? enabled?)
-           (not= enabled? (get-in state [:projectors projector-id :enabled?])))
-    {:state (assoc-in state [:projectors projector-id :enabled?] enabled?)}
+           (not (rig/zone-set? (get-in state [:projectors projector-id]))))
+    {:state (assoc-in state [:projectors projector-id :safety] safety/default-safety)}
     {:state state}))
 
 (defn- handle-projectors-set-exclude-from-all
@@ -395,12 +480,12 @@
 
 (defn- handle-projectors-set-tag
   [{:keys [projector-id tag on? state]}]
-  (let [tags (set (get-in state [:projectors projector-id :tags]))]
-    (if (and (contains? (:projectors state) projector-id)
-             (keyword? tag)
-             (boolean? on?)
-             (not= on? (contains? tags tag)))
-      {:state (assoc-in state [:projectors projector-id :tags] ((if on? conj disj) tags tag))}
+  (let [p (get-in state [:projectors projector-id])
+        group (rig/tag-groups tag)
+        settled? #(and (= on? (contains? (set (:tags p)) tag))
+                       (or (nil? group) (= on? (boolean (some #{group} (:zone-groups p))))))]
+    (if (and p (keyword? tag) (boolean? on?) (not (settled?)))
+      {:state (assoc-in state [:projectors projector-id] (rig/with-switch p tag on?))}
       {:state state})))
 
 (defn- fit-value?
@@ -419,23 +504,24 @@
       {:state (assoc-in state [:projectors projector-id :fit] fit)}
       {:state state})))
 
-(defn- toggled-groups
-  [groups group-id]
-  (if (some #{group-id} groups)
-    (u/removev #{group-id} groups)
-    (conj (vec groups) group-id)))
+(defn- toggled-membership
+  [output group-id]
+  (let [in? (boolean (some #{group-id} (:zone-groups output)))]
+    (if-let [tag (rig/group-tag group-id)]
+      (rig/with-switch output tag (not in?))
+      (update output :zone-groups #(if in? (u/removev #{group-id} %) (conj (vec %) group-id))))))
 
 (defn- handle-projectors-toggle-zone-group
   [{:keys [projector-id zone-group-id state]}]
   (if (or (rig/derived-ref? zone-group-id) (not (contains? (:projectors state) projector-id)))
     {:state state}
-    {:state (update-in state [:projectors projector-id :zone-groups] toggled-groups zone-group-id)}))
+    {:state (update-in state [:projectors projector-id] toggled-membership zone-group-id)}))
 
 (defn- handle-vp-toggle-zone-group
   [{:keys [vp-id zone-group-id state]}]
   (if (or (rig/derived-ref? zone-group-id) (not (contains? (:virtual-projectors state) vp-id)))
     {:state state}
-    {:state (update-in state [:virtual-projectors vp-id :zone-groups] toggled-groups zone-group-id)}))
+    {:state (update-in state [:virtual-projectors vp-id] toggled-membership zone-group-id)}))
 
 (defn- handle-projectors-add-effect
   [{:keys [projector-id effect state]}]
@@ -454,14 +540,15 @@
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
                                  :title (str "Remove " (rig/projector-name state projector-id) "?")
-                                 :message (str "Its calibration goes too. If it's still on the network, the next scan finds it again, turned off."
+                                 :message (str "Its safety zone, blocked areas and calibration go too; Undo brings them back. "
+                                               "If it's still on the network, the next scan finds it again, turned off."
                                                (when pinned (str " " pinned)))
                                  :confirm-label "Remove"
                                  :danger? true
                                  :confirm-event {:event/type :projectors/remove :projector-id projector-id}}
                           (seq cues) (assoc :details (zone-groups/cue-list-text state cues))
                           pinned (assoc :choice (zone-groups/retarget-choice state pin)
-                                        :choice-value :all)))})))
+                                        :choice-value :keep)))})))
 
 (defn- drop-discovered-output
   [devices {:keys [host service-id stable-id] :as p}]
@@ -484,7 +571,7 @@
           owners (apply zone-groups/owners-text (map count (zone-groups/ref-users state pin)))
           target (zone-groups/retarget-value state pin event)
           removed (-> state
-                      (refs/replace-refs {pin target})
+                      (cond-> (not= :keep target) (refs/replace-refs {pin target}))
                       (update :projectors dissoc projector-id)
                       (update-in [:chains :projector-effects] dissoc projector-id)
                       (update-in [:ui :projector-effect-ui-state] dissoc projector-id)
@@ -519,7 +606,9 @@
 
     :else
     (let [until (+ (h/current-time-ms event) test-pattern/identify-ms)]
-      {:state (assoc-in state [:projector-ui :identify projector-id] until)
+      {:state (-> state
+                  (assoc-in [:projector-ui :identify projector-id] until)
+                  (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))
        :dispatch-later {:event {:event/type :projectors/identify-ended :projector-id projector-id :until until}
                         :delay-ms test-pattern/identify-ms}})))
 
@@ -586,18 +675,33 @@
             area [(max x0 (- cx 0.2)) (max y0 (- cy 0.1)) (min x1 (+ cx 0.2)) (min y1 (+ cy 0.1))]]
         {:state (assoc-in state [:projectors projector-id :safety] (update zone :blocked conj area))}))))
 
+(defn- copy-changes
+  [state after]
+  (select-keys (guard/light-changes state after) [:growing :audience-growing]))
+
+(defn- copy-message
+  [state {:keys [growing audience-growing]}]
+  (let [names #(guard/names-text (map (fn [id] (rig/projector-name state id)) %))]
+    (if (empty? audience-growing)
+      "They are on. Light can reach places it couldn't before."
+      (str (when (seq growing) (str (names growing) (if (= 1 (count growing)) " is on. " " are on. ")))
+           (names audience-growing) (if (= 1 (count audience-growing)) " scans" " scan")
+           " the audience. Light can reach places it couldn't before."))))
+
 (defn- handle-projectors-copy-safety
   [{:keys [review-id state] :as event}]
   (if (some? review-id)
     (if-let [{:keys [intent closed stale? zones]} (guard/review-answer state event)]
       (let [after (:after (guard/copy-proposal closed intent))]
-        (if (and after (not stale?) (= zones (guard/growth closed after)))
+        (if (and after (not stale?) (= zones (guard/light-zones after (copy-changes closed after))))
           {:state after}
           (h/show-notice closed guard/zone-changed-text :warning)))
       {:state state})
     (let [intent (select-keys event [:event/type :from :to :mirror?])
-          after (:after (guard/copy-proposal state intent))
-          grown (when after (guard/growing state after))]
+          after (when (rig/zone-set? (get-in state [:projectors (:from event)]))
+                  (:after (guard/copy-proposal state intent)))
+          changes (when after (copy-changes state after))
+          grown (sort-by str (mapcat val changes))]
       (cond
         (nil? after) {:state state}
         (empty? grown) {:state after}
@@ -605,16 +709,18 @@
         :else {:state (guard/ask-review state {:title (str "Allow light in a larger area on "
                                                            (guard/names-text (map #(rig/projector-name state %) grown))
                                                            "?")
-                                               :message "They are on. Light can reach places it couldn't before."
+                                               :message (copy-message state changes)
                                                :intent intent
-                                               :zones (guard/growth state after)})}))))
+                                               :zones (guard/light-zones after changes)})}))))
 
 (defn- handle-projectors-toggle-calibration
   [{:keys [projector-id state]}]
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
       (or (= current projector-id) (ex/blackout? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
-      (contains? (:projectors state) projector-id) {:state (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)}
+      (contains? (:projectors state) projector-id)
+      {:state (cond-> (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)
+                (guard/outputting? state projector-id) (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))}
       :else {:state state})))
 
 (defn- handle-projectors-set-calibration-brightness
@@ -632,7 +738,7 @@
     :projectors/scan-complete (handle-projectors-scan-complete event)
     :projectors/scan-failed (handle-projectors-scan-failed event)
     
-    :projectors/enable-all-by-ip (handle-projectors-enable-all-by-ip event)
+    :projectors/enable-all-by-ip (handle-turn-on event)
     :projectors/enable-device (handle-projectors-enable-device event)
     :projectors/add-manual (handle-projectors-add-manual event)
     :projectors/submit-manual-form (handle-projectors-submit-manual-form event)
@@ -663,6 +769,7 @@
     :projectors/set-calibration-brightness (handle-projectors-set-calibration-brightness event)
     
     :projectors/set-enabled (handle-projectors-set-enabled event)
+    :projectors/accept-whole-range (handle-projectors-accept-whole-range event)
     :projectors/set-exclude-from-all (handle-projectors-set-exclude-from-all event)
     :projectors/set-tag (handle-projectors-set-tag event)
     

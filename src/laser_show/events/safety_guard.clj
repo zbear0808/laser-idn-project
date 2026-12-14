@@ -21,7 +21,8 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.safety :as safety]
             [laser-show.backend.output-runtime :as output-runtime]
-            [laser-show.events.helpers :as h]))
+            [laser-show.events.helpers :as h]
+            [laser-show.routing.rig :as rig]))
 
 (defn outputting?
   "Is projector-id's light going out?"
@@ -73,6 +74,66 @@
    Undo, Redo), and its Allow gives only while they are the same."
   [before after]
   (into {} (map (fn [id] [id (get-in after [:projectors id :safety])])) (growing before after)))
+
+(defn- excluded? [p]
+  (true? (:exclude-from-all? p)))
+
+(defn light-changes
+  "The ids (by str) going from before to after lets light out on: {:starting
+   :growing (growing's) :unmarked (no longer audience) :rejoined (audience,
+   back in All) :audience-growing (audience, off the air, zone widens)}."
+  [before after]
+  (let [was #(get-in before [:projectors %])
+        now #(get-in after [:projectors %])
+        ids (sort-by str (keys (:projectors after)))
+        kept (filterv #(contains? (:projectors before) %) ids)]
+    {:starting (filterv #(and (outputting? after %) (not (outputting? before %))) ids)
+     :growing (growing before after)
+     :unmarked (filterv #(and (rig/audience? (was %)) (not (rig/audience? (now %)))) kept)
+     :rejoined (filterv #(and (rig/audience? (was %)) (rig/audience? (now %))
+                              (excluded? (was %)) (not (excluded? (now %))))
+                        kept)
+     :audience-growing (filterv #(and (rig/audience? (now %))
+                                      (not (outputting? before %))
+                                      (safety/widens? (:safety (was %)) (:safety (now %))))
+                                kept)}))
+
+(defn lets-light-out?
+  "Does any entry of changes (light-changes') name a projector?"
+  [changes]
+  (boolean (some seq (vals changes))))
+
+(defn light-zones
+  "{projector-id zone} in after of every projector changes names: what a
+   question about them asks about, and its Allow gives only while the same."
+  [after changes]
+  (into {} (map (fn [id] [id (get-in after [:projectors id :safety])])) (distinct (mapcat val changes))))
+
+(defn- names-of [state ids]
+  (names-text (map #(rig/projector-name state %) ids)))
+
+(defn light-text
+  "The sentences a question says of changes (light-changes') in state, in
+   their order; verb (\"Undo\") starts the growth sentence."
+  [state verb {:keys [starting growing unmarked rejoined audience-growing]}]
+  (let [one? #(= 1 (count %))]
+    (str/join " "
+              (cond-> []
+                (seq starting) (conj (str (names-of state starting) (if (one? starting) " turns" " turn")
+                                          " on, and Stream is on."))
+                (seq growing) (conj (str verb " gives " (names-of state growing) " a larger area while "
+                                         (if (one? growing) "it is" "they are") " on."))
+                (seq unmarked) (conj (str (names-of state unmarked)
+                                          (if (one? unmarked) " no longer scans the audience, so vibes may send it"
+                                              " no longer scan the audience, so vibes may send them")
+                                          " All, Left, Right, Odd and Even cues."))
+                (seq rejoined) (conj (str (names-of state rejoined)
+                                          (if (one? rejoined) ", which scans the audience, goes" ", which scan the audience, go")
+                                          " back in All."))
+                (seq audience-growing) (conj (str (names-of state audience-growing)
+                                                  (if (one? audience-growing)
+                                                    ", which scans the audience, gets a larger area."
+                                                    ", which scan the audience, get larger areas.")))))))
 
 (def ^:private versions-path [:projector-ui :safety-versions])
 

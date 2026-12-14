@@ -92,6 +92,11 @@
      #(some (fn [n] (when (instance? Labeled n) (not-empty (.getText ^Labeled n))))
             (tree-seq (fn [n] (instance? Parent n)) (fn [^Parent p] (seq (.getChildrenUnmodifiable p))) node)))))
 
+(defn- sbd-turn-on-anyway!
+  [robot title]
+  (ui/wait-for! #(some #{title} (ui/window-titles)))
+  (ui/click! robot "#confirm-ok"))
+
 (deftest driver-device-can-be-enabled-test
   (let [robot (ui/robot)
         id :projector-acme-nova-NV-00123-0]
@@ -110,6 +115,7 @@
     (is (nil? (ui/query (str "#projector-status-" (name id)))) "found: no status line")
     (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")
     (ui/check! robot (str "#rig-card-enable-" (name id)))
+    (sbd-turn-on-anyway! robot "Turn on Nova NV-00123?")
     (ui/wait-for! #(true? (enabled? id)))
     (ui/assert-text! "#rig-header-count" "1 output · 1 on")
     (testing "its identity in the inspector"
@@ -150,6 +156,7 @@
     (is (= "Turn on every output of NV-7"
            (menu-item-text "#rig-card-enable-all-projector-acme-nova-NV-7-0")))
     (ui/click! robot "#rig-card-enable-all-projector-acme-nova-NV-7-0")
+    (sbd-turn-on-anyway! robot "Turn on 2 outputs of NV-7?")
     (ui/wait-for! #(and (true? (enabled? :projector-acme-nova-NV-7-0)) (true? (enabled? :projector-acme-nova-NV-7-1))))
     (is (false? (enabled? :projector-acme-nova-NV-8-0)) "another device's output stays off")
     (testing "a device with one output has no such item"
@@ -189,6 +196,7 @@
              (get-in (state/get-raw-state) [:projectors id :driver-config]))
           "the receiver's exact config from :discover; the driver fills its defaults on open")
       (ui/check! robot (str "#rig-card-enable-" (name id)))
+      (sbd-turn-on-anyway! robot "Turn on Bridge 1?")
       (ui/wait-for! #(true? (enabled? id)))
       (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
       (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})

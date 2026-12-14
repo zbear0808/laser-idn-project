@@ -1,6 +1,6 @@
 (ns laser-show.css.layout
   "Layout styles: the toolbar (its OUTPUT OFF and LOW FPS chips), status indicators,
-   panels and a rig card's load meter."
+   panels, a rig card's load meter and badges."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
@@ -8,7 +8,7 @@
   "Layout and container styles for the application."
   (css/register ::layout
     (let [{:keys [bg-primary bg-elevated bg-subtle
-                  text-muted border-subtle border-default
+                  text-primary text-muted border-subtle border-default
                   accent-info accent-success accent-danger accent-warning]} theme/semantic-colors]
       
       {".toolbar"
@@ -81,6 +81,29 @@
        
        ".load-meter.load-meter-over"
        {:-fx-background-color accent-danger}
+
+       ".rig-badge"
+       {:-fx-font-size 10
+        :-fx-padding "0 4 0 4"
+        :-fx-border-color text-muted
+        :-fx-border-width 1
+        :-fx-border-radius 3
+        :-fx-background-radius 3
+        :-fx-text-fill text-muted}
+
+       ".rig-badge.rig-badge-warn"
+       {:-fx-border-color accent-warning
+        :-fx-text-fill accent-warning}
+
+       ".rig-badge.rig-badge-error"
+       {:-fx-border-color accent-danger
+        :-fx-text-fill accent-danger}
+
+       ".rig-badge.rig-badge-audience"
+       {:-fx-border-color accent-warning
+        :-fx-text-fill text-primary
+        :-fx-background-color (str "linear-gradient(from 0px 0px to 6px 6px, repeat, "
+                                   accent-warning "66 0%, " accent-warning "66 40%, transparent 40%, transparent 100%)")}
        
        ".toolbar-link"
        {:-fx-text-fill accent-info

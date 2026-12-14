@@ -41,8 +41,12 @@
                       (select-keys (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual]) [:name :host :port])))
     (ui/click! robot "#add-projector-confirm-button")
     (ui/wait-for! #(some? (added)))
-    (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :enabled? true}
-           (select-keys (added) [:name :host :port :enabled?])))))
+    (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :enabled? false}
+           (select-keys (added) [:name :host :port :enabled?]))
+        "added off, like a scanned one")
+    (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
+    (ui/assert-text! "#projector-config-title" "CONFIGURE: Stage left")
+    (ui/wait-for! #(some? (ui/query "#safety-never-set")))))
 
 (defn- no-selection-shown?
   []

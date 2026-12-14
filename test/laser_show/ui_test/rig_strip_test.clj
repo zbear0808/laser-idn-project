@@ -35,6 +35,11 @@
                                        :service-id 1 :enabled? true :zone-groups [] :exclude-from-all? false
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}}]))))
 
+(defn- sbd-turn-on-anyway!
+  [robot title]
+  (ui/wait-for! #(some #{title} (ui/window-titles)))
+  (ui/click! robot "#confirm-ok"))
+
 (defn- shown-order
   []
   (->> (ui/query-all ".rig-card")
@@ -77,6 +82,7 @@
     (ui/wait-for! #(some? (ui/query "#rig-card-enable-projector-10-0-0-5-1")))
     (is (false? (enabled? :projector-10-0-0-5-1)) "a found output starts off")
     (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
+    (sbd-turn-on-anyway! robot "Turn on Head 1?")
     (ui/wait-for! #(true? (enabled? :projector-10-0-0-5-1)))
     (ui/assert-text! "#rig-card-number-projector-10-0-0-5-1" "1")
     (ui/assert-text! "#rig-header-count" "2 outputs · 1 on")
@@ -91,7 +97,32 @@
     (ui/click! robot "#projectors-tab")
     (ui/assert-visible! "#rig-card-projector-10-0-0-7-0")
     (ui/check! robot "#rig-card-enable-projector-10-0-0-7-0")
+    (sbd-turn-on-anyway! robot "Turn on DAC?")
     (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :projector-10-0-0-7-0 :enabled?])))))
+
+(deftest first-on-asks-and-keeps-the-whole-range-test
+  (let [robot (ui/robot)
+        p #(get-in (state/get-raw-state) [:projectors :projector-10-0-0-5-1])]
+    (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1)]})
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(some? (ui/query "#rig-card-enable-projector-10-0-0-5-1")))
+    (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
+    (ui/wait-for! #(some #{"Turn on Head 1?"} (ui/window-titles)))
+    (ui/assert-text! "#confirm-ok" "Turn on")
+    (testing "Cancel leaves it off, selected, with its SAFETY ZONE saying so"
+      (ui/click! robot "#confirm-cancel")
+      (ui/wait-for! #(not (some #{"Turn on Head 1?"} (ui/window-titles))))
+      (is (false? (:enabled? (p))))
+      (ui/wait-for! #(not (ui/selected? "#rig-card-enable-projector-10-0-0-5-1")))
+      (ui/wait-for! #(= :projector-10-0-0-5-1 (get-in (state/get-raw-state) [:projector-ui :active-projector])))
+      (ui/wait-for! #(some? (ui/query "#safety-never-set")))
+      (ui/assert-text! "#safety-never-set" "Never set: it can draw anywhere it can reach."))
+    (testing "Turn on: on, the whole range kept as its zone, and the line goes"
+      (ui/check! robot "#rig-card-enable-projector-10-0-0-5-1")
+      (sbd-turn-on-anyway! robot "Turn on Head 1?")
+      (ui/wait-for! #(true? (:enabled? (p))))
+      (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (:safety (p))))
+      (ui/wait-for! #(nil? (ui/query "#safety-never-set"))))))
 
 (deftest ^:os-specific drop-a-card-before-another-test
   (let [robot (ui/robot)
@@ -308,9 +339,63 @@
       (ui/uncheck! robot "#projector-exclude-from-all")
       (ui/wait-for! #(false? (:exclude-from-all? (projector))))
       (ui/wait-for! #(some? (ui/query "#projector-audience-in-all"))))
-    (testing "Graphics is a tag too"
+    (testing "the box and the Crowd Scanning row are one switch"
+      (is (some #{:crowd} (:zone-groups (projector))))
+      (ui/wait-for! #(= "■" (mark "crowd" :b))))
+    (testing "Graphics is the Graphics group's switch: it puts b in the group too"
       (ui/check! robot "#projector-tag-graphics")
-      (ui/wait-for! #(= #{:crowd-scanning :graphics} (:tags (projector)))))))
+      (ui/wait-for! #(= #{:crowd-scanning :graphics} (:tags (projector))))
+      (is (some #{:graphics} (:zone-groups (projector))))
+      (ui/wait-for! #(= "■" (mark "graphics" :b))))))
+
+(deftest group-only-audience-laser-gets-the-offer-test
+  (let [robot (ui/robot)
+        projector #(get-in (state/get-raw-state) [:projectors :b])]
+    (with-lasers!)
+    (ui/click! robot "#projectors-tab")
+    (ui/click! robot "#rig-card-b")
+    (ui/wait-for! #(some? (ui/query "#projector-identity-label")))
+    (is (nil? (ui/query "#projector-audience-in-all")))
+    (testing "in Crowd Scanning without the box, it is an audience laser: the offer shows"
+      (ui/scroll-into-view! "#rig-cell-crowd-b")
+      (ui/click! robot "#rig-cell-crowd-b")
+      (ui/wait-for! #(some #{:crowd} (:zone-groups (projector))))
+      (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
+      (ui/wait-for! #(ui/selected? "#projector-tag-crowd-scanning"))
+      (is (= #{:crowd-scanning} (:tags (projector))) "the row is the box's switch: both keys set"))
+    (testing "and its Exclude from All excludes it"
+      (ui/scroll-into-view! "#projector-audience-exclude-button")
+      (ui/click! robot "#projector-audience-exclude-button")
+      (ui/wait-for! #(true? (:exclude-from-all? (projector))))
+      (ui/wait-for! #(nil? (ui/query "#projector-audience-in-all"))))))
+
+(deftest check-rig-lists-and-fixes-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (events/write-state! #(-> %
+                              (update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
+                              (assoc-in [:projectors :b :tags] #{:crowd-scanning})
+                              (assoc-in [:projectors :b :zone-groups] [:crowd])
+                              (assoc-in [:projectors :c :tags] #{:graphics})))
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(= "Check rig (3)" (ui/node-text "#rig-check-button")))
+    (is (nil? (ui/query "#rig-check-panel")) "closed until asked")
+    (ui/click! robot "#rig-check-button")
+    (ui/wait-for! #(some? (ui/query "#rig-check-panel")))
+    (ui/assert-text! "#rig-check-title" "RIG CHECK · 3 things to look at")
+    (ui/assert-text! "#rig-check-row-audience-in-all-b"
+                     "Laser B scans the audience and is in All: every cue on All, Left, Right, Odd and Even reaches it.")
+    (testing "a row's fix applies, and the row goes"
+      (ui/click! robot "#rig-check-fix-audience-in-all-b-0")
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :b :exclude-from-all?])))
+      (ui/wait-for! #(nil? (ui/query "#rig-check-row-audience-in-all-b")))
+      (ui/wait-for! #(= "Check rig (2)" (ui/node-text "#rig-check-button"))))
+    (testing "Go there selects the laser"
+      (ui/click! robot "#rig-check-fix-audience-not-looked-at-b-0")
+      (ui/wait-for! #(= :b (get-in (state/get-raw-state) [:projector-ui :active-projector]))))
+    (testing "Close"
+      (ui/click! robot "#rig-check-close")
+      (ui/wait-for! #(nil? (ui/query "#rig-check-panel"))))))
 
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
@@ -321,6 +406,7 @@
     (ui/right-click-node! robot (ui/query "#rig-card-projector-10-0-0-5-1"))
     (ui/wait-for! #(some? (ui/query "#rig-card-identify-projector-10-0-0-5-1")))
     (ui/click! robot "#rig-card-enable-all-projector-10-0-0-5-1")
+    (sbd-turn-on-anyway! robot "Turn on 2 outputs of 10.0.0.5?")
     (ui/wait-for! #(and (true? (enabled? :projector-10-0-0-5-1)) (true? (enabled? :projector-10-0-0-5-2))))
     (is (false? (enabled? :projector-10-0-0-6-1)) "another device's output stays off")
     (testing "a card of a device with one output has no such item"
