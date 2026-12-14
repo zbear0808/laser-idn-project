@@ -386,7 +386,7 @@
 (defn blackout-on
   "BLACKOUT on (:vibe/blackout-on: Esc, Transport → BLACKOUT, a plugin), as a
    press while it is off; while it is on, nothing: it never turns it off."
-  [state _event]
+  [state]
   (if (get-in state [:vibe-runtime :blackout?])
     {:state state}
     (go-dark state)))

@@ -251,10 +251,10 @@
 
 (deftest blackout-on-is-idempotent-test
   (let [s0 (-> (two-looks) (tap :hit 1000))
-        on (engine/blackout-on s0 {:time 1100})]
+        on (engine/blackout-on s0)]
     (is (= (engine/press s0 {:role :blackout :time 1100}) on) "off: the same as a press")
     (is (true? (rt (:state on) :blackout?)))
-    (is (= {:state (:state on)} (engine/blackout-on (:state on) {:time 1200})) "on: nothing, never off")))
+    (is (= {:state (:state on)} (engine/blackout-on (:state on))) "on: nothing, never off")))
 
 (deftest a-press-while-dark-starts-a-hold-test
   (let [dark (-> (two-looks) (tap :hit 1000) (press :blackout 1100))

@@ -162,7 +162,7 @@
     :vibe/release (engine/release state event)
     :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
-    :vibe/blackout-on (engine/blackout-on state event)
+    :vibe/blackout-on (engine/blackout-on state)
 
     :vibe/arm (engine/arm state event)
     :vibe/advance (engine/advance state event)
