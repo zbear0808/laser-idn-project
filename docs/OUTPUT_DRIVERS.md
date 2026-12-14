@@ -585,6 +585,8 @@ An add-on is a `.jar` file that brings one or more drivers. Laser Show loads eve
 
 The test fixture `test-resources/addons/sample/` in this repo is a small working example of the layout below (it is never built or shipped as an add-on).
 
+An add-on may use any licence, open or closed, as long as it talks to Laser Show only through the add-on interface: the descriptor, `laser-show.output.api` and the driver contract in this document. That is the second additional permission in `LICENSE-EXCEPTIONS.md`. An add-on that requires other namespaces of the app, or copies its code, is a modified version of the app and falls under the GPL; the sample's code may be copied into an add-on under any licence.
+
 ### 4.1 The jar
 
 ```
