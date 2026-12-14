@@ -201,9 +201,10 @@
                                       {:rule :point :detail (str "point " (+ (long (:index p)) (long j))
                                                                  " is " [x y])}))]
               (if (:close? p)
-                (-> (unfinished st add "ended by CLOSE")
-                    (cond-> (close-problems p) (add {:rule :close :detail (close-problems p)}))
-                    (assoc :building nil :last-frame nil :new-session? true :expect-seq 0))
+                (let [problem (close-problems p)]
+                  (-> (unfinished st add "ended by CLOSE")
+                      (cond-> problem (add {:rule :close :detail problem}))
+                      (assoc :building nil :last-frame nil :new-session? true :expect-seq 0)))
                 (check-data st p add))))))
       {:out [] :building nil :last-frame nil :new-session? false :expect-seq nil}
       (map-indexed vector packets)))))
@@ -213,13 +214,12 @@
         packet (DatagramPacket. buf (alength buf))]
     (loop []
       (when-not (.isClosed socket)
-        (when (try
-                (.setLength packet (alength buf))
-                (.receive socket packet)
-                (swap! received conj {:bytes (Arrays/copyOfRange buf 0 (.getLength packet))})
-                true
-                (catch SocketException _ false))
-          (recur))))))
+        (try
+          (.setLength packet (alength buf))
+          (.receive socket packet)
+          (swap! received conj {:bytes (Arrays/copyOfRange buf 0 (.getLength packet))})
+          (catch SocketException _))
+        (recur)))))
 
 (defn start!
   "A receiver on a free UDP port of 127.0.0.1: `{:port :socket :received}`,
