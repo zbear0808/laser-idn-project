@@ -232,7 +232,9 @@ jobs:
           sudo mkdir -p /etc/xdg/menus /usr/share/desktop-directories
           sudo apt-get install -y "./$deb"
           test -x /opt/lasershow/bin/LaserShow || { echo "::error::The deb installed no /opt/lasershow/bin/LaserShow"; exit 1; }
-          ls /usr/share/applications/lasershow*.desktop || { echo "::error::The deb installed no menu entry in /usr/share/applications"; exit 1; }
+          entry=$(find /usr/local/share/applications /usr/share/applications -name 'lasershow*.desktop' 2>/dev/null)
+          [ -n "$entry" ] || { echo "::error::The deb installed no menu entry in /usr/local/share/applications or /usr/share/applications"; exit 1; }
+          echo "Menu entry: $entry"
 
       - name: Start the installed launcher
         env:
@@ -266,7 +268,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get remove -y lasershow
-          ! ls /usr/share/applications/lasershow*.desktop 2>/dev/null || { echo "::error::Uninstalling left the menu entry"; exit 1; }
+          left=$(find /usr/local/share/applications /usr/share/applications -name 'lasershow*.desktop' 2>/dev/null)
+          [ -z "$left" ] || { echo "::error::Uninstalling left the menu entry $left"; exit 1; }
           [ ! -e /opt/lasershow ] || { echo "::error::Uninstalling left /opt/lasershow"; find /opt/lasershow | head -n 40; exit 1; }
 
       - name: Upload the install and launcher logs
