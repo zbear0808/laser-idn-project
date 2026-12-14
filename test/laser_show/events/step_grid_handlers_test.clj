@@ -13,7 +13,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.test-support.starter :as starter]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.step-grid :as step-grid-view]
             [laser-show.test-support.pipeline :as pipeline]))
 
@@ -425,7 +425,7 @@
 (defn- rate-control
   [state target]
   (let [ctx (fx/create-context state state/cache-factory)
-        desc (step-grid-view/toolbar {:fx/context ctx :target target :grid (fx/sub-ctx ctx subs/step-grid target)})]
+        desc (step-grid-view/toolbar {:fx/context ctx :target target :grid (fx/sub-ctx ctx routing-subs/step-grid target)})]
     (some #(when (and (map? %) (= :rate (:param-key %))) %) (tree-seq coll? seq desc))))
 
 (defn- rate-edit

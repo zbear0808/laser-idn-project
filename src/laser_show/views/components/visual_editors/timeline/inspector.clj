@@ -10,8 +10,9 @@
             [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
-            [laser-show.events.helpers :as h]
-            [laser-show.subs :as subs]
+            [laser-show.common.text :as phrases]
+            [laser-show.subs.shows :as show-subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -42,7 +43,7 @@
      :pref-width 80
      :style-class field-classes
      :on-commit (fn [typed]
-                  (when-let [beats (h/parse-number-text typed floor nil false)]
+                  (when-let [beats (phrases/parse-number-text typed floor nil false)]
                     (when (not= beats value)
                       (event-for beats))))}))
 
@@ -115,7 +116,7 @@
               (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
               (assoc (beats-field {:id "timeline-clip-length"
                                    :value (model/clip-length item)
-                                   :floor model/min-clip-length
+                                   :floor takes/min-clip-length
                                    :event-for (fn [v]
                                                 (op-event show-id {:op :trim-end :clip-id (:id item)
                                                                    :length v
@@ -231,7 +232,7 @@
 
 (defn- mtc-rate-warning
   [{:keys [fx/context fps]}]
-  (let [incoming (:fps (fx/sub-ctx context subs/timecode-status))
+  (let [incoming (:fps (fx/sub-ctx context timeline-subs/timecode-status))
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
     {:fx/type :label
      :id "timeline-mtc-rate-warning"
@@ -259,7 +260,7 @@
 
 (defn- cdj-problem-hint
   [{:keys [fx/context show-id]}]
-  (let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
+  (let [problem (fx/sub-ctx context show-subs/show-cdj-problem show-id)]
     {:fx/type :label
      :id "timeline-cdj-problem"
      :style-class "tl-warning"
@@ -273,7 +274,7 @@
 
 (defn- alignment-section
   [{:keys [fx/context show-id]}]
-  (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context subs/show-alignment show-id)]
+  (let [{:keys [anchor-ms track bpm]} (fx/sub-ctx context show-subs/show-alignment show-id)]
     {:fx/type :v-box
      :spacing 4
      :children [(field-label "Alignment")
@@ -312,8 +313,8 @@
 
 (defn- tc-problem-hint
   [{:keys [fx/context show-id]}]
-  (let [problem (when-not (= :djlink (fx/sub-ctx context subs/show-sync show-id))
-                  (fx/sub-ctx context subs/show-timecode-problem show-id))
+  (let [problem (when-not (= :djlink (fx/sub-ctx context show-subs/show-sync show-id))
+                  (fx/sub-ctx context show-subs/show-timecode-problem show-id))
         with-title (when-let [w (:with problem)]
                      (shows/title (fx/sub-val context get-in [:chains :shows w])))]
     {:fx/type :label
@@ -346,7 +347,7 @@
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Length"))
-                 (cell 0 1 (beats-field {:id "timeline-length" :value length :floor model/min-clip-length
+                 (cell 0 1 (beats-field {:id "timeline-length" :value length :floor takes/min-clip-length
                                          :event-for #(op-event show-id {:op :set-length :beats % :snap? false})}))
                  (cell 0 2 {:fx/type :button
                             :id "timeline-length-auto"
@@ -397,7 +398,7 @@
                  (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
                                          :event-for #(op-event show-id {:op :set-loop :start %})}))
                  (cell 1 0 (field-label "Loop length"))
-                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor model/min-clip-length
+                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor takes/min-clip-length
                                          :event-for #(op-event show-id {:op :set-loop :duration %})}))]}
      {:fx/type :label
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
@@ -407,7 +408,7 @@
 
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
-   resolve: subs/target-explain) :target (selection-target) :global-bpm"
+   resolve: routing-subs/target-explain) :target (selection-target) :global-bpm"
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"

@@ -6,6 +6,8 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
             [laser-show.views.components.trigger-bank :as trigger-bank]))
@@ -43,13 +45,13 @@
 
 (defn- control-row
   [{:keys [fx/context role]}]
-  (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-control role)]
+  (let [{:keys [label bindings learning?]} (fx/sub-ctx context vibe-subs/vibe-control role)]
     (learn-row {:id (str "vibe-control-" (name role))
                 :style-class "vibe-control"
                 :label label
                 :keys-text (if learning? "Press a key…" (trigger-bank/bindings-text bindings "Not learned"))
                 :learning? learning?
-                :learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
+                :learn (fx/sub-ctx context input-subs/learn-for-target {:type :vibe :role role})
                 :start {:event/type :input/start-learn :target-action {:type :vibe :role role}
                         :document-id (fx/sub-ctx context subs/document-id)}
                 :clear {:event/type :vibe/clear-control :role role}
@@ -60,9 +62,9 @@
 
 (defn- learn-all
   [{:keys [fx/context]}]
-  (let [{:keys [role step of refused]} (fx/sub-ctx context subs/vibe-wizard)
+  (let [{:keys [role step of refused]} (fx/sub-ctx context vibe-subs/vibe-wizard)
         running? (some? role)
-        learn (when running? (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role}))
+        learn (when running? (fx/sub-ctx context input-subs/learn-for-target {:type :vibe :role role}))
         document-id (fx/sub-ctx context subs/document-id)]
     {:fx/type :h-box
      :spacing 8
@@ -94,7 +96,7 @@
 
 (defn- fader-row
   [{:keys [fx/context slot]}]
-  (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-fader-control slot)]
+  (let [{:keys [label bindings learning?]} (fx/sub-ctx context vibe-subs/vibe-fader-control slot)]
     (learn-row {:id (str "vibe-control-" (name slot))
                 :style-class "vibe-fader"
                 :label label
@@ -103,7 +105,7 @@
                              (seq bindings) (str/join " · " (map trigger-bank/fader-label bindings))
                              :else "Not learned")
                 :learning? learning?
-                :learn (fx/sub-ctx context subs/learn-for-target {:type :macro :slot slot})
+                :learn (fx/sub-ctx context input-subs/learn-for-target {:type :macro :slot slot})
                 :start {:event/type :input/start-learn :target-action {:type :macro :slot slot} :capture :continuous
                         :document-id (fx/sub-ctx context subs/document-id)}
                 :clear {:event/type :vibe/clear-control :slot slot}
@@ -111,7 +113,7 @@
 
 (defn- fader-buttons
   [{:keys [fx/context]}]
-  (let [{:keys [master free? vibe vibe-name]} (fx/sub-ctx context subs/vibe-fader-actions)]
+  (let [{:keys [master free? vibe vibe-name]} (fx/sub-ctx context vibe-subs/vibe-fader-actions)]
     {:fx/type :flow-pane
      :hgap 6
      :vgap 6

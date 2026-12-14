@@ -38,7 +38,7 @@ Use these in every finding:
 2. Each agent measures its files: lines, public vars, requires in and out, and cross-directory edges. The var call graph gives these without reading every file: `clj -M:callgraph callers|callees '<ns/var>' --depth n`, `ns-single` for namespaces with one user, `dead` for what the app can't reach, and `graph` for the whole graph as EDN (`scripts/callgraph.clj`). Check the edges against AGENTS.md's dependency rule and the ns-groups in `.clj-kondo/config.edn`. An edge the rule implies but kondo doesn't enforce is a finding, with a kondo rule as its fix.
 3. Look for:
    - one concept spread over several namespaces;
-   - a pure dir or `subs.clj` requiring `events.handlers.*`;
+   - a pure dir or `subs.clj`/`subs/**` requiring `events.handlers.*`;
    - a fn public only so a test or another dir can reach it;
    - a module that can't be tested through its own interface.
 
@@ -54,7 +54,7 @@ Use three `reviewer` agents, not review-plan's six. Give each one this file and 
 
 | # | Perspective | File | Scope |
 |---|---|---|---|
-| 01 | UI read side | `OUT/01-ui-read-side.md` | `subs.clj`, `views/**`, `css/**` |
+| 01 | UI read side | `OUT/01-ui-read-side.md` | `subs.clj`, `subs/**`, `views/**`, `css/**` |
 | 02 | Events and state | `OUT/02-events-state.md` | `events/**`, `state/**`, `app.clj`, `common/**` |
 | 03 | Pure dirs and their edges | `OUT/03-pure-dirs.md` | `animation/`, `routing/`, `timeline/`, `vibes/`, `triggers/`, `djlink/`, and what they require |
 

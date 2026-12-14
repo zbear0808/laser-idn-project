@@ -254,7 +254,12 @@
     (is (== 0.0 (kf/calculate-spatial-position :radial {:x 0.0 :y 0.0}))))
   
   (testing "unknown driver returns 0.0"
-    (is (== 0.0 (kf/calculate-spatial-position :unknown {:x 0.5 :y 0.5})))))
+    (is (== 0.0 (kf/calculate-spatial-position :unknown {:x 0.5 :y 0.5}))))
+  (testing "a context without its point reads as the origin, point 0"
+    (let [base (mod/make-base-context {:time-ms 0.0 :bpm 120.0 :point-count 5})]
+      (is (= {:point-index 0.0 :pos-x 0.5 :pos-y 0.5 :radial 0.0}
+             (into {} (map (fn [d] [d (kf/calculate-spatial-position d base)])) [:point-index :pos-x :pos-y :radial])))
+      (is (== 0.0 (kf/calculate-spatial-position :point-index {}))))))
 
 (deftest eval-keyframe-full-pipeline-test
   (testing "multi-keyframe interpolation with point-index driver"

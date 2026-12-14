@@ -5,6 +5,8 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
+            [laser-show.subs.shows :as show-subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -90,7 +92,7 @@
   "What plays (playing-list). Held cues don't play: nothing draws them."
   [{:keys [fx/context]}]
   (if-let [text (playing-list (fx/sub-ctx context subs/playing-cues)
-                              (fx/sub-ctx context subs/playing-shows))]
+                              (fx/sub-ctx context show-subs/playing-shows))]
     {:fx/type status-item
      :id "status-playing"
      :label "Playing"
@@ -189,8 +191,8 @@
    when the bar is too narrow (status-item's :shrink?), all of it and the
    errors in its tooltip."
   [{:keys [fx/context]}]
-  (let [{:keys [errors] :as connection} (fx/sub-ctx context subs/connection-status)
-        text (output-health-text connection (:projectors (fx/sub-ctx context subs/streaming-status)))]
+  (let [{:keys [errors] :as connection} (fx/sub-ctx context projector-subs/connection-status)
+        text (output-health-text connection (:projectors (fx/sub-ctx context projector-subs/streaming-status)))]
     (if text
       {:fx/type status-item
        :id "status-output-health"

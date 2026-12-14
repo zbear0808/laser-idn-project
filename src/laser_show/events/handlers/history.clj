@@ -6,6 +6,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
@@ -113,7 +114,7 @@
         parts (keep identity [(on-text after (filterv #(on? after %) switched) true)
                               (on-text after (filterv #(not (on? after %)) switched) false)])]
     (if (seq parts)
-      (h/show-notice after (str verb ": " (str/join ", " parts) ".") :info)
+      (notice/show-notice after (str verb ": " (str/join ", " parts) ".") :info)
       result)))
 
 (defn- ask-first-if-it-lets-light-out
@@ -126,7 +127,7 @@
                  (= zones (guard/light-zones after changes))
                  (or (not (contains? intent :changes)) (= (:changes intent) changes)))
           (update result :state assoc-in [:ui :dialogs :confirm] {:open? false})
-          (h/show-notice closed guard/zone-changed-text :warning))
+          (notice/show-notice closed guard/zone-changed-text :warning))
         {:state state})
       (cond
         (not (guard/lets-light-out? changes)) (restore-notice state result verb)
@@ -150,7 +151,7 @@
 (defn- nothing-to-restore
   [state event]
   (if-let [{:keys [closed]} (guard/review-answer state event)]
-    (h/show-notice closed guard/zone-changed-text :warning)
+    (notice/show-notice closed guard/zone-changed-text :warning)
     {:state state}))
 
 (defn handle-undo

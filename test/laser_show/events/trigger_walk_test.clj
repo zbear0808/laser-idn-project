@@ -8,7 +8,7 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as input-fixtures]

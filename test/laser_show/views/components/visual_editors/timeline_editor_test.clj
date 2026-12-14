@@ -3,7 +3,7 @@
    events of its toolbar's buttons, as descriptions (test-support.desc)."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.test-support.desc :as desc]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
@@ -37,8 +37,8 @@
 (defn- editor [state cue]
   (let [ctx (desc/context (assoc-in state (shows/show-path show-id) cue))]
     (desc/render ctx {:fx/type timeline-editor/timeline-editor :show-id show-id :cue cue
-                      :timeline-ui (fx/sub-ctx ctx subs/timeline-ui show-id)
-                      :timeline-prefs (fx/sub-ctx ctx subs/timeline-prefs)})))
+                      :timeline-ui (fx/sub-ctx ctx timeline-subs/timeline-ui show-id)
+                      :timeline-prefs (fx/sub-ctx ctx timeline-subs/timeline-prefs)})))
 
 (deftest tempo-readout-agrees-with-the-ruler-on-a-bad-lock-test
   (let [s0 (assoc-in (desc/starter-state) [:timing :bpm] 120.0)

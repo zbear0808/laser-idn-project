@@ -4,7 +4,7 @@
    → chooser → :addons/install effect → installed or failed) and
    :addons/open-folder."
   (:require [clojure.string :as str]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.output.driver :as driver])
   (:import [java.io File]))
 
@@ -37,13 +37,13 @@
   (let [entry (assoc (select-keys descriptor [:id :name :version]) :file file :replaced? (boolean replaced?))
         text (str (if replaced? "Replaced " "Installed ") (driver/addon-title descriptor nil)
                   ". Restart Laser Show to load it.")]
-    (h/show-notice (update-in state [:backend :output :pending-installs]
+    (notice/show-notice (update-in state [:backend :output :pending-installs]
                               (fn [pending] (conj (filterv #(not= file (:file %)) pending) entry)))
                    text :info)))
 
 (defn- handle-install-failed
   [{:keys [file-path error state]}]
-  (h/show-notice state (str "Could not install " (.getName (File. (str file-path))) ": " error) :error))
+  (notice/show-notice state (str "Could not install " (.getName (File. (str file-path))) ": " error) :error))
 
 (defn- handle-open-folder
   [{:keys [state]}]
@@ -52,7 +52,7 @@
 
 (defn- handle-open-folder-failed
   [{:keys [path state]}]
-  (h/show-notice state (str "Couldn't open the add-ons folder. It is at " path) :info))
+  (notice/show-notice state (str "Couldn't open the add-ons folder. It is at " path) :info))
 
 (defn handle
   "Dispatch :addons/* events to their handlers."

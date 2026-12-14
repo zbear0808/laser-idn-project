@@ -13,7 +13,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
-            [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
@@ -336,9 +336,9 @@
   (let [params current-params
         style (style-of params)
         shown (set (rows style (zone-remap/step-on params)))
-        names (fx/sub-ctx context subs/names-ctx)
-        world (fx/sub-ctx context subs/pattern-world)
-        effect (fx/sub-ctx context subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))
+        names (fx/sub-ctx context routing-subs/names-ctx)
+        world (fx/sub-ctx context routing-subs/pattern-world)
+        effect (fx/sub-ctx context routing-subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))
         live (fx/sub-val context get-in [:pattern-pads :style])
         e (rig/e-order (rig/rig-inputs world))
         l (zone-remap/lane (:zones params) #(rig/known-ref? world %) e)
@@ -396,7 +396,7 @@
                      :style-class ["label" "zone-pattern-now"]}})
         {:fx/type :label
          :id "zone-pattern-fold"
-         :text (fx/sub-ctx context subs/pattern-fold (:zones params))
+         :text (fx/sub-ctx context routing-subs/pattern-fold (:zones params))
          :wrap-text true
          :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-pattern-fold-icon"]}
          :style-class ["label" "zone-pattern-fold"]}]
@@ -410,8 +410,8 @@
   "\"Pattern:\" and its chip, after a cue editor's Target: None or the cue's pattern;
    its menu None, the styles and Edit pattern…. :cue-key is the cue's playback key."
   [{:keys [fx/context cue-key id]}]
-  (let [pattern (fx/sub-ctx context subs/cue-zone-pattern cue-key)
-        names (fx/sub-ctx context subs/names-ctx)
+  (let [pattern (fx/sub-ctx context routing-subs/cue-zone-pattern cue-key)
+        names (fx/sub-ctx context routing-subs/names-ctx)
         on (enabled pattern)
         current (when on (style-of (:params on)))
         check (fn [checked? text] (str (if checked? "✓ " "   ") text))
@@ -471,8 +471,8 @@
   "\"Reroute:\" and its chip: None or what the cue's Reroute moves; a click opens it, or
    adds one first (:zone-patterns/add-cue-reroute)."
   [{:keys [fx/context cue-key]}]
-  (let [reroute (:effect (fx/sub-ctx context subs/cue-stage-effect cue-key :reroute))
-        names (fx/sub-ctx context subs/names-ctx)]
+  (let [reroute (:effect (fx/sub-ctx context routing-subs/cue-stage-effect cue-key :reroute))
+        names (fx/sub-ctx context routing-subs/names-ctx)]
     {:fx/type :h-box
      :spacing 6
      :alignment :center-left

@@ -5,7 +5,7 @@
    countdown draws itself on the show clock's ticks from the wall clock, setting its
    text only when the second changes."
   (:require [cljfx.api :as fx]
-            [laser-show.subs :as subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.views.components.clock-view :as clock-view])
   (:import [javafx.scene.control Label]))
 
@@ -14,7 +14,7 @@
     (format "%d:%02d" (quot s 60) (rem s 60))))
 
 (defn countdown-text
-  "What the countdown says at now-ms for the rotation (subs/vibe-rotation):
+  "What the countdown says at now-ms for the rotation (vibe-subs/vibe-rotation):
    the vibe's time so far of its :seconds (0 before a vibe plays), or, armed,
    the vibe it goes to."
   [{:keys [rotation entered-at seconds next]} now-ms]
@@ -40,7 +40,7 @@
 (defn rotation-controls
   "The countdown and the AUTO switch, for the Perform tab's header."
   [{:keys [fx/context]}]
-  (let [{:keys [auto? rotation blackout? next] :as data} (fx/sub-ctx context subs/vibe-rotation)
+  (let [{:keys [auto? rotation blackout? next] :as data} (fx/sub-ctx context vibe-subs/vibe-rotation)
         shown? (boolean (and auto? next (not blackout?) (not= :locked rotation)))]
     {:fx/type :h-box
      :spacing 12

@@ -127,10 +127,11 @@
     (open-timeline!)
     (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks))))
           take-id (random-uuid)]
-      (events/write-state! update-in (show-path) model/add-take track-id
-                           {:id take-id :span [0.0 8.0] :mode :overdub
-                            :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []
-                                     :timeline/start 1.0 :timeline/duration 2.0}]})
+      (events/write-state! update-in (show-path) model/apply-op
+                           {:op :add-take :track-id track-id
+                            :take {:id take-id :span [0.0 8.0] :mode :overdub
+                                   :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []
+                                            :timeline/start 1.0 :timeline/duration 2.0}]}})
       (let [lane-items #(filterv :take-id (get-in (state/get-raw-state) (show-path :items)))
             before (lane-items)]
         (is (seq before))
@@ -390,8 +391,8 @@
       (check! 100.0)
       (testing "with take lanes shown under the first track: track rows keep their ids"
         (let [t (:id (model/first-leaf-track (:tracks (cue))))]
-          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
-          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
+          (events/write-state! update-in (show-path) model/apply-op {:op :add-take :track-id t :take {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []}})
+          (events/write-state! update-in (show-path) model/apply-op {:op :add-take :track-id t :take {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []}})
           (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :show-takes :track-id t :shown? true}})
           (ui/wait-for! #(some? (ui/query "#timeline-take-header-1-1")))
           (scroll! 0.0)

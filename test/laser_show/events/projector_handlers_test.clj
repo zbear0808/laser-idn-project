@@ -13,6 +13,7 @@
    [laser-show.events.show-lock :as show-lock]
    [laser-show.animation.fit-guard :as fit-guard]
    [laser-show.animation.safety :as safety]
+   [laser-show.idn.stream :as stream]
    [laser-show.output.driver :as driver]
    [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
@@ -187,7 +188,8 @@
                                                   :state sample-state})
                       [:state :projectors :projector-10-0-0-6-1])]
     (doseq [p [added found]]
-      (is (= {:zone-groups [] :exclude-from-all? false} (select-keys p [:zone-groups :exclude-from-all?]))))
+      (is (= {:zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate stream/DEFAULT_SCAN_RATE}
+             (select-keys p [:zone-groups :exclude-from-all? :tags :enabled? :scan-rate]))))
     (is (= :all (first (rig/refs-for {:projectors {:p (assoc added :enabled? true)}} :p))) "and it plays All once it is on")))
 
 (deftest handle-projectors-add-effect-test

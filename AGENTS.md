@@ -22,7 +22,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
 | `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj` and `rig_file.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
 | `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits), `latching.clj` (the kill latch's dispatch side) |
-| `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
+| `subs.clj`, `subs/` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`): app, grids and effects in `subs.clj`, one namespace per domain in `subs/` |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
 | `animation/` | Frames, effects, modulators, presets, show time, the safety zone (`safety.clj`). No I/O (registries and caches only) |
@@ -33,7 +33,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
 | `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery |
 | `idn/` | The built-in IDN driver: Hello, Stream encoding, bit depths, the frame sanitizer (`frame_rules.clj`) |
-| `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the timecode hub (`timecode_hub.clj`: MTC, LTC, Art-Net timecode, one position), LTC from audio (`ltc.clj`), MIDI Clock and MMC (`midi_clock.clj`); the input router, learn, the store for continuous values |
+| `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the timecode hub (`timecode_hub.clj`: MTC, LTC, Art-Net timecode, one position), LTC from audio (`ltc.clj`), MIDI Clock and MMC (`midi_clock.clj`); the input router and mapper, learn, the store for continuous values |
 | `djlink/` | CDJ decks as plain data. Pure |
 | `dmx/` | Art-Net 4 and sACN (E1.31) as data: the codecs, merging a universe's sources, the press edges (`docs/DMX_ARTNET_SACN.md`). Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |

@@ -14,6 +14,10 @@
 (def default-window-width 1200)
 (def default-window-height 800)
 
+(def new-zone-group
+  "A new zone group's description and colour, until its editor gives others."
+  {:description "" :color "#808080"})
+
 (defstate timing
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
@@ -76,7 +80,7 @@
    :capture-live {:default nil
                   :doc "{run cell}: the voices the always-on log has open, with no session; nil until its first entry, and again after a session"}
    :captures {:default []
-              :doc "[{:id :show-id :seq} …], the newest last (at most 32): each Capture's take session id and the highest seq its take holds; the newest whose take is still in its show marks what a next Capture doesn't take again (timeline.recording/capture-mark)"}
+              :doc "[{:id :show-id :seq} …], the newest last (at most 32): each Capture's take session id and the highest seq its take holds; the newest whose take is still in its show marks what a next Capture doesn't take again (timeline.recording-takes/capture-mark)"}
    :written {:default #{}
              :doc "#{[session pass]}: the passes the current session has written, so a report resent or late changes nothing"}})
 
@@ -126,7 +130,7 @@
    :active-tab {:default :grid
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
    :notice {:default nil
-            :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (events/helpers.clj show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
+            :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (common.notice/show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
    :drag {:default {:active? false
                     :source-type nil
                     :source-id nil
@@ -153,12 +157,11 @@
                                               :host nil
                                               :port nil
                                               :driver-config nil}
-                       :zone-group-editor {:open? false
-                                           :editing? false
-                                           :group-id nil
-                                           :name ""
-                                           :description ""
-                                           :color "#808080"}
+                       :zone-group-editor (assoc new-zone-group
+                                                 :open? false
+                                                 :editing? false
+                                                 :group-id nil
+                                                 :name "")
                        :trigger-editor {:open? false}
                        :unsaved-confirm {:open? false
                                          :pending nil}

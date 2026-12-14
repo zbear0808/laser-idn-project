@@ -2,7 +2,7 @@
   "Dialog for adding a projector by hand: its Type (the installed output
    drivers, IDN first), then IDN's own Host and Port, or the chosen driver's
    fields (views/components/driver_fields). Add stays off until they can be
-   used (subs/add-manual-form). Add sends no values: its handler
+   used (projector-subs/add-manual-form). Add sends no values: its handler
    (:projectors/submit-manual-form) adds what the form holds when it runs."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
@@ -10,6 +10,7 @@
             [laser-show.common.util :as u]
             [laser-show.idn.stream :as stream]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.dialogs.common :as common]))
 
@@ -68,8 +69,8 @@
 (defn- add-projector-form
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :add-projector-manual)
-        types (fx/sub-ctx context subs/add-manual-types)
-        {:keys [driver fields inputs errors can-add? default-name]} (fx/sub-ctx context subs/add-manual-form)
+        types (fx/sub-ctx context projector-subs/add-manual-types)
+        {:keys [driver fields inputs errors can-add? default-name]} (fx/sub-ctx context projector-subs/add-manual-form)
         idn? (= :idn driver)
         name-value (or (:name dialog-data) "")
         host-value (or (:host dialog-data) "")

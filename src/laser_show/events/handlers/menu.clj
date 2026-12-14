@@ -13,6 +13,8 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.timeline.shows :as shows]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -105,7 +107,7 @@
   (some? (get-in state [:recording :session])))
 
 (defn- wait-for-recording [state]
-  (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
+  (notice/show-notice state "Stop recording first: the take isn't written yet." :warning))
 
 (defn new-project
   "File > New's effects once nothing waits or asks: state on the default
@@ -115,7 +117,7 @@
   (let [fresh (persistent/default-show-state state contents)]
     (if contents
       {:state fresh}
-      (h/show-notice fresh persistent/default-show-unreadable-text :error))))
+      (notice/show-notice fresh persistent/default-show-unreadable-text :error))))
 
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
@@ -149,7 +151,7 @@
 (defn- handle-file-example-load-failed
   [{:keys [state example]}]
   (log/error "Could not read the example" example)
-  (h/show-notice state (str "Could not open the example " (:name (examples/example example))) :error))
+  (notice/show-notice state (str "Could not open the example " (:name (examples/example example))) :error))
 
 (defn- handle-file-open
   [{:keys [state] :as event}]
@@ -245,7 +247,7 @@
 (defn- handle-file-project-load-failed
   [{:keys [file-path reason state]}]
   (log/error "Failed to open project:" file-path)
-  (h/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
+  (notice/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
 
 (defn- save-to
   [{:keys [state then]} file-path]
@@ -269,11 +271,11 @@
 (defn- handle-file-save-failed
   [{:keys [state file-path reason]}]
   (log/error "Failed to save project:" file-path)
-  (h/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
+  (notice/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
 
 (defn- handle-project-mark-clean
   [{:keys [state file-path then] :as event}]
-  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (h/current-time-ms event))}
+  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (timing/current-time-ms event))}
                              state file-path)
     then (assoc :dispatch then)))
 
@@ -438,7 +440,7 @@
 
 (defn- handle-help-open-log-folder-failed
   [{:keys [path state]}]
-  (h/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
+  (notice/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
 
 (defn- handle-help-about
   [{:keys [state]}]
@@ -486,8 +488,8 @@
 (defn- handle-help-state-debug-saved
   [{:keys [state path error]}]
   (if path
-    (h/show-notice state (str "State saved to " path) :info)
-    (h/show-notice state (str "Could not save the state: " error) :error)))
+    (notice/show-notice state (str "State saved to " path) :info)
+    (notice/show-notice state (str "Could not save the state: " error) :error)))
 
 (defn handle
   "Dispatch menu events to their handlers.

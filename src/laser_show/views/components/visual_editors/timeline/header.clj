@@ -6,7 +6,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -280,7 +280,7 @@
    of the show's effects a hand moves, a track armed or not. Session state, kept over
    New and Open, never saved."
   [{:keys [fx/context]}]
-  (let [on? (boolean (:automation-arm? (fx/sub-ctx context subs/recording-settings)))]
+  (let [on? (boolean (:automation-arm? (fx/sub-ctx context timeline-subs/recording-settings)))]
     {:fx/type :toggle-button
      :id "timeline-automation-arm"
      :style-class ["toggle-button" "tl-toggle" "tl-automation-arm"]
@@ -508,8 +508,8 @@
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
                      :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
                      :menu-ctx (target-control/menu-context context)
-                     :armed (fx/sub-ctx context subs/armed-tracks show-id)
-                     :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]
+                     :armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
+                     :recording? (= show-id (:show-id (fx/sub-ctx context timeline-subs/recording-status))))]
     {:fx/type :v-box
      :style-class "tl-header-column"
      :children
@@ -518,7 +518,7 @@
        :children [{:fx/type :label :text "TRACKS" :style-class "tl-section-label"}
                   {:fx/type :region :h-box/hgrow :always}
                   {:fx/type automation-arm-toggle}
-                  (let [overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))]
+                  (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
                     (re-enable-button
                      {:id "timeline-re-enable-automation" :lit? overridden?
                       :style-class ["button" "tl-icon-button"] :size 11

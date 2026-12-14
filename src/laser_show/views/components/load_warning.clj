@@ -25,7 +25,7 @@
     unknown))
 
 (defn low-fps-text
-  "\"LOW FPS · Laser R 14 fps\", the lowest of lows (subs/low-fps-projectors),
+  "\"LOW FPS · Laser R 14 fps\", the lowest of lows (projector-subs/low-fps-projectors),
    with \" +1\" for each other low laser; nil when none is low."
   [lows]
   (when-let [{laser :name fps :fps} (first lows)]
@@ -42,7 +42,7 @@
                          ["Click to see it."])))
 
 (defn load-note-text
-  "What the guard did, for a card (subs/projector-load), its parts joined by \" · \":
+  "What the guard did, for a card (projector-subs/projector-load), its parts joined by \" · \":
    \"min 20 fps\" while low, \"split · 2 regions\", \"Safe area too small to split\",
    \"−40% pts\", \"−12% bright\"; nil while it isn't streaming."
   [{:keys [load low?] :as l}]

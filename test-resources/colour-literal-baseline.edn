@@ -32,7 +32,7 @@
  "laser_show/views/components/visual_editors/timeline_editor.clj" 2
  "laser_show/views/components/zone_chips.clj" 1
  "laser_show/views/dialogs/rig_report.clj" 1
- "laser_show/views/dialogs/zone_group_editor.clj" 4
+ "laser_show/views/dialogs/zone_group_editor.clj" 1
  "laser_show/views/tabs/projectors.clj" 12
  "laser_show/views/tabs/zones.clj" 4
  "laser_show/views/toolbar.clj" 1}

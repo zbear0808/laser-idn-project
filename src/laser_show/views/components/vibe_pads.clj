@@ -8,6 +8,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.text :as text])
@@ -49,8 +50,8 @@
   "One pad (:role), whose children never change or take the mouse, so a press and
    release reach the pad; AUDIENCE while a press may reach the crowd."
   [{:keys [fx/context role]}]
-  (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context subs/vibe-pad role)
-        audience? (fx/sub-ctx context subs/vibe-pad-audience? role)
+  (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context vibe-subs/vibe-pad role)
+        audience? (fx/sub-ctx context vibe-subs/vibe-pad-audience? role)
         id (str "vibe-pad-" (name role))
         pointer {:event/type :vibe/pointer :role role}
         badge (badge-text data)]
