@@ -5,6 +5,7 @@
    virtual projectors, connection status and test patterns."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.text :as words]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.zone-groups :as zone-groups]
@@ -346,7 +347,7 @@
   [key value]
   (case key
     (:reduce-points? :dim?) (boolean? value)
-    (:min-fps :point-floor :dim-floor) (h/finite-number? value)
+    (:min-fps :point-floor :dim-floor) (some? (cue-timing/finite value))
     false))
 
 (defn- handle-projectors-set-fit
