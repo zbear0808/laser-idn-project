@@ -235,9 +235,11 @@
   (doseq [[rate n expected] [[25000 600 23960] [30000 601 20000] [100000 2 10] [1000 3 2000] [25000 2 40]]]
     (with-receiver [receiver (rx/start!)]
       (with-session [session (open! receiver {} {:scan-rate rate})]
-        (is (= expected (:duration-us (send! session (frame-of n)))) (str n " points at " rate))
-        (is (every? #(= expected (:duration-us %))
-                    (rx/wait-for-packets! receiver (:transfers (send! session (frame-of n))))))))))
+        (let [{:keys [transfers duration-us]} (send! session (frame-of n))
+              packets (rx/wait-for-packets! receiver transfers)]
+          (is (= expected duration-us) (str n " points at " rate))
+          (is (= transfers (count packets)))
+          (is (every? #(= expected (:duration-us %)) packets)))))))
 
 (deftest frame-is-cut-at-65535-points-test
   (with-receiver [receiver (rx/start!)]
@@ -258,7 +260,9 @@
     (with-session [session (open! receiver {:max-packet-bytes 65507} {:scan-rate 1000})]
       (let [{:keys [transfers duration-us]} (send! session (hand-frame 65535))]
         (is (= 16777215 duration-us) "65,534 / 1,000 s is 65,534,000 µs, over 0xFFFFFF")
-        (is (every? #(= 16777215 (:duration-us %)) (rx/wait-for-packets! receiver transfers)))))))
+        (let [packets (rx/wait-for-packets! receiver transfers)]
+          (is (= 11 transfers (count packets)))
+          (is (every? #(= 16777215 (:duration-us %)) packets)))))))
 
 (deftest packets-never-exceed-max-size-test
   (testing "L-1 to L-3 over 64 random frame sizes and packet sizes"
@@ -334,7 +338,8 @@
 
 (deftest violations-name-each-rule-test
   (let [two [[0 0 0 0 0] [1 1 1 1 1]]
-        rules (fn ([ps] (set (map :rule (rx/violations ps 1400))))
+        rules (fn rules
+                ([ps] (rules ps 1400))
                 ([ps mpb] (set (map :rule (rx/violations ps mpb)))))]
     (is (= #{} (rules [(pkt [1 0 0 2 0 2 40] two) (pkt [1 1 1 0 0 0 16666] []) (pkt [2 2 0 0 0 0 0] [])
                        (pkt [1 0 0 0 0 0 16666] [])]))
@@ -383,3 +388,18 @@
         "a datagram decode can't read counts as lost")
     (is (= [{:frame 0 :total 0 :duration-us 16666 :points []}] (rx/frames [(pkt [1 0 0 0 0 0 16666] [])]))
         "an empty frame, go dark")))
+
+(deftest receiver-outlives-a-socket-error-test
+  (let [calls (atom 0)
+        socket (proxy [DatagramSocket] [0 (java.net.InetAddress/getByName "127.0.0.1")]
+                 (receive [^java.net.DatagramPacket p]
+                   (case (long (swap! calls inc))
+                     1 (throw (java.net.SocketException. "ICMP port unreachable"))
+                     2 (do (System/arraycopy (byte-array [1 2 3]) 0 (.getData p) 0 3)
+                           (.setLength p 3))
+                     (do (.close ^DatagramSocket this)
+                         (throw (java.net.SocketException. "Socket closed"))))))
+        received (atom [])]
+    (#'rx/receive-loop socket received)
+    (is (= [[1 2 3]] (mapv (comp vec :bytes) @received))
+        "a SocketException on an open socket doesn't end the loop; only a closed socket does")))
