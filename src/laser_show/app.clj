@@ -147,9 +147,8 @@
 
 (defn startup-show
   "{:state :reopened? :notice}: state on the first show recent.edn names,
-   opened as File > Open opens it, at its saved window size, else as it is,
-   with [:recent :path] set either way; :notice, with the reason, when that
-   show couldn't open."
+   opened as File > Open opens it at its saved window size, else as it is, with
+   [:recent :path] set either way; :notice says why that show couldn't open."
   [state recent-path]
   (let [state (assoc-in state [:recent :path] recent-path)
         file-path (first (:projects (recent-file/read-file recent-path)))]
@@ -371,25 +370,29 @@
       (.setContentText text)
       (-> .getDialogPane (.setExpandableContent (doto (TextArea. ^String detail) (.setEditable false))))
       (.showAndWait))
-    (finally
-      (deliver shown true))))
+    (deliver shown true)
+    (catch Throwable t
+      (log/error t "Couldn't show the start-up error")
+      (deliver shown false))))
+
+(defn- on-fx-thread!
+  [f failed]
+  (try
+    (Platform/startup f)
+    (catch IllegalStateException _
+      (async/submit! (fn [_]) {:task :start-failure :on :fx :work f :failed failed
+                               :level :error :message "Couldn't show the start-up error"}))))
 
 (defn- show-start-failure!
   [text detail]
-  (let [shown (promise)
-        alert! #(start-failure-alert! text detail shown)]
+  (let [shown (promise)]
     (try
-      (try
-        (Platform/startup alert!)
-        (catch IllegalStateException _
-          (async/submit! (fn [_]) {:task :start-failure :on :fx :work alert!
-                                   :level :error :message "Couldn't show the start-up error"
-                                   :failed (fn [_] (deliver shown false))})))
-      (when-not @shown
-        (binding [*out* *err*] (println text)))
+      (on-fx-thread! #(start-failure-alert! text detail shown) (fn [_] (deliver shown false) nil))
       (catch Throwable t
         (log/error t "Couldn't show the start-up error")
-        (binding [*out* *err*] (println text))))))
+        (deliver shown false)))
+    (when-not @shown
+      (binding [*out* *err*] (println text)))))
 
 (defn- stop-after-failed-start!
   []
@@ -399,11 +402,9 @@
       (log/error t "Couldn't stop after the failed start"))))
 
 (defn -main
-  "Starts the app (start!), logging to laser-show.log in the log folder
-   (log-file/attach!, persistent/default-log-dir) with timbre's records and
-   every thread's uncaught exception, its first line the version, the OS and
-   Java. When start! throws: logs it, stops what started, shows why and where
-   the log is, then exits the JVM with 1."
+  "start!, logging to the log file (log-file/attach!, timbre and uncaught
+   exceptions too), first the version, OS and Java. When start! throws: logs it,
+   stop!, shows why and where the log is, then exits the JVM with 1."
   [& _args]
   (let [log-dir (persistent/default-log-dir)
         log-path (log-file/attach! (assoc log-file/standard :dir log-dir))]
