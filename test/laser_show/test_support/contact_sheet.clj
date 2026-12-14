@@ -124,10 +124,9 @@
              :frames (mapv #(stage-frame % pid stage) at)}))))
 
 (defn cue-sheet!
-  "Sheet the cue at k (a slot [col row], or a play key: [:cue id], [:show id]
-   or a show's id) at path:
-   the master view, then each laser's :stages rows (:render :calibrated :sent),
-   at opts' :beats; opts :state (else the app's). Sends nothing. Returns path."
+  "Sheet the cue at k (a slot [col row] or a play key) at path: the master
+   view, then each laser's :stages rows (:render :calibrated :sent), at opts'
+   :beats; opts :state (else the app's). Sends nothing. Returns path."
   ([path k] (cue-sheet! path k {}))
   ([path k {:keys [beats cell stages] :or {beats default-beats cell default-cell stages default-stages} :as opts}]
    (when-not (and (sequential? stages) (every? (set all-stages) stages))
