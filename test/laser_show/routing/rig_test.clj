@@ -2,12 +2,13 @@
   "The rig as data: projector order, the automatic groups, the refs reaching
    each projector, stable identity and scan matching, and the routing each
    tick carries, worked out again only when the rig or a group changes."
-  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
+  (:require [clojure.edn :as edn]
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig]
+            [laser-show.test-support.grid :as tg]))
 
 (defn- pid [k] (keyword (str "p" k)))
 

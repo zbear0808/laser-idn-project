@@ -4,8 +4,9 @@
    selected on the grid or one of its presets' parameters changes, which
    the grid cell's display data it read also held. Its menu's learn items.
    Mounted with views.harness."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]

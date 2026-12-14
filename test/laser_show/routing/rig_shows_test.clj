@@ -4,7 +4,7 @@
    shows is what golden.edn holds (to 1/65536; never rewrite it to pass), and
    offline-render/cue-ticks sees the same. A mismatch writes a contact sheet to
    test-results/rig-shows/<show>-<col>-<row>.png."
-  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
+  (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.multi-engine :as me]
@@ -12,6 +12,7 @@
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.shows :as shows]))
 

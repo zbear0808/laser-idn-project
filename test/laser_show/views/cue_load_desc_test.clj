@@ -2,10 +2,11 @@
   "What the grid cell and both editors show of a cue too heavy for a laser, as
    descriptions, from the warning the show clock writes: ⚠ on the cell, the editors'
    line naming the laser and heaviest item, none once it stops."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]))

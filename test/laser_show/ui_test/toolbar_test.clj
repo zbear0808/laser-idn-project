@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.toolbar-test
   "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
    indicator and the streaming status."
-  (:require [laser-show.test-support.grid :as tg] [beat-carabiner.core :as bc]
+  (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
@@ -11,6 +11,7 @@
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control Labeled TextInputControl]

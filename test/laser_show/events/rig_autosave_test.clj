@@ -4,11 +4,12 @@
    it; a show edit never does. Every event runs through the real pipeline
    (events/handle-event-pipeline) and only the effect it asks for is looked
    at: nothing here writes a file."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (def ^:private rig-path

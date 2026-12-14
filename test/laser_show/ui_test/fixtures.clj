@@ -3,7 +3,7 @@
    and (use-fixtures :each fixtures/with-app). with-app mounts a fresh app per test
    inside the headless screen, a failure saves test-results/<ns>/<test>.png, and
    anything uncaught from mount to unmount is that test's error."
-  (:require [laser-show.test-support.grid :as tg] [beat-carabiner.core :as bc]
+  (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :as test]
             [clojure.tools.logging :as log]
@@ -14,6 +14,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]

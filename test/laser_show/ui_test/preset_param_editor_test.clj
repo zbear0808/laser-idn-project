@@ -2,10 +2,11 @@
   "The cue chain editor's preset parameters name the item by id and the cue by cell, so
    a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
    colour land on their own preset, or on nothing."
-  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]

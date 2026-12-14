@@ -3,7 +3,7 @@
    descriptions on a real context: each shows the stored value and edits by an event the
    lock refuses, which with the lock off applies. It sees only what renders here and
    what a change prop sends once; the adapter's own behaviour is applied-value-test's."
-  (:require [laser-show.test-support.grid :as tg] [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
@@ -11,6 +11,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.applied-value :as applied-value]
