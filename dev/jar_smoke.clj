@@ -97,6 +97,22 @@
       (throw (ex-info "The manifest has no Laser-Show-Commit" {})))
     {:version version :commit (attr "Laser-Show-Commit")}))
 
+(defn- check-legal-files!
+  []
+  (doseq [path ["META-INF/LICENSE" "META-INF/LICENSE-EXCEPTIONS.md" "META-INF/THIRD-PARTY-NOTICES.md"
+                "META-INF/licenses/EPL-1.0.txt"]]
+    (when-not (= "jar" (some-> ^java.net.URL (io/resource path) .getProtocol))
+      (throw (ex-info (str path " isn't in the jar") {:path path}))))
+  (when-not (= (slurp "LICENSE") (slurp (io/resource "META-INF/LICENSE")))
+    (throw (ex-info "The jar's META-INF/LICENSE isn't LICENSE" {}))))
+
+(defn- check-no-unused-javafx!
+  []
+  (doseq [path ["javafx/scene/web/WebView.class" "javafx/scene/media/Media.class"
+                "javafx/embed/swing/SwingFXUtils.class"]]
+    (when (io/resource path)
+      (throw (ex-info (str "The jar ships " path ", from a JavaFX module the app doesn't use") {:path path})))))
+
 (defn- smoke!
   []
   (let [dir (isolate!)]
@@ -108,8 +124,11 @@
       (let [config (check-logging!)
             show (check-default-show!)
             {:keys [version commit]} (check-manifest!)]
+        (check-legal-files!)
+        (check-no-unused-javafx!)
         (println "Jar smoke: the main window showed, and the app logs through logback, from" (str config))
         (println (str "  The manifest says version " version " at commit " commit ", with native access enabled"))
+        (println "  The licence files are in META-INF/, and javafx-web, -media and -swing aren't in the jar")
         (println "  It started on the default show, from" (str show))
         (println "  The rig file and the add-ons folder were in" (str dir)))
       0

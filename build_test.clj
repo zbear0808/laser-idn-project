@@ -46,7 +46,15 @@
     (is (= "26.12.7" (value-of args "--app-version")))
     (is (= build/upgrade-uuid (value-of args "--win-upgrade-uuid")))
     (is (every? (set args) ["--win-menu" "--win-shortcut" "--win-dir-chooser"]))
+    (is (= "packaging/macos" (value-of (build/jpackage-args :mac-arm "dmg" "26.12.7") "--resource-dir")))
     (is (every? (set (build/jpackage-args :linux "deb" "26.12.7")) ["--linux-shortcut" "lasershow"]))))
+
+(deftest shipped-basis-test
+  (let [shipped (set (keys (:libs (build/shipped-basis (build/make-platform-basis :linux)))))
+        openjfx (set (keep #(when (= "org.openjfx" (namespace %)) (name %)) shipped))]
+    (is (not-any? #(re-find #"^javafx-(web|media|swing)" %) openjfx))
+    (is (every? openjfx ["javafx-base$linux" "javafx-controls$linux" "javafx-graphics$linux"]))
+    (is (contains? shipped 'org.clojure/clojure))))
 
 (defn run
   "Runs these tests, and exits 0 when they pass: clojure -T:build build-test/run."

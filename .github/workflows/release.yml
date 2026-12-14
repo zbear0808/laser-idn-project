@@ -162,8 +162,8 @@ jobs:
           path: target/*-standalone.jar
           retention-days: 30
 
-      # Starts the app from the jar, headless, and checks its manifest
-      # (dev/jar_smoke.clj).
+      # Starts the app from the jar, headless, and checks the manifest, the
+      # licence files and the JavaFX modules left out (dev/jar_smoke.clj).
       - name: Start the jar
         run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 
