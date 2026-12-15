@@ -156,19 +156,23 @@
 (defn- next-step
   [^SplittableRandom rng {:keys [state next]}]
   (or next
-      (let [blackout? (get-in state [:vibe-runtime :blackout?])
+      (let [estop? (get-in state [:vibe-runtime :estop?])
+            blackout? (get-in state [:vibe-runtime :blackout?])
             role #(one-of rng [:hit :hit :accent :flash :vibe])
             cell #(one-of rng cue-cells)
             vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
             voice-cells (vec (distinct (keep :cell (vals (get-in state [:vibe-runtime :voices])))))]
         (cond
-          (< (.nextInt rng 100) (if blackout? 20 1))
-          (if blackout?
-            {:kind :vibe :event {:event/type :vibe/press :role :blackout :src (one-of rng [:input :pad])}
+          (< (.nextInt rng 100) (if estop? 20 1))
+          (if estop?
+            {:kind :vibe :event {:event/type :vibe/press :role :estop :src :pad}
              :next (if (.nextBoolean rng)
-                     {:kind :tick :ticks 61 :next {:kind :vibe :event {:event/type :vibe/release :role :blackout}}}
-                     {:kind :vibe :event {:event/type :vibe/release :role :blackout} :quick? true})}
-            {:kind :vibe :event {:event/type :vibe/press :role :blackout}})
+                     {:kind :tick :ticks 61 :next {:kind :vibe :event {:event/type :vibe/release :role :estop}}}
+                     {:kind :vibe :event {:event/type :vibe/release :role :estop} :quick? true})}
+            {:kind :vibe :event {:event/type :vibe/press :role (one-of rng [:estop :blackout :blackout])}})
+
+          (and blackout? (< (.nextInt rng 100) 10))
+          {:kind :vibe :event {:event/type :transport/play}}
 
           (< (.nextInt rng 100) 5)
           (let [from (if (.nextBoolean rng) (get-in state [:vibe-runtime :current]) (vibe))]
@@ -308,31 +312,43 @@
                      (not-every? (set items) remaining)
                      (and (some? last) (some #{last} remaining)))]
        (bad "inv 3: bag " k " is inconsistent " (pr-str (vr state :bags k))))
-     (when (vr state :blackout?)
+     (when (vr state :estop?)
        (concat
         (when (true? (get-in state [:playback :playing?]))
-          [(bad "dark-means-dark inv 1: the transport plays during blackout, " (count (get-in state [:playback :active-cues])) " cues lit")])
+          [(bad "dark-means-dark inv 1: the transport plays during E-STOP, " (count (get-in state [:playback :active-cues])) " cues lit")])
         (for [k [:voices :held :duck :fx-on]
-              :let [v (cond-> (vr state k) (= :held k) (dissoc :blackout))]
+              :let [v (cond-> (vr state k) (= :held k) (dissoc :estop))]
               :when (seq v)]
-          (bad "inv 6: during blackout " k " is " (pr-str v)))
+          (bad "inv 6: during E-STOP " k " is " (pr-str v)))
         (for [r [:hit :accent :flash]
               :when (:held? (pulse state r))]
-          (bad "04 inv 9: during blackout " r "'s pulse is held")))))))
+          (bad "04 inv 9: during E-STOP " r "'s pulse is held"))))
+     (when (and (vr state :blackout?) (true? (get-in state [:playback :playing?])))
+       ["estop-and-blackout inv 5: the transport plays and BLACKOUT is still on"]))))
 
 (defn- check-press
   [before after role t]
-  (let [blackout? (vr before :blackout?)
+  (let [estop? (vr before :estop?)
         vibe (library/current-vibe after)
         pool (when vibe (pool-of after vibe role))
         v0 (vr before :voices role)
         v1 (vr after :voices role)
         started? (and v1 (live? after v1) (not= (:run v0) (:run v1)))]
     (cond
-      (= role :blackout) nil
+      (= role :estop) nil
 
-      blackout?
-      (when (not= before after) [(bad "inv 6: a " role " press during blackout changed the state")])
+      estop?
+      (when (not= before after) [(bad "inv 6: a " role " press during E-STOP changed the state")])
+
+      (= role :blackout)
+      (concat
+       (when-not (true? (vr after :blackout?)) ["estop-and-blackout inv 1: a BLACKOUT press left it off"])
+       (when (true? (get-in after [:playback :playing?])) ["estop-and-blackout inv 1: the transport plays after a BLACKOUT press"])
+       (for [k [:held :duck]
+             :when (seq (vr after k))]
+         (bad "estop-and-blackout inv 1: after a BLACKOUT press " k " is " (pr-str (vr after k))))
+       (when (seq (dissoc (vr after :voices) :bed))
+         [(bad "estop-and-blackout inv 1: after a BLACKOUT press a key's voice plays on: " (pr-str (vr after :voices)))]))
 
       (= role :vibe) nil
 
@@ -435,7 +451,7 @@
 (defn- check-stuck-holds
   [state now view]
   (concat
-   (for [[role {:keys [at]}] (select-keys (vr state :held) [:vibe :blackout])
+   (for [[role {:keys [at]}] (select-keys (vr state :held) [:vibe :estop])
          :when (>= (- now at) hold-limit-ms)]
      (bad "07 inv 5: " role " is held " (- now at) " ms, past the limit, after a tick"))
    (for [r [:hit :accent :flash]
@@ -472,7 +488,7 @@
 
 (defn- c-follow-presses
   [presses {:keys [event/type role src]} before after]
-  (let [pressed (when (and (= :vibe/press type) (not (vr before :blackout?))) role)]
+  (let [pressed (when (and (= :vibe/press type) (not (vr before :estop?))) role)]
     (into {}
           (keep (fn [r]
                   (let [{p :pulse h :hold} (if (= r pressed)
@@ -489,18 +505,18 @@
 
 (defn- check-pulses
   [before {:keys [event/type role only src reason]} after presses]
-  (let [blackout? (vr before :blackout?)
+  (let [estop? (vr before :estop?)
         id (fn [s r] (:id (pulse s r) 0))
         vibe-change? (and (or (#{:vibe/select :vibe/advance} type) (and (= :vibe/release type) (#{:vibe :flash} role)))
                           (not= (vr before :current) (vr after :current))
-                          (not blackout?))]
+                          (not estop?))]
     (concat
-     (when (and (= :vibe/press type) (#{:hit :accent :flash} role) (not blackout?)
+     (when (and (= :vibe/press type) (#{:hit :accent :flash} role) (not estop?)
                 (not= {:id (inc (id before role)) :held? true :src (or src :input)} (pulse after role)))
        [(bad "04: a " role " press left its pulse " (pr-str (pulse after role)))])
-     (when (and (= :vibe/press type) (= :blackout role)
+     (when (and (= :vibe/press type) (#{:blackout :estop} role)
                 (not= (map #(id before %) [:hit :accent :flash :vibe]) (map #(id after %) [:hit :accent :flash :vibe])))
-       ["04 inv 9: BLACKOUT pulsed"])
+       [(bad "04 inv 9: " role " pulsed")])
      (when (and (= :vibe/release type) (not= :watchdog reason) (:held? (pulse after role)))
        [(bad "04: " role "'s pulse is held after its release")])
      (when (= :vibe/release-all type)
@@ -521,6 +537,7 @@
     (cond-> #{}
       (not auto?) (conj :auto-off)
       (= :locked (vr state :rotation)) (conj :locked)
+      (vr state :estop?) (conj :estop)
       (vr state :blackout?) (conj :blackout)
       (< (count (get-in state [:config :vibes :order])) 2) (conj :one-vibe)
       (not (and (vr state :entered-at) (get-in state [:config :vibes :library (vr state :current)]))) (conj :nothing-entered)
@@ -584,8 +601,7 @@
                                          (check-auto (-> before (update-in [:vibe-runtime :held] dissoc :flash) (let-go :flash))
                                                      {:event/type ::flash-release :reason :flash :from (vr before :current)}
                                                      after t))
-                       :else (when (and changed? (not= :vibe role)
-                                        (not (and (= :blackout role) (vr before :blackout?) (not (vr after :blackout?)))))
+                       :else (when (and changed? (not= :vibe role))
                                [(bad "06 inv 1: releasing " role " changed the vibe")]))
        :vibe/set-auto (concat
                        (when changed? ["06: AUTO's switch changed the vibe"])
@@ -601,20 +617,25 @@
        (restarted (str type " " role "'s change of the vibe")))
      (when (and (= [:vibe/release :vibe] [type role]) (= [:locked :active] [(vr before :rotation) (vr after :rotation)]))
        (restarted "unlocking"))
-     (when (and (= [:vibe/release :blackout] [type role]) (vr before :blackout?) (not (vr after :blackout?))
+     (when (and (= [:vibe/release :estop] [type role]) (vr before :estop?) (not (vr after :estop?))
                 (get-in after [:config :vibes :library (vr after :current)]))
-       (restarted "BLACKOUT going off")))))
+       (restarted "E-STOP clearing")))))
 
 (defn- check-vibe-event
   [before {:keys [event/type role only] :as event} after t presses]
   (let [ours (set (keep :run (vals (vr before :voices))))
         theirs (for [[cell {:keys [run]}] (get-in before [:playback :active-cues])
                      :when (not (contains? ours run))]
-                 cell)]
+                 cell)
+        lets-all-go? (or (and (= [:vibe/press :estop] [type role]) (not (vr before :estop?)))
+                         (and (= [:vibe/release :estop] [type role]) (vr before :estop?) (not (vr after :estop?)))
+                         (and (not (true? (get-in before [:playback :playing?])))
+                              (true? (get-in after [:playback :playing?]))
+                              (not= :transport/play type)))]
     (concat
      (check-pulses before event after presses)
      (for [cell theirs
-           :when (nil? (get-in after [:playback :active-cues cell]))]
+           :when (and (not lets-all-go?) (nil? (get-in after [:playback :active-cues cell])))]
        (bad "inv 4: " type " stopped " cell ", which the vibe layer didn't start"))
      (when (not= (get-in before [:history :undo-stack]) (get-in after [:history :undo-stack]))
        ["inv 7: a vibe event made an undo step"])
@@ -666,13 +687,15 @@
         current (vr before :current)
         old (library/vibe before current)
         new (library/vibe after current)
-        refreshed? (and old new (= current (vr after :current)) (not (vr before :blackout?)))
+        refreshed? (and old new (= current (vr after :current)) (not (vr before :estop?)))
         existing (fn [state cells] (set (filter #(get-in state [:chains :effect-chains %]) cells)))
         was (existing before (:fx old))
         now (existing after (:fx new))
         touched (into was now)
         on (fn [state] (update-vals (get-in state [:chains :effect-chains]) #(true? (:active? %))))]
     (concat
+     (when (and (vr before :blackout?) (true? (get-in after [:playback :playing?])))
+       ["estop-and-blackout R21: an edit lit the stage after BLACKOUT"])
      (for [[cell {:keys [run]}] (get-in before [:playback :active-cues])
            :when (and (not (contains? ours run)) (nil? (get-in after [:playback :active-cues cell])))]
        (bad "inv 4: an edit stopped " cell ", which the vibe layer didn't start"))

@@ -210,7 +210,7 @@
                                               :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})]}))
 
 (defn perform-tab
-  "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
+  "The Perform tab: the E-STOP or BLACKOUT and the NO OUTPUT banners, header, vibe strip,
    pads, the faders' meters, the pattern pads (zones plan Z5) and status
    line."
   [_]

@@ -56,7 +56,9 @@
     (doseq [[what events on?] [["a vibe switch" [{:event/type :vibe/select :vibe :vibe-2 :input-time 1000}] true]
                                ["a flash" [{:event/type :vibe/press :role :flash :input-time 1000}] true]
                                ["blackout" [{:event/type :vibe/select :vibe :vibe-2 :input-time 1000}
-                                            {:event/type :vibe/press :role :blackout :input-time 1100}] false]]]
+                                            {:event/type :vibe/press :role :blackout :input-time 1100}] true]
+                               ["E-STOP" [{:event/type :vibe/select :vibe :vibe-2 :input-time 1000}
+                                          {:event/type :vibe/press :role :estop :input-time 1100}] false]]]
       (let [s (reduce pipeline/run-event s0 events)]
         (testing what
           (is (= on? (get-in s [:chains :effect-chains [0 3] :active?])))
@@ -213,15 +215,22 @@
         (is (not (armed? on)))
         (is (= :armed (rt (pipeline/run-event on (assoc arm :time 65000)) :rotation)))))))
 
-(deftest unblackout-restarts-the-timer-test
-  (let [dark (pipeline/run-event (armed) {:event/type :vibe/press :role :blackout :input-time 47000})
+(deftest clearing-estop-restarts-the-timer-test
+  (let [dark (pipeline/run-event (armed) {:event/type :vibe/press :role :estop :input-time 47000})
         back (-> dark
-                 (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 59000})
-                 (pipeline/run-event {:event/type :vibe/release :role :blackout :input-time 60000}))]
-    (is (nil? (rotation/due dark 1000000 120.0)) "nothing changes by itself during blackout")
+                 (pipeline/run-event {:event/type :vibe/press :role :estop :input-time 59000})
+                 (pipeline/run-event {:event/type :vibe/release :role :estop :input-time 60000}))]
+    (is (nil? (rotation/due dark 1000000 120.0)) "nothing changes by itself during E-STOP")
     (is (= [:vibe-1 :active 60000] [(rt back :current) (rt back :rotation) (rt back :entered-at)]))
     (is (nil? (rotation/due back 104999 120.0)))
     (is (= arm (rotation/due back 105000 120.0)))))
+
+(deftest nothing-changes-by-itself-after-blackout-test
+  (let [dark (pipeline/run-event (armed) {:event/type :vibe/press :role :blackout :input-time 47000})
+        back (pipeline/run-event dark {:event/type :transport/play :input-time 60000})]
+    (is (nil? (rotation/due dark 1000000 120.0)) "the rotation waits")
+    (is (false? (rt back :blackout?)))
+    (is (some? (rotation/due back 1000000 120.0)) "and goes on after Play")))
 
 (deftest auto-advance-pulses-vibe-as-a-tap-does-test
   (let [s0 (armed)]
@@ -508,15 +517,17 @@
         (is (false? (get-in s [:chains :effect-chains [1 3] :active?])))
         (is (true? (get-in (pipeline/run-event s {:event/type :vibe/press :role :flash :input-time 1500})
                            [:chains :effect-chains [1 3] :active?])))))
-    (testing "during blackout it waits for blackout to end"
+    (testing "after BLACKOUT it is on at once, and lights nothing"
       (let [s (-> s0
                   (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1100})
                   (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))]
-        (is (false? (get-in s [:chains :effect-chains [1 3] :active?])))
-        (is (true? (get-in (-> s
-                               (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1200})
-                               (pipeline/run-event {:event/type :vibe/release :role :blackout :input-time 2200}))
-                           [:chains :effect-chains [1 3] :active?])))))))
+        (is (true? (get-in s [:chains :effect-chains [1 3] :active?])))
+        (is (false? (get-in s [:playback :playing?])))))
+    (testing "during E-STOP it waits"
+      (let [s (-> s0
+                  (pipeline/run-event {:event/type :vibe/press :role :estop :input-time 1100})
+                  (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))]
+        (is (false? (get-in s [:chains :effect-chains [1 3] :active?])))))))
 
 (deftest add-reaction-is-one-undo-step-test
   (let [s0 (history/mark-clean (starter))
@@ -703,15 +714,12 @@
         (is (= [[1 3]] (get-in s [:vibe-runtime :fx-on])))
         (is (false? (get-in (pipeline/run-event s {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
                             [:chains :effect-chains [1 3] :active?])))
-        (testing "during blackout it waits for blackout to end"
+        (testing "after BLACKOUT it is on at once, and lights nothing"
           (let [dark (-> playing
                          (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1100})
                          (pipeline/run-event {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))]
-            (is (false? (get-in dark [:chains :effect-chains [1 3] :active?])))
-            (is (true? (get-in (-> dark
-                                   (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1200})
-                                   (pipeline/run-event {:event/type :vibe/release :role :blackout :input-time 2200}))
-                               [:chains :effect-chains [1 3] :active?])))))))
+            (is (true? (get-in dark [:chains :effect-chains [1 3] :active?])))
+            (is (false? (get-in dark [:playback :playing?])))))))
     (testing "no such vibe or kind, or no free cell: nothing"
       (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-morph :vibe :gone :kind :size}))))
       (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-morph :vibe :vibe-1 :kind :nope}))))
@@ -1040,8 +1048,11 @@
         (is (not (touched? held {:event/type :vibe/release :role :flash :reason :watchdog :time 60000})) "the watchdog's release"))
       (is (not (touched? s0 {:event/type :vibe/advance :reason :gap :from :vibe-1 :time 50000})) "auto-advance")
       (is (not (touched? s0 {:event/type :vibe/press :role :blackout})) "BLACKOUT")
-      (let [dark (pipeline/run-event s0 {:event/type :vibe/press :role :blackout})]
-        (is (not (touched? dark {:event/type :vibe/press :role :flash :src :pad})) "a press the engine ignores during BLACKOUT")
-        (is (not (touched? dark {:event/type :vibe/press :role :blackout})) "BLACKOUT's release")
+      (is (not (touched? s0 {:event/type :vibe/press :role :estop})) "E-STOP")
+      (let [dark (pipeline/run-event s0 {:event/type :vibe/press :role :estop})]
+        (is (not (touched? dark {:event/type :vibe/press :role :flash :src :pad})) "a press the engine ignores during E-STOP")
+        (is (not (touched? dark {:event/type :vibe/press :role :estop})) "E-STOP's hold")
         (is (touched? dark {:event/type :vibe/select :vibe :vibe-2})
-            "a vibe select during BLACKOUT hands the look back: it chooses the vibe whose look returns at the release")))))
+            "a vibe select during E-STOP hands the look back: it chooses the vibe current once E-STOP clears"))
+      (let [dark (pipeline/run-event s0 {:event/type :vibe/press :role :blackout})]
+        (is (touched? dark {:event/type :vibe/press :role :flash :src :pad}) "after BLACKOUT a FLASH plays, and touches")))))

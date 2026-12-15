@@ -248,21 +248,27 @@
     (is (nil? (status base)) "stopped with nothing held")
     (is (nil? (status (assoc-in held [:playback :playing?] true))) "playing")
     (is (= {:state :stopped :held 2 :chip "STOPPED · 2 cues held" :line "STOPPED · 2 cues held"
-            :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}
+            :tooltip "Space brings them back. A cue you start now plays on its own, and these are let go."}
            (status held)))
     (is (= {:state :blackout :held 2 :chip "BLACKOUT · 2 cues held"
-            :line "BLACKOUT · 2 cues held · hold BLACKOUT 1 s to bring them back"
-            :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."}
+            :line "BLACKOUT · 2 cues held · Space brings them back"
+            :tooltip "Dark until something starts. Space brings back what was playing; a cue you start now plays on its own."}
            (status (assoc-in held [:vibe-runtime :blackout?] true))))
-    (is (= [:blackout 0 "BLACKOUT · hold BLACKOUT 1 s to bring the light back"]
-           ((juxt :state :held :line) (status (assoc-in base [:vibe-runtime :blackout?] true))))
+    (is (= [:blackout 0 "BLACKOUT" "BLACKOUT · start something to bring the light back"]
+           ((juxt :state :held :chip :line) (status (assoc-in base [:vibe-runtime :blackout?] true))))
         "BLACKOUT with nothing held")
+    (is (= {:state :estop :held 0 :chip "E-STOP" :line "E-STOP · hold E-STOP 1 s to clear it"
+            :tooltip "Nothing lights until E-STOP is held for 1 s. Every cue stopped, and none comes back when it clears."}
+           (status (assoc-in base [:vibe-runtime :estop?] true))))
     (is (= "STOPPED · 1 cue held" (:chip (status (update-in held [:playback :active-cues] dissoc [1 0])))))
-    (testing "the BLACKOUT button's hold"
-      (is (= {:on? false :held-at nil} (fx/sub-ctx (context base) subs/blackout-control)))
+    (testing "the E-STOP button's hold"
+      (is (= {:on? false :held-at nil} (fx/sub-ctx (context base) subs/estop-control)))
       (is (= {:on? true :held-at 9500}
-             (fx/sub-ctx (context (update base :vibe-runtime assoc :blackout? true :held {:blackout {:at 9500 :src :pad}}))
-                         subs/blackout-control))))))
+             (fx/sub-ctx (context (update base :vibe-runtime assoc :estop? true :held {:estop {:at 9500 :src :pad}}))
+                         subs/estop-control))))
+    (testing "BLACKOUT's light"
+      (is (false? (fx/sub-ctx (context base) subs/blackout-on?)))
+      (is (true? (fx/sub-ctx (context (assoc-in base [:vibe-runtime :blackout?] true)) subs/blackout-on?))))))
 
 (def ^:private playing-state
   (-> base-state

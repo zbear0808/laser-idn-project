@@ -565,7 +565,7 @@
     {:state
      (if (nil? (active-timing state show-id))
        (update state :playback cue-timing/activate-cue k (random-uuid)
-               {:timeline? true :start-beat (start-beat state show-id from) :dark? (ex/blackout? state)})
+               (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
        (update-in state [:playback :active-cues k]
                   (fn [i]
                     (cond-> (assoc i :paused? false :timeline? true)

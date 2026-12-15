@@ -114,7 +114,7 @@
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
     (case type
-      :vibe (or (= :blackout role) (engine/holds? state role :input))
+      :vibe (engine/holds? state role :input)
       :trigger-cue (and momentary? (vector? target) (let [[col row] target] (playing? [col row])))
       :trigger-effect (and momentary? (vector? target)
                            (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))
