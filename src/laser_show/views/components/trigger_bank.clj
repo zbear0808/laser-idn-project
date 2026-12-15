@@ -47,10 +47,9 @@
     :else (str store-key)))
 
 (defn binding-label
-  "A trigger-map key as the user knows the control: \"APC40 mkII · Ch 1
-   Note 36\" (\"MIDI Ch 1 Note 36\" for a key with no input), \"OSC /x\",
-   \"Key Space\", an input store key (a vector) as fader-label names it, or
-   the key itself."
+  "A trigger-map key as the user knows the control: \"APC40 mkII · Ch 1 Note 36\"
+   (\"MIDI Ch 1 Note 36\" with no input), \"OSC /x\", \"Key Space\", a store key
+   (a vector) as fader-label names it, or the key itself."
   [trigger-key]
   (case (when (map? trigger-key) (:source trigger-key))
     nil (if (vector? trigger-key) (fader-label trigger-key) (str trigger-key))
@@ -80,10 +79,9 @@
        vec))
 
 (defn learn-menu-items
-  "A control's Learn, Cancel Learning and Clear items for target (ids id-prefix-learn,
-   -cancel-learn, -clear): Learn into the open show (waiting for :capture when given,
-   :continuous for a fader), Cancel the learn waiting for target, Clear named with its
-   bindings. Every learn menu uses it."
+  "Every learn menu's Learn, Cancel Learning and Clear items for target (ids
+   id-prefix-learn, -cancel-learn, -clear): Learn into the open show (with :capture,
+   :continuous for a fader, when given), Cancel target's learn, Clear naming bindings."
   [context {:keys [id-prefix noun target capture bindings clear]}]
   (let [learn (fx/sub-ctx context input-subs/learn-for-target target)
         document-id (fx/sub-ctx context subs/document-id)]
