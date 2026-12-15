@@ -1,12 +1,14 @@
 # Perform tab: fewer controls, and learning in one place
 
-**Status:** Built on `perform-calm/all`, awaiting integration (2026-12-15)   **Last verified against:** 8ea4b229
+**Status:** Done (integrated on `perform-vibes/integration`, not landed; 2026-12-15)   **Last verified against:** a0080cee
 **Depends on:** none   **Supersedes:** none   **Related findings:** ui-consolidation-review 07 U-4 / Q-U4; simple-ux-review U5, S5, "Right-click to learn once"; vibes-calm (the sibling plan, built beside this one)
 
 ## Start here
 The owner (2026-12-15): "way too many controls for users to sit through, too much stuff going on that they probably won't use … simplify and consolidate", and approved the work up front ("assume I approved all the work, but don't merge into master"). All §11 questions are therefore answered ★. This plan and `plans/2026-12-15-vibes-calm/00-plan.md` are built in parallel lanes (§10); the shared lane rules are in `brief-lanes.md` beside this file.
 
-Next is P1. Read §1 with `debug-output/ui-gallery/tab-perform.png` (make it with `clj -M:mac-arm:dev:test-ui-headless:ui-gallery`).
+**Integrated** on `perform-vibes/integration` (worktree `../laser-idn-worktrees/perform-vibes-integration`): both lanes and their fix rounds merged, master (`6f7df0f4`) merged in, and the integrator's consolidation `d6f02338` (role names in `library/role-names`, fader names in `faders/slot-names`, Perform's hint through `library/heard-roles`). Reviews: `plans/2026-12-15-perform-calm/review-perform.md`, `plans/2026-12-15-perform-calm/review-quality.md` and `plans/2026-12-15-vibes-calm/review-vibes.md`, no blockers, every should-fix done. The gate at `ed9aa683`: kondo (src test scripts, and dev), reflection, unit (3751 tests), the whole headless UI suite (636), the three dev-mode suites, `UNDO_FUZZ_SEEDS=200` and `VIBE_FUZZ_SEEDS=200`, `test-timing` alone on the machine: all green; CI run 49512799838 green on every job, macOS too. Then docs only: README's screenshots re-shot (`a0080cee`).
+
+**Not landed:** the owner asked to stop short of master. To land: merge master in again, re-run the gate if a code commit came in, delete both plan folders (rule 11) as the last commit, and land exactly as the `integrate` skill says.
 
 ## 1. Current behaviour (file:line)
 Perform (`views/tabs/perform.clj:212-228`) stacks eight parts. Counted on `tab-perform.png` (starter show, A1 playing): 27 clickable things and 14 copies of a learn hint.
