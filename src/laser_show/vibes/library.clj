@@ -326,10 +326,9 @@
     vibes))
 
 (defn set-length
-  "vibes with HIT or ACCENT (role) of vibe id playing for beats (mode
-   :decay), while held (:gate) or until the next press (:sustain), one
-   edit: :beats changes only with :decay. A mode or beats set-role-option
-   refuses changes nothing."
+  "vibes with role (:hit, :accent) of vibe id playing for beats (:decay), while
+   held (:gate) or until the next press (:sustain), in one edit; :beats changes
+   only with :decay, and a value set-role-option refuses changes nothing."
   [vibes id role mode beats]
   (cond
     (not (role-option? role :mode mode)) vibes
