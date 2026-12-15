@@ -302,6 +302,22 @@
            (get-in (grid/handle {:event/type :grid/cue-file-saved :path "/shows/Club/Tunnel 2.edn" :name "Tunnel" :state saved-show})
                    [:state :ui :notice :text])))))
 
+(deftest drop-example-cue-copies-it-undoably-test
+  (let [cue {:name "Cue 01" :items [{:type :preset :id #uuid "c0000000-0000-4000-8000-00000000000a" :preset-id :star}]}
+        listed (assoc-in saved-show [:ui :browser :listings "examples/waves-1/"]
+                         {:entries [{:kind :example-cue :path "examples/waves-1/" :cell [3 0] :cue cue :name "Cue 01"}]})
+        drop #(grid/handle (merge {:event/type :grid/drop-file :kind :example-cue :path "examples/waves-1/"
+                                   :example-cell [3 0] :col 2 :row 1 :state listed} %))
+        loaded (get-in (drop {}) [:state :chains :cue-chains [2 1]])]
+    (is (= "Cue 01" (:name loaded)))
+    (is (= :star (get-in loaded [:items 0 :preset-id])))
+    (is (not= (get-in cue [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
+    (is (true? (history/undoable-changed? (history/extract-document-state listed)
+                                          (history/extract-document-state (:state (drop {}))))))
+    (testing "a cue its example's listing doesn't hold: nothing changes"
+      (is (= listed (:state (drop {:example-cell [0 0]}))))
+      (is (= listed (:state (drop {:path "examples/cones-1/"})))))))
+
 (deftest load-cue-file-replaces-undoably-test
   (let [asked (grid/handle {:event/type :grid/drop-file :kind :cue :path "/shows/Club/Tunnel.edn" :col 0 :row 0 :state saved-show})
         on-result (get-in asked [:cue-file/read :on-result])
