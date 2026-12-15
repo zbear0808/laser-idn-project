@@ -74,7 +74,6 @@
       (assoc-in [:chains :cue-chains [1 1]] shape)
       (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
       (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
-      (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
       (assoc-in [:chains :shows s1] (w-show "S1" [{:id t-hit :type :track :record {:input #{:hit :accent :flash}}
                                                    :effects [{:id e-walk :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
                                                   {:id t-vibe :type :track :record {:input #{:vibe}}}
@@ -177,9 +176,8 @@
       (< r 56) [:blackout]
       (< r 60) [:record]
       (< r 63) [:tick (inc (.nextInt rnd 30))]
-      (< r 65) [:stop]
-      (< r 67) [:play]
-      (< r 68) [:binding-stop]
+      (< r 66) [:stop]
+      (< r 68) [:play]
       (< r 70) [:select (if (zero? (.nextInt rnd 2)) :vibe-1 :vibe-2)]
       (< r 72) [:seek (* 2.0 (.nextInt rnd 12))]
       (< r 74) [:loop]
@@ -211,7 +209,6 @@
     :record {:event/type :recording/toggle}
     :stop {:event/type :transport/stop}
     :play {:event/type :transport/play}
-    :binding-stop {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp t}}
     :select {:event/type :vibe/select :vibe a}
     :seek {:event/type :timeline/seek :beat a}
     :loop {:event/type :timeline/toggle-loop}

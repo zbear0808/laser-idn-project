@@ -4,85 +4,30 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
-            [laser-show.views.components.trigger-bank :as trigger-bank]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
-            [laser-show.common.notice :as notice]
             [laser-show.vibes.engine :as engine]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene.control ProgressBar]))
 
-(defn- transport-button
-  [{:keys [icon tooltip on-action active? context-menu]}]
-  (cond-> {:fx/type :button
-           :id (case icon
-                 :play "play-btn"
-                 :stop "stop-btn"
-                 :rotate-right "retrigger-btn"
-                 "transport-btn")
-           :graphic {:fx/type fa/icon
-                     :name icon
-                     :size 12}
-           :style-class (if active? "transport-btn-active" "transport-btn")
-           :tooltip {:fx/type :tooltip :text tooltip}
-           :focus-traversable false
-           :on-action on-action}
-    context-menu (assoc :context-menu context-menu)))
-
-(defn- cues-text
-  [n]
-  (phrases/count-text n "cue" "cues"))
-
-(def ^:private stop-target
-  {:type :stop-all})
-
-(defn- transport-controls
-  [{:keys [fx/context]}]
-  (let [playing? (fx/sub-ctx context subs/playing?)
-        held (fx/sub-ctx context subs/held-cue-count)
-        learn (fx/sub-ctx context input-subs/learn-for-target stop-target)
-        bindings (fx/sub-ctx context trigger-bank/target-bindings stop-target)
-        dark? (:on? (fx/sub-ctx context subs/blackout-control))
-        tip (cond
-              playing? "Stop · Space. The cues wait for ▶; a cue you start next plays on its own. Test patterns go off."
-              dark? notice/blackout-hint
-              (pos? held) (str "Resume " (cues-text held) " · Space")
-              :else "Play · Space")]
-    {:fx/type :h-box
-     :spacing 4
-     :alignment :center-left
-     :children [{:fx/type transport-button
-                 :icon (if playing? :stop :play)
-                 :tooltip (if (seq bindings)
-                            (str tip "\nStop control: " (trigger-bank/bindings-text bindings ""))
-                            tip)
-                 :on-action {:event/type (if playing? :transport/stop :transport/play)}
-                 :active? playing?
-                 :context-menu {:fx/type :context-menu
-                                :items (trigger-bank/learn-menu-items
-                                        context
-                                        {:id-prefix "transport-stop" :noun "Stop Control" :target stop-target
-                                         :bindings bindings
-                                         :clear {:event/type :input/clear-cell-triggers :target-action stop-target}})}}
-                {:fx/type transport-button
-                 :icon :rotate-right
-                 :tooltip "Retrigger"
-                 :on-action {:event/type :transport/retrigger}
-                 :active? false}
-                {:fx/type :label
-                 :id "transport-learn-prompt"
-                 :text "Press the control for Stop"
-                 :style (trigger-bank/learn-prompt-style)
-                 :visible (some? learn)
-                 :managed (some? learn)}]}))
+(defn- retrigger-button
+  [_]
+  {:fx/type :button
+   :id "retrigger-btn"
+   :graphic {:fx/type fa/icon
+             :name :rotate-right
+             :size 12}
+   :style-class "transport-btn"
+   :tooltip {:fx/type :tooltip :text "Retrigger · R"}
+   :focus-traversable false
+   :on-action {:event/type :transport/retrigger}})
 
 (defn- redraw-hold-bar!
   [^ProgressBar bar _ held-at]
@@ -340,7 +285,7 @@
   {:fx/type :h-box
    :style-class "toolbar"
    :alignment :center-left
-   :children [{:fx/type transport-controls}
+   :children [{:fx/type retrigger-button}
               {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
               {:fx/type blackout-button}
               {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}

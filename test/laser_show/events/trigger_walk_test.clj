@@ -104,8 +104,7 @@
      (k :m44) {:type :vibe :role :blackout}
      (k :m50) {:type :vibe-select :vibe :vibe-2}
      (k :key-s) {:type :zone-step}
-     (k :key-t) {:type :tap-tempo}
-     (k :m52) {:type :stop-all}}))
+     (k :key-t) {:type :tap-tempo}}))
 
 (def ^:private c-shape {:items [{:type :preset :preset-id :circle}]})
 
