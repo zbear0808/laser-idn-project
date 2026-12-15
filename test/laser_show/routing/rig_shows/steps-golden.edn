@@ -1,0 +1,66 @@
+;; What every laser drew of a cue on All stepping Left, Right, a rest, Left + Right
+;; at 2 a beat, a tick every eighth of a beat (laser-show.routing.rig-shows-test/record-steps-golden!).
+{0.0 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 0.125 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 0.25 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 0.375 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 0.5 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 0.625 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 0.75 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 0.875 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 1.0 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 1.125 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 1.25 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 1.375 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 1.5 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 1.625 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 1.75 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 1.875 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 2.0 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 2.125 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 2.25 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 2.375 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 2.5 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 2.625 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 2.75 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 2.875 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 3.0 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 3.125 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 3.25 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 3.375 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 3.5 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 3.625 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 3.75 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 3.875 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 4.0 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 4.125 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 4.25 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 4.375 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 4.5 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 4.625 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 4.75 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 4.875 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 5.0 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 5.125 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 5.25 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 5.375 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 5.5 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 5.625 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 5.75 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 5.875 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 6.0 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 6.125 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 6.25 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 6.375 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
+ 6.5 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 6.625 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 6.75 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 6.875 {:p1 nil, :p2 {:points 65, :hash 1292984921, :regions 1}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 7.0 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 7.125 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 7.25 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 7.375 {:p1 nil, :p2 nil, :p3 nil, :p5 nil}
+ 7.5 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 7.625 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 7.75 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}
+ 7.875 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 132, :hash -1776470405, :regions 2}, :p3 {:points 65, :hash -45502775, :regions 0}, :p5 nil}}
