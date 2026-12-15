@@ -227,24 +227,25 @@
                                              (:recording runtime))
          composed (frame-service/laser-frames cues routing)
          [runtime stats-due?] (stats-step runtime now-ms)
-         snapshot (show-time/publish! (assoc rendered
-                                             :at-ns (System/nanoTime)
-                                             :now-ns now-ns
-                                             :beat-index (int (mod beats 4.0))
-                                             :frame-stats (get-in runtime [:status :frame-stats])
-                                             :playing? playing?
-                                             :positions (show-time/positions runtime)
-                                             :chase-sources (show-time/chase-sources runtime)
-                                             :djlink-player (show-time/djlink-player runtime)
-                                             :pulses pulses
-                                             :faders (:faders inputs)
-                                             :recording (:recording runtime)
-                                             :routing routing
-                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
-                                             :target-steps (cue-steps cues)
-                                             :engine-inputs (me/engine-inputs state wall-ms)
-                                             :composed composed
-                                             :preview (delay (frame-service/preview-data cues composed))))
+         target-steps (cue-steps cues)
+         snapshot (show-time/publish! (cond-> (assoc rendered
+                                                     :at-ns (System/nanoTime)
+                                                     :now-ns now-ns
+                                                     :beat-index (int (mod beats 4.0))
+                                                     :frame-stats (get-in runtime [:status :frame-stats])
+                                                     :playing? playing?
+                                                     :positions (show-time/positions runtime)
+                                                     :chase-sources (show-time/chase-sources runtime)
+                                                     :djlink-player (show-time/djlink-player runtime)
+                                                     :pulses pulses
+                                                     :faders (:faders inputs)
+                                                     :recording (:recording runtime)
+                                                     :routing routing
+                                                     :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
+                                                     :engine-inputs (me/engine-inputs state wall-ms)
+                                                     :composed composed
+                                                     :preview (delay (frame-service/preview-data cues composed)))
+                                        (seq target-steps) (assoc :target-steps target-steps)))
          [runtime status] (status-step runtime state snapshot timecode
                                        (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
