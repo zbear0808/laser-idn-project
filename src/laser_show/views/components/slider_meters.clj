@@ -10,8 +10,7 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.trigger-bank :as trigger-bank])
   (:import [javafx.scene Node]
-           [javafx.scene.control Label Labeled ProgressBar]
-           [javafx.scene.layout Region]))
+           [javafx.scene.control Label ProgressBar]))
 
 (defn- percent [value] (str (Math/round (* 100.0 (double value))) " %"))
 
@@ -25,16 +24,8 @@
         (when show-value (str " · show " (percent show-value)))
         (when-not wired? " · not wired"))))
 
-(defn- fill-width!
-  [^Labeled meter]
-  (when-let [^Region graphic (.getGraphic meter)]
-    (let [width (- (.getWidth meter) (.snappedLeftInset meter) (.snappedRightInset meter))]
-      (when (and (pos? width) (not= width (.getPrefWidth graphic)))
-        (.setPrefWidth graphic width)))))
-
 (defn- redraw-meter!
   [^Node node snapshot {:keys [slot label wired?]}]
-  (fill-width! node)
   (let [value (get-in snapshot [:faders slot])]
     (when-let [^ProgressBar bar (.lookup node ".vibe-meter-bar")]
       (.setProgress bar (if value (double value) 0.0)))
