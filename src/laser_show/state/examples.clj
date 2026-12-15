@@ -3,6 +3,8 @@
    (resources/examples/SOURCES.md): File > Open Example opens one as File >
    New opens the default show, with no file."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [laser-show.state.cue-file :as cue-file]
             [laser-show.state.persistent :as persistent]))
 
 (def examples
@@ -40,3 +42,28 @@
   ([id resource-fn]
    (when (example id)
      (persistent/read-show-resource (folder id) resource-fn))))
+
+(defn browser-path?
+  "Is path an example's folder in the cue browser's Examples, read from the
+   classpath, not a folder on disk?"
+  [path]
+  (and (string? path) (str/starts-with? path resource-folder)))
+
+(defn- cue-entries
+  [path cues]
+  (vec (for [[cell cue] (sort-by (fn [[[col row]]] [row col]) cues)]
+         {:kind :example-cue :path path :cell cell :cue cue
+          :name (cue-file/cue-name cue)})))
+
+(defn list-folder
+  "The cue browser's listing of an example's folder, as cue-file/list-folder
+   gives one: its cues, row by row, each {:kind :example-cue :path :cell
+   [col row] :cue :name}; {:error text} when it isn't one or doesn't read."
+  ([path] (list-folder path io/resource))
+  ([path resource-fn]
+   (let [{:keys [id name]} (some #(when (= path (folder (:id %))) %) examples)
+         cues (some-> id (read-example resource-fn) (get-in ["content.edn" :chains :cue-chains]))]
+     (cond
+       (nil? id) {:error (str path " isn't an example.")}
+       (nil? cues) {:error (str "Couldn't read the example " name ".")}
+       :else {:entries (cue-entries path cues)}))))

@@ -1,13 +1,14 @@
 (ns laser-show.views.components.cue-browser
   "The cue browser left of the cue grid (plans/2026-12-13-cue-browser/00-plan.md P3):
-   This Project, the folder of the show's file, and Places, the folders pinned, each a
-   tree of folders, cues (.edn), ILDA files and shows (tree-rows). A cue or an .ild drags
-   onto a cell; a cell dragged onto a folder is saved there; a folder opens on a click,
-   a show on a double-click."
+   This Project, the show's folder, and Places, the folders pinned, as trees of folders,
+   cues, ILDA files and shows (tree-rows); Examples, the shipped examples' cues. A cue or
+   an .ild drags onto a cell, a cell onto a folder on disk is saved there; a folder opens
+   on a click, a show on a double-click."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
+            [laser-show.state.examples :as examples]
             [laser-show.subs :as subs]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [java.io File]
@@ -45,7 +46,7 @@
 (defn- glyph [{:keys [kind expanded?]}]
   (case kind
     :folder (if expanded? "▾" "▸")
-    :cue "◆"
+    (:cue :example-cue) "◆"
     :ilda "∿"
     :show "▣"
     ""))
@@ -57,9 +58,11 @@
         (= :folder kind) (events/dispatch! {:event/type :browser/open :path path :kind :folder})
         (and (= :show kind) (= 2 (.getClickCount e))) (events/dispatch! {:event/type :browser/open :path path :kind :show})))))
 
-(defn- drag-out [{:keys [kind path]}]
+(defn- drag-out [{:keys [kind path cell]}]
   (fn [^MouseEvent e]
-    (dd/start-drag! (.getSource e) dd/file-drag-type {:path path :kind kind} [TransferMode/COPY])
+    (dd/start-drag! (.getSource e) dd/file-drag-type
+                    (cond-> {:path path :kind kind} (= :example-cue kind) (assoc :example-cell cell))
+                    [TransferMode/COPY])
     (.consume e)))
 
 (defn- drop-cell-into [folder]
@@ -73,8 +76,8 @@
 (defn- row-view
   [{:keys [row]}]
   (let [{:keys [kind path name depth id root?]} row
-        draggable? (contains? #{:cue :ilda} kind)
-        folder? (= :folder kind)]
+        draggable? (contains? #{:cue :ilda :example-cue} kind)
+        folder? (and (= :folder kind) (not (examples/browser-path? path)))]
     (cond-> {:fx/type :h-box
              :style-class ["cue-browser-row" (str "cue-browser-" (clojure.core/name kind))]
              :alignment :center-left
@@ -125,7 +128,7 @@
    :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 10; -fx-font-weight: bold;")})
 
 (defn- rows-of [rows]
-  (mapv (fn [row] {:fx/type row-view :fx/key [(:path row) (:name row) (:depth row)] :row row}) rows))
+  (mapv (fn [row] {:fx/type row-view :fx/key [(:path row) (:cell row) (:name row) (:depth row)] :row row}) rows))
 
 (defn cue-browser
   "The browser's panel: its header, This Project's tree and Places' trees."
@@ -140,7 +143,11 @@
                                   {:i i :path path
                                    :rows (tree-rows [{:path path :label (folder-name path) :id (str "cue-browser-place-" i)}]
                                                     expanded listings)})
-                                places)]
+                                places)
+        example-rows (tree-rows (mapv (fn [{:keys [id name]}]
+                                        {:path (examples/folder id) :label name :id (str "cue-browser-example-" (clojure.core/name id))})
+                                      examples/examples)
+                                expanded listings)]
     {:fx/type :v-box
      :id "cue-browser"
      :min-width width
@@ -183,7 +190,9 @@
                                                                   :context-menu (place-menu path i)
                                                                   :graphic (dissoc root :fx/key)}
                                                                  more)))
-                                               place-rows)))}}]}))
+                                               place-rows))
+                                         (conj (section-label "EXAMPLES"))
+                                         (into (rows-of example-rows)))}}]}))
 
 (defn toggle-button
   "The cue grid header's button that shows or hides the browser."
