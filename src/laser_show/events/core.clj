@@ -643,7 +643,9 @@
   (doseq [{:keys [path on-result]} requests]
     (async/submit! dispatch {:task :browser/list
                              :on :pool
-                             :work #(cue-file/list-folder path)
+                             :work #(if (examples/browser-path? path)
+                                      (examples/list-folder path)
+                                      (cue-file/list-folder path))
                              :done #(merge on-result %)
                              :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
                              :level :warn

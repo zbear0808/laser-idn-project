@@ -204,7 +204,7 @@
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
    :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
-             :doc "The cue browser left of the cue grid (views/components/cue_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cue-file/list-folder); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
+             :doc "The cue browser left of the cue grid (views/components/cue_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cue-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
