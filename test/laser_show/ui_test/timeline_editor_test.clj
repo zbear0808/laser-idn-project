@@ -990,7 +990,7 @@
       (ui/on-fx-thread #(.fire ^javafx.scene.control.MenuItem item))
       (ui/sync-fx!))))
 
-(deftest footer-target-and-pattern-on-a-show-test
+(deftest footer-target-and-steps-on-a-show-test
   (open-timeline!)
   (events/write-state! #(-> %
                             (assoc-in [:grid :column-targets] {0 :auto/left})
@@ -999,8 +999,8 @@
     (ui/wait-for! #(some? (ui/query "#target-chip-cue")))
     (ui/wait-for! #(= "(Graphics)" (ui/node-text "#target-chip-cue")))
     (ui/assert-text! "#target-from-cue" "from the show default"))
-  (testing "Pattern: the show's chip is there"
-    (is (ui/visible? "#pattern-chip-cue")))
+  (testing "no Pattern chip: a show's steps are its Target menu's"
+    (is (nil? (ui/query "#pattern-chip-cue"))))
   (testing "no trigger mode and no way to the cue chain editor"
     (let [texts (into [] (mapcat #(labeled-texts (str ".dialog-footer " %)))
                       [".label" ".button" ".button-primary" ".button-secondary"])]
@@ -1016,7 +1016,18 @@
   (testing "Inherit takes it away again"
     (fire-chip-item! "#target-chip-cue" "Inherit (Graphics · from the show default)")
     (ui/wait-for! #(not (contains? (get-in (state/get-raw-state) (show-path)) :target)))
-    (ui/wait-for! #(= "(Graphics)" (ui/node-text "#target-chip-cue")))))
+    (ui/wait-for! #(= "(Graphics)" (ui/node-text "#target-chip-cue"))))
+  (testing "Steps… gives the show steps, and opens them in their window"
+    (fire-chip-item! "#target-chip-cue" "Steps…")
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) (show-path :target-steps))))
+    (is (= [:auto/left :auto/right] (get-in (state/get-raw-state) (show-path :target-steps :rows))))
+    (is (= "Add Steps" (undo-label)))
+    (ui/wait-for! #(ui/window-showing? "Steps — Show \"Untitled\""))
+    (ui/wait-for! #(some? (ui/query "#step-grid-body")))
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :step-grid-editor})
+    (ui/wait-for! #(not (ui/window-showing? "Steps — Show \"Untitled\"")))
+    (ui/wait-for! #(= "Steps · 8 · Left Right · 2 a beat" (ui/node-text "#target-chip-cue")))
+    (is (empty? (ui/query-all "#target-from-cue")) "steps are the show's own: no from")))
 
 (deftest name-field-renames-the-show-test
   (open-timeline!)
