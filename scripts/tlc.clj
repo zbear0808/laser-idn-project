@@ -1,11 +1,8 @@
 (ns tlc
-  "The one TLC runner every verify skill uses: clj -M:tlc <skill dir> checks
-  each spec in the folder that has a .cfg of the same name, prints each
-  invariant's result with its trace in the step table's words, and the covered
-  files changed since the skill's sync commit. Exit 0 when every invariant
-  held, 1 when one breaks, 2 on a tool error. clj -M:tlc --jar prints the
-  pinned jar's path. The record it reads: the
-  create-formal-verification-skill skill."
+  "The TLC runner every verify skill uses: clj -M:tlc <skill dir> checks each spec with a
+  same-named .cfg, tells each trace in the step table's words, and lists covered files changed
+  since the sync commit; exit 0 all held, 1 one broke, 2 a tool error. clj -M:tlc --jar prints
+  the pinned jar. The record it reads: the create-formal-verification-skill skill."
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as sh]
             [clojure.string :as str])
@@ -122,10 +119,9 @@
        vec))
 
 (defn read-output
-  "TLC 2.19's text output, read: {:version, :states (distinct states found),
-  :violation {:invariant :trace [{:action :line :vars}]} when an invariant
-  broke, :passed? when TLC found no error, :error (TLC's error lines) for
-  anything else."
+  "TLC 2.19's text output as {:version :states}, plus :violation {:invariant :trace
+  [{:action :line :vars}]} when an invariant broke, :passed? when TLC found no error, or
+  :error (TLC's error lines)."
   [text]
   (let [lines (str/split-lines text)
         version (some #(second (re-find #"^TLC2 Version (\S+)" %)) lines)
@@ -169,12 +165,9 @@
   (str/replace (.getName tla) #"\.tla$" ""))
 
 (defn run-spec
-  "TLC on tla-file with its same-named .cfg, one worker, no deadlock check, in
-  a temp folder (the specs beside it copied in), so nothing is written beside
-  it. Each invariant that breaks is dropped and TLC runs again, so every
-  invariant gets a result: {:spec :version :states :seconds :results
-  [{:invariant :holds? :trace}]}, with :error when TLC stopped on anything
-  but a broken invariant."
+  "TLC on tla-file and its same-named .cfg, in a temp copy of its folder, rerun without each
+  invariant that breaks: {:spec :version :states :complete? :seconds :results [{:invariant
+  :holds? :trace}]}, with :error when TLC stopped on anything but a broken invariant."
   [tla-file]
   (let [tla (io/file tla-file)
         jar (jar-file)
@@ -222,11 +215,9 @@
     (when (.isFile f) (slurp f))))
 
 (defn labels
-  "The skill's step table as {action-name step}: each row of the table in
-  skill-dir/SKILL.md whose header starts | Action | Step in the code |, every
-  backticked name in its first cell (or each / separated name when none is
-  backticked) mapped to its second cell with the backticks dropped. nil when
-  the skill has no step table."
+  "The step table in skill-dir/SKILL.md (header | Action | Step in the code |) as {action
+  step}: each name in a row's first cell mapped to its second cell, backticks dropped; nil
+  with no table."
   [skill-dir]
   (when-let [text (skill-text skill-dir)]
     (let [rows (table-rows text #"^\s*\|\s*Action\s*\|\s*Step in the code\s*\|")]
@@ -238,19 +229,17 @@
                    [a (unticked step)]))))))
 
 (defn properties
-  "The skill's invariant table as {invariant property}: the rows of the table
-  whose header starts | Invariant | Property |, each name in the first cell
-  mapped to the second cell with the backticks dropped."
+  "The invariant table in skill-dir/SKILL.md (header | Invariant | Property |) as
+  {invariant property}, backticks dropped."
   [skill-dir]
   (when-let [text (skill-text skill-dir)]
     (into {} (for [[invariant property] (table-rows text #"^\s*\|\s*Invariant\s*\|\s*Property\s*\|")]
                [(unticked invariant) (unticked property)]))))
 
 (defn coverage
-  "The skill's sync commit and covered paths: {:sync sha :covers [path]}. The
-  Sync: line's first word is the commit; the Covers: line and the indented
-  lines under it are comma-separated items, each one's first word a path (an
-  item with no / and no extension, such as a section mark, is skipped)."
+  "The Sync: commit and the Covers: paths in skill-dir/SKILL.md, as {:sync :covers}: each
+  comma-separated item's first word, on the Covers: line and the indented lines under it,
+  when it has a / or an extension."
   [skill-dir]
   (when-let [text (skill-text skill-dir)]
     (let [lines (str/split-lines text)
@@ -266,11 +255,9 @@
                       path))})))
 
 (defn stale
-  "The covered code changed since the skill's sync commit, from git in the
-  current folder: {:sync :commits [oneline] :files [path] :gone [path]}
-  (files compares the working tree, so an edit not yet committed shows),
-  {:error why} when the sync commit isn't one here, nil when the skill has
-  no Sync: line."
+  "Covered code changed since the sync commit, by git in the current folder: {:sync :commits
+  :files :gone}, :files against the working tree; {:sync :error} for an unknown commit, nil
+  with no Sync: line."
   [skill-dir]
   (let [{:keys [sync covers]} (coverage skill-dir)]
     (when sync
