@@ -189,6 +189,18 @@
   :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
+(defn bent-x
+  "Where Bend at squareness puts a point at x (field units): x + (squareness/2)·x·(1 - x²),
+   x = ±1 kept."
+  ^double [^double x ^double squareness]
+  (+ x (* 0.5 squareness x (- 1.0 (* x x)))))
+
+(defn bent-y
+  "Where Bend at amount puts a point at x, y: y + amount·(1 - x²), the middle moved by
+   amount, x = ±1 kept."
+  ^double [^double x ^double y ^double amount]
+  (+ y (* amount (- 1.0 (* x x)))))
+
 (defn- bend-xf
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
@@ -200,10 +212,9 @@
        (fn [^long idx pt]
          (let [x (double (pt t/X))
                y (double (pt t/Y))
-               w (- 1.0 (* x x))
                amount (effects/at get-amount x y idx)
-               spread (* 0.5 (effects/at get-squareness x y idx))]
-           (t/update-point-xy pt (+ x (* spread x w)) (+ y (* amount w)) clamp?)))))))
+               squareness (effects/at get-squareness x y idx)]
+           (t/update-point-xy pt (bent-x x squareness) (bent-y x y amount) clamp?)))))))
 
 (effects/register-effect!
  {:id :bend
@@ -212,4 +223,5 @@
   :category :shape
   :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
                {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
+  :ui-hints {:renderer :bend-2d}
   :apply-transducer bend-xf})
