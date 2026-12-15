@@ -69,7 +69,7 @@ No High finding was refuted. Five were overstated, and the verifiers added misse
 1. `form.clj`, `settings-card/group`, `:switch` and `status-line`: 01 S-1…S-8, 05 C-3. Owner question Q-S1 only widens it.
 2. `dialogs/common` bodies and `dialog-button`: 05 C-1, C-2, C-12; 03 P-11; 04 T-11.
    - Keep `hazard-ok` as `:primary`, not the default button. Making it the default would let Enter dismiss the laser-safety notice, which needs your yes.
-3. `rename-field`: 02 L-4, 01 S-10, 04 T-4.
+3. `rename-field`: 02 L-4, 01 S-10, 04 T-4. Since ui-bugs, `timeline/header.clj` has its own copy of the rule (`rename-field`, `rename-blur!`, `rename-cancel!`): replace it too.
 4. `icon-button` and `chip`: 04 T-1, T-2; 06 Y-1.
 5. In-file cleanups with no new component:
    - parameter controls: 03 P-1…P-4;
