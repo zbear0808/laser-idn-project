@@ -21,7 +21,7 @@
 
 (deftest presets-are-valid-test
   (let [params-by-key (into {} (map (juxt :key identity)) zone-patterns/pattern-parameters)]
-    (is (= [:alternate :chase :ping-pong :random :shift :swap :steps] zone-patterns/styles) "the rules, then the step grid (zones plan Z6)")
+    (is (= [:alternate :chase :ping-pong :random :shift :swap] zone-patterns/styles) "the rules: no step grid (target steps P2)")
     (is (= [:alternate :chase :ping-pong :random :shift :swap] zone-patterns/rule-styles))
     (doseq [style zone-patterns/styles
             where [:cue :cell]]
@@ -40,19 +40,13 @@
               :bool (is (boolean? v) (str k))
               :ref-list (is (and (vector? v) (every? keyword? v)) (str k))
               :ref (is (keyword? v) (str k))
-              :step-list (is (and (vector? v) (every? #(and (vector? %) (every? keyword? %)) v)) (str k))
               (is false (str k " has no type")))))))
     (is (= [[:auto/left :auto/right] [:lane/lasers] [:lane/lasers] [:lane/lasers] [:auto/left :auto/right]
-            [:auto/left :auto/right] [:auto/left :auto/right]]
+            [:auto/left :auto/right]]
            (mapv #(get-in (zone-patterns/preset-instance % :cue) [:params :zones]) zone-patterns/styles))
-        "the default lanes: Alternate, Shift, Swap and a step grid over Left and Right (zone maps removal Q1)")
-    (testing "a new grid (Z6-Q1 A, Z6-Q2 A): 8 steps at 2 a beat over A and B, filled as Alternate, not following the pads"
-      (let [params (:params (zone-patterns/preset-instance :steps :cell))]
-        (is (= (vec (take 8 (cycle [[:auto/left] [:auto/right]]))) (:steps params)))
-        (is (= 2.0 (:rate params)))
-        (is (false? (:follow-pads? params))))
-      (is (= [] (:default (params-by-key :steps))) "the other styles have no steps")
-      (is (every? #(= [] (get-in (zone-patterns/preset-instance % :cue) [:params :steps])) zone-patterns/rule-styles)))
+        "the default lanes: Alternate, Shift and Swap over Left and Right (zone maps removal Q1)")
+    (is (not-any? #(contains? (:params (zone-patterns/preset-instance % :cue)) :steps) zone-patterns/styles)
+        "no pattern has steps: a cue's steps are its target's (target steps P2)")
     (testing "every choice a modulator may drive says so, and has a label"
       (is (= #{:style :source :path} (set (keep #(when (:modulatable? %) (:key %)) zone-patterns/pattern-parameters))))
       (doseq [p zone-patterns/pattern-parameters :when (= :choice (:type p))]
@@ -80,11 +74,8 @@
   (is (= "Random · every laser → Graphics · 2 on each Zone step" (zone-patterns/describe {:style :random :zones [:lane/lasers :graphics] :step-on :zone-step :rate 2.0} names)))
   (is (= "Ping-pong · Left → Right · 1 a beat, backwards" (zone-patterns/describe {:style :ping-pong :zones [:auto/left :auto/right] :rate -1.0} names)))
   (is (= "Chase · no places · still" (zone-patterns/describe {:style :chase :zones [] :rate 0.0} names)))
-  (is (= "Chase · Left → Front (missing) · 1 a beat" (zone-patterns/describe {:style :chase :zones [:auto/left :front]} names)) "a group that's gone says so")
-  (testing "a step grid (zones plan Z6): its length and its rows"
-    (is (= "Steps · 8 · Left Right" (zone-patterns/describe (:params (zone-patterns/preset-instance :steps :cell)) names)))
-    (is (= "Steps · 3 · Left Graphics Laser 1" (zone-patterns/describe {:style :steps :zones [:auto/left :graphics :auto.laser/p1] :steps [[] [] []]} names)))
-    (is (= "Steps · 0 · no places" (zone-patterns/describe {:style :steps :zones []} names)))))
+  (is (= "Chase · Left → Front (missing) · 1 a beat" (zone-patterns/describe {:style :chase :zones [:auto/left :front]} names)) "a group that's gone says so"))
+
 (deftest describe-a-rate-that-isnt-a-finite-number-as-the-default-test
   (doseq [bad [##NaN ##Inf ##-Inf]]
     (is (= "Chase · every laser · 1 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :rate bad} names))
@@ -128,10 +119,7 @@
         "learned: nothing to say")
     (is (= ["B3 (Zone pattern) needs two places (it has none)"]
            (mapv :text (zone-patterns/warnings state {:style :shift :zones []} names "B3 (Zone pattern)")))
-        "the lint names its own subject")
-    (testing "a step grid needs one row: one row is a rhythm in one place (zones plan Z6)"
-      (is (= [] (texts state {:style :steps :zones [:auto/left] :steps [[:auto/left] []]})))
-      (is (= [[:error "This pattern needs a place (it has none)"]] (texts state {:style :steps :zones [] :steps []}))))))
+        "the lint names its own subject")))
 
 (deftest fold-text-test
   (let [state {:projectors (rigs/lasers 3) :zone-groups {:graphics {:name "Graphics"}}}]

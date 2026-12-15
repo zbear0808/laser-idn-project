@@ -189,14 +189,12 @@
 
 (def ^:private steps-grid [[:auto/left] [:auto/right] [] [:auto/left :auto/right]])
 
-(defn- steps-pattern-cue
+(defn- steps-cue
   []
   {:items [{:type :preset :id #uuid "00000000-0000-4000-8000-0000000057e0" :preset-id :circle
             :params {} :effects [] :enabled? true}]
-   :target :all
-   :zone-patterns [{:id #uuid "00000000-0000-4000-8000-0000000057e1" :effect-id :zone-pattern :enabled? true
-                    :params {:style :steps :zones steps-rows :steps steps-grid :rate 2.0 :offset 0.0
-                             :step-on :clock :clock :cue :restart-on :own :follow-pads? false}}]})
+   :target-steps {:rows steps-rows :steps steps-grid :rate 2.0 :offset 0.0
+                  :step-on :clock :clock :cue :restart-on :own}})
 
 (def ^:private steps-golden-file "test/laser_show/routing/rig_shows/steps-golden.edn")
 
@@ -221,27 +219,18 @@
   (with-open [w (io/writer steps-golden-file)]
     (binding [*out* w
               *print-namespace-maps* false]
-      (println ";; What every laser drew of a cue on All stepping Left, Right, a rest, Left + Right")
+      (println ";; What every laser drew of a cue stepping Left, Right, a rest, Left + Right")
       (println ";; at 2 a beat, a tick every eighth of a beat (laser-show.routing.rig-shows-test/record-steps-golden!).")
-      (print (str "{" (apply str (interpose "\n " (for [[b lasers] (steps-played (steps-pattern-cue))]
+      (print (str "{" (apply str (interpose "\n " (for [[b lasers] (steps-played (steps-cue))]
                                                     (str (pr-str b) " " (pr-str lasers)))))
                   "}\n")))))
 
 (defn- steps-golden []
   (edn/read-string (slurp (io/resource "laser_show/routing/rig_shows/steps-golden.edn"))))
 
-(deftest steps-pattern-golden-test
+(deftest steps-golden-test
   (let [expected (steps-golden)
-        got (steps-played (steps-pattern-cue))]
+        got (steps-played (steps-cue))]
     (is (= 64 (count expected)) "64 ticks")
     (doseq [b steps-ticks]
       (is (= (get expected b) (get got b)) (str "every laser at beat " b)))))
-
-(deftest target-steps-play-the-steps-pattern-golden-test
-  (let [expected (steps-golden)
-        got (steps-played (-> (steps-pattern-cue)
-                              (dissoc :target :zone-patterns)
-                              (assoc :target-steps {:rows steps-rows :steps steps-grid :rate 2.0 :offset 0.0
-                                                    :step-on :clock :clock :cue :restart-on :own})))]
-    (doseq [b steps-ticks]
-      (is (= (get expected b) (get got b)) (str "the same cue written with :target-steps, every laser at beat " b)))))

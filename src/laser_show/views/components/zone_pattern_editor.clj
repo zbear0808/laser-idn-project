@@ -1,15 +1,13 @@
 (ns laser-show.views.components.zone-pattern-editor
-  "Zone patterns in the editors: the Pattern and Reroute chips in both cue editors'
-   footers, a Reroute's editor and a zone pattern's visual editor (its rows, Now, how it
-   folds onto this rig), with the step grid's Edit grid…. What they say comes from pure
-   fns (chip-text, rows, now-text …)."
+  "Zone patterns in the editors: the Reroute chip in both cue editors' footers, a
+   Reroute's editor and a zone pattern's visual editor (its rows, Now, how it folds onto
+   this rig). What they say comes from pure fns (chip-text, rows, now-text …)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.target-steps :as target-steps]
@@ -96,20 +94,13 @@
              (str ", starting again at each " (press-word r)))))))
 
 (defn chip-text
-  "What the Pattern chip says: \"None\", or the style and its lane,
-   \"Alternate · Left ⇄ Right\"; a step grid its length and rows, \"Steps
-   · 8 · Left Right\" (zones plan Z6)."
+  "What a pattern says in one line: \"None\", or the style and its lane,
+   \"Alternate · Left ⇄ Right\"."
   [pattern names]
   (if-let [{:keys [params]} (enabled pattern)]
     (let [style (style-of params)]
-      (if (= :steps style)
-        (zone-patterns/describe params names)
-        (str (style-name style) " · " (zone-patterns/lane-text style (:zones params) names))))
+      (str (style-name style) " · " (zone-patterns/lane-text style (:zones params) names)))
     "None"))
-
-(defn- grid-words
-  [params names]
-  (str "on " (count (target-steps/grid-steps params)) " steps over " (zone-patterns/lane-text :steps (:zones params) names)))
 
 (defn chip-tooltip
   "The Pattern chip's tooltip (07 §7.4's words): what the pattern does, how
@@ -119,7 +110,7 @@
     (let [style (style-of params)]
       (str "Zone pattern: " (style-name style) ". "
            (moves-words style params names) " "
-           (if (= :steps style) (grid-words params names) (lane-words style (lane-refs params) names))
+           (lane-words style (lane-refs params) names)
            ", " (rate-words params) (clock-words params) "."))
     "No zone pattern: the cue's pictures stay in the places they're drawn into. Pick a style to move them on the beat or on a press."))
 
@@ -129,7 +120,7 @@
   [params names]
   (let [style (style-of params)]
     (str "Zone pattern: " (style-name style) " "
-         (if (= :steps style) (grid-words params names) (lane-words style (lane-refs params) names))
+         (lane-words style (lane-refs params) names)
          ", " (rate-words params)
          (when (= :clock (target-steps/step-on params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
@@ -169,13 +160,11 @@
 
 (defn rows
   "The rows the pattern window shows for style (nil, picked by a modulator: every row)
-   stepping on step-on; a step grid shows its small grid in place of Places."
+   stepping on step-on."
   [style step-on]
   (let [any? (not (some #{style} zone-patterns/styles))
         lit? (or any? (contains? zone-remap/lit-styles style))]
-    (u/concatv [:style :follow-pads?]
-                 (when-not (= :steps style) [:zones])
-                 (when (or any? (= :steps style)) [:steps])
+    (u/concatv [:style :follow-pads? :zones]
                  (when lit? [:source])
                  [:rate :step-on]
                  (when (= :clock step-on) [:clock :restart-on])
@@ -217,10 +206,7 @@
 
 (def ^:private label-width 90)
 
-(defn control
-  "The standard control of param k, with ∿ where modulators are on (not in
-   keyframe mode); the step grid window's toolbar has them too (zones plan
-   Z6)."
+(defn- control
   [{:keys [current-params params-map on-change-event on-text-event modulator-event-base]} k]
   {:fx/type (if modulator-event-base mod-param/modulatable-param-control param-controls/param-control)
    :param-key k
@@ -242,66 +228,6 @@
 (defn- hint [line-height text]
   {:fx/type :label :text text :min-width :use-pref-size :min-height line-height
    :style-class ["label" "label-hint" "zone-pattern-hint"]})
-
-(defn- grid-target
-  [effect-keys]
-  (select-keys effect-keys [:domain :entity-key :effect-instance-id]))
-
-(def ^:private mini-cell 9.0)
-
-(defn- mini-grid
-  [{:keys [params]}]
-  (let [{:keys [zones steps]} (step-grid/normalize params)
-        w (* (count steps) mini-cell)
-        h (* (count zones) mini-cell)]
-    {:fx/type :pane
-     :id "zone-pattern-mini-grid"
-     :min-width w :pref-width w :max-width w
-     :min-height h :pref-height h :max-height h
-     :children (vec (for [[r ref] (map-indexed vector zones)
-                          [k step] (map-indexed vector steps)]
-                      {:fx/type :region
-                       :id (str "zone-pattern-mini-cell-" r "-" k)
-                       :layout-x (* k mini-cell)
-                       :layout-y (* r mini-cell)
-                       :min-width mini-cell :pref-width mini-cell :max-width mini-cell
-                       :min-height mini-cell :pref-height mini-cell :max-height mini-cell
-                       :style-class (cond-> ["step-cell" "step-cell-mini"] (some #{ref} step) (conj "step-cell-on"))}))}))
-
-(defn- mini-grid-row
-  [line-height params effect-keys names]
-  (let [n (count (target-steps/grid-steps params))]
-    (row :steps
-         {:fx/type :label :text "Grid" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
-         {:fx/type :v-box
-          :spacing 4
-          :children [{:fx/type mini-grid :params params}
-                     {:fx/type :label
-                      :id "zone-pattern-grid-text"
-                      :text (if (pos? n)
-                              (str (phrases/count-text n "step" "steps") " over " (zone-patterns/lane-text :steps (:zones params) names))
-                              "No steps yet")
-                      :style-class ["label" "label-hint" "zone-pattern-hint"]}]}
-         {:fx/type :button
-          :id "zone-pattern-step-grid"
-          :text "Edit grid…"
-          :focus-traversable false
-          :style-class ["button-secondary"]
-          :tooltip {:fx/type :tooltip :text "Draw this pattern on its grid, in its own window"}
-          :on-action {:event/type :step-grid/open :target (grid-target effect-keys)}})))
-
-(defn- step-grid-row
-  [line-height effect-keys]
-  (row :step-grid
-       {:fx/type :label :text "Grid" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
-       {:fx/type :button
-        :id "zone-pattern-step-grid"
-        :text "Step grid…"
-        :focus-traversable false
-        :style-class ["button-secondary"]
-        :tooltip {:fx/type :tooltip
-                  :text "Draw this pattern on a grid, a row per place and a column per step: a pattern of another style becomes its first 8 steps"}
-        :on-action {:event/type :step-grid/open :target (grid-target effect-keys)}}))
 
 (defn moves-radios
   "Moves, as three radio buttons (07 §7.1); a click on the one already
@@ -370,10 +296,7 @@
           (row :zones
                (assoc (control props :zones)
                       :fx/type param-controls/param-ref-list
-                      :pair? (= :pair (lane-mode style)))))
-        (if (show? :steps)
-          (mini-grid-row line-height params effect-keys names)
-          (step-grid-row line-height effect-keys))]
+                      :pair? (= :pair (lane-mode style)))))]
        (when (show? :source)
          [(row :source (if (reg/modulated? (:source params)) (control props :source) (moves-radios props)))])
        [(row :rate (control props :rate) (hint line-height (rate-words params)))
@@ -406,49 +329,6 @@
           :text text
           :wrap-text true
           :style-class ["label" "zone-pattern-warning" (str "zone-pattern-warning-" (name level))]})))}))
-
-(defn pattern-field
-  "\"Pattern:\" and its chip, after a cue editor's Target: None or the cue's pattern;
-   its menu None, the styles and Edit pattern…. :cue-key is the cue's playback key."
-  [{:keys [fx/context cue-key id]}]
-  (let [pattern (fx/sub-ctx context routing-subs/cue-zone-pattern cue-key)
-        names (fx/sub-ctx context routing-subs/names-ctx)
-        on (enabled pattern)
-        current (when on (style-of (:params on)))
-        check (fn [checked? text] (str (if checked? "✓ " "   ") text))
-        set-style (fn [style] {:event/type :zone-patterns/set-cue-pattern :cue-key cue-key :style style})]
-    {:fx/type :h-box
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label :text "Pattern:" :min-width :use-pref-size :style-class ["label" "target-field-label"]}
-                {:fx/type :menu-button
-                 :id id
-                 :text (chip-text pattern names)
-                 :focus-traversable false
-                 :min-width :use-pref-size
-                 :style-class (cond-> ["menu-button" "target-chip" "pattern-chip"] (nil? on) (conj "pattern-chip-none"))
-                 :tooltip {:fx/type :tooltip :text (chip-tooltip pattern names)}
-                 :items (into [{:fx/type :menu-item :text (check (nil? on) "None") :on-action (set-style nil)}]
-                              (concat
-                               (for [s zone-patterns/rule-styles]
-                                 {:fx/type :menu-item
-                                  :text (check (= s current) (str (style-name s) "   " (style-lanes s names)))
-                                  :on-action (set-style s)})
-                               [{:fx/type :separator-menu-item}
-                                {:fx/type :menu-item
-                                 :text "Step grid…"
-                                 :on-action (if pattern
-                                              {:event/type :step-grid/open
-                                               :target {:domain :cue-zone-patterns :entity-key cue-key
-                                                        :effect-instance-id (:id pattern)}}
-                                              {:event/type :step-grid/open
-                                               :target {:domain :cue-zone-patterns :entity-key cue-key}
-                                               :create-first? true})}
-                                {:fx/type :menu-item
-                                 :text "Edit pattern…"
-                                 :disable (nil? pattern)
-                                 :on-action {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor
-                                             :data {:cue-key cue-key :effect-id :zone-pattern}}}]))}]}))
 
 (defn reroute-visual
   "A Reroute's editor (the :reroute renderer): what it does, then its table

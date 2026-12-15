@@ -13,8 +13,8 @@
 (def lit-styles
   "The styles that light some of the lane's places each step: they move a
    picture there (copying it when several are lit), or keep only what is
-   lit. :steps is a step grid's (zones plan Z6): its places are data."
-  #{:alternate :chase :ping-pong :random :steps})
+   lit."
+  #{:alternate :chase :ping-pong :random})
 
 (def permute-styles
   "The styles that trade what is in the lane's places: a bijection."
@@ -23,7 +23,7 @@
 (def pattern-defaults
   "What a pattern's parameters are when it doesn't say. routing.zone-patterns
    has their definitions, whose :defaults are these."
-  {:style :alternate :zones [:auto/left :auto/right] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
+  {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
 
 (defn effective-style
@@ -49,22 +49,11 @@
                 (distinct))
           refs)))
 
-(defn- grid-step
-  [params k]
-  (let [steps (target-steps/grid-steps params)
-        n (count steps)]
-    (when (pos? n)
-      (let [step (nth steps (mod (long k) n))]
-        (when (sequential? step) step)))))
-
 (defn lit-set
-  "The places of lane l lit at step for a lit style: a step grid's :steps,
-   else target-steps/lit-set's (Alternate, Chase, Ping-pong, Random)."
+  "The places of lane l lit at step for a lit style (target-steps/lit-set:
+   Alternate, Chase, Ping-pong, Random)."
   [style params l step]
-  (if (= :steps style)
-    (let [lit (set (grid-step params step))]
-      (into #{} (filter lit) l))
-    (target-steps/lit-set style params l step)))
+  (target-steps/lit-set style params l step))
 
 (defn permutation
   "{from to} of the places of lane l that move at step for Shift or Swap; {}
@@ -152,7 +141,6 @@
   [style params l step frames]
   (cond
     (or (empty? frames) (empty? l)) nil
-    (and (= :steps style) (empty? (target-steps/grid-steps params))) nil
     (contains? lit-styles style) (let [lit (lit-set style params l step)]
                                    (if (moves-the-picture? params frames)
                                      (move-fn (:from params) lit)

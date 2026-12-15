@@ -1,8 +1,7 @@
 (ns laser-show.routing.zone-remap-test
   "The zone stage (zones plan Z5, 07 §4.1, §8.2-§8.4, §8.9): steps, lanes,
    the styles' tables, moving, copying (one union key), hiding, gating,
-   trading, the join's order, and the invariants on generated frames; and a
-   step grid's steps (zones plan Z6, 08 §4, §8)."
+   trading, the join's order, and the invariants on generated frames."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.zone-remap :as zone-remap]
@@ -203,121 +202,6 @@
            (zone-remap/rekey-item-points item-points f)))
     (is (nil? (zone-remap/rekey-item-points nil f)))))
 
-(def ^:private abc [:auto/left :auto/right :group/c])
-
-(defn- grid
-  [steps & {:as more}]
-  (merge {:style :steps :zones abc :steps steps :rate 1.0 :clock :global} more))
-
-(defn- press
-  [n beats]
-  {:count n :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]})
-
-(deftest steps-light-their-zones-test
-  (let [g (grid [[:auto/left] [:auto/right] [:auto/left :group/c] [:group/c]])]
-    (is (= [{:auto/left P} {:auto/right P} {[:auto/left :group/c] P} {:group/c P}]
-           (mapv #(run {:all P} g %) [0.0 1.0 2.0 3.0]))
-        "each step moves the All picture to that step's own zones")
-    (is (identical? P (:auto/right (run {:all P} g 1.0))) "the same picture, moved")
-    (is (= [#{:auto/left} #{:auto/right} #{:auto/left :group/c} #{:group/c}] (mapv #(set (zone-remap/lit-set :steps g abc %)) (range 4)))
-        "lit-set: step k's refs")
-    (is (= {:graphics Y :auto/right P} (run {:all P :graphics Y} g 1.0)) "what the grid doesn't move stays"))
-  (testing "a step lights only rows: a ref that isn't one, or that the rig no longer knows, stays dark"
-    (is (= {:auto/left P} (run {:all P} (grid [[:auto/left :group/d]]) 0.0)) "D isn't a row")
-    (is (= {:auto/left P} (:frames (zone-remap/run-pattern {:all P} (grid [[:auto/left :graphics]] :zones [:auto/left :graphics])
-                                                 (assoc (ctx 0.0) :known? #{:auto/left}))))
-        "Graphics is gone"))
-  (testing "a row can be any ref: a group, a laser"
-    (is (= {[:graphics :auto.laser/p2] P}
-           (run {:all P} (grid [[:auto.laser/p2 :graphics]] :zones [:auto.laser/p2 :graphics]) 0.0)))))
-
-(deftest steps-wrap-at-their-length-test
-  (let [g (grid [[:auto/left] [:auto/right] [:group/c]])
-        lit #(set (zone-remap/lit-set :steps g abc %))]
-    (is (= (mapv lit (range 3)) (mapv lit (range 3 6)) (mapv lit (range 30 33))) "step k lights steps[k mod 3]")
-    (is (= [#{:group/c} #{:auto/right} #{:auto/left}] (mapv lit [-1 -2 -3])) "backwards: k mod L, never negative")
-    (is (= {:auto/left P} (run {:all P} g 3.0)) "the beat after the last step: the first again")
-    (is (= {:group/c P} (run {:all P} (assoc g :rate -1.0) 1.0)) "a backwards rate: step −1 is the last step")
-    (testing "one step lights on every step; 64 go round at 64"
-      (is (= [{:auto/right P} {:auto/right P}] (mapv #(run {:all P} (grid [[:auto/right]]) %) [0.0 5.0])))
-      (let [sixty-four (grid (vec (for [i (range 64)] (if (= 63 i) [:group/c] [:auto/left]))))]
-        (is (= [{:group/c P} {:auto/left P}] (mapv #(run {:all P} sixty-four %) [63.0 64.0])))))
-    (testing "at 2 steps a beat (Z6-Q1 A) 8 steps are a bar of eighths"
-      (let [eighths (grid (vec (take 8 (cycle [[:auto/left] [:auto/right]]))) :rate 2.0)]
-        (is (= [{:auto/left P} {:auto/right P} {:auto/left P} {:auto/left P}] (mapv #(run {:all P} eighths %) [0.0 0.5 1.0 4.0])))))))
-
-(deftest rest-step-hides-test
-  (let [g (grid [[:auto/left] []])]
-    (is (= {} (run {:all P} g 1.0)) "a rest: the moved picture is hidden")
-    (is (= {:graphics Y} (run {:all P :graphics Y} g 1.0)) "and nothing else is")
-    (testing "gate mode: a rest hides the rows' own content, and nothing else"
-      (let [frames {:auto/left X :auto/right Z :graphics Y}]
-        (is (= {:auto/left X :graphics Y} (run frames (assoc g :source :zones) 0.0)))
-        (is (= {:graphics Y} (run frames (assoc g :source :zones) 1.0)))))
-    (is (= [{} {}] (mapv #(run {:all P} (grid [[] []]) %) [0.0 1.0])) "a grid of rests: dark")))
-
-(deftest two-zone-step-is-one-union-key-test
-  (testing "08 §8: a step that lights A and B puts the picture under [A B]: one frame, never two keys"
-    (let [out (run {:all P} (grid [[:auto/left :auto/right]]) 0.0)]
-      (is (= {[:auto/left :auto/right] P} out))
-      (is (identical? P (get out [:auto/left :auto/right])))))
-  (is (= {[:auto/left :group/c] P} (run {:all P} (grid [[:group/c :auto/left]]) 0.0)) "in normal form, whatever the step's order")
-  (is (= {[:auto/left :auto/right :group/c] P} (run {:all P} (grid [abc]) 0.0)) "every row: one key")
-  (testing "what the cue drew into A stays A's, and the copy's key is its own (07 §8.4)"
-    (let [out (run {:auto/left X :all P} (grid [[:auto/left :auto/right]]) 0.0)]
-      (is (= {:auto/left X [:auto/left :auto/right] P} out))
-      (is (= 1 (count (filter #(identical? P %) (vals out))))))))
-
-(deftest steps-gate-in-zones-mode-test
-  (let [frames {:auto/left X :auto/right Y :group/c Z}
-        g (grid [[:auto/left] [:auto/right :group/c] [] abc] :source :zones)]
-    (is (= [{:auto/left X} {:auto/right Y :group/c Z} {} frames] (mapv #(run frames g %) [0.0 1.0 2.0 3.0]))
-        "each zone keeps its own content, shown on its steps")
-    (is (identical? frames (run frames g 3.0)) "every row lit: the same map")
-    (is (identical? Y (:auto/right (run frames g 1.0))) "what stays is the same picture")
-    (is (= {:auto/right Y :group/c Z} (run frames (dissoc g :source) 1.0)) "Automatic gates when the cue draws nothing into All")
-    (is (= {:auto/right X} (run {[:auto/left :auto/right] X} g 1.0)) "a union key narrows to the step's places")))
-
-(deftest no-steps-is-the-identity-test
-  (let [frames {:all P :auto/left X}]
-    (doseq [g [(grid []) (dissoc (grid []) :steps) (grid nil) (grid {:type :sine :min 0.0 :max 1.0})]]
-      (is (identical? frames (run frames g 2.0)) (str "steps " (pr-str (:steps g)))))
-    (let [result (zone-remap/run-pattern frames (grid []) (ctx 2.0))]
-      (is (identical? frames (:frames result)))
-      (is (= 2 (:step result)) "it still has a step")
-      (is (nil? (:f result)) "and no key function"))
-    (is (= #{} (set (zone-remap/lit-set :steps (grid []) abc 0))))))
-
-(deftest steps-on-a-press-test
-  (let [g (grid [[:auto/left] [:auto/right] [:group/c] []] :step-on :hit)
-        at (fn [params n] (:frames (zone-remap/run-pattern {:all P} params (ctx 99.0 (when (pos? n) {:hit (press n 0.25)})))))]
-    (is (= [{:auto/left P} {:auto/right P} {:group/c P} {} {:auto/left P}] (mapv #(at g %) [0 1 2 3 4]))
-        "each HIT is one step: HIT's count in the tick's pulse view, whatever the beats")
-    (is (= {:group/c P} (at (assoc g :rate 2.0) 3)) "the rate is steps a press: 3 HITs at 2 is step 6, so 6 mod 4")
-    (is (= {:auto/right P} (:frames (zone-remap/run-pattern {:all P} (assoc g :step-on :zone-step) (ctx 7.0 {:zone-step (press 1 0.0)}))))
-        "the Zone step key")
-    (is (= {:auto/left P} (:frames (zone-remap/run-pattern {:all P} (assoc g :step-on :accent) (ctx 7.0 {:hit (press 5 0.0)}))))
-        "ACCENT's count, not HIT's: none yet, step 0")))
-
-(deftest steps-restart-on-a-press-test
-  (let [g (grid [[:auto/left] [:auto/right] [:group/c] [:auto/left :auto/right]] :restart-on :flash)
-        at (fn [t pulses] (:frames (zone-remap/run-pattern {:all P} g (ctx t pulses))))]
-    (is (= {:auto/left P} (at 7.25 {:flash (press 1 0.0)})) "a FLASH this tick: the first step again")
-    (is (= {:group/c P} (at 7.25 {:flash (press 2 2.5)})) "2.5 beats after the newest FLASH: step 2")
-    (is (= {:auto/right P} (at 5.0 {:hit (press 1 0.5)})) "before the first FLASH, its own clock: beat 5 is step 5 mod 4")))
-
-(deftest offset-moves-the-playhead-test
-  (let [steps [[:auto/left] [:auto/right] [:group/c] [] [:auto/left :auto/right] [:auto/right :group/c] [:auto/left :group/c] abc]
-        at (fn [more t] (run {:all P} (merge (grid steps) more) t))]
-    (is (= {[:auto/left :auto/right] P} (at {:offset 4.0} 0.0)) "offset 4: step 4 at the start")
-    (is (= {[:auto/right :group/c] P} (at {:offset 4.0} 1.0)) "then a step a beat")
-    (is (= 12 (zone-remap/pattern-step (assoc (grid steps) :offset 4.0) (ctx 8.0))) "the step itself goes on: the playhead is step mod 8")
-    (testing "a Step modulator on Offset with the palette [0 4] (resolved before the stage): each value jumps the grid half way round"
-      (is (= [{:auto/right P} {[:auto/right :group/c] P}] (mapv #(at {:offset %} 1.0) [0.0 4.0]))))
-    (testing "rate 0 and a Fader on Offset from 0 to 7.9: the fader scrubs the grid by hand"
-      (is (= [{:auto/left P} {} {[:auto/left :group/c] P} {[:auto/left :auto/right :group/c] P}]
-             (mapv #(at {:rate 0.0 :offset %} 12.34) [0.0 3.5 6.2 7.9]))))))
-
 (def ^:private pool
   [:auto/left :auto/right :group/c :group/d :group/e :all :graphics :auto/left :auto.laser/p2
    [:auto/left :auto/right] [:all :group/c] [:graphics :auto/left :group/d]])
@@ -327,17 +211,12 @@
   (let [pick (fn [xs] (nth xs (.nextInt rnd (count xs))))
         ks (distinct (repeatedly (inc (.nextInt rnd 5)) #(pick pool)))
         frames (into {} (map-indexed (fn [j k] [k (pic (inc (.nextInt rnd 40)) (+ i (/ (inc j) 10.0)))])) ks)
-        style (pick [:alternate :chase :ping-pong :random :shift :swap :steps])
-        zones (vec (distinct (repeatedly (.nextInt rnd 6) #(pick [:auto/left :auto/right :group/c :group/d :group/e :graphics :lane/lasers :auto/left]))))
-        grid-rnd (java.util.Random. (+ 7 i))
-        grid-pick (fn [xs] (nth xs (.nextInt grid-rnd (count xs))))
-        steps (vec (repeatedly (.nextInt grid-rnd 9)
-                               #(vec (distinct (repeatedly (.nextInt grid-rnd 4) (fn [] (grid-pick [:auto/left :auto/right :group/c :group/d :graphics :auto/left])))))))]
+        style (pick [:alternate :chase :ping-pong :random :shift :swap])
+        zones (vec (distinct (repeatedly (.nextInt rnd 6) #(pick [:auto/left :auto/right :group/c :group/d :group/e :graphics :lane/lasers :auto/left]))))]
     {:frames frames
      :params {:style style :zones zones :source (pick [:auto :picture :zones]) :from (pick [:all :auto/left :graphics :any])
               :width (inc (.nextInt rnd 3)) :seed (.nextInt rnd 10) :path (pick [:loop :bounce])
-              :rate (pick [1.0 0.5 2.0 -1.0 0.0]) :offset (pick [0.0 1.0 2.5 -3.0])
-              :steps steps}
+              :rate (pick [1.0 0.5 2.0 -1.0 0.0]) :offset (pick [0.0 1.0 2.5 -3.0])}
      :t (* 0.25 (.nextInt rnd 64))}))
 
 (defn- pictures-in

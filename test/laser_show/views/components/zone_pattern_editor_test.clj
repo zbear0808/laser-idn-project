@@ -1,7 +1,7 @@
 (ns laser-show.views.components.zone-pattern-editor-test
-  "What the pattern editor says (zones plan Z5, 07 §7.1, §7.2): the Pattern
-   chip's text and tooltip, the rows each style shows, a cell's tooltip, and
-   how a pattern folds onto this rig."
+  "What the pattern editor says (zones plan Z5, 07 §7.1, §7.2): a pattern's
+   text and tooltip, the rows each style shows, a cell's tooltip, and how a
+   pattern folds onto this rig."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -24,12 +24,6 @@
   (is (= "Shift · Left → Right" (zone-pattern-editor/chip-text (preset :shift :cue) names)) "its preset, over Left and Right (zone maps removal Q1)")
   (is (= "Shift · Left → Right → Graphics → Laser 1" (zone-pattern-editor/chip-text (preset :shift :cue :zones [:auto/left :auto/right :graphics :auto.laser/p1]) names)))
   (is (= "None" (zone-pattern-editor/chip-text (assoc (preset :swap :cue) :enabled? false) names)) "a disabled one is none")
-  (testing "a step grid: its length and rows (zones plan Z6)"
-    (is (= "Steps · 8 · Left Right" (zone-pattern-editor/chip-text (preset :steps :cue) names)))
-    (is (= "Zone pattern: Steps. Moves the All picture on 8 steps over Left Right, 2 steps a beat, from the cue's start."
-           (zone-pattern-editor/chip-tooltip (preset :steps :cue) names)))
-    (is (= "Zone pattern: Steps on 8 steps over Left Right, 2 steps a beat (show beats)"
-           (zone-pattern-editor/cell-tooltip (:params (preset :steps :cell)) names))))
   (testing "its tooltip says what it does, in the doc's words"
     (is (= "Zone pattern: Alternate. Moves the All picture Left ⇄ Right, 1 step a beat, from the cue's start."
            (zone-pattern-editor/chip-tooltip (preset :alternate :cue) names)))
@@ -62,9 +56,7 @@
     (is (= (into base [:source :rate :step-on :clock :restart-on :offset :width :seed]) (zone-pattern-editor/rows :random :clock)) "Random: Width and Seed")
     (is (= (into base [:rate :step-on :clock :restart-on :offset]) (zone-pattern-editor/rows :shift :clock)) "Shift moves what's in the zones: no Moves")
     (is (= (into base [:rate :step-on :offset]) (zone-pattern-editor/rows :swap :hit)) "on a press: no Count from, no Restart on")
-    (is (= [:style :follow-pads? :steps :source :rate :step-on :clock :restart-on :offset] (zone-pattern-editor/rows :steps :clock))
-        "a step grid (zones plan Z6): its small grid in place of Zones, whose rows are the grid's")
-    (is (some #{:steps} (zone-pattern-editor/rows nil :clock)) "a style a modulator picks: the grid's row too")
+    (is (not-any? #{:steps} (zone-pattern-editor/rows nil :clock)) "a style a modulator picks: no grid, steps are a cue's (target steps P2)")
     (is (= :pair (zone-pattern-editor/lane-mode :swap)) "Swap's zones are two pickers")
     (is (= :list (zone-pattern-editor/lane-mode :chase)))))
 
