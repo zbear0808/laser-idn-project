@@ -13,8 +13,7 @@ The verify-skill record `scripts/tlc_test.clj` reads, around the two specs from 
 |---|---|---|
 | `NoSendAfterClose` | P1 | no frame is sent to a session after its close |
 
-```text
-Sync: 8bc04d9c  (move it only after confirming the models describe the code at the new commit)
-Covers: src/laser_show/backend/streaming_engine.clj,
-        docs/OUTPUT_DRIVERS.md §1.7
-```
+Sync: `8bc04d9c` (move it only after confirming the models describe the code at the new commit)
+
+Covers: `src/laser_show/backend/streaming_engine.clj`,
+  `docs/OUTPUT_DRIVERS.md` §1.7
