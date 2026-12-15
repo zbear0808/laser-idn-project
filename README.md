@@ -240,9 +240,9 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 | Fader | |
 |---|---|
 | **1 Intensity** | master brightness (the Master effect cell a new project has); full until moved |
-| **2 Morph** | whatever the vibe wires to it (**Add Morph to** on the Vibes tab: size, spin or colour); nothing until wired |
+| **2 Morph** | whatever the vibe wires to it (**Add Morph to** in the Morph meter's right-click menu on the Perform tab: size, spin or colour); nothing until wired |
 
-**Setup:** make cues on the Grid tab → on the Vibes tab add vibes (**New vibe**, or **One per grid row**) and click cells into each slot → **Learn all** and press your five keys in order, and **Learn** each fader and move it → play on the Perform tab. The tab's checklist says what is left, its lint what to fix (the tab's label counts the errors).
+**Setup:** make cues on the Grid tab → on the Vibes tab add vibes (**New vibe**, or **One per grid row**) and click cells into each slot → on the Perform tab, **Learn all** and press your five keys in order, and right-click each fader's meter, **Learn Fader…**, and move it → play. The tab's checklist says what is left, its lint what to fix (the tab's label counts the errors).
 
 ![The Vibes tab: the Shapes vibe's HIT pool, four cues from row A](docs/images/vibes.png)
 
