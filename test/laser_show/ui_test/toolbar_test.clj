@@ -330,12 +330,12 @@
       (is (= items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])) "Delete doesn't clear the cell")
       (is (instance? TextInputControl (focus-owner))))))
 
-(deftest escape-in-the-bpm-field-turns-blackout-on-test
+(deftest escape-in-the-bpm-field-turns-estop-on-test
   (let [robot (ui/robot)]
     (ui/focus! robot "#bpm-input")
     (events/write-state! assoc-in [:playback :playing?] true)
     (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
+    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))))
     (is (= "TextField#bpm-input" (focus-desc)) "the focus stays in the field")))
 
 (deftest a-click-off-the-bpm-field-applies-it-test
@@ -358,13 +358,13 @@
       (is (= "TextField#bpm-input" (focus-desc)))
       (is (= "140" (ui/node-text "#bpm-input"))))))
 
-(deftest blackout-darkens-the-engines-while-the-event-thread-is-busy-test
-  (let [robot (ui/robot)
-        fake (dac/start!)
+(defn- toolbar-dark-while-busy!
+  [robot button flag]
+  (let [fake (dac/start!)
         busy (promise)
         gate (promise)
         lit? #(seq (:samples %))
-        blackout? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
+        on? #(true? (get-in (state/get-raw-state) [:vibe-runtime flag]))]
     (try
       (events/write-state! #(-> %
                                 (assoc :projectors {:a {:name "Fake" :host "127.0.0.1" :port (:port fake) :service-id 1
@@ -377,17 +377,29 @@
       (is (dac/wait-for! #(some lit? (dac/frames fake)) 5000) "the circle reaches the DAC")
       (events/dispatch! {:event/type :dev/write-state :f (fn [s] (deliver busy true) @gate s) :args []})
       (is (deref busy 2000 false) "the event thread is busy")
-      (ui/mouse-click! robot "#blackout-btn")
+      (ui/mouse-click! robot button)
       (let [clicked (System/nanoTime)
             after #(dac/frames fake :since-ns (+ clicked 34000000))]
         (is (true? (dark-latch/engaged?)) "latched on the FX thread, by the press itself")
         (is (dac/wait-for! #(<= 3 (count (after))) 2000))
         (is (not-any? lit? (after)) "dark from two intervals after the press")
-        (is (not (blackout?)) "while the event thread hasn't handled the press")
+        (is (not (on?)) "while the event thread hasn't handled the press")
         (is (not (realized? gate))))
       (deliver gate true)
-      (ui/wait-for! blackout?)
+      (ui/wait-for! on?)
+      (when (= :blackout? flag)
+        (testing "the show clock releases BLACKOUT's latch once it has drawn the dark, and Play lights again"
+          (ui/wait-for! #(not (dark-latch/engaged?)))
+          (let [t (System/nanoTime)]
+            (events/dispatch! {:event/type :transport/play})
+            (is (dac/wait-for! #(some lit? (dac/frames fake :since-ns t)) 5000)))))
       (finally
         (deliver gate true)
         (output-runtime/drain! 2000)
         (dac/stop! fake)))))
+
+(deftest estop-darkens-the-engines-while-the-event-thread-is-busy-test
+  (toolbar-dark-while-busy! (ui/robot) "#estop-btn" :estop?))
+
+(deftest blackout-darkens-the-engines-while-the-event-thread-is-busy-test
+  (toolbar-dark-while-busy! (ui/robot) "#blackout-btn" :blackout?))

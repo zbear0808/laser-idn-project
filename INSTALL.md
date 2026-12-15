@@ -6,7 +6,7 @@ This is an alpha: a test build for people who already run lasers. Read Laser saf
 
 **Lasers can blind people and start fires.** This is alpha software. It is not a safety system and has no audience-scanning safety: it does not calculate exposure limits, detect a stopped or slow beam, or know where your scanners really point. Its safety zone clips only what it sends.
 
-Use a projector with a hardware interlock, an emergency stop within reach, and scan-fail protection. Start at low power with a beam stop, and leave a margin around every zone. Stop streaming and BLACKOUT are software controls: if the app, the computer or the network stops, what the projector shows is up to the projector.
+Use a projector with a hardware interlock, an emergency stop within reach, and scan-fail protection. Start at low power with a beam stop, and leave a margin around every zone. Stop streaming, E-STOP and BLACKOUT are software controls: if the app, the computer or the network stops, what the projector shows is up to the projector.
 
 Never scan an audience unless you are qualified and it is legal where you are (in the US it needs an FDA variance). Provided without warranty (GPL-3.0 §15–16); you are responsible for how you use it.
 

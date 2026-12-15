@@ -270,13 +270,13 @@ On Windows with Documents redirected to OneDrive: the Open and Save As choosers 
 
 **If not:** the machine-settings plan's app-dirs module, where it finds Documents and %LOCALAPPDATA%.
 
-## H21 · BLACKOUT's 1 s hold from real controls (P2)
+## H21 · E-STOP's 1 s hold, and BLACKOUT from real controls (P2)
 
-**Why:** dark-means-dark (`plans/2026-12-03-dark-means-dark/`) brings the light back only when BLACKOUT is held for 1 s and let go. A touch press, a MIDI note and a TouchOSC button each deliver the press and the release differently, and only the fake inputs have been tested.
+**Why:** E-STOP clears only when its toolbar button is held for 1 s and let go (`plans/2026-12-15-estop-and-blackout/`); BLACKOUT goes dark at every press, and the show clock releases its dark latch once it has drawn the dark. A touch press, a MIDI note and a TouchOSC button each deliver the press and the release differently, and only the fake inputs have been tested.
 
-With a projector streaming and BLACKOUT on: a 1 s hold and release brings the light back from (a) the toolbar button on a touch screen, (b) a MIDI note learned for BLACKOUT, (c) a TouchOSC button that sends its release. A tap from each leaves it dark and shows the "hold 1 s" notice.
+With a projector streaming: (a) on a touch screen, E-STOP's button held 1 s and let go clears it, and a tap leaves it on with the "hold 1 s" notice; (b) BLACKOUT from a learned MIDI note and from a TouchOSC button goes dark at once on every press, never flashes the old look, and the next cue or Space brings the light back.
 
-**If not:** `vibes/engine.clj`'s BLACKOUT hold, and the input's release path (`input/`).
+**If not:** `vibes/engine.clj`'s E-STOP hold and BLACKOUT, `events/latching.clj` and the show clock's latch release, and the input's release path (`input/`).
 
 ## H22 · Diagnostics on each OS (P2)
 

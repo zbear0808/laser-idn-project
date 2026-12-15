@@ -21,8 +21,8 @@
 
 (defn- start-show
   [state k]
-  (update state :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0
-                                                                   :dark? (ex/blackout? state)}))
+  (update state :playback cue-timing/activate-cue k (random-uuid)
+          (assoc (ex/start-opts state) :timeline? true :start-beat 0.0)))
 
 (defn- stop-show [state k]
   (update state :playback cue-timing/deactivate-cue k))
@@ -98,7 +98,7 @@
                   (if (playback/chases? show)
                     state
                     (cond-> (start-show state k)
-                      (not (ex/blackout? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
+                      (not (ex/estop? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
     {:state state}))
 
 (defn- by-hand-refusal

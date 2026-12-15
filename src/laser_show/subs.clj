@@ -203,31 +203,43 @@
 
 (defn dark-status
   "What keeps the show dark, for the toolbar's chip and Perform's banner: {:state
-   (:blackout or :stopped) :held n :chip :tooltip :line}; nil while the show plays and
-   BLACKOUT is off, or while it is stopped with nothing held."
+   (:estop, :blackout or :stopped) :held n :chip :tooltip :line}; nil while E-STOP
+   and BLACKOUT are off and the show plays, or is stopped with nothing held."
   [context]
-  (let [blackout? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+  (let [estop? (true? (fx/sub-val context get-in [:vibe-runtime :estop?]))
+        blackout? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
         held (fx/sub-ctx context held-cue-count)]
     (cond
+      estop?
+      {:state :estop :held held
+       :chip "E-STOP"
+       :tooltip "Nothing lights until E-STOP is held for 1 s. Every cue stopped, and none comes back when it clears."
+       :line "E-STOP · hold E-STOP 1 s to clear it"}
+
       blackout?
-      {:state :blackout :held held
-       :chip (str "BLACKOUT · " (cues-held-text held))
-       :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."
-       :line (if (zero? held)
-               "BLACKOUT · hold BLACKOUT 1 s to bring the light back"
-               (str "BLACKOUT · " (cues-held-text held) " · hold BLACKOUT 1 s to bring them back"))}
+      (let [chip (if (zero? held) "BLACKOUT" (str "BLACKOUT · " (cues-held-text held)))]
+        {:state :blackout :held held :chip chip
+         :tooltip "Dark until something starts. Space brings back what was playing; a cue you start now plays on its own."
+         :line (if (zero? held)
+                 "BLACKOUT · start something to bring the light back"
+                 (str chip " · Space brings them back"))})
 
       (pos? held)
       (let [chip (str "STOPPED · " (cues-held-text held))]
         {:state :stopped :held held :chip chip :line chip
-         :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}))))
+         :tooltip "Space brings them back. A cue you start now plays on its own, and these are let go."}))))
 
-(defn blackout-control
-  "The toolbar's BLACKOUT button: {:on? :held-at}, :held-at the ms the hold that
-   brings the light back began, nil while none is down."
+(defn estop-control
+  "The toolbar's E-STOP button: {:on? :held-at}, :held-at the ms the hold that
+   clears it began, nil while none is down."
   [context]
-  {:on? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
-   :held-at (fx/sub-val context get-in [:vibe-runtime :held :blackout :at])})
+  {:on? (true? (fx/sub-val context get-in [:vibe-runtime :estop?]))
+   :held-at (fx/sub-val context get-in [:vibe-runtime :held :estop :at])})
+
+(defn blackout-on?
+  "Is BLACKOUT on: pressed, and nothing started since?"
+  [context]
+  (true? (fx/sub-val context get-in [:vibe-runtime :blackout?])))
 
 (defn cue-label-data
   "The label of the cue at [col row]: cue-chains/grid-content's {:first-preset-id

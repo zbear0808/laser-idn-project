@@ -12,7 +12,7 @@ Each row is one test in `laser-show.events.dark-contract-test` (rows R1–R19 ke
 | R4 | playing, stopped or idle | Esc (Transport → E-STOP) | the item reads `E-STOP`, enabled; E-STOP on, nothing lit. While on it reads `E-STOP is on`, disabled, and Esc never clears it |
 | R5 | a learn waits | Esc | the learn cancels, nothing else |
 | R6 | vibe world (bed, HIT, a grid cue) | toolbar `#estop-btn` press and release | E-STOP on, **nothing held** (every cue let go); a tap while on: still on; a 1 s hold: cleared, **nothing lit, nothing held** |
-| R7 | vibe world, a test pattern | Perform's BLACKOUT pad press | dark: transport stopped, grid cue held, voices off, FX off, test pattern off, `:blackout? true`, no hold recorded; a second press and a release: the same; its learned note: the same |
+| R7 | vibe world, a test pattern | Perform's BLACKOUT pad press | dark: transport stopped, the grid cue and the bed held, HIT/ACCENT/FLASH off, the FX set kept, test pattern off, `:blackout? true`, no hold recorded; a second press, a tap or a hold: the same; its learned note: the same |
 | R8 | E-STOP on | a click | nothing lit; it joins the held; no `:cue` pulse; voices stay off |
 | R9 | E-STOP on | Play | nothing lit; notice `E-STOP is on. Hold E-STOP for 1 s to clear it.` |
 | R10 | E-STOP on | HIT, ACCENT, FLASH, VIBE, BLACKOUT press and release | playback and voices unchanged |
@@ -25,7 +25,7 @@ Each row is one test in `laser-show.events.dark-contract-test` (rows R1–R19 ke
 | R17 | any | the toolbar | no `#play-btn` or `#stop-btn`; `#retrigger-btn`, `#estop-btn`, `#blackout-btn`; a saved `{:type :stop-all}` binding does nothing |
 | R18 | E-STOP on, its hold down | focus lost, the watchdog | the hold goes, E-STOP stays on; a late release does nothing |
 | R19 | a moved cell held, stopped or after BLACKOUT | undo, redo | the transport stays stopped; the emptied cell's intent goes |
-| R20 **NEW** | BLACKOUT world (R7 after) | a click; a show's start; HIT; Play | each lights (a start alone, held let go; Play the held); `:blackout? false` after |
+| R20 **NEW** | BLACKOUT world (R7 after) | a click; a show's start; HIT; Play | each lights and brings the held cues and the bed back with it (Play: only those); the FX set on; no test pattern; `:blackout? false` after |
 | R21 **NEW** | BLACKOUT world | the rotation due; a vibe edit of the bed | nothing lights; `:blackout?` stays |
 | R22 **NEW** | idle | BLACKOUT press through `events.latching` | the latch engaged, the press stamped with its generation, `[:vibe-runtime :latch-gen]` that generation |
 | R23 **NEW** | E-STOP on | BLACKOUT press through `events.latching` | E-STOP stays on; `:latch-gen` unchanged, so the latch waits for E-STOP's clear |
@@ -37,8 +37,8 @@ Each row is one test in `laser-show.events.dark-contract-test` (rows R1–R19 ke
 ```clojure
 ;; R7: Perform's BLACKOUT pad, pressed twice
 {:event/type :vibe/press :role :blackout :src :pad :dark-latch/gen 4}
-;; => [:vibe-runtime] {:blackout? true :estop? false :latch-gen 4 :voices {} :held {} :fx-on []}
-;;    [:playback]     {:playing? false :active-cues {[2 0] {...}}}
+;; => [:vibe-runtime] {:blackout? true :estop? false :latch-gen 4 :voices {:bed {...}} :held {} :fx-on [[0 3]]}
+;;    [:playback]     {:playing? false :active-cues {[2 0] {...} [0 1] {...}}}
 ;;    :dispatch       {:event/type :transport/stop :reason :blackout}
 
 ;; R6 / R12: the toolbar's E-STOP
@@ -53,5 +53,5 @@ Each row is one test in `laser-show.events.dark-contract-test` (rows R1–R19 ke
 
 ;; R20: after BLACKOUT, a start
 {:event/type :grid/trigger-cell :col 1 :row 0}
-;; => [:playback] {:playing? true :active-cues {[1 0] {...}}}  [:vibe-runtime :blackout?] false
+;; => [:playback] {:playing? true :active-cues {[1 0] {...} [2 0] {...} [0 1] {...}}}  [:vibe-runtime :blackout?] false
 ```

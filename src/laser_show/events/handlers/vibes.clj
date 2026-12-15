@@ -54,8 +54,8 @@
   [state event]
   (let [result (engine/release state event)]
     (cond-> result
-      (and (true? (get-in state [:vibe-runtime :blackout?]))
-           (false? (get-in result [:state :vibe-runtime :blackout?])))
+      (and (true? (get-in state [:vibe-runtime :estop?]))
+           (false? (get-in result [:state :vibe-runtime :estop?])))
       (assoc :output/release-dark-latch {:gen (:dark-latch/gen event)}))))
 
 (defn- handle-window-focus
@@ -166,13 +166,13 @@
   [{:keys [event/type state vibe] :as event}]
   (case type
     :vibe/press (touch-look (and (contains? look-roles (:role event))
-                                 (not (get-in state [:vibe-runtime :blackout?])))
+                                 (not (get-in state [:vibe-runtime :estop?])))
                             event
                             (engine/press state event))
     :vibe/release (release state event)
     :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
-    :vibe/blackout-on (engine/blackout-on state event)
+    :vibe/estop-on (engine/estop-on state event)
 
     :vibe/arm (engine/arm state event)
     :vibe/advance (engine/advance state event)

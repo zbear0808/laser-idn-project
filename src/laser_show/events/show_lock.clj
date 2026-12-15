@@ -3,7 +3,7 @@
    events that would move or remove what the show is built from (cells, vibes,
    projectors, groups, targets, patterns, undo, the file) are refused with a
    notice; what a performer plays never is. A safety zone edit goes through
-   unless it makes a zone larger (Q-Z1-5 A). Inside it only timing/wrap-blackout."
+   unless it makes a zone larger (Q-Z1-5 A). Inside it only timing/wrap-dark."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]

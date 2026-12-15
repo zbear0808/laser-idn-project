@@ -148,18 +148,18 @@
 (defn- transport-menu-items
   [context]
   (let [playing? (fx/sub-ctx context subs/playing?)
-        dark? (:on? (fx/sub-ctx context subs/blackout-control))]
+        estop? (:on? (fx/sub-ctx context subs/estop-control))]
     [{:fx/type :menu-item
       :text (if playing? "Stop" "Play")
       :accelerator [:space]
       :on-action {:event/type (if playing? :transport/stop :transport/play)}}
      
      {:fx/type :menu-item
-      :id "transport-blackout-item"
-      :text (if dark? "BLACKOUT is on" "BLACKOUT")
+      :id "transport-estop-item"
+      :text (if estop? "E-STOP is on" "E-STOP")
       :accelerator [:escape]
-      :disable dark?
-      :on-action {:event/type :vibe/blackout-on}}
+      :disable estop?
+      :on-action {:event/type :vibe/estop-on}}
      
      {:fx/type :menu-item
       :text "Retrigger"

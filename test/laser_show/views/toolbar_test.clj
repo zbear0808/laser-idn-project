@@ -87,7 +87,7 @@
     (is (= "Open a stream to every laser that is on." (desc/tooltip off "stream-btn")))
     (is (= "Stop streaming" (:text (desc/by-id on "stream-btn"))) "not the transport's Stop")
     (is (= (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
+                "E-STOP (Esc) goes dark at once and keeps the streams open.")
            (desc/tooltip on "stream-btn")))))
 
 (deftest the-toolbar-has-no-play-button-test

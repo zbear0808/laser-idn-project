@@ -60,10 +60,14 @@
                      (fx/swap-context assoc-in [:config :vibes :library :vibe-1 :accent :cells] [])
                      (press :accent 1000))]
         (is (= {:hit nil :accent :empty-pool :flash nil :vibe nil :blackout nil} (update-vals (pads ctx') :problem)))))
-    (testing "BLACKOUT dims the other four and shows it is on"
+    (testing "BLACKOUT shows it is on, and the others stay live: a press brings the light back"
       (let [ctx' (press ctx :blackout 1000)]
-        (is (= {:hit true :accent true :flash true :vibe true :blackout false} (update-vals (pads ctx') :dim?)))
+        (is (= {:hit false :accent false :flash false :vibe false :blackout false} (update-vals (pads ctx') :dim?)))
         (is (true? (:on? (fx/sub-ctx ctx' vibe-subs/vibe-pad :blackout))))))
+    (testing "E-STOP dims all five"
+      (let [ctx' (press ctx :estop 1000)]
+        (is (every? true? (vals (update-vals (pads ctx') :dim?))))
+        (is (false? (:on? (fx/sub-ctx ctx' vibe-subs/vibe-pad :blackout))))))
     (testing "invariant 8: with no vibes every pad is dim"
       (let [ctx' (fx/swap-context ctx assoc-in [:config :vibes] library/empty-library)]
         (is (every? true? (vals (update-vals (pads ctx') :dim?))))
@@ -90,7 +94,7 @@
              (mapv (juxt :id :current? :next?)
                    (fx/sub-ctx (fx/swap-context ctx update-in [:config :vibes :order] subvec 0 1) vibe-subs/vibe-strip)))))
     (testing "the header"
-      (is (= {:name "Shapes" :color "#4A90D9" :energy 2 :rotation :active :blackout? false :banner nil :learning nil}
+      (is (= {:name "Shapes" :color "#4A90D9" :energy 2 :rotation :active :dark? false :banner nil :learning nil}
              (fx/sub-ctx ctx vibe-subs/vibe-header)))
       (is (= :hit (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :vibe :role :hit})
                                          vibe-subs/vibe-header))))
@@ -149,23 +153,29 @@
         (is (some? (in-state ctx' :playback :active-cues cell)))
         (is (nil? (:playing (fx/sub-ctx ctx' vibe-subs/vibe-pad :hit))))))))
 
-(deftest blackout-banner-is-honest-test
-  (testing "the banner counts the cues BLACKOUT holds: a grid cue started during it waits held (dark-means-dark R8)"
-    (let [ctx (-> (context (vibe-state))
-                  (handle {:event/type :vibe/press :role :hit :time 1000})
-                  (handle {:event/type :vibe/press :role :blackout :time 1100}))
-          banner #(:banner (fx/sub-ctx % vibe-subs/vibe-header))
-          one (handle ctx {:event/type :grid/activate-cell :col 7 :row 0})
-          two (handle one {:event/type :grid/activate-cell :col 5 :row 0})]
-      (is (= "BLACKOUT · hold BLACKOUT 1 s to bring the light back" (banner ctx)))
-      (is (true? (in-state one :vibe-runtime :blackout?)) "the vibe keys stay off")
-      (is (false? (in-state one :playback :playing?)) "and the room stays dark")
-      (is (= "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back" (banner one)))
-      (is (= "BLACKOUT · 2 cues held · hold BLACKOUT 1 s to bring them back" (banner two)))
-      (is (nil? (banner (-> one
-                            (handle {:event/type :vibe/press :role :blackout :time 2000})
-                            (handle {:event/type :vibe/release :role :blackout :time 3000}))))
-          "BLACKOUT off"))))
+(deftest dark-banner-is-honest-test
+  (let [banner #(:banner (fx/sub-ctx % vibe-subs/vibe-header))
+        lit (-> (context (vibe-state))
+                (handle {:event/type :vibe/press :role :hit :time 1000})
+                (handle {:event/type :grid/activate-cell :col 7 :row 0}))]
+    (testing "the banner counts the cues BLACKOUT holds, and says what brings them back"
+      (let [dark (handle lit {:event/type :vibe/press :role :blackout :time 1100})]
+        (is (true? (in-state dark :vibe-runtime :blackout?)))
+        (is (= "BLACKOUT · 1 cue held · Space brings them back" (banner dark)))
+        (is (= "BLACKOUT · start something to bring the light back"
+               (banner (handle (context (vibe-state)) {:event/type :vibe/press :role :blackout :time 1100}))))
+        (is (nil? (banner (fx/swap-context (handle dark {:event/type :transport/play}) assoc-in [:vibe-runtime :blackout?] false)))
+            "BLACKOUT off, playing: no banner")))
+    (testing "E-STOP: a grid cue started during it waits held, and the banner says how E-STOP clears (R8)"
+      (let [dark (handle lit {:event/type :vibe/press :role :estop :time 1100})
+            one (handle dark {:event/type :grid/activate-cell :col 5 :row 0})]
+        (is (= "E-STOP · hold E-STOP 1 s to clear it" (banner dark)))
+        (is (false? (in-state one :playback :playing?)) "the room stays dark")
+        (is (= "E-STOP · hold E-STOP 1 s to clear it" (banner one)))
+        (is (nil? (banner (-> one
+                              (handle {:event/type :vibe/press :role :estop :time 2000})
+                              (handle {:event/type :vibe/release :role :estop :time 3000}))))
+            "E-STOP cleared")))))
 
 (deftest cell-vibes-ignores-other-cells-test
   (let [ctx (context (vibe-state))

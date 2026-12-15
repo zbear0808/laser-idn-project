@@ -109,8 +109,8 @@
     (testing "the app's one handler: the renderer's map event handler, latching on the calling thread, then queued on its own agent on the event thread"
       (is (identical? (:handler app) (get-in args [:opts :fx.opt/map-event-handler])))
       (is (= 1 (count async)))
-      ((:handler app) {:event/type :vibe/release :role :blackout})
-      (is (= [{:event/type :vibe/release :role :blackout :dark-latch/gen (dark-latch/generation)}]
+      ((:handler app) {:event/type :vibe/release :role :estop})
+      (is (= [{:event/type :vibe/release :role :estop :dark-latch/gen (dark-latch/generation)}]
              @(get-in async [0 :queued])))
       (is (identical? @#'app/agent-error-handler (get-in async [0 :options :error-handler])))
       (is (identical? events/event-executor (get-in async [0 :options :fx/executor]))))

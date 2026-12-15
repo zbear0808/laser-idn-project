@@ -1,5 +1,5 @@
 (ns laser-show.views.toolbar
-  "Toolbar component with transport controls, BLACKOUT, BPM, beat indicator, and
+  "Toolbar component with Retrigger, E-STOP and BLACKOUT, BPM, beat indicator, and
    connection status."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
@@ -35,25 +35,25 @@
                       (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/restore-hold-ms)))
                       0.0)))
 
-(defn- blackout-button
+(defn- estop-button
   [{:keys [fx/context]}]
-  (let [{:keys [on? held-at]} (fx/sub-ctx context subs/blackout-control)
+  (let [{:keys [on? held-at]} (fx/sub-ctx context subs/estop-control)
         held? (some? held-at)
-        pointer {:event/type :vibe/pointer :role :blackout}]
+        pointer {:event/type :vibe/pointer :role :estop}]
     {:fx/type :v-box
      :alignment :center
      :children [{:fx/type :label
-                 :id "blackout-btn"
-                 :text (if on? "BLACKOUT ON · hold 1 s" "BLACKOUT")
+                 :id "estop-btn"
+                 :text (if on? "E-STOP ON · hold 1 s" "E-STOP")
                  :focus-traversable false
                  :max-height Double/MAX_VALUE
-                 :style-class (cond-> ["blackout-btn"]
-                                on? (conj "blackout-btn-on")
-                                held? (conj "blackout-btn-held"))
+                 :style-class (cond-> ["estop-btn"]
+                                on? (conj "estop-btn-on")
+                                held? (conj "estop-btn-held"))
                  :tooltip {:fx/type :tooltip
                            :text (if on?
-                                   "Hold for 1 s, then let go: the held cues and the vibe's bed come back."
-                                   "BLACKOUT · Esc. Every laser dark now, test patterns too, and it stays dark: cue presses wait. Hold it for 1 s to bring the light back.")}
+                                   "Hold for 1 s, then let go: E-STOP clears. Nothing comes back by itself; start what you want."
+                                   "E-STOP · Esc. Every laser dark now, test patterns too, and every cue stops. Nothing lights until you hold it for 1 s.")}
                  :on-mouse-pressed pointer
                  :on-mouse-released pointer
                  :on-touch-pressed pointer
@@ -63,8 +63,8 @@
                  :every-ms 40
                  :sample-every-interval? true
                  :desc {:fx/type :progress-bar
-                        :id "blackout-hold-bar"
-                        :style-class ["progress-bar" "blackout-hold-bar"]
+                        :id "estop-hold-bar"
+                        :style-class ["progress-bar" "estop-hold-bar"]
                         :max-width Double/MAX_VALUE
                         :focus-traversable false
                         :mouse-transparent true
@@ -72,6 +72,28 @@
                         :user-data held-at
                         :visible held?
                         :managed held?}}]}))
+
+(defn- blackout-button
+  [{:keys [fx/context]}]
+  (let [pointer {:event/type :vibe/pointer :role :blackout}]
+    {:fx/type :label
+     :id "blackout-btn"
+     :text "BLACKOUT"
+     :focus-traversable false
+     :style-class (cond-> ["blackout-btn"]
+                    (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
+     :tooltip {:fx/type :tooltip
+               :text "BLACKOUT. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key, or Space for what was playing."}
+     :on-mouse-pressed pointer
+     :on-touch-pressed pointer}))
+
+(defn- dark-controls
+  [_]
+  {:fx/type :h-box
+   :spacing 8
+   :alignment :center
+   :children [{:fx/type estop-button}
+              {:fx/type blackout-button}]})
 
 (def trigger-mode-options
   "Options for global trigger mode dropdown."
@@ -221,8 +243,8 @@
 
 (defn- output-held-chip
   [{:keys [fx/context]}]
-  (let [{:keys [held chip tooltip]} (fx/sub-ctx context subs/dark-status)
-        shown? (boolean (and held (pos? held)))]
+  (let [{:keys [chip tooltip]} (fx/sub-ctx context subs/dark-status)
+        shown? (some? chip)]
     {:fx/type :label
      :id "output-held-chip"
      :text (str chip)
@@ -269,7 +291,7 @@
                   :tooltip {:fx/type :tooltip
                             :text (if running?
                                     (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                                         "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
+                                         "E-STOP (Esc) goes dark at once and keeps the streams open.")
                                     "Open a stream to every laser that is on.")}
                   :graphic {:fx/type fa/icon
                             :name :network-wired
@@ -287,7 +309,7 @@
    :alignment :center-left
    :children [{:fx/type retrigger-button}
               {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
-              {:fx/type blackout-button}
+              {:fx/type dark-controls}
               {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
               {:fx/type trigger-mode-selector}
               {:fx/type :separator :orientation :vertical}

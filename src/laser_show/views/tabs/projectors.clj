@@ -470,13 +470,13 @@
         brightness (fx/sub-ctx context projector-subs/calibration-brightness)
         projector (fx/sub-val context get-in [:projectors projector-id])
         streaming? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
-        blackout? (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+        estop? (boolean (fx/sub-val context get-in [:vibe-runtime :estop?]))
         enabled? (:enabled? projector true)
         projector-name (rig/display-name projector projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
-                blackout?
-                [(note "projector-pattern-note" "BLACKOUT is on: the test pattern and Identify stay off until the light comes back.")]
+                estop?
+                [(note "projector-pattern-note" "E-STOP is on: the test pattern and Identify stay off until it is cleared.")]
 
                 (and (not streaming?) calibrating?)
                 [(note "projector-pattern-note" "Not streaming: turn on Stream to see it on the laser")]
@@ -501,14 +501,14 @@
                                :text (if calibrating? "Hide test pattern" "Show test pattern")
                                :min-width :use-pref-size
                                :style-class [(if calibrating? "button-danger" "button-primary")]
-                               :disable (and blackout? (not calibrating?))
+                               :disable (and estop? (not calibrating?))
                                :on-action {:event/type :projectors/toggle-calibration
                                            :projector-id projector-id}}
                               {:fx/type :button
                                :id "projector-identify-button"
                                :text "Identify"
                                :min-width :use-pref-size
-                               :disable (or blackout? (not streaming?) (not enabled?))
+                               :disable (or estop? (not streaming?) (not enabled?))
                                :style-class ["button-secondary"]
                                :tooltip {:fx/type :tooltip :text "Flash this projector's test pattern for 3 seconds"}
                                :on-action {:event/type :projectors/identify

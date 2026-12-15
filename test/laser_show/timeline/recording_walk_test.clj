@@ -25,8 +25,7 @@
             [laser-show.timeline.recording-capture :as recording-capture]
             [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes]
-            [laser-show.vibes.engine :as engine])
+            [laser-show.timeline.takes :as takes])
   (:import [java.util SplittableRandom]))
 
 (def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
@@ -37,7 +36,6 @@
 
 (def ^:private tick (/ 1000.0 60))
 
-(def ^:private hold-ticks (long (Math/ceil (/ (inc engine/restore-hold-ms) tick))))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
 (def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005e2")
@@ -529,7 +527,7 @@
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
       :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout-restore]])
       :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout-restore]))
-      :blackout-restore (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick hold-ticks] [:blackout-up]])
+      :blackout-restore (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick 2] [:blackout-up] [:play]])
       :pause (cond-> w (get-in (:state w) [:playback :active-cues (shows/play-key (show-of (:state w)))]) (run-step [:toggle-play]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :touch (let [[_ kind v target] step
