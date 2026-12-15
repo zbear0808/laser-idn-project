@@ -51,7 +51,7 @@
     (is (ui/has-style-class? "#vibe-card-vibe-1" "vibe-card-selected") "nothing selected yet: the first")
     (ui/assert-text! "#vibe-name-field" "Shapes")
     (is (= ["HIT 4" "ACCENT 1" "FLASH A7" "BACKGROUND –"] (ui/texts ".vibe-slot")) "four tabs, named after the pads")
-    (is (ui/has-style-class? "#vibe-tab-hit" "vibe-slot-active"))
+    (ui/wait-for! #(ui/has-style-class? "#vibe-tab-hit" "vibe-slot-active"))
     (ui/assert-count! ".vibe-pick" 32)
     (is (= #{"#vibe-pick-0-0" "#vibe-pick-1-0" "#vibe-pick-2-0" "#vibe-pick-3-0"}
            (set (map #(str "#" (.getId ^Node %)) (ui/query-all ".vibe-pick-in"))))
@@ -74,10 +74,10 @@
     (is (every? :done? (library/checklist (state/get-raw-state))))
     (testing "the lint, while it has a row, then not"
       (is (= [] (library/lint (state/get-raw-state))) "the starter show with its five controls: nothing to fix")
-      (is (not (ui/visible? "#vibe-lint")))
+      (ui/wait-for! #(not (ui/visible? "#vibe-lint")))
       (events/write-state! update-in [:config :vibes :library :vibe-1 :hit :cells] conj [0 2])
       (ui/wait-for! #(ui/visible? "#vibe-lint"))
-      (is (= (mapv :text (library/lint (state/get-raw-state))) (ui/texts ".vibe-lint-row")))
+      (ui/wait-for! #(= (mapv :text (library/lint (state/get-raw-state))) (ui/texts ".vibe-lint-row")))
       (events/write-state! update-in [:config :vibes :library :vibe-1 :hit :cells] pop)
       (ui/wait-for! #(not (ui/visible? "#vibe-lint"))))))
 
@@ -131,7 +131,7 @@
     (testing "the BED slot holds one cell; HIT's cells say they are HIT's"
       (ui/click! robot "#vibe-tab-background")
       (ui/wait-for! #(ui/has-style-class? "#vibe-tab-background" "vibe-slot-active"))
-      (is (ui/has-style-class? "#vibe-slot-bed" "vibe-option-active") "nothing in it yet: the cue")
+      (ui/wait-for! #(ui/has-style-class? "#vibe-slot-bed" "vibe-option-active"))
       (ui/assert-text! "#vibe-pick-2-0-roles" "HIT")
       (ui/click! robot "#pick-cell-1-0")
       (ui/wait-for! #(= [1 0] (vibes :library :vibe-3 :bed)))
@@ -376,7 +376,7 @@
     (ui/assert-text! "#vibe-name-field" "Shapes copy")
     (ui/wait-for! #(and (vc-card-item-disabled? "vibe-1" "up") (not (vc-card-item-disabled? "vibe-1" "down"))))
     (ui/wait-for! #(not-any? (partial vc-card-item-disabled? "vibe-3") ["up" "down"]))
-    (is (vc-card-item-disabled? "vibe-2" "down") "the last can't move down")
+    (ui/wait-for! #(vc-card-item-disabled? "vibe-2" "down"))
     (testing "the middle card up, then down: each move goes from where it is now"
       (ui/fire-menu-item! "#vibe-card-vibe-3" {:id "vibe-card-vibe-3-up"})
       (ui/wait-for! #(= [:vibe-3 :vibe-1 :vibe-2] (vibes :order)))
@@ -452,7 +452,7 @@
       (ui/assert-text! "#vibe-reactions-flash" "Strobe")
       (ui/assert-text! "#vibe-tab-flash" "FLASH A7 + 1 fx"))
     (testing "VIBE's, on the BACKGROUND tab"
-      (is (nil? (ui/query "#vibe-tap-menu-vibe")) "not on FLASH's")
+      (ui/wait-for! #(nil? (ui/query "#vibe-tap-menu-vibe")))
       (ui/click! robot "#vibe-tab-background")
       (ui/wait-for! #(some? (ui/query "#vibe-tap-menu-vibe")))
       (is (= (tap-menu-texts [:vibe] {}) (ui/menu-texts "#vibe-tap-menu-vibe")))
@@ -588,18 +588,18 @@
     (is (nil? (ui/query "#vibe-slot-flash-cue")) "HIT has no switch")
     (ui/click! robot "#vibe-tab-flash")
     (ui/wait-for! #(= :flash-cue (get-in (state/get-raw-state) [:ui :vibes :slot])))
-    (is (ui/has-style-class? "#vibe-slot-flash-cue" "vibe-option-active") "Shapes' FLASH has a cue")
+    (ui/wait-for! #(ui/has-style-class? "#vibe-slot-flash-cue" "vibe-option-active"))
     (ui/assert-count! ".vibe-pick" 32)
     (ui/click! robot "#vibe-slot-flash-fx")
     (ui/wait-for! #(= :flash-fx (get-in (state/get-raw-state) [:ui :vibes :slot])))
     (ui/wait-for! #(= 32 (count (ui/query-all ".vibe-pick-fx"))))
-    (is (ui/has-style-class? "#vibe-tab-flash" "vibe-slot-active"))
+    (ui/wait-for! #(ui/has-style-class? "#vibe-tab-flash" "vibe-slot-active"))
     (testing "from another tab, FLASH opens on the cue it has"
       (ui/click! robot "#vibe-tab-hit")
       (ui/wait-for! #(= :hit (get-in (state/get-raw-state) [:ui :vibes :slot])))
       (ui/click! robot "#vibe-tab-flash")
       (ui/wait-for! #(= :flash-cue (get-in (state/get-raw-state) [:ui :vibes :slot])))
-      (is (ui/has-style-class? "#vibe-slot-flash-cue" "vibe-option-active")))
+      (ui/wait-for! #(ui/has-style-class? "#vibe-slot-flash-cue" "vibe-option-active")))
     (testing "BACKGROUND: the bed, then its effects"
       (ui/click! robot "#vibe-tab-background")
       (ui/wait-for! #(= :bed (get-in (state/get-raw-state) [:ui :vibes :slot])))
