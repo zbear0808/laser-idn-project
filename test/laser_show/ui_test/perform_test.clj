@@ -552,7 +552,7 @@
     (ui/assert-text! "#vibe-pad-hit-reactions" "Energy size")
     (is (not (ui/visible? "#vibe-pad-hit-audience")) "Shapes never plays its cue: no badge")
     (is (not (ui/visible? "#vibe-header-audience")))
-    (testing "Allow audience cells ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
+    (testing "Allow audience cues ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
       (fixtures/open-vibes! robot)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(true? (allowed?)))
