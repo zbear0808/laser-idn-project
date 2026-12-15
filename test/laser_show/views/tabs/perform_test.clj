@@ -1,6 +1,6 @@
 (ns laser-show.views.tabs.perform-test
   "The Perform tab's ● REC texts per recording state and count-in, the learn prompt,
-   a meter's menu, and as descriptions the ZONE PATTERN row and the playing vibe's
+   a meter's menu, and as descriptions the pattern strip and the playing vibe's
    audience marks."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -40,21 +40,21 @@
 
 (defn- rows-in-order
   [tree]
-  (filterv #{"vibe-meter-row" "pattern-row" "vibe-status"} (keep :id (desc/showing tree))))
+  (filterv #{"vibe-meter-row" "pattern-strip" "vibe-status"} (keep :id (desc/showing tree))))
 
 (deftest pattern-row-shows-when-patterns-are-used-test
   (let [s0 (desc/starter-state)]
-    (testing "no zone pattern anywhere: no ZONE PATTERN row"
-      (is (not (desc/visible? (perform-tab s0) "pattern-row"))))
-    (testing "a cue's pattern: the row, under the meters, over the status line"
+    (testing "no zone pattern anywhere: no pattern strip"
+      (is (not (desc/visible? (perform-tab s0) "pattern-strip"))))
+    (testing "a cue's pattern: the Grid tab's strip, under the meters, over the status line"
       (let [tree (perform-tab (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns]
                                     [(zone-patterns/preset-instance :alternate :cue)]))]
-        (is (= 9 (count (desc/with-class (desc/by-id tree "pattern-row") "pattern-pad"))))
-        (is (= ["vibe-meter-row" "pattern-row" "vibe-status"] (rows-in-order tree)))))
+        (is (= 9 (count (desc/with-class (desc/by-id tree "pattern-strip") "pattern-pad-small"))))
+        (is (= ["vibe-meter-row" "pattern-strip" "vibe-status"] (rows-in-order tree)))))
     (testing "a cell's, off, counts too"
       (is (desc/visible? (perform-tab (assoc-in s0 [:chains :effect-chains [1 1]]
                                             {:active? false :items [(zone-patterns/preset-instance :chase :cell)]}))
-                         "pattern-row")))))
+                         "pattern-strip")))))
 
 (deftest audience-badge-and-pad-mark-test
   (let [s0 (-> (desc/starter-state)

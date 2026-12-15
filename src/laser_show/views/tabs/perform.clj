@@ -259,8 +259,8 @@
 
 (defn perform-tab
   "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
-   pads, the faders' meters, the pattern pads (zones plan Z5) and status
-   line."
+   pads, the faders' meters, the Grid tab's pattern strip (zones plan Z5) and
+   status line."
   [_]
   {:fx/type :v-box
    :id "perform-content"
@@ -272,5 +272,5 @@
               {:fx/type vibe-strip/vibe-strip}
               {:fx/type vibe-pads/pad-row :v-box/vgrow :always}
               {:fx/type slider-meters/meter-row}
-              {:fx/type pattern-pads/pattern-pad-row}
+              {:fx/type pattern-pads/pattern-strip}
               {:fx/type status-line}]})

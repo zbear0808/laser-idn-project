@@ -368,17 +368,18 @@
       (is (has-class? "#pattern-chip-chase" "pattern-pad-active"))
       (is (= undo-depth (count (get-in (state/get-raw-state) [:history :undo-stack]))) "a switch is live: no undo step"))
     (is (= :alternate (get-in (cue 0 0) [:zone-patterns 0 :params :style])) "the cue keeps its own style")
-    (testing "on Perform: ZONE PATTERN"
+    (testing "on Perform: the same strip"
       (fixtures/open-perform!)
-      (ui/wait-for! #(ui/visible? "#pattern-pad-chase"))
-      (ui/assert-text! "#pattern-pad-chase-state" "now")
+      (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
+      (ui/assert-text! "#pattern-chip-chase" "● Chase")
+      (is (nil? (ui/query "#pattern-row")) "no large row")
       (is (not-any? #(.isFocusTraversable ^Node %) (ui/query-all ".pattern-pad")) "Space or Enter never presses one")
-      (press! robot "#pattern-pad-off")
+      (press! robot "#pattern-chip-off")
       (ui/wait-for! #(= :off (pads-style)))
-      (ui/assert-text! "#pattern-pad-off-state" "now")
-      (press! robot "#pattern-pad-as-set")
+      (ui/assert-text! "#pattern-chip-off" "● Off")
+      (press! robot "#pattern-chip-as-set")
       (ui/wait-for! #(nil? (pads-style)))
-      (ui/assert-text! "#pattern-pad-as-set-state" "now"))))
+      (ui/assert-text! "#pattern-chip-as-set" "● As set"))))
 
 (deftest pending-pattern-pad-says-it-waits-test
   (uses-a-pattern!)
@@ -389,12 +390,11 @@
     (ui/assert-text! "#pattern-chip-chase" "Chase ◌"))
   (testing "no clock: it stays lit"
     (is (not (ui/pseudo-class? "#pattern-chip-chase" "blink"))))
-  (testing "on Perform: next beat, or next bar"
+  (testing "on Perform: the same chip waits"
     (fixtures/open-perform!)
-    (ui/wait-for! #(ui/visible? "#pattern-pad-chase"))
-    (ui/assert-text! "#pattern-pad-chase-state" "next beat")
-    (events/write-state! assoc-in [:pattern-pads :pending :bar?] true)
-    (ui/assert-text! "#pattern-pad-chase-state" "next bar")))
+    (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
+    (is (has-class? "#pattern-chip-chase" "pattern-pad-pending"))
+    (ui/assert-text! "#pattern-chip-chase" "Chase ◌")))
 
 (deftest pattern-pad-learns-a-note-test
   (fixtures/with-input-mapper
@@ -404,59 +404,57 @@
             bound #(get-in (state/get-raw-state) [:config :input :trigger-map k40])]
         (uses-a-pattern!)
         (fixtures/open-perform!)
-        (ui/wait-for! #(ui/visible? "#pattern-pad-chase"))
-        (ui/assert-text! "#pattern-pad-chase-keys" "Right-click to learn")
-        (ui/right-click-node! robot (ui/query "#pattern-pad-chase"))
-        (ui/click! robot "#pattern-pad-chase-learn")
+        (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
+        (is (= (pattern-pads/tooltip :chase nil) (ui/tooltip-text "#pattern-chip-chase")))
+        (ui/right-click-node! robot (ui/query "#pattern-chip-chase"))
+        (ui/click! robot "#pattern-chip-chase-learn")
         (ui/wait-for! #(= {:type :pattern-pad :target :chase} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
-        (is (has-class? "#pattern-pad-chase" "pattern-pad-learning"))
+        (is (has-class? "#pattern-chip-chase" "pattern-pad-learning"))
         (is (nil? (pads-style)) "the menu pressed nothing")
         (router/dispatch! (fixtures/note :note-on 40))
         (ui/wait-for! #(= {:type :pattern-pad :target :chase} (bound)))
-        (ui/assert-text! "#pattern-pad-chase-keys" "MIDI Ch 1 Note 40")
-        (ui/wait-for! #(not (has-class? "#pattern-pad-chase" "pattern-pad-learning")))
+        (ui/wait-for! #(= "One zone after another · MIDI Ch 1 Note 40" (ui/tooltip-text "#pattern-chip-chase")))
+        (ui/wait-for! #(not (has-class? "#pattern-chip-chase" "pattern-pad-learning")))
         (router/dispatch! (fixtures/note :note-off 40))
         (testing "the key presses the pad"
           (router/dispatch! (fixtures/note :note-on 40))
           (ui/wait-for! #(= :chase (pads-style)))
           (router/dispatch! (fixtures/note :note-off 40)))
         (testing "learning it again for another pad moves it"
-          (ui/right-click-node! robot (ui/query "#pattern-pad-swap"))
-          (ui/click! robot "#pattern-pad-swap-learn")
+          (ui/right-click-node! robot (ui/query "#pattern-chip-swap"))
+          (ui/click! robot "#pattern-chip-swap-learn")
           (ui/wait-for! #(= {:type :pattern-pad :target :swap} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
           (router/dispatch! (fixtures/note :note-on 40))
           (ui/wait-for! #(= {:type :pattern-pad :target :swap} (bound)))
           (router/dispatch! (fixtures/note :note-off 40))
-          (ui/assert-text! "#pattern-pad-chase-keys" "Right-click to learn")
-          (ui/assert-text! "#pattern-pad-swap-keys" "MIDI Ch 1 Note 40"))
+          (ui/wait-for! #(= (pattern-pads/tooltip :chase nil) (ui/tooltip-text "#pattern-chip-chase")))
+          (ui/wait-for! #(= "The first two zones trade what's in them · MIDI Ch 1 Note 40" (ui/tooltip-text "#pattern-chip-swap"))))
         (testing "Clear control"
-          (ui/right-click-node! robot (ui/query "#pattern-pad-swap"))
-          (ui/click! robot "#pattern-pad-swap-clear")
+          (ui/right-click-node! robot (ui/query "#pattern-chip-swap"))
+          (ui/click! robot "#pattern-chip-swap-clear")
           (ui/wait-for! #(nil? (bound)))
-          (ui/assert-text! "#pattern-pad-swap-keys" "Right-click to learn"))))))
+          (ui/wait-for! #(= (pattern-pads/tooltip :swap nil) (ui/tooltip-text "#pattern-chip-swap"))))))))
 
 (deftest step-pad-steps-a-pattern-test
   (let [robot (ui/robot)
         step #(get-in (show-time/latest) [:zone-steps pattern-id])]
     (uses-a-pattern! {:step-on :zone-step})
     (fixtures/open-perform!)
-    (ui/wait-for! #(ui/visible? "#pattern-pad-step"))
-    (is (= (pattern-pads/tooltip :step nil) (ui/tooltip-text "#pattern-pad-step")))
-    (ui/assert-text! "#pattern-pad-step-count" "0")
+    (ui/wait-for! #(ui/visible? "#pattern-chip-step"))
+    (is (= (pattern-pads/tooltip :step nil) (ui/tooltip-text "#pattern-chip-step")))
+    (ui/assert-text! "#pattern-chip-step" "STEP")
     (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
     (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])))
     (fixtures/with-clock
      (fn [_]
        (testing "the cue plays its pattern at step 0 before a press"
          (ui/wait-for! #(= 0 (step))))
-       (press! robot "#pattern-pad-step")
+       (press! robot "#pattern-chip-step")
        (ui/wait-for! #(= 1 (get-in (state/get-raw-state) [:playback :pulses :zone-step :id])))
-       (testing "the clock stamps the press: the count, and the pattern's next step"
-         (ui/wait-for! #(= "1" (ui/node-text "#pattern-pad-step-count")))
+       (testing "the clock stamps the press: the pattern's next step"
          (ui/wait-for! #(= 1 (step))))
-       (press! robot "#pattern-pad-step")
-       (ui/wait-for! #(= 2 (step)))
-       (ui/wait-for! #(= "2" (ui/node-text "#pattern-pad-step-count")))))))
+       (press! robot "#pattern-chip-step")
+       (ui/wait-for! #(= 2 (step)))))))
 
 (deftest ^:os-specific undo-shortcut-in-the-pattern-window-test
   (let [robot (ui/robot)

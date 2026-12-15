@@ -15,11 +15,11 @@
 (deftest pattern-pad-menus-learn-with-the-shared-items-test
   (let [state (assoc-in (domains/build-initial-state) [:config :input :trigger-map {:source :midi :channel 0 :note 36}]
                         {:type :pattern-pad :target :chase})]
-    (is (= [["pattern-pad-chase-learn" "Learn Control…" false]
-            ["pattern-pad-chase-cancel-learn" "Cancel Learning" true]
-            ["pattern-pad-chase-clear" "Clear Control (MIDI Ch 1 Note 36)" false]]
-           (take-last 3 (harness/context-menu-items state {:fx/type pattern-pads/pattern-pad :pad :chase :size :large}))))
+    (is (= [["pattern-chip-chase-learn" "Learn Control…" false]
+            ["pattern-chip-chase-cancel-learn" "Cancel Learning" true]
+            ["pattern-chip-chase-clear" "Clear Control (MIDI Ch 1 Note 36)" false]]
+           (take-last 3 (harness/context-menu-items state {:fx/type pattern-pads/pattern-pad :pad :chase}))))
     (is (= [["pattern-chip-step-learn" "Learn Control…" false]
             ["pattern-chip-step-cancel-learn" "Cancel Learning" true]
             ["pattern-chip-step-clear" "Clear Control" true]]
-           (harness/context-menu-items state {:fx/type pattern-pads/step-pad :size :small})))))
+           (harness/context-menu-items state {:fx/type pattern-pads/step-pad})))))
