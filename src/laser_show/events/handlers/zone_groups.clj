@@ -52,16 +52,24 @@
          (remove taken?)
          first)))
 
+(defn- saved-fields
+  [state editing?]
+  (let [{:keys [open? name] :as fields} (get-in state [:ui :dialogs :zone-group-editor])]
+    (when (and open? (= editing? (:editing? fields)) (not (str/blank? name)))
+      fields)))
+
 (defn- handle-zone-groups-create-new
-  [{:keys [name state] :as event}]
-  (let [group-id (unique-group-id state name)
-        new-group (merge domains/new-zone-group
-                         (select-keys event [:description :color])
-                         {:id group-id :name name})]
-    {:state (-> state
-                (assoc-in [:zone-groups group-id] new-group)
-                (assoc-in [:zone-group-ui :selected-group] group-id)
-                (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}))
+  [{:keys [state]}]
+  (if-let [{:keys [name] :as fields} (saved-fields state false)]
+    (let [group-id (unique-group-id state name)
+          new-group (merge domains/new-zone-group
+                           (select-keys fields [:description :color])
+                           {:id group-id :name name})]
+      {:state (-> state
+                  (assoc-in [:zone-groups group-id] new-group)
+                  (assoc-in [:zone-group-ui :selected-group] group-id)
+                  (assoc-in [:ui :dialogs :zone-group-editor :open?] false))})
+    {:state state}))
 
 (defn- strip-membership
   [state group-id]
@@ -230,15 +238,14 @@
                               :color (:color group (:color domains/new-zone-group))}))})))
 
 (defn- handle-zone-groups-save-edit
-  [{:keys [group-id name description color state]}]
-  (if (rig/derived-ref? group-id)
-    {:state state}
-    {:state (-> state
-                (update-in [:zone-groups group-id] merge
-                           {:name name
-                            :description description
-                            :color color})
-                (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}))
+  [{:keys [state]}]
+  (let [{:keys [group-id] :as fields} (saved-fields state true)
+        close #(assoc-in % [:ui :dialogs :zone-group-editor :open?] false)]
+    (cond
+      (contains? (:zone-groups state) group-id)
+      {:state (close (update-in state [:zone-groups group-id] merge (select-keys fields [:name :description :color])))}
+      fields {:state (close state)}
+      :else {:state state})))
 
 (defn- handle-zone-groups-set-editor-color
   [{:keys [color state]}]

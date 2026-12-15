@@ -29,6 +29,14 @@
                               :bl-x -1.0 :bl-y -1.0
                               :br-x 1.0 :br-y -1.0}})))
 
+(defn- editor-with
+  [state fields]
+  (update-in state [:ui :dialogs :zone-group-editor] merge {:open? true} fields))
+
+(defn- added
+  [state fields]
+  (editor-with (:state (zone-groups/handle {:event/type :zone-groups/add :state state})) fields))
+
 (deftest handle-zone-groups-select-test
   (testing "Selecting a zone group sets selected-group and clears projector selection"
     (let [state-with-projector (assoc-in base-state [:projector-ui :active-projector] test-projector-id)
@@ -60,12 +68,8 @@
 
 (deftest handle-zone-groups-create-new-test
   (testing "Create new adds zone group and closes dialog"
-    (let [state-with-dialog (assoc-in base-state [:ui :dialogs :zone-group-editor :open?] true)
-          event {:event/type :zone-groups/create-new
-                 :name "My New Group"
-                 :description "Test description"
-                 :color "#FF5500"
-                 :state state-with-dialog}
+    (let [event {:event/type :zone-groups/create-new
+                 :state (added base-state {:name "My New Group" :description "Test description" :color "#FF5500"})}
           result (zone-groups/handle event)
           groups (get-in result [:state :zone-groups])
           new-group (u/seek #(= "My New Group" (:name (second %))) groups)]
@@ -79,14 +83,27 @@
   
   (testing "Create with defaults works"
     (let [event {:event/type :zone-groups/create-new
-                 :name "Minimal Group"
-                 :state base-state}
+                 :state (added base-state {:name "Minimal Group"})}
           result (zone-groups/handle event)
           groups (get-in result [:state :zone-groups])
           new-group (u/seek #(= "Minimal Group" (:name (second %))) groups)]
       (is (some? new-group))
       (is (= "" (:description (second new-group))))
       (is (= "#808080" (:color (second new-group)))))))
+
+(deftest create-new-saves-what-the-editor-holds-test
+  (let [typed (added base-state {:name "Balcony" :description "Upstairs" :color "#1ABC9C"})
+        once (:state (zone-groups/handle {:event/type :zone-groups/create-new :name "Stale" :color "#000000" :state typed}))
+        twice (zone-groups/handle {:event/type :zone-groups/create-new :state once})]
+    (is (= {:id :group-balcony :name "Balcony" :description "Upstairs" :color "#1ABC9C"}
+           (get-in once [:zone-groups :group-balcony]))
+        "the editor's name, description and colour, not values the event carried")
+    (is (nil? (u/seek #(= "Stale" (:name %)) (vals (:zone-groups once)))))
+    (is (= (:zone-groups once) (get-in twice [:state :zone-groups])) "a second Create after the editor closed makes nothing")
+    (testing "nor does one while the editor edits a group, or with no name"
+      (doseq [s [(editor-with base-state {:editing? true :group-id :graphics :name "Gfx"})
+                 (added base-state {:name "  "})]]
+        (is (= (:zone-groups s) (get-in (zone-groups/handle {:event/type :zone-groups/create-new :state s}) [:state :zone-groups])))))))
 
 (deftest handle-zone-groups-remove-test
   (testing "Remove deletes group and clears from projectors and virtual projectors"
@@ -141,25 +158,36 @@
                                            :description "New desc"
                                            :color "#00FF00"}))
           event {:event/type :zone-groups/save-edit
-                 :group-id :graphics
-                 :name "Graphics Updated"
-                 :description "New desc"
-                 :color "#00FF00"
                  :state state-with-dialog}
           result (zone-groups/handle event)
           group (get-in result [:state :zone-groups :graphics])]
       (is (= "Graphics Updated" (:name group)))
       (is (= "New desc" (:description group)))
       (is (= "#00FF00" (:color group)))
-      (is (false? (get-in result [:state :ui :dialogs :zone-group-editor :open?]))))))
+      (is (false? (get-in result [:state :ui :dialogs :zone-group-editor :open?])))
+      (testing "a second Save after the editor closed changes nothing"
+        (is (= (get-in result [:state :zone-groups])
+               (get-in (zone-groups/handle (assoc event :state (:state result))) [:state :zone-groups])))))))
+
+(deftest save-edit-saves-what-the-editor-holds-test
+  (let [editing (editor-with base-state {:editing? true :group-id :graphics :name "Gfx" :description "Beams" :color "#123456"})
+        saved (:state (zone-groups/handle {:event/type :zone-groups/save-edit :group-id :crowd :name "Stale" :state editing}))]
+    (is (= {:name "Gfx" :description "Beams" :color "#123456"}
+           (select-keys (get-in saved [:zone-groups :graphics]) [:name :description :color]))
+        "the group the editor edits, with its values, not values the event carried")
+    (is (= (get-in base-state [:zone-groups :crowd]) (get-in saved [:zone-groups :crowd])))
+    (testing "a group removed while its editor is open isn't made again, and the editor closes"
+      (let [removed (update editing :zone-groups dissoc :graphics)
+            after (:state (zone-groups/handle {:event/type :zone-groups/save-edit :state removed}))]
+        (is (= (:zone-groups removed) (:zone-groups after)))
+        (is (false? (get-in after [:ui :dialogs :zone-group-editor :open?])))))))
 
 (deftest built-in-groups-are-never-stored-test
   (doseq [ref [:all :auto/left :auto.laser/proj-1]]
     (testing (str ref)
-      (is (identical? base-state (:state (zone-groups/handle {:event/type :zone-groups/save-edit :group-id ref
-                                                              :name "Mine" :description "" :color "#FF0000"
-                                                              :state base-state})))
-          "saving an edit never stores All or an automatic group")
+      (let [editing (editor-with base-state {:editing? true :group-id ref :name "Mine" :description "" :color "#FF0000"})]
+        (is (= (:zone-groups editing) (get-in (zone-groups/handle {:event/type :zone-groups/save-edit :state editing}) [:state :zone-groups]))
+            "saving an edit never stores All or an automatic group"))
       (is (identical? base-state (:state (zone-groups/handle {:event/type :zone-groups/edit :group-id ref :state base-state})))
           "and the editor doesn't open for one"))))
 
@@ -374,7 +402,7 @@
 \n
 
 (deftest create-new-ids-are-unique-test
-  (let [create (fn [s n] (:state (zone-groups/handle {:event/type :zone-groups/create-new :name n :state s})))
+  (let [create (fn [s n] (:state (zone-groups/handle {:event/type :zone-groups/create-new :state (added s {:name n})})))
         once (create base-state "Balcony")
         twice (create once "Balcony")]
     (is (= {:id :group-balcony :name "Balcony"} (select-keys (get-in once [:zone-groups :group-balcony]) [:id :name])))

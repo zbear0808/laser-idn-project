@@ -294,3 +294,35 @@
     (is (= {:auto/left :auto/left :auto/right :auto/right} (table added)) "two edits sent from one render both land")
     (is (= {:auto/left :auto/odd :auto/right :auto/right} (table (edit added {:op :to :from :auto/left :put :auto/odd}))))
     (is (= "Edit Reroute" (history/undo-label (:history added))))))
+
+(deftest edit-ref-list-reads-the-current-list-test
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+        edit (fn [state e] (pipeline/run-event state {:event/type :chain/edit-ref-list :domain :cue-zone-patterns :entity-key [0 0]
+                                                      :effect-path [0] :param-key :zones :edit e}))
+        zones #(get-in (patterns % 0 0) [0 :params :zones])]
+    (is (= [:auto/left :auto/right] (zones s)))
+    (testing "two places put in from one render's + menu both land"
+      (is (= [:auto/left :auto/right :auto/center :auto/odd]
+             (zones (-> s (edit {:op :toggle :ref :auto/center}) (edit {:op :toggle :ref :auto/odd}))))))
+    (testing "two × from one render both take their place out"
+      (is (= [] (zones (-> s (edit {:op :remove :ref :auto/left}) (edit {:op :remove :ref :auto/right}))))))
+    (testing "a ticked place in the + menu comes out"
+      (is (= [:auto/right] (zones (edit s {:op :toggle :ref :auto/left})))))
+    (testing "the pair's two pickers from one render both land"
+      (is (= [:auto/odd :auto/even]
+             (zones (-> s (edit {:op :set-pair :index 0 :ref :auto/odd}) (edit {:op :set-pair :index 1 :ref :auto/even})))))
+      (is (= [:auto/odd :auto/right] (zones (-> s (edit {:op :remove :ref :auto/left}) (edit {:op :remove :ref :auto/right})
+                                                (edit {:op :set-pair :index 0 :ref :auto/odd}))))
+          "an empty lane's pickers show Left and Right, and pick from those"))
+    (testing "an op it doesn't know, or a ref that isn't a keyword, changes nothing"
+      (is (= [:auto/left :auto/right] (zones (edit s {:op :shuffle}))))
+      (is (= [:auto/left :auto/right] (zones (edit s {:op :toggle :ref "center"})))))
+    (is (= "Edit Places" (history/undo-label (:history (edit s {:op :toggle :ref :auto/center})))) "an undo step")))
+
+(deftest place-list-reads-a-bad-saved-value-as-the-default-test
+  (let [default [:auto/left :auto/right]]
+    (doseq [bad [##NaN ##Inf "left" nil {:a 1}]]
+      (is (= default (zone-patterns/place-list bad default)) (pr-str bad)))
+    (is (= [:auto/odd :auto/left] (zone-patterns/place-list [:auto/odd "x" ##NaN :auto/left :auto/odd] default))
+        "keywords only, each once")
+    (is (= [:auto/center :auto/right] (zone-patterns/edit-place-list (zone-patterns/place-list "junk" default) {:op :set-pair :index 0 :ref :auto/center})))))

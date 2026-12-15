@@ -124,6 +124,7 @@
                              :id "add-projector-cancel-button"
                              :text "Cancel"
                              :style-class ["button-secondary"]
+                             :cancel-button true
                              :on-action {:event/type :ui/close-dialog
                                          :dialog-id :add-projector-manual}}
                             {:fx/type :button

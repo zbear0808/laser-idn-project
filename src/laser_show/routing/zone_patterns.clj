@@ -93,6 +93,28 @@
    modulator or keyframe animation changes."
   [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
 
+(def pair-default
+  "A Swap's two places when its list is shorter: Left, then Right."
+  [:auto/left :auto/right])
+
+(defn place-list
+  "A :ref-list param's places: the saved value when it is a list, else the default,
+   keeping keywords only, each once."
+  [value default]
+  (vec (distinct (filter keyword? (if (sequential? value) value default)))))
+
+(defn edit-place-list
+  "A place list after one edit: :remove takes :ref out, :toggle takes it out or puts it
+   last, :set-pair puts it at :index 0 or 1 of pair-default when the list is short."
+  [refs {:keys [op ref index]}]
+  (let [without (filterv #(not= ref %) refs)]
+    (cond
+      (not (keyword? ref)) refs
+      (= op :remove) without
+      (= op :toggle) (if (= (count without) (count refs)) (conj refs ref) without)
+      (and (= op :set-pair) (contains? #{0 1} index)) (assoc (into refs (drop (count refs)) pair-default) index ref)
+      :else refs)))
+
 (defn edit-table
   "table (a Reroute's, {} when not a map) after one editor edit: {:op :from}
    moves a row's from, {:op :to} its to, {:op :remove}, {:op :add :refs};

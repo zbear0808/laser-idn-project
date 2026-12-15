@@ -162,6 +162,13 @@
                 :freewheel (str long-name " dropped out: carrying on at the last speed")
                 (str "No " long-name " coming in (Settings → Timecode)"))}))
 
+(defn timecode-tip
+  "The timecode chip's tooltip alone, so a view that shows only it doesn't
+   render again on each new timecode."
+  [context]
+  (:tooltip (fx/sub-ctx context timecode-chip)))
+
+
 (defn timecode-config
   "[:config :timecode]: the source, offset, freewheel, LTC input and
    channel, and MTC input Settings shows; the LTC device a name or nil,
