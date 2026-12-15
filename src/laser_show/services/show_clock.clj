@@ -48,12 +48,13 @@
       (output-errors/report! [:render cell] e)
       {:cell cell :run run :zone-frames {}})))
 
+(defn- with-cue-step
+  [m {:keys [cell zone-frames]}]
+  (if-some [k (:target-step (meta zone-frames))] (assoc m cell k) m))
+
 (defn- cue-steps
   [cues]
-  (reduce (fn [m {:keys [cell zone-frames]}]
-            (if-some [k (:target-step (meta zone-frames))] (assoc m cell k) m))
-          {}
-          cues))
+  (reduce with-cue-step {} cues))
 
 (defn- show-automation
   [cues]
