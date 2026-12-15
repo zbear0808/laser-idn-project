@@ -47,15 +47,11 @@
   [state]
   (update state :ui assoc :notice nil :show-lock-notice nil))
 
-(def ^:private b1-grid
-  {:domain :cue-zone-patterns :entity-key [1 0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000010b1"})
+(def ^:private b1 [1 0])
 
 (defn- with-b1-grid
   [state]
-  (-> state
-      (assoc-in [:chains :cue-chains [1 0] :zone-patterns]
-                [(assoc (zone-patterns/preset-instance :steps :cue) :id (:effect-instance-id b1-grid))])
-      (run {:event/type :step-grid/open :target b1-grid})))
+  (run state {:event/type :target-steps/add :cue-key b1}))
 
 (def ^:private a1-item
   #uuid "00000000-0000-0000-0000-0000000000a1")
@@ -101,7 +97,10 @@
    {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :alternate}
    {:event/type :pattern-pads/set-pad-bar :pad :chase :bar? true}
    {:event/type :pattern-pads/clear-control :pad :chase}
-   {:event/type :step-grid/toggle :target b1-grid :row :auto/left :step 1}
+   {:event/type :step-grid/toggle :cue-key b1 :row :auto/left :step 1}
+   {:event/type :step-grid/set-setting :cue-key b1 :param-key :rate :value 4.0}
+   {:event/type :target-steps/remove :cue-key b1}
+   {:event/type :target-steps/add :cue-key [0 0]}
    {:event/type :projectors/toggle-zone-group :projector-id :p2 :zone-group-id :graphics}
    {:event/type :projectors/vp-toggle-zone-group :vp-id :vp1 :zone-group-id :graphics}
    {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Front"}}
@@ -169,7 +168,7 @@
     (doseq [event [{:event/type :grid/paste-cell :col 5 :row 2}
                    {:event/type :effects/paste-cell :col 5 :row 2}
                    {:event/type :edit/paste}
-                   {:event/type :step-grid/paste :target b1-grid}]]
+                   {:event/type :step-grid/paste :cue-key b1}]]
       (testing (str (:event/type event))
         (is (contains? (handle s0 event) :clipboard/read) "unlocked, it asks the OS clipboard")
         (let [effects (handle (lock s0) event)]
@@ -196,7 +195,7 @@
     (doseq [event [{:event/type :grid/paste-cell :col 5 :row 2}
                    {:event/type :effects/paste-cell :col 5 :row 2}
                    {:event/type :edit/paste}
-                   {:event/type :step-grid/paste :target b1-grid}]
+                   {:event/type :step-grid/paste :cue-key b1}]
             [label replace] replacements]
       (testing (str (:event/type event) " back after " label)
         (let [back (assoc (get-in (handle s0 event) [:clipboard/read :then]) :clipboard/system clip)
@@ -276,8 +275,8 @@
 
 (defn- grid-press-events
   []
-  (let [s (run (with-b1-grid (starter)) {:event/type :step-grid/open :target b1-grid :editor-id grid-session})
-        press {:editor-id grid-session :target b1-grid :history/gesture-id grid-press}
+  (let [s (run (with-b1-grid (starter)) {:event/type :step-grid/open :cue-key b1 :editor-id grid-session})
+        press {:editor-id grid-session :cue-key b1 :history/gesture-id grid-press}
         pressed (run s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
     {:step-grid/paint-start (assoc press :state s :row 0 :step 1)
      :step-grid/paint (assoc press :state pressed :row 0 :step 2)}))
@@ -658,8 +657,8 @@
                  {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0] :param-key :zones :value [:auto/left]}
                  {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id :p1
                   :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true}
-                 {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :steps
-                  :value [[:auto/left] []]}]]
+                 {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :width
+                  :value 2}]]
     (doseq [event refused]
       (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
@@ -673,20 +672,21 @@
         (is (= 0.5 (get-in s [:chains :effect-chains [0 3] :items 0 :params :amount])))))
     (testing "switching a pattern cell on is a performer's"
       (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))
-    (testing "a step grid's own edits, on a cell's grid too, are refused with their label (zones plan Z6)"
-      (let [g2 #uuid "00000000-0000-0000-0000-0000000010b2"
-            target {:domain :effect-chains :entity-key [6 2] :effect-instance-id g2}
+    (testing "a cue's steps' own edits are refused with their label (zones plan Z6)"
+      (let [k [6 2]
             s1 (-> s0
-                   (assoc-in [:chains :effect-chains [6 2]] {:active? true :items [(assoc (zone-patterns/preset-instance :steps :cell) :id g2)]})
-                   (history/mark-clean)
-                   (run {:event/type :step-grid/open :target target :editor-id grid-session}))]
-        (doseq [event [{:event/type :step-grid/set-length :target target :n 16}
-                       {:event/type :step-grid/paint-start :target target :editor-id grid-session
+                   (assoc-in [:chains :cue-chains k] {:items []})
+                   (run {:event/type :target-steps/add :cue-key k :editor-id grid-session})
+                   (history/mark-clean))]
+        (doseq [event [{:event/type :step-grid/set-length :cue-key k :n 16}
+                       {:event/type :step-grid/paint-start :cue-key k :editor-id grid-session
                         :history/gesture-id grid-press :row 0 :step 1}
-                       {:event/type :step-grid/start-from :target target :style :all-on}
-                       {:event/type :step-grid/paste :target target}]]
+                       {:event/type :step-grid/start-from :cue-key k :style :all-on}
+                       {:event/type :step-grid/set-setting :cue-key k :param-key :offset :value 1.0}
+                       {:event/type :step-grid/paste :cue-key k}
+                       {:event/type :target-steps/remove :cue-key k}]]
           (testing (str (:event/type event))
-            (let [s1 (assoc-in s1 [:ui :clipboard] {:type :step-grid :grid {:zones [:auto/center] :steps [[:auto/center]]} :copied-at 1})]
+            (let [s1 (assoc-in s1 [:ui :clipboard] {:type :step-grid :grid {:rows [:auto/center] :steps [[:auto/center]]} :copied-at 1})]
               (is (not= (history/extract-document-state s1) (history/extract-document-state (run s1 event))) "unlocked, a real edit")
               (let [s (run (lock s1) event)]
                 (is (= (lock s1) (without-notices s)) "locked, only the notice")
@@ -715,32 +715,27 @@
       (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))))
 
 (deftest locked-step-grid-opens-and-a-drag-lets-go-test
-  (let [chase-id #uuid "00000000-0000-0000-0000-0000000010c1"
-        chase-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id chase-id}
-        grid-target b1-grid
-        s0 (-> (starter)
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)])
-               (assoc-in [:chains :cue-chains [1 0] :zone-patterns]
-                         [(assoc (zone-patterns/preset-instance :steps :cue) :id (:effect-instance-id grid-target))])
+  (let [s0 (-> (starter)
+               (with-b1-grid)
+               (run {:event/type :ui/close-dialog :dialog-id :step-grid-editor})
                (history/mark-clean))]
-    (testing "opening a pattern's grid while locked shows it and makes nothing: no grid, no notice"
-      (let [s (run (lock s0) {:event/type :step-grid/open :target chase-target})]
+    (testing "opening a cue's steps while locked shows them and makes nothing: no notice"
+      (let [s (run (lock s0) {:event/type :step-grid/open :cue-key b1})]
         (is (true? (get-in s [:ui :dialogs :step-grid-editor :open?])))
-        (is (= :chase (get-in s [:chains :cue-chains [0 0] :zone-patterns 0 :params :style])))
         (is (= (history/extract-document-state s0) (history/extract-document-state s)))
         (is (nil? (get-in s [:ui :show-lock-notice])))))
     (testing "the cursor and Copy go through"
       (let [s (-> (lock s0)
-                  (run {:event/type :step-grid/open :target grid-target})
-                  (run {:event/type :step-grid/cursor :target grid-target :move [0 2]})
-                  (run {:event/type :step-grid/copy :target grid-target}))]
+                  (run {:event/type :step-grid/open :cue-key b1})
+                  (run {:event/type :step-grid/cursor :cue-key b1 :move [0 2]})
+                  (run {:event/type :step-grid/copy :cue-key b1}))]
         (is (= [0 2] (get-in s [:ui :dialogs :step-grid-editor :cursor])))
         (is (= 8 (count (get-in s [:ui :clipboard :grid :steps]))))
         (is (nil? (get-in s [:ui :show-lock-notice])))))
     (testing "a drag held when the lock goes on: its paint is refused, its matching end still commits it"
-      (let [press {:target grid-target :editor-id grid-session :history/gesture-id grid-press}
+      (let [press {:cue-key b1 :editor-id grid-session :history/gesture-id grid-press}
             held (-> s0
-                     (run {:event/type :step-grid/open :target grid-target :editor-id grid-session})
+                     (run {:event/type :step-grid/open :cue-key b1 :editor-id grid-session})
                      (run (assoc press :event/type :step-grid/paint-start :row 1 :step 0)))
             locked (run held {:event/type :vibe/set-show-lock :locked? true})
             painted (run locked (assoc press :event/type :step-grid/paint :row 1 :step 2))
@@ -750,7 +745,8 @@
         (is (= "Edit Step Grid refused" (get-in painted [:ui :show-lock-notice :text])))
         (is (= (:history painted) (:history other-end)) "another press's end lets go of nothing")
         (is (nil? (get-in released [:history :transaction])) "it let go")
-        (is (= 1 (count (get-in released [:history :undo-stack]))) "what was painted before the lock is one undo step")))))
+        (is (= ["Add Steps" "Edit Step Grid"] (mapv :description (get-in released [:history :undo-stack])))
+            "what was painted before the lock is one undo step")))))
 
 (deftest lock-classifies-reordered-modulator-target-test
   (let [pattern-id #uuid "0000000a-0000-0000-0000-000000000001"

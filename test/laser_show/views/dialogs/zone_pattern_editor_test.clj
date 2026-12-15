@@ -1,5 +1,5 @@
 (ns laser-show.views.dialogs.zone-pattern-editor-test
-  "The pattern window's and the step grid window's titles, for a grid cue
+  "The pattern window's and the steps window's titles, for a grid cue
    and for a show (plans/2026-11-25-timeline-shows/05@f4086ea1 §4.11)."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
@@ -15,11 +15,7 @@
   (is (= "Reroute — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Reroute" [0 0] "Beams"))))
 
 (deftest step-grid-window-title-test
-  (is (= "Step Grid — Cue A1 \"Beams\" · Zone pattern"
-         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [0 0]} "Beams")))
-  (is (= "Step Grid — Effects B3 · Zone pattern"
-         (step-grid-editor/window-title {:domain :effect-chains :entity-key [2 1]} "")))
-  (is (= "Step Grid — Show \"Intro\" · Zone pattern"
-         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} "Intro")))
-  (is (= "Step Grid — Show \"Untitled\" · Zone pattern"
-         (step-grid-editor/window-title {:domain :cue-zone-patterns :entity-key [:show u]} nil))))
+  (is (= "Steps — Cue A1 \"Beams\"" (step-grid-editor/window-title [0 0] "Beams")))
+  (is (= "Steps — Cue B3" (step-grid-editor/window-title [2 1] "")))
+  (is (= "Steps — Show \"Intro\"" (step-grid-editor/window-title [:show u] "Intro")))
+  (is (= "Steps — Show \"Untitled\"" (step-grid-editor/window-title [:show u] nil))))

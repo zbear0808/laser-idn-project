@@ -26,7 +26,6 @@
             [laser-show.events.handlers.recovery :as recovery-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.settings-autosave :as settings-autosave]
-            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
@@ -728,13 +727,12 @@
 
 (def inner-pipeline
   "handlers/handle-event under BLACKOUT's guard (timing/wrap-blackout), inside the show lock,
-   an effect edit's target, the step grid's control target and the timeline invariants; no
+   an effect edit's target and the timeline invariants; no
    history, dirty flag, sync or effect. The live edits run a drag through it."
   (-> handlers/handle-event
       timing-handlers/wrap-blackout
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
-      step-grid-handlers/wrap-step-grid-control-target
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline

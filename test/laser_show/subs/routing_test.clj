@@ -373,19 +373,16 @@
                     :auto/right))))))
 
 (deftest step-grid-sub-test
-  (let [g1 #uuid "00000000-0000-0000-0000-0000000013a1"
-        target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}
-        grid (-> (zone-patterns/preset-instance :steps :cue)
-                 (assoc :id g1)
-                 (update :params merge {:zones [:auto/left :auto/right :auto/center :graphics]
-                                        :steps [[:auto/left] [] [:auto/right :auto/center] [:graphics]]}))
+  (let [ts {:rows [:auto/left :auto/right :auto/center :graphics]
+            :steps [[:auto/left] [] [:auto/right :auto/center] [:graphics]]
+            :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}
         s (-> (domains/build-initial-state)
               (assoc :projectors {})
-              (assoc-in [:chains :cue-chains [0 0]] {:items [] :zone-patterns [grid]})
+              (assoc-in [:chains :cue-chains [0 0]] {:items [] :target-steps ts})
               (assoc :zone-groups {:graphics {:name "Graphics"}})
-              (assoc-in [:ui :dialogs :step-grid-editor] {:open? true :target target :cursor [1 2]}))
+              (assoc-in [:ui :dialogs :step-grid-editor] {:open? true :cue-key [0 0] :cursor [1 2]}))
         ctx (context s)
-        sg (fx/sub-ctx ctx routing-subs/step-grid target)]
+        sg (fx/sub-ctx ctx routing-subs/step-grid [0 0])]
     (testing "rows by name"
       (is (= [{:ref :auto/left :text "Left"} {:ref :auto/right :text "Right"} {:ref :auto/center :text "Center"}
               {:ref :graphics :text "Graphics"}]
@@ -393,72 +390,36 @@
     (testing "what + Row adds (zone maps removal Q5 A): Left and Right are rows and no laser is on, so nothing"
       (is (nil? (:next-row sg)))
       (is (= :auto.laser/p1 (:next-row (fx/sub-ctx (fx/swap-context ctx assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}})
-                                                   routing-subs/step-grid target))))
-      (is (= :auto/right (:next-row (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:auto/left])
-                                                routing-subs/step-grid target)))))
-    (is (= g1 (:id sg)) "the pattern's id, for the playhead")
+                                                   routing-subs/step-grid [0 0]))))
+      (is (= :auto/right (:next-row (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :target-steps :rows] [:auto/left])
+                                                routing-subs/step-grid [0 0])))))
+    (is (= [0 0] (:cue-key sg)) "the cue's key, for the playhead")
+    (is (= ts (:params sg)) "in normal form already")
     (is (= 4 (:length sg)))
     (is (= [#{:auto/left} #{} #{:auto/right :auto/center} #{:graphics}] (:lit sg)) "the refs each step lights")
     (is (= [1 2] (:cursor sg)))
-    (is (true? (:grid? sg)))
-    (is (false? (:keyframes? sg)))
     (is (false? (:locked? sg)))
-    (is (not (contains? sg :lane-note)) "no zones, so no lanes to share or miss")
-    (testing "the keyframe guard"
-      (let [kf (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :keyframe-modulator] {:enabled? true :keyframes []})]
-        (is (true? (:keyframes? (fx/sub-ctx kf routing-subs/step-grid target))))))
+    (is (= [] (:warnings sg)))
     (testing "the show lock"
-      (is (true? (:locked? (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :show-lock?] true) routing-subs/step-grid target)))))
-    (testing "a pattern that isn't a grid yet shows the grid it becomes"
-      (let [chase (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                                   [(assoc (zone-patterns/preset-instance :chase :cue) :id g1 :params
-                                           (assoc (:params (zone-patterns/preset-instance :chase :cue)) :zones [:auto/left :auto/right :auto/center]))])
-            sg (fx/sub-ctx chase routing-subs/step-grid target)]
-        (is (= g1 (:id sg)) "the same pattern, its style switched")
-        (is (false? (:grid? sg)))
-        (is (= [#{:auto/left} #{:auto/right} #{:auto/center} #{:auto/left} #{:auto/right} #{:auto/center} #{:auto/left} #{:auto/right}]
-               (:lit sg)))))
-    (testing "another pattern in its place, with an id of its own, isn't the window's: nothing"
-      (is (nil? (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :id]
-                                             #uuid "00000000-0000-0000-0000-0000000013a2")
-                            routing-subs/step-grid target))))
-    (testing "Every laser's note, once it became rows"
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became a row for each half: Left and Right."
-             (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:auto/left :auto/right])
-                                            routing-subs/step-grid target))))
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became a row for each laser: Laser 1 and Laser 2."
-             (:every-laser-note (fx/sub-ctx (fx/swap-context ctx #(-> %
-                                                                      (assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}
-                                                                                          :p2 {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}})
-                                                                      (assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:auto.laser/p1 :auto.laser/p2])))
-                                            routing-subs/step-grid target)))))
-    (testing "no zone pattern there: nothing"
-      (is (nil? (fx/sub-ctx ctx routing-subs/step-grid (assoc target :entity-key [5 0]))))
-      (is (nil? (fx/sub-ctx ctx routing-subs/step-grid {:domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]}))
-          "a place is no target"))
-    (testing "the window's pattern where it is now (reactivity plan 05, examples 2 and 5)"
-      (let [p-id #uuid "00000000-0000-0000-0000-0000000013b1"
-            q-id #uuid "00000000-0000-0000-0000-0000000013b2"
-            p (-> (zone-patterns/preset-instance :steps :cell) (assoc :id p-id)
-                  (update :params merge {:zones [:auto/left] :steps [[] [:auto/left]]}))
-            q (-> (zone-patterns/preset-instance :steps :cell) (assoc :id q-id)
-                  (update :params merge {:zones [:auto/right] :steps [[:auto/right] [:auto/right] []]}))
-            t {:domain :effect-chains :entity-key [2 1] :effect-instance-id p-id}
-            items #(fx/swap-context %1 assoc-in [:chains :effect-chains [2 1] :items] %2)
-            c0 (context (-> (domains/build-initial-state)
-                            (assoc-in [:chains :effect-chains [2 1]] {:active? true :items [p q]})
-                            (assoc-in [:ui :dialogs :step-grid-editor] {:open? true :target t :cursor [0 1]})))
-            c1 (items c0 [q {:type :group :id #uuid "00000000-0000-0000-0000-0000000013b3" :items [p]}])
-            c2 (items c1 [q])
-            c3 (fx/swap-context c2 assoc-in [:chains :effect-chains [3 1]] {:active? true :items [p]})
-            c4 (items c3 [q p])]
-        (doseq [[why c] [["at first" c0] ["in a group behind Q" c1] ["back in its cell, after Q" c4]]]
-          (let [sg (fx/sub-ctx c routing-subs/step-grid t)]
-            (is (= p-id (:id sg)) why)
-            (is (= [#{} #{:auto/left}] (:lit sg)) why)
-            (is (= [0 1] (:cursor sg)) why)))
-        (is (nil? (fx/sub-ctx c2 routing-subs/step-grid t)) "gone from its cell: nothing, and not Q in its place")
-        (is (nil? (fx/sub-ctx c3 routing-subs/step-grid t)) "in another cell: still nothing")))))
+      (is (true? (:locked? (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :show-lock?] true) routing-subs/step-grid [0 0])))))
+    (testing "the cursor is the window's cue's only"
+      (is (= [0 0] (:cursor (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [1 0]] {:items [] :target-steps ts})
+                                        routing-subs/step-grid [1 0])))))
+    (testing "a show's steps"
+      (let [id #uuid "00000000-0000-0000-0000-0000000013c1"
+            c (fx/swap-context ctx assoc-in [:chains :shows id] {:editor-type :timeline :items [] :target-steps ts})]
+        (is (= (:lit sg) (:lit (fx/sub-ctx c routing-subs/step-grid [:show id]))))))
+    (testing "a gone group: a warning"
+      (is (= [{:level :warn :text "These steps list Gone, which no longer exists"}]
+             (:warnings (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :target-steps :rows] [:auto/left :group/gone])
+                                    routing-subs/step-grid [0 0])))))
+    (testing "the chip's line"
+      (is (= "Steps · 4 · Left Right Center Graphics · 2 a beat" (fx/sub-ctx ctx routing-subs/cue-steps-text [0 0]))))
+    (testing "no steps, no cue, no key: nothing"
+      (is (nil? (fx/sub-ctx (fx/swap-context ctx update-in [:chains :cue-chains [0 0]] dissoc :target-steps) routing-subs/step-grid [0 0])))
+      (is (nil? (fx/sub-ctx ctx routing-subs/step-grid [5 0])))
+      (is (nil? (fx/sub-ctx ctx routing-subs/step-grid nil)))
+      (is (nil? (fx/sub-ctx ctx routing-subs/cue-steps-text [5 0]))))))
 
 (deftest ref-usage-counts-shows-apart-test
   (let [id #uuid "00000000-0000-0000-0000-0000000000ab"

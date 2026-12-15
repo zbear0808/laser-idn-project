@@ -5,6 +5,7 @@
    words. Pure; routing.step-grid edits them."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.modulators :as modulators]
             [laser-show.animation.pulses :as pulses]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
@@ -29,6 +30,32 @@
   "What steps step on: the beat (:clock), or a press of one of the pulse
    sources (and the Zone step key, :zone-step)."
   (into [:clock] pulses/sources))
+
+(def ^:private source-words
+  (dissoc modulators/source-labels :own))
+
+(def settings
+  "The steps' settings the window's toolbar sets, as param specs: Rate and
+   Offset numbers in their ranges, Step on, Count from and Restart on
+   choices."
+  [{:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate defaults)}
+   {:key :step-on :label "Step on" :type :choice :choices step-sources
+    :labels (assoc source-words :clock "The beat") :default (:step-on defaults)}
+   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset defaults)}
+   {:key :clock :label "Count from" :type :choice :choices [:cue :global]
+    :labels {:cue "the cue's start" :global "the show's beats"} :default (:clock defaults)}
+   {:key :restart-on :label "Restart on" :type :choice :choices (into [:own] pulses/sources)
+    :labels (assoc source-words :own "No") :default (:restart-on defaults)}])
+
+(defn read-setting
+  "What setting k (a key of settings) takes from v: a number finite and
+   clamped to its range, a choice one of its choices; nil when v gives
+   none, or k is no setting."
+  [k v]
+  (when-let [{:keys [type min max choices]} (u/seek #(= k (:key %)) settings)]
+    (case type
+      :float (when-let [x (cue-timing/finite v)] (Math/clamp (double x) (double min) (double max)))
+      :choice (when (some #{v} choices) v))))
 
 (defn grid-steps
   "The steps of ts (or of a step grid's params): its :steps when they are a

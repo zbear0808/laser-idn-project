@@ -6,7 +6,6 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -359,18 +358,11 @@
       :desc (cell state :sync show-id)
       :rows (row-maps [[(str "shows-sync-tc-" show-id) [:show show-id :sync :mtc] false true :shows/set-sync]])})))
 
-(defn- shown-grid
-  [state event]
-  (dissoc ((step-grid-handlers/wrap-step-grid-control-target identity) (assoc event :state state)) :state))
-
 (deftest step-grid-window-test
   (check-view!
-   {:view "the step grid window: its length, Rate, Moves, Follows the pattern pads"
-    :state (desc/run (desc/starter-state)
-                     {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key [0 0]} :create-first? true})
+   {:view "the steps window: its length, Rate, Step on"
+    :state (desc/run (desc/starter-state) {:event/type :target-steps/add :cue-key [0 0]})
     :desc {:fx/type step-grid-dialog/step-grid-editor-dialog}
-    :place shown-grid
-    :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :chain/update-param]
-                           ["zone-pattern-source-picture" nil false true :chain/update-param]
-                           ["step-grid-follow-pads" nil false true :chain/update-param]])
+    :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :step-grid/set-setting]
+                           ["param-step-on-choice" nil :clock :hit :step-grid/set-setting]])
                 {:commit true :id "step-grid-length" :value "8" :edit "16" :event :step-grid/set-length})}))

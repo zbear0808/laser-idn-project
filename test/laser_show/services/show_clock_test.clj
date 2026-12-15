@@ -1123,35 +1123,32 @@
         (is (= #{:auto/right} (drawn-keys next-tick)))
         (is (= 1 (get-in next-tick [:pulses :zone-step :count])) "the clock stamped it as any source")))))
 
-(deftest zone-steps-follow-a-grid-test
-  (let [g1 #uuid "00000000-0000-0000-0000-0000000006f1"
-        grid (-> (zone-patterns/preset-instance :steps :cue)
-                 (assoc :id g1)
-                 (assoc-in [:params :steps] [[:auto/left] [] [:auto/right] [:auto/left :auto/right]]))]
-    (init! {[0 0] (assoc (cue :circle) :zone-patterns [grid])})
-    (two-lasers!)
-    (trigger! 0 0)
-    (with-redefs [events/dispatch! (fn [_])]
-      (let [first-tick (show-clock/tick! 0)
-            [half n1] (ticks-to! 100000000 0.5)
-            [one n2] (ticks-to! (+ n1 100000000) 1.0)
-            [one-half n3] (ticks-to! (+ n2 100000000) 1.5)
-            [two n4] (ticks-to! (+ n3 100000000) 2.0)]
-        (testing "the snapshot has the grid's step, 2 a beat from the cue's start (Z6-Q1 A)"
-          (is (= {g1 0} (:zone-steps first-tick)))
-          (is (= [1 2 3 4] (mapv #(get-in % [:zone-steps g1]) [half one one-half two]))
-              "the step goes on: the playhead is step mod 4"))
-        (testing "each step lights its own zones; a rest lights none"
-          (is (= #{:auto/left} (drawn-keys first-tick)))
-          (is (= #{} (drawn-keys half)) "step 1, a rest: nothing drawn")
-          (is (= #{:auto/right} (drawn-keys one)))
-          (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "A and B: one frame under both")
-          (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
-        (testing "a grid edited while it plays shows from the next tick (08 invariant 8)"
-          (let [target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}]
-            (events/event-handler {:event/type :step-grid/open :target target})
-            (events/event-handler {:event/type :step-grid/toggle :target target :row :auto/right :step 0}))
-          (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667))))))))))
+(deftest target-steps-follow-the-clock-test
+  (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right]
+                                                    :steps [[:auto/left] [] [:auto/right] [:auto/left :auto/right]]
+                                                    :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})})
+  (two-lasers!)
+  (trigger! 0 0)
+  (with-redefs [events/dispatch! (fn [_])]
+    (let [first-tick (show-clock/tick! 0)
+          [half n1] (ticks-to! 100000000 0.5)
+          [one n2] (ticks-to! (+ n1 100000000) 1.0)
+          [one-half n3] (ticks-to! (+ n2 100000000) 1.5)
+          [two n4] (ticks-to! (+ n3 100000000) 2.0)]
+      (testing "the snapshot has the cue's step, 2 a beat from the cue's start"
+        (is (= {[0 0] 0} (:target-steps first-tick)))
+        (is (= [1 2 3 4] (mapv #(get-in % [:target-steps [0 0]]) [half one one-half two]))
+            "the step goes on: the playhead is step mod 4"))
+      (testing "each step lights its own groups; a rest lights none"
+        (is (= #{:auto/left} (drawn-keys first-tick)))
+        (is (= #{} (drawn-keys half)) "step 1, a rest: nothing drawn")
+        (is (= #{:auto/right} (drawn-keys one)))
+        (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "Left and Right: one frame under both")
+        (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
+      (testing "steps edited while they play show from the next tick (08 invariant 8)"
+        (events/event-handler {:event/type :step-grid/open :cue-key [0 0]})
+        (events/event-handler {:event/type :step-grid/toggle :cue-key [0 0] :row :auto/right :step 0})
+        (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667)))))))))
 
 (deftest new-show-rejects-old-chase-reports-test
   (let [c [2 0]

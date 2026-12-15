@@ -1,22 +1,19 @@
 (ns laser-show.routing.step-grid-test
-  "The step grid's edits (zones plan Z6, 08 §4, §8): every one takes a zone
-   pattern's params and returns them, with every step naming only rows, each
-   once, in row order (08 invariant 2)."
+  "The step grid's edits (zones plan Z6, 08 §4, §8): every one takes a cue's
+   target steps and returns them, with every step naming only rows, each
+   once, in row order (target steps invariant 5)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.routing.step-grid :as step-grid]
-            [laser-show.routing.zone-patterns :as zone-patterns]))
+            [laser-show.routing.step-grid :as step-grid]))
 
 (def ^:private A :group/a)
 (def ^:private B :group/b)
 (def ^:private C :group/c)
 (def ^:private D :group/d)
 
-(def ^:private lasers [:p1 :p2 :p3 :p4])
-
 (defn- grid
   ([steps] (grid [A B C] steps))
-  ([rows steps] {:style :steps :zones rows :steps steps :rate 2.0}))
+  ([rows steps] {:rows rows :steps steps :rate 2.0}))
 
 (defn- lit
   [params]
@@ -67,12 +64,12 @@
 
 (deftest add-row-refuses-a-row-twice-test
   (let [g (grid [A B] [[A] [B]])]
-    (is (= [A B C] (:zones (step-grid/add-row g C))) "added at the bottom")
+    (is (= [A B C] (:rows (step-grid/add-row g C))) "added at the bottom")
     (is (= [[A] [B]] (:steps (step-grid/add-row g C))) "unlit")
     (is (= g (step-grid/add-row g A)) "A is a row already")
     (is (= g (step-grid/add-row g :lane/lasers)) "Every laser can't be a row (S-4)")
     (is (= g (step-grid/add-row g nil)))
-    (is (= [A B :graphics] (:zones (step-grid/add-row g :graphics))) "a group can be a row")))
+    (is (= [A B :graphics] (:rows (step-grid/add-row g :graphics))) "a group can be a row")))
 
 (deftest next-row-is-left-right-then-each-laser-test
   (testing "zone maps removal Q5 A, on a rig of lasers p1, p2, p3: + Row adds the first of Left, Right, then each laser's own group, not a row yet"
@@ -92,29 +89,29 @@
 (deftest remove-row-clears-its-steps-test
   (let [g (grid [[A B] [B] [A C]])
         out (step-grid/remove-row g A)]
-    (is (= [B C] (:zones out)))
+    (is (= [B C] (:rows out)))
     (is (= [[B] [B] [C]] (:steps out)) "no step names it any more (invariant 2)")
     (is (= g (step-grid/remove-row g D)) "not a row: nothing")))
 
 (deftest replace-row-rewrites-steps-test
   (let [g (grid [[A B] [B] [A C]])
         out (step-grid/replace-row g A D)]
-    (is (= [D B C] (:zones out)) "in A's place")
+    (is (= [D B C] (:rows out)) "in A's place")
     (is (= [[D B] [B] [D C]] (:steps out)) "every step that lit A lights D")
     (is (= g (step-grid/replace-row g A B)) "B is a row already: refused")
     (is (= g (step-grid/replace-row g D A)) "D isn't a row")
     (is (= g (step-grid/replace-row g A :lane/lasers)))
-    (is (= [:graphics B C] (:zones (step-grid/replace-row g A :graphics))) "a group")))
+    (is (= [:graphics B C] (:rows (step-grid/replace-row g A :graphics))) "a group")))
 
 (deftest move-row-keeps-steps-test
   (let [g (grid [[A B] [C] [A C]])]
-    (is (= [B A C] (:zones (step-grid/move-row g A 1))) "down one")
+    (is (= [B A C] (:rows (step-grid/move-row g A 1))) "down one")
     (is (= [[B A] [C] [A C]] (:steps (step-grid/move-row g A 1))) "each step in the new row order, lighting the same")
     (is (= (lit g) (lit (step-grid/move-row g A 1))))
-    (is (= [C A B] (:zones (step-grid/move-row g C -2))) "up two")
+    (is (= [C A B] (:rows (step-grid/move-row g C -2))) "up two")
     (is (= g (step-grid/move-row g A -1)) "the top row can't go up")
     (is (= g (step-grid/move-row g C 1)) "nor the bottom one down")
-    (is (= [B C A] (:zones (step-grid/move-row g A 9))) "past the end: the bottom")
+    (is (= [B C A] (:rows (step-grid/move-row g A 9))) "past the end: the bottom")
     (is (= g (step-grid/move-row g D 1)))))
 
 (deftest fill-row-test
@@ -132,7 +129,7 @@
     (is (= [[A B] [] [A]] (:steps (step-grid/clear-step g 1))))
     (is (= [[A B] [A B C] [A]] (:steps (step-grid/fill-step g 1))) "Light every row")
     (is (= [[] [] []] (:steps (step-grid/clear g))) "Clear keeps the length")
-    (is (= [A B C] (:zones (step-grid/clear g))) "and the rows")
+    (is (= [A B C] (:rows (step-grid/clear g))) "and the rows")
     (is (= g (step-grid/clear-step g 5)))))
 
 (deftest rotate-test
@@ -166,64 +163,18 @@
     (is (= 16 (count (:steps (step-grid/from-style g :chase 16)))) "the length it is given")
     (is (= [[] []] (:steps (step-grid/from-style (grid [] [[]]) :chase 2))) "no rows: rests")))
 
-(deftest every-laser-becomes-a-row-per-laser-test
-  (testing "Every laser can't be a row (its length changes with the rig): it becomes a row per laser, each its own group (S-4, zone maps removal Q5 A)"
-    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4] (step-grid/grid-rows [:lane/lasers] lasers)))
-    (is (= [:auto/left :auto/right] (step-grid/grid-rows [:lane/lasers] [:p1])) "one laser: Left and Right")
-    (is (= [:auto/left :auto/right] (step-grid/grid-rows [:lane/lasers] [])) "none: Left and Right")
-    (is (= [:graphics :auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (step-grid/grid-rows [:graphics :lane/lasers] [:p1 :p2 :p3])) "in its place")
-    (is (= [:auto.laser/p2 :auto.laser/p1] (step-grid/grid-rows [:lane/lasers :auto.laser/p1] [:p2 :p1])) "a laser the lane has already, once")
-    (is (= [A :graphics] (step-grid/grid-rows [A :graphics A] lasers)) "no Every laser: the refs, once each"))
-  (testing "which rows it became, for the window's note"
-    (is (= [:auto.laser/p1 :auto.laser/p2] (step-grid/became-rows [:lane/lasers] [:p1 :p2])))
-    (is (= [:auto.laser/p2] (step-grid/became-rows [:lane/lasers :auto.laser/p1] [:p1 :p2])))
-    (is (nil? (step-grid/became-rows [A B] lasers)))))
-
-(deftest as-grid-test
-  (testing "a pattern becomes a grid of its own style's first 8 steps, at its own rate, so it plays the same for them"
-    (let [chase (:params (zone-patterns/preset-instance :chase :cue))
-          out (step-grid/as-grid (assoc chase :zones abcd :rate 1.5 :step-on :hit) lasers)]
-      (is (= :steps (:style out)))
-      (is (= "A · B · C · D · A · B · C · D" (letters (:steps out))))
-      (is (= [1.5 :hit :cue] ((juxt :rate :step-on :clock) out)) "its rate, its Step on, its clock")
-      (is (false? (:follow-pads? out)) "a grid doesn't follow the pads (Z6-Q2 A)")))
-  (testing "Every laser: a row per laser of the rig"
-    (let [out (step-grid/as-grid (:params (zone-patterns/preset-instance :chase :cell)) [:p1 :p2 :p3])]
-      (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (:zones out)))
-      (is (= "P1 · P2 · P3 · P1 · P2 · P3 · P1 · P2" (letters (:steps out))))))
-  (testing "a pattern a grid can't copy (Shift and Swap trade what's in the zones) starts as a new grid does, Alternate"
-    (is (= "LEFT · RIGHT · LEFT · RIGHT · LEFT · RIGHT · LEFT · RIGHT"
-           (letters (:steps (step-grid/as-grid (:params (zone-patterns/preset-instance :swap :cue)) [:p1])))))
-    (is (= "LEFT · RIGHT · LEFT · RIGHT · LEFT · RIGHT · LEFT · RIGHT"
-           (letters (:steps (step-grid/as-grid (:params (zone-patterns/preset-instance :shift :cue)) [:p1]))))
-        "Shift's preset is over Left and Right (zone maps removal Q1)")
-    (is (= "A C · B D · A C · B D · A C · B D · A C · B D"
-           (letters (:steps (step-grid/as-grid {:style :shift :zones [A B C D]} [:p1]))))
-        "one saved over A to D")
-    (is (= "A · B · A · B · A · B · A · B" (letters (:steps (step-grid/as-grid {:style :steps :zones [A B] :steps []} [:p1]))))
-        "Steps with no steps yet"))
-  (testing "a grid stays as it is"
-    (let [g (grid [[A] [] [B C]])]
-      (is (= g (step-grid/as-grid g lasers)))
-      (is (step-grid/grid? g))
-      (is (not (step-grid/grid? (assoc g :steps []))))
-      (is (not (step-grid/grid? (assoc g :style :chase))))))
-  (testing "a pattern that was a grid, its style switched since, gets its steps back"
-    (let [g (assoc (grid [[A] [] [B C]]) :style :chase :follow-pads? true)]
-      (is (= (assoc g :style :steps) (step-grid/as-grid g lasers)) "the steps, the rows and whether it follows the pads, as they were"))))
-
 (deftest paste-matches-rows-by-ref-test
   (let [from (grid [B A] [[A] [B] [A B]])
         clip (step-grid/copy from)
         to (grid [A C] [[C] [C] [C] [C]])
         out (step-grid/paste to clip)]
-    (is (= {:zones [B A] :steps [[A] [B] [B A]]} clip) "a copy is the rows and the steps")
-    (is (= [A C B] (:zones out)) "its rows, then the rows it lacked")
+    (is (= {:rows [B A] :steps [[A] [B] [B A]]} clip) "a copy is the rows and the steps")
+    (is (= [A C B] (:rows out)) "its rows, then the rows it lacked")
     (is (= [[A] [B] [A B]] (:steps out)) "each ref lights where it did: A's row is A's, whatever its place")
     (is (= 3 (count (:steps out))) "the copied grid's length")
-    (is (= 2.0 (:rate out)) "and the rest of the pattern stays")
+    (is (= 2.0 (:rate out)) "and the rest of the steps stay")
     (is (= to (step-grid/paste to nil)) "nothing copied: nothing")
-    (is (= to (step-grid/paste to {:zones [A] :steps []})))))
+    (is (= to (step-grid/paste to {:rows [A] :steps []})))))
 
 (deftest cell-at-test
   (let [at #(step-grid/cell-at %1 %2 28.0 24.0 3 8)]
@@ -246,35 +197,19 @@
   (is (= [[0 3]] (step-grid/line-cells nil [0 3])) "no cell before: just this one"))
 
 (deftest normalize-test
-  (let [messy {:style :steps :zones [A B A C :graphics] :steps [[C A A] [:group/z B] (list B) nil :not-a-step [:graphics]]}
+  (let [messy {:rows [A B A C :graphics] :steps [[C A A] [:group/z B] (list B) nil :not-a-step [:graphics]]}
         out (step-grid/normalize messy)]
-    (is (= [A B C :graphics] (:zones out)) "rows once each")
+    (is (= [A B C :graphics] (:rows out)) "rows once each")
     (is (= [[A C] [B] [B] [] [] [:graphics]] (:steps out)) "each step: rows only, once each, in row order; anything else a rest")
     (is (= out (step-grid/normalize out)) "normal is normal")
-    (is (= [] (:steps (step-grid/normalize {:style :steps :zones [A]}))) "no steps")
-    (is (= [[] []] (:steps (step-grid/normalize {:zones [] :steps [[A] [B]]}))) "no rows: rests")))
-
-(deftest locate-pattern-test
-  (let [p-id #uuid "00000000-0000-0000-0000-0000000005a1"
-        q-id #uuid "00000000-0000-0000-0000-0000000005b2"
-        p (assoc (zone-patterns/preset-instance :steps :cell) :id p-id)
-        q (assoc (zone-patterns/preset-instance :chase :cell) :id q-id)
-        scale {:effect-id :scale :id #uuid "00000000-0000-0000-0000-0000000005c3" :params {}}]
-    (is (= {:effect-path [1] :instance p} (step-grid/locate-pattern [q p] p-id)) "by its id, wherever it is")
-    (is (= {:effect-path [1 :items 0] :instance p}
-           (step-grid/locate-pattern [q {:type :group :id #uuid "00000000-0000-0000-0000-0000000005d4" :items [p]}] p-id))
-        "in a group too")
-    (is (nil? (step-grid/locate-pattern [q] p-id)) "gone: nothing, not what took its place")
-    (is (nil? (step-grid/locate-pattern [scale] (:id scale))) "not a zone pattern")
-    (is (nil? (step-grid/locate-pattern [(dissoc q :id)] nil)) "no id finds nothing, not an item without one")
-    (is (nil? (step-grid/locate-pattern [(assoc q :id :q)] :q)) "an id that isn't a UUID")
-    (is (nil? (step-grid/locate-pattern nil p-id)))))
+    (is (= [] (:steps (step-grid/normalize {:rows [A]}))) "no steps")
+    (is (= [[] []] (:steps (step-grid/normalize {:rows [] :steps [[A] [B]]}))) "no rows: rests")))
 
 (deftest fit-cursor-keeps-the-cursor-inside-the-grid-test
-  (let [params {:zones [:a :b :c] :steps [[] [] [] []]}]
+  (let [params {:rows [:a :b :c] :steps [[] [] [] []]}]
     (is (= 4 (step-grid/length params)) "the fixture's length")
     (is (= [1 2] (step-grid/fit-cursor params [1 2])))
     (is (= [2 3] (step-grid/fit-cursor params [7 9])))
     (is (= [0 0] (step-grid/fit-cursor params [-1 -5])))
     (is (= [0 0] (step-grid/fit-cursor params [nil nil])))
-    (is (= [0 0] (step-grid/fit-cursor {:zones [] :steps []} [3 3])))))
+    (is (= [0 0] (step-grid/fit-cursor {:rows [] :steps []} [3 3])))))

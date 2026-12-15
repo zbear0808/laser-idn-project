@@ -301,20 +301,23 @@
                   (keys effects))
         label)))
 
-(def ^:private grid-id #uuid "00000000-0000-0000-0000-0000000016d1")
 (def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000016d2")
-(def ^:private grid-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id grid-id})
+
+(def ^:private pattern-target
+  {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000016d1"})
 
 (defn- valid-events
   []
-  (let [s (-> (test-state)
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
-              (pipeline/run-event {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
-        press {:editor-id grid-session :target grid-target :history/gesture-id press-g}
-        pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
+  (let [s (pipeline/run-event (test-state) {:event/type :target-steps/add :cue-key [0 0] :editor-id grid-session})
+        press {:editor-id grid-session :cue-key [0 0] :history/gesture-id press-g}
+        pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))
+        patterned (assoc-in (test-state) [:chains :cue-chains [0 0] :zone-patterns]
+                            [(assoc (zone-patterns/preset-instance :chase :cue) :id (:effect-instance-id pattern-target))])]
     {:step-grid/paint-start (assoc press :state s :row 0 :step 1)
      :step-grid/paint (assoc press :state pressed :row 0 :step 2)
-     :modulator/toggle (assoc grid-target :state s :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true)}))
+     :step-grid/set-setting {:state s :cue-key [0 0] :param-key :rate :value 3.0}
+     :target-steps/remove {:state s :cue-key [0 0]}
+     :modulator/toggle (assoc pattern-target :state patterned :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true)}))
 
 (deftest history-labels-name-real-events-test
   (let [preset {:state (test-state) :col 0 :row 0 :item-id item-id}

@@ -54,6 +54,7 @@
       "zone-patterns" (zone-patterns-handlers/handle event)
       "pattern-pads" (zone-patterns-handlers/handle event)
       "step-grid" (step-grid-handlers/handle event)
+      "target-steps" (step-grid-handlers/handle event)
       "timing" (timing/handle event)
       "timecode" (timecode/handle event)
       "transport" (timing/handle event)
