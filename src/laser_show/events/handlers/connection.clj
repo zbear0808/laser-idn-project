@@ -5,13 +5,14 @@
    live in the output runtime; output_sync.clj syncs edits while streaming.
    Stream on also checks each On IDN laser's address (helpers/with-checks)."
   (:require [laser-show.events.helpers :as h]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig]
+            [laser-show.state.extractors :as ex]))
 
 (defn- handle-start-multi-streaming
   [{:keys [state] :as event}]
-  (h/with-checks {:state (assoc-in state [:backend :streaming :running?] true)
-                  :multi-engine/start {:projectors (:projectors state)}
-                  :output/release-dark-latch {:gen (:dark-latch/gen event)}}
+  (h/with-checks (cond-> {:state (assoc-in state [:backend :streaming :running?] true)
+                          :multi-engine/start {:projectors (:projectors state)}}
+                   (not (ex/estop? state)) (assoc :output/release-dark-latch {:gen (:dark-latch/gen event)}))
                  (keep (fn [[id p]] (when (rig/enabled? p) id)) (:projectors state))
                  (random-uuid)))
 

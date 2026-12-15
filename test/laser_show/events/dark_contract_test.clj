@@ -109,7 +109,7 @@
 
 (defn- dc-clear
   [state t]
-  (dark-contract-at state [[(dc-press :estop) t] [(dc-release :estop) (+ t engine/restore-hold-ms)]]))
+  (dark-contract-at state [[(dc-press :estop) t] [(dc-release :estop) (+ t engine/clear-hold-ms)]]))
 
 (defn- dc-playing-world
   []
@@ -338,6 +338,7 @@
     (is (= #{[1 0]} (dc-held dark)) "a start during E-STOP, held")
     (is (= [] (keep :dispatch effects)) "the hold's release dispatches no Play")
     (is (not (dc-estop? back)))
+    (is (dc-blackout? back) "dark as after BLACKOUT until something starts: auto-advance and edits wait")
     (is (= {} (get-in back [:playback :active-cues])) "every cue let go: nothing comes back")
     (is (false? (get-in back [:playback :playing?])))
     (is (false? (get-in back [:chains :effect-chains [0 3] :active?])) "nor the FX set")
@@ -484,13 +485,28 @@
       (is (dc-blackout? s)))))
 
 (deftest r22-blackout-latch-generation-test
-  (let [[s] (dark-contract-step (dc-vibe-world) (assoc (dc-press :blackout) :dark-latch/blackout 41) 2000)]
-    (is (dc-blackout? s))
-    (is (= 41 (get-in s [:vibe-runtime :latch-gen])) "for the show clock to release")))
+  (let [note {:source :midi :channel 0 :note 40}
+        world (-> (dark-contract-run (dc-vibe-world) [{:event/type :projectors/toggle-calibration :projector-id :p1}] 1500)
+                  (assoc-in [:config :input :trigger-map] {note {:type :vibe :role :blackout}}))]
+    (doseq [[label event] [["the pad's press" (dc-press :blackout)]
+                           ["a pointer" {:event/type :vibe/pointer :role :blackout :fx/event (dc-mouse MouseEvent/MOUSE_PRESSED)}]
+                           ["a learned note" {:event/type :trigger/input
+                                              :input-event (assoc note :type :note-on :velocity 1.0 :timestamp 2000)}]]]
+      (testing label
+        (let [[s effects] (dark-contract-step world (assoc event :dark-latch/blackout 41) 2000)
+              stamped (filter #(= 41 (get-in % [:state :vibe-runtime :latch-gen])) effects)]
+          (is (dc-blackout? s))
+          (is (= 41 (get-in s [:vibe-runtime :latch-gen])) "for the show clock to release")
+          (is (= 1 (count stamped)) "written once, by the chain's last event")
+          (is (every? #(and (false? (get-in % [:state :playback :playing?]))
+                            (nil? (get-in % [:state :projector-ui :calibrating-projector-id])))
+                      stamped)
+              "only a dark state carries it: a tick of a state the press hasn't darkened yet never releases it"))))))
 
 (deftest r23-blackout-during-estop-test
   (let [dark (dc-estop-world)
         [s] (dark-contract-step dark (assoc (dc-press :blackout) :dark-latch/blackout 42) 3000)]
     (is (dc-estop? s))
     (is (not (dc-blackout? s)))
-    (is (nil? (get-in s [:vibe-runtime :latch-gen])) "E-STOP's clear releases the latch")))
+    (is (= (:playback dark) (:playback s)))
+    (is (= 42 (get-in s [:vibe-runtime :latch-gen])) "the show clock keeps it until E-STOP is off")))

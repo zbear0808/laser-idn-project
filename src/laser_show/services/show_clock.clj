@@ -187,8 +187,8 @@
     live))
 
 (defn tick!
-  "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen],
-   then dispatch the step's reports, vibe mode's and the status. now-ms is ms
+  "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen] unless
+   E-STOP is on, then dispatch the step's reports, vibe mode's and the status. now-ms is ms
    since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
@@ -242,7 +242,8 @@
                                        (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (when-some [gen (get-in state [:vibe-runtime :latch-gen])]
-       (dark-latch/release! gen))
+       (when-not (ex/estop? state)
+         (dark-latch/release! gen)))
      (reset! show-time/!runtime runtime)
      (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))
      snapshot)))

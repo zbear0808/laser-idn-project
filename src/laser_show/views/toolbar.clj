@@ -32,7 +32,7 @@
 (defn- redraw-hold-bar!
   [^ProgressBar bar _ held-at]
   (.setProgress bar (if (number? held-at)
-                      (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/restore-hold-ms)))
+                      (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/clear-hold-ms)))
                       0.0)))
 
 (defn- estop-button
@@ -83,7 +83,7 @@
      :style-class (cond-> ["blackout-btn"]
                     (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
      :tooltip {:fx/type :tooltip
-               :text "BLACKOUT. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key, or Space for what was playing."}
+               :text "BLACKOUT. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key or Space brings back what was playing with it."}
      :on-mouse-pressed pointer
      :on-touch-pressed pointer}))
 

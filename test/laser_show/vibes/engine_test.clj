@@ -31,7 +31,7 @@
 (defn- press [state role t] (:state (engine/press state {:role role :time t})))
 (defn- release [state role t] (:state (engine/release state {:role role :time t})))
 (defn- tap [state role t] (-> state (press role t) (release role (+ t 50))))
-(defn- estop-clear [state t] (-> state (press :estop t) (release :estop (+ t engine/restore-hold-ms))))
+(defn- estop-clear [state t] (-> state (press :estop t) (release :estop (+ t engine/clear-hold-ms))))
 (defn- play-back [state] (-> state (assoc-in [:playback :playing?] true) (assoc-in [:vibe-runtime :blackout?] false)))
 
 (defn- rt [state & ks] (get-in state (into [:vibe-runtime] ks)))
@@ -241,6 +241,7 @@
         s2 (-> s1 (press :estop 1100) (press :estop 1200))
         {:keys [state dispatch]} (engine/release s2 {:role :estop :time 2200})]
     (is (false? (rt state :estop?)))
+    (is (true? (rt state :blackout?)) "dark as after BLACKOUT, so nothing starts by itself")
     (is (nil? dispatch) "no Play")
     (is (= {} (rt state :voices)) "no bed")
     (is (empty? (playing state)))
@@ -275,6 +276,16 @@
         (is (= :vibe-2 (rt s :current)))
         (is (true? (get-in s [:playback :playing?])))
         (is (= #{[5 5] [1 1]} (playing s)))))
+    (testing "a solo FLASH's ducked bed comes back, held with the rest"
+      (let [s (-> (two-looks)
+                  (with-vibe :vibe-1 {:flash {:cue [6 0] :fx [] :solo? true}})
+                  (tap :hit 1000)
+                  (press :flash 1100)
+                  (press :blackout 1200))]
+        (is (= [0 1] (rt s :voices :bed :cell)))
+        (is (contains? (playing s) [0 1]))
+        (is (not (contains? (playing s) [6 0])) "the flash's cue stops")
+        (is (false? (get-in s [:playback :playing?])))))
     (testing "Play: everything held plays again"
       (let [s (play-back state)]
         (is (= [0 1] (rt s :voices :bed :cell)))
@@ -317,8 +328,8 @@
 
 (deftest a-hold-of-a-second-clears-estop-test
   (let [dark (-> (two-looks) (tap :hit 1000) (press :estop 1100) (press :estop 9500))
-        {:keys [state dispatch]} (engine/release dark {:role :estop :time (+ 9500 engine/restore-hold-ms)})]
-    (is (= 1000 engine/restore-hold-ms))
+        {:keys [state dispatch]} (engine/release dark {:role :estop :time (+ 9500 engine/clear-hold-ms)})]
+    (is (= 1000 engine/clear-hold-ms))
     (is (false? (rt state :estop?)))
     (is (= {} (rt state :held)))
     (is (= 10500 (rt state :entered-at)))
@@ -442,10 +453,10 @@
       (let [s (-> theirs (release :hit 1050) (press :hit 2000))]
         (is (= {:run :their-run} (intent s [0 0])))
         (is (= [1 0] (rt s :voices :hit :cell)))))
-    (testing "nor does blackout, which stops every voice"
+    (testing "nor does BLACKOUT, which stops the keys' voices"
       (let [s (press theirs :blackout 1500)]
         (is (= {:run :their-run} (intent s [0 0])))
-        (is (empty? (rt s :voices)))))
+        (is (nil? (rt s :voices :hit)))))
     (testing "nor does leaving a vanished vibe's look, which stops its bed"
       (let [s0 (-> (starter) (with-vibe :vibe-2 {:bed [1 1]}) (press :vibe 0) (release :vibe 100))
             gone (-> s0
