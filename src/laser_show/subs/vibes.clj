@@ -467,20 +467,21 @@
            (fx/sub-ctx context fader-room))))
 
 (defn- midi-bound?
-  [state]
-  (let [{:keys [trigger-map macro-map]} (get-in state [:config :input])]
-    (boolean (or (some #(= :midi (:source %)) (keys trigger-map))
-                 (some #(= :midi (first %)) (keys macro-map))))))
+  [trigger-map macro-map]
+  (boolean (or (some #(= :midi (:source %)) (keys trigger-map))
+               (some #(= :midi (first %)) (keys macro-map)))))
 
 (defn vibe-perform-status
   "Perform's status line: {:devices (the MIDI inputs connected, sorted) :midi-bound?
    (a trigger-map key or a fader's store key is MIDI's) :all-learned? (each of the five
    roles, library/roles, and both faders, faders/slots, has a control)}."
   [context]
-  (let [actions (vals (fx/sub-ctx context input-subs/input-trigger-map))
-        slots (set (vals (fx/sub-val context get-in [:config :input :macro-map])))]
+  (let [trigger-map (fx/sub-ctx context input-subs/input-trigger-map)
+        macro-map (fx/sub-val context get-in [:config :input :macro-map])
+        actions (vals trigger-map)
+        slots (set (vals macro-map))]
     {:devices (vec (sort (fx/sub-ctx context input-subs/midi-connected-devices)))
-     :midi-bound? (fx/sub-val context midi-bound?)
+     :midi-bound? (midi-bound? trigger-map macro-map)
      :all-learned? (and (every? (fn [role] (boolean (some #(library/binds-role? % role) actions))) library/roles)
                         (every? slots faders/slots))}))
 
