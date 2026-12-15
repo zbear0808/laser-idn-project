@@ -1005,3 +1005,66 @@
     (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
+
+(def ^:private plan-steps
+  {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] [] [:auto/left :auto/right]]
+   :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
+
+(def ^:private inheriting-circle {:id :c :type :preset :preset-id :circle :enabled? true :effects []})
+
+(def ^:private own-square {:id :own :type :preset :preset-id :square :enabled? true :effects [] :target :auto.laser/p2})
+
+(defn- stepping-cue [& items]
+  {:items (vec items) :target-steps plan-steps})
+
+(deftest target-steps-move-only-inheriting-items-test
+  (let [P (the-circle)
+        S (:auto.laser/p2 (render-with {:items [own-square]} 0.0 0.0))
+        at #(render-with (stepping-cue inheriting-circle own-square) % 9.0)]
+    (is (= [{:auto/left P :auto.laser/p2 S}
+            {:auto/right P :auto.laser/p2 S}
+            {:auto.laser/p2 S}
+            {[:auto/left :auto/right] P :auto.laser/p2 S}
+            {:auto/left P :auto.laser/p2 S}]
+           (mapv at [0.0 0.5 1.0 1.5 2.0]))
+        "§ 7 at cue beats 0 to 2: the circle steps Left, Right, rest, Left + Right, Left; the square stays on its laser")
+    (is (= [0 1 2 3 4] (mapv #(:target-step (meta (at %))) [0.0 0.5 1.0 1.5 2.0])) "the step rides on the frames, a rest's too")
+    (testing "a group with its own target, and its children, never step (invariant 3)"
+      (let [grouped (stepping-cue {:id :g :type :group :enabled? true :target :graphics :items [inheriting-circle]})]
+        (is (= [{:graphics P} {:graphics P} {:graphics P}] (mapv #(render-with grouped % 0.0) [0.0 0.5 1.0])))))
+    (testing "a group that inherits passes the step down: its child with a target of its own keeps it"
+      (let [grouped (stepping-cue {:id :g :type :group :enabled? true :items [inheriting-circle own-square]})]
+        (is (= {:auto/right P :auto.laser/p2 S} (render-with grouped 0.5 0.0)))
+        (is (= {:auto.laser/p2 S} (render-with grouped 1.0 0.0)) "a rest darkens only what inherits")))
+    (testing "a track with its own target never steps"
+      (let [cue (assoc (timeline-cue {:tracks [{:id :t :type :track :target :graphics}]}) :target-steps plan-steps)]
+        (is (= [:graphics] (keys (render-at cue 1.0))))))))
+
+(deftest rest-is-dark-not-the-column-test
+  (let [P (the-circle)
+        render (fn [beats]
+                 (frame-service/generate-frames-by-zone
+                  (stepping-cue inheriting-circle) (at-beats beats)
+                  {:column-target :graphics :show-target :beams :global-ctx (at-beats beats)}))]
+    (is (= {} (render 1.0)) "step 2 is a rest: nothing that inherits draws, not the column's nor the show's (invariant 4)")
+    (is (= 2 (:target-step (meta (render 1.0)))) "the rest's step is still on the frames")
+    (is (= {:auto/left P} (render 0.0)) "a lit step is the cue's own target, not the column's")
+    (is (= {:graphics P} (frame-service/generate-frames-by-zone
+                          (circle-cue) (at-beats 1.0) {:column-target :graphics :global-ctx (at-beats 1.0)}))
+        "without steps, the column's as before")
+    (is (= {:auto/right P} (frame-service/generate-frames-by-zone (stepping-cue inheriting-circle) (at-beats 0.5) {}))
+        "no global clock in the render context: the cue's own beats still step")))
+
+(deftest steps-loop-with-the-cue-test
+  (let [cue (assoc (timeline-cue {:items [(clip-at 0.0)]})
+                   :loop {:enabled? true :start 0.0 :duration 4.0}
+                   :target-steps {:rows [:auto/left :auto/right :group/c :group/d]
+                                  :steps [[:auto/left] [:auto/right] [:group/c] [:group/d]]
+                                  :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
+        zone (fn [beats] (first (keys (render-with cue beats beats))))]
+    (is (= [:auto/left :auto/right :group/c :group/d] (mapv zone [0.0 1.0 2.0 3.0])) "a row a beat")
+    (is (= [:auto/left :auto/right :group/c] (mapv zone [4.0 5.0 6.0])) "the loop starts it again with the cue")))
+
+(deftest a-cue-without-steps-carries-no-step-test
+  (is (nil? (meta (render-with (circle-cue) 1.0 1.0))) "no :target-step, no meta")
+  (is (not (contains? (meta (render-with (circle-cue (pattern-fx :p :alternate :cue)) 1.0 1.0)) :target-step))))

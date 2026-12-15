@@ -236,3 +236,12 @@
     (is (= 64 (count expected)) "64 ticks")
     (doseq [b steps-ticks]
       (is (= (get expected b) (get got b)) (str "every laser at beat " b)))))
+
+(deftest target-steps-play-the-steps-pattern-golden-test
+  (let [expected (steps-golden)
+        got (steps-played (-> (steps-pattern-cue)
+                              (dissoc :target :zone-patterns)
+                              (assoc :target-steps {:rows steps-rows :steps steps-grid :rate 2.0 :offset 0.0
+                                                    :step-on :clock :clock :cue :restart-on :own})))]
+    (doseq [b steps-ticks]
+      (is (= (get expected b) (get got b)) (str "the same cue written with :target-steps, every laser at beat " b)))))

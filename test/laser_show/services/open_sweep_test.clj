@@ -93,6 +93,11 @@
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
                                           (sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
+               (assoc-in [:chains :cue-chains [3 2]] {:items [(cue-chains/create-preset-instance :circle)]
+                                                      :target-steps {:rows [:auto/left :graphics :crowd]
+                                                                     :steps [[:auto/left] [] [:graphics :crowd]]
+                                                                     :rate 2.0 :offset 1.0 :step-on :clock :clock :cue
+                                                                     :restart-on :own}})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
@@ -182,6 +187,7 @@
                      ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
                      ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
                      ":zone-patterns :i :params :table :auto/right"
+                     ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
                      ":keyframe-modulator :period"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
@@ -203,6 +209,14 @@
                           :when r]
                       [b r]))
             "an ILDA clip's file made bad costs only its own cue")
+        (is (empty? (for [b [nil "x" 7 {:rows 7 :steps "x"} {:rows [:auto/left] :steps [7 [8] nil]} {:rate {:type :sine}}
+                             {:rows [:auto/left] :steps [[:auto/left]] :step-on "hit" :clock 3 :restart-on 9}]
+                          :let [r (trouble (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [3 2] :target-steps] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "a cue's target steps made bad, whole or in part, cost nothing")
         (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W")) "A𠀡B🏴󠁧󠁢󠁥󠁮󠁧󠁿"]
                           :let [r (trouble (play (persistent/apply-loaded-project
                                                   base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :text] b)
