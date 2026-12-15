@@ -30,9 +30,9 @@
     (testing "a pattern in a disabled group: the pattern pads"
       (let [s (assoc-in s0 [:chains :effect-chains [2 1]] nested)]
         (is (desc/visible? (desc/main-window s :grid) "pattern-strip"))
-        (is (desc/visible? (desc/main-window s :perform) "pattern-row"))))
+        (is (desc/visible? (desc/main-window s :perform) "pattern-strip"))))
     (testing "removed: none"
-      (is (not (desc/visible? (desc/main-window s0 :perform) "pattern-row"))))))
+      (is (not (desc/visible? (desc/main-window s0 :perform) "pattern-strip"))))))
 
 (deftest reroute-chip-says-what-it-moves-test
   (let [open (fn [state] (desc/by-id (desc/render (desc/context (desc/run state {:event/type :cue-chain/open-editor :col 0 :row 0}))

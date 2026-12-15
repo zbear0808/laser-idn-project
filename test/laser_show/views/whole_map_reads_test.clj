@@ -1,5 +1,5 @@
 (ns laser-show.views.whole-map-reads-test
-  "The Perform tab's meters and zone pattern row and a Target chip run only for what
+  "The Perform tab's meters and pattern strip and a Target chip run only for what
    they show when a show edits cells, params or names; the selectors under them read a
    grid cell by cell."
   (:require [clojure.test :refer [deftest is]]
@@ -36,7 +36,7 @@
                       watched)
         root {:fx/type :v-box
               :children [{:fx/type slider-meters/meter-row}
-                         {:fx/type pattern-pads/pattern-pad-row}
+                         {:fx/type pattern-pads/pattern-strip}
                          {:fx/type target-control/target-chip
                           :id "probe-chip"
                           :scope :item
@@ -55,7 +55,7 @@
         [_ switched dragged cue-dragged renamed pad] steps]
     (is (every? zero? (map :views [switched dragged cue-dragged renamed]))
         "no view runs for them: what they show didn't change")
-    (is (pos? (:views pad)) "the zone pattern row shows the pads' new style")
+    (is (pos? (:views pad)) "the pattern strip shows the pads' new style")
     (is (= [{:vibe-meter 2} {:vibe-meter 2} {} {}] (map :selectors [switched dragged cue-dragged renamed]))
         "nor does a selector under them that read a whole grid, but the meters for the effects grid, whose switches they read")
     (is (= {:pattern-pad (count zone-patterns/pad-ids)} (:selectors pad))

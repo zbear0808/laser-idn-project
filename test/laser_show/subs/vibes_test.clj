@@ -90,9 +90,9 @@
              (mapv (juxt :id :current? :next?)
                    (fx/sub-ctx (fx/swap-context ctx update-in [:config :vibes :order] subvec 0 1) vibe-subs/vibe-strip)))))
     (testing "the header"
-      (is (= {:name "Shapes" :color "#4A90D9" :energy 2 :rotation :active :blackout? false :banner nil :learning nil}
+      (is (= {:name "Shapes" :color "#4A90D9" :rotation :active :blackout? false :banner nil :learning nil :wizard nil}
              (fx/sub-ctx ctx vibe-subs/vibe-header)))
-      (is (= :hit (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :vibe :role :hit})
+      (is (= {:role :hit} (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :vibe :role :hit})
                                          vibe-subs/vibe-header))))
       (is (nil? (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :trigger-cue :target [0 0]})
                                        vibe-subs/vibe-header)))
@@ -324,17 +324,18 @@
         (is (= :vibe-1 (fx/sub-ctx lines-play vibe-subs/vibe-edited-id)))
         (is (identical? moves (fx/sub-ctx lines-play vibe-subs/vibe-edited-reactions)))))))
 
-(deftest vibe-controls-sub-test
+(deftest vibe-wizard-sub-test
   (let [ctx (context (vibe-state))
         wizard {:queue [:accent :flash :vibe :blackout] :done [:hit] :refused :hit}]
-    (is (= {:role :hit :label "HIT" :bindings [hit-key] :learning? false} (fx/sub-ctx ctx vibe-subs/vibe-control :hit)))
-    (is (= {:role :blackout :label "BLACKOUT" :bindings [] :learning? false} (fx/sub-ctx ctx vibe-subs/vibe-control :blackout)))
     (is (nil? (fx/sub-ctx ctx vibe-subs/vibe-wizard)))
     (let [ctx' (fx/swap-context ctx assoc-in [:ui :input-learn :active]
                                 {:learn-id #uuid "00000000-0000-0000-0000-0000000024c2" :owner :learn-all :capture :press
                                  :target-action {:type :vibe :role :accent} :wizard wizard})]
       (is (= {:role :accent :step 2 :of 5 :refused :hit} (fx/sub-ctx ctx' vibe-subs/vibe-wizard)))
-      (is (true? (:learning? (fx/sub-ctx ctx' vibe-subs/vibe-control :accent))))
+      (is (= {:learning {:role :accent} :wizard {:role :accent :step 2 :of 5 :refused :hit}}
+             (select-keys (fx/sub-ctx ctx' vibe-subs/vibe-header) [:learning :wizard]))
+          "Perform's header asks for ACCENT's key, and says the step")
+      (is (true? (:learning? (fx/sub-ctx ctx' vibe-subs/vibe-pad :accent))))
       (is (nil? (fx/sub-ctx (fx/swap-context ctx' assoc-in [:ui :input-learn :active :owner] :binding) vibe-subs/vibe-wizard))
           "ACCENT's own learn, not Learn all's: no wizard shows")
       (is (nil? (fx/sub-ctx (fx/swap-context ctx' assoc-in [:ui :input-learn :active] nil) vibe-subs/vibe-wizard))
@@ -344,28 +345,57 @@
   (let [ctx (context (-> (vibe-state)
                          (starter/apply-starter-effects)
                          (assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})))]
-    (testing "the Controls panel's fader rows"
-      (is (= {:slot :slider-1 :label "INTENSITY" :bindings [[:midi 0 7]] :learning? false}
-             (fx/sub-ctx ctx vibe-subs/vibe-fader-control :slider-1)))
-      (is (= {:slot :slider-2 :label "MORPH" :bindings [] :learning? false}
-             (fx/sub-ctx ctx vibe-subs/vibe-fader-control :slider-2)))
-      (let [learning (fx/swap-context ctx waiting-to-learn {:type :macro :slot :slider-2})]
-        (is (true? (:learning? (fx/sub-ctx learning vibe-subs/vibe-fader-control :slider-2))))
-        (is (false? (:learning? (fx/sub-ctx learning vibe-subs/vibe-fader-control :slider-1))))
-        (is (false? (:learning? (fx/sub-ctx learning vibe-subs/vibe-control :hit))) "a role's row doesn't wait")
-        (is (nil? (:learning (fx/sub-ctx learning vibe-subs/vibe-header))) "nor does Perform ask for a key")))
-    (testing "the meters: the Master wires Intensity, nothing Morph yet"
-      (is (= {:slot :slider-1 :label "Intensity" :wired? true} (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-1)))
-      (is (= {:slot :slider-2 :label "Morph" :wired? false} (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-2)))
+    (testing "the meters: the Master wires Intensity, nothing Morph yet; what each learned, and what its menu adds"
+      (is (= {:slot :slider-1 :label "Intensity" :wired? true :bindings [[:midi 0 7]] :learning? false
+              :master [0 3] :free? true :vibe :vibe-1 :vibe-name "Shapes"}
+             (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-1)))
+      (is (= {:slot :slider-2 :label "Morph" :wired? false :bindings [] :learning? false
+              :master [0 3] :free? true :vibe :vibe-1 :vibe-name "Shapes"}
+             (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-2)))
       (let [morphed (handle ctx {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size})]
         (is (true? (:wired? (fx/sub-ctx morphed vibe-subs/vibe-meter :slider-2))) "Shapes plays, and its FX set wires it")
         (is (false? (:wired? (fx/sub-ctx (handle morphed {:event/type :vibe/select :vibe :vibe-2 :time 1000}) vibe-subs/vibe-meter :slider-2)))
             "Lines doesn't")
         (is (= (fx/sub-ctx morphed vibe-subs/vibe-meter :slider-2) (fx/sub-ctx (press morphed :hit 2000) vibe-subs/vibe-meter :slider-2))
             "a press changes nothing a meter shows")))
-    (testing "the buttons: where the Master is, a free cell, and the vibe the tab edits"
-      (is (= {:master [0 3] :free? true :vibe :vibe-1 :vibe-name "Shapes"} (fx/sub-ctx ctx vibe-subs/vibe-fader-actions)))
-      (is (nil? (:master (fx/sub-ctx (fx/swap-context ctx update-in [:chains :effect-chains] dissoc [0 3]) vibe-subs/vibe-fader-actions)))))))
+    (testing "learning a fader: its meter waits, the other doesn't, and Perform's header asks for the fader"
+      (let [learning (fx/swap-context ctx waiting-to-learn {:type :macro :slot :slider-2})]
+        (is (true? (:learning? (fx/sub-ctx learning vibe-subs/vibe-meter :slider-2))))
+        (is (false? (:learning? (fx/sub-ctx learning vibe-subs/vibe-meter :slider-1))))
+        (is (false? (:learning? (fx/sub-ctx learning vibe-subs/vibe-pad :hit))) "a pad doesn't wait")
+        (is (= {:slot :slider-2} (:learning (fx/sub-ctx learning vibe-subs/vibe-header))))))
+    (testing "Add Morph goes to the vibe that plays, not the one the Vibes tab edits"
+      (is (= [:vibe-1 "Shapes"] ((juxt :vibe :vibe-name) (fx/sub-ctx (handle ctx {:event/type :vibe/select-for-edit :vibe :vibe-2})
+                                                                    vibe-subs/vibe-meter :slider-2))))
+      (is (= [:vibe-2 "Lines"] ((juxt :vibe :vibe-name) (fx/sub-ctx (handle ctx {:event/type :vibe/select :vibe :vibe-2 :time 1000})
+                                                                   vibe-subs/vibe-meter :slider-2)))))
+    (testing "no Master: Add master intensity may add one"
+      (is (nil? (:master (fx/sub-ctx (fx/swap-context ctx update-in [:chains :effect-chains] dissoc [0 3]) vibe-subs/vibe-meter :slider-1)))))))
+
+(deftest vibe-perform-status-sub-test
+  (let [ctx (context (vibe-state))
+        all (fn [c] (:all-learned? (fx/sub-ctx c vibe-subs/vibe-perform-status)))
+        learned (fx/swap-context ctx update :config assoc-in [:input :macro-map] {[:midi 0 7] :slider-1 [:midi 0 8] :slider-2})
+        every-role (reduce (fn [c [n role]] (fx/swap-context c assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note n}]
+                                                             {:type :vibe :role role}))
+                           learned
+                           (map vector (range 36 41) roles))]
+    (is (false? (all ctx)) "HIT only: the hint shows")
+    (is (false? (all learned)) "the faders too, but four roles have none")
+    (is (true? (all every-role)) "five roles and two faders")
+    (is (false? (all (fx/swap-context every-role update-in [:config :input :macro-map] dissoc [:midi 0 8]))) "Morph has none")
+    (testing "the controllers connected, sorted, and whether anything is learned from MIDI"
+      (is (= {:devices [] :midi-bound? true} (dissoc (fx/sub-ctx ctx vibe-subs/vibe-perform-status) :all-learned?)) "HIT's note")
+      (let [keyboard (fx/swap-context ctx assoc-in [:config :input :trigger-map] {{:source :keyboard :id :h} {:type :vibe :role :hit}})]
+        (is (false? (:midi-bound? (fx/sub-ctx keyboard vibe-subs/vibe-perform-status))) "a key only")
+        (is (true? (:midi-bound? (fx/sub-ctx (fx/swap-context keyboard assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})
+                                             vibe-subs/vibe-perform-status)))
+            "a fader's CC")
+        (is (false? (:midi-bound? (fx/sub-ctx (fx/swap-context keyboard assoc-in [:config :input :macro-map] {[:osc "/f/1"] :slider-1})
+                                              vibe-subs/vibe-perform-status)))
+            "an OSC fader"))
+      (is (= ["A" "B"] (:devices (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :input :midi :connected-devices] #{"B" "A"})
+                                             vibe-subs/vibe-perform-status)))))))
 
 (deftest pad-names-its-reactions-sub-test
   (let [ctx (context (-> (vibe-state)

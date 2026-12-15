@@ -89,10 +89,6 @@
        ".switch-pad-strip-label"
        {:-fx-text-fill text-muted
         :-fx-font-size 11}
-       ".switch-pad-row-title"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}
 
        ".target-chip.pattern-chip.pattern-chip-none"
        {:-fx-background-color "transparent"
@@ -143,26 +139,11 @@
         :-fx-border-width 1
         :-fx-text-fill text-primary
         :-fx-cursor "hand"}
-       ".pattern-pad.pattern-pad-large"
-       {:-fx-padding [6 8 6 8]}
        ".pattern-pad.pattern-pad-small"
        {:-fx-padding [2 10 2 10]
         :-fx-background-radius 11
         :-fx-border-radius 11
         :-fx-font-size 11}
-       ".pattern-pad .pattern-pad-name"
-       {:-fx-text-fill text-primary
-        :-fx-font-weight "bold"
-        :-fx-font-size 13}
-       ".pattern-pad .pattern-pad-state"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 11}
-       ".pattern-pad .pattern-pad-keys"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 10}
-       ".pattern-pad .pattern-step-count"
-       {:-fx-text-fill text-primary
-        :-fx-font-size 13}
        ".pattern-pad .pattern-step-pulse"
        {:-fx-background-color orange
         :-fx-background-radius 3}

@@ -11,7 +11,6 @@
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
-            [laser-show.views.components.vibe-controls :as vibe-controls]
             [laser-show.views.components.vibe-picker :as vibe-picker]
             [laser-show.views.components.vibe-strip :as vibe-strip]))
 
@@ -362,8 +361,7 @@
                              :content {:fx/type :v-box
                                        :spacing 18
                                        :padding {:right 8}
-                                       :children [{:fx/type vibe-list}
-                                                  {:fx/type vibe-controls/controls-panel}]}}
+                                       :children [{:fx/type vibe-list}]}}
                             {:fx/type :scroll-pane
                              :style-class ["scroll-pane" "scroll-pane-dark"]
                              :fit-to-width true
