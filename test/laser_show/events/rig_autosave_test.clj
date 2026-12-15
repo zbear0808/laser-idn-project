@@ -34,6 +34,12 @@
 
 (defn- write [effects] (:rig/write effects))
 
+(defn- group-editor-open
+  [state fields]
+  (update-in state [:ui :dialogs :zone-group-editor] merge {:open? true} fields))
+
+(def ^:private save-group {:event/type :zone-groups/save-edit})
+
 (deftest rig-edit-requests-a-write-test
   (let [effects (pipeline/event-effects (rigged) {:event/type :rig/set-middle :middle :both})
         s (:state effects)]
@@ -55,11 +61,12 @@
       (is (= 2 (:seq (write (pipeline/event-effects s {:event/type :rig/set-split-width :split-width 0.6}))))))))
 
 (deftest show-edit-requests-no-write-test
-  (doseq [event [{:event/type :timing/set-bpm :bpm 128.0}
-                 {:event/type :grid/clear-cell :col 0 :row 0}
-                 {:event/type :ui/set-active-tab :tab-id :projectors}
-                 {:event/type :zone-groups/save-edit :group-id :crowd :name "Audience" :description "" :color "#E67E22"}]]
-    (let [effects (pipeline/event-effects (rigged) event)]
+  (doseq [[state event] [[(rigged) {:event/type :timing/set-bpm :bpm 128.0}]
+                         [(rigged) {:event/type :grid/clear-cell :col 0 :row 0}]
+                         [(rigged) {:event/type :ui/set-active-tab :tab-id :projectors}]
+                         [(group-editor-open (rigged) {:editing? true :group-id :crowd :name "Audience" :description "" :color "#E67E22"})
+                          save-group]]]
+    (let [effects (pipeline/event-effects state event)]
       (is (some? (:state effects)) (str (:event/type event)))
       (is (nil? (write effects)) (str (:event/type event) ": the show's, not the rig's"))))
   (testing "a write's own result doesn't ask for another"
@@ -82,8 +89,9 @@
       (is (nil? (write (pipeline/event-effects (rigged) {:event/type :projectors/scan-complete :devices []})))))))
 
 (deftest member-group-rename-requests-a-write-test
-  (let [effects (pipeline/event-effects (rigged) {:event/type :zone-groups/save-edit :group-id :graphics
-                                  :name "Gfx" :description "" :color "#9B59B6"})]
+  (let [effects (pipeline/event-effects (group-editor-open (rigged) {:editing? true :group-id :graphics
+                                                                     :name "Gfx" :description "" :color "#9B59B6"})
+                                       save-group)]
     (is (= "Gfx" (get-in (write effects) [:doc :zone-groups :graphics :name])) "Laser L is in it: the copy follows")
     (is (= "Gfx" (get-in effects [:state :rig-file :group-copy :graphics :name])))
     (is (true? (get-in effects [:state :project :dirty?])) "the definition is the show's: unsaved too")))
@@ -246,7 +254,7 @@
   {:id :group-balcony-2 :name "Balcony" :description "Upstairs" :color "#88AA22"})
 
 (deftest same-id-show-edit-restores-the-old-rig-definition-test
-  (let [create {:event/type :zone-groups/create-new :name "Balcony" :description "Show" :color "#CC4400"}
+  (let [create {:event/type :zone-groups/create-new}
         both (fn [g] {:group-balcony g :group-balcony-2 upstairs})]
     (doseq [[mode s0] [["a rig file" (balcony-rig)]
                        ["read only" (balcony-rig rig-path :read-only? true)]
@@ -256,6 +264,7 @@
                      (assoc-in [:projectors :q] {:name "Upstairs L" :host "10.0.0.8" :port 7255 :enabled? false
                                                  :zone-groups [:group-balcony-2] :stable-id [:host "10.0.0.8" 0]})
                      (assoc-in [:rig-file :group-copy :group-balcony-2] upstairs)
+                     (group-editor-open {:editing? false :group-id nil :name "Balcony" :description "Show" :color "#CC4400"})
                      (history/mark-clean))
               all (steps s0 [create undo redo])
               row (fn [{s :state}] [(select-keys (:zone-groups s) [:group-balcony :group-balcony-2])

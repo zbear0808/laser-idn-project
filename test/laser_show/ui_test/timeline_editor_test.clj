@@ -921,8 +921,33 @@
       (ui/press! robot javafx.scene.input.KeyCode/DELETE)
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
       (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
-      (is (= before (track-name)))
+      (is (events/flush!))
+      (is (= before (track-name)) "the blur after Esc commits nothing")
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
+
+(defn- rename-field-ready?
+  [selector]
+  (let [^javafx.scene.control.TextField f (ui/query selector)]
+    (ui/on-fx-thread #(and (some? f) (.isFocused f) (seq (.getText f)) (= (.getText f) (.getSelectedText f))))))
+
+(deftest a-track-rename-takes-the-focus-and-commits-on-blur-test
+  (let [robot (ui/robot)
+        track-name #(:name (first (get-in (state/get-raw-state) (show-path :tracks))))]
+    (open-timeline!)
+    (ui/wait-for! #(some? (ui/query "#timeline-track-header-0")))
+    (.doubleClickOn ^org.testfx.api.FxRobotInterface robot ^javafx.scene.Node (ui/query "#timeline-track-header-0")
+                    (into-array javafx.scene.input.MouseButton [javafx.scene.input.MouseButton/PRIMARY]))
+    (ui/wait-for! #(some? (ui/query "#timeline-track-rename")))
+    (testing "the field has the focus, its text all selected"
+      (ui/wait-for! #(rename-field-ready? "#timeline-track-rename")))
+    (testing "typing replaces the name, and focus moving away commits it"
+      (.write robot "Lead")
+      (ui/wait-for! #(= "Lead" (ui/node-text "#timeline-track-rename")))
+      (let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
+        (ui/on-fx-thread #(.requestFocus canvas)))
+      (ui/wait-for! #(= "Lead" (track-name)))
+      (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
+      (is (= "Rename Track" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack]))))))))
 
 (deftest deleted-show-shows-placeholder-test
   (open-timeline!)

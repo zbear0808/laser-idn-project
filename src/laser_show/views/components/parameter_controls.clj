@@ -11,6 +11,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.animation.text :as text]
@@ -226,7 +227,7 @@
   (events/dispatch! (assoc on-change-event :param-key param-key :value v)))
 
 (defn- ref-menu-items
-  [rows on-pick]
+  [rows pick-action]
   (into []
         (keep (fn [{:keys [kind text checked? taken? target]}]
                 (case kind
@@ -235,7 +236,7 @@
                   (:ref :group) {:fx/type :menu-item
                                        :text (str (if checked? "✓ " "   ") text)
                                        :disable (boolean taken?)
-                                       :on-action (fn [_] (on-pick target))}
+                                       :on-action (pick-action target)}
                   nil)))
         rows))
 
@@ -246,24 +247,21 @@
     (= :any ref) "Everything the cue draws"
     :else (targets/ref-name names ref)))
 
-(defn- refs-of [value default]
-  (vec (distinct (filter keyword? (if (sequential? value) value default)))))
-
 (defn param-ref-list
   "A zone pattern's places in order (:ref-list): a chip each, × taking it out, then + ▾
    with the Target menu's :pattern rows; with :pair? (Swap) two pickers, the lane's
    first two places."
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width pair?]}]
-  (let [refs (refs-of current-value (:default param-spec))
+  (let [refs (zone-patterns/place-list current-value (:default param-spec))
         {:keys [names] :as ctx} (target-control/menu-context context)
         rows #(target-control/menu-model (assoc ctx :scope :pattern :lane %))
-        send! #(send-value! on-change-event param-key %)
+        edit-event #(assoc on-change-event :event/type :chain/edit-ref-list :param-key param-key :edit %)
         text #(place-text names %)]
     (assoc
      (apply
       param-row (param-label param-key param-spec) label-width
       (if pair?
-        (let [[a b] [(get refs 0 :auto/left) (get refs 1 :auto/right)]
+        (let [[a b] (mapv #(get refs % (zone-patterns/pair-default %)) [0 1])
               picker (fn [i ref]
                         {:fx/type :menu-button
                          :id (str "zone-pattern-pair-" i)
@@ -271,7 +269,7 @@
                          :focus-traversable false
                          :min-width :use-pref-size
                          :style-class ["menu-button" "target-chip" "zone-pattern-place"]
-                         :items (ref-menu-items (rows [ref]) #(send! (assoc (into refs (drop (count refs)) [:auto/left :auto/right]) i %)))})]
+                         :items (ref-menu-items (rows [ref]) #(edit-event {:op :set-pair :index i :ref %}))})]
           [(picker 0 a) {:fx/type :label :text "⇄" :style-class ["label" "zone-pattern-arrow"]} (picker 1 b)])
         [{:fx/type :flow-pane
           :h-box/hgrow :always
@@ -291,7 +289,7 @@
                                                :focus-traversable false
                                                :style-class ["button" "zone-pattern-place-remove"]
                                                :tooltip {:fx/type :tooltip :text (str "Take " (text ref) " out")}
-                                               :on-action (fn [_] (send! (into (subvec refs 0 i) (subvec refs (inc i)))))}]})
+                                               :on-action (edit-event {:op :remove :ref ref})}]})
                                 refs)
                           {:fx/type :menu-button
                            :id "zone-pattern-lane-add"
@@ -299,8 +297,7 @@
                            :focus-traversable false
                            :style-class ["menu-button" "target-chip" "zone-pattern-place-add"]
                            :tooltip {:fx/type :tooltip :text "Put a place in, or take one out"}
-                           :items (ref-menu-items (rows refs)
-                                                  #(send! (if (some #{%} refs) (filterv (fn [r] (not= r %)) refs) (conj refs %))))})}]))
+                           :items (ref-menu-items (rows refs) #(edit-event {:op :toggle :ref %}))})}]))
      :id "zone-pattern-lane")))
 
 (defn- place-rows
@@ -320,17 +317,17 @@
                :focus-traversable false
                :min-width :use-pref-size
                :style-class ["menu-button" "target-chip"]
-               :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
+               :items (ref-menu-items rows (fn [target] (fn [_] (send-value! on-change-event param-key target))))})))
 
 (defn- place-picker
-  [id text rows on-pick]
+  [id text rows pick-action]
   {:fx/type :menu-button
    :id id
    :text text
    :focus-traversable false
    :min-width :use-pref-size
    :style-class ["menu-button" "target-chip" "zone-pattern-place"]
-   :items (ref-menu-items rows on-pick)})
+   :items (ref-menu-items rows pick-action)})
 
 (defn- table-entries
   [table order]
@@ -352,7 +349,6 @@
         free (u/seek #(not (contains? table %)) candidates)
         moves (zone-remap/table-moves table #(contains? (:groups names) %))
         edit-event #(assoc on-change-event :event/type :chain/edit-ref-table :param-key param-key :edit %)
-        edit! #(events/dispatch! (edit-event %))
         text #(place-text names %)]
     (param-row (param-label param-key param-spec) label-width
                {:fx/type :v-box
@@ -366,10 +362,10 @@
                                     :spacing 6
                                     :style-class ["reroute-row"]
                                     :children (cond-> [(place-picker (str "reroute-from-" i) (text from) (from-rows ctx table from)
-                                                                     #(edit! {:op :from :from from :put %}))
+                                                                     #(edit-event {:op :from :from from :put %}))
                                                        {:fx/type :label :text "→" :style-class ["label" "zone-pattern-arrow"]}
                                                        (place-picker (str "reroute-to-" i) (text to) (place-rows ctx to)
-                                                                     #(edit! {:op :to :from from :put %}))
+                                                                     #(edit-event {:op :to :from from :put %}))
                                                        {:fx/type :button
                                                         :id (str "reroute-remove-" i)
                                                         :text "×"
