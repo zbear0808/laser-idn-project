@@ -250,15 +250,11 @@
           :tooltip {:fx/type :tooltip :text "The controls that don't fit"}
           :items (overflow-items units)}})
 
-(defn- timecode-tip
-  [context]
-  (:tooltip (fx/sub-ctx context timeline-subs/timecode-chip)))
-
 (defn- chase-tooltip
   [context cue]
   (if (playback/chases-djlink? cue)
     "Follows the CDJs"
-    (fx/sub-ctx context timecode-tip)))
+    (fx/sub-ctx context timeline-subs/timecode-tip)))
 
 (defn- toolbar-units
   [{:keys [fx/context show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
