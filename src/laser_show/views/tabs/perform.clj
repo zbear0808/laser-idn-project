@@ -136,11 +136,8 @@
      :alignment :center-left
      :visible (some? text)
      :managed (some? text)
-     :children [{:fx/type :label
-                 :id "vibe-learn-prompt"
-                 :style-class "vibe-learn-prompt"
-                 :text (str text)
-                 :visible (some? text)}
+     :children [(text/optional-label text {:id "vibe-learn-prompt"
+                                           :style-class "vibe-learn-prompt"})
                 {:fx/type :button
                  :id "vibe-wizard-cancel"
                  :style-class "button-secondary"
