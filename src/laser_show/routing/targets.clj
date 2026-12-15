@@ -219,8 +219,9 @@
 
 (defn cue-refs
   "Every ref cue's presets can draw to, on or off and muted, defaults
-   included, and every row its steps light, on every step; #{} without a
-   preset. What \"used by\" and the audience rule count."
+   included, and every row its steps light, on every step, with a :target
+   saved beside them; #{} without a preset. What \"used by\" and the
+   audience rule count."
   [cue col-target show-target]
   (let [fallback (static-fallback cue col-target show-target nil)
         by-track (track-targets (:tracks cue))]
@@ -234,7 +235,7 @@
                       nodes))]
       (let [drawn (set (refs nil (:items cue)))]
         (if (and (seq drawn) (:target-steps cue))
-          (into drawn (steps-reach (:target-steps cue)))
+          (into drawn (concat (steps-reach (:target-steps cue)) (target-refs (:target cue))))
           drawn)))))
 
 (defn names
