@@ -8,6 +8,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.handlers.vibes :as vibes]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.state.extractors :as ex]
             [laser-show.timeline.shows :as shows])
   (:import [javafx.scene.input MouseEvent]))
 
@@ -94,7 +95,7 @@
 
 (defn- handle-step
   [{:keys [state]}]
-  {:state (if (get-in state [:vibe-runtime :blackout?])
+  {:state (if (ex/estop? state)
             state
             (update-in state [:playback :pulses :zone-step :id] (fnil inc 0)))})
 

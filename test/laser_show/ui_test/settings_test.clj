@@ -66,7 +66,7 @@
         switch "#keyboard-enabled"
         enabled? #(get-in (state/get-raw-state) [:backend :input :keyboard :enabled?])]
     (is (every? (texts) ["Ableton Link" "MIDI Configuration" "OSC Configuration" "Keyboard"]))
-    (ui/assert-text! "#keyboard-reserved" "Escape is reserved for BLACKOUT.")
+    (ui/assert-text! "#keyboard-reserved" "Escape is reserved for E-STOP.")
     (ui/assert-selected! switch)
     (ui/scroll-into-view! switch)
     (ui/click! robot switch)

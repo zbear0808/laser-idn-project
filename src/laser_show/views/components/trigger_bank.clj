@@ -56,8 +56,7 @@
 
 (defn target-bindings
   "A subscription: the trigger-map keys bound to target (learn-attempt/
-   learn-target: {:type :stop-all}, {:type :toggle-show :target [:show
-   id]}), in a stable order."
+   learn-target: {:type :toggle-show :target [:show id]}), in a stable order."
   [context target]
   (->> (fx/sub-val context get-in [:config :input :trigger-map])
        (keep (fn [[k action]] (when (= target (learn-attempt/learn-target action)) k)))

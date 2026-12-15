@@ -47,14 +47,14 @@
                     :cue-active? cue-active?})
         (case trigger-mode
           :toggle {:state (or (h/toggle-chase state-with-selected [col row])
-                              (playback/start-cue state-with-selected col row {:dark? (ex/blackout? state)}))}
-          {:state (playback/start-cue state-with-selected col row {:dark? (ex/blackout? state)})}))
+                              (playback/start-cue state-with-selected col row (ex/start-opts state)))}
+          {:state (playback/start-cue state-with-selected col row (ex/start-opts state))}))
       {:state state-with-selected})))
 
 (defn- handle-grid-activate-cell
   [{:keys [col row state]}]
   (if (cue-content? state col row)
-    {:state (playback/start-cue (assoc-in state [:grid :selected-cell] [col row]) col row {:dark? (ex/blackout? state)})}
+    {:state (playback/start-cue (assoc-in state [:grid :selected-cell] [col row]) col row (ex/start-opts state))}
     {:state state}))
 
 (defn- handle-grid-release-cell
