@@ -921,7 +921,8 @@
       (ui/press! robot javafx.scene.input.KeyCode/DELETE)
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
       (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
-      (is (= before (track-name)))
+      (is (events/flush!))
+      (is (= before (track-name)) "the blur after Esc commits nothing")
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
 
 (defn- rename-field-ready?
