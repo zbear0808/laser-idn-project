@@ -1,13 +1,15 @@
 # Formal verification: port pstack's skills, and model-check the output lifecycle
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 6f7df0f4
+**Status:** Ready (2026-12-15: the owner said go; every §11 question takes its ★)   **Last verified against:** 6f7df0f4
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-13-tech-debt-review G1 (00-overview.md:84), 2026-12-13-real-peers F1 (00-plan.md:16)
 
 ## Start here
 
 Nothing is built. This plan ports three of cursor's pstack skills (local copies in `~/scratch/pstack/`, from https://github.com/cursor/plugins/tree/main/pstack) and uses the first one once, to write this repo's first project-local verify skill: a TLA+ model of the output lifecycle (a projector's streaming thread, Stop's `stop-all!` and close, `drain!` on quit), checked by TLC.
 
-Read first: §1 (what the lifecycle does and the two open races in it), §4 (what each phase writes), §7 (the skill's frontmatter, its one command and its report), §11 (the owner's questions). Next is: the owner answers §11, then Phase 1.
+Read first: §1 (what the lifecycle does and the two open races in it), §4 (what each phase writes), §7 (the skill's frontmatter, its one command and its report), §11 (the owner's answers). Next is Phase 1.
+
+**Owner's answers (2026-12-15):** "let's work on making this", with every ★: Q1 A (the output lifecycle), Q2 A (at least one `[]` last is P1; all 3 is P1b, reported), Q3 A (CI runs the runner's own test and the docs test, not TLC), Q4 A (statechart later, by name only), Q5 A (port the maintain skill now), Q6 A (a finding is reported with its replay and gets a tier-2 plan of its own). The owner added one requirement: **clear documentation on when and why the model has to change** (§4.1, `docs/FORMAL_VERIFICATION.md`), and every skill the work needs.
 
 **Tier.** Tier 1 by the paths it changes (`.agents/skills/`, `scripts/`, `deps.edn`, `AGENTS.md`, one CI step): no saved file, wire format, outside API, lifecycle code or safety-stage file changes. It uses the full template because it ships a tool, and what that tool reads is tier 2 (the driver and engine lifecycle). It has no contract part: nothing it changes is saved or sent. A finding the model makes about product code becomes a tier-2 plan of its own (Q6).
 
@@ -126,6 +128,18 @@ Run the create skill once, as written. One agent alone (AGENTS.md § Parallel Ag
 - `plans/2026-12-15-formal-verification/as-built-p2.md` (**NEW**): each property's result, each counterexample in the code's words, its replay (§8), the breaks the model caught.
 
 No `src/` or `test/` file changes in this plan. The spec files hold no comments: their action and variable names are the code's, and the step table in SKILL.md is the one place that ties each action to its code (one copy).
+
+### 4.1 When and why the model changes (the owner's requirement)
+
+- `docs/FORMAL_VERIFICATION.md` (**NEW**, Phase 1; Phase 2 adds its output-lifecycle section): for a reader who has never seen TLA+.
+  - **What a model is here:** a hand-written description of the steps where threads meet, checked by TLC over every order; it never reads `src/`, so it can pass while describing code that no longer exists. That is *why* it must change with the code.
+  - **Change the model when a change to covered code alters any of:** (1) the order of two steps in the step table; (2) what one step does in one go (a step split in two, two merged, a lock added or removed); (3) shared state another thread reads or writes (a new atom field, a new thread, a new driver call); (4) a guard (a `closed?`, `running?` or session check added, removed or moved); (5) a wait, timeout or deadline being added, removed or changing what happens when it runs out (not its value in ms); (6) the promise itself (a C-n clause in `docs/OUTPUT_DRIVERS.md` §1.7, which becomes an invariant); (7) a case the bounds can't reach (two engines sharing a stop deadline).
+  - **Don't change the model for:** frame content and the safety stage's maths, a constant's value, logging, status words, a rename (update the step table only; the docs test fails until you do), or a refactor that keeps every step and its order. Each of these still moves the sync commit, after you confirm the model describes the new code.
+  - **How you find out:** `clj -M:tlc <skill dir>` prints the covered files changed since the sync commit; `integrate` runs the verify skill when a diff touches covered code; the docs test fails when a function named in a step table is renamed or moved.
+  - **When TLC goes red after a change:** a modelling error or a bug in the code; replay the trace against the real engine with the recording driver to tell which, and never weaken an invariant to make it pass.
+  - A worked example for each trigger, from the output lifecycle (Phase 2): e.g. trigger 1 is B2 of §7.5, trigger 4 is B4, trigger 6 is Q2's "at least one `[]`".
+  - The step table and coverage list stay in the verify skill (one copy); the doc points at them and doesn't repeat them.
+- `AGENTS.md` § Key Documentation: one line for the doc. `docs/OUTPUT_DRIVERS.md` §1.7 (existing, not the safety stage): one sentence saying a change to the lifecycle's order of steps changes the model, linking the doc. `create-formal-verification-skill` tells the next model's author to add its section to the same doc.
 
 ## 5. State placement
 
