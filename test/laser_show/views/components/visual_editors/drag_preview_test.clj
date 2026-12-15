@@ -61,7 +61,9 @@
   (testing "scale, uniform: both axes, as stored, clamped where the handle passes the centre"
     (let [opts (opts-of scale-canvas/scale-canvas {:width 280 :height 280 :margin 30 :pick-radius 15
                                                    :x-scale 1.0 :y-scale 1.0 :uniform? true
-                                                   :on-scale-change (assoc address :event/type :chain/update-scale-params)})
+                                                   :on-scale-change (assoc address :event/type :chain/update-spatial-params
+                                                                           :point-id :scale
+                                                                           :param-map {:scale {:x :x-scale :y :y-scale}})})
           s (state-with {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0 :uniform? true}})
           handle (first (for [x (range 0 280 2) y (range 0 280 2)
                               :let [p ((:on-press opts) x y MouseButton/PRIMARY (:value opts) {})]
