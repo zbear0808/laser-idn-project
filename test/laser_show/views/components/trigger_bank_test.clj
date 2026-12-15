@@ -20,6 +20,10 @@
   (is (= "APC40 mkII · Ch 1 CC 7" (trigger-bank/fader-label [:midi "APC40 mkII" 0 7])) "a fader learned on it")
   (is (= "MIDI Ch 1 CC 7" (trigger-bank/binding-label [:midi 0 7])) "an input store key: the fader's control"))
 
+(deftest bindings-text-test
+  (is (= "MIDI Ch 1 Note 36 · Key Space" (trigger-bank/bindings-text [{:source :midi :channel 0 :note 36} {:source :keyboard :id :space}])))
+  (is (= "" (trigger-bank/bindings-text [])) "none: nothing"))
+
 (deftest fader-label-test
   (is (= "MIDI Ch 1 CC 7" (trigger-bank/fader-label [:midi 0 7])))
   (is (= "MIDI Ch 16 CC 1" (trigger-bank/fader-label [:midi 15 1])))

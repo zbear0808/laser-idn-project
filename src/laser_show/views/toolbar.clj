@@ -62,7 +62,7 @@
      :children [{:fx/type transport-button
                  :icon (if playing? :stop :play)
                  :tooltip (if (seq bindings)
-                            (str tip "\nStop control: " (trigger-bank/bindings-text bindings ""))
+                            (str tip "\nStop control: " (trigger-bank/bindings-text bindings))
                             tip)
                  :on-action {:event/type (if playing? :transport/stop :transport/play)}
                  :active? playing?

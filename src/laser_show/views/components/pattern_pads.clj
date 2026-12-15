@@ -44,7 +44,7 @@
   "A pattern pad's tooltip: what its style does (id, or :step), then its
    controls."
   [id bindings]
-  (str (tooltips id) (when (seq bindings) (str " · " (trigger-bank/bindings-text bindings "")))))
+  (str (tooltips id) (when (seq bindings) (str " · " (trigger-bank/bindings-text bindings)))))
 
 (defn- pad-menu
   [context node-id pad {:keys [bar? bindings]}]
