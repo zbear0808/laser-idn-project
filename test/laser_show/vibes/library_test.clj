@@ -266,9 +266,9 @@
     (is (= [:vibe-1 :vibe-2 :vibe-3] (:order v1)) "last in the order")
     (is (= 4 (:next-id v1)))
     (is (= (library/new-vibe :vibe-3 3 "Vibe 3") (get-in v1 [:library :vibe-3])))
-    (is (= {:name "Vibe 3" :color "#E67E22" :energy 2 :allow-audience? false}
+    (is (= {:name "Vibe 3" :color "#E67E22" :allow-audience? false}
            (select-keys (get-in v1 [:library :vibe-3]) [:name :color :energy :allow-audience?]))
-        "the palette's third colour, as the starter vibes have the first two")
+        "the palette's third colour, as the starter vibes have the first two; no energy")
     (is (= (dissoc v0 :order :next-id :library) (dissoc v1 :order :next-id :library)) "the settings stay")
     (testing "an id a hand-edited file already uses is skipped"
       (let [v (-> v0 (assoc-in [:library :vibe-3] {:id :vibe-3}) (update :order conj :vibe-3))]
@@ -355,9 +355,6 @@
     (is (= v0 (library/rename-vibe v0 :vibe-1 "   ")) "a blank name changes nothing")
     (is (= "#123ABC" (:color (vibe-1 (library/set-color v0 :vibe-1 "#123ABC")))))
     (is (= v0 (library/set-color v0 :vibe-1 "blue")))
-    (is (= 4 (:energy (vibe-1 (library/set-energy v0 :vibe-1 4)))))
-    (is (= v0 (library/set-energy v0 :vibe-1 5)))
-    (is (= v0 (library/set-energy v0 :vibe-1 0)))
     (testing "options"
       (is (= :gate (get-in (vibe-1 (library/set-role-option v0 :vibe-1 :hit :mode :gate)) [:hit :mode])))
       (is (= :sequence (get-in (vibe-1 (library/set-role-option v0 :vibe-1 :accent :select :sequence)) [:accent :select])))
@@ -380,7 +377,7 @@
     (is (= 5 (:next-id v1)))
     (is (= (assoc-in (library/new-vibe :vibe-3 3 "Row A") [:hit :cells] (vec (for [col (range 8)] [col 0])))
            (get-in v1 [:library :vibe-3])))
-    (is (= {:id :vibe-3 :name "Row A" :color "#E67E22" :energy 2
+    (is (= {:id :vibe-3 :name "Row A" :color "#E67E22"
             :hit {:cells (vec (for [col (range 8)] [col 0])) :select :shuffle :mode :decay :beats 1.0}}
            (select-keys (get-in v1 [:library :vibe-3]) [:id :name :color :energy :hit]))
         "the data example of 03 §7")

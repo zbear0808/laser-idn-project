@@ -305,7 +305,6 @@
    :vibe/move "Reorder Vibes"
    :vibe/rename "Rename Vibe"
    :vibe/set-color "Change Vibe"
-   :vibe/set-energy "Change Vibe"
    :vibe/toggle-cell "Edit Vibe Cues"
    :vibe/toggle-fx "Edit Vibe Effects"
    :vibe/set-option "Change Vibe Option"
