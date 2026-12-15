@@ -201,29 +201,6 @@
   :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
-(defn- lens-distortion-xf [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-k1 (effects/make-param-resolver :k1 params time-ms bpm ctx)
-        get-k2 (effects/make-param-resolver :k2 params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [x (double (pt t/X))
-             y (double (pt t/Y))
-             k1 (effects/at get-k1 x y idx)
-             k2 (effects/at get-k2 x y idx)
-             r-sq (+ (* x x) (* y y))
-             factor (+ 1.0 (* k1 r-sq) (* k2 r-sq r-sq))]
-          (t/update-point-xy pt (* x factor) (* y factor) clamp?))))))
-
-(effects/register-effect!
- {:id :lens-distortion
-  :transforms-xy? true
-  :name "Lens Distortion"
-  :category :shape
-  :parameters [{:key :k1 :label "K1 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}
-               {:key :k2 :label "K2 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}]
-  :apply-transducer lens-distortion-xf})
-
 (defn- bend-xf
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
