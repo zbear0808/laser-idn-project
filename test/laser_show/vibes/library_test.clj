@@ -266,9 +266,9 @@
     (is (= [:vibe-1 :vibe-2 :vibe-3] (:order v1)) "last in the order")
     (is (= 4 (:next-id v1)))
     (is (= (library/new-vibe :vibe-3 3 "Vibe 3") (get-in v1 [:library :vibe-3])))
-    (is (= {:name "Vibe 3" :color "#E67E22" :energy 2 :allow-audience? false}
+    (is (= {:name "Vibe 3" :color "#E67E22" :allow-audience? false}
            (select-keys (get-in v1 [:library :vibe-3]) [:name :color :energy :allow-audience?]))
-        "the palette's third colour, as the starter vibes have the first two")
+        "the palette's third colour, as the starter vibes have the first two; no energy")
     (is (= (dissoc v0 :order :next-id :library) (dissoc v1 :order :next-id :library)) "the settings stay")
     (testing "an id a hand-edited file already uses is skipped"
       (let [v (-> v0 (assoc-in [:library :vibe-3] {:id :vibe-3}) (update :order conj :vibe-3))]
@@ -355,9 +355,6 @@
     (is (= v0 (library/rename-vibe v0 :vibe-1 "   ")) "a blank name changes nothing")
     (is (= "#123ABC" (:color (vibe-1 (library/set-color v0 :vibe-1 "#123ABC")))))
     (is (= v0 (library/set-color v0 :vibe-1 "blue")))
-    (is (= 4 (:energy (vibe-1 (library/set-energy v0 :vibe-1 4)))))
-    (is (= v0 (library/set-energy v0 :vibe-1 5)))
-    (is (= v0 (library/set-energy v0 :vibe-1 0)))
     (testing "options"
       (is (= :gate (get-in (vibe-1 (library/set-role-option v0 :vibe-1 :hit :mode :gate)) [:hit :mode])))
       (is (= :sequence (get-in (vibe-1 (library/set-role-option v0 :vibe-1 :accent :select :sequence)) [:accent :select])))
@@ -368,6 +365,20 @@
                           [:flash :solo? nil] [nil :allow-audience? "yes"] [:bed :mode :decay]]]
         (is (= v0 (library/set-role-option v0 :vibe-1 role k v)) (pr-str [role k v]))))
     (is (= v0 (library/rename-vibe v0 :gone "Groove")))))
+
+(deftest set-length-test
+  (let [v0 (vibes (vibe-starter/state))
+        hit #(get-in % [:library :vibe-1 :hit])]
+    (is (= {:mode :decay :beats 2.0} (select-keys (hit (library/set-length v0 :vibe-1 :hit :decay 2.0)) [:mode :beats])))
+    (is (= {:mode :decay :beats 0.5} (select-keys (hit (library/set-length v0 :vibe-1 :hit :decay 1/2)) [:mode :beats])))
+    (let [gated (library/set-length (library/set-length v0 :vibe-1 :hit :decay 4.0) :vibe-1 :hit :gate nil)]
+      (is (= {:mode :gate :beats 4.0} (select-keys (hit gated) [:mode :beats])) ":beats unchanged")
+      (is (= {:mode :decay :beats 1.0} (select-keys (hit (library/set-length gated :vibe-1 :hit :decay 1.0)) [:mode :beats]))))
+    (is (= :sustain (get-in (library/set-length v0 :vibe-1 :accent :sustain nil) [:library :vibe-1 :accent :mode])))
+    (doseq [[role mode beats] [[:hit :decay 0.1] [:hit :decay nil] [:hit :decay 65] [:hit :loud nil]
+                               [:flash :gate nil] [nil :gate nil]]]
+      (is (= v0 (library/set-length v0 :vibe-1 role mode beats)) (pr-str [role mode beats])))
+    (is (= v0 (library/set-length v0 :gone :hit :gate nil)))))
 
 (deftest make-from-rows-test
   (let [cue {:items [{:type :preset :preset-id :circle}]}
@@ -380,7 +391,7 @@
     (is (= 5 (:next-id v1)))
     (is (= (assoc-in (library/new-vibe :vibe-3 3 "Row A") [:hit :cells] (vec (for [col (range 8)] [col 0])))
            (get-in v1 [:library :vibe-3])))
-    (is (= {:id :vibe-3 :name "Row A" :color "#E67E22" :energy 2
+    (is (= {:id :vibe-3 :name "Row A" :color "#E67E22"
             :hit {:cells (vec (for [col (range 8)] [col 0])) :select :shuffle :mode :decay :beats 1.0}}
            (select-keys (get-in v1 [:library :vibe-3]) [:id :name :color :energy :hit]))
         "the data example of 03 §7")
@@ -430,14 +441,16 @@
       (is (has-row? (with-vibe s0 :vibe-1 {:accent {:cells [[1 0]]}}) :warn "Shapes: A2 is in both HIT and ACCENT")))
     (testing "warn: two vibes with the same name"
       (is (has-row? (with-vibe s0 :vibe-2 {:name "Shapes"}) :warn "Two vibes are called Shapes")))
-    (testing "info: fewer than five controls learned"
-      (is (= [[:info "0 of 5 controls learned"]] (lint-texts (vibe-starter/state))))
-      (is (has-row? (update-in s0 [:config :input :trigger-map] dissoc {:source :midi :channel 0 :note 36})
-                    :info "4 of 5 controls learned")))
+    (testing "no row for the controls: the checklist says how many are learned"
+      (is (= [] (lint-texts (vibe-starter/state))))
+      (is (= [] (lint-texts (update-in s0 [:config :input :trigger-map] dissoc {:source :midi :channel 0 :note 36})))))
     (testing "worst first, and each row says which vibe"
-      (let [rows (library/lint (-> (vibe-starter/state) (with-vibe :vibe-2 {:hit {:cells []}}) (with-vibe :vibe-1 {:hit {:cells [[0 0]]}})))]
+      (let [rows (library/lint (-> (vibe-starter/state)
+                                   (with-vibe :vibe-2 {:hit {:cells []}})
+                                   (with-vibe :vibe-1 {:hit {:cells [[0 0]]} :accent {:cells []}})
+                                   (reactions/add-to-vibe :vibe-1 :scatter)))]
         (is (= [:error :warn :info] (mapv :level rows)))
-        (is (= [:vibe-2 :vibe-1 nil] (mapv :vibe rows)))))))
+        (is (= [:vibe-2 :vibe-1 :vibe-1] (mapv :vibe rows)))))))
 
 (deftest lint-names-the-automatic-group-and-its-scanner-test
   (let [state (-> (vibe-starter/learned-all (vibe-starter/state))
@@ -516,10 +529,10 @@
     (testing "a cell switched on on the Effects tab is no vibe's reaction"
       (is (= [] (warns (-> (unbind s0 :accent)
                            (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :scatter nil) :active? true)))))))
-    (testing "while no key is bound at all, the controls' row says so, not one row a reaction"
+    (testing "while no key is bound at all, the checklist says so, not one row a reaction"
       (let [s (react (vibe-starter/state) :vibe-1 :scatter :punch-size)]
         (is (= [] (warns s)))
-        (is (has-row? s :info "0 of 5 controls learned"))))))
+        (is (= "Learn the five controls on Perform (0 of 5)" (:text (peek (library/checklist s)))))))))
 
 (defn- four-lasers
   []
@@ -636,7 +649,7 @@
   (is (= [[:cues "Make cues on the Grid tab"]
           [:vibes "Add a vibe"]
           [:hit "Put HIT cues in every vibe"]
-          [:controls "Learn the five controls (0 of 5)"]]
+          [:controls "Learn the five controls on Perform (0 of 5)"]]
          (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))
 
 (deftest vibe-role-defaults-fill-what-is-missing-test

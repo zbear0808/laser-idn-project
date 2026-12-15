@@ -1,6 +1,6 @@
 (ns laser-show.views.components.vibe-strip
   "The Perform tab's vibe strip: one chip per vibe, in the order VIBE steps
-   through them, in the vibe's colour with its energy, marked now (the current
+   through them, in the vibe's colour, marked now (the current
    vibe) and next (where a VIBE tap goes). A click makes that vibe current
    (:vibe/select)."
   (:require [cljfx.api :as fx]
@@ -11,7 +11,7 @@
   [energy]
   (apply str (for [i (range 4)] (if (< i (or energy 0)) "●" "○"))))
 
-(defn- chip [{:keys [id color energy current? next?] vibe-name :name}]
+(defn- chip [{:keys [id color current? next?] vibe-name :name}]
   {:fx/type :button
    :fx/key id
    :id (str "vibe-chip-" (name id))
@@ -20,7 +20,7 @@
    :style (when color
             (str "-fx-border-color: " color ";"
                  (when current? (str " -fx-background-color: " color ";"))))
-   :text (str vibe-name "  " (energy-dots energy) (cond current? "  · now" next? "  · next"))
+   :text (str vibe-name (cond current? "  · now" next? "  · next"))
    :on-action {:event/type :vibe/select :vibe id}})
 
 (defn vibe-strip

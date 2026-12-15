@@ -1,7 +1,7 @@
 (ns laser-show.vibes.library
   "Vibes: cues grouped by feel at [:config :vibes], saved and undoable:
    {:order :next-id :library {id vibe} :settings}, a vibe {:id :name :color
-   :energy :allow-audience? :hit {:cells :select :mode :beats} :accent
+   :allow-audience? :hit {:cells :select :mode :beats} :accent
    :flash {:cue :fx :solo?} :bed :fx}. Pure: reads, the Vibes tab's edits
    (vibes in, vibes out) and the lint; vibes.engine plays them."
   (:require [clojure.string :as str]
@@ -197,7 +197,7 @@
   "An empty vibe with id, called vibe-name, in the palette's colour for its
    number n."
   [id n vibe-name]
-  {:id id :name vibe-name :color (nth palette (mod (dec n) (count palette))) :energy 2 :allow-audience? false
+  {:id id :name vibe-name :color (nth palette (mod (dec n) (count palette))) :allow-audience? false
    :hit {:cells [] :select :shuffle :mode :decay :beats 1.0}
    :accent {:cells [] :select :shuffle :mode :decay :beats 2.0}
    :flash {:cue nil :fx [] :solo? true}
@@ -272,13 +272,6 @@
     (edit-vibe vibes id assoc :color color)
     vibes))
 
-(defn set-energy
-  "vibes with the vibe with id at energy 1 to 4."
-  [vibes id energy]
-  (if (and (integer? energy) (<= 1 energy 4))
-    (edit-vibe vibes id assoc :energy energy)
-    vibes))
-
 (defn- toggled
   [cells cell]
   (if (some #{cell} cells)
@@ -331,6 +324,19 @@
   (if (role-option? role k v)
     (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
     vibes))
+
+(defn set-length
+  "vibes with role (:hit, :accent) of vibe id playing for beats (:decay), while
+   held (:gate) or until the next press (:sustain), in one edit; :beats changes
+   only with :decay, and a value set-role-option refuses changes nothing."
+  [vibes id role mode beats]
+  (cond
+    (not (role-option? role :mode mode)) vibes
+    (not= :decay mode) (set-role-option vibes id role :mode mode)
+    (role-option? role :beats beats) (-> vibes
+                                         (set-role-option id role :mode mode)
+                                         (set-role-option id role :beats beats))
+    :else vibes))
 
 (def ^:private role-settings [:mode :beats])
 
@@ -546,7 +552,6 @@
         groups (audience-groups state)
         vibes (keep library (distinct order))
         names (frequencies (map :name vibes))
-        n (learned state)
         heard (heard-roles state)]
     (->> (concat
           (when (or (not= (count order) (count (distinct order))) (not= (set order) (set (keys library))))
@@ -558,9 +563,7 @@
           (for [vibe-name (distinct (map :name vibes))
                 :let [k (names vibe-name)]
                 :when (and vibe-name (> k 1))]
-            {:level :warn :text (str (if (= 2 k) "Two" k) " vibes are called " vibe-name)})
-          (when (< n (count roles))
-            [{:level :info :text (str n " of " (count roles) " controls learned")}]))
+            {:level :warn :text (str (if (= 2 k) "Two" k) " vibes are called " vibe-name)}))
          (sort-by (comp {:error 0 :warn 1 :info 2} :level))
          vec)))
 
@@ -577,5 +580,5 @@
      {:step :vibes :text "Add a vibe" :done? (boolean (seq vibes))}
      {:step :hit :text "Put HIT cues in every vibe"
       :done? (boolean (and (seq vibes) (every? #(seq (playable-cells state % (get-in % [:hit :cells]))) vibes)))}
-     {:step :controls :text (str "Learn the five controls (" n " of " (count roles) ")")
+     {:step :controls :text (str "Learn the five controls on Perform (" n " of " (count roles) ")")
       :done? (= n (count roles))}]))
