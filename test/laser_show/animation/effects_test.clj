@@ -266,6 +266,11 @@
                                 [{:effect-id :lens-distortion :params {:k1 1.0}} (scale 0.5)]]]
       (let [[x] (run 0.75 0.0 [(assoc stage :clamp-after? false) next-stage])]
         (is (> x (first (run 0.75 0.0 [stage next-stage]))) (str (:effect-id stage)))))
+    (let [bend {:effect-id :bend :params {:amount 1.0}}
+          halve-y {:effect-id :scale :params {:y-scale 0.5}}]
+      (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc bend :clamp-after? false) halve-y]))
+                         (second (run 0.0 0.5 [bend halve-y]))])
+          "a Bend past the top clamps at once unless asked not to"))
     (let [rotate {:effect-id :rotation :params {:angle 45.0}}
           back (assoc-in rotate [:params :angle] -45.0)
           xy (run 0.9 0.9 [(assoc rotate :clamp-after? false) back])]
@@ -812,3 +817,10 @@
   (testing "another effect's touch changes nothing"
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
                                           (assoc clip-ctx :automation-touch {e7 #{:x-scale}})))))))
+
+(deftest constant-zero-resolvers-test
+  (let [r #(effects/make-param-resolver :a {:a %} 0.0 120.0 {:point-count 4})]
+    (is (every? effects/constant-zero? (map r [0 0.0 -0.0])) "a static 0")
+    (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
+    (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
+        "a number that isn't 0, and a per-point modulator")))

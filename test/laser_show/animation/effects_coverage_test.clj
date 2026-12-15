@@ -36,7 +36,7 @@
    [:reroute :table] "a routing param: the zone stage reads it"})
 
 (def ^:private expected-effect-ids
-  #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion
+  #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion :bend
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform
