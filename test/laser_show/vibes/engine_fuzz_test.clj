@@ -171,7 +171,7 @@
                      {:kind :vibe :event {:event/type :vibe/release :role :estop} :quick? true})}
             {:kind :vibe :event {:event/type :vibe/press :role (one-of rng [:estop :blackout :blackout])}})
 
-          (and blackout? (< (.nextInt rng 100) 10))
+          (and blackout? (not estop?) (< (.nextInt rng 100) 10))
           {:kind :vibe :event {:event/type :transport/play}}
 
           (< (.nextInt rng 100) 5)
