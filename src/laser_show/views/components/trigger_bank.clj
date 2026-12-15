@@ -61,12 +61,10 @@
     (str trigger-key)))
 
 (defn bindings-text
-  "A pad's controls, \"MIDI Ch 1 Note 36 · Key Space\", or empty-hint
-   while it has none."
-  [bindings empty-hint]
-  (if (seq bindings)
-    (str/join " · " (map binding-label bindings))
-    empty-hint))
+  "A control's bindings as the user knows them, \"MIDI Ch 1 Note 36 · Key Space\";
+   \"\" for none."
+  [bindings]
+  (str/join " · " (map binding-label bindings)))
 
 (defn target-bindings
   "A subscription: the trigger-map keys bound to target (learn-attempt/
