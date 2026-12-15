@@ -63,8 +63,9 @@
   [cell-dropped col row]
   (fn [^DragEvent e]
     (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
-      (do (if-let [{:keys [path kind]} (dd/read-payload e dd/file-drag-type dd/file-payload?)]
-            (do (events/dispatch! {:event/type :grid/drop-file :path path :kind kind :col col :row row})
+      (do (if-let [payload (dd/read-payload e dd/file-drag-type dd/file-payload?)]
+            (do (events/dispatch! (merge (select-keys payload [:path :kind :example-cell])
+                                         {:event/type :grid/drop-file :col col :row row}))
                 (.setDropCompleted e true))
             (.setDropCompleted e false))
           (.consume e))
