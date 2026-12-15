@@ -693,7 +693,7 @@
   (let [scale (effects/get-effect :scale)]
     (try
       (is (= (effects/default-params scale) (effects/get-default-params :scale)))
-      (is (= {:x-scale 1.5 :y-scale 1.0 :uniform? false} (effects/merge-with-defaults :scale {:x-scale 1.5})))
+      (is (= {:x-scale 1.5 :y-scale 1.0 :uniform? false :smart? false} (effects/merge-with-defaults :scale {:x-scale 1.5})))
       (let [bigger (assoc-in scale [:parameters 0 :default] 7.0)]
         (effects/register-effect! bigger)
         (is (= 7.0 (:x-scale (effects/get-default-params :scale))) "registered again: the new defaults")
