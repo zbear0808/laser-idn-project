@@ -11,10 +11,6 @@
    [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
    [laser-show.views.components.visual-editors.sizing :as sizing]))
 
-(defn- format-position
-  [position]
-  (format "%.0f%%" (* 100 position)))
-
 (def driver-options
   "Available driver types for keyframe modulation."
   [{:id :time :label "Time"}
@@ -258,7 +254,7 @@
                 [{:fx/type :label
                   :text (if selected-kf
                           (str "Selected: Keyframe " (inc selected-idx)
-                               " @ " (format-position (:position selected-kf)))
+                               " @ " (keyframe-timeline/position-text (:position selected-kf)))
                           "Click timeline to select")
                   :style-class "label-secondary"}
                  
