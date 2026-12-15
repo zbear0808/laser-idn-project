@@ -239,8 +239,10 @@
     (testing "and another projector's chain takes it"
       (events/dispatch! {:event/type :projectors/select-projector :projector-id b})
       (ui/wait-for! #(= "CONFIGURE: Fake 2" (ui/node-text "#projector-config-title")))
-      (ui/wait-for! #(not (disabled? chain-paste)))
-      (ui/click! robot chain-paste)
+      (let [b-paste (str "#list-editor-projector-effects-" (name b) " #chain-paste-items")]
+        (ui/wait-for! #(not (disabled? b-paste)))
+        (flush!)
+        (ui/click! robot b-paste))
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
       (ui/click-node! robot (ui/first-node (str "#list-editor-projector-effects-" (name b) " .chain-item")))
