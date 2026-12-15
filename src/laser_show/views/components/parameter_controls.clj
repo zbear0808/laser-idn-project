@@ -11,6 +11,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.animation.text :as text]
@@ -246,15 +247,12 @@
     (= :any ref) "Everything the cue draws"
     :else (targets/ref-name names ref)))
 
-(defn- refs-of [value default]
-  (vec (distinct (filter keyword? (if (sequential? value) value default)))))
-
 (defn param-ref-list
   "A zone pattern's places in order (:ref-list): a chip each, × taking it out, then + ▾
    with the Target menu's :pattern rows; with :pair? (Swap) two pickers, the lane's
    first two places."
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width pair?]}]
-  (let [refs (refs-of current-value (:default param-spec))
+  (let [refs (zone-patterns/place-list current-value (:default param-spec))
         {:keys [names] :as ctx} (target-control/menu-context context)
         rows #(target-control/menu-model (assoc ctx :scope :pattern :lane %))
         edit-event #(assoc on-change-event :event/type :chain/edit-ref-list :param-key param-key :edit %)
@@ -263,7 +261,7 @@
      (apply
       param-row (param-label param-key param-spec) label-width
       (if pair?
-        (let [[a b] [(get refs 0 :auto/left) (get refs 1 :auto/right)]
+        (let [[a b] (mapv #(get refs % (zone-patterns/pair-default %)) [0 1])
               picker (fn [i ref]
                         {:fx/type :menu-button
                          :id (str "zone-pattern-pair-" i)
