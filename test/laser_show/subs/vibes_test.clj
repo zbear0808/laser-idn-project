@@ -651,6 +651,28 @@
             (is (identical? routing (fx/sub-ctx ctx' vibe-subs/vibe-audience-routing)) "a status-only successor keeps the routing")
             (is (identical? groups (fx/sub-ctx ctx' vibe-subs/vibe-audience-groups)))))))))
 
+(def ^:private balcony-steps-cue
+  {:items [{:type :preset :preset-id :circle}]
+   :target-steps {:rows balcony-lane :steps [[:auto.laser/main] [:balcony]] :rate 2.0 :offset 0.0
+                  :step-on :clock :clock :cue :restart-on :own}})
+
+(deftest audience-indicators-follow-target-steps-test
+  (let [on-main #(assoc-in % [:chains :cue-chains [0 0] :target-steps :steps] [[:auto.laser/main] []])
+        rows [["its steps light the balcony on one step" false identity [[0 0]] [] [false true true :crowd]]
+              ["the vibe allows the audience" true identity [[0 0]] [[0 0]] [true false false nil]]
+              ["no step lights the balcony" true on-main [[0 0]] [[0 0]] [false false false nil]]
+              ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]]]
+    (doseq [role [:hit :accent :flash]
+            [label allow? edit cells playable shown] rows
+            :when (or (not= :flash role) (= 1 (count cells)))
+            :let [s (cond-> (edit (naming (assoc-in (audience-state) [:chains :cue-chains [0 0]] balcony-steps-cue) role cells))
+                      allow? allowing)
+                  ctx (context s)
+                  msg (str (name role) ": " label)]]
+      (is (= playable (library/playable-cells s (library/vibe s :vibe-1) cells)) msg)
+      (is (= shown (display ctx role)) msg)
+      (agree s ctx msg))))
+
 (deftest audience-indicators-distinguish-current-from-edited-test
   (let [both (fn [cue current edited]
                (-> (audience-state)
@@ -665,6 +687,7 @@
         hit (fn [ctx] [(fx/sub-ctx ctx vibe-subs/vibe-pad-audience? :hit) (pad-quiet? ctx :hit)
                        (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-cell 0 0))])]
     (doseq [[label cue reaches?] [["a pattern through :balcony" balcony-cue true]
+                                  ["steps onto :balcony" balcony-steps-cue true]
                                   ["a cue on :crowd" crowd true]
                                   ["a pattern from :balcony alone" from-balcony false]]]
       (testing label
