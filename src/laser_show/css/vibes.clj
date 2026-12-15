@@ -200,15 +200,16 @@
        ".vibe-meter"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 10
-        :-fx-padding "8 12"}
+        :-fx-border-color "transparent"
+        :-fx-border-width 3
+        :-fx-border-radius 10
+        :-fx-padding "5 9"}
 
        ".vibe-meter.vibe-meter-off"
        {:-fx-opacity 0.45}
 
        ".vibe-meter.vibe-meter-learning"
        {:-fx-border-color orange
-        :-fx-border-width 3
-        :-fx-border-radius 10
         :-fx-opacity 1}
 
        ".vibe-meter-text"
