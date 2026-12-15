@@ -12,7 +12,6 @@
  "laser_show/input/link.clj" 1
  "laser_show/state/rig_store.clj" 1
  "laser_show/state/serialization.clj" 5
- "laser_show/views/components/parameter_controls.clj" 1
  "laser_show/views/components/show_table.clj" 1
  "laser_show/views/components/visual_editors/canvas_interaction.clj" 4
  "laser_show/views/components/visual_editors/keyframe_timeline.clj" 1
