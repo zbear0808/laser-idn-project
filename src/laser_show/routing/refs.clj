@@ -1,6 +1,6 @@
 (ns laser-show.routing.refs
   "Every place a zone-group id is stored (ref-places): cue, item, track and
-   show targets, the preview's cells, the column and show defaults, and the
+   show targets, a cue's target steps, the preview's cells, the column and show defaults, and the
    zone-stage effects' fields; not membership lists. Rewrites keep the
    identity of everything they don't change."
   (:require [laser-show.animation.chains :as chains]
@@ -150,26 +150,43 @@
               (sort-by key renamed)))
     table))
 
-(defn- rewrite-params
-  [params replacements]
-  (let [{:keys [zones steps from table]} params
-        table' (rewrite-table table replacements)
-        zones' (if (sequential? zones) (re-pointed-seq zones replacements) zones)
-        rank (when-not (identical? zones zones')
-               (zipmap (filter pattern-ref? zones') (range)))
+(defn- rewrite-rows-and-steps
+  [params rows-key replacements]
+  (let [rows (get params rows-key)
+        steps (:steps params)
+        rows' (if (sequential? rows) (re-pointed-seq rows replacements) rows)
+        rank (when-not (identical? rows rows')
+               (zipmap (filter pattern-ref? rows') (range)))
         step' (fn [step]
                 (if (sequential? step)
                   (let [s (re-pointed-seq step replacements)]
                     (if rank (same-elements-or step (sort-by #(get rank % Long/MAX_VALUE) s)) s))
                   step))
-        steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)
-        from' (re-pointed replacements from)]
+        steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)]
     (cond-> params
+      (not (identical? rows rows')) (assoc rows-key rows')
+      (not (identical? steps steps')) (assoc :steps steps'))))
+
+(defn- rewrite-params
+  [params replacements]
+  (let [{:keys [from table]} params
+        table' (rewrite-table table replacements)
+        from' (re-pointed replacements from)]
+    (cond-> (rewrite-rows-and-steps params :zones replacements)
       (not (identical? table table')) (assoc :table table')
-      (not (identical? zones zones')) (assoc :zones zones')
-      (not (identical? steps steps')) (assoc :steps steps')
       (= ::cleared from') (dissoc :from)
       (not (or (= ::cleared from') (identical? from from'))) (assoc :from from'))))
+
+(defn- rewrite-target-steps
+  [cue replacements]
+  (if (and (map? (:target-steps cue)) (seq replacements))
+    (u/update-same cue :target-steps #(rewrite-rows-and-steps % :rows replacements))
+    cue))
+
+(defn- target-steps-refs
+  [{:keys [rows steps]}]
+  (filter pattern-ref? (concat (when (sequential? rows) rows)
+                               (when (sequential? steps) (mapcat #(when (sequential? %) %) steps)))))
 
 (defn- assoc-at
   [coll k v]
@@ -193,10 +210,11 @@
             (pattern-params items))))
 
 (defn cue-refs
-  "The set of refs cue's own data names, its zone patterns' too; :all for a
-   cue with no target of its own (targets/cue-refs is where it can draw)."
+  "The set of refs cue's own data names, its target steps' and zone
+   patterns' too; :all for a cue with neither a target nor steps of its own
+   (targets/cue-refs is where it can draw)."
   [cue]
-  (let [own (targets/target-refs (:target cue))]
+  (let [own (concat (targets/target-refs (:target cue)) (target-steps-refs (:target-steps cue)))]
     (into (if (seq own) (set own) #{:all})
           (remove nil?)
           (concat (mapcat node-refs (:items cue))
@@ -256,7 +274,8 @@
       (rewrite-target-key :target smap)
       (u/update-same :items #(rewrite-nodes % smap))
       (u/update-same :tracks #(rewrite-nodes % smap))
-      (u/update-same :zone-patterns #(map-pattern-refs % smap))))
+      (u/update-same :zone-patterns #(map-pattern-refs % smap))
+      (rewrite-target-steps smap)))
 
 (defn- update-in-same [m path f]
   (if (seq path)
