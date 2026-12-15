@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.zone-patterns-test
-  "Zone patterns: the Pattern chip, the pattern window and its fold, the Zone tab and an
+  "Zone patterns: the pattern window and its fold, the Reroute chip, the Zone tab and an
    empty effects cell's menu, the pads and STEP; texts are asserted through the fns that
    make them."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -12,7 +12,6 @@
             [laser-show.state.history :as history]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.test-support.desc :as desc]
-            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.show-lock :as show-lock]
@@ -40,56 +39,17 @@
 
 (defn- zone-names [] (routing-subs/names-ctx (desc/context (state/get-raw-state))))
 
-(defn- style-item [style] (str (zone-patterns/style-names style) "   " (zone-pattern-editor/style-lanes style (zone-names))))
 
-(defn- chip-says? [pattern]
-  (and (= (zone-pattern-editor/chip-text pattern (zone-names)) (ui/node-text "#pattern-chip-cue"))
-       (= (zone-pattern-editor/chip-tooltip pattern (zone-names)) (ui/tooltip-text "#pattern-chip-cue"))))
-
-(deftest footer-chip-adds-a-pattern-test
-  (fixtures/open-cue-editor! 0 0)
-  (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-  (is (chip-says? nil) "zone-pattern-editor/chip-text and chip-tooltip, of no pattern")
-  (is (some #{"Pattern:"} (ui/texts ".dialog-footer .target-field-label")))
-  (is (= (concat ["None"] (map style-item zone-patterns/rule-styles) ["" "Step grid…" "Edit pattern…"])
-         (mapv ui/menu-label (ui/menu-items (ui/query "#pattern-chip-cue")))))
-  (testing "a style adds its preset, on the cue's clock"
-    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") (style-item :alternate))
-    (ui/wait-for! #(= :alternate (get-in (cue-pattern) [:params :style])))
-    (is (= [:auto/left :auto/right] (get-in (cue-pattern) [:params :zones])))
-    (is (= :cue (get-in (cue-pattern) [:params :clock])) "from the cue's start (Z5-Q6 A)")
-    (ui/wait-for! #(chip-says? (cue-pattern)))
-    (is (= "Change Zone Pattern" (history/undo-label (:history (state/get-raw-state))))))
-  (testing "another style keeps the places"
-    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") (style-item :chase))
-    (ui/wait-for! #(= :chase (get-in (cue-pattern) [:params :style])))
-    (is (= [:auto/left :auto/right] (get-in (cue-pattern) [:params :zones])))
-    (ui/wait-for! #(chip-says? (cue-pattern))))
-  (testing "None takes it away"
-    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "None")
-    (ui/wait-for! #(nil? (cue-pattern)))
-    (ui/wait-for! #(chip-says? nil)))
-  (testing "the timeline editor's footer has it too: a show's own pattern"
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
-    (ui/wait-for! #(nil? (ui/query "#pattern-chip-cue")))
-    (let [id (show-editor/new-show-from-cue! 0 0)
-          show-pattern #(first (get-in (state/get-raw-state) (conj (shows/show-path id) :zone-patterns)))]
-      (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-      (ui/pick-menu-item! (ui/query "#pattern-chip-cue") (style-item :swap))
-      (ui/wait-for! #(= :swap (get-in (show-pattern) [:params :style])))
-      (ui/wait-for! #(chip-says? (show-pattern)))
-      (is (nil? (cue-pattern)) "the cue it was copied from keeps its own"))))
+(defn- open-cue-pattern!
+  [style]
+  (events/dispatch! {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style style})
+  (ui/wait-for! #(= style (get-in (cue-pattern) [:params :style])))
+  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0] :effect-id :zone-pattern}}))
 
 (deftest pattern-window-shows-the-fold-test
   (lasers! 3)
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-  (fixtures/open-cue-editor! 0 0)
-  (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-  (let [^MenuItem edit (some #(when (= "Edit pattern…" (ui/menu-label %)) %) (ui/menu-items (ui/query "#pattern-chip-cue")))]
-    (is (and edit (ui/on-fx-thread #(.isDisable edit))) "no pattern: nothing to edit"))
-  (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   Left ⇄ Right")
-  (ui/wait-for! #(some? (cue-pattern)))
-  (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
+  (open-cue-pattern! :alternate)
   (ui/wait-for! #(ui/window-showing? window-title))
   (ui/wait-for! #(some? (ui/query "#zone-pattern-fold")))
   (ui/assert-text! "#zone-pattern-fold"
@@ -140,8 +100,8 @@
     (testing "Style takes one too: a modulator picks the style by index"
       (ui/click! robot "#zone-pattern-row-style .modulator-toggle")
       (ui/wait-for! #(map? (param :style)))
-      (is (= [0.0 6.0] (mapv double ((juxt :min :max) (param :style)))) "Alternate 0 … Swap 5, then Steps 6 (zones plan Z6)")
-      (ui/wait-for! #(some #{"0 Alternate · 1 Chase · 2 Ping-pong · 3 Random · 4 Shift · 5 Swap · 6 Steps"}
+      (is (= [0.0 5.0] (mapv double ((juxt :min :max) (param :style)))) "Alternate 0 … Swap 5: no Steps (target steps P2)")
+      (ui/wait-for! #(some #{"0 Alternate · 1 Chase · 2 Ping-pong · 3 Random · 4 Shift · 5 Swap"}
                            (ui/texts "#zone-pattern-row-style .label"))))))
 
 (defn- cell-holder
@@ -301,7 +261,7 @@
       (events/write-state! update-in [:chains :cue-chains [0 0] :zone-patterns] conj
                            (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000000c7"))
       (ui/wait-for! #(= [:reroute :zone-pattern] (mapv :effect-id (:zone-patterns (cue 0 0)))))
-      (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
+      (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0] :effect-id :zone-pattern}})
       (ui/wait-for! #(ui/window-showing? window-title))
       (ui/wait-for! #(some? (ui/query "#zone-pattern-visual")))
       (is (nil? (ui/query "#reroute-table"))))
@@ -464,11 +424,7 @@
         zones #(get-in (cue-pattern) [:params :zones])]
     (lasers! 3)
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-    (fixtures/open-cue-editor! 0 0)
-    (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   Left ⇄ Right")
-    (ui/wait-for! #(some? (cue-pattern)))
-    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
+    (open-cue-pattern! :alternate)
     (ui/wait-for! #(ui/window-showing? window-title))
     (ui/wait-for! #(some? (ui/query "#zone-pattern-lane-add")))
     (ui/pick-menu-item! (ui/query "#zone-pattern-lane-add") "Center")

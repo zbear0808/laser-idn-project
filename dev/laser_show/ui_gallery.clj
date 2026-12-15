@@ -11,6 +11,7 @@
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.probe :as probe]
+            [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.views.root :as root])
@@ -86,13 +87,15 @@
 
 (def ^:private a1-pattern-id #uuid "00000000-0000-0000-0000-00000000a1a1")
 
-(defn- with-a1-pattern-and-an-empty-b3
+(defn- with-a1-pattern-steps-and-an-empty-b3
   [state]
   (-> state
       (update-in [:chains :cue-chains] dissoc [2 1])
       (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
       (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                [(assoc (zone-patterns/preset-instance :steps :cue) :id a1-pattern-id)])))
+                [(assoc (zone-patterns/preset-instance :alternate :cue) :id a1-pattern-id)])
+      (update-in [:chains :cue-chains [0 0]] dissoc :target)
+      (assoc-in [:chains :cue-chains [0 0] :target-steps] (step-grid/from-target nil))))
 
 (defn- laser-id
   [name]
@@ -174,9 +177,8 @@
      :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
      :about "Zone Pattern editor: A1's pattern"}
     {:file "dialog-step-grid-editor" :shot :dialog :dialog-id :step-grid-editor
-     :setup #(dispatch! {:event/type :step-grid/open
-                         :target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id a1-pattern-id}})
-     :about "Step Grid editor: A1's zone pattern"}
+     :setup #(dispatch! {:event/type :step-grid/open :cue-key [0 0]})
+     :about "Steps window: A1's steps"}
     {:file "dialog-add-projector-manual" :shot :dialog :dialog-id :add-projector-manual
      :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
      :about "Add Projector by its address"}
@@ -344,7 +346,7 @@
     (.mkdirs dir)
     (clear-pngs! dir)
     (show-clock/start!)
-    (events/write-state! with-a1-pattern-and-an-empty-b3)
+    (events/write-state! with-a1-pattern-steps-and-an-empty-b3)
     (let [starter (app-state)
           snapshots {:starter starter :populated (do (populate!) (app-state))}
           results (mapv #(take-scene! snapshots dir %) scenes)]

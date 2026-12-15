@@ -7,6 +7,8 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.test-support.desc :as desc]
+            [laser-show.views.components.modulator-param-control :as mod-param]
+            [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]))
 
 (defn- steps-path [& ks] (into [:chains :cue-chains [0 0] :target-steps] ks))
@@ -45,6 +47,8 @@
     (is (= ["Left" "Right" "Center"] (row-texts tree 3)))
     (is (false? (disables-the-body? tree)))
     (is (nil? (desc/by-id tree "step-grid-guard")))
+    (is (empty? (desc/components tree mod-param/modulatable-param-control)) "plain settings: no ∿ (Q5)")
+    (is (= 5 (count (desc/components tree param-controls/param-control))) "Rate, Step on, Offset, Count from, Restart on")
     (testing "while the show lock is on, the grid is greyed out and says why"
       (let [tree (step-grid-window (assoc-in s0 [:ui :show-lock?] true))]
         (is (= "The show lock is on. Unlock it on the Perform tab to edit these steps." (:text (desc/by-id tree "step-grid-guard"))))

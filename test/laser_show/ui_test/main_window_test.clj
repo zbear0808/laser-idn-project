@@ -197,16 +197,13 @@
         tip (fn [^Control c] (ui/on-fx-thread #(some-> c .getTooltip .getText)))
         by-text (into {} (keep (fn [c] (when (instance? Labeled c) [(text-of c) (tip c)]))) controls)
         combos (filterv #(instance? ComboBox %) controls)
-        chip (some #(when (= "target-chip-cue" (.getId ^Control %)) %) controls)
-        pattern-chip (some #(when (= "pattern-chip-cue" (.getId ^Control %)) %) controls)]
-    (testing "the choices say what they choose: Trigger, the Target chip (zones plan Z4) and the Pattern chip (Z5)"
+        chip (some #(when (= "target-chip-cue" (.getId ^Control %)) %) controls)]
+    (testing "the choices say what they choose: Trigger and the Target chip (zones plan Z4), whose menu holds the steps"
       (is (= 1 (count combos)))
       (is (every? #(seq (tip %)) combos))
       (is (some? chip))
       (is (= "Where the cue's content goes, unless an item, a group or a track sets its own" (tip chip)))
-      (is (some? pattern-chip))
-      (is (= "No zone pattern: the cue's pictures stay in the places they're drawn into. Pick a style to move them on the beat or on a press."
-             (some-> pattern-chip tip))))
+      (is (not-any? #(= "pattern-chip-cue" (.getId ^Control %)) controls) "no Pattern chip (target steps P2)"))
     (testing "and the buttons what they do; Close says it"
       (is (seq (by-text "⚡ Controls…")))
       (is (= "Copy this cue into a new timeline show (the cue stays here)" (by-text "New Show from Cue")))

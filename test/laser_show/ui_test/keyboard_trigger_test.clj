@@ -295,11 +295,9 @@
 
 (deftest focused-step-grid-keeps-its-space-test
   (bind! :space {:type :trigger-cue :target [1 0]})
-  (events/dispatch! {:event/type :step-grid/open
-                     :target {:domain :cue-zone-patterns :entity-key [0 0]}
-                     :create-first? true})
+  (events/dispatch! {:event/type :target-steps/add :cue-key [0 0]})
   (let [robot (ui/focus! (ui/robot) "#step-grid-body")
-        first-step #(at :chains :cue-chains [0 0] :zone-patterns 0 :params :steps 0)]
+        first-step #(at :chains :cue-chains [0 0] :target-steps :steps 0)]
     (ui/wait-for! #(= [:auto/left] (first-step)))
     (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(= [] (first-step)))
