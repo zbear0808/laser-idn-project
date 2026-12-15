@@ -86,14 +86,14 @@
     (is (= targets/rest-step (target-steps/target-at {} 3)) "nothing at all: a rest")))
 
 (deftest target-at-is-worked-out-once-per-steps-test
-  (let [ts {:rows [:auto/left :auto/right] :steps [[:auto/right :auto/left] [:auto/left]]}
+  (let [ts {:rows [:auto/left :auto/right] :steps (mapv vec [[:auto/right :auto/left] [:auto/left]])}
         calls (atom 0)
         normalize targets/normalize-target]
     (with-redefs [targets/normalize-target (fn [t] (swap! calls inc) (normalize t))]
       (dotimes [k 50] (target-steps/target-at ts k))
       (is (= 2 @calls) "a step's target once, while its steps are identical?")
       (is (identical? (target-steps/target-at ts 0) (target-steps/target-at ts 2)) "the same target, not a new one each tick")
-      (target-steps/target-at (assoc ts :steps [[:auto/left] [:auto/right]]) 0)
+      (target-steps/target-at (assoc ts :steps (mapv vec [[:auto/left] [:auto/right]])) 0)
       (is (= 4 @calls) "new steps: worked out again"))))
 
 (deftest rest-is-rest-test

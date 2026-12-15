@@ -395,7 +395,7 @@
          :spacing 6
          :alignment :center-left
          :children (-> [(caption "Start from")]
-                       (into (for [style step-grid/start-styles]
+                       (into (for [style target-steps/fill-styles]
                                (small-button (str "step-grid-start-" (name style)) (start-names style)
                                              (start-tooltip style length) (ev :step-grid/start-from :style style))))
                        (into [{:fx/type :region :h-box/hgrow :always :min-width 12}

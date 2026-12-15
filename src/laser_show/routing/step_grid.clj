@@ -11,10 +11,6 @@
 
 (def new-length "A new grid's length, at 2 steps a beat a bar of eighths (Z6-Q1 A)." 8)
 
-(def start-styles
-  "What a grid can start from (08 §7): target-steps/fill-styles."
-  target-steps/fill-styles)
-
 (defn rows
   "A grid's rows, top to bottom: its :zones, each once."
   [params]

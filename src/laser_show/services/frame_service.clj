@@ -353,6 +353,12 @@
           frames
           show-look))
 
+(defn- step-clock
+  [timing-ctx global-ctx]
+  {:beats {:cue (playback/window-beats timing-ctx)
+           :global (cue-timing/finite-or (:effective-beats global-ctx) 0.0)}
+   :pulses (or (:pulses timing-ctx) (:pulses global-ctx))})
+
 (declare render-frames)
 
 (defn generate-frames-by-zone
@@ -390,10 +396,7 @@
                       (assoc timing-ctx :window-beats (model/window-beat (:effective-beats timing-ctx) cue-chain))
                       timing-ctx)
          ts (:target-steps cue-chain)
-         target-step (when ts
-                       (target-steps/step ts {:beats {:cue (playback/window-beats timing-ctx)
-                                                      :global (cue-timing/finite-or (:effective-beats global-ctx) 0.0)}
-                                              :pulses (or (:pulses timing-ctx) (:pulses global-ctx))}))
+         target-step (when ts (target-steps/step ts (step-clock timing-ctx global-ctx)))
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target nil
                                         (when ts (target-steps/target-at ts target-step)))
          timeline? (cue-chains/timeline-cue? cue-chain)
@@ -422,11 +425,7 @@
                     (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
          patterns (stage-patterns cue-chain timing-ctx zone-effects grid-ctx)
          stage (when (seq patterns)
-                 (run-zone-stage combined-by-zone patterns
-                                 (assoc zone-ctx
-                                        :beats {:cue (playback/window-beats timing-ctx)
-                                                :global (double (:effective-beats global-ctx))}
-                                        :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
+                 (run-zone-stage combined-by-zone patterns (merge zone-ctx (step-clock timing-ctx global-ctx))))
          steps (:steps stage)
          staged (if stage (:frames stage) combined-by-zone)
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)

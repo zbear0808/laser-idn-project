@@ -30,10 +30,6 @@
   {:alternate "Alternate" :chase "Chase" :ping-pong "Ping-pong" :random "Random" :shift "Shift" :swap "Swap"
    :steps "Steps"})
 
-(def step-sources
-  "What a pattern steps on: target-steps/step-sources."
-  target-steps/step-sources)
-
 (def ^:private source-words
   (dissoc modulators/source-labels :own))
 
@@ -50,7 +46,7 @@
    {:key :from :label "From" :type :ref :default (:from zone-remap/pattern-defaults)}
    {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate zone-remap/pattern-defaults)}
    {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset zone-remap/pattern-defaults)}
-   {:key :step-on :label "Step on" :type :choice :choices step-sources
+   {:key :step-on :label "Step on" :type :choice :choices target-steps/step-sources
     :labels (assoc source-words :clock "The beat") :default (:step-on zone-remap/pattern-defaults)}
    {:key :clock :label "Count from" :type :choice :choices [:cue :global]
     :labels {:cue "the cue's start" :global "the show's beats"} :default (:clock zone-remap/pattern-defaults)}
