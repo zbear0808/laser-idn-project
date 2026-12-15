@@ -257,7 +257,7 @@
 (defn- skipped-notice [skipped]
   (when (pos? (long skipped))
     (str skipped (if (= 1 skipped) " cue" " cues")
-         " couldn't be copied (a zone pattern or a timeline); its presses are kept.")))
+         " couldn't be copied (steps, a zone pattern or a timeline); its presses are kept.")))
 
 (defn write-pass
   "{:state :label :quantize :notice} of the pass handler for report, pure: an
@@ -579,7 +579,7 @@
       "This show follows the CDJs or timecode, so Capture can't place what you played: record it instead."
       off
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to capture." off bpm)
-      (recording/stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be captured into.")))
+      (recording/stage-effect-on? show) "This show moves its pictures with steps, a zone pattern or a Reroute, so it can't be captured into.")))
 
 (defn- press-intervals
   [es stamps now-beat]
