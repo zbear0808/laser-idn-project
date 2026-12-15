@@ -101,15 +101,12 @@
                                   :on-action {:event/type :vibe/set-color :vibe vibe :color c}})
                                library/palette)})
 
-(def ^:private role-names
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
-
 (defn tap-menu-section
   "{:header :entries} of the Tap reactions menu for role (:any: the templates that
    follow any of HIT, ACCENT, FLASH), each {:kind :text :hint}; an entry with a hint is
    greyed out."
   [role hints]
-  {:header (role-names role)
+  {:header (library/role-names role)
    :entries (for [{:keys [kind menu] :as template} reactions/templates
                   :when (= role (:role template))
                   :let [hint (get hints kind)]]
@@ -178,11 +175,10 @@
 (def ^:private tab-slots
   {:flash [:flash-cue :flash-fx] :background [:bed :fx]})
 
-(defn- one-and-fx
+(defn- cue-and-fx
   [vibe tab]
-  (case tab
-    :flash [(get-in vibe [:flash :cue]) (get-in vibe [:flash :fx])]
-    :background [(:bed vibe) (:fx vibe)]))
+  (let [[cue fx] (mapv #(library/slot-cells vibe %) (tab-slots tab))]
+    [(first cue) fx]))
 
 (defn tab-slot
   "The slot a click on tab edits, slot being the one edited now: HIT's and ACCENT's
@@ -190,7 +186,7 @@
    have effects but no cue, else their cue."
   [vibe tab slot]
   (if-let [[cue-slot fx-slot] (tab-slots tab)]
-    (let [[cell fx] (one-and-fx vibe tab)]
+    (let [[cell fx] (cue-and-fx vibe tab)]
       (cond
         (= tab (slot-tab slot)) slot
         (and (nil? cell) (seq fx)) fx-slot
@@ -203,7 +199,7 @@
   [vibe tab]
   (str (str/upper-case (name tab)) " "
        (if (tab-slots tab)
-         (let [[[col row :as cell] fx] (one-and-fx vibe tab)
+         (let [[[col row :as cell] fx] (cue-and-fx vibe tab)
                parts (cond-> []
                        cell (conj (u/cell-label col row))
                        (seq fx) (conj (str (count fx) " fx")))]
@@ -252,7 +248,7 @@
       :else (str "for " beats " beats"))))
 
 (def ^:private lengths
-  [[:decay 0.5 "0.5"] [:decay 1.0 "1"] [:decay 2.0 "2"] [:decay 4.0 "4"] [:decay 8.0 "8"]
+  [[:decay 0.5 "half"] [:decay 1.0 "1"] [:decay 2.0 "2"] [:decay 4.0 "4"] [:decay 8.0 "8"]
    nil [:gate nil "gate"] [:sustain nil "sustain"]])
 
 (defn- pool-options
@@ -307,7 +303,8 @@
                            :id "vibe-solo"
                            :style-class ["check-box" "vibe-check-box"]
                            :text "Solo: HIT, ACCENT and the bed step aside while FLASH is held"}})
-      :background (rows :vibe [:vibe] (slot-switch slot)))))
+      :background (rows :vibe [:vibe] (slot-switch slot))
+      nil)))
 
 (def ^:private lint-marks {:error "✕" :warn "⚠" :info "ⓘ"})
 
@@ -336,8 +333,8 @@
    :text "No vibes yet. Click New vibe, or its arrow for one per grid row."})
 
 (defn vibes-tab
-  "The Vibes tab: the checklist above, the vibes and the controls on the
-   left, the vibe edited and its picker on the right."
+  "The Vibes tab: the checklist above, the vibes on the left, the vibe edited
+   and its picker on the right."
   [{:keys [fx/context]}]
   (let [vibe? (some? (fx/sub-ctx context vibe-subs/vibe-edited-id))]
     {:fx/type :v-box

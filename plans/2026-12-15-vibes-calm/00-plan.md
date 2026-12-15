@@ -148,7 +148,7 @@ Lane `vibes-calm/all`, from `perform-vibes/plans` at 85860359. Every phase built
 
 **Red, then green** (named in each commit body): V1 library-test add-vibe/make-from-rows and subs vibe-strip-sub-test on `:energy 2`; V2 the four list UI tests with no menus; V3 vibes-desc-test (vars missing), set-length-test, the undo-label and show-lock rows, and ui vibes-test against the old view (3 failures, 7 errors, run with the view stashed); V4 the lint/checklist unit tests and `checklist-and-lint-hide-when-done-test`.
 
-**Tests run, last on 19a35950, all green:** unit `vibes-desc-test`, `vibes.library-test`, `events.handlers.vibes-test`, `events.show-lock-test`, `state.history-walk-test`, `subs.vibes-test`, `events.dark-contract-test`, `vibes.engine-fuzz-test` (default seed), `views.chrome-reads-test`, `comments-test`, `or-defaults-test`, `docs-test`; UI `ui-test.vibes-test` (21 tests), `ui-test.grid-test`, `ui-test.perform-test`. kondo on src test scripts at warning: 0/0. `clj -M:mac-arm:reflection`: passed, baseline unchanged.
+**Tests run, last on 19a35950, all green:** unit `vibes-desc-test`, `vibes.library-test`, `events.handlers.vibes-test`, `events.show-lock-test`, `state.history-walk-test`, `subs.vibes-test`, `events.dark-contract-test`, `vibes.engine-fuzz-test` (default seed), `views.chrome-reads-test`, `comments-test`, `or-defaults-test`, `docs-test`; UI `ui-test.vibes-test` (19 tests), `ui-test.grid-test`, `ui-test.perform-test`. kondo on src test scripts at warning: 0/0. `clj -M:mac-arm:reflection`: passed, baseline unchanged.
 
 **New tests:** `tab-slot-test`, `tab-text-test`, `length-text-test` (vibes-desc-test); `set-length-test` (library-test); UI `card-menu-duplicates-and-moves-test`, `length-menu-sets-mode-and-beats-test`, `flash-tab-switches-cue-and-effects-test`, `checklist-and-lint-hide-when-done-test`. The history walk has a `:vibe/set-length` step where the energy step was.
 
@@ -173,3 +173,23 @@ Lane `vibes-calm/all`, from `perform-vibes/plans` at 85860359. Every phase built
 - `vibe-editor`'s `:current?` (`subs/vibes.clj:222`) no longer has a reader in the editor. The sub isn't in my ranges.
 - Lint wording "Allow audience cells" → "Allow audience cues" (library.clj :463, :483 and subs/vibes.clj:305, with their tests): a one-commit follow-up.
 - `alpha/integration3` rewrites `slot-text`: carry its cell reading into `tab-text` (already uses `library/slot-cells`).
+
+**Fix round** (from `review-vibes.md` and `review-quality.md` on `perform-vibes/integration`)
+- `7cacb9db` test(vibes): card moves on three vibes; In order and Plays under the lock. `card-menu-duplicates-and-moves-test` duplicates first, then moves the middle card up, down and down again, so a stale `:to` would land somewhere else. Without the third vibe, `u/insert-at` clamps it. `locked-vibe-options-and-name-show-applied-values-test` checks that a locked In order click and a locked "while held" item change no stored value and no undo depth, and that the controls show the stored values. Checked red by taking `:vibe/set-length` out of `blocked-events` (the test times out waiting for the refusal), then green with it back.
+- `d46baadb` test(vibes): UI checks after an interaction wait for the render. Nine bare checks in my tests are now `ui/wait-for!`, flash-tab :408 and :419 among them.
+- `9f262f37` refactor(vibes): tabs read through slot-cells; vibe-length-half.
+  - `cue-and-fx` reads FLASH's and BACKGROUND's cells through `library/slot-cells` over `tab-slots`.
+  - The ½-beat item's id is now `vibe-length-half`.
+  - `slot-options` draws nothing for a slot it doesn't know.
+  - The `vibes-tab` docstring now reads "the vibes on the left".
+  - Red: `length-menu-sets-mode-and-beats-test`, which fires `vibe-length-half`, timed out against the old view.
+- `798ff451` refactor(vibes): one role-names map; heard-roles public; BACKGROUND cue.
+  - The public `library/role-names` replaces the lint's `source-names` and the view's `role-names`.
+  - `heard-roles` is public, with a docstring, for Perform's learned hint.
+  - The lint names the bed "BACKGROUND cue <cell>".
+  - `slots`' docstring is fixed.
+  - Red: library-test didn't compile. New tests: `heard-roles-test`, `role-names-test`, and a BACKGROUND cue lint row.
+- The last commit drops `:energy` from `test/laser_show/routing/rig_shows/starter.edn`, and the four test names now say "Allow audience cues". `perform_test.clj:555` is the other lane's file, changed by one line as allowed.
+- Tests, all green: unit vibes-desc, vibes.library, subs.vibes, events.handlers.vibes, vibes.engine, subs, routing.rig-shows, events.show-lock, state.history-walk, comments, docs; UI ui-test.vibes-test (19 tests) and ui-test.perform-test (24). kondo on src test scripts: 0/0. The reflection check passed with the baseline unchanged.
+- Not done here: making `vibe-list` the left scroll-pane's `:content`. On this branch that v-box still holds perform's `vibe-controls/controls-panel` mount (`views/tabs/vibes.clj:366`), and dropping it would break the Learn-all and fader tests still in `vibes_test.clj:162-323`. On the merged tree, replace `:content {:fx/type :v-box :spacing 18 :padding {:right 8} :children [{:fx/type vibe-list}]}` with `:content {:fx/type vibe-list :padding {:right 8}}`, which needs `vibe-list`'s v-box to take `:padding {:right 8}`.
+- Still open: the lint's "Allow audience cells, or take it out" (`library.clj` lint rows, `subs/vibes.clj:305`) and the stale `docs/images/vibes.png`.
