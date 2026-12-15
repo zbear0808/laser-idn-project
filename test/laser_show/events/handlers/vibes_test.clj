@@ -376,7 +376,6 @@
    [{:event/type :vibe/move :vibe :vibe-2 :to 0} "Reorder Vibes"]
    [{:event/type :vibe/rename :vibe :vibe-1 :name "Calm"} "Rename Vibe"]
    [{:event/type :vibe/set-color :vibe :vibe-1 :color "#1ABC9C"} "Change Vibe"]
-   [{:event/type :vibe/set-energy :vibe :vibe-1 :energy 4} "Change Vibe"]
    [{:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :col 7 :row 0} "Edit Vibe Cues"]
    [{:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :col 0 :row 3} "Edit Vibe Effects"]
    [{:event/type :vibe/set-option :vibe :vibe-1 :role :hit :key :mode :value :gate} "Change Vibe Option"]

@@ -37,14 +37,14 @@
   (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?])))
 
 (defn vibe-strip
-  "One chip per vibe, in order: [{:id :name :color :energy :current? :next?}]."
+  "One chip per vibe, in order: [{:id :name :color :current? :next?}]."
   [context]
   (let [{:keys [order library]} (fx/sub-ctx context vibe-config)
         current (fx/sub-ctx context vibe-current-id)
         next-id (fx/sub-ctx context vibe-next-id)]
     (mapv (fn [id]
-            (let [{vibe-name :name :keys [color energy]} (get library id)]
-              {:id id :name vibe-name :color color :energy energy
+            (let [{vibe-name :name :keys [color]} (get library id)]
+              {:id id :name vibe-name :color color
                :current? (= id current) :next? (= id next-id)}))
           order)))
 

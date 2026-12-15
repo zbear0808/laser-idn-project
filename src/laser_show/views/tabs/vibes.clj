@@ -1,6 +1,6 @@
 (ns laser-show.views.tabs.vibes
   "The Vibes tab, setting up vibe mode: the to-do, the vibes list and the Controls panel
-   on the left, the vibe edited on the right (name, colour, energy, audience, slots, tap
+   on the left, the vibe edited on the right (name, colour, audience, slots, tap
    reactions, the picker), then the lint. Every control dispatches an event; the view
    keeps only the name being typed and whether the rules are open."
   (:require [cljfx.api :as fx]
@@ -12,8 +12,7 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.vibe-controls :as vibe-controls]
-            [laser-show.views.components.vibe-picker :as vibe-picker]
-            [laser-show.views.components.vibe-strip :as vibe-strip]))
+            [laser-show.views.components.vibe-picker :as vibe-picker]))
 
 (defn- checklist [{:keys [fx/context]}]
   {:fx/type :h-box
@@ -26,7 +25,7 @@
                       :text (str (if done? "✓ " "○ ") text)})
                    (fx/sub-ctx context vibe-subs/vibe-checklist))})
 
-(defn- vibe-card [{:keys [id color energy selected? current?] vibe-name :name}]
+(defn- vibe-card [{:keys [id color selected? current?] vibe-name :name}]
   {:fx/type :button
    :fx/key id
    :id (str "vibe-card-" (name id))
@@ -38,7 +37,7 @@
              :style-class "vibe-swatch"
              :style (when color (str "-fx-background-color: " color ";"))
              :min-width 14 :min-height 14 :max-width 14 :max-height 14}
-   :text (str vibe-name "  " (vibe-strip/energy-dots energy) (when current? "  · now"))
+   :text (str vibe-name (when current? "  · now"))
    :on-action {:event/type :vibe/select-for-edit :vibe id}})
 
 (defn- vibe-list
@@ -118,19 +117,6 @@
                                   :on-action {:event/type :vibe/set-color :vibe vibe :color c}})
                                library/palette)})
 
-(defn- energy-buttons [{:keys [vibe energy]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :children (into [{:fx/type :label :style-class "label-secondary" :text "Energy "}]
-                   (map (fn [n]
-                          {:fx/type :button
-                           :id (str "vibe-energy-" n)
-                           :style-class "vibe-energy"
-                           :focus-traversable false
-                           :text (if (<= n (or energy 0)) "●" "○")
-                           :on-action {:event/type :vibe/set-energy :vibe vibe :energy n}}))
-                   (range 1 5))})
-
 (def ^:private role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
 
@@ -179,7 +165,7 @@
                  :text (if (seq moves) (str/join " · " (map :name moves)) "none yet")}]}))
 
 (defn- editor-header [{:keys [fx/context]}]
-  (let [{:keys [id color energy allow-audience? current?] vibe-name :name} (fx/sub-ctx context vibe-subs/vibe-editor)]
+  (let [{:keys [id color allow-audience? current?] vibe-name :name} (fx/sub-ctx context vibe-subs/vibe-editor)]
     {:fx/type :v-box
      :spacing 8
      :children [{:fx/type :h-box
@@ -187,7 +173,6 @@
                  :alignment :center-left
                  :children [{:fx/type name-field :fx/key id :vibe id :text vibe-name}
                             {:fx/type color-swatches :vibe id :color color}
-                            {:fx/type energy-buttons :vibe id :energy energy}
                             {:fx/type role-reactions :vibe id :role :vibe :roles [:vibe]}
                             {:fx/type :label
                              :id "vibe-editor-now"

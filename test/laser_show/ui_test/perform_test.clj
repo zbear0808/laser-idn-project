@@ -96,7 +96,6 @@
     (doseq [role ["hit" "accent" "flash" "vibe" "blackout"]]
       (ui/assert-visible! (str "#vibe-pad-" role)))
     (ui/assert-text! "#vibe-header-name" "SHAPES")
-    (ui/assert-text! "#vibe-header-energy" "energy ●●○○")
     (is (ui/has-style-class? "#vibe-chip-vibe-1" "vibe-chip-current"))
     (ui/assert-visible! "#vibe-chip-vibe-2")
     (ui/assert-text! "#vibe-pad-vibe-now" "→ Lines")

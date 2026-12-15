@@ -21,7 +21,7 @@
     :edit/clear-cell :edit/paste
     :edit/undo :edit/redo
     :file/new-project :file/open :file/open-recent :file/open-example :file/example-loaded :file/open-result :file/project-loaded :file/save :file/save-as
-    :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color :vibe/set-energy
+    :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color
     :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/make-from-rows :vibe/clear-control
     :vibe/add-reaction :vibe/add-master :vibe/add-morph
     :recording/clear-control

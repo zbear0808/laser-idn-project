@@ -194,7 +194,6 @@
     :vibe/move (handle-edit event library/move-vibe vibe (:to event))
     :vibe/rename (handle-edit event library/rename-vibe vibe (:name event))
     :vibe/set-color (handle-edit event library/set-color vibe (:color event))
-    :vibe/set-energy (handle-edit event library/set-energy vibe (:energy event))
     :vibe/toggle-cell (handle-toggle event library/toggle-cell :cue-chains)
     :vibe/toggle-fx (handle-toggle event library/toggle-fx :effect-chains)
     :vibe/set-option (handle-edit event library/set-role-option vibe (:role event) (:key event) (:value event))

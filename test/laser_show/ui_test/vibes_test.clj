@@ -81,11 +81,10 @@
       (ui/wait-for! #(= "Warm-up" (vibes :library :vibe-3 :name)))
       (ui/wait-for! #(str/includes? (ui/node-text "#vibe-card-vibe-3") "Warm-up"))
       (is (= "Rename Vibe" (undo-label))))
-    (testing "colour and energy"
+    (testing "colour"
       (ui/click! robot "#vibe-color-3")
       (ui/wait-for! #(= "#1ABC9C" (vibes :library :vibe-3 :color)))
-      (ui/click! robot "#vibe-energy-4")
-      (ui/wait-for! #(= 4 (vibes :library :vibe-3 :energy)))
+      (is (nil? (vibes :library :vibe-3 :energy)) "a vibe has no energy")
       (is (= "Change Vibe" (undo-label))))))
 
 (deftest clicking-picker-cells-fills-the-hit-pool-test

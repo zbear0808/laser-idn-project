@@ -261,13 +261,6 @@
        {:-fx-border-color text-primary
         :-fx-border-width 2}
 
-       ".vibe-energy"
-       {:-fx-background-color "transparent"
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-padding "0 1"
-        :-fx-cursor "hand"}
-
        ".vibe-editor-now"
        {:-fx-text-fill blue
         :-fx-font-size 12

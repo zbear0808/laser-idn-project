@@ -159,7 +159,6 @@
      (fn [rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/duplicate :vibe v}))
      (fn [rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/remove :vibe v}))
      (fn [rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/rename :vibe v :name (one-of rng ["Calm" "Peak"])}))
-     (fn [^SplittableRandom rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/set-energy :vibe v :energy (inc (.nextInt rng 5))}))
      (fn [^SplittableRandom rng state] (when-let [v (one-of rng (vibe-ids state))] {:event/type :vibe/move :vibe v :to (.nextInt rng 4)}))
      (fn [rng state] (when-let [v (one-of rng (vibe-ids state))]
                        {:event/type :vibe/toggle-cell :vibe v :slot (one-of rng [:hit :accent :bed]) :cell (one-of rng (cue-cells state))}))]))

@@ -77,8 +77,8 @@
 
 (deftest vibe-strip-sub-test
   (let [ctx (context (vibe-state))]
-    (is (= [{:id :vibe-1 :name "Shapes" :color "#4A90D9" :energy 2 :current? true :next? false}
-            {:id :vibe-2 :name "Lines" :color "#9B59B6" :energy 3 :current? false :next? true}]
+    (is (= [{:id :vibe-1 :name "Shapes" :color "#4A90D9" :current? true :next? false}
+            {:id :vibe-2 :name "Lines" :color "#9B59B6" :current? false :next? true}]
            (fx/sub-ctx ctx vibe-subs/vibe-strip))
         "nothing pressed yet: the first vibe is current")
     (testing "a select moves both marks (next wraps)"
@@ -90,8 +90,8 @@
              (mapv (juxt :id :current? :next?)
                    (fx/sub-ctx (fx/swap-context ctx update-in [:config :vibes :order] subvec 0 1) vibe-subs/vibe-strip)))))
     (testing "the header"
-      (is (= {:name "Shapes" :color "#4A90D9" :energy 2 :rotation :active :blackout? false :banner nil :learning nil}
-             (fx/sub-ctx ctx vibe-subs/vibe-header)))
+      (is (= {:name "Shapes" :color "#4A90D9" :rotation :active :blackout? false :banner nil :learning nil}
+             (dissoc (fx/sub-ctx ctx vibe-subs/vibe-header) :energy)))
       (is (= :hit (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :vibe :role :hit})
                                          vibe-subs/vibe-header))))
       (is (nil? (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :trigger-cue :target [0 0]})
