@@ -112,7 +112,7 @@
                            :style-class "vibe-pad-reactions"}
                           {:fx/type :label
                            :id (str id "-keys")
-                           :text (str/join " · " (map trigger-bank/binding-label bindings))
+                           :text (trigger-bank/bindings-text bindings)
                            :visible (boolean (seq bindings))
                            :managed (boolean (seq bindings))
                            :wrap-text true
