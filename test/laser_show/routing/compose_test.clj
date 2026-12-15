@@ -661,37 +661,3 @@
       (is (= {:L [X P] :whole [] :R []} (compose/cue-plan frames r :p2 false)) "p2: X and P in its left half")
       (is (nil? (compose/cue-plan frames r :p3 false)) "p3 is Right: neither"))))
 
-(def ^:private grid-pattern
-  {:style :steps :zones [:auto/left :auto/right :crowd]
-   :steps [[:auto/left] [] [:auto/right] [] [:auto/left :auto/right] [] [:crowd] [:auto/left :auto/right :crowd]]
-   :rate 2.0 :offset 0.0 :step-on :clock :clock :global :source :auto :from :all :follow-pads? false})
-
-(deftest step-grid-on-one-laser-test
-  (let [r1 (routing (rig-state 1))
-        r4 (routing (rig-state 4))
-        all-four (zipmap [:p1 :p2 :p3 :p4] (repeat :whole))]
-    (testing "08 §8's table: the cue draws only its All picture"
-      (doseq [[beats frame-keys one four] [[0.0 {:auto/left A} {:p1 :L} {:p1 :whole :p2 :whole}]
-                                           [0.5 {} {} {}]
-                                           [1.0 {:auto/right A} {:p1 :R} {:p3 :whole :p4 :whole}]
-                                           [2.0 {[:auto/left :auto/right] A} {:p1 :both} all-four]
-                                           [3.0 {:crowd A} {} {}]
-                                           [3.5 {[:crowd :auto/left :auto/right] A} {:p1 :both} all-four]
-                                           [4.0 {:auto/left A} {:p1 :L} {:p1 :whole :p2 :whole}]]]
-        (testing (str "beat " beats)
-          (is (= frame-keys (stage {:all A} grid-pattern beats r1)) "the frame keys")
-          (is (= one (where-drawn (stage {:all A} grid-pattern beats r1) r1 1)) "1 laser")
-          (is (= four (where-drawn (stage {:all A} grid-pattern beats r4) r4 4)) "4 lasers"))))
-    (testing "one laser: A in its left half, a rest dark, A and B once in each half (Q-Z2 B)"
-      (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} grid-pattern 0.0 r1))] r1 :p1)))
-      (is (nil? (draws [(cue (stage {:all A} grid-pattern 0.5 r1))] r1 :p1)))
-      (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue (stage {:all A} grid-pattern 2.0 r1))] r1 :p1)))
-      (is (= 68 (compose/plan-points (compose/cue-plan (stage {:all A} grid-pattern 3.5 r1) r1 :p1 false)))
-          "all three rows: the circle once in each half, not three times"))
-    (testing "What's already in the zones: a circle in Left and a wave in Right, each shown on its own steps; Crowd has nothing"
-      (let [gate (assoc grid-pattern :source :zones)
-            drawn #(compose/cue-plan (stage {:auto/left A :auto/right B} gate % r1) r1 :p1 false)]
-        (is (= {:L [A] :whole [] :R []} (drawn 0.0)) "step 0: the circle, the wave hidden")
-        (is (= {:L [] :whole [] :R [B]} (drawn 1.0)) "step 2: the wave")
-        (is (= {:L [A] :whole [] :R [B]} (drawn 2.0)) "step 4: both")
-        (is (nil? (drawn 3.0)) "step 6: dark")))))

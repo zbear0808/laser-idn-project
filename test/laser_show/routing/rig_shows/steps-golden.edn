@@ -1,4 +1,4 @@
-;; What every laser drew of a cue on All stepping Left, Right, a rest, Left + Right
+;; What every laser drew of a cue stepping Left, Right, a rest, Left + Right
 ;; at 2 a beat, a tick every eighth of a beat (laser-show.routing.rig-shows-test/record-steps-golden!).
 {0.0 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}
  0.125 {:p1 {:points 65, :hash -45502775, :regions 0}, :p2 {:points 65, :hash -1964146388, :regions 1}, :p3 nil, :p5 nil}

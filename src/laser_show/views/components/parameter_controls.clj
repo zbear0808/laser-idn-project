@@ -1,7 +1,7 @@
 (ns laser-show.views.components.parameter-controls
   "The parameter controls of effects and presets, each sending an event template merged
    with its :param-key: :float and :int sliders with a text field, :bool, :choice, :ref,
-   :ref-list, :ref-table, :step-list, :ilda-file and :text. A colour is three float
+   :ref-list, :ref-table, :ilda-file and :text. A colour is three float
    params, :red :green :blue, edited as one by param-color-picker."
   (:require [laser-show.views.components.text :as view-text]
             [clojure.string :as str]
@@ -388,29 +388,6 @@
                                  :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
                                  :on-action (edit-event {:op :add :refs candidates})})})))
 
-(defn- step-count-text
-  [steps]
-  (let [n (if (sequential? steps) (count steps) 0)]
-    (case n
-      0 "No steps yet"
-      1 "1 step"
-      (str n " steps"))))
-
-(defn- param-step-list
-  [{:keys [param-key param-spec current-value on-change-event label-width]}]
-  (param-row (param-label param-key param-spec) label-width
-             {:fx/type :label
-              :id "zone-pattern-step-count"
-              :text (step-count-text current-value)
-              :style-class ["label"]}
-             {:fx/type :button
-              :id "zone-pattern-edit-grid"
-              :text "Edit grid…"
-              :focus-traversable false
-              :style-class ["button-secondary"]
-              :on-action {:event/type :step-grid/open
-                          :target (select-keys on-change-event [:domain :entity-key :effect-instance-id])}}))
-
 (defn- param-ilda-file
   [{:keys [param-key param-spec current-value label-width]}]
   (param-row (param-label param-key param-spec) label-width
@@ -431,7 +408,7 @@
 
 (defn param-control
   "The control for the param-spec's :type: slider, choice, check box, the zone pattern
-   refs, step list, ref table, ILDA file or text."
+   refs, ref table, ILDA file or text."
   [{:keys [param-spec] :as props}]
   (case (:type param-spec :float)
     :choice {:fx/type param-choice
@@ -462,12 +439,6 @@
                 :param-key (:param-key props)
                 :param-spec param-spec
                 :current-value (:current-value props)
-                :label-width (:label-width props)}
-    :step-list {:fx/type param-step-list
-                :param-key (:param-key props)
-                :param-spec param-spec
-                :current-value (:current-value props)
-                :on-change-event (:on-change-event props)
                 :label-width (:label-width props)}
     (:bool :boolean) {:fx/type param-checkbox
                       :param-key (:param-key props)

@@ -1,7 +1,7 @@
 (ns laser-show.routing.zone-patterns
   "Zone patterns, the model; zone-remap is their stage. Pure. One effect,
    :zone-pattern, for every style (Alternate, Chase, Ping-pong, Random, Shift,
-   Swap, Steps), on a cue's :zone-patterns or an effects cell. The pattern
+   Swap), on a cue's :zone-patterns or an effects cell. The pattern
    pads switch the style of every pattern that follows them, live and not
    saved, on the beat or bar (schedule-style)."
   (:require [clojure.string :as str]
@@ -21,25 +21,22 @@
   [:alternate :chase :ping-pong :random :shift :swap])
 
 (def styles
-  "Every style, in order: the rules, then a step grid (:steps, zones plan
-   Z6, 08 §4), whose places are data. A modulator on Style picks one by its
-   index, so :steps is last and the rules keep theirs."
-  (conj rule-styles :steps))
+  "Every style, in order: the rules. A modulator on Style picks one by its
+   index."
+  rule-styles)
 
 (def style-names
-  {:alternate "Alternate" :chase "Chase" :ping-pong "Ping-pong" :random "Random" :shift "Shift" :swap "Swap"
-   :steps "Steps"})
+  {:alternate "Alternate" :chase "Chase" :ping-pong "Ping-pong" :random "Random" :shift "Shift" :swap "Swap"})
 
 (def ^:private source-words
   (dissoc modulators/source-labels :own))
 
 (def pattern-parameters
   "The :zone-pattern effect's parameters: :style, :source and :path may
-   follow a modulator (picking a choice by index); :steps is a step grid's."
+   follow a modulator (picking a choice by index)."
   [{:key :style :label "Style" :type :choice :choices styles :labels style-names
     :default (:style zone-remap/pattern-defaults) :modulatable? true}
    {:key :zones :label "Places" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
-   {:key :steps :label "Steps" :type :step-list :default (:steps zone-remap/pattern-defaults)}
    {:key :source :label "Moves" :type :choice :choices [:auto :picture :zones]
     :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in those places"}
     :default (:source zone-remap/pattern-defaults) :modulatable? true}
@@ -59,18 +56,13 @@
    {:key :follow-pads? :label "Follows the pattern pads" :type :bool :default (:follow-pads? zone-remap/pattern-defaults)}])
 
 (def presets
-  "What each style's preset sets over the defaults; a step grid's is 8 steps
-   at 2 a beat over Left and Right, as Alternate, not following the pads."
+  "What each style's preset sets over the defaults: its lane."
   {:alternate {:zones [:auto/left :auto/right]}
    :chase {:zones [:lane/lasers]}
    :ping-pong {:zones [:lane/lasers]}
    :random {:zones [:lane/lasers]}
    :shift {:zones [:auto/left :auto/right]}
-   :swap {:zones [:auto/left :auto/right]}
-   :steps {:zones [:auto/left :auto/right]
-           :steps (vec (take 8 (cycle [[:auto/left] [:auto/right]])))
-           :rate 2.0
-           :follow-pads? false}})
+   :swap {:zones [:auto/left :auto/right]}})
 
 (defn preset-instance
   "A new zone pattern of style, as an effect instance (no :id yet): its
@@ -159,7 +151,7 @@
 
 (defn lane-text
   "A pattern's lane as its style says it: \"Left ⇄ Right\", \"Left → Right →
-   Center\", a step grid's rows; \"every laser\"; \"no places\" for none."
+   Center\"; \"every laser\"; \"no places\" for none."
   [style refs names]
   (let [refs (vec (distinct (filter keyword? refs)))
         say (fn [rs] (str/join " " (map #(lane-place-name names %) rs)))]
@@ -167,19 +159,15 @@
       (empty? refs) "no places"
       (and (= :alternate style) (next refs)) (str (say (take-nth 2 refs)) " ⇄ " (say (take-nth 2 (rest refs))))
       (and (= :swap style) (next refs)) (str (say [(first refs)]) " ⇄ " (say [(second refs)]))
-      (= :steps style) (say refs)
       :else (str/join " → " (map #(lane-place-name names %) refs)))))
 
 (defn describe
   "A pattern in one line (07 §4.2): \"Alternate · Left ⇄ Right · 1 a
-   beat\"; a step grid its length and rows, \"Steps · 8 · Left Right\" (08
-   §4)."
+   beat\"."
   [params names]
-  (if (= :steps (:style params))
-    (str "Steps · " (count (target-steps/grid-steps params)) " · " (lane-text :steps (:zones params) names))
-    (str (get style-names (:style params) "Zone pattern")
-         " · " (lane-text (:style params) (:zones params) names)
-         " · " (target-steps/rate-text params))))
+  (str (get style-names (:style params) "Zone pattern")
+       " · " (lane-text (:style params) (:zones params) names)
+       " · " (target-steps/rate-text params)))
 
 (defn reach
   "Every ref a pattern can send content to: its whole lane over the rig, Every
@@ -214,13 +202,9 @@
          missing (remove #(or (= :lane/lasers %) (rig/known-ref? state %)) (distinct zones))
          routing (routing-now state)
          dark (when (seq e) (filter #(empty? (rig/resolve-ref routing %)) l))
-         say (fn [ref] (targets/ref-name names ref))
-         grid? (= :steps (:style params))]
+         say (fn [ref] (targets/ref-name names ref))]
      (vec (concat
-           (cond
-             (and grid? (empty? l))
-             [{:level :error :text (str subject " needs a place (it has none)")}]
-             (and (not grid?) (< (count l) 2))
+           (when (< (count l) 2)
              [{:level :error
                :text (str subject " needs two places (it has " (if (seq l) (str "one: " (say (first l))) "none") ")")}])
            (for [ref missing]
@@ -251,8 +235,7 @@
       (target-steps/fold-text state {:rows (zone-remap/lane refs #(rig/known-ref? state %) e)} names))))
 
 (def pad-ids
-  "The pattern pads, in order: As set, Off, then a pad per rule style (a
-   pad can't make up a step grid's steps, zones plan Z6)."
+  "The pattern pads, in order: As set, Off, then a pad per rule style."
   (into [:as-set :off] rule-styles))
 
 (defn pad-style
