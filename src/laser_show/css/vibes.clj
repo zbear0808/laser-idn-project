@@ -102,12 +102,10 @@
         :-fx-padding "2 8"}
 
        ".button.vibe-back-to-show"
-       (assoc header-button :-fx-border-color border-default)
-
-       ".button.vibe-back-to-show.vibe-back-to-show-lit"
-       {:-fx-background-color orange
-        :-fx-border-color text-primary
-        :-fx-text-fill bg-base}
+       (assoc header-button
+              :-fx-background-color orange
+              :-fx-border-color text-primary
+              :-fx-text-fill bg-base)
 
        ".vibe-pad-audience"
        {:-fx-text-fill orange

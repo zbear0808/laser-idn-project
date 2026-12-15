@@ -1,6 +1,6 @@
 (ns laser-show.views.tabs.perform
   "The Perform tab: vibe mode, read from two metres: the vibe, tempo and beat, the vibes
-   to jump to, the five pads, the faders and controllers, and learning their controls
+   to jump to, the five pads, the faders, the controllers in use, and learning their controls
    (a right-click on a pad or a meter, or Learn all). Each part subscribes
    to what it shows, so a press re-renders its own pad; the banners are always there,
    hidden while empty, so showing one never makes new pad nodes and a held pad keeps
@@ -9,7 +9,6 @@
             [clojure.string :as str]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
-            [laser-show.subs.projectors :as projector-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.subs.vibes :as vibe-subs]
             [laser-show.timeline.recording :as recording]
@@ -158,16 +157,17 @@
     {:fx/type :button
      :id "re-enable-automation"
      :text "Back to show"
-     :style-class (cond-> ["button" "vibe-back-to-show"] overridden? (conj "vibe-back-to-show-lit"))
+     :style-class ["button" "vibe-back-to-show"]
      :focus-traversable false
-     :disable (not overridden?)
+     :visible overridden?
+     :managed overridden?
      :tooltip {:fx/type :tooltip
                :text "Re-Enable Automation: the playing shows' recorded look, bed and fader curves take over from your live input again"}
      :on-action {:event/type :automation/re-enable}}))
 
 (defn- header
   [{:keys [fx/context]}]
-  (let [{vibe-name :name :keys [color energy rotation]} (fx/sub-ctx context vibe-subs/vibe-header)
+  (let [{vibe-name :name :keys [color rotation]} (fx/sub-ctx context vibe-subs/vibe-header)
         locked? (= :locked rotation)
         audience? (fx/sub-ctx context vibe-subs/vibe-audience?)]
     {:fx/type :stack-pane
@@ -204,11 +204,7 @@
                   {:fx/type :h-box
                    :alignment :center-left
                    :spacing 16
-                   :children [{:fx/type :label
-                               :id "vibe-header-energy"
-                               :style-class "vibe-header-text"
-                               :text (if energy (str "energy " (vibe-strip/energy-dots energy)) "")}
-                              {:fx/type learn-prompt}
+                   :children [{:fx/type learn-prompt}
                               {:fx/type :region
                                :h-box/hgrow :always}
                               {:fx/type vibe-rotation/rotation-controls}
@@ -222,27 +218,27 @@
               :mouse-transparent true
               :style-class "vibe-header-flash"}}]}))
 
+(defn midi-text
+  "The status line's MIDI label, [text warn?], from vibe-perform-status: the
+   controllers connected, else a warning while something is learned from MIDI, else
+   nil (nothing to say)."
+  [{:keys [devices midi-bound?]}]
+  (cond
+    (seq devices) [(str "MIDI: " (str/join ", " devices) " ✓") false]
+    midi-bound? ["MIDI: none connected" true]))
+
 (defn- status-line
   [{:keys [fx/context]}]
-  (let [{:keys [status-text]} (fx/sub-ctx context projector-subs/connection-status)
-        devices (fx/sub-ctx context input-subs/midi-connected-devices)
+  (let [{:keys [all-learned?] :as status} (fx/sub-ctx context vibe-subs/vibe-perform-status)
+        [midi warn?] (midi-text status)
         refused (fx/sub-ctx context vibe-subs/vibe-refused-text)
-        {:keys [all-learned?]} (fx/sub-ctx context vibe-subs/vibe-perform-status)
         wizard? (some? (fx/sub-ctx context vibe-subs/vibe-wizard))]
     {:fx/type :h-box
      :id "vibe-status"
      :spacing 24
      :alignment :center-left
-     :children [{:fx/type :label
-                 :id "vibe-output"
-                 :style-class "vibe-status"
-                 :text (str "Output: " status-text)}
-                {:fx/type :label
-                 :id "vibe-midi"
-                 :style-class (cond-> ["vibe-status"] (empty? devices) (conj "vibe-status-none"))
-                 :text (if (seq devices)
-                         (str "MIDI: " (str/join ", " (sort devices)) " ✓")
-                         "MIDI: none connected")}
+     :children [(text/optional-label midi {:id "vibe-midi"
+                                           :style-class (cond-> ["vibe-status"] warn? (conj "vibe-status-none"))})
                 (text/optional-label refused {:id "vibe-refused"
                                               :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})
                 {:fx/type :region :h-box/hgrow :always}

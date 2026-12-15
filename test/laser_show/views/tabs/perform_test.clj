@@ -103,3 +103,10 @@
            (harness/context-menu-items (assoc-in state [:config :input :macro-map] {[:midi 0 7] :slider-2})
                                        {:fx/type slider-meters/meter :slot :slider-2}))
         "Morph goes to the vibe that plays")))
+
+(deftest midi-text-test
+  (is (= ["MIDI: APC40 mkII ✓" false] (perform/midi-text {:devices ["APC40 mkII"] :midi-bound? false})))
+  (is (= ["MIDI: A, B ✓" false] (perform/midi-text {:devices ["A" "B"] :midi-bound? true})))
+  (is (= ["MIDI: none connected" true] (perform/midi-text {:devices [] :midi-bound? true}))
+      "something learned from MIDI, and no controller: a warning")
+  (is (nil? (perform/midi-text {:devices [] :midi-bound? false})) "no MIDI wanted: nothing said"))
