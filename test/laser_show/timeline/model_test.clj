@@ -92,6 +92,15 @@
       (is (not (contains? (model/create-track {}) :target)))
       (is (= "Track" (:name (model/create-track {:target :auto/center}))) "named Track, not after a zone"))))
 
+(deftest set-cue-target-removes-steps-test
+  (let [show {:editor-type :timeline :tracks [] :items []
+              :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 2.0}}]
+    (is (= {:editor-type :timeline :tracks [] :items [] :target :auto/left}
+           (model/apply-op show {:op :set-cue-target :target :auto/left}))
+        "a show's target: its steps go (invariant 1)")
+    (is (= {:editor-type :timeline :tracks [] :items []} (model/apply-op show {:op :set-cue-target :target nil}))
+        "inherit: neither")))
+
 (deftest insert-track-resolves-folders-and-fallbacks-test
   (testing "resolves leaf track or falls back according to hierarchy"
     (let [tracks [{:id "g1"
