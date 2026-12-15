@@ -6,11 +6,6 @@
   (:require [cljfx.api :as fx]
             [laser-show.subs.vibes :as vibe-subs]))
 
-(defn energy-dots
-  "A vibe's energy, 1 to 4, as four dots: \"●●○○\"."
-  [energy]
-  (apply str (for [i (range 4)] (if (< i (or energy 0)) "●" "○"))))
-
 (defn- chip [{:keys [id color current? next?] vibe-name :name}]
   {:fx/type :button
    :fx/key id

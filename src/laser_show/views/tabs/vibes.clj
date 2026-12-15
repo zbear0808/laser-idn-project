@@ -1,6 +1,6 @@
 (ns laser-show.views.tabs.vibes
   "The Vibes tab, setting up vibe mode: the checklist while a step is left, the vibes
-   list and the Controls panel on the left, the vibe edited on the right (name, colour,
+   list on the left, the vibe edited on the right (name, colour,
    audience, a tab per pad with its options and tap reactions, the picker), then the
    lint while it has rows. Every control dispatches an event; the view keeps only the
    name being typed."

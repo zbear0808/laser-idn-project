@@ -235,11 +235,11 @@
 (deftest vibe-editor-sub-test
   (let [ctx (context (vibe-state))]
     (is (= {:vibe :vibe-1 :slot :hit} (fx/sub-ctx ctx vibe-subs/vibe-edit-target)) "nothing selected: the first vibe, HIT")
-    (is (= (assoc (get-in (vibe-state) [:config :vibes :library :vibe-1]) :slot :hit :current? true)
+    (is (= (assoc (get-in (vibe-state) [:config :vibes :library :vibe-1]) :slot :hit)
            (fx/sub-ctx ctx vibe-subs/vibe-editor)))
     (is (= [[:vibe-1 true] [:vibe-2 false]] (mapv (juxt :id :selected?) (fx/sub-ctx ctx vibe-subs/vibe-list))))
     (let [ctx' (handle ctx {:event/type :vibe/select-for-edit :vibe :vibe-2})]
-      (is (= [false "Lines"] ((juxt :current? :name) (fx/sub-ctx ctx' vibe-subs/vibe-editor))))
+      (is (= "Lines" (:name (fx/sub-ctx ctx' vibe-subs/vibe-editor))))
       (is (= [[:vibe-1 false] [:vibe-2 true]] (mapv (juxt :id :selected?) (fx/sub-ctx ctx' vibe-subs/vibe-list)))))
     (is (= :vibe-1 (:vibe (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :vibes :selected] :gone) vibe-subs/vibe-edit-target)))
         "a vibe that went: the first")
@@ -936,7 +936,7 @@
         "unless the vibe edited allows the audience")
     (testing "Perform says why a vibe left one off"
       (is (nil? (fx/sub-ctx ctx vibe-subs/vibe-refused-text)))
-      (is (= "B3 (Zone pattern) can reach the crowd: tick Allow audience cells in this vibe"
+      (is (= "B3 (Zone pattern) can reach the crowd: tick Allow audience cues in this vibe"
              (fx/sub-ctx (fx/swap-context ctx assoc-in [:vibe-runtime :problem] {:why :audience-fx :cell [2 1]})
                          vibe-subs/vibe-refused-text))))))
 

@@ -459,7 +459,7 @@
                                   (scanner-through state ref))]
                     (str (rig/ref-name state ref) (when scanner (str " (" scanner ")")))))]
     (str vibe-name ": " (cell-name cell) " reaches the audience through " through
-         ", so this vibe never plays it. Allow audience cells, or take it out")))
+         ", so this vibe never plays it. Allow audience cues, or take it out")))
 
 (defn- cell-problems
   [state vibe-name label cell groups]
@@ -479,7 +479,7 @@
      (when ref
        [{:level :warn
          :text (str subject " can send pictures to the crowd (" (rig/ref-name state ref)
-                    "), so this vibe never switches it on. Allow audience cells, or take " what
+                    "), so this vibe never switches it on. Allow audience cues, or take " what
                     " out of " (:places words))}])
      (when-let [warnings (:warnings words)]
        (warnings state params names subject)))))
