@@ -37,12 +37,12 @@
   {:order [:vibe-1 :vibe-2]
    :next-id 3
    :library
-   {:vibe-1 {:id :vibe-1 :name "Shapes" :color "#4A90D9" :energy 2 :allow-audience? false
+   {:vibe-1 {:id :vibe-1 :name "Shapes" :color "#4A90D9" :allow-audience? false
              :hit {:cells [[0 0] [1 0] [2 0] [3 0]] :select :shuffle :mode :decay :beats 1.0}
              :accent {:cells [[4 0]] :select :shuffle :mode :decay :beats 2.0}
              :flash {:cue [6 0] :fx [] :solo? true}
              :bed nil :fx []}
-    :vibe-2 {:id :vibe-2 :name "Lines" :color "#9B59B6" :energy 3 :allow-audience? false
+    :vibe-2 {:id :vibe-2 :name "Lines" :color "#9B59B6" :allow-audience? false
              :hit {:cells [[5 0] [7 0]] :select :shuffle :mode :decay :beats 1.0}
              :accent {:cells [[6 0]] :select :shuffle :mode :decay :beats 2.0}
              :flash {:cue [4 0] :fx [] :solo? true}

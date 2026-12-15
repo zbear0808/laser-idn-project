@@ -446,6 +446,7 @@
     (testing "the Vibes picker's effect cells say the same"
       (ui/click! robot "#vibes-tab")
       (ui/wait-for! #(= :vibes (get-in (state/get-raw-state) [:ui :active-tab])))
+      (ui/click! robot "#vibe-tab-background")
       (ui/click! robot "#vibe-slot-fx")
       (ui/wait-for! #(= "Groups only" (label-text "#pick-fx-cell-4-1 .grid-cell-label")))
       (is (= "zone pattern +1" (label-text "#pick-fx-cell-3-1 .grid-cell-label")))

@@ -237,6 +237,19 @@
        ".vibe-check.vibe-check-done"
        {:-fx-text-fill text-primary}
 
+       ".vibe-add"
+       {:-fx-background-color "transparent"
+        " > .label" {:-fx-background-color green
+                     :-fx-background-radius "4 0 0 4"
+                     :-fx-text-fill text-primary
+                     :-fx-padding "6 14"}
+        " > .arrow-button" {:-fx-background-color green
+                            :-fx-background-radius "0 4 4 0"
+                            :-fx-border-color bg-base
+                            :-fx-border-width "0 0 0 1"
+                            :-fx-padding "6 8"}
+        " > .arrow-button > .arrow" {:-fx-background-color text-primary}}
+
        ".vibe-card"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 6
@@ -264,18 +277,6 @@
        ".vibe-swatch.vibe-swatch-selected"
        {:-fx-border-color text-primary
         :-fx-border-width 2}
-
-       ".vibe-energy"
-       {:-fx-background-color "transparent"
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-padding "0 1"
-        :-fx-cursor "hand"}
-
-       ".vibe-editor-now"
-       {:-fx-text-fill blue
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}
 
        ".vibe-check-box"
        {:-fx-text-fill text-primary
@@ -337,14 +338,4 @@
        {:-fx-text-fill red}
 
        ".vibe-lint-mark.vibe-lint-warn"
-       {:-fx-text-fill orange}
-
-       ".vibe-rules"
-       {" > .title" {:-fx-background-color bg-interactive}
-        " > .title > .text" {:-fx-fill text-secondary}
-        " > .content" {:-fx-background-color "transparent"
-                       :-fx-border-color border-default}}
-
-       ".vibe-rule"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 12}})))
+       {:-fx-text-fill orange}})))
