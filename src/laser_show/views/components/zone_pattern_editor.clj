@@ -12,6 +12,7 @@
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.applied-value :as applied-value]
@@ -79,7 +80,7 @@
       (let [r (double rate)
             a (Math/abs r)
             back (when (neg? r) ", backwards")
-            source (zone-remap/step-on params)]
+            source (target-steps/step-on params)]
         (cond
           (zero? a) "standing still"
           (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
@@ -88,7 +89,7 @@
 
 (defn- clock-words
   [params]
-  (when (= :clock (zone-remap/step-on params))
+  (when (= :clock (target-steps/step-on params))
     (str (if (= :cue (:clock params)) ", from the cue's start" ", on the show's beats")
          (let [r (:restart-on params)]
            (when (and (keyword? r) (not= :own r))
@@ -108,7 +109,7 @@
 
 (defn- grid-words
   [params names]
-  (str "on " (count (zone-remap/grid-steps params)) " steps over " (zone-patterns/lane-text :steps (:zones params) names)))
+  (str "on " (count (target-steps/grid-steps params)) " steps over " (zone-patterns/lane-text :steps (:zones params) names)))
 
 (defn chip-tooltip
   "The Pattern chip's tooltip (07 §7.4's words): what the pattern does, how
@@ -130,7 +131,7 @@
     (str "Zone pattern: " (style-name style) " "
          (if (= :steps style) (grid-words params names) (lane-words style (lane-refs params) names))
          ", " (rate-words params)
-         (when (= :clock (zone-remap/step-on params))
+         (when (= :clock (target-steps/step-on params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
 
 (defn- reroute-text
@@ -269,7 +270,7 @@
 
 (defn- mini-grid-row
   [line-height params effect-keys names]
-  (let [n (count (zone-remap/grid-steps params))]
+  (let [n (count (target-steps/grid-steps params))]
     (row :steps
          {:fx/type :label :text "Grid" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
          {:fx/type :v-box
@@ -335,7 +336,7 @@
   [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
   (let [params current-params
         style (style-of params)
-        shown (set (rows style (zone-remap/step-on params)))
+        shown (set (rows style (target-steps/step-on params)))
         names (fx/sub-ctx context routing-subs/names-ctx)
         world (fx/sub-ctx context routing-subs/pattern-world)
         effect (fx/sub-ctx context routing-subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))

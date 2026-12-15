@@ -9,9 +9,9 @@
             [laser-show.animation.pulses :as pulses]
             [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]
-            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]))
 
@@ -31,9 +31,8 @@
    :steps "Steps"})
 
 (def step-sources
-  "What a pattern steps on: the beat (:clock), or a press of one of vibe
-   Phase 4a's pulse sources (and the Zone step key, :zone-step)."
-  (into [:clock] pulses/sources))
+  "What a pattern steps on: target-steps/step-sources."
+  target-steps/step-sources)
 
 (def ^:private source-words
   (dissoc modulators/source-labels :own))
@@ -175,35 +174,16 @@
       (= :steps style) (say refs)
       :else (str/join " → " (map #(lane-place-name names %) refs)))))
 
-(def ^:private press-words
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "vibe change" :any "HIT, ACCENT or FLASH" :cue "cue start"
-   :zone-step "Zone step"})
-
-(defn- rate-text
-  [params]
-  (let [r (double (zone-remap/pattern-rate params))
-        a (Math/abs r)
-        step-on (zone-remap/step-on params)]
-    (cond
-      (zero? a) "still"
-      (not= :clock step-on) (str (if (== 1.0 a) "on each " (str (phrases/number-text a) " on each "))
-                                 (get press-words step-on (name step-on))
-                                 (when (neg? r) ", backwards"))
-      :else (str (if (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a))))
-                   (str "1 every " (phrases/number-text (/ 1.0 a)) " beats")
-                   (str (phrases/number-text a) " a beat"))
-                 (when (neg? r) ", backwards")))))
-
 (defn describe
   "A pattern in one line (07 §4.2): \"Alternate · Left ⇄ Right · 1 a
    beat\"; a step grid its length and rows, \"Steps · 8 · Left Right\" (08
    §4)."
   [params names]
   (if (= :steps (:style params))
-    (str "Steps · " (count (zone-remap/grid-steps params)) " · " (lane-text :steps (:zones params) names))
+    (str "Steps · " (count (target-steps/grid-steps params)) " · " (lane-text :steps (:zones params) names))
     (str (get style-names (:style params) "Zone pattern")
          " · " (lane-text (:style params) (:zones params) names)
-         " · " (rate-text params))))
+         " · " (target-steps/rate-text params))))
 
 (defn reach
   "Every ref a pattern can send content to: its whole lane over the rig, Every
@@ -226,9 +206,6 @@
 (defn- routing-now
   [state]
   (rig/routing (rig/routing-inputs state)))
-
-(defn- zone-step-learned? [state]
-  (boolean (some #(= :zone-step (:type %)) (vals (get-in state [:config :input :trigger-map])))))
 
 (defn warnings
   "[{:level :text} …] a pattern should know, worst first, about subject: too
@@ -255,50 +232,27 @@
               :text (str subject " lists " (str/replace (say ref) #" \(missing\)$" "") ", which no longer exists")})
            (for [ref dark]
              {:level :warn :text (str subject ": " (say ref) " has no laser, so the picture vanishes on that step")})
-           (when (and (some #{:zone-step} [(:step-on params) (:restart-on params)]) (not (zone-step-learned? state)))
+           (when (and (some #{:zone-step} [(:step-on params) (:restart-on params)]) (not (target-steps/zone-step-learned? state)))
              [{:level :info :text (str subject " steps on the Zone step key, which has no key yet")}]))))))
-
-(defn- laser-count [n]
-  (str n (if (= 1 n) " laser" " lasers")))
-
-(defn- entry-text
-  [state one? [id region]]
-  (let [n (rig/projector-name state id)]
-    (case region
-      :L (if one? "its left half" (str "the left half of " n))
-      :R (if one? "its right half" (str "the right half of " n))
-      (if one? "all of it" n))))
 
 (defn fold-text
   "How a pattern folds onto state's rig, the pattern window's ⓘ line: \"This
-   rig (3 lasers): Left is Laser 1 and the left half of Laser 2; …\"."
+   rig (3 lasers): Left is Laser 1 and the left half of Laser 2; …\"
+   (target-steps/fold-text of its lane); Every laser as the lasers."
   [state params names]
   (let [e (e-lasers state)
         n (count e)
-        one? (= 1 n)
-        routing (routing-now state)
-        refs (vec (distinct (filter keyword? (:zones params))))
-        l (zone-remap/lane refs #(rig/known-ref? state %) e)
-        place (fn [ref] (targets/ref-name names ref))
-        reaches (fn [ref]
-                  (let [entries (into [] (comp (map #(subvec (vec %) 0 2)) (distinct) (map #(entry-text state one? %)))
-                                      (rig/resolve-ref routing ref))]
-                    (if (seq entries) (u/and-list entries) "nothing")))]
+        refs (vec (distinct (filter keyword? (:zones params))))]
     (cond
       (zero? n) "No laser is on, so this pattern has nowhere to send anything."
       (= [:lane/lasers] refs)
-      (str "This rig (" (laser-count n) "): "
-           (if one?
+      (str "This rig (" (target-steps/laser-count n) "): "
+           (if (= 1 n)
              "its left half, then its right half"
              (str (u/and-list (mapv #(rig/projector-name state %) e)) ", left to right"))
            ".")
       :else
-      (str "This rig (" (laser-count n) "): "
-           (str/join (if one? ", " "; ")
-                     (map (fn [ref]
-                            (str (place ref) (when (= ref (first l)) " is") " " (reaches ref)))
-                          l))
-           "."))))
+      (target-steps/fold-text state {:rows (zone-remap/lane refs #(rig/known-ref? state %) e)} names))))
 
 (def pad-ids
   "The pattern pads, in order: As set, Off, then a pad per rule style (a

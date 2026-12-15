@@ -487,3 +487,17 @@
                                                              :effects [{:effect-id :rotation :enabled? true
                                                                         :params {:angle {:type :step :source :hit :min 0 :max 90}}}]}))]
     (is (some #{{:grid :cues :cell [1 0] :name "“DROP”"}} (:hit (reactions/reactions s :vibe-1))))))
+
+(deftest target-steps-are-heard-test
+  (let [cue (fn [& {:as ts}] {:items [{:type :preset :preset-id :circle}]
+                              :target-steps (merge {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
+                                                    :rate 1.0 :step-on :clock :restart-on :own}
+                                                   ts)})]
+    (is (= #{} (reactions/listens-to (cue))) "on the beat: nothing")
+    (is (= #{:hit} (reactions/listens-to (cue :step-on :hit))) "Step on HIT")
+    (is (= #{:flash} (reactions/listens-to (cue :restart-on :flash))) "Restart on FLASH, while it steps on the beat")
+    (is (= #{:hit} (reactions/listens-to (cue :step-on :hit :restart-on :flash))) "one that steps on a press never restarts")
+    (is (= #{:accent :hit} (reactions/listens-to (assoc-in (cue :step-on :hit) [:items 0 :effects]
+                                                         [{:effect-id :scale :enabled? true :params {:x-scale {:type :envelope :source :accent}}}])))
+        "and its effects' sources beside them")
+    (is (= #{:hit} (reactions/listens-to {:items [] :target-steps {:step-on :hit}})) "a cue with no items still says it")))
