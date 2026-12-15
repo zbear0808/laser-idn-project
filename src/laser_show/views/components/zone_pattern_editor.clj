@@ -127,7 +127,7 @@
     (cond
       (= :off style) "as drawn (the pads say Off)"
       (contains? zone-remap/lit-styles style)
-      (let [lit (zone-remap/lit-set style params l step)]
+      (let [lit (target-steps/lit-set style params l step)]
         (if (seq lit) (str/join " " (map say (filter lit l))) "nothing"))
       (contains? zone-remap/permute-styles style)
       (let [perm (zone-remap/permutation style l step)]

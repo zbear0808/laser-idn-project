@@ -49,12 +49,6 @@
                 (distinct))
           refs)))
 
-(defn lit-set
-  "The places of lane l lit at step for a lit style (target-steps/lit-set:
-   Alternate, Chase, Ping-pong, Random)."
-  [style params l step]
-  (target-steps/lit-set style params l step))
-
 (defn permutation
   "{from to} of the places of lane l that move at step for Shift or Swap; {}
    when none does."
@@ -141,7 +135,7 @@
   [style params l step frames]
   (cond
     (or (empty? frames) (empty? l)) nil
-    (contains? lit-styles style) (let [lit (lit-set style params l step)]
+    (contains? lit-styles style) (let [lit (target-steps/lit-set style params l step)]
                                    (if (moves-the-picture? params frames)
                                      (move-fn (:from params) lit)
                                      (gate-fn l lit)))

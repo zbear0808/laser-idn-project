@@ -8,7 +8,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.test-support.starter :as starter]
-            [laser-show.test-support.pipeline :as pipeline]))
+            [laser-show.test-support.pipeline :as pipeline]
+            [laser-show.timeline.shows :as shows]))
 
 (defn- fresh
   []
@@ -57,9 +58,7 @@
 (defn- drag-to [state k id cell] (pipeline/run-event state (stroke :step-grid/paint k id cell)))
 (defn- release [state k id] (pipeline/run-event state (stroke :step-grid/paint-end k id)))
 
-(defn- cue-path [k] (if (= :show (first k)) [:chains :shows (second k)] [:chains :cue-chains k]))
-
-(defn- ts-at [state k] (get-in state (conj (cue-path k) :target-steps)))
+(defn- ts-at [state k] (get-in state (conj (shows/cue-path k) :target-steps)))
 
 (defn- steps-at [state k] (:steps (ts-at state k)))
 

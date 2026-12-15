@@ -4,6 +4,7 @@
    trading, the join's order, and the invariants on generated frames."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frames :as frames]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.test-support.walk :as walk]))
 
@@ -38,7 +39,7 @@
     (is (= [:auto/left :auto/right] (zone-remap/lane [:auto/left nil "x" :auto/right] nil [])) "with no known?, every ref; nothing that isn't one")))
 
 (deftest styles-table-test
-  (let [lit (fn [style params k] (set (zone-remap/lit-set style params abcd k)))
+  (let [lit (fn [style params k] (set (target-steps/lit-set style params abcd k)))
         z #(set (map (fn [c] (abcd (- (int c) (int \a)))) %))]
     (is (= (mapv z ["ac" "bd" "ac" "bd" "ac" "bd"]) (mapv #(lit :alternate {} %) (range 6))) "Alternate")
     (is (= (mapv z ["a" "b" "c" "d" "a" "b"]) (mapv #(lit :chase {} %) (range 6))) "Chase")
@@ -57,9 +58,9 @@
       (is (= (mapv z ["ab" "bc" "cd" "bc" "ab" "bc"]) (mapv #(lit :chase {:width 2 :path :bounce} %) (range 6)))))
     (testing "widths past the lane light all of it; Alternate on one place lights it on even steps only; none, nothing"
       (is (= (z "abcd") (lit :chase {:width 8} 3)))
-      (is (= [#{:auto/left} #{}] (mapv #(set (zone-remap/lit-set :alternate {} [:auto/left] %)) [0 1])))
-      (is (= [#{:auto/left} #{:auto/left}] (mapv #(set (zone-remap/lit-set :random {} [:auto/left] %)) [0 1])))
-      (is (= #{} (set (zone-remap/lit-set :chase {} [] 2)))))))
+      (is (= [#{:auto/left} #{}] (mapv #(set (target-steps/lit-set :alternate {} [:auto/left] %)) [0 1])))
+      (is (= [#{:auto/left} #{:auto/left}] (mapv #(set (target-steps/lit-set :random {} [:auto/left] %)) [0 1])))
+      (is (= #{} (set (target-steps/lit-set :chase {} [] 2)))))))
 
 (deftest move-takes-the-picture-from-all-test
   (testing "spec §6.2 a's frames: Alternate over A, B moves the All picture"
@@ -248,7 +249,7 @@
             (is (= out (run (into (array-map) (reverse (vec frames))) params t)))))))))
 
 (deftest a-width-that-isnt-a-finite-number-is-one-place-test
-  (let [lit (fn [style params k] (set (zone-remap/lit-set style params abcd k)))]
+  (let [lit (fn [style params k] (set (target-steps/lit-set style params abcd k)))]
     (doseq [style [:chase :ping-pong :random]
             width [##NaN ##Inf ##-Inf "2" nil]]
       (is (= (lit style {} 1) (lit style {:width width} 1)) (str style " " (pr-str width) ": as no width, one place")))
@@ -268,7 +269,7 @@
           (str (pr-str bad) " at beat " t ": lights as the defaults")))))
 
 (deftest a-seed-that-isnt-a-finite-number-is-the-default-test
-  (let [lit (fn [params k] (set (zone-remap/lit-set :random params abcd k)))]
+  (let [lit (fn [params k] (set (target-steps/lit-set :random params abcd k)))]
     (doseq [seed [##NaN ##Inf ##-Inf "7" nil]
             k (range 6)]
       (is (= (lit {} k) (lit {:seed seed} k)) (str (pr-str seed) " at step " k ": as no seed")))
