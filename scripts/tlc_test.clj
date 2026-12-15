@@ -47,6 +47,12 @@
     (is (= "***Parse Error***" (first error)))
     (is (some #(str/includes? % "Parsing or semantic analysis failed") error))))
 
+(deftest reads-a-crash-with-no-error-line
+  (is (= ["Exception in thread \"main\" util.Assert$TLCRuntimeException: that directory already exists."
+          "\tat util.Assert.check(Assert.java:91)"]
+         (:error (tlc/read-output (str "Exception in thread \"main\" util.Assert$TLCRuntimeException: that directory already exists.\n"
+                                       "\tat util.Assert.check(Assert.java:91)\n"))))))
+
 (deftest reads-the-cfg-invariants
   (is (= ["NoSendAfterClose"] (tlc/cfg-invariants (slurp (io/file fixture "StopRace.cfg")))))
   (is (= ["Few" "Zero"] (tlc/cfg-invariants (slurp (io/file fixture "out" "Par.cfg")))))
