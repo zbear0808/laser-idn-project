@@ -172,10 +172,11 @@
         (is (= "E-STOP · hold E-STOP 1 s to clear it" (banner dark)))
         (is (false? (in-state one :playback :playing?)) "the room stays dark")
         (is (= "E-STOP · hold E-STOP 1 s to clear it" (banner one)))
-        (is (nil? (banner (-> one
-                              (handle {:event/type :vibe/press :role :estop :time 2000})
-                              (handle {:event/type :vibe/release :role :estop :time 3000}))))
-            "E-STOP cleared")))))
+        (is (= "BLACKOUT · start something to bring the light back"
+               (banner (-> one
+                           (handle {:event/type :vibe/press :role :estop :time 2000})
+                           (handle {:event/type :vibe/release :role :estop :time 3000}))))
+            "E-STOP cleared: dark as after BLACKOUT, every cue let go")))))
 
 (deftest cell-vibes-ignores-other-cells-test
   (let [ctx (context (vibe-state))
