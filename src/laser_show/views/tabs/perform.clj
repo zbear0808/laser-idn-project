@@ -1,6 +1,7 @@
 (ns laser-show.views.tabs.perform
   "The Perform tab: vibe mode, read from two metres: the vibe, tempo and beat, the vibes
-   to jump to, the five pads, the faders, output and controllers. Each part subscribes
+   to jump to, the five pads, the faders and controllers, and learning their controls
+   (a right-click on a pad or a meter, or Learn all). Each part subscribes
    to what it shows, so a press re-renders its own pad; the banners are always there,
    hidden while empty, so showing one never makes new pad nodes and a held pad keeps
    getting its release."
@@ -112,6 +113,45 @@
             :visible (some? status)
             :managed (some? status)}}))
 
+(def ^:private slot-names {:slider-1 "INTENSITY" :slider-2 "MORPH"})
+
+(defn- role-name [role] (str/upper-case (name role)))
+
+(defn learn-prompt-text
+  "What the header asks for while a learn waits (vibe-header's :learning, {:role r} or
+   {:slot s}): the key for a pad, with Learn all's step and the key it refused
+   (wizard, vibe-wizard's), or the fader for a meter; nil while nothing learns."
+  [{:keys [role slot]} {:keys [step of refused]}]
+  (cond
+    role (str "Press the key for " (role-name role)
+              (when step (str " (" step " of " of ")"))
+              (when refused (str " · that key is " (role-name refused) "'s already")))
+    slot (str "Move the fader for " (slot-names slot))))
+
+(defn- learn-prompt
+  [{:keys [fx/context]}]
+  (let [{:keys [learning wizard]} (fx/sub-ctx context vibe-subs/vibe-header)
+        text (learn-prompt-text learning wizard)
+        learn (when wizard (fx/sub-ctx context input-subs/learn-for-target {:type :vibe :role (:role wizard)}))]
+    {:fx/type :h-box
+     :spacing 12
+     :alignment :center-left
+     :visible (some? text)
+     :managed (some? text)
+     :children [{:fx/type :label
+                 :id "vibe-learn-prompt"
+                 :style-class "vibe-learn-prompt"
+                 :text (str text)
+                 :visible (some? text)}
+                {:fx/type :button
+                 :id "vibe-wizard-cancel"
+                 :style-class "button-secondary"
+                 :focus-traversable false
+                 :text "Cancel"
+                 :visible (some? wizard)
+                 :managed (some? wizard)
+                 :on-action (merge {:event/type :vibe/wizard-cancel} learn)}]}))
+
 (defn- back-to-show
   [{:keys [fx/context]}]
   (let [overridden? (fx/sub-ctx context timeline-subs/automation-overridden?)]
@@ -127,7 +167,7 @@
 
 (defn- header
   [{:keys [fx/context]}]
-  (let [{vibe-name :name :keys [color energy rotation learning]} (fx/sub-ctx context vibe-subs/vibe-header)
+  (let [{vibe-name :name :keys [color energy rotation]} (fx/sub-ctx context vibe-subs/vibe-header)
         locked? (= :locked rotation)
         audience? (fx/sub-ctx context vibe-subs/vibe-audience?)]
     {:fx/type :stack-pane
@@ -168,12 +208,7 @@
                                :id "vibe-header-energy"
                                :style-class "vibe-header-text"
                                :text (if energy (str "energy " (vibe-strip/energy-dots energy)) "")}
-                              {:fx/type :label
-                               :id "vibe-learn-prompt"
-                               :style-class "vibe-learn-prompt"
-                               :text (if learning (str "Press the key for " (str/upper-case (name learning))) "")
-                               :visible (some? learning)
-                               :managed (some? learning)}
+                              {:fx/type learn-prompt}
                               {:fx/type :region
                                :h-box/hgrow :always}
                               {:fx/type vibe-rotation/rotation-controls}
@@ -191,7 +226,9 @@
   [{:keys [fx/context]}]
   (let [{:keys [status-text]} (fx/sub-ctx context projector-subs/connection-status)
         devices (fx/sub-ctx context input-subs/midi-connected-devices)
-        refused (fx/sub-ctx context vibe-subs/vibe-refused-text)]
+        refused (fx/sub-ctx context vibe-subs/vibe-refused-text)
+        {:keys [all-learned?]} (fx/sub-ctx context vibe-subs/vibe-perform-status)
+        wizard? (some? (fx/sub-ctx context vibe-subs/vibe-wizard))]
     {:fx/type :h-box
      :id "vibe-status"
      :spacing 24
@@ -207,7 +244,22 @@
                          (str "MIDI: " (str/join ", " (sort devices)) " ✓")
                          "MIDI: none connected")}
                 (text/optional-label refused {:id "vibe-refused"
-                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})]}))
+                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})
+                {:fx/type :region :h-box/hgrow :always}
+                {:fx/type :label
+                 :id "vibe-learn-hint"
+                 :style-class ["vibe-status" "vibe-status-none"]
+                 :text "Right-click a pad or fader to learn a control"
+                 :visible (not all-learned?)
+                 :managed (not all-learned?)}
+                {:fx/type :button
+                 :id "vibe-learn-all"
+                 :style-class "button-secondary"
+                 :focus-traversable false
+                 :text "Learn all"
+                 :visible (not wizard?)
+                 :managed (not wizard?)
+                 :on-action {:event/type :vibe/learn-all :document-id (fx/sub-ctx context subs/document-id)}}]}))
 
 (defn perform-tab
   "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
