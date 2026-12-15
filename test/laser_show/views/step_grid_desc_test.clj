@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls]
@@ -78,6 +79,17 @@
         (is (<= 4 (count @rows)) "the window, at each rate")
         (is (= #{[:auto.laser/p1 :auto.laser/p2 :auto.laser/p3]} (set @rows)) "the rows: never the steps")
         (is (every? vector? @rows))))))
+
+(deftest row-menus-mark-the-audience-test
+  (with-redefs [vibe-subs/vibe-audience-groups (constantly #{:auto/center})]
+    (let [tree (step-grid-window (steps-on-a1 [:auto/left :auto/right]))
+          change (some #(when (= "Change" (:text %)) %) (get-in (desc/by-id tree "step-row-0") [:context-menu :items]))
+          add (:items (desc/by-id tree "step-grid-add-row"))
+          center (fn [items] (some #(when (re-find #"Center" (str (:text %))) %) items))]
+      (is (= "   Center · audience" (:text (center (:items change)))) "Change ▸, as the Target menu marks it")
+      (is (= ["menu-item" "target-menu-audience"] (:style-class (center (:items change)))))
+      (is (= "   Center · audience" (:text (center add))) "+ Row's menu too")
+      (is (= "✓ Right" (:text (some #(when (re-find #"Right" (str (:text %))) %) add))) "a row already: ticked, no mark"))))
 
 (deftest a-cue-without-steps-says-so-test
   (let [s (-> (steps-on-a1 [:auto/left :auto/right])
