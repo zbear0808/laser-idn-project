@@ -239,12 +239,13 @@
 
 (defn- handle-zone-groups-save-edit
   [{:keys [state]}]
-  (let [{:keys [group-id] :as fields} (saved-fields state true)]
-    (if (contains? (:zone-groups state) group-id)
-      {:state (-> state
-                  (update-in [:zone-groups group-id] merge (select-keys fields [:name :description :color]))
-                  (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}
-      {:state state})))
+  (let [{:keys [group-id] :as fields} (saved-fields state true)
+        close #(assoc-in % [:ui :dialogs :zone-group-editor :open?] false)]
+    (cond
+      (contains? (:zone-groups state) group-id)
+      {:state (close (update-in state [:zone-groups group-id] merge (select-keys fields [:name :description :color])))}
+      fields {:state (close state)}
+      :else {:state state})))
 
 (defn- handle-zone-groups-set-editor-color
   [{:keys [color state]}]
