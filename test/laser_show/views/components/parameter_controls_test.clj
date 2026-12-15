@@ -14,6 +14,15 @@
                :label-width 80})]
     [(get-in desc [:children 1 :value]) (get-in desc [:children 2 :text])]))
 
+(deftest a-param-hides-while-its-flag-is-on-test
+  (let [params-map (param-controls/params-vector->map
+                    [{:key :x-scale :type :float} {:key :y-scale :type :float :hidden-when :uniform?}
+                     {:key :uniform? :type :boolean}])
+        shown #(mapv first (param-controls/shown-params params-map %))]
+    (is (= [:x-scale :y-scale :uniform?] (shown {:uniform? false})))
+    (is (= [:x-scale :uniform?] (shown {:uniform? true})) "Y Scale under Uniform")
+    (is (= [:x-scale :y-scale :uniform?] (shown {:uniform? "true"})) "only true hides it")))
+
 (deftest slider-reads-a-bad-stored-value-as-the-default-test
   (is (= [2.5 "2.50"] (pc-views-slider-shows {:type :float :default 1.0} 2.5)))
   (is (= [3.0 "3"] (pc-views-slider-shows {:type :int :default 1} 3)))
