@@ -1,0 +1,162 @@
+(ns tlc-test
+  "Tests for scripts/tlc.clj over TLC 2.19's real output in
+  test-resources/tlc-fixture/out: no download, no Java child.
+  Run: clj -X:tlc tlc-test/run"
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :as test :refer [deftest is testing]]
+            [tlc]))
+
+(def ^:private fixture "test-resources/tlc-fixture")
+
+(defn- output [name]
+  (tlc/read-output (slurp (io/file fixture "out" (str name ".out")))))
+
+(deftest reads-a-violation-trace
+  (let [{:keys [version states violation passed? error]} (output "StopRace")]
+    (is (= "2.19" version))
+    (is (= 7 states))
+    (is (not passed?))
+    (is (nil? error))
+    (is (= "NoSendAfterClose" (:invariant violation)))
+    (is (= ["Initial predicate" "Check" "Stop" "Close" "Send"] (map :action (:trace violation))))
+    (is (= [nil 9 19 23 14] (map :line (:trace violation))))
+    (is (= {"session" "\"open\"" "badSend" "FALSE" "running" "TRUE" "pc" "\"check\""}
+           (:vars (first (:trace violation)))))
+    (is (= "TRUE" (get-in (peek (:trace violation)) [:vars "badSend"])))))
+
+(deftest reads-a-pass
+  (is (= {:version "2.19" :states 5 :passed? true} (output "StopRaceFixed"))))
+
+(deftest reads-a-violation-by-the-initial-state
+  (is (= {:invariant "Zero"
+          :trace [{:action "Initial predicate" :line nil
+                   :vars {"rec" "[n |-> 0, tag |-> \"x\"]" "pc" "<<\"a\", \"a\">>"}}]}
+         (:violation (output "Par"))))
+  (is (nil? (:states (output "Par")))))
+
+(deftest reads-a-value-that-spans-lines
+  (is (= (str "<< " (str/join ", " (for [i (range 1 5)] (str "[step |-> " i ", said |-> \"a long string value to make TLC wrap\"]"))) " >>")
+         (get-in (output "Wide") [:violation :trace 0 :vars "log"])))
+  (is (= ["n" "log"] (keys (get-in (output "Wide") [:violation :trace 1 :vars])))))
+
+(deftest reads-a-parse-error
+  (let [{:keys [error violation passed?]} (output "Bad")]
+    (is (nil? violation))
+    (is (not passed?))
+    (is (= "***Parse Error***" (first error)))
+    (is (some #(str/includes? % "Parsing or semantic analysis failed") error))))
+
+(deftest reads-the-cfg-invariants
+  (is (= ["NoSendAfterClose"] (tlc/cfg-invariants (slurp (io/file fixture "StopRace.cfg")))))
+  (is (= ["Few" "Zero"] (tlc/cfg-invariants (slurp (io/file fixture "out" "Par.cfg")))))
+  (is (= ["A" "B" "C"] (tlc/cfg-invariants "INIT Init \\* the start\nINVARIANT A\n(* not D *)\nNEXT Next\nINVARIANTS B C\n")))
+  (testing "a rerun drops what broke and keeps the rest of the config"
+    (let [cfg (tlc/without-invariants "CONSTANTS N = 2\nINIT Init\nINVARIANTS\n  Few\n  Zero\nNEXT Next\n" ["Zero"])]
+      (is (= ["Few"] (tlc/cfg-invariants cfg)))
+      (is (str/includes? cfg "CONSTANTS N = 2"))
+      (is (str/includes? cfg "NEXT Next")))
+    (is (= [] (tlc/cfg-invariants (tlc/without-invariants "INIT Init\nNEXT Next\nINVARIANT Few\n" ["Few"]))))))
+
+(deftest reads-the-step-table
+  (is (= {"Check" "the streaming loop sees :running? true"
+          "Send" "the loop's :send-frame!"
+          "Stop" "Stop clears :running?"
+          "Close" "the session is closed"}
+         (tlc/labels fixture)))
+  (is (= {"NoSendAfterClose" "P1"} (tlc/properties fixture)))
+  (is (nil? (tlc/labels "test-resources/no-such-skill"))))
+
+(deftest reads-a-row-that-names-several-actions
+  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "tlc-test-" (System/nanoTime)))]
+    (try
+      (io/make-parents (io/file dir "SKILL.md"))
+      (spit (io/file dir "SKILL.md")
+            (str "| Action | Step in the code | Covers |\n|---|---|---|\n"
+                 "| `JoinEnds` / `JoinTimesOut` | `stop-all!`'s join | P1 |\n"
+                 "| Plain / Words | a row without backticks | P2 |\n\nAfter the table.\n| Not | a row |\n"))
+      (is (= {"JoinEnds" "stop-all!'s join" "JoinTimesOut" "stop-all!'s join"
+              "Plain" "a row without backticks" "Words" "a row without backticks"}
+             (tlc/labels dir)))
+      (finally
+        (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest reads-the-coverage-record
+  (is (= {:sync "8bc04d9c"
+          :covers ["src/laser_show/backend/streaming_engine.clj" "docs/OUTPUT_DRIVERS.md"]}
+         (tlc/coverage fixture))))
+
+(defn- run-of [name]
+  (let [{:keys [version states violation passed?]} (output name)]
+    {:spec name :version version :states states :complete? (boolean passed?) :seconds 0.25
+     :results [(if violation
+                 {:invariant (:invariant violation) :holds? false :trace (:trace violation)}
+                 {:invariant "NoSendAfterClose" :holds? (boolean passed?)})]}))
+
+(deftest the-report-tells-the-trace-in-the-step-tables-words
+  (let [text (tlc/report [(run-of "StopRace") (run-of "StopRaceFixed")]
+                         (tlc/labels fixture) (tlc/properties fixture)
+                         {:sync "8bc04d9c" :commits [] :files [] :gone []})]
+    (is (= ["TLC 2.19 (tla2tools 1.7.4, sha256 936a2620…), 1 worker"
+            "StopRace: 7 states to the last break, 0.3 s"
+            "  NoSendAfterClose (P1)  BREAKS in 4 steps:"
+            "     start session = \"open\", badSend = FALSE, running = TRUE, pc = \"check\""
+            "     1.  Check  the streaming loop sees :running? true"
+            "                pc = \"send\""
+            "     2.  Stop   Stop clears :running?"
+            "                running = FALSE"
+            "     3.  Close  the session is closed"
+            "                session = \"closed\""
+            "     4.  Send   the loop's :send-frame!"
+            "                badSend = TRUE, pc = \"check\""
+            "StopRaceFixed: 5 states, 0.3 s"
+            "  NoSendAfterClose (P1)  holds"
+            "Covered code changed since sync 8bc04d9c: none"]
+           (str/split-lines text)))))
+
+(deftest a-step-with-no-row-is-named-a-modelling-error
+  (let [text (tlc/report [(run-of "StopRace")] (dissoc (tlc/labels fixture) "Close") {} nil)]
+    (is (str/includes? text "3.  Close  (no row in the step table: a modelling error)"))
+    (is (str/includes? text "No Sync: line in the skill"))))
+
+(deftest the-stale-line-lists-files-commits-and-gone-paths
+  (let [text (tlc/report [(run-of "StopRaceFixed")] {} {}
+                         {:sync "8bc04d9c" :commits ["abc1234 a stop clears the session first"]
+                          :files ["src/laser_show/backend/streaming_engine.clj"] :gone ["src/gone.clj"]})]
+    (is (str/includes? text "Covered code changed since sync 8bc04d9c: src/laser_show/backend/streaming_engine.clj\n  abc1234 a stop clears the session first\n  gone: src/gone.clj"))))
+
+(deftest a-break-in-the-initial-state-says-so
+  (let [{:keys [violation]} (output "Par")
+        text (tlc/report [{:spec "Par" :version "2.19" :states nil :complete? false :seconds 0.25
+                           :results [{:invariant "Zero" :holds? false :trace (:trace violation)}]}]
+                         {} {} nil)]
+    (is (str/includes? text "Par: states not counted, 0.3 s\n  Zero  BREAKS in the initial state:\n     start rec = "))))
+
+(deftest a-gone-covered-path-is-stale-alone
+  (is (str/includes? (tlc/report [(run-of "StopRaceFixed")] {} {} {:sync "8bc04d9c" :commits [] :files [] :gone ["src/gone.clj"]})
+                     "Covered code changed since sync 8bc04d9c:\n  gone: src/gone.clj")))
+
+(deftest exit-codes
+  (is (= 0 (tlc/exit-code [(run-of "StopRaceFixed")] nil)))
+  (is (= 1 (tlc/exit-code [(run-of "StopRace") (run-of "StopRaceFixed")] nil)))
+  (is (= 2 (tlc/exit-code [(assoc (run-of "StopRace") :error ["***Parse Error***"])] nil)))
+  (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] {:sync "deadbeef" :error "no such commit"})))
+  (is (= 2 (tlc/exit-code [] nil))))
+
+(deftest refuses-a-jar-with-the-wrong-sha
+  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "tlc-jar-test-" (System/nanoTime)))
+        jar (io/file dir (str "tla2tools-" tlc/jar-version ".jar"))]
+    (try
+      (io/make-parents jar)
+      (spit jar "not the pinned jar")
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not the pinned 936a2620" (tlc/jar-file dir)))
+      (is (not (.exists jar)))
+      (finally
+        (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+
+(defn run
+  "Runs these tests, and exits 0 when they pass."
+  [_]
+  (let [{:keys [fail error]} (test/run-tests 'tlc-test)]
+    (shutdown-agents)
+    (System/exit (if (zero? (+ fail error)) 0 1))))
