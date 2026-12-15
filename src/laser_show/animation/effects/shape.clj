@@ -207,7 +207,7 @@
         get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)
         get-squareness (effects/make-param-resolver :squareness params time-ms bpm ctx)]
     (if (and (effects/constant-zero? get-amount) (effects/constant-zero? get-squareness))
-      (if clamp? (map t/clamp-point-xy) (map identity))
+      (if clamp? (map t/clamp-point-xy) identity)
       (effects/map-points
        (fn [^long idx pt]
          (let [x (double (pt t/X))

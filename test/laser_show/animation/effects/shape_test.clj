@@ -67,6 +67,11 @@
                            [(lit -0.5 0.0) {:squareness -1.0} [-0.3125 0.0]]]]
     (is (xy-close? [out] (bend [pt] params)) (pr-str pt params))))
 
+(deftest bend-reads-a-per-point-amount-where-the-point-was-test
+  (is (xy-close? [[0.0 0.5] [0.5 0.5625]]
+                 (bend [(lit 0.0 0.0) (lit 0.5 0.0)] {:amount {:type :pos-x :min 0.0 :max 1.0 :active? true}}))
+      "Amount from the point's own x: 0.5 at the middle, 0.75 at x = 0.5"))
+
 (deftest bend-keeps-colours-and-the-order-across-the-field-test
   (let [line (mapv #(lit (- (/ % 50.0) 1.0) 0.0) (range 101))]
     (doseq [s [-1.0 -0.5 0.0 0.625 1.0]]

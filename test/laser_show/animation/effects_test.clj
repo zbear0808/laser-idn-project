@@ -269,7 +269,12 @@
           halve-y {:effect-id :scale :params {:y-scale 0.5}}]
       (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc bend :clamp-after? false) halve-y]))
                          (second (run 0.0 0.5 [bend halve-y]))])
-          "a Bend past the top clamps at once unless asked not to"))
+          "a Bend past the top clamps at once unless asked not to")
+      (let [stretch {:effect-id :scale :clamp-after? false :params {:y-scale 4.0}}
+            at-rest {:effect-id :bend :params {}}]
+        (is (= [1.0 0.5] [(second (run 0.0 0.5 [stretch (assoc at-rest :clamp-after? false) halve-y]))
+                          (second (run 0.0 0.5 [stretch at-rest halve-y]))])
+            "and so does one at rest, which moves no point")))
     (let [rotate {:effect-id :rotation :params {:angle 45.0}}
           back (assoc-in rotate [:params :angle] -45.0)
           xy (run 0.9 0.9 [(assoc rotate :clamp-after? false) back])]
