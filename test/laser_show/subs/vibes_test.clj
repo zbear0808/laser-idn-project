@@ -250,7 +250,7 @@
     (is (= [[:cues false] [:vibes false] [:hit false] [:controls false]] (done (domains/build-initial-state))))
     (is (= [[:cues true] [:vibes true] [:hit true] [:controls false]] (done (vibe-state)))
         "the starter show, with HIT's key only")
-    (is (= "Learn the five controls (1 of 5)" (:text (peek (fx/sub-ctx (context (vibe-state)) vibe-subs/vibe-checklist)))))
+    (is (= "Learn the five controls on Perform (1 of 5)" (:text (peek (fx/sub-ctx (context (vibe-state)) vibe-subs/vibe-checklist)))))
     (is (= [[:cues true] [:vibes true] [:hit true] [:controls true]] (done (vibe-starter/learned-all (vibe-state)))))
     (is (= [:hit false] (nth (done (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [])) 2))
         "a vibe with no HIT cue to play")
@@ -275,9 +275,12 @@
 (deftest vibe-lint-sub-test
   (let [ctx (context (vibe-state))
         lint (fx/sub-ctx ctx vibe-subs/vibe-lint)]
-    (is (= [{:level :info :text "1 of 5 controls learned"}] lint))
-    (is (identical? lint (fx/sub-ctx (-> ctx (press :hit 1000) (status-write)) vibe-subs/vibe-lint))
-        "a press and the show clock's status leave it alone")
+    (is (= [] lint) "the starter show, one control learned: nothing to fix")
+    (let [one-cue (context (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [[5 0]]))
+          rows (fx/sub-ctx one-cue vibe-subs/vibe-lint)]
+      (is (= [{:level :warn :vibe :vibe-2 :text "Lines: one cue in HIT repeats on every press"}] rows))
+      (is (identical? rows (fx/sub-ctx (-> one-cue (press :hit 1000) (status-write)) vibe-subs/vibe-lint))
+          "a press and the show clock's status leave it alone"))
     (is (= [{:level :error :vibe :vibe-2 :text "Lines: HIT does nothing (no cues, no tap reactions)"}]
            (filterv #(= :error (:level %))
                     (fx/sub-ctx (-> ctx

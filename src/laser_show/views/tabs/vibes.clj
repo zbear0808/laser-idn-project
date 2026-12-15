@@ -1,8 +1,9 @@
 (ns laser-show.views.tabs.vibes
-  "The Vibes tab, setting up vibe mode: the to-do, the vibes list and the Controls panel
-   on the left, the vibe edited on the right (name, colour, audience, slots, tap
-   reactions, the picker), then the lint. Every control dispatches an event; the view
-   keeps only the name being typed and whether the rules are open."
+  "The Vibes tab, setting up vibe mode: the checklist while a step is left, the vibes
+   list and the Controls panel on the left, the vibe edited on the right (name, colour,
+   audience, a tab per pad with its options and tap reactions, the picker), then the
+   lint while it has rows. Every control dispatches an event; the view keeps only the
+   name being typed."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
@@ -15,15 +16,19 @@
             [laser-show.views.components.vibe-picker :as vibe-picker]))
 
 (defn- checklist [{:keys [fx/context]}]
-  {:fx/type :h-box
-   :id "vibe-checklist"
-   :spacing 20
-   :children (mapv (fn [{:keys [step text done?]}]
-                     {:fx/type :label
-                      :id (str "vibe-check-" (name step))
-                      :style-class (cond-> ["vibe-check"] done? (conj "vibe-check-done"))
-                      :text (str (if done? "✓ " "○ ") text)})
-                   (fx/sub-ctx context vibe-subs/vibe-checklist))})
+  (let [steps (fx/sub-ctx context vibe-subs/vibe-checklist)
+        todo? (not-every? :done? steps)]
+    {:fx/type :h-box
+     :id "vibe-checklist"
+     :spacing 20
+     :visible todo?
+     :managed todo?
+     :children (mapv (fn [{:keys [step text done?]}]
+                       {:fx/type :label
+                        :id (str "vibe-check-" (name step))
+                        :style-class (cond-> ["vibe-check"] done? (conj "vibe-check-done"))
+                        :text (str (if done? "✓ " "○ ") text)})
+                     steps)}))
 
 (defn- card-menu
   [id i n]
@@ -313,42 +318,18 @@
     {:fx/type :v-box
      :id "vibe-lint"
      :spacing 3
+     :visible (boolean (seq rows))
+     :managed (boolean (seq rows))
      :children (into [{:fx/type :label :style-class "vibe-section-title" :text "BEFORE THE SHOW"}]
-                     (if (seq rows)
-                       (map (fn [{:keys [level text]}]
-                              {:fx/type :label
-                               :style-class ["vibe-lint-row" (str "vibe-lint-" (name level))]
-                               :wrap-text true
-                               :graphic {:fx/type :label
-                                         :style-class ["vibe-lint-mark" (str "vibe-lint-" (name level))]
-                                         :text (lint-marks level)}
-                               :text text})
-                            rows)
-                       [{:fx/type :label :style-class "label-hint" :text "Nothing to fix"}]))}))
-
-(def ^:private rules
-  ["One feel per vibe: the same colours and energy; the shapes may differ."
-   "3 to 6 cues in HIT. Two repeat too visibly, and ten hide what you could cut."
-   "ACCENT: one to three bigger or rarer cues."
-   "FLASH: one dramatic cue, or a set of effects, not both."
-   "Keep cues that reach the audience out of the pools."
-   "4 to 6 vibes in a set, from low energy to high. Name them by feel, not by shape."
-   (str "One or two tap reactions per role: a Punch or a Step on HIT, a Flip or a Scatter on ACCENT, a Swell or a "
-        "Strobe on FLASH, a Fade in on VIBE. More blur together. To combine two on one parameter, stack two effects "
-        "(two Scales multiply).")])
-
-(defn- rules-of-thumb [_]
-  {:fx/type :titled-pane
-   :id "vibe-rules"
-   :style-class ["titled-pane" "vibe-rules"]
-   :text "Rules of thumb"
-   :expanded false
-   :animated false
-   :content {:fx/type :v-box
-             :spacing 4
-             :padding 8
-             :children (mapv (fn [rule] {:fx/type :label :style-class "vibe-rule" :wrap-text true :text (str "• " rule)})
-                             rules)}})
+                     (map (fn [{:keys [level text]}]
+                            {:fx/type :label
+                             :style-class ["vibe-lint-row" (str "vibe-lint-" (name level))]
+                             :wrap-text true
+                             :graphic {:fx/type :label
+                                       :style-class ["vibe-lint-mark" (str "vibe-lint-" (name level))]
+                                       :text (lint-marks level)}
+                             :text text}))
+                     rows)}))
 
 (defn- no-vibes [_]
   {:fx/type :label
@@ -394,8 +375,6 @@
                                                     {:fx/type slot-tabs}
                                                     {:fx/type slot-options}
                                                     {:fx/type vibe-picker/picker}
-                                                    {:fx/type lint}
-                                                    {:fx/type rules-of-thumb}]
+                                                    {:fx/type lint}]
                                                    [{:fx/type no-vibes}
-                                                    {:fx/type lint}
-                                                    {:fx/type rules-of-thumb}])}}]}]}))
+                                                    {:fx/type lint}])}}]}]}))

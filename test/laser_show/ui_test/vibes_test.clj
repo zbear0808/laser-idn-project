@@ -62,8 +62,24 @@
            (ui/texts ".vibe-check"))
         "each step of vibes.library/checklist, ticked when done")
     (is (= (mapv :text (library/lint (state/get-raw-state))) (ui/texts ".vibe-lint-row")) "a row for each of vibes.library/lint's")
-    (ui/assert-visible! "#vibe-rules")
-    (ui/assert-count! ".vibe-control" 5)))
+    (is (nil? (ui/query "#vibe-rules")) "no rules of thumb")))
+
+(deftest checklist-and-lint-hide-when-done-test
+  (let [robot (ui/robot)]
+    (fixtures/open-vibes! robot)
+    (ui/assert-visible! "#vibe-checklist")
+    (events/write-state! assoc-in [:config :input :trigger-map]
+                         (into {} (map-indexed (fn [i role] [(note-key (+ 36 i)) {:type :vibe :role role}])) library/roles))
+    (ui/wait-for! #(not (ui/visible? "#vibe-checklist")))
+    (is (every? :done? (library/checklist (state/get-raw-state))))
+    (testing "the lint, while it has a row, then not"
+      (is (= [] (library/lint (state/get-raw-state))) "the starter show with its five controls: nothing to fix")
+      (is (not (ui/visible? "#vibe-lint")))
+      (events/write-state! update-in [:config :vibes :library :vibe-1 :hit :cells] conj [0 2])
+      (ui/wait-for! #(ui/visible? "#vibe-lint"))
+      (is (= (mapv :text (library/lint (state/get-raw-state))) (ui/texts ".vibe-lint-row")))
+      (events/write-state! update-in [:config :vibes :library :vibe-1 :hit :cells] pop)
+      (ui/wait-for! #(not (ui/visible? "#vibe-lint"))))))
 
 (deftest new-vibe-is-selected-test
   (let [robot (ui/robot)]
@@ -185,7 +201,7 @@
     (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))
     (ui/assert-text! "#vibe-control-hit-keys" "MIDI Ch 1 Note 36")
     (ui/assert-text! "#vibe-control-blackout-keys" "MIDI Ch 1 Note 40")
-    (ui/assert-text! "#vibe-check-controls" "✓ Learn the five controls (5 of 5)")
+    (ui/assert-text! "#vibe-check-controls" "✓ Learn the five controls on Perform (5 of 5)")
     (testing "again with the same keys: each binds as before, and no press plays its old role (K-15)"
       (learn-all!)
       (is (= 5 (count (get-in (state/get-raw-state) [:config :input :trigger-map]))))
