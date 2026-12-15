@@ -176,9 +176,11 @@
            (select-keys (get-in saved [:zone-groups :graphics]) [:name :description :color]))
         "the group the editor edits, with its values, not values the event carried")
     (is (= (get-in base-state [:zone-groups :crowd]) (get-in saved [:zone-groups :crowd])))
-    (testing "a group removed while its editor is open isn't made again"
-      (let [removed (update editing :zone-groups dissoc :graphics)]
-        (is (= (:zone-groups removed) (get-in (zone-groups/handle {:event/type :zone-groups/save-edit :state removed}) [:state :zone-groups])))))))
+    (testing "a group removed while its editor is open isn't made again, and the editor closes"
+      (let [removed (update editing :zone-groups dissoc :graphics)
+            after (:state (zone-groups/handle {:event/type :zone-groups/save-edit :state removed}))]
+        (is (= (:zone-groups removed) (:zone-groups after)))
+        (is (false? (get-in after [:ui :dialogs :zone-group-editor :open?])))))))
 
 (deftest built-in-groups-are-never-stored-test
   (doseq [ref [:all :auto/left :auto.laser/proj-1]]
