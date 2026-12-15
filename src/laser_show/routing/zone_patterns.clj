@@ -161,14 +161,6 @@
       (and (= :swap style) (next refs)) (str (say [(first refs)]) " ⇄ " (say [(second refs)]))
       :else (str/join " → " (map #(lane-place-name names %) refs)))))
 
-(defn describe
-  "A pattern in one line (07 §4.2): \"Alternate · Left ⇄ Right · 1 a
-   beat\"."
-  [params names]
-  (str (get style-names (:style params) "Zone pattern")
-       " · " (lane-text (:style params) (:zones params) names)
-       " · " (target-steps/rate-text params)))
-
 (defn reach
   "Every ref a pattern can send content to: its whole lane over the rig, Every
    laser being each laser in All, on or off; neither style nor :from narrow it."

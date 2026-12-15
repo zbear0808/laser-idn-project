@@ -11,8 +11,6 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.test-support.rigs :as rigs]))
 
-(def ^:private abcd [:auto/left :auto/right :auto.laser/p1 :auto.laser/p2])
-
 (def ^:private names
   (targets/names [{:id :all :name "All" :kind :all}
                   {:id :auto/left :name "Left" :kind :auto} {:id :auto/right :name "Right" :kind :auto}
@@ -64,22 +62,6 @@
     (is (= (set (keys zone-remap/pattern-defaults)) (set (map :key zone-patterns/pattern-parameters))))
     (doseq [{k :key d :default} zone-patterns/pattern-parameters]
       (is (= (get zone-remap/pattern-defaults k) d) (str k)))))
-
-(deftest describe-test
-  (is (= "Alternate · Left ⇄ Right · 1 a beat" (zone-patterns/describe {:style :alternate :zones [:auto/left :auto/right] :rate 1.0} names)))
-  (is (= "Alternate · Left Laser 1 ⇄ Right Laser 2 · 1 a beat" (zone-patterns/describe {:style :alternate :zones abcd :rate 1.0} names)))
-  (is (= "Chase · every laser · 2 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :rate 2.0} names)))
-  (is (= "Shift · Left → Right → Laser 1 → Laser 2 · 1 every 2 beats" (zone-patterns/describe {:style :shift :zones abcd :rate 0.5} names)))
-  (is (= "Swap · Left ⇄ Right · on each HIT" (zone-patterns/describe {:style :swap :zones [:auto/left :auto/right] :step-on :hit :rate 1.0} names)))
-  (is (= "Random · every laser → Graphics · 2 on each Zone step" (zone-patterns/describe {:style :random :zones [:lane/lasers :graphics] :step-on :zone-step :rate 2.0} names)))
-  (is (= "Ping-pong · Left → Right · 1 a beat, backwards" (zone-patterns/describe {:style :ping-pong :zones [:auto/left :auto/right] :rate -1.0} names)))
-  (is (= "Chase · no places · still" (zone-patterns/describe {:style :chase :zones [] :rate 0.0} names)))
-  (is (= "Chase · Left → Front (missing) · 1 a beat" (zone-patterns/describe {:style :chase :zones [:auto/left :front]} names)) "a group that's gone says so"))
-
-(deftest describe-a-rate-that-isnt-a-finite-number-as-the-default-test
-  (doseq [bad [##NaN ##Inf ##-Inf]]
-    (is (= "Chase · every laser · 1 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :rate bad} names))
-        (pr-str bad))))
 
 (deftest reach-is-the-whole-lane-test
   (let [state {:projectors (assoc (rigs/lasers 4) :p5 {:name "Crowd" :host "10.0.0.5" :enabled? true :zone-groups [] :tags #{:crowd-scanning}})
@@ -186,7 +168,7 @@
 
 (deftest a-step-on-that-isnt-a-keyword-reads-as-the-beat-test
   (doseq [bad ["hit" 5 ##NaN {:type :sine}]]
-    (is (= "Chase · every laser · 1 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :step-on bad :rate 1.0} names))
+    (is (= "1 a beat" (target-steps/rate-text {:style :chase :zones [:lane/lasers] :step-on bad :rate 1.0}))
         (pr-str bad))
     (is (= 18 (zone-remap/pattern-step {:step-on bad} {:beats {:cue 3.5 :global 18.25} :pulses {"hit" (press 4 0.5)}}))
         (pr-str bad))))

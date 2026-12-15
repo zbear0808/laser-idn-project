@@ -18,14 +18,11 @@
 
 (def ^:private label "Edit Step Grid")
 
-(defn steps-path
-  "Where the steps of the cue under playback key k live."
+(defn- steps-path
   [k]
   (conj (shows/cue-path k) :target-steps))
 
-(defn steps-at
-  "The steps of the cue under playback key k, or nil when it has none (or
-   there is no such cue)."
+(defn- steps-at
   [state k]
   (when (some? k)
     (let [ts (get-in state (steps-path k))]

@@ -1,7 +1,7 @@
 (ns laser-show.views.components.zone-pattern-editor
   "Zone patterns in the editors: the Reroute chip in both cue editors' footers, a
    Reroute's editor and a zone pattern's visual editor (its rows, Now, how it folds onto
-   this rig). What they say comes from pure fns (chip-text, rows, now-text …)."
+   this rig). What they say comes from pure fns (cell-tooltip, rows, now-text …)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
@@ -49,21 +49,6 @@
     (#{:alternate :swap} style) (zone-patterns/lane-text style refs names)
     :else (str "along " (zone-patterns/lane-text style refs names))))
 
-(defn- from-words [names from]
-  (cond
-    (= :any from) "everything the cue draws"
-    (and (keyword? from) (not= :all from)) (str "the " (targets/ref-name names from) " picture")
-    :else "the All picture"))
-
-(defn- moves-words
-  [style params names]
-  (case style
-    :shift "Moves what's in the zones"
-    :swap "Trades what's in"
-    (if (= :zones (:source params))
-      "Takes turns with what's in the zones"
-      (str "Moves " (from-words names (:from params))))))
-
 (defn- steps-text [a]
   (str (phrases/number-text a) (if (== 1.0 (double a)) " step" " steps")))
 
@@ -84,35 +69,6 @@
           (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
           (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a)))) (str "1 step every " (phrases/number-text (/ 1.0 a)) " beats" back)
           :else (str (steps-text a) " a beat" back))))))
-
-(defn- clock-words
-  [params]
-  (when (= :clock (target-steps/step-on params))
-    (str (if (= :cue (:clock params)) ", from the cue's start" ", on the show's beats")
-         (let [r (:restart-on params)]
-           (when (and (keyword? r) (not= :own r))
-             (str ", starting again at each " (press-word r)))))))
-
-(defn chip-text
-  "What a pattern says in one line: \"None\", or the style and its lane,
-   \"Alternate · Left ⇄ Right\"."
-  [pattern names]
-  (if-let [{:keys [params]} (enabled pattern)]
-    (let [style (style-of params)]
-      (str (style-name style) " · " (zone-patterns/lane-text style (:zones params) names)))
-    "None"))
-
-(defn chip-tooltip
-  "The Pattern chip's tooltip (07 §7.4's words): what the pattern does, how
-   fast, and from when; with none, what picking a style does."
-  [pattern names]
-  (if-let [{:keys [params]} (enabled pattern)]
-    (let [style (style-of params)]
-      (str "Zone pattern: " (style-name style) ". "
-           (moves-words style params names) " "
-           (lane-words style (lane-refs params) names)
-           ", " (rate-words params) (clock-words params) "."))
-    "No zone pattern: the cue's pictures stay in the places they're drawn into. Pick a style to move them on the beat or on a press."))
 
 (defn cell-tooltip
   "An effects cell's line for a zone pattern (07 §7.2): \"Zone pattern:
@@ -145,18 +101,6 @@
    that move a picture by their from refs' names; \"Reroute: nothing\" for none."
   [params names]
   (str "Reroute: " (reroute-text params names)))
-
-(defn style-lanes
-  "A style by its preset's lane, as the chip's menu says it (07 §7.1), a
-   place by its name (zone-patterns/lane-text): \"Left ⇄ Right\", \"across
-   every laser\", \"Left → Right\", \"Left ⇄ Right (what's in them)\"."
-  [style names]
-  (let [refs (get-in zone-patterns/presets [style :zones])
-        lane (zone-patterns/lane-text style refs names)]
-    (cond
-      (= [:lane/lasers] refs) (str "across " lane)
-      (= :swap style) (str lane " (what's in them)")
-      :else lane)))
 
 (defn rows
   "The rows the pattern window shows for style (nil, picked by a modulator: every row)
@@ -229,10 +173,7 @@
   {:fx/type :label :text text :min-width :use-pref-size :min-height line-height
    :style-class ["label" "label-hint" "zone-pattern-hint"]})
 
-(defn moves-radios
-  "Moves, as three radio buttons (07 §7.1); a click on the one already
-   chosen keeps it, and one the app refused (the show lock) goes back to
-   the one chosen (applied-value)."
+(defn- moves-radios
   [{:keys [current-params params-map on-change-event]}]
   (let [spec (get params-map :source)
         v (if (keyword? (:source current-params)) (:source current-params) (:default spec))]

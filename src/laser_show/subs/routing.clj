@@ -139,12 +139,6 @@
     (when-let [i (zone-patterns/stage-index items effect-id)]
       {:effect-path [i] :effect (nth items i)})))
 
-(defn cue-zone-pattern
-  "The zone pattern of the cue playing under playback key k: the first
-   :zone-pattern of its :zone-patterns (v1 edits one), or nil."
-  [context k]
-  (:effect (fx/sub-ctx context cue-stage-effect k :zone-pattern)))
-
 (defn zone-pattern-at
   "The effect at effect-path of domain's entity (:cue-zone-patterns, a
    cue's patterns, entity-key a playback key; :effect-chains, a cell's
