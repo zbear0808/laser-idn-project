@@ -649,12 +649,12 @@
                 (str "seed " seed ": " problem))))))))
 
 (deftest heard-roles-test
-  (is (= #{} (library/heard-roles (vibe-starter/state))))
-  (is (= (set library/roles) (library/heard-roles (vibe-starter/learned-all (vibe-starter/state)))))
-  (is (= #{:hit} (library/heard-roles (assoc-in (vibe-starter/state) [:config :input :trigger-map]
-                                                {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}
-                                                 {:source :midi :channel 0 :note 40} {:type :trigger-cue :target [0 0]}})))
-      "a cell's binding is no role's"))
+  (let [trigger-map #(get-in % [:config :input :trigger-map])]
+    (is (= #{} (library/heard-roles (trigger-map (vibe-starter/state)))))
+    (is (= (set library/roles) (library/heard-roles (trigger-map (vibe-starter/learned-all (vibe-starter/state))))))
+    (is (= #{:hit} (library/heard-roles {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}
+                                         {:source :midi :channel 0 :note 40} {:type :trigger-cue :target [0 0]}}))
+        "a cell's binding is no role's")))
 
 (deftest role-names-test
   (is (= {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :any "HIT, ACCENT or FLASH"}

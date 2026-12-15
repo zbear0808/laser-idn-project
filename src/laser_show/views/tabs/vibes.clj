@@ -61,6 +61,7 @@
     {:fx/type :v-box
      :id "vibe-list"
      :spacing 6
+     :padding {:right 8}
      :children [{:fx/type :label :style-class "vibe-section-title" :text "VIBES"}
                 {:fx/type :split-menu-button
                  :id "vibe-add"
@@ -352,10 +353,7 @@
                              :pref-width 310
                              :max-width 340
                              :hbar-policy :never
-                             :content {:fx/type :v-box
-                                       :spacing 18
-                                       :padding {:right 8}
-                                       :children [{:fx/type vibe-list}]}}
+                             :content {:fx/type vibe-list}}
                             {:fx/type :scroll-pane
                              :style-class ["scroll-pane" "scroll-pane-dark"]
                              :fit-to-width true
