@@ -111,17 +111,17 @@
           :vars (state-vars body)})))
 
 (defn- error-lines [lines]
-  (->> lines
-       (drop-while #(not (re-find #"^(?:Error:|\*\*\*)" %)))
-       (remove #(re-find #"^(?:Finished in|Starting\.\.\.)" %))
-       (remove str/blank?)
-       (take 20)
-       vec))
+  (let [from-error (drop-while #(not (re-find #"^(?:Error:|\*\*\*)" %)) lines)]
+    (->> (if (seq from-error) from-error (take-last 20 lines))
+         (remove #(re-find #"^(?:Finished in|Starting\.\.\.)" %))
+         (remove str/blank?)
+         (take 20)
+         vec)))
 
 (defn read-output
-  "TLC 2.19's text output as {:version :states}, plus :violation {:invariant :trace
-  [{:action :line :vars}]} when an invariant broke, :passed? when TLC found no error, or
-  :error (TLC's error lines)."
+  "TLC 2.19's text output as {:version :states} (the distinct states found, else the initial
+  states counted), plus :violation {:invariant :trace
+  [{:action :line :vars}]} when an invariant broke, :passed? when none did, or :error."
   [text]
   (let [lines (str/split-lines text)
         version (some #(second (re-find #"^TLC2 Version (\S+)" %)) lines)
@@ -130,16 +130,16 @@
         [_ invariant initial?] (some #(re-find #"^Error: Invariant (\S+) is violated( by the initial state)?" %) lines)
         after (fn [re] (rest (drop-while #(not (re-find re %)) lines)))
         passed? (some #(str/starts-with? % "Model checking completed. No error has been found.") lines)]
-    (cond-> {:version version :states states}
-      (and invariant initial?)
-      (assoc :violation {:invariant invariant
-                         :trace [{:action "Initial predicate" :line nil
-                                  :vars (state-vars (take-while (complement str/blank?)
-                                                                (after #"^Error: Invariant \S+ is violated by")))}]})
-      (and invariant (not initial?))
-      (assoc :violation {:invariant invariant :trace (trace-steps (after #"^Error: The behavior up to this point is"))})
-      (and (not invariant) passed?) (assoc :passed? true)
-      (and (not invariant) (not passed?)) (assoc :error (error-lines lines)))))
+    (merge {:version version :states states}
+           (cond
+             initial? {:violation {:invariant invariant
+                                   :trace [{:action "Initial predicate" :line nil
+                                            :vars (state-vars (take-while (complement str/blank?)
+                                                                          (after #"^Error: Invariant \S+ is violated by")))}]}}
+             invariant {:violation {:invariant invariant
+                                    :trace (trace-steps (after #"^Error: The behavior up to this point is"))}}
+             passed? {:passed? true}
+             :else {:error (error-lines lines)}))))
 
 (defn- java-bin []
   (str (System/getProperty "java.home") File/separator "bin" File/separator "java"))
@@ -148,10 +148,10 @@
   (doseq [^File x (reverse (file-seq f))]
     (.delete x)))
 
-(defn- tlc! [^File jar ^File run-dir spec-name cfg-name]
+(defn- tlc! [^File jar ^File run-dir spec-name cfg-name meta-name]
   (let [{:keys [out err]} (sh/sh (java-bin) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
                                  "-workers" "1" "-deadlock" "-config" cfg-name
-                                 "-metadir" (.getPath (io/file run-dir "meta"))
+                                 "-metadir" (.getPath (io/file run-dir meta-name))
                                  (str spec-name ".tla")
                                  :dir run-dir)]
     (read-output (str out err))))
@@ -170,20 +170,19 @@
   :holds? :trace}]}, with :error when TLC stopped on anything but a broken invariant."
   [tla-file]
   (let [tla (io/file tla-file)
+        dir (.getParentFile (.getAbsoluteFile tla))
         jar (jar-file)
-        cfg-text (slurp (io/file (.getParentFile (.getAbsoluteFile tla)) (str (spec-name tla) ".cfg")))
+        cfg-text (slurp (io/file dir (str (spec-name tla) ".cfg")))
         run-dir (.toFile (Files/createTempDirectory "tlc-" (make-array FileAttribute 0)))
         start (System/nanoTime)]
     (try
-      (copy-specs! (.getParentFile (.getAbsoluteFile tla)) run-dir)
+      (copy-specs! dir run-dir)
       (loop [broken [] runs []]
         (spit (io/file run-dir "run.cfg") (without-invariants cfg-text (map :invariant broken)))
-        (let [out (tlc! jar run-dir (spec-name tla) "run.cfg")
+        (let [out (tlc! jar run-dir (spec-name tla) "run.cfg" (str "meta-" (count runs)))
               runs (conj runs out)
               broken (cond-> broken
-                       (:violation out) (conj {:invariant (get-in out [:violation :invariant])
-                                               :holds? false
-                                               :trace (get-in out [:violation :trace])}))
+                       (:violation out) (conj (assoc (:violation out) :holds? false)))
               left (remove (set (map :invariant broken)) (cfg-invariants cfg-text))]
           (if (and (:violation out) (seq left))
             (recur broken runs)
