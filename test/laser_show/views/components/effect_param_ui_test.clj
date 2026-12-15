@@ -13,10 +13,11 @@
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
+            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas])
-  (:import [javafx.scene.input MouseButton]))
+  (:import [javafx.scene.input KeyCode MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000e1")
 
@@ -41,7 +42,8 @@
                                            :dialog-data {} :size :full})))
 
 (def ^:private expanded
-  #{effect-param-ui/custom-param-renderer renderers/scale-visual-editor renderers/rotate-visual-editor})
+  #{effect-param-ui/custom-param-renderer renderers/scale-visual-editor renderers/rotate-visual-editor
+    renderers/bend-visual-editor})
 
 (defn- descs
   [description]
@@ -124,3 +126,43 @@
         after (press s rotate-canvas/rotate-canvas MouseButton/SECONDARY [140 140])]
     (is (= [10.0 0.0] (mapv #(get-in % [:params :angle]) (get-in (stored-effect after) [:keyframe-modulator :keyframes])))
         "the selected keyframe's, with keyframes on")))
+
+(def ^:private bend-px-per-unit (/ 140.0 1.3))
+
+(defn- bend-px
+  [[wx wy]]
+  [(+ 140.0 (* wx bend-px-per-unit)) (- 140.0 (* wy bend-px-per-unit))])
+
+(defn- bend-params-near?
+  [expected actual]
+  (every? (fn [[k v]] (< (Math/abs (- (double v) (double (get actual k)))) 1e-9)) expected))
+
+(deftest bend-editor-edits-land-where-it-shows-them-test
+  (let [flat (with-effect {:effect-id :bend :params {:amount 0.0 :squareness 0.0}})]
+    (testing "the middle, dragged up, sets Amount; a shoulder, dragged out, Squareness"
+      (is (bend-params-near? {:amount 0.5 :squareness 0.0}
+                             (:params (stored-effect (drag flat bend-canvas/bend-canvas (bend-px [0.0 0.0]) (bend-px [0.3 0.5]))))))
+      (is (bend-params-near? {:amount 0.0 :squareness 1.0}
+                             (:params (stored-effect (drag flat bend-canvas/bend-canvas (bend-px [0.5 0.0]) (bend-px [0.6875 0.4])))))
+          "x' = 0.5 + 0.1875 at squareness 1: the shoulder stays on the line")
+      (is (bend-params-near? {:amount 0.0 :squareness -1.0}
+                             (:params (stored-effect (drag flat bend-canvas/bend-canvas (bend-px [-0.5 0.0]) (bend-px [-0.1 0.0])))))
+          "the left shoulder dragged in, past where -1 puts it: -1"))
+    (testing "the arrows nudge Amount up and down, Squareness left and right"
+      (let [{:keys [on-key value]} (canvas-opts flat bend-canvas/bend-canvas)]
+        (is (bend-params-near? {:amount 0.05 :squareness 0.0}
+                               (:params (stored-effect (run-event flat (:dispatch (on-key KeyCode/UP false value {})))))))
+        (is (bend-params-near? {:amount 0.0 :squareness -0.25}
+                               (:params (stored-effect (run-event flat (:dispatch (on-key KeyCode/LEFT true value {})))))))))
+    (testing "a right-click puts both back at 0"
+      (let [bent (with-effect {:effect-id :bend :params {:amount 0.75 :squareness 0.25}})]
+        (is (= {:amount 0.0 :squareness 0.0}
+               (:params (stored-effect (press bent bend-canvas/bend-canvas MouseButton/SECONDARY [140 140]))))))))
+  (testing "with keyframes on, the selected keyframe's"
+    (let [s (with-effect {:effect-id :bend :params {:amount 0.0 :squareness 0.0}
+                          :keyframe-modulator (assoc keyframed :keyframes [{:position 0.0 :params {:amount 0.0 :squareness 0.0}}
+                                                                           {:position 1.0 :params {:amount 0.5 :squareness 0.0}}])})
+          after (drag s bend-canvas/bend-canvas (bend-px [0.0 0.5]) (bend-px [0.0 -0.75]))]
+      (is (= {:amount 0.0 :squareness 0.0} (:params (stored-effect after))))
+      (is (bend-params-near? {:amount -0.75 :squareness 0.0}
+                             (get-in (stored-effect after) [:keyframe-modulator :keyframes 1 :params]))))))

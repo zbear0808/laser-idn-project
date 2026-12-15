@@ -154,7 +154,8 @@
                [:hue-shift [0.5 0.5] [0.25 0.5] #(near? 90.0 (:degrees %))]
                [:rotation [0.5 0.5] [0.5 0.25] #(near? 90.0 (:angle %))]
                [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
-               [:scale [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]]]
+               [:scale [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]
+               [:bend [0.5 0.5] [0.5 0.25] #(and (near? 0.65 (:amount %)) (near? 0.0 (:squareness %)))]]]
     (doseq [[id from to ok?] cases
             :let [e (effects/get-effect id)]]
       (testing (:name e)

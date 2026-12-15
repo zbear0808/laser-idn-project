@@ -1,6 +1,6 @@
 (ns laser-show.views.components.effect-param-ui
   "The effect parameter UI both chain editors use: standard controls, or a custom visual
-   editor (translate, corner pin, rotation, scale, RGB curves, zone pattern, reroute)
+   editor (translate, corner pin, rotation, scale, bend, RGB curves, zone pattern, reroute)
    with a visual/numeric mode toggle, sending events made from the templates it is
    given."
   (:require [laser-show.animation.modulator-registry :as reg]
@@ -123,6 +123,11 @@
                                        :param-specs (:parameters effect-def)
                                        :event-template (merge spatial-event-template spatial-event-keys)
                                        :on-change-event on-change-event)
+
+                      :bend-2d (assoc canvas
+                                      :fx/type custom-renderers/bend-visual-editor
+                                      :param-specs (:parameters effect-def)
+                                      :event-template (merge spatial-event-template spatial-event-keys))
 
                       :hue-slider (merge canvas modulatable
                                          {:fx/type custom-renderers/hue-visual-editor
