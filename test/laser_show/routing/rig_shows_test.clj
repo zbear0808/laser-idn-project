@@ -184,3 +184,55 @@
         (is (nil? (get-in opened [:ui :notice])) "and no notice")
         (is (= (rig-shows/show-file show) (persistent/project-files opened))
             "and saving it gives the files it opened")))))
+
+(def ^:private steps-rows [:auto/left :auto/right])
+
+(def ^:private steps-grid [[:auto/left] [:auto/right] [] [:auto/left :auto/right]])
+
+(defn- steps-pattern-cue
+  []
+  {:items [{:type :preset :id #uuid "00000000-0000-4000-8000-0000000057e0" :preset-id :circle
+            :params {} :effects [] :enabled? true}]
+   :target :all
+   :zone-patterns [{:id #uuid "00000000-0000-4000-8000-0000000057e1" :effect-id :zone-pattern :enabled? true
+                    :params {:style :steps :zones steps-rows :steps steps-grid :rate 2.0 :offset 0.0
+                             :step-on :clock :clock :cue :restart-on :own :follow-pads? false}}]})
+
+(def ^:private steps-golden-file "test/laser_show/routing/rig_shows/steps-golden.edn")
+
+(def ^:private steps-ticks
+  (mapv #(* 0.125 %) (range 64)))
+
+(defn- steps-played
+  [cue]
+  (let [opened (assoc-in (rig-shows/open-show "starter") [:chains :cue-chains [0 0]] cue)]
+    (into (sorted-map)
+          (map (fn [[b lasers]]
+                 [b (into (sorted-map)
+                          (map (fn [[pid l]] [pid (when l (assoc (rig-shows/digest (:frame l)) :regions (:regions l)))]))
+                          lasers)]))
+          (rig-shows/play-ticks opened [0 0] (fn [_ snapshot] (:lasers (rig-shows/golden-frames opened snapshot)))
+                                steps-ticks any?))))
+
+(defn record-steps-golden!
+  "Write steps-golden.edn from today's routing of the steps cue, one tick per
+   line, when a change means it to route otherwise."
+  []
+  (with-open [w (io/writer steps-golden-file)]
+    (binding [*out* w
+              *print-namespace-maps* false]
+      (println ";; What every laser drew of a cue on All stepping Left, Right, a rest, Left + Right")
+      (println ";; at 2 a beat, a tick every eighth of a beat (laser-show.routing.rig-shows-test/record-steps-golden!).")
+      (print (str "{" (apply str (interpose "\n " (for [[b lasers] (steps-played (steps-pattern-cue))]
+                                                    (str (pr-str b) " " (pr-str lasers)))))
+                  "}\n")))))
+
+(defn- steps-golden []
+  (edn/read-string (slurp (io/resource "laser_show/routing/rig_shows/steps-golden.edn"))))
+
+(deftest steps-pattern-golden-test
+  (let [expected (steps-golden)
+        got (steps-played (steps-pattern-cue))]
+    (is (= 64 (count expected)) "64 ticks")
+    (doseq [b steps-ticks]
+      (is (= (get expected b) (get got b)) (str "every laser at beat " b)))))
