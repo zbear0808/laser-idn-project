@@ -1,10 +1,9 @@
 (ns laser-show.views.tabs.perform
   "The Perform tab: vibe mode, read from two metres: the vibe, tempo and beat, the vibes
-   to jump to, the five pads, the faders, the controllers in use, and learning their controls
-   (a right-click on a pad or a meter, or Learn all). Each part subscribes
-   to what it shows, so a press re-renders its own pad; the banners are always there,
-   hidden while empty, so showing one never makes new pad nodes and a held pad keeps
-   getting its release."
+   to jump to, the five pads, the faders, MIDI, and learning (right-click, Learn all).
+   Each part subscribes to what it shows, so a press re-renders its own pad; the banners
+   are always there, hidden while empty, so showing one never makes new pad nodes and
+   a held pad keeps getting its release."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]

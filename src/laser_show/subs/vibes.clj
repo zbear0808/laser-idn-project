@@ -71,10 +71,9 @@
       {:role (:role target-action) :step (inc (count done)) :of (+ (count queue) (count done)) :refused refused})))
 
 (defn vibe-header
-  "The Perform header: the current vibe's {:name :color},
-   :rotation, :blackout?, :banner and :learning (what a learn waits for: {:role r}
-   for a pad, {:slot s} for a fader, else nil). :banner only while BLACKOUT is on:
-   dark-status's :line. :wizard is vibe-wizard's, while Learn all runs."
+  "The Perform header: the current vibe's {:name :color}, :rotation, :blackout?,
+   :banner (dark-status's :line, while BLACKOUT is on), :learning ({:role r} for a
+   pad's learn, {:slot s} for a fader's, else nil) and :wizard (vibe-wizard)."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         {vibe-name :name :keys [color]} (get library (fx/sub-ctx context vibe-current-id))
@@ -448,11 +447,9 @@
      :free? (some? (reactions/first-empty-effect-cell cells))}))
 
 (defn vibe-meter
-  "A Perform meter and its menu: {:slot :label :wired? :bindings (input store keys)
-   :learning? :master (the Master's cell, or nil) :free? (an effect cell is free for a
-   Master or a Morph) :vibe :vibe-name (the vibe that plays, which Add Morph adds to)}.
-   :wired? while something the playing vibe plays follows the fader
-   (vibes.faders/slot-wired?)."
+  "A Perform meter and its menu: {:slot :label :wired? (vibes.faders/slot-wired? in
+   the playing vibe) :bindings (store keys) :learning? :master (its cell, or nil)
+   :free? (a free effect cell) :vibe :vibe-name (the playing vibe, for Add Morph)}."
   [context slot]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         id (fx/sub-ctx context vibe-current-id)
