@@ -1,12 +1,14 @@
 # Vibes tab: one vibe at a time, in the pads' words
 
-**Status:** Built on `vibes-calm/all`, waiting for the integrator (2026-12-15)   **Last verified against:** 8ea4b229
+**Status:** Done (integrated on `perform-vibes/integration`, not landed; 2026-12-15)   **Last verified against:** a0080cee
 **Depends on:** none   **Supersedes:** none   **Related findings:** simple-ux-review S5, "Tap reactions twice", "BED, FX set, Decay / Gate / Sustain are jargon"; ui-consolidation-review 07 U-4 (built by perform-calm P1); perform-calm (the sibling plan)
 
 ## Start here
 The owner (2026-12-15) asked to simplify and consolidate Perform and Vibes, and approved the work up front; all §11 questions are answered ★. Built in a lane beside `plans/2026-12-15-perform-calm/00-plan.md`; shared lane rules in `plans/2026-12-15-perform-calm/brief-lanes.md`. **The Controls panel's move is the perform lane's** (it deletes `vibe_controls.clj` and its mount, `views/tabs/vibes.clj:15,366`); this lane leaves those two lines alone.
 
-Next is V1. Look at `debug-output/ui-gallery/tab-vibes.png` and `tab-vibes-new.png` first (`clj -M:mac-arm:dev:test-ui-headless:ui-gallery`).
+**Integrated** on `perform-vibes/integration` (worktree `../laser-idn-worktrees/perform-vibes-integration`): both lanes and their fix rounds merged, master (`6f7df0f4`) merged in, and the integrator's consolidation `d6f02338` (role names in `library/role-names`, fader names in `faders/slot-names`, Perform's hint through `library/heard-roles`). Reviews: `plans/2026-12-15-perform-calm/review-perform.md`, `plans/2026-12-15-perform-calm/review-quality.md` and `plans/2026-12-15-vibes-calm/review-vibes.md`, no blockers, every should-fix done. The gate at `ed9aa683`: kondo (src test scripts, and dev), reflection, unit (3751 tests), the whole headless UI suite (636), the three dev-mode suites, `UNDO_FUZZ_SEEDS=200` and `VIBE_FUZZ_SEEDS=200`, `test-timing` alone on the machine: all green; CI run 49512799838 green on every job, macOS too. Then docs only: README's screenshots re-shot (`a0080cee`).
+
+**Not landed:** the owner asked to stop short of master. To land: merge master in again, re-run the gate if a code commit came in, delete both plan folders (rule 11) as the last commit, and land exactly as the `integrate` skill says.
 
 ## 1. Current behaviour (file:line)
 `views/tabs/vibes.clj:342-384`, counted on `tab-vibes.png`: about 60 clickable things.
