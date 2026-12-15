@@ -223,3 +223,28 @@
   :parameters [{:key :k1 :label "K1 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}
                {:key :k2 :label "K2 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}]
   :apply-transducer lens-distortion-xf})
+
+(defn- bend-xf
+  [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)
+        get-squareness (effects/make-param-resolver :squareness params time-ms bpm ctx)]
+    (if (and (effects/constant-zero? get-amount) (effects/constant-zero? get-squareness))
+      (if clamp? (map t/clamp-point-xy) (map identity))
+      (effects/map-points
+       (fn [^long idx pt]
+         (let [x (double (pt t/X))
+               y (double (pt t/Y))
+               w (- 1.0 (* x x))
+               amount (effects/at get-amount x y idx)
+               spread (* 0.5 (effects/at get-squareness x y idx))]
+           (t/update-point-xy pt (+ x (* spread x w)) (+ y (* amount w)) clamp?)))))))
+
+(effects/register-effect!
+ {:id :bend
+  :transforms-xy? true
+  :name "Bend"
+  :category :shape
+  :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
+               {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
+  :apply-transducer bend-xf})

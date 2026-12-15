@@ -1,6 +1,10 @@
-;; Every point effect's and preset's frames before frame-copying phase 2,
+;; Every point effect's and preset's frames before frame-copying phase 2, or when added,
 ;; {[effect-id parameter-key] [cases hash]} (laser-show.animation.effects-pin-test).
 {[:axis-transform nil] [12 -491223568],
+ [:bend :amount] [84 -40120388],
+ [:bend :keyframes] [3 -1930565784],
+ [:bend :squareness] [84 -608871016],
+ [:bend nil] [12 -491223568],
  [:blackout nil] [6 1382153896],
  [:color-filter :b-mult] [42 549360098],
  [:color-filter :g-mult] [42 -358081309],

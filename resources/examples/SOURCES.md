@@ -12,6 +12,8 @@ Each folder is one page of the stock **BEYOND Workspace Version 5.8** that Pango
 
 Then each project was opened in this app, its cues' BEYOND zone targets and the groups made for them removed, its 10-column BEYOND page laid out on the app's 8 columns in BEYOND's slot order (slot `row × 10 + col` goes to `[slot mod 8, slot div 8]`) (a cue follows its column and the show, then All, as the default show's cues do), and exported. Of the workspace's 78 pages and 2,785 populated cues, the converter wrote 142 cues on these eight pages; the other 2,643 use content it can't map (images, inline frames, text, unsupported playback settings). Every converted cue is an approximation: `--base-shapes` keeps a cue's base geometry, colours and the motion it can map, and drops the rest (wave and colour-sequence effects, live controls). The converter's per-page `*.import-report.json` lists what each cue lost.
 
+Two cues were rewritten after the conversion. BEYOND's Bend surface warp came out as chords: Sheets 1's `[1 2]` (the default show's Bend) as 25 short lines and Classic Statics' Cave `[0 4]` as 32, each with a keyframed Corner Pin. Each is now one line (the BEYOND line's length and points) with one Bend effect, from the warp's keys: x handles −1, −h₁, h₂, 1 and y handles 0, a, a, 0 (in field units) are Amount 0.75·a and Squareness (3·(h₁ + h₂)/2 − 1)/2, rounded to four places. Each point the chords drew is within 0.006 of one the new line draws, less than its points' spacing.
+
 | Folder | BEYOND page | Cues |
 |---|---|---:|
 | `sheets-1` | Sheets 1 | 40 |
