@@ -86,7 +86,7 @@
   (is (= "Move the fader for INTENSITY" (perform/learn-prompt-text {:slot :slider-1} nil)))
   (is (= "Move the fader for MORPH" (perform/learn-prompt-text {:slot :slider-2} nil))))
 
-(deftest pc-meter-menus-learn-and-add-test
+(deftest meter-menus-learn-and-add-test
   (let [state (starter/apply-starter-effects (vibe-starter/state))]
     (is (= [["vibe-meter-slider-1-learn" "Learn Fader…" false]
             ["vibe-meter-slider-1-cancel-learn" "Cancel Learning" true]
