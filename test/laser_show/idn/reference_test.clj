@@ -9,7 +9,7 @@
    Sources, frames and SHA-256s: test-resources/idn-reference/README.md.
 
    Every expected value is a literal: from the trace, the document, the specs
-   (docs/ILDA-IDN-Stream-rev002.pdf, docs/IDN-Hello-2022-03-27-draft.pdf) or
+   (docs/ILDA-IDN-Stream-rev002.md, docs/IDN-Hello-2022-03-27-draft.md) or
    Wireshark's IDN dissector (epan/dissectors/packet-idn.c), never one of the
    encoder's constants. The fixtures and these literals come from outside
    this repo: don't edit, regenerate or loosen them to make a test pass; stop
