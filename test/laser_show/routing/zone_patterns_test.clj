@@ -5,6 +5,7 @@
    timing."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.pulses :as pulses]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
@@ -57,8 +58,8 @@
       (doseq [p zone-patterns/pattern-parameters :when (= :choice (:type p))]
         (is (every? #(string? (get (:labels p) %)) (:choices p)) (str (:key p) " names each choice"))))
     (testing "Step on: the beat or any pulse source"
-      (is (= (into [:clock] pulses/sources) zone-patterns/step-sources))
-      (is (= zone-patterns/step-sources (:choices (params-by-key :step-on))))
+      (is (= (into [:clock] pulses/sources) target-steps/step-sources))
+      (is (= target-steps/step-sources (:choices (params-by-key :step-on))))
       (is (= (into [:own] pulses/sources) (:choices (params-by-key :restart-on))))
       (is (= "The beat" (get-in params-by-key [:step-on :labels :clock])))
       (is (= "HIT" (get-in params-by-key [:step-on :labels :hit])))

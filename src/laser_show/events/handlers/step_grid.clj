@@ -11,6 +11,7 @@
             [laser-show.events.show-lock :as show-lock]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.history :as history]
@@ -290,7 +291,7 @@
     :step-grid/fill-step (handle-edit event (fn [p e] (step-grid/fill-step p (second (cell state p e)))))
     :step-grid/rotate (handle-edit event (fn [p {:keys [by]}] (step-grid/rotate p by)))
     :step-grid/start-from (handle-edit event (fn [p {:keys [style]}]
-                                               (if (some #{style} step-grid/start-styles)
+                                               (if (some #{style} target-steps/fill-styles)
                                                  (step-grid/from-style p style (step-grid/length p))
                                                  p)))
     :step-grid/copy (handle-copy event)
