@@ -1593,7 +1593,7 @@
   (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] [] []]
                                                     :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
           [1 0] (cue :square)})
-  (is (= {} (:target-steps (show-clock/tick! 0))) "nothing playing: no steps")
+  (is (nil? (:target-steps (show-clock/tick! 0))) "nothing playing: no steps, and no key (nothing new a tick)")
   (trigger! 0 0)
   (trigger! 1 0)
   (is (= {[0 0] 0} (:target-steps (show-clock/tick! 16666667))) "the stepping cue's step by its cell; the other has none")
