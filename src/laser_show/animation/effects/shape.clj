@@ -201,25 +201,27 @@
   :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
-(defn- lens-distortion-xf [time-ms bpm params ctx]
+(defn- bend-xf
+  [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        get-k1 (effects/make-param-resolver :k1 params time-ms bpm ctx)
-        get-k2 (effects/make-param-resolver :k2 params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [x (double (pt t/X))
-             y (double (pt t/Y))
-             k1 (effects/at get-k1 x y idx)
-             k2 (effects/at get-k2 x y idx)
-             r-sq (+ (* x x) (* y y))
-             factor (+ 1.0 (* k1 r-sq) (* k2 r-sq r-sq))]
-          (t/update-point-xy pt (* x factor) (* y factor) clamp?))))))
+        get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)
+        get-squareness (effects/make-param-resolver :squareness params time-ms bpm ctx)]
+    (if (and (effects/constant-zero? get-amount) (effects/constant-zero? get-squareness))
+      (if clamp? (map t/clamp-point-xy) identity)
+      (effects/map-points
+       (fn [^long idx pt]
+         (let [x (double (pt t/X))
+               y (double (pt t/Y))
+               w (- 1.0 (* x x))
+               amount (effects/at get-amount x y idx)
+               spread (* 0.5 (effects/at get-squareness x y idx))]
+           (t/update-point-xy pt (+ x (* spread x w)) (+ y (* amount w)) clamp?)))))))
 
 (effects/register-effect!
- {:id :lens-distortion
+ {:id :bend
   :transforms-xy? true
-  :name "Lens Distortion"
+  :name "Bend"
   :category :shape
-  :parameters [{:key :k1 :label "K1 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}
-               {:key :k2 :label "K2 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}]
-  :apply-transducer lens-distortion-xf})
+  :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
+               {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
+  :apply-transducer bend-xf})
