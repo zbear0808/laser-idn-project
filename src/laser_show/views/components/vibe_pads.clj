@@ -112,9 +112,9 @@
                            :style-class "vibe-pad-reactions"}
                           {:fx/type :label
                            :id (str id "-keys")
-                           :text (if (seq bindings)
-                                   (str/join " · " (map trigger-bank/binding-label bindings))
-                                   "Right-click to learn a control")
+                           :text (str/join " · " (map trigger-bank/binding-label bindings))
+                           :visible (boolean (seq bindings))
+                           :managed (boolean (seq bindings))
                            :wrap-text true
                            :style-class "vibe-pad-keys"}
                           {:fx/type clock-view/ext-clock-redraw

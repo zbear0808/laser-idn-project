@@ -1,6 +1,6 @@
 # Perform tab: fewer controls, and learning in one place
 
-**Status:** In progress (2026-12-15)   **Last verified against:** 8ea4b229
+**Status:** Built on `perform-calm/all`, awaiting integration (2026-12-15)   **Last verified against:** 8ea4b229
 **Depends on:** none   **Supersedes:** none   **Related findings:** ui-consolidation-review 07 U-4 / Q-U4; simple-ux-review U5, S5, "Right-click to learn once"; vibes-calm (the sibling plan, built beside this one)
 
 ## Start here
@@ -126,4 +126,32 @@ At merge: delete `vibe-strip/energy-dots` (`vibe_strip.clj:9`) if neither lane c
 | PQ4 | The status line's Output and MIDI | A drop Output, MIDI only when connected or something is learned from MIDI; B as now | ★ A |
 
 ## As built
-(lane fills in)
+Lane perform, branch `perform-calm/all` from `85860359`. P1, P2, P3 built in that order.
+
+**Commits:** `dff87d32` learn-menu-items `:capture`, binding-label names a store key · `ce75e146` P1 learning lives on Perform · `1e31f4a3` P2 header and status line · `00cfaeac` P3 the pattern strip · `ce6510eb` docstrings within the length rule · `e0cb95d6` deslop.
+
+**Red, then green:** trigger-bank-test had 3 failures; subs.vibes-test had 8 (P1) and 6 (P2); views.tabs.perform-test wouldn't load (P1 and P2, the new fns were missing), then had 3 failures (P3). Run against the old src (`git stash -- src`): ui-test.perform-test's five-pads and re-enable tests had 5 failures and 1 error, and zone-patterns-test's four Perform tests had 4 errors. perform-learn-test first ran after the P1 src was in, and failed on the prompt's visibility (a real bug, fixed).
+
+**Tests at e0cb95d6, all green:** unit `views.tabs.perform-test`, `subs.vibes-test`, `views.components.{trigger-bank,pattern-pads,vibe-pads}-test`, `views.whole-map-reads-test`, `views.zone-patterns-desc-test`, `views.vibes-desc-test`, `comments-test`, `docs-test`, `or-defaults-test` (75 tests, 879 assertions). UI headless `ui-test.{perform,perform-learn,zone-patterns,vibes}-test` (56 tests, 466 assertions). Kondo on `src test scripts`: 0 warnings. Reflection check passed, baseline unchanged. Not run: the full suites, sweeps and `^:timing` tests (the integrator's).
+
+**Gallery:** I checked `tab-perform.png` before, after P1 and after P3, and `tab-vibes.png` after. After P3: no energy dots, no "Output:" line, no MIDI line (nothing learned from MIDI), no Back to show, no per-pad hint, the meters' bars fill their width, the pattern strip sits under the meters, and the status line has the hint and Learn all. The Perform pane is narrower in the default split: the large pattern row was what forced its minimum width. The Vibes tab's left column now holds only the vibes list.
+
+**Deviations:**
+- The meter is a `:label` with `:graphic`. A Labeled lays out its graphic at the graphic's preferred width, so `redraw-meter!` sets the graphic's preferred width to the label's inner width (`fill-width!`; it compares on each frame and writes only on a change). Without that, the bar wouldn't stretch.
+- `learn-all-cancel-ends-it-test` is new in perform-learn-test: it covers the header's Cancel.
+- The P3 pending test asserts "Chase ◌" on Perform, since a chip has no "next beat" or "next bar" line. The step test no longer checks a count, since a chip has none.
+- The pads' CSS keeps `.pattern-pad-small` on every chip.
+- README.md:243,245 now say to learn on Perform.
+
+**Edits outside my ranges** (per the integrator's ruling):
+- `test/laser_show/subs/vibes_test.clj:93,95`: vibe-header's map (adds `:wizard nil`, drops `:energy 2`), and `:learning` is `{:role :hit}`.
+- `test/laser_show/ui_test/vibes_test.clj`: the `.vibe-control` count is 0 (was 5), and five requires plus the `learning-target` helper are gone, since nothing used them after the four tests moved.
+- `test/laser_show/views/whole_map_reads_test.clj`: mounts `pattern-strip` (`pattern-pad-row` is gone, so it wouldn't compile).
+- `test/laser_show/views/zone_patterns_desc_test.clj:33,35`: `pattern-strip` on Perform.
+
+**What's left (for the vibes lane or the integrator):**
+- The `views/tabs/vibes.clj:2` docstring still names "the Controls panel".
+- The `ui_test/vibes_test.clj:2-3` docstring still names "Learn all, fader learning and buttons".
+- The checklist step "Learn the five controls" could say where: on Perform.
+- `vibe-strip/energy-dots`: Perform no longer calls it.
+

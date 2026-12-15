@@ -1,14 +1,13 @@
 (ns laser-show.views.tabs.perform
   "The Perform tab: vibe mode, read from two metres: the vibe, tempo and beat, the vibes
-   to jump to, the five pads, the faders, output and controllers. Each part subscribes
-   to what it shows, so a press re-renders its own pad; the banners are always there,
-   hidden while empty, so showing one never makes new pad nodes and a held pad keeps
-   getting its release."
+   to jump to, the five pads, the faders, MIDI, and learning (right-click, Learn all).
+   Each part subscribes to what it shows, so a press re-renders its own pad; the banners
+   are always there, hidden while empty, so showing one never makes new pad nodes and
+   a held pad keeps getting its release."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
-            [laser-show.subs.projectors :as projector-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.subs.vibes :as vibe-subs]
             [laser-show.timeline.recording :as recording]
@@ -112,22 +111,59 @@
             :visible (some? status)
             :managed (some? status)}}))
 
+(def ^:private slot-names {:slider-1 "INTENSITY" :slider-2 "MORPH"})
+
+(defn- role-name [role] (str/upper-case (name role)))
+
+(defn learn-prompt-text
+  "What the header asks for while a learn waits (vibe-header's :learning, {:role r} or
+   {:slot s}): the key for a pad, with Learn all's step and the key it refused
+   (wizard, vibe-wizard's), or the fader for a meter; nil while nothing learns."
+  [{:keys [role slot]} {:keys [step of refused]}]
+  (cond
+    role (str "Press the key for " (role-name role)
+              (when step (str " (" step " of " of ")"))
+              (when refused (str " · that key is " (role-name refused) "'s already")))
+    slot (str "Move the fader for " (slot-names slot))))
+
+(defn- learn-prompt
+  [{:keys [fx/context]}]
+  (let [{:keys [learning wizard]} (fx/sub-ctx context vibe-subs/vibe-header)
+        text (learn-prompt-text learning wizard)
+        learn (when wizard (fx/sub-ctx context input-subs/learn-for-target {:type :vibe :role (:role wizard)}))]
+    {:fx/type :h-box
+     :spacing 12
+     :alignment :center-left
+     :visible (some? text)
+     :managed (some? text)
+     :children [(text/optional-label text {:id "vibe-learn-prompt"
+                                           :style-class "vibe-learn-prompt"})
+                {:fx/type :button
+                 :id "vibe-wizard-cancel"
+                 :style-class "button-secondary"
+                 :focus-traversable false
+                 :text "Cancel"
+                 :visible (some? wizard)
+                 :managed (some? wizard)
+                 :on-action (merge {:event/type :vibe/wizard-cancel} learn)}]}))
+
 (defn- back-to-show
   [{:keys [fx/context]}]
   (let [overridden? (fx/sub-ctx context timeline-subs/automation-overridden?)]
     {:fx/type :button
      :id "re-enable-automation"
      :text "Back to show"
-     :style-class (cond-> ["button" "vibe-back-to-show"] overridden? (conj "vibe-back-to-show-lit"))
+     :style-class ["button" "vibe-back-to-show"]
      :focus-traversable false
-     :disable (not overridden?)
+     :visible overridden?
+     :managed overridden?
      :tooltip {:fx/type :tooltip
                :text "Re-Enable Automation: the playing shows' recorded look, bed and fader curves take over from your live input again"}
      :on-action {:event/type :automation/re-enable}}))
 
 (defn- header
   [{:keys [fx/context]}]
-  (let [{vibe-name :name :keys [color energy rotation learning]} (fx/sub-ctx context vibe-subs/vibe-header)
+  (let [{vibe-name :name :keys [color rotation]} (fx/sub-ctx context vibe-subs/vibe-header)
         locked? (= :locked rotation)
         audience? (fx/sub-ctx context vibe-subs/vibe-audience?)]
     {:fx/type :stack-pane
@@ -164,16 +200,7 @@
                   {:fx/type :h-box
                    :alignment :center-left
                    :spacing 16
-                   :children [{:fx/type :label
-                               :id "vibe-header-energy"
-                               :style-class "vibe-header-text"
-                               :text (if energy (str "energy " (vibe-strip/energy-dots energy)) "")}
-                              {:fx/type :label
-                               :id "vibe-learn-prompt"
-                               :style-class "vibe-learn-prompt"
-                               :text (if learning (str "Press the key for " (str/upper-case (name learning))) "")
-                               :visible (some? learning)
-                               :managed (some? learning)}
+                   :children [{:fx/type learn-prompt}
                               {:fx/type :region
                                :h-box/hgrow :always}
                               {:fx/type vibe-rotation/rotation-controls}
@@ -187,32 +214,49 @@
               :mouse-transparent true
               :style-class "vibe-header-flash"}}]}))
 
+(defn midi-text
+  "The status line's MIDI label, [text warn?], from vibe-perform-status: the
+   controllers connected, else a warning while something is learned from MIDI, else
+   nil (nothing to say)."
+  [{:keys [devices midi-bound?]}]
+  (cond
+    (seq devices) [(str "MIDI: " (str/join ", " devices) " ✓") false]
+    midi-bound? ["MIDI: none connected" true]))
+
 (defn- status-line
   [{:keys [fx/context]}]
-  (let [{:keys [status-text]} (fx/sub-ctx context projector-subs/connection-status)
-        devices (fx/sub-ctx context input-subs/midi-connected-devices)
-        refused (fx/sub-ctx context vibe-subs/vibe-refused-text)]
+  (let [{:keys [all-learned?] :as status} (fx/sub-ctx context vibe-subs/vibe-perform-status)
+        [midi warn?] (midi-text status)
+        refused (fx/sub-ctx context vibe-subs/vibe-refused-text)
+        wizard? (some? (fx/sub-ctx context vibe-subs/vibe-wizard))]
     {:fx/type :h-box
      :id "vibe-status"
      :spacing 24
      :alignment :center-left
-     :children [{:fx/type :label
-                 :id "vibe-output"
-                 :style-class "vibe-status"
-                 :text (str "Output: " status-text)}
-                {:fx/type :label
-                 :id "vibe-midi"
-                 :style-class (cond-> ["vibe-status"] (empty? devices) (conj "vibe-status-none"))
-                 :text (if (seq devices)
-                         (str "MIDI: " (str/join ", " (sort devices)) " ✓")
-                         "MIDI: none connected")}
+     :children [(text/optional-label midi {:id "vibe-midi"
+                                           :style-class (cond-> ["vibe-status"] warn? (conj "vibe-status-none"))})
                 (text/optional-label refused {:id "vibe-refused"
-                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})]}))
+                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})
+                {:fx/type :region :h-box/hgrow :always}
+                {:fx/type :label
+                 :id "vibe-learn-hint"
+                 :style-class ["vibe-status" "vibe-status-none"]
+                 :text "Right-click a pad or fader to learn a control"
+                 :visible (not all-learned?)
+                 :managed (not all-learned?)}
+                {:fx/type :button
+                 :id "vibe-learn-all"
+                 :style-class "button-secondary"
+                 :focus-traversable false
+                 :text "Learn all"
+                 :visible (not wizard?)
+                 :managed (not wizard?)
+                 :on-action {:event/type :vibe/learn-all :document-id (fx/sub-ctx context subs/document-id)}}]}))
 
 (defn perform-tab
   "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
-   pads, the faders' meters, the pattern pads (zones plan Z5) and status
-   line."
+   pads, the faders' meters, the Grid tab's pattern strip (zones plan Z5) and
+   status line."
   [_]
   {:fx/type :v-box
    :id "perform-content"
@@ -224,5 +268,5 @@
               {:fx/type vibe-strip/vibe-strip}
               {:fx/type vibe-pads/pad-row :v-box/vgrow :always}
               {:fx/type slider-meters/meter-row}
-              {:fx/type pattern-pads/pattern-pad-row}
+              {:fx/type pattern-pads/pattern-strip}
               {:fx/type status-line}]})
