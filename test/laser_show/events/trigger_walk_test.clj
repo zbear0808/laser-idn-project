@@ -1,7 +1,7 @@
 (ns laser-show.events.trigger-walk-test
   "A seeded walk of the trigger layer, every action type bound on every source,
    each message built as its library builds it and run the app's way. I-1 a
-   held cell or show has a key or click holding it; I-2 no activation outlives
+   held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives
    its source's retire; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
@@ -104,8 +104,7 @@
      (k :m44) {:type :vibe :role :blackout}
      (k :m50) {:type :vibe-select :vibe :vibe-2}
      (k :key-s) {:type :zone-step}
-     (k :key-t) {:type :tap-tempo}
-     (k :m52) {:type :stop-all}}))
+     (k :key-t) {:type :tap-tempo}}))
 
 (def ^:private c-shape {:items [{:type :preset :preset-id :circle}]})
 
@@ -468,8 +467,9 @@
                              (and (= [type target :momentary] ((juxt :type :target :behavior) action))
                                   (let [{:keys [down? lost?]} (get controls (c-control-by-key k))]
                                     (or down? lost?))))
-                           activations))]
-    (for [[grid type target on?] (concat (for [cell c-held-cues] [:cue :trigger-cue cell (c-playing? state cell)])
+                           activations))
+        voiced (set (keep :cell (vals (get-in state [:vibe-runtime :voices]))))]
+    (for [[grid type target on?] (concat (for [cell c-held-cues] [:cue :trigger-cue cell (and (c-playing? state cell) (not (voiced cell)))])
                                          (for [cell c-held-fx] [:fx :trigger-effect cell (c-fx-on? state cell)])
                                          [[:show :toggle-show c-show (c-playing? state c-show)]])
           :when (and on? (not (key-holds? type target)) (not (contains? clicked [grid target])))]
@@ -497,7 +497,6 @@
     cell (c-playing? state cell)
     show (c-playing? state show)
     fx (c-fx-on? state fx)
-    (= :blackout role) true
     role (let [{:keys [held? src]} (get-in state [:playback :pulses role])]
            (or (= :input (get-in state [:vibe-runtime :held role :src]))
                (and (true? held?) (= :input src))))

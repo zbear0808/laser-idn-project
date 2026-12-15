@@ -180,35 +180,38 @@
       (ui/assert-visible! "#vibe-header-locked")
       (ui/assert-text! "#vibe-pad-vibe-badge" "LOCKED"))))
 
-(deftest blackout-pad-shows-banner-and-dims-the-rest-test
+(deftest blackout-pad-shows-banner-until-something-starts-test
   (let [robot (ui/robot)]
     (open-perform! robot)
+    (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
     (ui/mouse-click! robot "#vibe-pad-blackout")
     (ui/wait-for! #(true? (rt :blackout?)))
     (ui/assert-visible! "#vibe-banner")
-    (ui/assert-text! "#vibe-banner" "BLACKOUT · hold BLACKOUT 1 s to bring the light back")
+    (ui/assert-text! "#vibe-banner" "BLACKOUT · 1 cue held · Space brings them back")
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-on"))
-    (doseq [role ["hit" "accent" "flash" "vibe"]]
-      (is (ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim") role))
-    (is (not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-dim")))
-    (testing "a cue started from the grid during blackout waits held: the banner counts it"
-      (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
-      (ui/assert-text! "#vibe-banner" "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back")
-      (is (true? (rt :blackout?))))
-    (testing "a tap while on: still dark; the pad says how"
-      (ui/assert-text! "#vibe-pad-blackout-now" "ON · hold 1 s")
+    (ui/assert-text! "#vibe-pad-blackout-now" "ON")
+    (doseq [role ["hit" "accent" "flash" "vibe" "blackout"]]
+      (is (not (ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim")) role))
+    (testing "a second press: still dark"
       (ui/mouse-click! robot "#vibe-pad-blackout")
       (is (events/flush!))
-      (is (true? (rt :blackout?))))
-    (testing "held a second and let go: the banner goes and the pads come back"
-      (ui/press-node! robot "#vibe-pad-blackout")
-      (ui/wait-for! #(ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-held"))
-      (is (ui/holds-for! 1100 #(true? (rt :blackout?))))
-      (ui/release-node! robot "#vibe-pad-blackout")
+      (is (true? (rt :blackout?)))
+      (is (false? (get-in (state/get-raw-state) [:playback :playing?]))))
+    (testing "Play: the banner goes, and the pad is off"
+      (events/dispatch! {:event/type :transport/play})
       (ui/wait-for! #(false? (rt :blackout?)))
       (ui/wait-for! #(not (ui/visible? "#vibe-banner")))
-      (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-dim")))
-      (is (not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-on"))))))
+      (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-on"))))))
+
+(deftest estop-dims-every-pad-test
+  (let [robot (ui/robot)]
+    (open-perform! robot)
+    (events/dispatch! {:event/type :vibe/estop-on})
+    (ui/wait-for! #(true? (rt :estop?)))
+    (ui/assert-text! "#vibe-banner" "E-STOP · hold E-STOP 1 s to clear it")
+    (doseq [role ["hit" "accent" "flash" "vibe" "blackout"]]
+      (ui/wait-for! #(ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim")))))
 
 (deftest learn-binds-a-role-to-a-note-test
   (let [robot (ui/robot)

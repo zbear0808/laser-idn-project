@@ -141,10 +141,10 @@
 (deftest escape-always-stops-test
   (bind! :escape {:type :trigger-cue :target [0 0]})
   (let [robot (ui/robot)
-        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
+        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))]
     (doseq [selector ["#main-layout" "#bpm-input"]]
       (testing selector
-        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+        (events/write-state! assoc-in [:vibe-runtime :estop?] false)
         (events/dispatch! {:event/type :transport/play})
         (ui/wait-for! playing?)
         (ui/focus! robot selector)
@@ -228,7 +228,7 @@
     (ui/wait-for! #(nil? (learning-target)))
     (is (events/flush!))
     (is (playing?) "Escape cancels only the learn (dark-means-dark R5)")
-    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and turns no BLACKOUT on")
+    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))) "and turns no E-STOP on")
     (is (nil? (binding-for :escape)))
     (is (empty? @*key-edges*) "without becoming a trigger")))
 

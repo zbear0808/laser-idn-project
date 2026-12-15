@@ -30,14 +30,14 @@
 
 (defn now-text
   "What a pad says it plays now: the watchdog's or role's problem, then VIBE's next vibe
-   or BLACKOUT's ON (and how to bring the light back), then its playing cue's label."
+   or BLACKOUT's ON, then its playing cue's label."
   [{:keys [role playing problem next on? effects-only?]} cue-label]
   (cond
     (= :stuck-key problem) "Stuck key released"
     effects-only? "Effects only"
     problem "Nothing to play"
     (= :vibe role) (if next (str "→ " next) "–")
-    (= :blackout role) (if on? "ON · hold 1 s" "")
+    (= :blackout role) (if on? "ON" "")
     playing (cue-chains/label cue-label)
     :else "–"))
 

@@ -25,11 +25,23 @@
 (defn playing? [state]
   (:playing? (playback state)))
 
-(defn blackout?
-  "Is BLACKOUT on ([:vibe-runtime :blackout?])? Then nothing lights: the
+(defn estop?
+  "Is E-STOP on ([:vibe-runtime :estop?])? Then nothing lights: the
    transport stays stopped and a start waits with the held cues."
   [state]
+  (true? (get-in state [:vibe-runtime :estop?])))
+
+(defn blackout?
+  "Is BLACKOUT on ([:vibe-runtime :blackout?]): pressed, and nothing started
+   since? Then the next start brings the held cues back with it."
+  [state]
   (true? (get-in state [:vibe-runtime :blackout?])))
+
+(defn start-opts
+  "What E-STOP and BLACKOUT make of a cue start now (cue-timing/activate-cue's
+   opts): {:dark? (E-STOP on) :resume? (BLACKOUT on)}."
+  [state]
+  {:dark? (estop? state) :resume? (blackout? state)})
 
 (defn active-cues
   "Get the map of active cues: {key intent}, a key a grid cell [col row] or
