@@ -186,10 +186,9 @@
     :background [(:bed vibe) (:fx vibe)]))
 
 (defn tab-slot
-  "The slot a click on tab (:hit :accent :flash :background) edits, slot
-   being the one edited now: HIT and ACCENT their own; FLASH and BACKGROUND
-   the slot of theirs edited now, else their effects when they have effects
-   but no cue, else their cue."
+  "The slot a click on tab edits, slot being the one edited now: HIT's and ACCENT's
+   own; for FLASH and BACKGROUND slot if it is theirs, else their effects when they
+   have effects but no cue, else their cue."
   [vibe tab slot]
   (if-let [[cue-slot fx-slot] (tab-slots tab)]
     (let [[cell fx] (one-and-fx vibe tab)]
@@ -210,7 +209,7 @@
                        cell (conj (u/cell-label col row))
                        (seq fx) (conj (str (count fx) " fx")))]
            (if (seq parts) (str/join " + " parts) "–"))
-         (count (get-in vibe [tab :cells])))))
+         (count (library/slot-cells vibe tab)))))
 
 (defn- slot-tabs [{:keys [fx/context]}]
   (let [{:keys [slot] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)]
