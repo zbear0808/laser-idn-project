@@ -87,7 +87,7 @@
       (cond
         (not (true? (get-in s [:playback :playing?]))) result
         (ex/estop? s) (assoc-in result [:state :playback :playing?] false)
-        (true? (get-in s [:vibe-runtime :blackout?])) (assoc-in result [:state :vibe-runtime :blackout?] false)
+        (ex/blackout? s) (assoc-in result [:state :vibe-runtime :blackout?] false)
         :else result))))
 
 (defn- handle-transport-retrigger

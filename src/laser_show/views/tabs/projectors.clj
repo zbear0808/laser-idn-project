@@ -470,7 +470,7 @@
         brightness (fx/sub-ctx context projector-subs/calibration-brightness)
         projector (fx/sub-val context get-in [:projectors projector-id])
         streaming? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
-        estop? (boolean (fx/sub-val context get-in [:vibe-runtime :estop?]))
+        estop? (fx/sub-ctx context subs/estop-on?)
         enabled? (:enabled? projector true)
         projector-name (rig/display-name projector projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})

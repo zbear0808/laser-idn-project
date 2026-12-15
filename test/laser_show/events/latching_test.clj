@@ -41,7 +41,7 @@
    [{:event/type :vibe/pointer :role :blackout :fx/event (latching-mouse MouseEvent/MOUSE_RELEASED)} nil false]
    [{:event/type :vibe/release :role :blackout} nil false]
    [{:event/type :trigger/input :input-event (latching-note :note-on)} :blackout false]
-   [{:event/type :trigger/input :input-event (latching-note :note-off)} nil true]
+   [{:event/type :trigger/input :input-event (latching-note :note-off)} nil false]
    [{:event/type :idn/stop-multi-streaming} :stream false]
    [{:event/type :idn/start-multi-streaming} nil true]
    [{:event/type :transport/stop} nil false]
@@ -90,7 +90,7 @@
     (release 2500)
     (is (and (latching-rt :estop?) (dark-latch/engaged?)) "a tap while on: still both")
     (press 3000)
-    (release (+ 3000 engine/restore-hold-ms))
+    (release (+ 3000 engine/clear-hold-ms))
     (is (not (latching-rt :estop?)) "the hold clears it")
     (is (false? (dark-latch/engaged?)) "and releases the latch")
     (testing "a release stamped before a later press leaves the latch on"
@@ -113,24 +113,27 @@
     (is (dark-latch/engaged?) "a release releases nothing")
     (input :note-on 2000)
     (is (= (dark-latch/generation) (latching-rt :latch-gen)) "a second press: the same, its own generation")
-    (testing "during E-STOP, BLACKOUT leaves no generation: E-STOP's clear releases the latch (R23)"
+    (testing "during E-STOP, BLACKOUT leaves its generation, which the show clock keeps until E-STOP is off (R23)"
       (dispatch {:event/type :vibe/estop-on})
-      (let [before (latching-rt :latch-gen)]
-        (input :note-on 3000)
-        (is (latching-rt :estop?))
-        (is (= before (latching-rt :latch-gen)))
-        (is (< (long before) (dark-latch/generation)))))
+      (input :note-on 3000)
+      (is (latching-rt :estop?))
+      (is (= (dark-latch/generation) (latching-rt :latch-gen))))
     (testing "a press its handler plays nothing for still leaves its generation"
       (let [w (latching/wrap-latch-gen (constantly {}))
             s (domains/build-initial-state)]
         (is (= 9 (get-in (w {:event/type :trigger/input :state s :dark-latch/blackout 9}) [:state :vibe-runtime :latch-gen])))
         (is (= {} (w {:event/type :trigger/input :state s})) "none without it")
-        (is (= {} (w {:event/type :trigger/input :state (assoc-in s [:vibe-runtime :estop?] true) :dark-latch/blackout 9}))
-            "none under E-STOP")))))
+        (is (= {:dispatch {:event/type :vibe/press :dark-latch/blackout 9}}
+               ((latching/wrap-latch-gen (constantly {:dispatch {:event/type :vibe/press}})) {:event/type :x :state s :dark-latch/blackout 9}))
+            "passed on to what it dispatches, not written")))))
 
 (deftest stream-releases-the-latch-stop-streaming-engaged-test
   (is (= {:gen 7} (:output/release-dark-latch
                    (connection/handle {:event/type :idn/start-multi-streaming :state (domains/build-initial-state) :dark-latch/gen 7}))))
+  (is (not (contains? (connection/handle {:event/type :idn/start-multi-streaming :dark-latch/gen 7
+                                          :state (assoc-in (domains/build-initial-state) [:vibe-runtime :estop?] true)})
+                      :output/release-dark-latch))
+      "during E-STOP Stream releases nothing: E-STOP's clear does")
   (let [g (dark-latch/engage!)]
     (events/event-handler {:event/type :vibe/release :role :hit :dark-latch/gen g})
     (is (true? (dark-latch/engaged?)) "no release but E-STOP's hold and Stream's")))

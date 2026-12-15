@@ -17,7 +17,7 @@ Each row is one test in `laser-show.events.dark-contract-test` (rows R1–R19 ke
 | R9 | E-STOP on | Play | nothing lit; notice `E-STOP is on. Hold E-STOP for 1 s to clear it.` |
 | R10 | E-STOP on | HIT, ACCENT, FLASH, VIBE, BLACKOUT press and release | playback and voices unchanged |
 | R11 | E-STOP on, with and without held cues | timecode takes a show over | it waits held |
-| R12 | E-STOP on, a test pattern refused, a start during it | the 1 s hold's release | `:estop? false`; `:active-cues` empty, `:playing?` false; FX off; no test pattern; no `:transport/play` dispatched |
+| R12 | E-STOP on, a test pattern refused, a start during it | the 1 s hold's release | `:estop? false`, `:blackout? true` (dark until a person starts something: auto-advance and vibe edits wait); `:active-cues` empty, `:playing?` false; FX off; no test pattern; no `:transport/play` dispatched |
 | R13 | E-STOP on | test pattern toggle; Identify | neither turns on; no dialog; no timer |
 | R14 | playing | Stop streaming, then Stream | engines stop, playback kept, never asks; Stream lights what plays |
 | R15 | the show lock on | each of R1, R2, R3, R6, R7, R4, R8, R13, R14 | the same outcome as unlocked; the E-STOP hold too |
@@ -28,9 +28,9 @@ Each row is one test in `laser-show.events.dark-contract-test` (rows R1–R19 ke
 | R20 **NEW** | BLACKOUT world (R7 after) | a click; a show's start; HIT; Play | each lights and brings the held cues and the bed back with it (Play: only those); the FX set on; no test pattern; `:blackout? false` after |
 | R21 **NEW** | BLACKOUT world | the rotation due; a vibe edit of the bed | nothing lights; `:blackout?` stays |
 | R22 **NEW** | idle | BLACKOUT press through `events.latching` | the latch engaged, the press stamped with its generation, `[:vibe-runtime :latch-gen]` that generation |
-| R23 **NEW** | E-STOP on | BLACKOUT press through `events.latching` | E-STOP stays on; `:latch-gen` unchanged, so the latch waits for E-STOP's clear |
+| R23 **NEW** | E-STOP on | BLACKOUT press through `events.latching` | E-STOP stays on, nothing changes in playback; `:latch-gen` written, and the show clock releases it only once E-STOP is off |
 
-`laser-show.services.show-clock-test/blackout-latch-release-test` **NEW** pins invariant 4: a tick of a state with `:latch-gen g` releases `g` after its publish, and a newer generation (E-STOP, Stop streaming) is left engaged.
+`laser-show.services.show-clock-test/blackout-latch-release-test` **NEW** pins invariant 4: a tick of a state with `:latch-gen g` releases `g` after its publish, never during E-STOP, and a newer generation (E-STOP, Stop streaming) is left engaged. R22 pins that only the last, dark state of a press's chain carries `g`.
 
 ## 2. EDN
 

@@ -122,7 +122,7 @@
         tc-tip "Timecode drives this show"
         cdj-tip "Follows the CDJs"
         chase-tip (if cdj? cdj-tip tc-tip)
-        estop? (:on? (fx/sub-ctx context subs/estop-control))]
+        estop? (fx/sub-ctx context subs/estop-on?)]
     {:fx/type :h-box
      :id "now-playing"
      :style-class "tl-toolbar"

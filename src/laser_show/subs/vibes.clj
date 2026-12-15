@@ -32,13 +32,9 @@
     (when (not= next-id (fx/sub-ctx context vibe-current-id))
       next-id)))
 
-(defn- vibe-estop?
-  [context]
-  (boolean (fx/sub-val context get-in [:vibe-runtime :estop?])))
-
 (defn- vibe-dark?
   [context]
-  (or (fx/sub-ctx context vibe-estop?) (fx/sub-ctx context subs/blackout-on?)))
+  (or (fx/sub-ctx context subs/estop-on?) (fx/sub-ctx context subs/blackout-on?)))
 
 (defn vibe-strip
   "One chip per vibe, in order: [{:id :name :color :energy :current? :next?}]."
@@ -187,7 +183,7 @@
    :learning? :problem :dim? :reactions :effects-only?}, :next and :locked? for
    VIBE, :on? for BLACKOUT. Lit while its role is held; all dim during E-STOP."
   [context role]
-  (let [estop? (fx/sub-ctx context vibe-estop?)]
+  (let [estop? (fx/sub-ctx context subs/estop-on?)]
     (cond-> {:role role
              :label (vibe-role-labels role)
              :bindings (fx/sub-ctx context vibe-role-bindings role)

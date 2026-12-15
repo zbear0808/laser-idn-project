@@ -222,8 +222,13 @@
                  (pipeline/run-event {:event/type :vibe/release :role :estop :input-time 60000}))]
     (is (nil? (rotation/due dark 1000000 120.0)) "nothing changes by itself during E-STOP")
     (is (= [:vibe-1 :active 60000] [(rt back :current) (rt back :rotation) (rt back :entered-at)]))
-    (is (nil? (rotation/due back 104999 120.0)))
-    (is (= arm (rotation/due back 105000 120.0)))))
+    (is (nil? (rotation/due back 1000000 120.0)) "nor once it clears, until something starts")
+    (let [lit (-> back
+                  (pipeline/run-event {:event/type :vibe/press :role :hit :input-time 61000})
+                  (pipeline/run-event {:event/type :vibe/release :role :hit :input-time 61050}))]
+      (is (false? (rt lit :blackout?)))
+      (is (nil? (rotation/due lit 104999 120.0)))
+      (is (= arm (rotation/due lit 105000 120.0)) "then the vibe's time counts from the clear"))))
 
 (deftest nothing-changes-by-itself-after-blackout-test
   (let [dark (pipeline/run-event (armed) {:event/type :vibe/press :role :blackout :input-time 47000})

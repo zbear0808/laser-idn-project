@@ -252,7 +252,7 @@
            (status held)))
     (is (= {:state :blackout :held 2 :chip "BLACKOUT · 2 cues held"
             :line "BLACKOUT · 2 cues held · Space brings them back"
-            :tooltip "Dark until something starts. Space brings back what was playing; a cue you start now plays on its own."}
+            :tooltip "Dark until something starts: a cue, a vibe key or Space brings these back with it."}
            (status (assoc-in held [:vibe-runtime :blackout?] true))))
     (is (= [:blackout 0 "BLACKOUT" "BLACKOUT · start something to bring the light back"]
            ((juxt :state :held :chip :line) (status (assoc-in base [:vibe-runtime :blackout?] true))))
@@ -287,7 +287,7 @@
     (testing "while cues play, nothing is held"
       (is (false? (held? playing-state)))
       (is (zero? (held playing-state))))
-    (testing "Stop is the blackout: it leaves the cues in play, and holds them"
+    (testing "Stop leaves the cues in play, and holds them"
       (is (true? (held? (after playing-state :transport/stop))))
       (is (= 3 (held (after playing-state :transport/stop)))))
     (testing "Play resumes them"

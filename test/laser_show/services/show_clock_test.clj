@@ -1399,9 +1399,17 @@
           (ticks! 1 16666667))
         (is (true? @at-publish) "engaged while the tick drawn from that state publishes")
         (is (false? (dark-latch/engaged?)) "released after it"))
+      (testing "never during E-STOP"
+        (let [g2 (dark-latch/engage!)]
+          (events/write-state! update :vibe-runtime assoc :latch-gen g2 :estop? true)
+          (ticks! 1 (* 2 16666667))
+          (is (dark-latch/engaged?))
+          (events/write-state! assoc-in [:vibe-runtime :estop?] false)
+          (ticks! 1 (* 3 16666667))
+          (is (not (dark-latch/engaged?)) "and released once it clears")))
       (testing "a newer generation (E-STOP, Stop streaming) stays engaged"
         (dark-latch/engage!)
-        (ticks! 1 (* 2 16666667))
+        (ticks! 1 (* 4 16666667))
         (is (dark-latch/engaged?)))
       (finally
         (dark-latch/release! (dark-latch/generation))))))

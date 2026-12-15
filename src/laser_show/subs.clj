@@ -206,8 +206,8 @@
    (:estop, :blackout or :stopped) :held n :chip :tooltip :line}; nil while E-STOP
    and BLACKOUT are off and the show plays, or is stopped with nothing held."
   [context]
-  (let [estop? (true? (fx/sub-val context get-in [:vibe-runtime :estop?]))
-        blackout? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+  (let [estop? (fx/sub-val context ex/estop?)
+        blackout? (fx/sub-val context ex/blackout?)
         held (fx/sub-ctx context held-cue-count)]
     (cond
       estop?
@@ -219,7 +219,7 @@
       blackout?
       (let [chip (if (zero? held) "BLACKOUT" (str "BLACKOUT · " (cues-held-text held)))]
         {:state :blackout :held held :chip chip
-         :tooltip "Dark until something starts. Space brings back what was playing; a cue you start now plays on its own."
+         :tooltip "Dark until something starts: a cue, a vibe key or Space brings these back with it."
          :line (if (zero? held)
                  "BLACKOUT · start something to bring the light back"
                  (str chip " · Space brings them back"))})
@@ -229,17 +229,22 @@
         {:state :stopped :held held :chip chip :line chip
          :tooltip "Space brings them back. A cue you start now plays on its own, and these are let go."}))))
 
+(defn estop-on?
+  "Is E-STOP on?"
+  [context]
+  (fx/sub-val context ex/estop?))
+
 (defn estop-control
   "The toolbar's E-STOP button: {:on? :held-at}, :held-at the ms the hold that
    clears it began, nil while none is down."
   [context]
-  {:on? (true? (fx/sub-val context get-in [:vibe-runtime :estop?]))
+  {:on? (fx/sub-ctx context estop-on?)
    :held-at (fx/sub-val context get-in [:vibe-runtime :held :estop :at])})
 
 (defn blackout-on?
   "Is BLACKOUT on: pressed, and nothing started since?"
   [context]
-  (true? (fx/sub-val context get-in [:vibe-runtime :blackout?])))
+  (fx/sub-val context ex/blackout?))
 
 (defn cue-label-data
   "The label of the cue at [col row]: cue-chains/grid-content's {:first-preset-id

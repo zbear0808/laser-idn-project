@@ -19,7 +19,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 
 ### Decisions (answered 2026-12-15)
 
-- **D1 E-STOP** ★ A: today's BLACKOUT (instant, sticky, Esc, hold 1 s), but it lets go of every cue, so clearing it brings nothing back.
+- **D1 E-STOP** ★ A: today's BLACKOUT (instant, sticky, Esc, hold 1 s), but it lets go of every cue, so clearing it brings nothing back. Clearing it leaves BLACKOUT on (review F2): the stage stays dark, and auto-advance and vibe edits wait, until a person starts something.
 - **D2 BLACKOUT** owner: not a toggle; every press stops all light. No hold. The light returns with the next start (derived: nothing else can bring it back, and the owner ruled out both the hold and the second press).
 - **D3 Which control** ★ A: Esc and the Transport menu are E-STOP, on only. The toolbar shows `[E-STOP] [BLACKOUT]`. Perform's pad and its learned control are BLACKOUT. E-STOP gets no controller binding.
 - **D4 ▶/■** ★ A: the button goes; Space and Transport → Play/Stop stay; the learnable Stop control (`{:type :stop-all}`) is deleted.
@@ -48,7 +48,7 @@ BLACKOUT is one sticky mode with a 1 s hold, because dark-means-dark made the on
 | Existing thing (file:line) | How it's reused |
 |---|---|
 | The sticky flag and every guard on it (§1) | E-STOP, renamed `[:vibe-runtime :estop?]` |
-| `engine/go-dark`, `release-blackout`, `restore-hold-ms` (`engine.clj:357-417`) | E-STOP's press and hold; `go-dark` without the flag is BLACKOUT's press |
+| `engine/go-dark`, `release-blackout`, `restore-hold-ms` (`engine.clj:357-417`) | E-STOP's press and hold (`go-estop`, `release-estop`, `clear-hold-ms`); their shared tail (`darken`) is BLACKOUT's too |
 | `cue-timing/let-go-of-held` (`cue_timing.clj:271-277`) | E-STOP lets go of every cue, a chased one stopped for its episode |
 | `timing/wrap-blackout` (`timing.clj:80-89`) | `wrap-dark` **NEW name**: E-STOP forces `:playing?` false; a playing result ends BLACKOUT |
 | `:dark?` in `activate-cue` (`cue_timing.clj:279-295`) | **NEW** `:resume?` beside it: BLACKOUT's start keeps the held intents; `ex/start-opts` **NEW** gives both |
@@ -62,13 +62,14 @@ BLACKOUT is one sticky mode with a 1 s hold, because dark-means-dark made the on
 - `state.extractors` (`extractors.clj:28-32`): `blackout?` → `estop?`; `blackout?` now BLACKOUT's flag; **NEW** `start-opts` (`{:dark? :resume?}` for a cue start).
 - `vibes.engine`: `press` takes `:estop` (not a role: no pad, no binding) as today's `:blackout`, and lets go of every cue; `:blackout` → `blackout` **NEW** (HIT, ACCENT and FLASH stop, the bed and FX set stay with the held transport, `:blackout? true`); during E-STOP nothing. `release` `:estop` → the hold; `blackout-on` → `estop-on`; clearing lets go of every cue and enters no look. `start` passes `ex/start-opts`. `enter-look` reads `:estop?`; `reconcile` waits during E-STOP, and after BLACKOUT refreshes the FX but not the bed (a removed vibe: the next one is current with its FX, no bed).
 - `vibes.rotation` (`:39-43`): waits while either flag is on. `vibes.watchdog` (`:35-43`): the `:estop` hold. `vibes.refs` (`:170-187`): `:estop?`.
-- `events.handlers.vibes`: `:vibe/estop-on`; `handle-pointer` carries the stamp to the press; a BLACKOUT press outside E-STOP writes `[:vibe-runtime :latch-gen]` from its stamp; `release` releases the latch when E-STOP clears.
+- `events.handlers.vibes`: `:vibe/estop-on`; `release` releases the latch when E-STOP clears.
 - `events.latching`: engages for E-STOP and BLACKOUT, and stamps the engaging event with the generation it engaged.
-- `services.show-clock` (`tick!`, `:188-245`): after `show-time/publish!`, `dark-latch/release!` the state's `:latch-gen`. `plan-iteration` reads `:estop?` and dispatches `:vibe/estop-on`.
+- `services.show-clock` (`tick!`, `:188-245`): after `show-time/publish!`, `dark-latch/release!` the state's `:latch-gen`, unless E-STOP is on in that state. `plan-iteration` reads `:estop?` and dispatches `:vibe/estop-on`.
+- `events.handlers.connection`: Stream releases the latch only outside E-STOP; E-STOP's clear does it otherwise. `latching/stamps?` no longer stamps input releases (nothing bindable releases the latch), and `triggers` carries no stamp.
 - `events.handlers.timing`: `wrap-blackout` → `wrap-dark`; Play refuses during E-STOP with `notice/estop-hint`; `:transport/stop :reason :estop` keeps nothing, `:blackout` as today.
 - `animation.cue-timing`: **NEW** public `let-go-all [playback]` over `let-go-of-held`.
 - Guards (`projector.clj`, `zone_patterns.clj`, `multi_engine.clj`, `timing.clj:132`): read `ex/estop?`; the starts (`grid.clj`, `shows.clj`, `timeline.clj`) pass `ex/start-opts`. `persistent/reset-session` keeps `:estop?`, `:blackout?` and `:latch-gen`.
-- `events.latching/wrap-latch-gen` **NEW**, outermost in `events.core/handle-event-pipeline`: a BLACKOUT-engaging event writes its generation to state whatever its handler did (a learn that took the press, a repeat), so no BLACKOUT leaves the latch engaged.
+- `events.latching/wrap-latch-gen` **NEW**, outermost in `events.core/handle-event-pipeline`: a BLACKOUT-engaging event passes its generation on to what it dispatches, and the chain's last event writes it to state, whatever the handlers did (a learn that took the press, a repeat), so no BLACKOUT leaves the latch engaged, and no state the press hasn't darkened yet carries it (review: a tick between the pointer's write and the press's would have released it onto the lit look).
 - `events.handlers.triggers/still-holds?` (`:118`): BLACKOUT holds nothing, so a press with no release before it presses again.
 - Recording (`recording.clj:204`, `:276`, `:291`, `recording_takes.clj:679`): unchanged, on BLACKOUT's flag: a take's BLACKOUT spans its press to the next start. E-STOP isn't recorded as a span (it lets every cue go).
 - Views: `toolbar.clj` `estop-button` (today's style, `.estop-btn`), a plain `blackout-button` (`.blackout-btn`, lit `.blackout-btn-on`), no ▶/■; `title_bar.clj` Transport → E-STOP (Esc); words in `subs.clj` `dark-status`, `subs/vibes.clj`, `vibe_pads.clj`, `now_playing.clj`, `projectors.clj`, `keyboard_settings.clj`, `hazard.clj`, `notice.clj`; `css/buttons.clj`.
@@ -81,7 +82,7 @@ BLACKOUT is one sticky mode with a 1 s hold, because dark-means-dark made the on
 | `[:vibe-runtime :estop?]` **NEW** | app state, session | `engine/press :estop`, `engine/estop-on` (on); E-STOP's hold release (off); kept by `reset-session` | no (`state/history.clj` roots) |
 | `[:vibe-runtime :blackout?]` | app state, session | `engine/blackout` (on); `timing/wrap-dark` (off, on a playing result); kept by `reset-session` | no |
 | `[:vibe-runtime :held :estop]` **NEW** | app state, session | `engine/press :estop` while on; dropped by `release`, `release-all`, the watchdog | no |
-| `[:vibe-runtime :latch-gen]` **NEW** | app state, session | `handlers.vibes` on a BLACKOUT press with a stamp, outside E-STOP; read by the show clock | no |
+| `[:vibe-runtime :latch-gen]` **NEW** | app state, session | `latching/wrap-latch-gen`, on the last event of a BLACKOUT press's chain; read by the show clock, which releases it only outside E-STOP | no |
 
 ## 6. Events and effects
 
@@ -99,7 +100,7 @@ BLACKOUT is one sticky mode with a 1 s hold, because dark-means-dark made the on
 1. No BLACKOUT press ever brings light back.
 2. While `:estop?`, `:playing?` is false after every event, and the test pattern is masked.
 3. Clearing E-STOP leaves `:active-cues` empty and `:playing?` false.
-4. The latch BLACKOUT engaged is released only from a tick that published a snapshot of a state that holds its `:latch-gen`; never during E-STOP.
+4. The latch BLACKOUT engaged is released only from a tick that published a snapshot of a state that holds its `:latch-gen`, a state the press has darkened; never during E-STOP.
 5. `:blackout?` is false after any event whose result plays.
 
 ## 8. Tests (named test vars + fixtures)
@@ -122,4 +123,4 @@ BLACKOUT is one sticky mode with a 1 s hold, because dark-means-dark made the on
 ## As built
 
 - **S1** (77cbf4bb): the ▶/■ toolbar button and `{:type :stop-all}` gone; Retrigger's tooltip names R.
-- **S2**: as §4. The toolbar reads `[↻] | [E-STOP] [BLACKOUT] | Trigger …` (`debug-output/gallery/tab-perform.png`, the headless gallery). Frames: `cue_timing` changes only which intents a start keeps; a contact sheet of item-zones' [0 0] on master and on the branch is byte-identical (`debug-output/estop-sheet-*.png`). The trigger walk's I-1 now counts a vibe voice as a cell's holder: after File → New, the starter vibe's HIT pool plays a cell the walk holds by key (the shrunk case fails on master too).
+- **S2**: as §4. Review (`review-safety.md`, `review-quality.md`) fixed: the generation carried to the chain's last, dark state (F1), E-STOP's clear leaving BLACKOUT on (F2), the vibe-removal branch skipped during E-STOP (F3), a solo FLASH's ducked bed held (F4), the latch released by the tick or Stream only outside E-STOP (F6, F7), input releases no longer stamped (F9), the reads through `ex/estop?`, `ex/blackout?` and `subs/estop-on?`, `darken` shared by E-STOP and BLACKOUT, `restore-hold-ms` → `clear-hold-ms`. Left for the owner: F8, a MIDI Clock Start, MMC Play or timecode taking a show over ends BLACKOUT as a person's start does (they're the operator's own setup; refusing them would need its own rule). The toolbar reads `[↻] | [E-STOP] [BLACKOUT] | Trigger …` (`debug-output/gallery/tab-perform.png`, the headless gallery). Frames: `cue_timing` changes only which intents a start keeps; a contact sheet of item-zones' [0 0] on master and on the branch is byte-identical (`debug-output/estop-sheet-*.png`). The trigger walk's I-1 now counts a vibe voice as a cell's holder: after File → New, the starter vibe's HIT pool plays a cell the walk holds by key (the shrunk case fails on master too).

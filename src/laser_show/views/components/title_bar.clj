@@ -148,7 +148,7 @@
 (defn- transport-menu-items
   [context]
   (let [playing? (fx/sub-ctx context subs/playing?)
-        estop? (:on? (fx/sub-ctx context subs/estop-control))]
+        estop? (fx/sub-ctx context subs/estop-on?)]
     [{:fx/type :menu-item
       :text (if playing? "Stop" "Play")
       :accelerator [:space]
