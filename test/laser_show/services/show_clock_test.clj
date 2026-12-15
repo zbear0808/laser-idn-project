@@ -1588,3 +1588,20 @@
       (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
+
+(deftest tick-carries-each-cues-step-test
+  (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] [] []]
+                                                    :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
+          [1 0] (cue :square)})
+  (is (= {} (:target-steps (show-clock/tick! 0))) "nothing playing: no steps")
+  (trigger! 0 0)
+  (trigger! 1 0)
+  (is (= {[0 0] 0} (:target-steps (show-clock/tick! 16666667))) "the stepping cue's step by its cell; the other has none")
+  (show-clock/tick! 516666667)
+  (let [s (show-clock/tick! 1016666667)
+        frames (some #(when (= [0 0] (:cell %)) (:zone-frames %)) (:cues s))]
+    (is (= {[0 0] 4} (:target-steps s)) "a second at 120 BPM is 2 beats: step 4, unwrapped")
+    (is (= [:auto/left] (keys frames)) "step 4 of 4 plays step 0's Left"))
+  (let [s (show-clock/tick! 1516666667)]
+    (is (= {[0 0] 6} (:target-steps s)) "a rest has its step too")
+    (is (= {} (some #(when (= [0 0] (:cell %)) (:zone-frames %)) (:cues s))) "and draws nothing")))

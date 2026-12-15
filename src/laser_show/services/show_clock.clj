@@ -48,6 +48,13 @@
       (output-errors/report! [:render cell] e)
       {:cell cell :run run :zone-frames {}})))
 
+(defn- cue-steps
+  [cues]
+  (reduce (fn [m {:keys [cell zone-frames]}]
+            (if-some [k (:target-step (meta zone-frames))] (assoc m cell k) m))
+          {}
+          cues))
+
 (defn- show-automation
   [cues]
   (when-let [shows (seq (filter :automation cues))]
@@ -234,6 +241,7 @@
                                              :recording (:recording runtime)
                                              :routing routing
                                              :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
+                                             :target-steps (cue-steps cues)
                                              :engine-inputs (me/engine-inputs state wall-ms)
                                              :composed composed
                                              :preview (delay (frame-service/preview-data cues composed))))

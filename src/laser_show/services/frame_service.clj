@@ -17,6 +17,7 @@
             [laser-show.common.util :as u]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -172,15 +173,18 @@
       {}
       (cond
         (= :preset (:type item))
-        (let [target (:target (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback))]
+        (let [res (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback)
+              target (:target res)]
           (ze/log-once [:resolve-item (:id item)]
                        (format "[zone-debug] resolve-item: id=%s target=%s" (:id item) target))
-          (if-let [frame (render-preset-instance item timing-ctx)]
-            (let [frame-with-fx (apply-item-effects frame item timing-ctx)]
-              (if (seq frame-with-fx)
-                {target frame-with-fx}
-                {}))
-            {}))
+          (if (:rest? res)
+            {}
+            (if-let [frame (render-preset-instance item timing-ctx)]
+              (let [frame-with-fx (apply-item-effects frame item timing-ctx)]
+                (if (seq frame-with-fx)
+                  {target frame-with-fx}
+                  {}))
+              {})))
 
         (chains/group? item)
         (let [res (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback)
@@ -352,9 +356,9 @@
 (declare render-frames)
 
 (defn generate-frames-by-zone
-  "A cue's frames, {target frame} for the targets that rendered (metadata
-   :zone-steps when zone patterns ran): items as routing.targets/resolve-item
-   sends them, then the zone stage, then the global point effects."
+  "A cue's frames, {target frame}: items as targets/resolve-item sends them
+   (the cue's own target at its step), the zone stage, the global point
+   effects. Meta :zone-steps from patterns, :target-step k from steps."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
@@ -381,11 +385,17 @@
                  (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
                    (u/removev no-light? playing)
                    playing))
-         fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if (:loop cue-chain)
                       (assoc timing-ctx :window-beats (model/window-beat (:effective-beats timing-ctx) cue-chain))
                       timing-ctx)
+         ts (:target-steps cue-chain)
+         target-step (when ts
+                       (target-steps/step ts {:beats {:cue (playback/window-beats timing-ctx)
+                                                      :global (cue-timing/finite-or (:effective-beats global-ctx) 0.0)}
+                                              :pulses (or (:pulses timing-ctx) (:pulses global-ctx))}))
+         fallback (targets/cue-fallback (:target cue-chain) column-target show-target nil
+                                        (when ts (target-steps/target-at ts target-step)))
          timeline? (cue-chains/timeline-cue? cue-chain)
          item-key-frames (u/keepv
                          (fn [item]
@@ -423,7 +433,7 @@
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
-       (or item-points? (seq steps))
+       (or item-points? (seq steps) ts)
        (with-meta (cond-> {}
                     item-points? (assoc :item-points (reduce zone-remap/rekey-item-points
                                                              (into []
@@ -432,7 +442,8 @@
                                                                              [(:id item) (update-vals by-zone count)])))
                                                                    (map vector items item-key-frames))
                                                              (:fs stage)))
-                    (seq steps) (assoc :zone-steps steps))))))
+                    (seq steps) (assoc :zone-steps steps)
+                    ts (assoc :target-step target-step))))))
 
 (defn- ref-frames
   [cues]
