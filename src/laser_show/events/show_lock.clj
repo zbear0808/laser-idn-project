@@ -45,6 +45,7 @@
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
     :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
+    :step-grid/set-setting :target-steps/add :target-steps/remove
     :rekordbox-import/apply})
 
 (def ^:private chain-edit-namespaces

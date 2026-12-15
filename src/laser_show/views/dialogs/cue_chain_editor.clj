@@ -304,14 +304,12 @@
                              :id "target-chip-cue"
                              :from-id "target-from-cue"
                              :scope :cue
+                             :cue-key [col row]
                              :own (:target cue-chain)
                              :inherited (targets/cue-fallback nil (fx/sub-ctx context routing-subs/column-target col)
                                                               (fx/sub-ctx context routing-subs/default-target) col)
                              :on-set {:event/type :cue-chain/set-target :col col :row row}
                              :tooltip cue-target-tooltip}
-                            {:fx/type zone-pattern-editor/pattern-field
-                             :id "pattern-chip-cue"
-                             :cue-key [col row]}
                             {:fx/type zone-pattern-editor/reroute-field
                              :cue-key [col row]}
                             {:fx/type common/trigger-mode-dropdown

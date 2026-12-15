@@ -77,7 +77,36 @@
       (is (not-any? #{:combine :inherit} (kinds rows)))
       (is (:checked? (row rows :group :auto/left)))
       (is (:checked? (row rows :group :graphics)))
-      (is (not (:checked? (row rows :group :crowd)))))))
+      (is (not (:checked? (row rows :group :crowd))))))
+  (testing "a steps row's (the steps window's Change ▸ and + Row): All and the groups, ticked by the rows, no Every laser"
+    (let [rows (target-control/menu-model (assoc ctx :scope :steps :lane [:auto/left :graphics]))]
+      (is (= :all (:ref (first rows))))
+      (is (not-any? #{:combine :inherit :action} (kinds rows)))
+      (is (not-any? #(= :lane/lasers (:ref %)) rows))
+      (is (:checked? (row rows :group :graphics)))
+      (is (:audience? (row rows :group :crowd)) "the audience still marked"))))
+
+(deftest cue-menu-has-steps-rows-test
+  (let [actions (fn [rows] (mapv #(select-keys % [:id :text :checked? :event]) (filter #(= :action (:kind %)) rows)))]
+    (testing "a cue without steps ends in Steps…, which adds them"
+      (let [rows (target-control/menu-model (assoc ctx :scope :cue :cue-key [0 0]))]
+        (is (= [:separator :combine :separator :action] (take-last 4 (kinds rows))))
+        (is (= [{:id "target-steps-add" :text "Steps…" :event {:event/type :target-steps/add :cue-key [0 0]}}]
+               (actions rows)))))
+    (testing "with steps: Edit steps… (ticked) and Remove steps; no other row ticked"
+      (let [rows (target-control/menu-model (assoc ctx :scope :cue :cue-key [:show :u] :own :auto/left :steps? true))]
+        (is (= [{:id "target-steps-edit" :text "Edit steps…" :checked? true :event {:event/type :step-grid/open :cue-key [:show :u]}}
+                {:id "target-steps-remove" :text "Remove steps" :event {:event/type :target-steps/remove :cue-key [:show :u]}}]
+               (actions rows)))
+        (is (not-any? :checked? (remove #(= :action (:kind %)) rows)) "Inherit and the groups unticked: the steps set it")))
+    (testing "only a cue's menu: not a column's, an item's or the show default's, nor a cue's with no key"
+      (doseq [scope [:column :item :group :track :clip :show :preview]]
+        (is (empty? (actions (target-control/menu-model (assoc ctx :scope scope :cue-key [0 0])))) (name scope)))
+      (is (empty? (actions (target-control/menu-model (assoc ctx :scope :cue))))))
+    (testing "the rows' items: each action sends its event, with its id"
+      (let [items (target-control/menu-items (target-control/menu-model (assoc ctx :scope :cue :cue-key [0 0])) {:event/type :cue-chain/set-target})]
+        (is (= {:fx/type :menu-item :id "target-steps-add" :text "   Steps…" :on-action {:event/type :target-steps/add :cue-key [0 0]}}
+               (last items)))))))
 
 (deftest combine-rows-toggle-test
   (let [combine (fn [own] (:rows (some #(when (= :combine (:kind %)) %) (target-control/menu-model (assoc ctx :own own)))))]
@@ -100,10 +129,14 @@
 (deftest chip-text-test
   (let [{:keys [names]} ctx]
     (testing "the full chip: the target's text, an inherited one in brackets"
-      (is (= "Left + Graphics" (target-control/chip-text names [:auto/left :graphics] nil false)))
-      (is (= "(Left)" (target-control/chip-text names nil {:target :auto/left} false)))
-      (is (= "(All)" (target-control/chip-text names nil nil false)) "nothing inherited: All"))
+      (is (= "Left + Graphics" (target-control/chip-text names [:auto/left :graphics] nil false nil)))
+      (is (= "(Left)" (target-control/chip-text names nil {:target :auto/left} false nil)))
+      (is (= "(All)" (target-control/chip-text names nil nil false nil)) "nothing inherited: All"))
     (testing "the timeline's compact chip: just the names"
-      (is (= "Graphics + Left" (target-control/chip-text names [:auto/left :graphics] nil true))
+      (is (= "Graphics + Left" (target-control/chip-text names [:auto/left :graphics] nil true nil))
           "in the target's own order (normal form)")
-      (is (= "Graphics" (target-control/chip-text names :graphics nil true))))))
+      (is (= "Graphics" (target-control/chip-text names :graphics nil true nil))))
+    (testing "a cue with steps: what they are (target-steps/describe)"
+      (is (= "Steps · 4 · Left Graphics · 2 a beat"
+             (target-control/chip-text names nil {:target :auto/left} false
+                                       {:rows [:auto/left :graphics] :steps [[:auto/left] [] [:graphics] []] :rate 2.0}))))))

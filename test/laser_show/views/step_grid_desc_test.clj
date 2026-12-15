@@ -1,39 +1,26 @@
 (ns laser-show.views.step-grid-desc-test
-  "What the step grid window says for a state, as descriptions
-   (test-support.desc): each row's name, the guard while the pattern's
-   keyframes are on, and the fold beside the pattern window's.
-   Clicking, dragging and typing a pattern is
+  "What the steps window says for a state, as descriptions
+   (test-support.desc): each row's name, the guard while the show lock is on,
+   the warnings and the fold. Clicking, dragging and typing steps is
    laser-show.ui-test.step-grid-test's."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.test-support.desc :as desc]
-            [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
+            [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]))
 
-(def ^:private cue-target
-  {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
+(defn- steps-path [& ks] (into [:chains :cue-chains [0 0] :target-steps] ks))
 
-(defn- pattern-path [& ks] (into [:chains :cue-chains [0 0] :zone-patterns 0] ks))
-
-(defn- grid-on-a1
-  [zones]
+(defn- steps-on-a1
+  [rows]
   (-> (desc/starter-state)
       (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-      (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                [(-> (zone-patterns/preset-instance :steps :cue)
-                     (assoc :id (:effect-instance-id cue-target))
-                     (assoc-in [:params :zones] zones))])
-      (desc/run {:event/type :step-grid/open :target cue-target})))
+      (desc/run {:event/type :target-steps/add :cue-key [0 0]})
+      (assoc-in (steps-path :rows) rows)))
 
 (defn- step-grid-window
   [state]
   (desc/render (desc/context state) {:fx/type step-grid-dialog/step-grid-editor-dialog}))
-
-(defn- pattern-window
-  [state]
-  (desc/render (desc/context state) {:fx/type zone-pattern-dialog/zone-pattern-editor-dialog}))
 
 (defn- row-texts
   [tree n]
@@ -44,41 +31,54 @@
   (boolean (some #(and (true? (:disable %)) (desc/by-id (dissoc % :disable) "step-grid-body")) (desc/descs tree))))
 
 (defn- hints
-  [trees]
-  (into [] (comp (mapcat #(desc/with-class % "zone-pattern-hint")) (keep :text)) trees))
+  [tree]
+  (into [] (keep :text) (desc/with-class tree "zone-pattern-hint")))
+
+(def ^:private three-lasers
+  (into {} (for [k (range 1 4)]
+             [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k) :enabled? true :zone-groups []}])))
 
 (deftest rows-say-their-names-test
-  (let [s0 (grid-on-a1 [:auto/left :auto/right :auto/center])
+  (let [s0 (steps-on-a1 [:auto/left :auto/right :auto/center])
         tree (step-grid-window s0)]
+    (is (= "Steps — Cue A1 \"Beams\"" (some :title (desc/descs tree))))
     (is (= ["Left" "Right" "Center"] (row-texts tree 3)))
-    (is (nil? (desc/by-id tree "step-grid-lane-note")) "no lane note: nothing shares a lane or goes nowhere")
     (is (false? (disables-the-body? tree)))
-    (testing "while the pattern's keyframes are on, the grid is greyed out and says why"
-      (let [tree (step-grid-window (assoc-in s0 (pattern-path :keyframe-modulator) {:enabled? true :keyframes []}))]
-        (is (= "This pattern's keyframes are on. Switch them off to edit its grid." (:text (desc/by-id tree "step-grid-guard"))))
+    (is (nil? (desc/by-id tree "step-grid-guard")))
+    (testing "while the show lock is on, the grid is greyed out and says why"
+      (let [tree (step-grid-window (assoc-in s0 [:ui :show-lock?] true))]
+        (is (= "The show lock is on. Unlock it on the Perform tab to edit these steps." (:text (desc/by-id tree "step-grid-guard"))))
         (is (true? (disables-the-body? tree)))))
-    (testing "a pattern that isn't a grid yet, Every laser over three lasers: a row per laser, and the fold says where they
-              go. Each window asks the fold for the lane it shows, the same one after each rate (reactivity plan 37)"
-      (let [lanes (atom [])
+    (testing "a row whose group is gone: a warning (target-steps/warnings)"
+      (let [tree (step-grid-window (assoc-in s0 (steps-path :rows) [:auto/left :group/gone]))]
+        (is (= "These steps list Gone, which no longer exists" (:text (desc/by-id tree "step-grid-warning-0"))))))
+    (testing "the rate's words, at each rate"
+      (doseq [[rate words] [[0.5 "1 every 2 beats"] [0.25 "1 every 4 beats"] [2.0 "2 a beat"]]]
+        (is (= [words] (hints (step-grid-window (assoc-in s0 (steps-path :rate) rate)))) (str "rate " rate))))
+    (testing "the fold says where the rows go on this rig, and asks for the rows it shows, the same after each rate
+              (reactivity plan 37)"
+      (let [rows (atom [])
             sub-ctx fx/sub-ctx
             s (-> s0
-                  (assoc :projectors (into {} (for [k (range 1 4)]
-                                                [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
-                                                                        :enabled? true :zone-groups []}])))
-                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                            [(assoc (zone-patterns/preset-instance :chase :cue) :id (:effect-instance-id cue-target))])
-                  (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}))
-            windows (fn [s] [(step-grid-window s) (pattern-window s)])]
+                  (assoc :projectors three-lasers)
+                  (assoc-in (steps-path :rows) [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3]))]
         (with-redefs [fx/sub-ctx (fn [context f & args]
-                                   (when (= f routing-subs/pattern-fold) (swap! lanes conj (first args)))
+                                   (when (= f routing-subs/steps-fold) (swap! rows conj (first args)))
                                    (apply sub-ctx context f args))]
-          (let [[grid pattern] (windows s)]
+          (let [tree (step-grid-window s)]
             (is (= "This rig (3 lasers): Laser 1 is Laser 1; Laser 2 Laser 2; Laser 3 Laser 3."
-                   (:text (desc/by-id grid "step-grid-fold"))))
-            (is (= ["Laser 1" "Laser 2" "Laser 3"] (row-texts grid 3)))
-            (is (= "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right." (:text (desc/by-id pattern "zone-pattern-fold")))))
-          (doseq [[rate words] [[0.5 "1 step every 2 beats"] [0.25 "1 step every 4 beats"] [2.0 "2 steps a beat"]]]
-            (is (= [words words] (hints (windows (assoc-in s (pattern-path :params :rate) rate)))) (str "each window at rate " rate))))
-        (is (<= 6 (count @lanes)) "each window, at each rate")
-        (is (= #{[:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] [:lane/lasers]} (set @lanes)) "the grid's rows, and the pattern's lane: never params")
-        (is (every? vector? @lanes))))))
+                   (:text (desc/by-id tree "step-grid-fold"))))
+            (is (= ["Laser 1" "Laser 2" "Laser 3"] (row-texts tree 3))))
+          (doseq [rate [0.5 0.25 2.0]]
+            (step-grid-window (assoc-in s (steps-path :rate) rate))))
+        (is (<= 4 (count @rows)) "the window, at each rate")
+        (is (= #{[:auto.laser/p1 :auto.laser/p2 :auto.laser/p3]} (set @rows)) "the rows: never the steps")
+        (is (every? vector? @rows))))))
+
+(deftest a-cue-without-steps-says-so-test
+  (let [s (-> (steps-on-a1 [:auto/left :auto/right])
+              (update-in [:chains :cue-chains [0 0]] dissoc :target-steps))
+        tree (step-grid-window s)]
+    (is (= "This cue has no steps." (:text (desc/by-id tree "step-grid-missing"))))
+    (is (nil? (desc/by-id tree "step-grid-body")))
+    (is (some? (desc/by-id tree "step-grid-close")))))

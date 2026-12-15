@@ -93,13 +93,11 @@
                        :id "target-chip-cue"
                        :from-id "target-from-cue"
                        :scope :cue
+                       :cue-key play-key
                        :own (:target show)
                        :inherited (targets/cue-fallback nil nil (fx/sub-ctx context routing-subs/default-target))
                        :on-set {:event/type :timeline/set-cue-target :show-id show-id}
                        :tooltip "Where the show's content goes, unless a clip, a group or a track sets its own"}
-                      {:fx/type zone-pattern-editor/pattern-field
-                       :id "pattern-chip-cue"
-                       :cue-key play-key}
                       {:fx/type zone-pattern-editor/reroute-field
                        :cue-key play-key}
                       {:fx/type :region

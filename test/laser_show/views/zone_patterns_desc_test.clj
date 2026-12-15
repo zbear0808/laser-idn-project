@@ -1,22 +1,21 @@
 (ns laser-show.views.zone-patterns-desc-test
   "Zone patterns as the views describe them for a state (test-support.desc):
-   the cue editor's Pattern chip names the places in its styles, and the
-   pattern pads show for a pattern stored anywhere. Choosing, playing and learning them is
-   laser-show.ui-test.zone-patterns-test's."
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
+   the cue editor's footer has no Pattern chip, its Reroute chip says what it
+   moves, and the pattern pads show for a pattern stored anywhere. Playing and
+   learning them is laser-show.ui-test.zone-patterns-test's."
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
-(deftest footer-chip-menu-names-the-places-test
-  (testing "the styles' lanes say Left and Right (zone maps removal Q1)"
+(deftest footer-has-no-pattern-chip-test
+  (testing "a cue's steps are its Target menu's (target steps P2): the footer has no Pattern chip"
     (let [state (desc/run (desc/starter-state) {:event/type :cue-chain/open-editor :col 0 :row 0})
           tree (desc/render (desc/context state) {:fx/type cue-editor/cue-chain-editor-dialog})]
-      (is (= ["None" "Alternate   Left ⇄ Right" "Chase   across every laser" "Ping-pong   across every laser"
-              "Random   across every laser" "Shift   Left → Right" "Swap   Left ⇄ Right (what's in them)" ""
-              "Step grid…" "Edit pattern…"]
-             (mapv #(str/trim (str/replace (str (:text %)) #"^✓ " "")) (:items (desc/by-id tree "pattern-chip-cue"))))))))
+      (is (nil? (desc/by-id tree "pattern-chip-cue")))
+      (is (= {:event/type :target-steps/add :cue-key [0 0]}
+             (:on-action (last (:items (desc/by-id tree "target-chip-cue")))))
+          "the Target menu ends in Steps…"))))
 
 (deftest stored-pattern-shows-pads-without-running-test
   (let [s0 (desc/starter-state)

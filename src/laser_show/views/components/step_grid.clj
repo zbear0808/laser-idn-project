@@ -1,32 +1,29 @@
 (ns laser-show.views.components.step-grid
-  "The step grid window's parts: the body (one pane taking the mouse, so a drag paints
-   across cells, #step-cell-<row>-<step>), the row labels, the step numbers, + Row and
-   the toolbar; the playhead is drawn from the show clock's newest tick, never app
-   state. key-event is a pure fn; the body turns its mouse into a press's events on the
-   FX thread."
+  "The steps window's parts, for a cue's steps (its :cue-key): the body (one pane
+   taking the mouse, so a drag paints across cells, #step-cell-<row>-<step>), the row
+   labels, the step numbers, + Row and the toolbar; the playhead is drawn from the show
+   clock's newest tick, never app state. key-event is a pure fn; the body turns its
+   mouse into a press's events on the FX thread."
   (:require [cljfx.api :as fx]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.text :as phrases]
+            [laser-show.css.canvas :as canvas]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.subs :as subs]
-            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
            [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Labeled]
-           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
-           [javafx.scene.paint Color]))
+           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]))
 
 (def cell-w "A cell's width, px: 32 steps fit the window." 22.0)
 (def cell-h "A cell's height, px." 26.0)
@@ -34,8 +31,8 @@
 (def ^:private numbers-h 18.0)
 
 (defn- key-event
-  [code {:keys [shift? shortcut?]} target]
-  (let [ev (fn [type & {:as more}] (merge {:event/type type :target target} more))]
+  [code {:keys [shift? shortcut?]} cue-key]
+  (let [ev (fn [type & {:as more}] (merge {:event/type type :cue-key cue-key} more))]
     (cond
       shortcut? (condp = code
                   KeyCode/C (ev :step-grid/copy)
@@ -57,9 +54,9 @@
               nil))))
 
 (defn- on-key
-  [target]
+  [cue-key]
   (fn [^KeyEvent e]
-    (when-let [event (key-event (.getCode e) {:shift? (.isShiftDown e) :shortcut? (.isShortcutDown e)} target)]
+    (when-let [event (key-event (.getCode e) {:shift? (.isShiftDown e) :shortcut? (.isShortcutDown e)} cue-key)]
       (.consume e)
       (events/dispatch! event))))
 
@@ -120,8 +117,8 @@
     (.consume e)
     (when (= MouseButton/PRIMARY (.getButton e))
       (when-let [[row step :as at] (body-cell node e)]
-        (let [{:keys [editor-id target]} (.getUserData node)
-              address {:editor-id editor-id :target target}
+        (let [{:keys [editor-id cue-key]} (.getUserData node)
+              address {:editor-id editor-id :cue-key cue-key}
               {:keys [gesture-id]} (gesture/capture! node address #(events/dispatch! (paint-end-event %1 %2))
                                                      :last-cell at)]
           (events/dispatch! (assoc address :event/type :step-grid/paint-start
@@ -151,7 +148,7 @@
     (gesture/finish! (.getSource e) nil :release)))
 
 (defn- grid-body
-  [{:keys [editor-id target grid]}]
+  [{:keys [editor-id cue-key grid]}]
   (let [{:keys [rows lit length cursor params]} grid
         n (count rows)
         w (* length cell-w)
@@ -164,11 +161,11 @@
       :min-width w :pref-width w :max-width w
       :min-height h :pref-height h :max-height h
       :style-class ["step-grid-body"]
-      :user-data {:editor-id editor-id :target target :rows n :length length}
+      :user-data {:editor-id editor-id :cue-key cue-key :rows n :length length}
       :on-mouse-pressed body-pressed!
       :on-mouse-dragged body-dragged!
       :on-mouse-released body-released!
-      :on-key-pressed (on-key target)
+      :on-key-pressed (on-key cue-key)
       :children (into (mapv (fn [[k kind]] (line k kind h)) (sort (beat-lines params length)))
                       (for [r (range n)
                             k (range length)]
@@ -178,8 +175,8 @@
                     (Platform/runLater #(.requestFocus node)))})))
 
 (defn- playing-step
-  [snapshot id]
-  (get-in (clock-view/fresh-tick snapshot) [:zone-steps id]))
+  [snapshot cue-key]
+  (get-in (clock-view/fresh-tick snapshot) [:target-steps cue-key]))
 
 (defn- now-text
   [step length]
@@ -187,27 +184,24 @@
     (str "Step " (inc (mod (long step) (long length))) " of " length)
     "Not playing"))
 
-(def ^:private playhead-fill (Color/web "#4C9AFF" 0.35))
-(def ^:private playhead-edge (Color/web "#FFFFFF" 0.9))
-
 (defn- redraw-playhead!
-  [^Canvas canvas snapshot {:keys [id length]}]
+  [^Canvas canvas snapshot {:keys [cue-key length]}]
   (let [^GraphicsContext gc (.getGraphicsContext2D canvas)
         w (.getWidth canvas)
         h (.getHeight canvas)
-        step (playing-step snapshot id)]
+        step (playing-step snapshot cue-key)]
     (.clearRect gc 0 0 w h)
     (when (and (number? step) (pos? (long length)))
       (let [x (* (double (mod (long step) (long length))) cell-w)]
-        (.setFill gc playhead-fill)
+        (.setFill gc canvas/step-playhead-fill)
         (.fillRect gc x 0 cell-w h)
-        (.setStroke gc playhead-edge)
+        (.setStroke gc canvas/step-playhead-edge)
         (.setLineWidth gc 2.0)
         (.strokeRect gc (+ x 1.0) 1.0 (- cell-w 2.0) (- h 2.0))))))
 
 (defn- playhead
   [{:keys [grid]}]
-  (let [{:keys [id length rows]} grid]
+  (let [{:keys [cue-key length rows]} grid]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-playhead!
      :desc {:fx/type :canvas
@@ -216,44 +210,44 @@
             :height (max 1.0 (* (count rows) cell-h))
             :mouse-transparent true
             :style-class ["step-playhead"]
-            :user-data {:id id :length length}}}))
+            :user-data {:cue-key cue-key :length length}}}))
 
 (defn- redraw-now!
-  [^Labeled node snapshot {:keys [id length]}]
-  (clock-view/set-text! node (now-text (playing-step snapshot id) length)))
+  [^Labeled node snapshot {:keys [cue-key length]}]
+  (clock-view/set-text! node (now-text (playing-step snapshot cue-key) length)))
 
 (defn now-line
-  "\"Step 5 of 8\" while the pattern plays, \"Not playing\" while it
+  "\"Step 5 of 8\" while the cue plays, \"Not playing\" while it
    doesn't (#step-grid-now). Props: :grid."
   [{:keys [grid]}]
-  (let [{:keys [id length]} grid]
+  (let [{:keys [cue-key length]} grid]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-now!
      :desc {:fx/type :label
             :id "step-grid-now"
             :text (now-text nil length)
             :min-width :use-pref-size
-            :user-data {:id id :length length}
+            :user-data {:cue-key cue-key :length length}
             :style-class ["label" "zone-pattern-now"]}}))
 
 (defn- ref-items
   [menu-rows rows event]
   (into []
-        (keep (fn [{:keys [kind text checked? target]}]
+        (keep (fn [{:keys [kind text checked? target audience?]}]
                 (case kind
                   :header {:fx/type :menu-item :text text :disable true :style-class ["menu-item" "target-menu-header"]}
                   :separator {:fx/type :separator-menu-item}
-                  (:ref :group) (when-not (= :lane/lasers target)
-                                  {:fx/type :menu-item
-                                   :text (str (if checked? "✓ " "   ") text)
-                                   :disable (boolean (some #{target} rows))
-                                   :on-action (event target)})
+                  (:ref :group) (cond-> {:fx/type :menu-item
+                                         :text (str (if checked? "✓ " "   ") text (when audience? " · audience"))
+                                         :disable (boolean (some #{target} rows))
+                                         :on-action (event target)}
+                                  audience? (assoc :style-class ["menu-item" "target-menu-audience"]))
                   nil)))
         menu-rows))
 
 (defn- row-menu
-  [target ref menu-rows rows]
-  (let [ev (fn [type & {:as more}] (merge {:event/type type :target target :row ref} more))]
+  [cue-key ref menu-rows rows]
+  (let [ev (fn [type & {:as more}] (merge {:event/type type :cue-key cue-key :row ref} more))]
     {:fx/type :context-menu
      :items [{:fx/type :menu
               :text "Change"
@@ -270,9 +264,9 @@
              {:fx/type :menu-item :text "Remove row" :on-action (ev :step-grid/remove-row)}]}))
 
 (defn- row-labels
-  [{:keys [fx/context target grid]}]
+  [{:keys [fx/context cue-key grid]}]
   (let [rows (mapv :ref (:rows grid))
-        menu-rows (target-control/menu-model (assoc (target-control/menu-context context) :scope :pattern :lane rows))]
+        menu-rows (target-control/menu-model (assoc (target-control/menu-context context) :scope :steps :lane rows))]
     {:fx/type :v-box
      :min-width label-w :pref-width label-w :max-width label-w
      :children (-> [{:fx/type :region :min-height numbers-h :pref-height numbers-h :max-height numbers-h}]
@@ -284,23 +278,23 @@
                                          :max-width label-w
                                          :style-class ["label" "step-row-label"]
                                          :tooltip {:fx/type :tooltip :text (str text ". Right-click for the row's menu")}
-                                         :context-menu (row-menu target ref menu-rows rows)}))
+                                         :context-menu (row-menu cue-key ref menu-rows rows)}))
                          (:rows grid))
                    (conj (merge {:id "step-grid-add-row"
                                  :text "+ Row"
                                  :focus-traversable false
-                                 :items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :target target :ref ref}))}
+                                 :items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :cue-key cue-key :ref ref}))}
                                 (if (:next-row grid)
                                   {:fx/type :split-menu-button
                                    :style-class ["split-menu-button" "step-grid-add-row"]
                                    :tooltip {:fx/type :tooltip :text "Adds a row for Left, Right, then each laser; its menu, any group or laser"}
-                                   :on-action {:event/type :step-grid/add-row :target target}}
+                                   :on-action {:event/type :step-grid/add-row :cue-key cue-key}}
                                   {:fx/type :menu-button
                                    :style-class ["menu-button" "step-grid-add-row"]
                                    :tooltip {:fx/type :tooltip :text "Left, Right and each laser are rows: pick any other group or laser"}}))))}))
 
 (defn- step-numbers
-  [{:keys [target grid]}]
+  [{:keys [cue-key grid]}]
   (let [{:keys [length params]} grid
         lines (beat-lines params length)]
     {:fx/type :h-box
@@ -316,9 +310,9 @@
                                       (or (zero? k) (= :bar (get lines k))) (conj "step-number-bar"))
                        :context-menu {:fx/type :context-menu
                                       :items [{:fx/type :menu-item :text "Clear step"
-                                               :on-action {:event/type :step-grid/clear-step :target target :step k}}
+                                               :on-action {:event/type :step-grid/clear-step :cue-key cue-key :step k}}
                                               {:fx/type :menu-item :text "Light every row"
-                                               :on-action {:event/type :step-grid/fill-step :target target :step k}}]}}))}))
+                                               :on-action {:event/type :step-grid/fill-step :cue-key cue-key :step k}}]}}))}))
 
 (def ^:private start-names
   {:alternate "Alternate" :chase "Chase" :ping-pong "Ping-pong" :random "Random" :center-out "Center-out" :all-on "All on"})
@@ -343,23 +337,27 @@
 (defn- caption [text]
   {:fx/type :label :text text :min-width :use-pref-size :style-class ["label-secondary"]})
 
-(defn- control-keys
-  [target]
-  (assoc (select-keys target [:domain :entity-key :effect-instance-id]) :dialog-id :step-grid-editor))
+(def ^:private setting-specs
+  (param-controls/params-vector->map target-steps/settings))
+
+(defn- setting
+  [cue-key params k]
+  {:fx/type param-controls/param-control
+   :param-key k
+   :param-spec (get setting-specs k)
+   :current-value (get params k)
+   :on-change-event {:event/type :step-grid/set-setting :cue-key cue-key}
+   :on-text-event {:event/type :step-grid/set-setting :cue-key cue-key}
+   :label-width 90})
 
 (defn toolbar
-  "The step grid's toolbar: Length, Rate, Step on, Restart on, Offset (∿), Start from,
+  "The steps window's toolbar: Length, Rate, Step on, Offset, Count from and Restart
+   on (plain numbers and choices, each sending :step-grid/set-setting), Start from,
    Copy, Paste and Clear; it reads Paste's clip through its context."
-  [{:keys [fx/context target grid]}]
+  [{:keys [fx/context cue-key grid]}]
   (let [{:keys [length params]} grid
         can-paste? (fx/sub-ctx context subs/can-paste? :step-grid)
-        keys (control-keys target)
-        props {:current-params params
-               :params-map (param-controls/params-vector->map zone-patterns/pattern-parameters)
-               :on-change-event (assoc keys :event/type :chain/update-param)
-               :on-text-event (assoc keys :event/type :chain/update-param-from-text)
-               :modulator-event-base keys}
-        ev (fn [type & {:as more}] (merge {:event/type type :target target} more))]
+        ev (fn [type & {:as more}] (merge {:event/type type :cue-key cue-key} more))]
     {:fx/type :v-box
      :spacing 8
      :children
@@ -381,16 +379,17 @@
                                     (ev :step-grid/set-length :n n)))}]}
         {:fx/type :h-box
          :spacing 16
-         :alignment :top-left
-         :children [(zone-pattern-editor/control props :rate)
-                    {:fx/type :label :text (zone-pattern-editor/rate-words params) :min-height 26
+         :alignment :center-left
+         :children [(setting cue-key params :rate)
+                    {:fx/type :label :id "step-grid-rate-text" :text (target-steps/rate-text params)
                      :min-width :use-pref-size :style-class ["label" "label-hint" "zone-pattern-hint"]}
-                    (zone-pattern-editor/control props :step-on)]}
+                    (setting cue-key params :step-on)]}
         {:fx/type :h-box
          :spacing 16
-         :alignment :top-left
-         :children (cond-> [(zone-pattern-editor/control props :offset)]
-                     (= :clock (target-steps/step-on params)) (conj (zone-pattern-editor/control props :restart-on)))}
+         :alignment :center-left
+         :children (cond-> [(setting cue-key params :offset)]
+                     (= :clock (target-steps/step-on params)) (into [(setting cue-key params :clock)
+                                                                     (setting cue-key params :restart-on)]))}
         {:fx/type :h-box
          :spacing 6
          :alignment :center-left
@@ -406,38 +405,14 @@
                               (small-button "step-grid-clear" "Clear" "Clears every step: the rows and the length stay"
                                             (ev :step-grid/clear))]))}]))}))
 
-(defn moves-and-pads
-  "Moves (Z5's three radio buttons) and Follows the pattern pads (Z6-Q2 A:
-   a grid doesn't, until it is ticked), each showing what applies
-   (applied-value). Props: :target :grid."
-  [{:keys [target grid]}]
-  (let [keys (control-keys target)
-        on-change (assoc keys :event/type :chain/update-param)
-        params (:params grid)]
-    {:fx/type :v-box
-     :spacing 8
-     :children [{:fx/type zone-pattern-editor/moves-radios
-                 :current-params params
-                 :params-map (param-controls/params-vector->map zone-patterns/pattern-parameters)
-                 :on-change-event on-change}
-                {:fx/type applied-value/applied-control
-                 :property :selected
-                 :address [on-change :follow-pads?]
-                 :value (true? (:follow-pads? params))
-                 :on-change (fn [on?] (assoc on-change :param-key :follow-pads? :value on?))
-                 :desc {:fx/type :check-box
-                        :id "step-grid-follow-pads"
-                        :text "Follows the pattern pads"
-                        :focus-traversable false}}]}))
-
 (defn grid-view
   "The row labels and the grid (its numbers over its cells, the playhead
    over them), side by side; past 32 steps the grid scrolls sideways.
-   Props: :editor-id (the window's session) :target :grid."
-  [{:keys [editor-id target grid]}]
+   Props: :editor-id (the window's session) :cue-key :grid."
+  [{:keys [editor-id cue-key grid]}]
   {:fx/type :h-box
    :spacing 6
-   :children [{:fx/type row-labels :target target :grid grid}
+   :children [{:fx/type row-labels :cue-key cue-key :grid grid}
               {:fx/type :scroll-pane
                :id "step-grid-scroll"
                :h-box/hgrow :always
@@ -447,9 +422,9 @@
                :hbar-policy :as-needed
                :style-class ["scroll-pane-base" "step-grid-scroll"]
                :content {:fx/type :v-box
-                         :children [{:fx/type step-numbers :target target :grid grid}
+                         :children [{:fx/type step-numbers :cue-key cue-key :grid grid}
                                     {:fx/type :stack-pane
                                      :alignment :top-left
                                      :children [{:fx/type grid-body :fx/key [:body editor-id]
-                                                 :editor-id editor-id :target target :grid grid}
+                                                 :editor-id editor-id :cue-key cue-key :grid grid}
                                                 {:fx/type playhead :fx/key :playhead :grid grid}]}]}}]})

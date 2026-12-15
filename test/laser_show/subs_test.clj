@@ -438,7 +438,7 @@
           "Step 4b: an effect list takes a copied effects cell's effects")
       (is (= #{} (lit (with-clip {:type :cue-chain :data {:items []} :copied-at 1})))
           "Step 4b: an empty cell's clip, nowhere")
-      (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:zones [:auto/left] :steps [[:auto/left]]} :copied-at 1})))))))
+      (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:rows [:auto/left] :steps [[:auto/left]]} :copied-at 1})))))))
 
 (deftest effect-bank-follows-published-effects-test
   (let [scale (effects/get-effect :scale)
