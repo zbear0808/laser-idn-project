@@ -325,6 +325,20 @@
     (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
     vibes))
 
+(defn set-length
+  "vibes with HIT or ACCENT (role) of vibe id playing for beats (mode
+   :decay), while held (:gate) or until the next press (:sustain), one
+   edit: :beats changes only with :decay. A mode or beats set-role-option
+   refuses changes nothing."
+  [vibes id role mode beats]
+  (cond
+    (not (role-option? role :mode mode)) vibes
+    (not= :decay mode) (set-role-option vibes id role :mode mode)
+    (role-option? role :beats beats) (-> vibes
+                                         (set-role-option id role :mode mode)
+                                         (set-role-option id role :beats beats))
+    :else vibes))
+
 (def ^:private role-settings [:mode :beats])
 
 (defn- role-filled

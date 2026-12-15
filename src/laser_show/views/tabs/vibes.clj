@@ -144,20 +144,16 @@
                  :style-class (if (seq moves) "label-secondary" "label-hint")
                  :text (if (seq moves) (str/join " · " (map :name moves)) "none yet")}]}))
 
+(def ^:private audience-tip
+  "Cues and effects that can reach the crowd may play in this vibe")
+
 (defn- editor-header [{:keys [fx/context]}]
-  (let [{:keys [id color allow-audience? current?] vibe-name :name} (fx/sub-ctx context vibe-subs/vibe-editor)]
-    {:fx/type :v-box
-     :spacing 8
-     :children [{:fx/type :h-box
-                 :spacing 14
-                 :alignment :center-left
-                 :children [{:fx/type name-field :fx/key id :vibe id :text vibe-name}
-                            {:fx/type color-swatches :vibe id :color color}
-                            {:fx/type role-reactions :vibe id :role :vibe :roles [:vibe]}
-                            {:fx/type :label
-                             :id "vibe-editor-now"
-                             :style-class "vibe-editor-now"
-                             :text (if current? "plays now" "")}]}
+  (let [{:keys [id color allow-audience?] vibe-name :name} (fx/sub-ctx context vibe-subs/vibe-editor)]
+    {:fx/type :h-box
+     :spacing 14
+     :alignment :center-left
+     :children [{:fx/type name-field :fx/key id :vibe id :text vibe-name}
+                {:fx/type color-swatches :vibe id :color color}
                 {:fx/type applied-value/applied-control
                  :fx/key id
                  :property :selected
@@ -167,92 +163,148 @@
                  :desc {:fx/type :check-box
                         :id "vibe-allow-audience"
                         :style-class ["check-box" "vibe-check-box"]
-                        :text "Allow audience cells: cues that can reach the crowd may play in this vibe"}}]}))
+                        :text "Allow audience cues"
+                        :tooltip {:fx/type :tooltip :text audience-tip}}}]}))
 
-(def ^:private slot-names
-  {:hit "HIT" :accent "ACCENT" :flash-cue "FLASH cue" :bed "BED" :fx "FX set" :flash-fx "FLASH effects"})
+(def ^:private tabs [:hit :accent :flash :background])
 
-(defn- slot-text [vibe slot]
-  (let [cells (library/slot-cells vibe slot)]
-    (str (slot-names slot) "  "
-         (if (#{:flash-cue :bed} slot)
-           (if-let [[col row] (first cells)] (u/cell-label col row) "–")
-           (count cells)))))
+(def ^:private slot-tab
+  {:hit :hit :accent :accent :flash-cue :flash :flash-fx :flash :bed :background :fx :background})
+
+(def ^:private tab-slots
+  {:flash [:flash-cue :flash-fx] :background [:bed :fx]})
+
+(defn- one-and-fx
+  [vibe tab]
+  (case tab
+    :flash [(get-in vibe [:flash :cue]) (get-in vibe [:flash :fx])]
+    :background [(:bed vibe) (:fx vibe)]))
+
+(defn tab-slot
+  "The slot a click on tab (:hit :accent :flash :background) edits, slot
+   being the one edited now: HIT and ACCENT their own; FLASH and BACKGROUND
+   the slot of theirs edited now, else their effects when they have effects
+   but no cue, else their cue."
+  [vibe tab slot]
+  (if-let [[cue-slot fx-slot] (tab-slots tab)]
+    (let [[cell fx] (one-and-fx vibe tab)]
+      (cond
+        (= tab (slot-tab slot)) slot
+        (and (nil? cell) (seq fx)) fx-slot
+        :else cue-slot))
+    tab))
+
+(defn tab-text
+  "A tab's text: its name, then what it holds: \"HIT 4\", \"FLASH A6 + 1 fx\",
+   \"BACKGROUND –\"."
+  [vibe tab]
+  (str (str/upper-case (name tab)) " "
+       (if (tab-slots tab)
+         (let [[[col row :as cell] fx] (one-and-fx vibe tab)
+               parts (cond-> []
+                       cell (conj (u/cell-label col row))
+                       (seq fx) (conj (str (count fx) " fx")))]
+           (if (seq parts) (str/join " + " parts) "–"))
+         (count (get-in vibe [tab :cells])))))
 
 (defn- slot-tabs [{:keys [fx/context]}]
   (let [{:keys [slot] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)]
     {:fx/type :h-box
      :id "vibe-slots"
      :spacing 2
-     :children (mapv (fn [s]
+     :children (mapv (fn [tab]
                        {:fx/type :button
-                        :id (str "vibe-slot-" (name s))
-                        :style-class (cond-> ["vibe-slot"] (= s slot) (conj "vibe-slot-active"))
+                        :id (str "vibe-tab-" (name tab))
+                        :style-class (cond-> ["vibe-slot"] (= tab (slot-tab slot)) (conj "vibe-slot-active"))
                         :focus-traversable false
-                        :text (slot-text vibe s)
-                        :on-action {:event/type :vibe/set-slot :slot s}})
-                     library/slots)}))
+                        :text (tab-text vibe tab)
+                        :on-action {:event/type :vibe/set-slot :slot (tab-slot vibe tab slot)}})
+                     tabs)}))
 
-(defn- option [id text active? event]
-  {:fx/type :button
-   :id id
-   :style-class (cond-> ["vibe-option"] active? (conj "vibe-option-active"))
-   :focus-traversable false
-   :text text
-   :on-action event})
+(defn- slot-switch
+  [slot]
+  (let [[cue-slot fx-slot] (tab-slots (slot-tab slot))
+        button (fn [s text]
+                 {:fx/type :button
+                  :id (str "vibe-slot-" (name s))
+                  :style-class (cond-> ["vibe-option"] (= s slot) (conj "vibe-option-active"))
+                  :focus-traversable false
+                  :text text
+                  :on-action {:event/type :vibe/set-slot :slot s}})]
+    {:fx/type :h-box
+     :spacing 2
+     :children [(button cue-slot "A cue") (button fx-slot "Effects")]}))
 
-(def ^:private modes
-  [[:decay "Decay" "ends after its beats, or when let go of after a hold"]
-   [:gate "Gate" "plays while held"]
-   [:sustain "Sustain" "plays until the next press"]])
+(defn length-text
+  "How long a HIT or ACCENT cue plays, for its Plays menu: \"for 1 beat\",
+   \"for ½ beat\", \"for 2 beats\", \"while held\", \"until the next press\"."
+  [{:keys [mode beats]}]
+  (case mode
+    :gate "while held"
+    :sustain "until the next press"
+    (cond
+      (== 0.5 beats) "for ½ beat"
+      (== 1 beats) "for 1 beat"
+      (== beats (Math/rint beats)) (str "for " (long beats) " beats")
+      :else (str "for " beats " beats"))))
 
-(def ^:private beat-options [[0.5 "half" "½"] [1.0 "1" "1"] [2.0 "2" "2"] [4.0 "4" "4"] [8.0 "8" "8"]])
+(def ^:private lengths
+  [[:decay 0.5 "0.5"] [:decay 1.0 "1"] [:decay 2.0 "2"] [:decay 4.0 "4"] [:decay 8.0 "8"]
+   nil [:gate nil "gate"] [:sustain nil "sustain"]])
 
 (defn- pool-options
-  [{:keys [id role mode beats select]}]
-  (let [set-option (fn [k v] {:event/type :vibe/set-option :vibe id :role role :key k :value v})
-        label (fn [text] {:fx/type :label :style-class "label-secondary" :text text})]
-    {:fx/type :h-box
-     :spacing 6
-     :alignment :center-left
-     :children (-> [(label "Plays")]
-                   (into (map (fn [[m text]] (option (str "vibe-mode-" (name m)) text (= m mode) (set-option :mode m)))) modes)
-                   (conj (label (some (fn [[m _ hint]] (when (= m mode) hint)) modes)))
-                   (cond-> (= :decay mode)
-                     (-> (conj (label "   Beats"))
-                         (into (map (fn [[v id-part text]]
-                                      (option (str "vibe-beats-" id-part) text (== v beats) (set-option :beats v))))
-                               beat-options)))
-                   (conj (label "   Order"))
-                   (into (map (fn [[s text]] (option (str "vibe-select-" (name s)) text (= s (or select :shuffle)) (set-option :select s))))
-                         [[:shuffle "Shuffle"] [:sequence "In order"]]))}))
+  [{:keys [id role select] :as pool}]
+  {:fx/type :h-box
+   :spacing 8
+   :alignment :center-left
+   :children [{:fx/type :label :style-class "label-secondary" :text "Plays"}
+              {:fx/type :menu-button
+               :id "vibe-length"
+               :style-class ["menu-button" "vibe-option"]
+               :focus-traversable false
+               :text (length-text pool)
+               :items (mapv (fn [[mode beats part]]
+                              (if mode
+                                {:fx/type :menu-item
+                                 :id (str "vibe-length-" part)
+                                 :text (length-text {:mode mode :beats beats})
+                                 :on-action {:event/type :vibe/set-length :vibe id :role role :mode mode :beats beats}}
+                                {:fx/type :separator-menu-item}))
+                            lengths)}
+              {:fx/type applied-value/applied-control
+               :fx/key [id role]
+               :property :selected
+               :address [id role :select]
+               :value (= :sequence select)
+               :on-change (fn [on?] {:event/type :vibe/set-option :vibe id :role role :key :select
+                                     :value (if on? :sequence :shuffle)})
+               :desc {:fx/type :check-box
+                      :id "vibe-in-order"
+                      :style-class ["check-box" "vibe-check-box"]
+                      :text "In order"}}]})
 
 (defn- slot-options [{:keys [fx/context]}]
   (let [{:keys [id slot] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)
-        note (fn [text] {:fx/type :label :id "vibe-options" :style-class "label-secondary" :text text})
-        with-reactions (fn [options role]
-                         {:fx/type :v-box
-                          :spacing 8
-                          :children [options {:fx/type role-reactions :vibe id :role role :roles [role :any]}]})]
-    (case slot
-      (:hit :accent) (with-reactions (assoc (get vibe slot) :fx/type pool-options :id id :role slot) slot)
-      (:flash-cue :flash-fx) (with-reactions
-                               {:fx/type :h-box
-                                :children [{:fx/type applied-value/applied-control
-                                            :fx/key id
-                                            :property :selected
-                                            :address [id :flash :solo?]
-                                            :value (get-in vibe [:flash :solo?])
-                                            :on-change (fn [on?] {:event/type :vibe/set-option :vibe id :role :flash
-                                                                  :key :solo? :value on?})
-                                            :desc {:fx/type :check-box
-                                                   :id "vibe-solo"
-                                                   :style-class ["check-box" "vibe-check-box"]
-                                                   :text "Solo: HIT, ACCENT and the bed step aside while FLASH is held"}}]}
-                               :flash)
-      :bed (note "The bed plays all through the vibe, under the hits")
-      :fx (note "The FX set is on while the vibe plays")
-      (note ""))))
+        rows (fn [role roles & above]
+               {:fx/type :v-box
+                :spacing 8
+                :children (conj (vec above) {:fx/type role-reactions :vibe id :role role :roles roles})})]
+    (case (slot-tab slot)
+      (:hit :accent) (rows slot [slot :any] (assoc (get vibe slot) :fx/type pool-options :id id :role slot))
+      :flash (rows :flash [:flash :any]
+                   (slot-switch slot)
+                   {:fx/type applied-value/applied-control
+                    :fx/key id
+                    :property :selected
+                    :address [id :flash :solo?]
+                    :value (get-in vibe [:flash :solo?])
+                    :on-change (fn [on?] {:event/type :vibe/set-option :vibe id :role :flash
+                                          :key :solo? :value on?})
+                    :desc {:fx/type :check-box
+                           :id "vibe-solo"
+                           :style-class ["check-box" "vibe-check-box"]
+                           :text "Solo: HIT, ACCENT and the bed step aside while FLASH is held"}})
+      :background (rows :vibe [:vibe] (slot-switch slot)))))
 
 (def ^:private lint-marks {:error "✕" :warn "⚠" :info "ⓘ"})
 

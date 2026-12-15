@@ -233,6 +233,19 @@
        ".vibe-check.vibe-check-done"
        {:-fx-text-fill text-primary}
 
+       ".vibe-add"
+       {:-fx-background-color "transparent"
+        " > .label" {:-fx-background-color green
+                     :-fx-background-radius "4 0 0 4"
+                     :-fx-text-fill text-primary
+                     :-fx-padding "6 14"}
+        " > .arrow-button" {:-fx-background-color green
+                            :-fx-background-radius "0 4 4 0"
+                            :-fx-border-color bg-base
+                            :-fx-border-width "0 0 0 1"
+                            :-fx-padding "6 8"}
+        " > .arrow-button > .arrow" {:-fx-background-color text-primary}}
+
        ".vibe-card"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 6
@@ -260,11 +273,6 @@
        ".vibe-swatch.vibe-swatch-selected"
        {:-fx-border-color text-primary
         :-fx-border-width 2}
-
-       ".vibe-editor-now"
-       {:-fx-text-fill blue
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}
 
        ".vibe-check-box"
        {:-fx-text-fill text-primary

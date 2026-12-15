@@ -366,6 +366,20 @@
         (is (= v0 (library/set-role-option v0 :vibe-1 role k v)) (pr-str [role k v]))))
     (is (= v0 (library/rename-vibe v0 :gone "Groove")))))
 
+(deftest set-length-test
+  (let [v0 (vibes (vibe-starter/state))
+        hit #(get-in % [:library :vibe-1 :hit])]
+    (is (= {:mode :decay :beats 2.0} (select-keys (hit (library/set-length v0 :vibe-1 :hit :decay 2.0)) [:mode :beats])))
+    (is (= {:mode :decay :beats 0.5} (select-keys (hit (library/set-length v0 :vibe-1 :hit :decay 1/2)) [:mode :beats])))
+    (let [gated (library/set-length (library/set-length v0 :vibe-1 :hit :decay 4.0) :vibe-1 :hit :gate nil)]
+      (is (= {:mode :gate :beats 4.0} (select-keys (hit gated) [:mode :beats])) ":beats unchanged")
+      (is (= {:mode :decay :beats 1.0} (select-keys (hit (library/set-length gated :vibe-1 :hit :decay 1.0)) [:mode :beats]))))
+    (is (= :sustain (get-in (library/set-length v0 :vibe-1 :accent :sustain nil) [:library :vibe-1 :accent :mode])))
+    (doseq [[role mode beats] [[:hit :decay 0.1] [:hit :decay nil] [:hit :decay 65] [:hit :loud nil]
+                               [:flash :gate nil] [nil :gate nil]]]
+      (is (= v0 (library/set-length v0 :vibe-1 role mode beats)) (pr-str [role mode beats])))
+    (is (= v0 (library/set-length v0 :gone :hit :gate nil)))))
+
 (deftest make-from-rows-test
   (let [cue {:items [{:type :preset :preset-id :circle}]}
         chains (merge (into {} (for [col (range 8)] [[col 0] cue]))
