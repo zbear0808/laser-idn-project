@@ -553,7 +553,6 @@
         groups (audience-groups state)
         vibes (keep library (distinct order))
         names (frequencies (map :name vibes))
-        n (learned state)
         heard (heard-roles state)]
     (->> (concat
           (when (or (not= (count order) (count (distinct order))) (not= (set order) (set (keys library))))
@@ -565,9 +564,7 @@
           (for [vibe-name (distinct (map :name vibes))
                 :let [k (names vibe-name)]
                 :when (and vibe-name (> k 1))]
-            {:level :warn :text (str (if (= 2 k) "Two" k) " vibes are called " vibe-name)})
-          (when (< n (count roles))
-            [{:level :info :text (str n " of " (count roles) " controls learned")}]))
+            {:level :warn :text (str (if (= 2 k) "Two" k) " vibes are called " vibe-name)}))
          (sort-by (comp {:error 0 :warn 1 :info 2} :level))
          vec)))
 
@@ -584,5 +581,5 @@
      {:step :vibes :text "Add a vibe" :done? (boolean (seq vibes))}
      {:step :hit :text "Put HIT cues in every vibe"
       :done? (boolean (and (seq vibes) (every? #(seq (playable-cells state % (get-in % [:hit :cells]))) vibes)))}
-     {:step :controls :text (str "Learn the five controls (" n " of " (count roles) ")")
+     {:step :controls :text (str "Learn the five controls on Perform (" n " of " (count roles) ")")
       :done? (= n (count roles))}]))

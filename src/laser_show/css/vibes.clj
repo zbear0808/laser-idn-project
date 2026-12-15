@@ -336,16 +336,6 @@
        ".vibe-lint-mark.vibe-lint-warn"
        {:-fx-text-fill orange}
 
-       ".vibe-rules"
-       {" > .title" {:-fx-background-color bg-interactive}
-        " > .title > .text" {:-fx-fill text-secondary}
-        " > .content" {:-fx-background-color "transparent"
-                       :-fx-border-color border-default}}
-
-       ".vibe-rule"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 12}
-
        ".vibe-control-role"
        {:-fx-text-fill text-primary
         :-fx-font-size 12

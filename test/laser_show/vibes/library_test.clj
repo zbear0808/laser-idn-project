@@ -441,14 +441,16 @@
       (is (has-row? (with-vibe s0 :vibe-1 {:accent {:cells [[1 0]]}}) :warn "Shapes: A2 is in both HIT and ACCENT")))
     (testing "warn: two vibes with the same name"
       (is (has-row? (with-vibe s0 :vibe-2 {:name "Shapes"}) :warn "Two vibes are called Shapes")))
-    (testing "info: fewer than five controls learned"
-      (is (= [[:info "0 of 5 controls learned"]] (lint-texts (vibe-starter/state))))
-      (is (has-row? (update-in s0 [:config :input :trigger-map] dissoc {:source :midi :channel 0 :note 36})
-                    :info "4 of 5 controls learned")))
+    (testing "no row for the controls: the checklist says how many are learned"
+      (is (= [] (lint-texts (vibe-starter/state))))
+      (is (= [] (lint-texts (update-in s0 [:config :input :trigger-map] dissoc {:source :midi :channel 0 :note 36})))))
     (testing "worst first, and each row says which vibe"
-      (let [rows (library/lint (-> (vibe-starter/state) (with-vibe :vibe-2 {:hit {:cells []}}) (with-vibe :vibe-1 {:hit {:cells [[0 0]]}})))]
+      (let [rows (library/lint (-> (vibe-starter/state)
+                                   (with-vibe :vibe-2 {:hit {:cells []}})
+                                   (with-vibe :vibe-1 {:hit {:cells [[0 0]]} :accent {:cells []}})
+                                   (reactions/add-to-vibe :vibe-1 :scatter)))]
         (is (= [:error :warn :info] (mapv :level rows)))
-        (is (= [:vibe-2 :vibe-1 nil] (mapv :vibe rows)))))))
+        (is (= [:vibe-2 :vibe-1 :vibe-1] (mapv :vibe rows)))))))
 
 (deftest lint-names-the-automatic-group-and-its-scanner-test
   (let [state (-> (vibe-starter/learned-all (vibe-starter/state))
@@ -527,10 +529,10 @@
     (testing "a cell switched on on the Effects tab is no vibe's reaction"
       (is (= [] (warns (-> (unbind s0 :accent)
                            (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :scatter nil) :active? true)))))))
-    (testing "while no key is bound at all, the controls' row says so, not one row a reaction"
+    (testing "while no key is bound at all, the checklist says so, not one row a reaction"
       (let [s (react (vibe-starter/state) :vibe-1 :scatter :punch-size)]
         (is (= [] (warns s)))
-        (is (has-row? s :info "0 of 5 controls learned"))))))
+        (is (= "Learn the five controls on Perform (0 of 5)" (:text (peek (library/checklist s)))))))))
 
 (defn- four-lasers
   []
@@ -647,7 +649,7 @@
   (is (= [[:cues "Make cues on the Grid tab"]
           [:vibes "Add a vibe"]
           [:hit "Put HIT cues in every vibe"]
-          [:controls "Learn the five controls (0 of 5)"]]
+          [:controls "Learn the five controls on Perform (0 of 5)"]]
          (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))
 
 (deftest vibe-role-defaults-fill-what-is-missing-test
