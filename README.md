@@ -246,7 +246,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 ![The Vibes tab: the Shapes vibe's HIT pool, four cues from row A](docs/images/vibes.png)
 
-![The Perform tab: HIT held, with the zone pattern pads below](docs/images/perform.png)
+![The Perform tab: HIT held on the circle, with the Pattern strip below the faders](docs/images/perform.png)
 
 **Tap reactions:** a press can also move effects. Each of those tabs' **Tap reactions** menu (the VIBE key's is on BACKGROUND) adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. The zone reactions move pictures between places instead: **Zone hop** puts the All picture on the next laser at each HIT, **Zone swap** and **Zone shift** trade what the cues draw into Left and Right at each ACCENT, and **Zone chase** runs the All picture across the lasers, a laser a beat, while FLASH is held. They are zone patterns you can edit; the hop and the chase need a laser that's on.
 
