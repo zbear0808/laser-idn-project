@@ -58,21 +58,22 @@ Both sets are under `test-results/contact-sheets/` (gitignored), played on the "
 
 ## Scorecard (`clj -M:mac-arm:test scorecard`, bytes a call, escape analysis off, macOS arm64)
 
-| metric | before | after P1 | after the fixes |
-|---|---|---|---|
-| tick | 2,896,880 | 2,897,327 | 2,896,896 |
-| tick-show-plain | 217,955 | 218,404 | 217,973 |
-| tick-show-param-curves | 323,414 | 323,837 | 323,408 |
-| tick-show-takes | 241,707 | 242,157 | 241,723 |
-| tick-recording | 474,326 | 474,773 | 474,341 |
-| tick-show | 731,205 | 731,652 | 731,222 |
-| tick-capture | 217,957 | 218,403 | 217,971 |
-| tick-ilda | 48,161 | 48,612 | 48,169 |
-| zone-params | 4,754 | 4,754 | 4,754 |
+| metric | before | after P1 | after the fixes | integrator, at `4e5cc14c`+1 |
+|---|---|---|---|---|
+| tick | 2,896,880 | 2,897,327 | 2,896,896 | 2,896,881 |
+| tick-show-plain | 217,955 | 218,404 | 217,973 | 217,964 |
+| tick-show-param-curves | 323,414 | 323,837 | 323,408 | 323,399 |
+| tick-show-takes | 241,707 | 242,157 | 241,723 | 241,709 |
+| tick-recording | 474,326 | 474,773 | 474,341 | 474,326 |
+| tick-show | 731,205 | 731,652 | 731,222 | 731,203 |
+| tick-capture | 217,957 | 218,403 | 217,971 | 217,958 |
+| tick-ilda | 48,161 | 48,612 | 48,169 | 48,165 |
+| zone-params | 4,754 | 4,754 | 4,754 | 4,754 |
 
 - **After P1:** a snapshot key on every tick added about 450 bytes a tick. `bdd1d240` adds the key only when some cue steps.
 - **After the fixes:** the second run still read 14 to 18 bytes over. That was the reducing fn, which with escape analysis off was made anew each tick. `4e5cc14c` makes it a private fn; a dev-REPL probe gave 36.5 bytes a call before and 7.4 after.
-- **Not re-measured:** the third column predates `4e5cc14c`. The scorecard hasn't run after that commit (the brief allowed two runs and I used a third), so whether invariant 7 holds exactly is *unverified*. The integrator should run it once on the merged tree.
+- **Integrator's run** (after `4e5cc14c` and the audience fix): every tick row within 15 bytes of before, in both directions: invariant 7 holds. tick-ilda's +6.3 % over the baseline was there before P0.
+- **Not re-measured (lane):** the third column predates `4e5cc14c`. The scorecard hasn't run after that commit (the brief allowed two runs and I used a third), so whether invariant 7 holds exactly is *unverified*. The integrator should run it once on the merged tree.
 
 ## Deviations
 
