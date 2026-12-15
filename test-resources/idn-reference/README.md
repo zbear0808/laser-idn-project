@@ -58,8 +58,8 @@ are the document's (Source, below).
   datagrams, 11 740 octets) with this citation, and the traces themselves are
   not. Ask laser-light-lab@uni-bonn.de before adding more.
 
-The specs the test cites are `docs/ILDA-IDN-Stream-rev002.pdf` and
-`docs/IDN-Hello-2022-03-27-draft.pdf`. Its literal words are also checked
+The specs the test cites are `docs/ILDA-IDN-Stream-rev002.md` and
+`docs/IDN-Hello-2022-03-27-draft.md`. Its literal words are also checked
 against Wireshark's IDN dissector, `epan/dissectors/packet-idn.c` at
 `ae9af7ffd9af7b86aeaf10202c72e943fd9cc64f`
 (https://gitlab.com/wireshark/wireshark, GPL-2.0-or-later; cited, nothing
