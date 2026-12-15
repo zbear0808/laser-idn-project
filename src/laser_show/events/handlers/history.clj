@@ -308,6 +308,7 @@
    :vibe/toggle-cell "Edit Vibe Cues"
    :vibe/toggle-fx "Edit Vibe Effects"
    :vibe/set-option "Change Vibe Option"
+   :vibe/set-length "Change Vibe Option"
    :vibe/make-from-rows "Make Vibes From Rows"
    :vibe/add-reaction "Add Tap Reaction"
    :effects/new-reaction "Add Tap Reaction"})

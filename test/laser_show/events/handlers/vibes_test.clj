@@ -379,6 +379,7 @@
    [{:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :col 7 :row 0} "Edit Vibe Cues"]
    [{:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :col 0 :row 3} "Edit Vibe Effects"]
    [{:event/type :vibe/set-option :vibe :vibe-1 :role :hit :key :mode :value :gate} "Change Vibe Option"]
+   [{:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :decay :beats 4.0} "Change Vibe Option"]
    [{:event/type :vibe/make-from-rows} "Make Vibes From Rows"]])
 
 (deftest every-edit-event-is-one-undo-step-test

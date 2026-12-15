@@ -197,6 +197,7 @@
     :vibe/toggle-cell (handle-toggle event library/toggle-cell :cue-chains)
     :vibe/toggle-fx (handle-toggle event library/toggle-fx :effect-chains)
     :vibe/set-option (handle-edit event library/set-role-option vibe (:role event) (:key event) (:value event))
+    :vibe/set-length (handle-edit event library/set-length vibe (:role event) (:mode event) (:beats event))
     :vibe/select-for-edit (handle-select-for-edit event)
     :vibe/set-slot (handle-set-slot event)
     :vibe/learn-all (handle-learn-all event)
