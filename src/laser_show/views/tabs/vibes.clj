@@ -102,15 +102,12 @@
                                   :on-action {:event/type :vibe/set-color :vibe vibe :color c}})
                                library/palette)})
 
-(def ^:private role-names
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
-
 (defn tap-menu-section
   "{:header :entries} of the Tap reactions menu for role (:any: the templates that
    follow any of HIT, ACCENT, FLASH), each {:kind :text :hint}; an entry with a hint is
    greyed out."
   [role hints]
-  {:header (role-names role)
+  {:header (library/role-names role)
    :entries (for [{:keys [kind menu] :as template} reactions/templates
                   :when (= role (:role template))
                   :let [hint (get hints kind)]]

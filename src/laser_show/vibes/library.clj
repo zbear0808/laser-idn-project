@@ -24,6 +24,11 @@
   "The five controls, in the order the pads show them."
   [:hit :accent :flash :vibe :blackout])
 
+(def role-names
+  "Each role's name as the tabs, menus and lint write it, and :any's: a tap
+   reaction that follows any of HIT, ACCENT and FLASH."
+  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :any "HIT, ACCENT or FLASH"})
+
 (defn settings
   "The vibe settings, a key missing from the project as its default."
   [state]
@@ -159,7 +164,7 @@
   [:fx :flash-fx])
 
 (def slots
-  "Every slot, in the Vibes tab's order."
+  "Every slot: the cue slots, then the effect slots."
   (into cue-slots fx-slots))
 
 (def ^:private slot-paths
@@ -406,7 +411,8 @@
   [[col row]]
   (u/cell-label col row))
 
-(defn- heard-roles
+(defn heard-roles
+  "The roles some trigger-map binding plays, as a set."
   [state]
   (let [actions (vals (get-in state [:config :input :trigger-map]))]
     (into #{} (filter (fn [role] (some #(binds-role? % role) actions))) roles)))
@@ -501,9 +507,6 @@
   (when-let [names (seq (distinct (map :name moves)))]
     [{:level :info :text (str vibe-name ": " role-name " moves effects only (" (str/join ", " names) ")")}]))
 
-(def ^:private source-names
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
-
 (defn- unheard
   [state vibe-name moves heard]
   (when (seq heard)
@@ -512,7 +515,7 @@
           source [:hit :accent :flash :vibe :any]
           :when (and (contains? sources source) (not-any? heard (reactions/roles-of source)))]
       {:level :warn
-       :text (str vibe-name " · " reaction " listens to " (source-names source)
+       :text (str vibe-name " · " reaction " listens to " (role-names source)
                   (if (= :any source) ", none of which has a key yet" ", which has no key yet"))})))
 
 (defn- vibe-problems
@@ -538,7 +541,7 @@
        (and (nil? cue) (empty? fx) (empty? (:flash moves)))
        [{:level :warn :text (str vibe-name ": FLASH does nothing in this vibe")}]
        (quiet? (when cue [cue])) (moves-only vibe-name "FLASH" (:flash moves)))
-     (when (:bed vibe) (cells "BED " [(:bed vibe)]))
+     (when (:bed vibe) (cells "BACKGROUND cue " [(:bed vibe)]))
      (for [cell hit :when (some #{cell} accent)]
        {:level :warn :text (str vibe-name ": " (cell-name cell) " is in both HIT and ACCENT")})
      (fx-problems state vibe-name (concat (:fx vibe) fx) groups)
