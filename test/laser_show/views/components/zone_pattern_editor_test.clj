@@ -1,7 +1,6 @@
 (ns laser-show.views.components.zone-pattern-editor-test
-  "What the pattern editor says (zones plan Z5, 07 §7.1, §7.2): a pattern's
-   text and tooltip, the rows each style shows, a cell's tooltip, and how a
-   pattern folds onto this rig."
+  "What the pattern editor says (zones plan Z5, 07 §7.1, §7.2): the rows each
+   style shows, a cell's tooltip, and how a pattern folds onto this rig."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -17,35 +16,13 @@
 (defn- preset [style where & {:as more}]
   (update (zone-patterns/preset-instance style where) :params merge more))
 
-(deftest chip-text-test
-  (is (= "None" (zone-pattern-editor/chip-text nil names)) "07 §7.3: Pattern: None")
-  (is (= "Alternate · Left ⇄ Right" (zone-pattern-editor/chip-text (preset :alternate :cue) names)))
-  (is (= "Chase · every laser" (zone-pattern-editor/chip-text (preset :chase :cue) names)))
-  (is (= "Shift · Left → Right" (zone-pattern-editor/chip-text (preset :shift :cue) names)) "its preset, over Left and Right (zone maps removal Q1)")
-  (is (= "Shift · Left → Right → Graphics → Laser 1" (zone-pattern-editor/chip-text (preset :shift :cue :zones [:auto/left :auto/right :graphics :auto.laser/p1]) names)))
-  (is (= "None" (zone-pattern-editor/chip-text (assoc (preset :swap :cue) :enabled? false) names)) "a disabled one is none")
-  (testing "its tooltip says what it does, in the doc's words"
-    (is (= "Zone pattern: Alternate. Moves the All picture Left ⇄ Right, 1 step a beat, from the cue's start."
-           (zone-pattern-editor/chip-tooltip (preset :alternate :cue) names)))
-    (is (= "Zone pattern: Chase. Takes turns with what's in the zones across every laser, 2 steps a beat, on the show's beats."
-           (zone-pattern-editor/chip-tooltip (preset :chase :cue :source :zones :rate 2.0 :clock :global) names)))
-    (is (= "Zone pattern: Swap. Trades what's in Left ⇄ Right, 1 step on each HIT."
-           (zone-pattern-editor/chip-tooltip (preset :swap :cue :step-on :hit) names)))
-    (is (= "Zone pattern: Shift. Moves what's in the zones along Left → Right → Graphics → Laser 1, 1 step every 2 beats, from the cue's start, starting again at each FLASH."
-           (zone-pattern-editor/chip-tooltip (preset :shift :cue :zones [:auto/left :auto/right :graphics :auto.laser/p1] :rate 0.5 :restart-on :flash) names)))
-    (is (= "No zone pattern: the cue's pictures stay in the places they're drawn into. Pick a style to move them on the beat or on a press."
-           (zone-pattern-editor/chip-tooltip nil names))))
+(deftest cell-tooltip-test
   (testing "a cell's tooltip (07 §7.2)"
     (is (= "Zone pattern: Chase across every laser, 2 steps a beat (show beats)"
            (zone-pattern-editor/cell-tooltip (:params (preset :chase :cell :rate 2.0)) names)))
     (is (= "Zone pattern: Alternate Left ⇄ Right, 1 step a beat (each cue from its start)"
            (zone-pattern-editor/cell-tooltip (:params (preset :alternate :cue)) names)))
     (is (= "Zone pattern: Swap Left ⇄ Right, 1 step on each ACCENT" (zone-pattern-editor/cell-tooltip (:params (preset :swap :cell :step-on :accent)) names)))))
-
-(deftest style-menu-says-the-preset-lanes-test
-  (is (= ["Left ⇄ Right" "across every laser" "across every laser" "across every laser" "Left → Right" "Left ⇄ Right (what's in them)"]
-         (mapv #(zone-pattern-editor/style-lanes % names) zone-patterns/rule-styles))
-      "07 §7.1: each style by its preset"))
 
 (deftest rows-per-style-test
   (let [base [:style :follow-pads? :zones]]

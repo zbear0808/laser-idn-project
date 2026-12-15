@@ -1,8 +1,8 @@
 (ns laser-show.views.dialogs.zone-pattern-editor
-  "The pattern window (\"Zone Pattern — Cue A1 \"Beams\"\"), from a cue's or show's
-   Pattern chip, dialog data {:cue-key k}: the shared effect parameter editor on the
-   cue's :cue-zone-patterns, so it takes modulators and keyframes; Remove takes it away.
-   With :effect-id :reroute it is the cue's Reroute window."
+  "The pattern window (\"Zone Pattern — Cue A1 \"Beams\"\"), dialog data {:cue-key k}:
+   the shared effect parameter editor on the cue's :cue-zone-patterns, so it takes
+   modulators and keyframes; Remove takes it away. With :effect-id :reroute it is the
+   cue's Reroute window."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -24,7 +24,7 @@
 
 (def ^:private kinds
   {:zone-pattern {:title "Zone Pattern"
-                  :none "This cue has no zone pattern. Pick a style on its Pattern chip."
+                  :none "This cue has no zone pattern."
                   :remove-tip "Take the pattern off this cue: its pictures stay in the places they're drawn into"
                   :remove-event (fn [cue-key] {:event/type :zone-patterns/set-cue-pattern :cue-key cue-key :style nil})}
    :reroute {:title "Reroute"

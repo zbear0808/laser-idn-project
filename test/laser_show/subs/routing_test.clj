@@ -67,15 +67,6 @@
     (is (= {:target :auto/center :from :cue} (cue-of (assoc-in s0 [:chains :shows dialog-u1 :target] :auto/center))))
     (is (not-any? #(= :column (:from %)) (map cue-of [s0 (assoc-in s0 [:config :default-target] :auto/left)])))))
 
-(deftest cue-zone-pattern-is-the-first-zone-pattern-test
-  (let [pattern (assoc (zone-patterns/preset-instance :chase :cue) :id :p)
-        other {:id :o :effect-id :test-other-stage :enabled? true :params {}}
-        at (fn [ps] (fx/sub-ctx (context {:chains {:cue-chains {[0 0] {:zone-patterns ps}}}}) routing-subs/cue-zone-pattern [0 0]))]
-    (is (= pattern (at [other pattern])) "another stage effect first: the zone pattern after it")
-    (is (= pattern (at [pattern other])))
-    (is (nil? (at [other])) "none")
-    (is (nil? (at nil)))))
-
 (defn- fold-state
   []
   (-> (domains/build-initial-state)
@@ -91,7 +82,7 @@
         pattern [:chains :cue-chains [0 0] :zone-patterns 0 :params]
         others [[:lane/lasers] [:auto.laser/p1 :graphics]]
         shown (fn [ctx]
-                (let [lane (get-in (fx/sub-ctx ctx routing-subs/cue-zone-pattern [0 0]) [:params :zones])]
+                (let [lane (fx/sub-val ctx get-in (conj pattern :zones))]
                   {:lane lane
                    :texts (mapv #(fx/sub-ctx ctx routing-subs/pattern-fold %) (cons lane others))
                    :folds @folds}))

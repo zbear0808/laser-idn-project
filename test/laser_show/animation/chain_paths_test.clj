@@ -19,10 +19,4 @@
     (is (= [:chains :shows u] (:metadata-path (chain-paths/chain-config :timeline-items [:show u]))))
     (is (= [:chains :cue-chains [0 0] :items] (:items-path (chain-paths/chain-config :timeline-items [0 0]))))
     (is (= [:chains :cue-chains [0 0] :items] (:items-path (chain-paths/chain-config :cue-chains [0 0]))))
-    (is (= [:show u] (:entity-key (chain-paths/chain-config :cue-zone-patterns [:show u])))))
-  (testing "zone-pattern-items-path accepts a show's key for a cue's patterns"
-    (is (= [:chains :shows u :zone-patterns] (chain-paths/zone-pattern-items-path :cue-zone-patterns [:show u])))
-    (is (= [:chains :cue-chains [2 1] :zone-patterns] (chain-paths/zone-pattern-items-path :cue-zone-patterns [2 1])))
-    (is (nil? (chain-paths/zone-pattern-items-path :effect-chains [:show u])) "an effects cell is never a show")
-    (is (nil? (chain-paths/zone-pattern-items-path :cue-zone-patterns [:show "not-a-uuid"])))
-    (is (nil? (chain-paths/zone-pattern-items-path :timeline-items [:show u])) "only the two pattern domains")))
+    (is (= [:show u] (:entity-key (chain-paths/chain-config :cue-zone-patterns [:show u]))))))

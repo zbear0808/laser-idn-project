@@ -33,16 +33,3 @@
   [domain entity-key]
   (when (#{:timeline-items :timeline-tracks} domain)
     (shows/key-show-id entity-key)))
-
-(defn zone-pattern-items-path
-  "The vector a step grid looks its zone pattern up in: a cue's
-   :zone-patterns for :cue-zone-patterns, an effects cell's :items for
-   :effect-chains; nil for any other domain or entity-key shape."
-  [domain entity-key]
-  (when (and (contains? #{:cue-zone-patterns :effect-chains} domain)
-             (or (and (vector? entity-key)
-                      (= 2 (count entity-key))
-                      (every? nat-int? entity-key))
-                 (and (= :cue-zone-patterns domain)
-                      (shows/play-key? entity-key))))
-    (:items-path (chain-config domain entity-key))))
