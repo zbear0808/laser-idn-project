@@ -90,7 +90,7 @@
              (mapv (juxt :id :current? :next?)
                    (fx/sub-ctx (fx/swap-context ctx update-in [:config :vibes :order] subvec 0 1) vibe-subs/vibe-strip)))))
     (testing "the header"
-      (is (= {:name "Shapes" :color "#4A90D9" :energy 2 :rotation :active :blackout? false :banner nil :learning nil :wizard nil}
+      (is (= {:name "Shapes" :color "#4A90D9" :rotation :active :blackout? false :banner nil :learning nil :wizard nil}
              (fx/sub-ctx ctx vibe-subs/vibe-header)))
       (is (= {:role :hit} (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :vibe :role :hit})
                                          vibe-subs/vibe-header))))
@@ -383,7 +383,19 @@
     (is (false? (all ctx)) "HIT only: the hint shows")
     (is (false? (all learned)) "the faders too, but four roles have none")
     (is (true? (all every-role)) "five roles and two faders")
-    (is (false? (all (fx/swap-context every-role update-in [:config :input :macro-map] dissoc [:midi 0 8]))) "Morph has none")))
+    (is (false? (all (fx/swap-context every-role update-in [:config :input :macro-map] dissoc [:midi 0 8]))) "Morph has none")
+    (testing "the controllers connected, sorted, and whether anything is learned from MIDI"
+      (is (= {:devices [] :midi-bound? true} (dissoc (fx/sub-ctx ctx vibe-subs/vibe-perform-status) :all-learned?)) "HIT's note")
+      (let [keyboard (fx/swap-context ctx assoc-in [:config :input :trigger-map] {{:source :keyboard :id :h} {:type :vibe :role :hit}})]
+        (is (false? (:midi-bound? (fx/sub-ctx keyboard vibe-subs/vibe-perform-status))) "a key only")
+        (is (true? (:midi-bound? (fx/sub-ctx (fx/swap-context keyboard assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})
+                                             vibe-subs/vibe-perform-status)))
+            "a fader's CC")
+        (is (false? (:midi-bound? (fx/sub-ctx (fx/swap-context keyboard assoc-in [:config :input :macro-map] {[:osc "/f/1"] :slider-1})
+                                              vibe-subs/vibe-perform-status)))
+            "an OSC fader"))
+      (is (= ["A" "B"] (:devices (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :input :midi :connected-devices] #{"B" "A"})
+                                             vibe-subs/vibe-perform-status)))))))
 
 (deftest pad-names-its-reactions-sub-test
   (let [ctx (context (-> (vibe-state)

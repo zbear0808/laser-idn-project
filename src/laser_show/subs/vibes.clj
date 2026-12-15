@@ -71,15 +71,15 @@
       {:role (:role target-action) :step (inc (count done)) :of (+ (count queue) (count done)) :refused refused})))
 
 (defn vibe-header
-  "The Perform header: the current vibe's {:name :color :energy},
+  "The Perform header: the current vibe's {:name :color},
    :rotation, :blackout?, :banner and :learning (what a learn waits for: {:role r}
    for a pad, {:slot s} for a fader, else nil). :banner only while BLACKOUT is on:
    dark-status's :line. :wizard is vibe-wizard's, while Learn all runs."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
-        {vibe-name :name :keys [color energy]} (get library (fx/sub-ctx context vibe-current-id))
+        {vibe-name :name :keys [color]} (get library (fx/sub-ctx context vibe-current-id))
         blackout? (fx/sub-ctx context vibe-blackout?)]
-    {:name vibe-name :color color :energy energy
+    {:name vibe-name :color color
      :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
      :blackout? blackout?
      :banner (when blackout? (:line (fx/sub-ctx context subs/dark-status)))
@@ -469,13 +469,22 @@
             :vibe-name (get-in library [id :name])}
            (fx/sub-ctx context fader-room))))
 
+(defn- midi-bound?
+  [state]
+  (let [{:keys [trigger-map macro-map]} (get-in state [:config :input])]
+    (boolean (or (some #(= :midi (:source %)) (keys trigger-map))
+                 (some #(= :midi (first %)) (keys macro-map))))))
+
 (defn vibe-perform-status
-  "Perform's status line: {:all-learned? (each of the five roles, library/roles, and
-   both faders, faders/slots, has a control)}."
+  "Perform's status line: {:devices (the MIDI inputs connected, sorted) :midi-bound?
+   (a trigger-map key or a fader's store key is MIDI's) :all-learned? (each of the five
+   roles, library/roles, and both faders, faders/slots, has a control)}."
   [context]
   (let [actions (vals (fx/sub-ctx context input-subs/input-trigger-map))
         slots (set (vals (fx/sub-val context get-in [:config :input :macro-map])))]
-    {:all-learned? (and (every? (fn [role] (boolean (some #(library/binds-role? % role) actions))) library/roles)
+    {:devices (vec (sort (fx/sub-ctx context input-subs/midi-connected-devices)))
+     :midi-bound? (fx/sub-val context midi-bound?)
+     :all-learned? (and (every? (fn [role] (boolean (some #(library/binds-role? % role) actions))) library/roles)
                         (every? slots faders/slots))}))
 
 (defn vibe-show-lock
