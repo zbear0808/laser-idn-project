@@ -567,8 +567,11 @@
     (ui/wait-for! #(= {:mode :decay :beats 2.0 :select :shuffle} (hit)))
     (is (= "Change Vibe Option" (undo-label)))
     (ui/assert-text! "#vibe-length" "for 2 beats")
+    (ui/fire-menu-item! "#vibe-length" {:id "vibe-length-half"})
+    (ui/wait-for! #(= {:mode :decay :beats 0.5 :select :shuffle} (hit)))
+    (ui/assert-text! "#vibe-length" "for ½ beat")
     (ui/fire-menu-item! "#vibe-length" {:id "vibe-length-gate"})
-    (ui/wait-for! #(= {:mode :gate :beats 2.0 :select :shuffle} (hit)))
+    (ui/wait-for! #(= {:mode :gate :beats 0.5 :select :shuffle} (hit)))
     (ui/assert-text! "#vibe-length" "while held")
     (testing "In order"
       (is (not (ui/selected? "#vibe-in-order")))
