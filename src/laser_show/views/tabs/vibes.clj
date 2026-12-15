@@ -25,7 +25,17 @@
                       :text (str (if done? "✓ " "○ ") text)})
                    (fx/sub-ctx context vibe-subs/vibe-checklist))})
 
-(defn- vibe-card [{:keys [id color selected? current?] vibe-name :name}]
+(defn- card-menu
+  [id i n]
+  (let [item (fn [part text event]
+               {:fx/type :menu-item :id (str "vibe-card-" (name id) "-" part) :text text :on-action event})]
+    {:fx/type :context-menu
+     :items [(item "duplicate" "Duplicate" {:event/type :vibe/duplicate :vibe id})
+             (assoc (item "up" "Move up" {:event/type :vibe/move :vibe id :to (dec i)}) :disable (zero? i))
+             (assoc (item "down" "Move down" {:event/type :vibe/move :vibe id :to (inc i)}) :disable (= i (dec n)))
+             (item "delete" "Delete" {:event/type :vibe/remove :vibe id})]}))
+
+(defn- vibe-card [i n {:keys [id color selected? current?] vibe-name :name}]
   {:fx/type :button
    :fx/key id
    :id (str "vibe-card-" (name id))
@@ -38,60 +48,30 @@
              :style (when color (str "-fx-background-color: " color ";"))
              :min-width 14 :min-height 14 :max-width 14 :max-height 14}
    :text (str vibe-name (when current? "  · now"))
+   :context-menu (card-menu id i n)
    :on-action {:event/type :vibe/select-for-edit :vibe id}})
 
 (defn- vibe-list
   [{:keys [fx/context]}]
-  (let [vibes (fx/sub-ctx context vibe-subs/vibe-list)
-        edited (fx/sub-ctx context vibe-subs/vibe-edited-id)
-        i (u/index-where :selected? vibes)]
+  (let [vibes (fx/sub-ctx context vibe-subs/vibe-list)]
     {:fx/type :v-box
      :id "vibe-list"
      :spacing 6
      :children [{:fx/type :label :style-class "vibe-section-title" :text "VIBES"}
-                {:fx/type :h-box
-                 :spacing 6
-                 :children [{:fx/type :button
-                             :id "vibe-add"
-                             :style-class "button-primary"
-                             :text "New vibe"
-                             :on-action {:event/type :vibe/add}}
-                            {:fx/type :button
-                             :id "vibe-make-from-rows"
-                             :style-class "button-secondary"
-                             :text "One per grid row"
-                             :on-action {:event/type :vibe/make-from-rows}}]}
+                {:fx/type :split-menu-button
+                 :id "vibe-add"
+                 :style-class ["split-menu-button" "vibe-add"]
+                 :text "New vibe"
+                 :on-action {:event/type :vibe/add}
+                 :items [{:fx/type :menu-item
+                          :id "vibe-make-from-rows"
+                          :text "One vibe per grid row"
+                          :on-action {:event/type :vibe/make-from-rows}}]}
                 {:fx/type :v-box
                  :spacing 4
                  :children (if (seq vibes)
-                             (mapv vibe-card vibes)
-                             [{:fx/type :label :style-class "label-hint" :text "No vibes yet"}])}
-                {:fx/type :h-box
-                 :spacing 6
-                 :children [{:fx/type :button
-                             :id "vibe-move-up"
-                             :style-class "button-secondary"
-                             :text "↑"
-                             :disable (not (and i (pos? i)))
-                             :on-action {:event/type :vibe/move :vibe edited :to (dec (or i 0))}}
-                            {:fx/type :button
-                             :id "vibe-move-down"
-                             :style-class "button-secondary"
-                             :text "↓"
-                             :disable (not (and i (< i (dec (count vibes)))))
-                             :on-action {:event/type :vibe/move :vibe edited :to (inc (or i 0))}}
-                            {:fx/type :button
-                             :id "vibe-duplicate"
-                             :style-class "button-secondary"
-                             :text "Duplicate"
-                             :disable (nil? edited)
-                             :on-action {:event/type :vibe/duplicate :vibe edited}}
-                            {:fx/type :button
-                             :id "vibe-delete"
-                             :style-class "button-danger"
-                             :text "Delete"
-                             :disable (nil? edited)
-                             :on-action {:event/type :vibe/remove :vibe edited}}]}]}))
+                             (u/mapv-indexed #(vibe-card %1 (count vibes) %2) vibes)
+                             [{:fx/type :label :style-class "label-hint" :text "No vibes yet"}])}]}))
 
 (defn- name-field
   [{:keys [vibe text]}]
@@ -322,7 +302,7 @@
   {:fx/type :label
    :style-class "label-hint"
    :wrap-text true
-   :text "No vibes yet. Make a new vibe, or one per grid row from the cues you have."})
+   :text "No vibes yet. Click New vibe, or its arrow for one per grid row."})
 
 (defn vibes-tab
   "The Vibes tab: the checklist above, the vibes and the controls on the

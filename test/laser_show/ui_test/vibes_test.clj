@@ -143,7 +143,9 @@
 (deftest make-from-rows-button-test
   (let [robot (ui/robot)]
     (fixtures/open-vibes! robot)
-    (ui/click! robot "#vibe-make-from-rows")
+    (is (= ["One vibe per grid row"] (ui/menu-texts "#vibe-add")) "New vibe's arrow: its one item")
+    (is (empty? (ui/query-all "#vibe-duplicate")) "no list buttons but New vibe")
+    (ui/fire-menu-item! "#vibe-add" {:id "vibe-make-from-rows"})
     (ui/wait-for! #(= [:vibe-1 :vibe-2 :vibe-3] (vibes :order)))
     (is (= ["Row A" (mapv #(vector % 0) (range 8))]
            ((juxt :name (comp :cells :hit)) (vibes :library :vibe-3))))
@@ -153,7 +155,7 @@
     (testing "again: the row is a pool already, so nothing changes"
       (let [steps (count (undo-stack))
             before (vibes)]
-        (ui/click! robot "#vibe-make-from-rows")
+        (ui/fire-menu-item! "#vibe-add" {:id "vibe-make-from-rows"})
         (is (events/flush!))
         (is (= before (vibes)))
         (is (= steps (count (undo-stack))))))))
@@ -327,7 +329,7 @@
     (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
     (ui/wait-for! #(fx-on? [0 3]))
     (fixtures/open-vibes! robot)
-    (ui/click! robot "#vibe-delete")
+    (ui/fire-menu-item! "#vibe-card-vibe-1" {:id "vibe-card-vibe-1-delete"})
     (ui/wait-for! #(= [:vibe-2] (vibes :order)))
     (is (= "Delete Vibe" (undo-label)))
     (ui/wait-for! #(= :vibe-2 (rt :current)))
@@ -339,13 +341,38 @@
     (ui/mouse-click! robot "#vibe-pad-hit")
     (ui/wait-for! #(#{[5 0] [7 0]} (rt :voices :hit :cell)))))
 
+(defn- vc-card-item-disabled?
+  [card item]
+  (let [item (ui/menu-item (str "#vibe-card-" card) {:id (str "vibe-card-" card "-" item)})]
+    (ui/on-fx-thread #(.isDisable item))))
+
+(deftest card-menu-duplicates-and-moves-test
+  (let [robot (ui/robot)]
+    (fixtures/open-vibes! robot)
+    (is (= ["Duplicate" "Move up" "Move down" "Delete"] (ui/menu-texts "#vibe-card-vibe-1")))
+    (is (vc-card-item-disabled? "vibe-1" "up") "the first can't move up")
+    (is (not (vc-card-item-disabled? "vibe-1" "down")))
+    (is (vc-card-item-disabled? "vibe-2" "down") "the last can't move down")
+    (ui/fire-menu-item! "#vibe-card-vibe-2" {:id "vibe-card-vibe-2-up"})
+    (ui/wait-for! #(= [:vibe-2 :vibe-1] (vibes :order)))
+    (is (= "Reorder Vibes" (undo-label)))
+    (ui/wait-for! #(vc-card-item-disabled? "vibe-1" "down"))
+    (ui/fire-menu-item! "#vibe-card-vibe-2" {:id "vibe-card-vibe-2-down"})
+    (ui/wait-for! #(= [:vibe-1 :vibe-2] (vibes :order)))
+    (ui/fire-menu-item! "#vibe-card-vibe-1" {:id "vibe-card-vibe-1-duplicate"})
+    (ui/wait-for! #(= [:vibe-1 :vibe-3 :vibe-2] (vibes :order)))
+    (is (= "Duplicate Vibe" (undo-label)))
+    (ui/wait-for! #(= :vibe-3 (edited)))
+    (ui/assert-text! "#vibe-name-field" "Shapes copy")))
+
 (deftest undo-restores-a-deleted-vibe-test
   (let [robot (ui/robot)
         before (vibes)]
     (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-card-vibe-2")
     (ui/wait-for! #(= :vibe-2 (edited)))
-    (ui/click! robot "#vibe-delete")
+    (ui/right-click-node! robot (ui/query "#vibe-card-vibe-2"))
+    (ui/fire-context-menu-item! {:id "vibe-card-vibe-2-delete"})
     (ui/wait-for! #(= [:vibe-1] (vibes :order)))
     (ui/wait-for! #(empty? (ui/query-all "#vibe-card-vibe-2")))
     (ui/assert-text! "#vibe-name-field" "Shapes")
