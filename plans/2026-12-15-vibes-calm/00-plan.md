@@ -1,6 +1,6 @@
 # Vibes tab: one vibe at a time, in the pads' words
 
-**Status:** In progress (2026-12-15)   **Last verified against:** 8ea4b229
+**Status:** Built on `vibes-calm/all`, waiting for the integrator (2026-12-15)   **Last verified against:** 8ea4b229
 **Depends on:** none   **Supersedes:** none   **Related findings:** simple-ux-review S5, "Tap reactions twice", "BED, FX set, Decay / Gate / Sustain are jargon"; ui-consolidation-review 07 U-4 (built by perform-calm P1); perform-calm (the sibling plan)
 
 ## Start here
@@ -137,4 +137,39 @@ The in-flight `alpha/integration3` (grid addressing) rewrites `slot-text` (`vibe
 | VQ5 | Delete Rules of thumb; hide the checklist and the lint when there's nothing to say? | A yes; B keep | ★ A |
 
 ## As built
-(lane fills in)
+Lane `vibes-calm/all`, from `perform-vibes/plans` at 85860359. Every phase built as §4 says, the ★ options throughout.
+
+**Commits**
+- `43dd8dba` refactor(vibes): a vibe has no energy (V1)
+- `f539099c` feat(vibes): New vibe's arrow and a menu per card (V2)
+- `08b87a73` feat(vibes): four tabs named after the pads, one Plays menu (V3)
+- `b6098a20` feat(vibes): before the show, once (V4)
+- `19a35950` refactor: deslop vibes-calm/all
+
+**Red, then green** (named in each commit body): V1 library-test add-vibe/make-from-rows and subs vibe-strip-sub-test on `:energy 2`; V2 the four list UI tests with no menus; V3 vibes-desc-test (vars missing), set-length-test, the undo-label and show-lock rows, and ui vibes-test against the old view (3 failures, 7 errors, run with the view stashed); V4 the lint/checklist unit tests and `checklist-and-lint-hide-when-done-test`.
+
+**Tests run, last on 19a35950, all green:** unit `vibes-desc-test`, `vibes.library-test`, `events.handlers.vibes-test`, `events.show-lock-test`, `state.history-walk-test`, `subs.vibes-test`, `events.dark-contract-test`, `vibes.engine-fuzz-test` (default seed), `views.chrome-reads-test`, `comments-test`, `or-defaults-test`, `docs-test`; UI `ui-test.vibes-test` (21 tests), `ui-test.grid-test`, `ui-test.perform-test`. kondo on src test scripts at warning: 0/0. `clj -M:mac-arm:reflection`: passed, baseline unchanged.
+
+**New tests:** `tab-slot-test`, `tab-text-test`, `length-text-test` (vibes-desc-test); `set-length-test` (library-test); UI `card-menu-duplicates-and-moves-test`, `length-menu-sets-mode-and-beats-test`, `flash-tab-switches-cue-and-effects-test`, `checklist-and-lint-hide-when-done-test`. The history walk has a `:vibe/set-length` step where the energy step was.
+
+**Gallery** (`clj -M:mac-arm:dev:test-ui-headless:ui-gallery`): I looked at `tab-vibes.png`, `tab-vibes--scroll-1.png`, `tab-vibes-new.png`, `tab-vibes-new--scroll-1.png` and `-2.png` before; then after V2, V3 and V4. After V4 the tab fits in one screen, so the gallery no longer makes the `--scroll-*` shots. The checklist reads "Learn the five controls on Perform (0 of 5)", New vibe is a green split button, the cards have no dots, the header is name, swatches and "Allow audience cues", there are four tabs (HIT 4, ACCENT 1, FLASH A6, BACKGROUND –), one "Plays [for 1 beat ▾] ☐ In order" row and one Tap reactions row, and the lint has only its real rows.
+
+**Deviations**
+- The switch under FLASH and BACKGROUND keeps the `.vibe-option` / `.vibe-option-active` style (the tap menus use `.vibe-option` too), so those rules stay; the `option`, `modes` and `beat-options` helpers are gone.
+- New CSS `.vibe-add` colours the split button green, like `button-primary`.
+- "In order" is an `applied-value/applied-control`, like Solo and Allow audience, so a show-locked click shows the stored value. That is why `applied-boxes-go-with-their-node-test` now goes FLASH → BACKGROUND (HIT has a box of its own now).
+- The lint still says "Allow audience cells" (`library.clj` lint text, `subs/vibes.clj:305`), while the box now says "Allow audience cues". The subs line is outside my ranges; left as it is (below).
+- `test/laser_show/routing/rig_shows/starter.edn` still has `:energy`: it isn't in §4's list, and a saved key that nothing reads does no harm.
+
+**Edits outside my ranges** (integrator ruling, kept minimal)
+- `test/laser_show/subs/vibes_test.clj:93-94` (the vibe-header map): compares the map with `:energy` dissoc'd. This line is perform's. The starter has no energy now, so `vibe-header` returns `:energy nil` until perform drops the key.
+- `test/laser_show/ui_test/perform_test.clj:99`: deleted the `#vibe-header-energy` "energy ●●○○" assertion. The label is perform's, and they delete it.
+- `test/laser_show/ui_test/vibes_test.clj` first test: dropped the `.vibe-control` count of 5 (perform deletes the panel) and the `#vibe-rules` check. And `:204` (perform's range 162-323): the expected `#vibe-check-controls` text is now "✓ Learn the five controls on Perform (5 of 5)".
+- `views/tabs/vibes.clj` ns form: dropping the unused `vibe-strip` require changes line 16, beside perform's line 15. The integrator resolves it by dropping both requires.
+
+**Left for the merge / later**
+- `vibe-strip/energy-dots` is still there for `perform.clj:170`. Delete it once perform's header loses energy.
+- The ns docstring of `views/tabs/vibes.clj` still names "the Controls panel". Drop the words when the panel moves.
+- `vibe-editor`'s `:current?` (`subs/vibes.clj:222`) no longer has a reader in the editor. The sub isn't in my ranges.
+- Lint wording "Allow audience cells" → "Allow audience cues" (library.clj :463, :483 and subs/vibes.clj:305, with their tests): a one-commit follow-up.
+- `alpha/integration3` rewrites `slot-text`: carry its cell reading into `tab-text` (already uses `library/slot-cells`).
