@@ -1,6 +1,6 @@
 # E-STOP and a BLACKOUT with no hold
 
-**Status:** In progress (S1 77cbf4bb; S2 built, in review; 2026-12-15)   **Last verified against:** 6f7df0f4
+**Status:** Done (S1 77cbf4bb, S2 cfb93621 and 1b1bb7f7; local suites, 200-seed sweeps and CI run 49671181671 green; 2026-12-15)   **Last verified against:** 6f7df0f4
 **Depends on:** none   **Supersedes:** none (changes decision 5 of `plans/2026-12-03-dark-means-dark@6f7df0f4`, done)   **Related findings:** none
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen contract is [01-contract.md](01-contract.md): one test per row in `test/laser_show/events/dark_contract_test.clj`.
@@ -15,7 +15,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 
 **Tier 2** (planning guide: BLACKOUT, safety; the trigger map's saved `{:type :stop-all}` action). Nothing made before has to keep working (AGENTS.md § No Users Yet): the action type and the old words are deleted, not migrated. No safety-stage limit, stage order or zone changes. `projector-frame`'s test-pattern mask (`backend/multi_engine.clj:141`) reads E-STOP where it read BLACKOUT, the same sticky state under its new name; the commit carries `Safety-reviewed:`.
 
-**One phase, one branch** (`estop-and-blackout/p1`, worktree `../laser-idn-worktrees/estop-and-blackout-p1`): S1 the ▶/■ button and the Stop control (77cbf4bb), S2 E-STOP and BLACKOUT. Next is the review of the whole diff, then the gate and the land (`integrate` skill).
+**One phase, one branch** (`estop-and-blackout/p1`, worktree `../laser-idn-worktrees/estop-and-blackout-p1`): S1 the ▶/■ button and the Stop control (77cbf4bb), S2 E-STOP and BLACKOUT. Done: reviewed (`review-safety.md`, `review-quality.md`), gated and landed.
 
 ### Decisions (answered 2026-12-15)
 
