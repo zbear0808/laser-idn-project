@@ -11,6 +11,7 @@
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.state.extractors :as ex]))
 
@@ -178,23 +179,21 @@
       (when (and source (not= :own source))
         source))))
 
-(defn- stage-sources
-  [effect-id {:keys [restart-on] :as params}]
-  (when (contains? zone-patterns/zone-stage-ids effect-id)
-    (cond
-      (not= :clock (zone-remap/step-on params)) [(zone-remap/step-on params)]
-      (and (keyword? restart-on) (not= :own restart-on)) [restart-on])))
-
 (defn- effect-sources [{:keys [effect-id params keyframe-modulator]}]
   (let [{:keys [enabled? restart-on]} keyframe-modulator]
-    (cond-> (into (set (stage-sources effect-id params)) (keep modulator-source) (vals params))
+    (cond-> (into (if (contains? zone-patterns/zone-stage-ids effect-id) (target-steps/sources params) #{})
+                  (keep modulator-source)
+                  (vals params))
       (and enabled? restart-on (not= :own restart-on)) (conj restart-on))))
 
 (defn listens-to
-  "The sources any enabled effect in chain follows (#{} for none): pulse
-   sources, :restart-on, and zone patterns' Step on and Restart on."
+  "The sources chain follows (#{} for none): any enabled effect's pulse
+   sources and :restart-on, zone patterns' Step on and Restart on, and a
+   cue's target steps' (target-steps/sources)."
   [chain]
-  (into #{} (mapcat effect-sources) (effects-in chain)))
+  (into (if-let [ts (when (map? chain) (:target-steps chain))] (target-steps/sources ts) #{})
+        (mapcat effect-sources)
+        (effects-in chain)))
 
 (def roles-of
   "The roles whose press a source follows: :any is all three, a cue start

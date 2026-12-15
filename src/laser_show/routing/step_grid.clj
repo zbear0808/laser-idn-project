@@ -7,16 +7,13 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.target-steps :as target-steps]))
 
-(def min-length "The shortest grid." 1)
-(def max-length "The longest grid (Z6-Q4 A)." 64)
 (def new-length "A new grid's length, at 2 steps a beat a bar of eighths (Z6-Q1 A)." 8)
 
 (def start-styles
-  "What a grid can start from (08 §7): Z5's styles that light places, then
-   Center-out and All on."
-  [:alternate :chase :ping-pong :random :center-out :all-on])
+  "What a grid can start from (08 §7): target-steps/fill-styles."
+  target-steps/fill-styles)
 
 (defn rows
   "A grid's rows, top to bottom: its :zones, each once."
@@ -25,12 +22,12 @@
 
 (defn- steps
   [params]
-  (mapv #(if (sequential? %) (vec %) []) (zone-remap/grid-steps params)))
+  (mapv #(if (sequential? %) (vec %) []) (target-steps/grid-steps params)))
 
 (defn length
   "How many steps a grid has."
   [params]
-  (count (zone-remap/grid-steps params)))
+  (count (target-steps/grid-steps params)))
 
 (defn fit-cursor
   "The cursor [row step] moved inside the grid params is, as longs; a nil
@@ -57,11 +54,6 @@
           (when (= :zone-pattern (:effect-id fx))
             {:effect-path path :instance fx}))))))
 
-(defn- in-row-order
-  [rows refs]
-  (let [lit (set refs)]
-    (filterv lit rows)))
-
 (defn normalize
   "params with its rows once each and each step only rows, once each, in
    row order (08 invariant 2)."
@@ -69,7 +61,7 @@
   (let [rs (rows params)]
     (assoc params
            :zones rs
-           :steps (mapv #(in-row-order rs %) (steps params)))))
+           :steps (mapv #(target-steps/in-row-order rs %) (steps params)))))
 
 (defn lit?
   "Does ref light on step of the grid?"
@@ -103,7 +95,7 @@
    end, shorter cuts the end."
   [params n]
   (if (number? n)
-    (let [n (max min-length (min max-length (long n)))
+    (let [n (max target-steps/min-length (min target-steps/max-length (long n)))
           ss (steps params)
           l (count ss)]
       (normalize (assoc params :steps (if (<= n l) (subvec ss 0 n) (into ss (repeat (- n l) []))))))
@@ -207,32 +199,10 @@
       params
       (normalize (assoc params :steps (vec (take n (drop (mod (- (long by)) n) (cycle ss)))))))))
 
-(defn center-out
-  "n steps over rows from the middle out: the middle row (the middle two
-   with an even count), then the pair one further out, and so on, then the
-   middle again."
-  [rows n]
-  (let [c (count rows)]
-    (if (zero? c)
-      (vec (repeat n []))
-      (let [lo (quot (dec c) 2)
-            hi (quot c 2)
-            rings (vec (for [i (range (inc lo))]
-                         (in-row-order rows [(nth rows (- lo i)) (nth rows (+ hi i))])))]
-        (mapv #(nth rings (mod % (count rings))) (range n))))))
-
 (defn from-style
-  "params with n steps of style over its rows, each in row order: the lit
-   styles' lit-set, Center-out or All on; any other style gives rests."
+  "params with n steps of style over its rows (target-steps/fill)."
   [params style n]
-  (let [rs (rows params)
-        n (max min-length (min max-length (long n)))]
-    (normalize
-     (assoc params :steps
-            (case style
-              :center-out (center-out rs n)
-              :all-on (vec (repeat n rs))
-              (mapv #(in-row-order rs (zone-remap/lit-set style params rs %)) (range n)))))))
+  (normalize (assoc params :steps (:steps (target-steps/fill (assoc params :rows (rows params)) style n)))))
 
 (defn- every-laser-rows
   [lasers]
@@ -283,7 +253,7 @@
   (if (and (sequential? clip-steps) (seq clip-steps))
     (let [rs (rows params)
           added (into rs (comp (filter row-ref?) (remove (set rs))) clip-rows)]
-      (normalize (assoc params :zones added :steps (vec (take max-length clip-steps)))))
+      (normalize (assoc params :zones added :steps (vec (take target-steps/max-length clip-steps)))))
     params))
 
 (defn cell-at

@@ -10,7 +10,7 @@
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
@@ -70,7 +70,7 @@
   [{:keys [rate offset] :as params} len]
   (let [r (phrases/whole-long rate)
         o (if (number? offset) (phrases/whole-long offset) 0)]
-    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE cue-timing/beats-per-bar)) (= :clock (zone-remap/step-on params)))
+    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE cue-timing/beats-per-bar)) (= :clock (target-steps/step-on params)))
       (let [bar (* cue-timing/beats-per-bar r)
             o (mod o bar)]
         (into {} (keep (fn [k]
@@ -390,7 +390,7 @@
          :spacing 16
          :alignment :top-left
          :children (cond-> [(zone-pattern-editor/control props :offset)]
-                     (= :clock (zone-remap/step-on params)) (conj (zone-pattern-editor/control props :restart-on)))}
+                     (= :clock (target-steps/step-on params)) (conj (zone-pattern-editor/control props :restart-on)))}
         {:fx/type :h-box
          :spacing 6
          :alignment :center-left

@@ -5,7 +5,6 @@
    step grid's steps (zones plan Z6, 08 §4, §8)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frames :as frames]
-            [laser-show.animation.pulses :as pulses]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.test-support.walk :as walk]))
 
@@ -27,47 +26,6 @@
 
 (defn- run [frames params t]
   (:frames (zone-remap/run-pattern frames params (ctx t))))
-
-(deftest step-index-test
-  (is (= [0 0 1 1 2] (mapv #(zone-remap/step-index 0.0 1.0 %) [0.0 0.99 1.0 1.5 2.0])) "the floor")
-  (is (= 3 (zone-remap/step-index 0.0 1.0 2.9999999999)) "a Step's 2.9999999999 is on 3")
-  (is (= 2 (zone-remap/step-index 0.0 1.0 2.999)) "but 2.999 isn't")
-  (is (= [0 -1 -2 -3] (mapv #(zone-remap/step-index 0.0 -1.0 %) [0.0 0.5 1.5 2.5])) "a backwards rate: negative steps")
-  (is (= [0 0 1 1] (mapv #(zone-remap/step-index 0.0 0.5 %) [0.0 1.0 2.0 3.0])) "rate 0.5: a step every 2 beats")
-  (is (= [0 1 2 3] (mapv #(zone-remap/step-index 0.0 2.0 %) [0.0 0.5 1.0 1.5])) "rate 2: every half beat")
-  (is (= 4 (zone-remap/step-index 3.5 1.0 0.5)) "the offset is steps at t = 0")
-  (is (= 7 (zone-remap/step-index 0.0 1.0 7)) "presses: a count steps one a press"))
-
-(deftest ring-index-loop-and-bounce-test
-  (is (= [0 1 2 0 1 2] (mapv #(zone-remap/ring-index % 3 :loop) (range 6))))
-  (is (= [0 1 2 1 0 1] (mapv #(zone-remap/ring-index % 3 :bounce) (range 6))))
-  (is (= [2 1 0 2] (mapv #(zone-remap/ring-index % 3 :loop) [-1 -2 -3 -4])) "backwards")
-  (is (= [1 2 1 0] (mapv #(zone-remap/ring-index % 3 :bounce) [-1 -2 -3 -4])) "backwards, there and back")
-  (is (= [0 1 0 1] (mapv #(zone-remap/ring-index % 2 :bounce) (range 4))) "two places bounce as they loop")
-  (is (= [0 0 0] (mapv #(zone-remap/ring-index % 1 :loop) [0 5 -3])) "one place: always it")
-  (is (= 0 (zone-remap/ring-index 4 0 :loop)) "none: 0"))
-
-(deftest scatter-sequence-test
-  (is (= [:group/c :auto/left :group/c :auto/right :group/d :group/c]
-         (mapv #(nth abcd (zone-remap/scatter-index % 4 0)) (range 6)))
-      "07 §8.2: C A C B D C for four zones")
-  (testing "Phase 4a's Step :scatter, at step + seed"
-    (doseq [n [3 4 5 9 16] seed [0 3 7] k (range 50)]
-      (is (= (pulses/step-index :scatter n (+ k seed)) (zone-remap/scatter-index k n seed)))))
-  (is (= [1 0 1 0] (mapv #(zone-remap/scatter-index % 2 1) (range 4))) "two: (step + seed) mod 2")
-  (is (= [0 0] [(zone-remap/scatter-index 5 1 3) (zone-remap/scatter-index -5 0 0)]) "one place, or none"))
-
-(deftest scatter-never-repeats-test
-  (doseq [n (range 2 17) seed (range 10)]
-    (let [forwards (mapv #(zone-remap/scatter-index % n seed) (range 10001))
-          backwards (mapv #(zone-remap/scatter-index (- %) n seed) (range 10001))]
-      (is (not-any? (fn [[a b]] (= a b)) (partition 2 1 forwards)) (str n " places, seed " seed))
-      (is (not-any? (fn [[a b]] (= a b)) (partition 2 1 backwards)) (str n " places, seed " seed ", backwards")))))
-
-(deftest scatter-runs-backwards-test
-  (doseq [n (range 2 17) k (range -500 0)]
-    (is (< -1 (zone-remap/scatter-index k n 0) n) (str n " places, step " k)))
-  (is (= [1 0 1 0] (mapv #(zone-remap/scatter-index % 2 0) [-1 -2 -3 -4])) "two places backwards: never negative"))
 
 (deftest lane-expands-every-laser-and-drops-unknown-test
   (let [known? #{:auto/left :auto/right :graphics :auto.laser/p1 :auto.laser/p2 :auto.laser/p3}]
@@ -422,17 +380,13 @@
 
 (deftest a-rate-or-offset-that-isnt-a-finite-number-is-the-default-test
   (doseq [bad [##NaN ##Inf ##-Inf "2" nil {:type :sine}]]
-    (is (= 1.0 (zone-remap/pattern-rate {:rate bad})) (str "pattern rate " (pr-str bad)))
-    (is (= 0.0 (zone-remap/offset {:offset bad})) (str "offset " (pr-str bad)))
     (doseq [t [0.0 2.5 7.0]]
       (is (= (zone-remap/pattern-step {:rate 1.0 :offset 0.0} (ctx t))
              (zone-remap/pattern-step {:rate bad :offset bad} (ctx t)))
           (str (pr-str bad) " at beat " t ": steps as the defaults"))
       (is (= (run {:all P} {:style :chase :zones abcd} t)
              (run {:all P} {:style :chase :zones abcd :rate bad :offset bad} t))
-          (str (pr-str bad) " at beat " t ": lights as the defaults"))))
-  (is (= 2.5 (zone-remap/pattern-rate {:rate 2.5})) "a finite rate is itself")
-  (is (= -3.0 (zone-remap/offset {:offset -3})) "a whole offset, as a double"))
+          (str (pr-str bad) " at beat " t ": lights as the defaults")))))
 
 (deftest a-seed-that-isnt-a-finite-number-is-the-default-test
   (let [lit (fn [params k] (set (zone-remap/lit-set :random params abcd k)))]

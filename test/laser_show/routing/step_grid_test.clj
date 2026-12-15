@@ -166,14 +166,6 @@
     (is (= 16 (count (:steps (step-grid/from-style g :chase 16)))) "the length it is given")
     (is (= [[] []] (:steps (step-grid/from-style (grid [] [[]]) :chase 2))) "no rows: rests")))
 
-(deftest center-out-test
-  (is (= "B · A C · B · A C · B · A C" (letters (step-grid/center-out [A B C] 6))) "3 rows: the middle, then one further out")
-  (is (= "B C · A D · B C · A D" (letters (step-grid/center-out abcd 4))) "4 rows: the middle two")
-  (is (= "C · B D · A E · C · B D · A E" (letters (step-grid/center-out [A B C D :group/e] 6))) "5 rows")
-  (is (= "A · A" (letters (step-grid/center-out [A] 2))) "1 row")
-  (is (= "A B · A B" (letters (step-grid/center-out [A B] 2))) "2 rows: both are the middle")
-  (is (= [[] []] (step-grid/center-out [] 2)) "no rows"))
-
 (deftest every-laser-becomes-a-row-per-laser-test
   (testing "Every laser can't be a row (its length changes with the rig): it becomes a row per laser, each its own group (S-4, zone maps removal Q5 A)"
     (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4] (step-grid/grid-rows [:lane/lasers] lasers)))

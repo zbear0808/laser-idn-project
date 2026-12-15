@@ -2,13 +2,12 @@
   "The zone stage: a cue's frames by key move between places on the beat or a
    press, before the point effects. Pure. A pattern maps each key to another or
    drops it (move, gate, permute); frames landing on one key join in old-key
-   order, each object once; no point or colour changes. Step
-   ⌊offset + rate·t + 1e-9⌋, t the pattern clock's beats or a press count."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.frames :as frames]
-            [laser-show.animation.pulses :as pulses]
+   order, each object once; no point or colour changes. Its step clock is
+   routing.target-steps'."
+  (:require [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]))
 
 (def lit-styles
@@ -26,59 +25,6 @@
    has their definitions, whose :defaults are these."
   {:style :alternate :zones [:auto/left :auto/right] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
-
-(defn step-on
-  "What a pattern steps on: its :step-on when that is a keyword (a pulse
-   source or :clock), else pattern-defaults' :clock. A hand-edited file can
-   hold text or a number there."
-  [params]
-  (let [s (:step-on params)]
-    (if (keyword? s) s (:step-on pattern-defaults))))
-
-(defn step-index
-  "The step a pattern is at: ⌊offset + rate·t + 1e-9⌋ (vibe Phase 8: the
-   allowance keeps a Step's 2.9999999999 on step 3). Negative for a
-   backwards rate before t's start."
-  ^long [offset rate t]
-  (long (Math/floor (+ (double offset) (* (double rate) (double t)) 1e-9))))
-
-(defn ring-index
-  "Which of n places step is at along path: :loop goes round (step mod n),
-   :bounce goes there and back (m = step mod (2n − 2), then m, or 2n − 2 − m
-   past the end). One place, or none: 0."
-  ^long [step n path]
-  (let [n (long n)
-        step (long step)]
-    (cond
-      (<= n 1) 0
-      (= :bounce path) (let [span (- (* 2 n) 2)
-                             m (mod step span)]
-                         (if (< m n) m (- span m)))
-      :else (mod step n))))
-
-(defn scatter-index
-  "Random's place for step of n: a golden-ratio walk that never repeats for 3
-   or more and floors a negative step; for 2 (step + seed) mod 2; for 1, 0."
-  ^long [step n seed]
-  (let [n (long n)
-        k (+ (long step) (long seed))]
-    (cond
-      (<= n 1) 0
-      (= 2 n) (mod k 2)
-      :else (pulses/step-index :scatter n k))))
-
-(defn pattern-t
-  "What a pattern's step counts at ctx {:beats :pulses}: its clock's beats
-   (since :restart-on's newest press), or a pulse source's press count."
-  ^double [params {:keys [beats pulses]}]
-  (let [source (step-on params)]
-    (if (= :clock source)
-      (let [base (double (or (get beats (if (= :cue (:clock params)) :cue :global)) 0.0))
-            restart (:restart-on params)]
-        (if (and restart (not= :own restart))
-          (double (:effective-beats (pulses/rebase {:effective-beats base :pulses pulses} restart true)))
-          base))
-      (double (or (get-in pulses [source :count]) 0)))))
 
 (defn effective-style
   "The style a pattern plays: the pattern pads' live style (live: nil As
@@ -103,52 +49,22 @@
                 (distinct))
           refs)))
 
-(defn- clamp-width
-  ^long [width n]
-  (let [n (long n)]
-    (max 1 (min n (long (cue-timing/finite-in width 1.0 (double (max 1 n)) 1.0))))))
-
-(defn- window
-  [l start width]
-  (let [n (count l)]
-    (into #{} (map #(nth l (mod (+ (long start) (long %)) n))) (range width))))
-
-(defn grid-steps
-  "A step grid's steps (zones plan Z6): its :steps when they are a vector
-   of steps, else none. A step that isn't a collection of refs is a rest."
-  [params]
-  (let [steps (:steps params)]
-    (if (sequential? steps) steps [])))
-
 (defn- grid-step
   [params k]
-  (let [steps (grid-steps params)
+  (let [steps (target-steps/grid-steps params)
         n (count steps)]
     (when (pos? n)
       (let [step (nth steps (mod (long k) n))]
         (when (sequential? step) step)))))
 
 (defn lit-set
-  "The places of lane l lit at step for a lit style: Alternate, Chase,
-   Ping-pong, Random (by :width, :path, :seed) or a step grid's :steps; one
-   place lights on every step, none lights nothing."
+  "The places of lane l lit at step for a lit style: a step grid's :steps,
+   else target-steps/lit-set's (Alternate, Chase, Ping-pong, Random)."
   [style params l step]
-  (let [n (count l)
-        width (clamp-width (:width params) n)]
-    (if (zero? n)
-      #{}
-      (case style
-        :alternate (into #{} (keep-indexed (fn [i r] (when (= (mod i 2) (mod step 2)) r))) l)
-        (:chase :ping-pong) (let [path (if (= :ping-pong style) :bounce (:path params))]
-                              (if (= :bounce path)
-                                (let [start (ring-index step (inc (- n width)) :bounce)]
-                                  (into #{} (subvec l start (+ start width))))
-                                (window l (ring-index step n :loop) width)))
-        :random (let [seed (long (or (cue-timing/finite (:seed params)) (:seed pattern-defaults)))]
-                  (window l (scatter-index step n seed) width))
-        :steps (let [lit (set (grid-step params step))]
-                 (into #{} (filter lit) l))
-        #{}))))
+  (if (= :steps style)
+    (let [lit (set (grid-step params step))]
+      (into #{} (filter lit) l))
+    (target-steps/lit-set style params l step)))
 
 (defn permutation
   "{from to} of the places of lane l that move at step for Shift or Swap; {}
@@ -236,7 +152,7 @@
   [style params l step frames]
   (cond
     (or (empty? frames) (empty? l)) nil
-    (and (= :steps style) (empty? (grid-steps params))) nil
+    (and (= :steps style) (empty? (target-steps/grid-steps params))) nil
     (contains? lit-styles style) (let [lit (lit-set style params l step)]
                                    (if (moves-the-picture? params frames)
                                      (move-fn (:from params) lit)
@@ -250,23 +166,12 @@
              params
              pattern-defaults))
 
-(defn pattern-rate
-  "A zone pattern's :rate as a double, (:rate pattern-defaults) when it
-   isn't a finite number."
-  [params]
-  (or (cue-timing/finite (:rate params)) (:rate pattern-defaults)))
-
-(defn offset
-  "A zone pattern's :offset as a double, (:offset
-   pattern-defaults) when it isn't a finite number."
-  [params]
-  (or (cue-timing/finite (:offset params)) (:offset pattern-defaults)))
-
 (defn pattern-step
-  "The step pattern params is at, at ctx (step-index of pattern-t)."
+  "The step pattern params is at, at ctx (target-steps/step, over
+   pattern-defaults)."
   ^long [params ctx]
   (let [params (with-defaults params)]
-    (step-index (offset params) (pattern-rate params) (pattern-t params ctx))))
+    (target-steps/step params ctx)))
 
 (defn run-pattern
   "{:frames :step :f} of one zone pattern (params resolved) on frames at ctx
