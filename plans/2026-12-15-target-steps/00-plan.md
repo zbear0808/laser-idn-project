@@ -1,13 +1,14 @@
 # Target steps: a cue's target can step through groups
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 6f7df0f4
+**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 6f7df0f4
 **Depends on:** none   **Supersedes:** none   **Related findings:** halve-review 01 Q01-9, Q01-10 (`plans/2026-12-12-halve-review/01-features.md:128-129`); simple-ux U6 (`plans/2026-12-12-simple-ux-review/00-overview.md:116`); ui-consolidation 03 P-7
 
 ## Start here
 
 - **The ask (owner, 2026-12-15):** zone patterns go. In their place, a cue's target can be **a list of groups it steps through at a rate**, edited in a visual window like today's step grid. That one thing covers what Chase, Alternate and Steps do. The zone pattern effect, its other styles, the pattern pads and the Pattern window go.
 - **Done:** three read-only surveys, with the full delete lists and `file:line` at `6f7df0f4`: `survey-runtime.md`, `survey-events.md` and `survey-ui.md` in this folder. This plan cites them rather than copying their lists.
-- **Next is** the owner's answers to § 11 (reply all ★, or name the ids you'd change). Then P0.
+- **Answered:** the owner took every ★ in § 11 (2026-12-15). Standing approval: carry it to master.
+- **Next is** P0 and P1 on `target-steps/p0-p1` (worktree `../laser-idn-worktrees/target-steps-p0p1`), then P2, P3, P4 in order.
 - Tier 2: it changes the saved show (a cue's `:zone-patterns` and `[:config :pattern-pads]` go, `:target-steps` is new) and audience gating (§ 7 invariant 6). No migration (AGENTS.md § No Users Yet).
 
 ## 1. Current behaviour
@@ -185,7 +186,7 @@ One agent, in order. Each phase touches `subs/routing.clj`, `step_grid.clj` or `
 
 Rough size: src about −2,000 and +350 lines, tests about −2,000 lines (the surveys' § 5).
 
-## 11. Questions for the owner
+## 11. Questions for the owner (answered: all ★, 2026-12-15)
 
 - **Q1 · Where steps are saved.** ★ **A:** a `:target-steps` map on the cue, beside `:target`; setting either removes the other. Every reader of today's target is left alone. · B: inside `:target`, which means a dozen readers each learn a map. *Blocks P1.*
 - **Q2 · Reroute.** ★ **A: keep it as it is**, on cues and in effects cells (you asked for it on 12-11; it's the fixed "send Left to Odd" tool). · B: remove it too. That also deletes the zone stage, the Zone effect tab and the Reroute window (about −600 more src lines), and per-cue rerouting is gone. *Blocks P3.*
