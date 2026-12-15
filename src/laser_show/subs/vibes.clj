@@ -96,9 +96,6 @@
    :next (some->> (fx/sub-ctx context vibe-next-id) (get (:library (fx/sub-ctx context vibe-config))) :name)
    :blackout? (fx/sub-ctx context vibe-blackout?)})
 
-(def ^:private vibe-role-labels
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT"})
-
 (defn- vibe-role-bindings
   [context role]
   (->> (fx/sub-ctx context input-subs/input-trigger-map)
@@ -202,7 +199,7 @@
   [context role]
   (let [blackout? (fx/sub-ctx context vibe-blackout?)]
     (cond-> {:role role
-             :label (vibe-role-labels role)
+             :label (library/role-names role)
              :bindings (fx/sub-ctx context vibe-role-bindings role)
              :held? (fx/sub-val context vibe-held? role)
              :playing (fx/sub-val context vibe-playing-cell role)
@@ -428,8 +425,6 @@
   [context]
   (library/checklist (fx/sub-ctx context checklist-world)))
 
-(def ^:private meter-labels {:slider-1 "Intensity" :slider-2 "Morph"})
-
 (defn- vibe-fader-bindings
   [context slot]
   (->> (fx/sub-val context get-in [:config :input :macro-map])
@@ -458,7 +453,7 @@
                         :cue-chains (slot-chains context pool-cells)}
                :config {:vibes {:library library}}}]
     (merge {:slot slot
-            :label (meter-labels slot)
+            :label (faders/slot-names slot)
             :wired? (faders/slot-wired? state id slot)
             :bindings (fx/sub-ctx context vibe-fader-bindings slot)
             :learning? (input-subs/learning? context {:type :macro :slot slot})
@@ -478,11 +473,10 @@
   [context]
   (let [trigger-map (fx/sub-ctx context input-subs/input-trigger-map)
         macro-map (fx/sub-val context get-in [:config :input :macro-map])
-        actions (vals trigger-map)
         slots (set (vals macro-map))]
     {:devices (vec (sort (fx/sub-ctx context input-subs/midi-connected-devices)))
      :midi-bound? (midi-bound? trigger-map macro-map)
-     :all-learned? (and (every? (fn [role] (boolean (some #(library/binds-role? % role) actions))) library/roles)
+     :all-learned? (and (= (set library/roles) (library/heard-roles trigger-map))
                         (every? slots faders/slots))}))
 
 (defn vibe-show-lock

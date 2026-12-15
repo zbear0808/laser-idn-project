@@ -412,14 +412,14 @@
   (u/cell-label col row))
 
 (defn heard-roles
-  "The roles some trigger-map binding plays, as a set."
-  [state]
-  (let [actions (vals (get-in state [:config :input :trigger-map]))]
+  "The roles some binding of trigger-map ([:config :input :trigger-map]) plays, as a set."
+  [trigger-map]
+  (let [actions (vals trigger-map)]
     (into #{} (filter (fn [role] (some #(binds-role? % role) actions))) roles)))
 
 (defn- learned
   [state]
-  (count (heard-roles state)))
+  (count (heard-roles (get-in state [:config :input :trigger-map]))))
 
 (defn- scanner-through
   [state group]
@@ -555,7 +555,7 @@
         groups (audience-groups state)
         vibes (keep library (distinct order))
         names (frequencies (map :name vibes))
-        heard (heard-roles state)]
+        heard (heard-roles (get-in state [:config :input :trigger-map]))]
     (->> (concat
           (when (or (not= (count order) (count (distinct order))) (not= (set order) (set (keys library))))
             [{:level :error :text "Order and library disagree"}])

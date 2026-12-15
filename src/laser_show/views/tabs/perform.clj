@@ -11,6 +11,8 @@
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.subs.vibes :as vibe-subs]
             [laser-show.timeline.recording :as recording]
+            [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.library :as library]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.vibe-pads :as vibe-pads]
@@ -111,20 +113,16 @@
             :visible (some? status)
             :managed (some? status)}}))
 
-(def ^:private slot-names {:slider-1 "INTENSITY" :slider-2 "MORPH"})
-
-(defn- role-name [role] (str/upper-case (name role)))
-
 (defn learn-prompt-text
   "What the header asks for while a learn waits (vibe-header's :learning, {:role r} or
    {:slot s}): the key for a pad, with Learn all's step and the key it refused
    (wizard, vibe-wizard's), or the fader for a meter; nil while nothing learns."
   [{:keys [role slot]} {:keys [step of refused]}]
   (cond
-    role (str "Press the key for " (role-name role)
+    role (str "Press the key for " (library/role-names role)
               (when step (str " (" step " of " of ")"))
-              (when refused (str " · that key is " (role-name refused) "'s already")))
-    slot (str "Move the fader for " (slot-names slot))))
+              (when refused (str " · that key is " (library/role-names refused) "'s already")))
+    slot (str "Move the fader for " (str/upper-case (faders/slot-names slot)))))
 
 (defn- learn-prompt
   [{:keys [fx/context]}]
