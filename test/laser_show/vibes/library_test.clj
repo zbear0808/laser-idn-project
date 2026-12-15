@@ -420,6 +420,9 @@
       (is (has-row? (assoc-in s0 [:chains :cue-chains [2 0]] chasing) :error "Shapes: A3 can't be played (follows timecode)")))
     (testing "error: the flash cue can't be played"
       (is (has-row? (update-in s0 [:chains :cue-chains] dissoc [6 0]) :error "Shapes: FLASH cue A7 can't be played (empty)")))
+    (testing "error: the BACKGROUND cue can't be played, named as its tab is"
+      (is (has-row? (-> (with-vibe s0 :vibe-1 {:bed [0 2]}) (update-in [:chains :cue-chains] dissoc [0 2]))
+                    :error "Shapes: BACKGROUND cue C1 can't be played (empty)")))
     (testing "warn: neither a flash cue nor flash effects"
       (is (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [] :solo? true}}) :warn "Shapes: FLASH does nothing in this vibe"))
       (is (not (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [[0 3]] :solo? true}})
@@ -644,6 +647,19 @@
                 (println (str "ZONES FUZZ FAILURE (audience), seed " seed " (ZONES_FUZZ_SEED=" seed "): " problem
                               "\nInput: " (pr-str failure) "\nShrunk: " (pr-str steps)))
                 (str "seed " seed ": " problem))))))))
+
+(deftest heard-roles-test
+  (is (= #{} (library/heard-roles (vibe-starter/state))))
+  (is (= (set library/roles) (library/heard-roles (vibe-starter/learned-all (vibe-starter/state)))))
+  (is (= #{:hit} (library/heard-roles (assoc-in (vibe-starter/state) [:config :input :trigger-map]
+                                                {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}
+                                                 {:source :midi :channel 0 :note 40} {:type :trigger-cue :target [0 0]}})))
+      "a cell's binding is no role's"))
+
+(deftest role-names-test
+  (is (= {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :any "HIT, ACCENT or FLASH"}
+         library/role-names))
+  (is (every? library/role-names library/roles) "every role has a name"))
 
 (deftest checklist-says-each-step-test
   (is (= [[:cues "Make cues on the Grid tab"]

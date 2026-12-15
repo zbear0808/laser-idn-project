@@ -659,7 +659,7 @@
         (is (not= (:run bed) (:run (intent taken [0 1]))))
         (is (= (intent taken [0 1]) (intent s [0 1])))
         (is (= [1 1] (rt s :voices :bed :cell)))))
-    (testing "Allow audience cells: an audience bed plays only while the vibe allows it"
+    (testing "Allow audience cues: an audience bed plays only while the vibe allows it"
       (let [crowd (-> s0
                       (assoc-in [:chains :cue-chains [1 1] :target] :crowd)
                       (edited 2000 library/set-single :vibe-1 :bed [1 1]))
