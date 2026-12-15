@@ -90,6 +90,15 @@
     (let [s (with-effect {:effect-id :scale :params {:x-scale 1.5 :y-scale 0.5 :uniform? false}})
           after (run-event s (:on-selected-changed (check-box s "scale-uniform-checkbox")))]
       (is (= {:x-scale 1.5 :y-scale 0.5 :uniform? true} (:params (stored-effect after))))))
+  (testing "the Smart Scale checkbox sets only :smart?"
+    (let [s (with-effect {:effect-id :scale :params {:x-scale 1.5 :y-scale 0.5 :smart? false}})
+          after (run-event s (:on-selected-changed (check-box s "scale-smart-checkbox")))]
+      (is (= {:x-scale 1.5 :y-scale 0.5 :smart? true} (:params (stored-effect after))))))
+  (testing "under Uniform the canvas shows Y as X, and a drag sets both to one scale"
+    (let [s (with-effect {:effect-id :scale :params {:x-scale 1.0 :y-scale 0.5 :uniform? true}})
+          after (drag s scale-canvas/scale-canvas [184 140] [250 140])]
+      (is (= {:x 1.0 :y 1.0} (:value (canvas-opts s scale-canvas/scale-canvas))))
+      (is (= [2.5 2.5] ((juxt :x-scale :y-scale) (:params (stored-effect after)))))))
   (testing "a drag with keyframes on moves the selected keyframe, not the base params"
     (let [s (with-effect {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0} :keyframe-modulator keyframed})
           after (drag s scale-canvas/scale-canvas [228 140] [250 140])]

@@ -1,6 +1,7 @@
 (ns laser-show.views.components.visual-editors.scale-canvas
-  "The scale canvas: a rectangle scaled about its centre by 8 handles (uniform with
-   :uniform?), negative to mirror; right-click resets to 1.0, arrow keys nudge."
+  "The scale canvas: a rectangle scaled about its centre by 8 handles, negative to
+   mirror; with :uniform? every handle sets both axes to one scale, as the effect then
+   scales Y by X. Right-click resets, arrow keys nudge."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -136,9 +137,12 @@
         y-sign (if (pos? wy) 1 -1)
         [new-x new-y]
         (if uniform?
-          (let [avg-scale (/ (+ raw-x-scale raw-y-scale) 2.0)]
-            [(* x-sign (clamp-scale avg-scale))
-             (* y-sign (clamp-scale avg-scale))])
+          (let [v (* (if (= :y axis) y-sign x-sign)
+                     (clamp-scale (case axis
+                                    :x raw-x-scale
+                                    :y raw-y-scale
+                                    :both (/ (+ raw-x-scale raw-y-scale) 2.0))))]
+            [v v])
           (case axis
             :x [(* x-sign (clamp-scale raw-x-scale)) y-scale]
             :y [x-scale (* y-sign (clamp-scale raw-y-scale))]
@@ -229,9 +233,8 @@
                           KeyCode/DOWN  [0 (- step)])
                 [new-x new-y]
                 (if uniform?
-                  (let [delta (if (not= dx 0) dx dy)]
-                    [(clamp-scale (+ x delta))
-                     (clamp-scale (+ y delta))])
+                  (let [v (clamp-scale (+ x (if (not= dx 0) dx dy)))]
+                    [v v])
                   [(clamp-scale (+ x dx))
                    (clamp-scale (+ y dy))])]
             {:dispatch (when on-scale-change
