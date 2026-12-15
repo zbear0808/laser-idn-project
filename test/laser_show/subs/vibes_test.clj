@@ -395,7 +395,12 @@
                                               vibe-subs/vibe-perform-status)))
             "an OSC fader"))
       (is (= ["A" "B"] (:devices (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :input :midi :connected-devices] #{"B" "A"})
-                                             vibe-subs/vibe-perform-status)))))))
+                                             vibe-subs/vibe-perform-status)))))
+    (is (= [{} {:midi-bound? 1}]
+           (runs-per-edit {#'vibe-subs/midi-bound? :midi-bound?} (vibe-state) #(fx/sub-ctx % vibe-subs/vibe-perform-status)
+                          [#(update-in % [:backend :timecode :at-ms] (fnil inc 0))
+                           #(assoc-in % [:config :input :macro-map] {[:midi 0 7] :slider-1})]))
+        "a status write walks neither map; a learned fader does, once")))
 
 (deftest pad-names-its-reactions-sub-test
   (let [ctx (context (-> (vibe-state)
