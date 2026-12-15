@@ -631,7 +631,7 @@
           "and Perform's status line, when the vibe switches its FX set on")
       (is (false? (:active? (new-cell (re-entered s1)))))
       (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}))))
-          "Allow audience cells: on at once")
+          "Allow audience cues: on at once")
       (testing "the hop's Every laser can't reach the scanner, which is out of All: on"
         (let [s (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})]
           (is (= [:lane/lasers] (get-in (new-cell s) [:items 0 :params :zones])))
@@ -778,7 +778,7 @@
           (is (= :pad (rt (pipeline/run-event pad {:event/type :vibe/clear-control :role :hit}) :held :hit :src))))))))
 
 (deftest unticking-allow-audience-stops-what-plays-test
-  (testing "Allow audience cells unticked: an audience cue stops at once, whichever role plays it (03 §10)"
+  (testing "Allow audience cues unticked: an audience cue stops at once, whichever role plays it (03 §10)"
     (let [crowd {:items [{:type :preset :preset-id :circle}] :target :crowd}
           s0 (-> (starter)
                  (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
