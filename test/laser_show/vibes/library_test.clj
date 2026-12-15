@@ -250,7 +250,7 @@
                       (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(reroute-fx {:auto/left :crowd})]})
                       (update-in [:config :vibes :library :vibe-1] #(update % :fx (fnil conj []) [2 1])))]
         (is (contains? (set (mapv (juxt :level :text) (library/lint state)))
-                       [:warn "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"]))
+                       [:warn "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cues, or take Crowd Scanning out of its table"]))
         (is (not-any? #(re-find #"\(Reroute\) needs" (:text %)) (library/lint state)) "a Reroute needs no places")))
     (testing "a cue the lint can't play says the Reroute"
       (let [state (-> s
@@ -432,11 +432,11 @@
       (is (has-row? (with-vibe s0 :vibe-2 {:hit {:cells [[5 0]]}}) :warn "Lines: one cue in HIT repeats on every press")))
     (testing "warn: an audience cell in a vibe that doesn't allow them, naming the zone group and the projector"
       (let [crowd (assoc-in s0 [:chains :cue-chains [1 0] :target] :crowd)
-            text "Shapes: A2 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cells, or take it out"]
+            text "Shapes: A2 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cues, or take it out"]
         (is (has-row? crowd :warn text))
         (is (not (has-row? (with-vibe crowd :vibe-1 {:allow-audience? true}) :warn text)) "unless it allows them"))
       (is (has-row? (assoc-in s0 [:projectors :p3] {:name "P3" :tags #{:crowd-scanning}})
-                    :warn "Lines: A6 reaches the audience through All (P3), so this vibe never plays it. Allow audience cells, or take it out")))
+                    :warn "Lines: A6 reaches the audience through All (P3), so this vibe never plays it. Allow audience cues, or take it out")))
     (testing "warn: the same cell in HIT and ACCENT"
       (is (has-row? (with-vibe s0 :vibe-1 {:accent {:cells [[1 0]]}}) :warn "Shapes: A2 is in both HIT and ACCENT")))
     (testing "warn: two vibes with the same name"
@@ -457,10 +457,10 @@
                   (assoc-in [:projectors :aud] {:name "Aud" :host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (assoc-in [:projectors :main] {:name "Main" :host "10.0.0.2" :zone-groups []})
                   (assoc-in [:chains :cue-chains [1 0] :target] :auto/left))]
-    (is (has-row? state :warn "Shapes: A2 reaches the audience through Left (Aud), so this vibe never plays it. Allow audience cells, or take it out")
+    (is (has-row? state :warn "Shapes: A2 reaches the audience through Left (Aud), so this vibe never plays it. Allow audience cues, or take it out")
         "Aud is the left laser, though it lists no group: the derived groups count, named as the pickers name them")
     (is (has-row? (assoc-in state [:chains :cue-chains [1 0] :target] :auto.laser/aud)
-                  :warn "Shapes: A2 reaches the audience through Aud, so this vibe never plays it. Allow audience cells, or take it out")
+                  :warn "Shapes: A2 reaches the audience through Aud, so this vibe never plays it. Allow audience cues, or take it out")
         "a cue aimed at the scanner's own group names it once")
     (is (not-any? #(re-find #"A2 reaches" (:text %)) (library/lint (assoc-in state [:rig :order] [:main :aud])))
         "with Main on the left, Left doesn't reach the audience")))
@@ -552,7 +552,7 @@
         s0 (four-lasers)
         rows #(set (rows-about % :vibe-1))]
     (testing "warn: an audience-capable pattern, in a vibe that doesn't allow the audience"
-      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"
+      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cues, or take Crowd Scanning out of its places"
             s (with-fx crowd [2 1] (pattern-fx :chase [:auto/left :crowd]))]
         (is (contains? (rows s) [:warn text]))
         (is (not (contains? (rows (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)) [:warn text]))
@@ -702,8 +702,8 @@
         reroute (fn [table & more] (fn [_] (apply reroute-fx table more)))
         none {:cue? false :fx? false :rows #{}}]
     (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"}}
+            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Crowd Scanning), so this vibe never plays it. Allow audience cues, or take it out"
+                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cues, or take Crowd Scanning out of its places"}}
            (reach-case-answers s (pattern :alternate [:auto.laser/p1 :crowd])))
         "a zone pattern listing Crowd")
     (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :auto.laser/p2]))) "a zone pattern over lasers no crowd scanner is")
@@ -711,13 +711,13 @@
     (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :auto.laser/p2] :from :crowd))) "a zone pattern's :from")
     (is (= none (reach-case-answers s (pattern :chase [:lane/lasers]))) "Every laser, with the scanner out of All")
     (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its zone pattern (p5), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (p5), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
+            :rows #{"Shapes: B1 reaches the audience through its zone pattern (p5), so this vibe never plays it. Allow audience cues, or take it out"
+                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (p5), so this vibe never switches it on. Allow audience cues, or take Every laser out of its places"}}
            (reach-case-answers in-all (pattern :chase [:lane/lasers])))
         "Every laser, with the scanner in All")
     (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its Reroute (Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"}}
+            :rows #{"Shapes: B1 reaches the audience through its Reroute (Crowd Scanning), so this vibe never plays it. Allow audience cues, or take it out"
+                    "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cues, or take Crowd Scanning out of its table"}}
            (reach-case-answers s (reroute {:auto.laser/p1 :crowd})))
         "a Reroute to Crowd")
     (is (= none (reach-case-answers s (reroute {:auto.laser/p1 :auto.laser/p2}))) "a Reroute between lasers no crowd scanner is")
@@ -731,8 +731,8 @@
   (let [s (assoc (vibe-starter/learned-all (vibe-starter/state))
                  :projectors {:p5 {:name "Scan" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning}}})]
     (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Left), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Left), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
+            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Left), so this vibe never plays it. Allow audience cues, or take it out"
+                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Left), so this vibe never switches it on. Allow audience cues, or take Every laser out of its places"}}
            (reach-case-answers s #(reach-case-pattern % :chase [:lane/lasers]))))))
 
 (deftest group-only-laser-is-an-audience-laser-test

@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.vibes-test
-  "The Vibes tab: the vibes, the editor and picker, Make from rows, Learn all, fader
-   learning and buttons, deleting the playing vibe and undoing it, and the tap menus
+  "The Vibes tab: the vibes, the editor and picker, Make from rows, the cards'
+   menus, deleting the playing vibe and undoing it, and the tap menus
    (the other tabs' look is vibes-desc-test's). The picker's cells take the robot's
    clicks."
   (:require [clojure.string :as str]

@@ -232,12 +232,12 @@
    :slot (fx/sub-val context get-in [:ui :vibes :slot])})
 
 (defn vibe-editor
-  "The vibe the Vibes tab edits, as the library has it, with :slot and
-   :current? (it is the vibe that plays); nil without vibes."
+  "The vibe the Vibes tab edits, as the library has it, with :slot; nil
+   without vibes."
   [context]
   (let [{:keys [vibe slot]} (fx/sub-ctx context vibe-edit-target)]
     (when-let [v (get-in (fx/sub-ctx context vibe-config) [:library vibe])]
-      (assoc v :slot slot :current? (= vibe (fx/sub-ctx context vibe-current-id))))))
+      (assoc v :slot slot))))
 
 (defn vibe-list
   "The Vibes tab's list: vibe-strip's entries, with :selected? for the one
@@ -320,7 +320,7 @@
       (let [[col row] cell
             kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context subs/effect-cell-chain col row)))))]
         (str (u/cell-label col row) (when (contains? kinds :zone-pattern) " (Zone pattern)")
-             " can reach the crowd: tick Allow audience cells in this vibe")))))
+             " can reach the crowd: tick Allow audience cues in this vibe")))))
 
 (defn vibe-pick-label
   "What a cue cell of the picker shows of its cue (cue-label-data: views/
