@@ -22,13 +22,14 @@
 
 (deftest application-starts-with-default-layout
   (is (ui/visible? "#main-layout"))
-  (ui/assert-visible! "#play-btn")
+  (ui/assert-visible! "#retrigger-btn")
   (ui/assert-visible! "#bpm-input")
   (ui/assert-visible! "#grid-tab")
   (ui/assert-visible! "#preview-panel")
   (ui/assert-visible! "#status-bar")
   (ui/assert-text! "#bpm-input" "120.0")
   (is (false? (get-in (state/get-raw-state) [:playback :playing?])))
+  (ui/assert-no-node! "#play-btn")
   (ui/assert-no-node! "#stop-btn"))
 
 (deftest top-level-tabs-update-content-and-preview

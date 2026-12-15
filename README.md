@@ -71,7 +71,7 @@ The header's sentence says which of these to check (the install steps for each s
 
 ## A Tour of the App
 
-The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Play/Stop, Retrigger, the red **BLACKOUT** button, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Two stops, two names: ■ (Space) stops the show and holds its cues for ▶, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT (Esc) goes dark at once and keeps the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header). **View → Show Preview** hides it.
+The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Retrigger, the red **BLACKOUT** button, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Two stops, two names: ■ (Space) stops the show and holds its cues for ▶, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT (Esc) goes dark at once and keeps the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header). **View → Show Preview** hides it.
 
 ### Grid
 
@@ -158,7 +158,7 @@ No DAC is listed as working until someone has run it here. Third-party IDN adapt
 
 ## Input System
 
-Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, a show (**Learn Control…** on its Shows row: a press starts or stops it) and Stop (**Learn Stop Control…** on the toolbar's ▶/■) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
+Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, and a show (**Learn Control…** on its Shows row: a press starts or stops it) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows), from any input or the one picked in **Settings → Timecode**.
 - **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on). **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. **Clock and MMC input** takes them from one MIDI input only (Any input by default). None of them lights the lasers during BLACKOUT. Song Position Pointer and MMC Locate are ignored.

@@ -84,7 +84,6 @@
                           {:event/type :effects/toggle-cell
                            :col (first target)
                            :row (second target)})
-        :stop-all {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
         :toggle-show (when-let [id (shows/key-show-id target)]
                        {:event/type :shows/toggle-run :show-id id})

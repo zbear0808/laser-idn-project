@@ -337,7 +337,7 @@
 
 (deftest keyboard-enable-disable-test
   (let [clean (-> (initial-state)
-                  (assoc-in [:config :input :trigger-map {:source :keyboard :id :space}] {:type :stop-all})
+                  (assoc-in [:config :input :trigger-map {:source :keyboard :id :space}] {:type :tap-tempo})
                   (history/mark-clean))
         switch (fn [s event-type]
                  (:state (events/handle-event-pipeline {:state s :event/type event-type})))
@@ -395,7 +395,7 @@
     (finally
       (stop-learning!))))
 
-(deftest learning-over-a-show-or-stop-names-it-in-the-undo-label-test
+(deftest learning-over-a-show-names-it-in-the-undo-label-test
   (try
     (let [hit {:type :vibe :role :hit}
           id #uuid "00000000-0000-4000-8000-00000000f003"
@@ -406,8 +406,7 @@
                               (history/mark-clean)
                               (learning hit))]
                     (history/undo-label (:history (captured s (note 36))))))]
-      (is (= "Learn Control (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)})))
-      (is (= "Learn Control (replaces Stop)" (learn {:type :stop-all}))))
+      (is (= "Learn Control (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)}))))
     (finally
       (stop-learning!))))
 

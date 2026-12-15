@@ -15,6 +15,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
+            [laser-show.test-support.desc :as desc]
             [laser-show.vibes.engine :as engine]
             [laser-show.views.components.title-bar :as title-bar]
             [laser-show.views.toolbar :as toolbar])
@@ -385,16 +386,17 @@
       (is (= #{} (dc-lit s)) "the next start waits held")
       (is (= #{[1 0]} (dc-held s))))))
 
-(deftest r17-saved-stop-all-binding-test
+(deftest r17-toolbar-test
+  (let [tree (desc/main-window (dc-playing-world) :grid)]
+    (is (nil? (desc/by-id tree "play-btn")) "no ▶")
+    (is (nil? (desc/by-id tree "stop-btn")) "no ■")
+    (is (some? (desc/by-id tree "retrigger-btn"))))
   (let [note {:source :midi :channel 0 :note 40}
         bound (assoc-in (dc-playing-world) [:config :input :trigger-map] {note {:type :stop-all}})
-        [s effects] (dark-contract-step bound {:event/type :trigger/input
-                                               :input-event (assoc note :type :note-on :velocity 1.0 :timestamp 3000)}
-                                        3000)]
-    (is (= :transport/stop (get-in (first effects) [:dispatch :event/type])))
-    (is (= #{} (dc-lit s)) "as R1")
-    (is (= #{[0 0] dc-s1-key} (dc-held s)))
-    (is (not (dc-dark? s)))))
+        s (dark-contract-run bound [{:event/type :trigger/input
+                                     :input-event (assoc note :type :note-on :velocity 1.0 :timestamp 3000)}]
+                             3000)]
+    (is (= #{[0 0] dc-s1-key} (dc-lit s)) "a saved {:type :stop-all} binding does nothing")))
 
 (deftest r18-hold-without-release-test
   (let [dark (dc-blackout-world)]
