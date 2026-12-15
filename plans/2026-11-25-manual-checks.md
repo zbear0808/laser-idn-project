@@ -272,7 +272,7 @@ On Windows with Documents redirected to OneDrive: the Open and Save As choosers 
 
 ## H21 · E-STOP's 1 s hold, and BLACKOUT from real controls (P2)
 
-**Why:** E-STOP clears only when its toolbar button is held for 1 s and let go (`plans/2026-12-15-estop-and-blackout/`); BLACKOUT goes dark at every press, and the show clock releases its dark latch once it has drawn the dark. A touch press, a MIDI note and a TouchOSC button each deliver the press and the release differently, and only the fake inputs have been tested.
+**Why:** E-STOP clears only when its toolbar button is held for 1 s and let go (`plans/2026-12-15-estop-and-blackout/@a6764777`); BLACKOUT goes dark at every press, and the show clock releases its dark latch once it has drawn the dark. A touch press, a MIDI note and a TouchOSC button each deliver the press and the release differently, and only the fake inputs have been tested.
 
 With a projector streaming: (a) on a touch screen, E-STOP's button held 1 s and let go clears it, and a tap leaves it on with the "hold 1 s" notice; (b) BLACKOUT from a learned MIDI note and from a TouchOSC button goes dark at once on every press, never flashes the old look, and the next cue or Space brings the light back.
 
