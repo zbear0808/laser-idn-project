@@ -261,6 +261,15 @@
    :replace-paths ["scripts"]
    :main-opts ["-m" "test-pyramid"]}
 
+  ;; The TLC runner every verify skill uses (scripts/tlc.clj): the pinned
+  ;; tla2tools jar, cached in ~/.cache/laser-show/, on the JDK alone.
+  ;; Use: clj -M:tlc <skill dir> | --jar
+  ;; Its test: clj -X:tlc tlc-test/run
+  :tlc
+  {:replace-deps {}
+   :replace-paths ["scripts"]
+   :main-opts ["-m" "tlc"]}
+
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,
   ;; on boxed math, or on a file over or under its count in
