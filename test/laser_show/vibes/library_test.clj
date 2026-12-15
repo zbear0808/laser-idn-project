@@ -220,6 +220,26 @@
         (is (= [] (library/playable-cells state vibe [[0 1]])))
         (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
 
+(deftest cue-steps-reach-is-audience-test
+  (let [s (sweep-rig)
+        cue (fn [rows steps & {:as more}] (merge {:items [{:type :preset :preset-id :circle}]
+                                                   :target-steps {:rows rows :steps steps :rate 2.0}}
+                                                  more))
+        cell? (fn [c] (library/audience-cell? (assoc-in s [:chains :cue-chains [0 1]] c) [0 1]))]
+    (is (true? (cell? (cue [:auto/left :crowd] [[:auto/left] [] [] [:crowd]])))
+        "one step onto Crowd: an audience cue on every step (invariant 6)")
+    (is (false? (cell? (cue [:auto/left :auto/right] [[:auto/left] [:auto/right]]))) "Left and Right reach no crowd")
+    (is (false? (cell? (cue [:auto/left :crowd] [[:auto/left] []]))) "a row no step lights reaches nothing")
+    (is (true? (cell? (cue [:auto/left :crowd] [[:auto/left] [:crowd]] :items [{:type :preset :preset-id :circle :target :auto/left}])))
+        "an item with its own target doesn't step, but the cue still counts its steps' reach")
+    (is (false? (cell? (cue [:auto/left] [[:auto/left]] :target :crowd)))
+        "a cue's steps are its target: a stale :target beside them isn't read")
+    (testing "a vibe leaves the cue out of its pool unless it allows the audience"
+      (let [state (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd] [[:auto/left] [:crowd]]))
+            vibe (library/vibe state :vibe-1)]
+        (is (= [] (library/playable-cells state vibe [[0 1]])))
+        (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
+
 (defn- reroute-fx
   [table & {:as more}]
   (merge {:id :rr :effect-id :reroute :enabled? true :params {:table table}} more))
