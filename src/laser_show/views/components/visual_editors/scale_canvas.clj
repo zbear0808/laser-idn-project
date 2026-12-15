@@ -148,7 +148,8 @@
 
 (defn scale-canvas
   "The scale canvas at :x-scale :y-scale (-5 to 5): :margin px around the reach of scale
-   2.5, :pick-radius px to pick a handle; :on-scale-change gets :x-scale :y-scale."
+   2.5, :pick-radius px to pick a handle; :on-scale-change gets the new scales as :x and
+   :y (a spatial-params event's), :on-reset is sent as it is."
   [{:keys [width height margin pick-radius x-scale y-scale uniform? on-scale-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)
@@ -203,9 +204,7 @@
                                                  base-size max-size x y uniform?)]
           {:preview-value {:x new-x :y new-y}
            :dispatch (when on-scale-change
-                       (assoc on-scale-change
-                              :x-scale new-x
-                              :y-scale new-y))}))
+                       (assoc on-scale-change :x new-x :y new-y))}))
 
       :on-hover
       (fn [mx my state _drag-info]
@@ -236,7 +235,5 @@
                   [(clamp-scale (+ x dx))
                    (clamp-scale (+ y dy))])]
             {:dispatch (when on-scale-change
-                         (assoc on-scale-change
-                                :x-scale new-x
-                                :y-scale new-y))
+                         (assoc on-scale-change :x new-x :y new-y))
              :consumed? true})))})))

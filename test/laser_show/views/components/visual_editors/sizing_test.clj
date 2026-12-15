@@ -67,7 +67,7 @@
                  rotate-canvas/rotate-canvas
                  "Drag dial to adjust rotation • Right-click to reset"]
      "Scale" [(renderers/scale-visual-editor {:current-params {} :param-specs (specs :scale)
-                                              :event-template {:event/type :x} :reset-event {:event/type :r}
+                                              :event-template {:event/type :x} :on-change-event {:event/type :r}
                                               :fx-key :k :size size})
               scale-canvas/scale-canvas
               "Drag handles to scale • Right-click to reset"]

@@ -279,16 +279,17 @@
         (readout-row dims [readout])]))))
 
 (defn scale-visual-editor
-  "Scale's editor: a rectangle with handles; a stored scale that isn't finite shows its
-   :default."
-  [{:keys [current-params param-specs event-template reset-event fx-key size]}]
-  {:pre [(some? event-template) (some? reset-event)]}
+  "Scale's editor: a rectangle with handles, its drags and right-click (back to the
+   defaults) the spatial-params :event-template of :x-scale and :y-scale, its checkboxes
+   the param :on-change-event; a stored scale that isn't finite shows its :default."
+  [{:keys [current-params param-specs event-template on-change-event fx-key size]}]
+  {:pre [(some? event-template) (some? on-change-event)]}
   (let [dims (sizing/dims size)
         spec (fn [k] (u/seek #(= k (:key %)) param-specs))
         x-scale (param-controls/static-value (spec :x-scale) (:x-scale current-params))
         y-scale (param-controls/static-value (spec :y-scale) (:y-scale current-params))
-        uniform? (get current-params :uniform? false)
-        on-uniform-change-event (assoc event-template :param-key :uniform?)
+        uniform? (true? (:uniform? current-params))
+        on-scale-change (assoc event-template :point-id :scale :param-map {:scale {:x :x-scale :y :y-scale}})
         hint "Drag handles to scale • Right-click to reset"
         x-label {:fx/type ci/live-readout
                  :readout-key (readout-key event-template fx-key)
@@ -304,7 +305,7 @@
                  :text (if (:short-labels? dims) "Uniform" "Uniform Scale")
                  :selected uniform?
                  :style-class ["scale-uniform-checkbox"]
-                 :on-selected-changed (assoc on-uniform-change-event :value (not uniform?))}]
+                 :on-selected-changed (assoc on-change-event :param-key :uniform? :value (not uniform?))}]
 
     (editor-box
      dims (:box-class dims)
@@ -322,8 +323,8 @@
                :y-scale y-scale
                :uniform? uniform?
                :readout-key (readout-key event-template fx-key)
-               :on-scale-change event-template
-               :on-reset reset-event})
+               :on-scale-change on-scale-change
+               :on-reset (assoc on-scale-change :x (:default (spec :x-scale)) :y (:default (spec :y-scale)))})
             (if (:readouts-beside? dims)
               [x-label y-label uniform]
               [(readout-row dims [x-label y-label])
