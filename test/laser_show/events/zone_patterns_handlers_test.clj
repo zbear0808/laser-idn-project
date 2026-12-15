@@ -317,4 +317,12 @@
     (testing "an op it doesn't know, or a ref that isn't a keyword, changes nothing"
       (is (= [:auto/left :auto/right] (zones (edit s {:op :shuffle}))))
       (is (= [:auto/left :auto/right] (zones (edit s {:op :toggle :ref "center"})))))
-    (is (seq (get-in (edit s {:op :toggle :ref :auto/center}) [:history :undo-stack])) "an undo step")))
+    (is (= "Edit Places" (history/undo-label (:history (edit s {:op :toggle :ref :auto/center})))) "an undo step")))
+
+(deftest place-list-reads-a-bad-saved-value-as-the-default-test
+  (let [default [:auto/left :auto/right]]
+    (doseq [bad [##NaN ##Inf "left" nil {:a 1}]]
+      (is (= default (zone-patterns/place-list bad default)) (pr-str bad)))
+    (is (= [:auto/odd :auto/left] (zone-patterns/place-list [:auto/odd "x" ##NaN :auto/left :auto/odd] default))
+        "keywords only, each once")
+    (is (= [:auto/center :auto/right] (zone-patterns/edit-place-list (zone-patterns/place-list "junk" default) {:op :set-pair :index 0 :ref :auto/center})))))
