@@ -465,6 +465,29 @@
       (finally
         (store/clear-continuous-values!)))))
 
+(defn- pc-bar-fills-meter?
+  [slot]
+  (let [^Region meter (ui/query (str "#vibe-meter-" (name slot)))
+        ^Region bar (ui/query (str "#vibe-meter-" (name slot) "-bar"))]
+    (ui/on-fx-thread #(let [inner (- (.getWidth meter) (.snappedLeftInset meter) (.snappedRightInset meter))]
+                        (and (< 100.0 inner) (< (Math/abs (- inner (.getWidth bar))) 1.0))))))
+
+(deftest meter-bar-fills-its-width-without-a-clock-test
+  (testing "no show clock ticks: the bar follows the meter's width by layout alone"
+    (open-perform! (ui/robot))
+    (ui/set-size! (ui/main-window) 1200 800)
+    (ui/wait-for! #(and (pc-bar-fills-meter? :slider-1) (pc-bar-fills-meter? :slider-2)))
+    (ui/set-size! (ui/main-window) 1500 800)
+    (ui/wait-for! #(and (pc-bar-fills-meter? :slider-1) (pc-bar-fills-meter? :slider-2)))
+    (testing "learning: only its border's colour changes, so the bar keeps its width"
+      (let [width #(ui/on-fx-thread (fn [] (.getWidth ^Region (ui/query "#vibe-meter-slider-1-bar"))))
+            before (width)]
+        (events/dispatch! {:event/type :input/start-learn :target-action {:type :macro :slot :slider-1} :capture :continuous
+                           :document-id (get-in (state/get-raw-state) [:project :document-id])})
+        (ui/wait-for! #(ui/has-style-class? "#vibe-meter-slider-1" "vibe-meter-learning"))
+        (ui/sync-fx!)
+        (is (= before (width)))))))
+
 (deftest meters-say-a-dash-for-an-unbound-slot-test
   (let [robot (ui/robot)
         tick! (meter-ticks)]
