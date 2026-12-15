@@ -107,9 +107,12 @@
                             ["a locked tempo" (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 128.0)
                              "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to record."]
                             ["its zone pattern" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :zone-pattern :enabled? true}])
-                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
+                             "This show moves its pictures with steps, a zone pattern or a Reroute, so it can't be recorded into."]
+                            ["its target steps (Q8)" (assoc-in (rh-world) [:chains :shows s1 :target-steps]
+                                                               {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0})
+                             "This show moves its pictures with steps, a zone pattern or a Reroute, so it can't be recorded into."]
                             ["its Reroute" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :reroute :enabled? true :params {:table {}}}])
-                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
+                             "This show moves its pictures with steps, a zone pattern or a Reroute, so it can't be recorded into."]
                             ["being written" (assoc-in (rh-world) [:recording :session] {:id :old :stop {:t 1 :why :toggle}})
                              "Finishing the last take."]]]
     (testing why

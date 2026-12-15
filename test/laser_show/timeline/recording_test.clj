@@ -528,7 +528,7 @@
                     (assoc-in [:recording :log 6 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}])))
           {:keys [notice]} (recording-takes/write-pass world report)]
       (is (= (str "Recorded nothing for HIT: its track is gone. "
-                  "1 cue couldn't be copied (a zone pattern or a timeline); its presses are kept.")
+                  "1 cue couldn't be copied (steps, a zone pattern or a timeline); its presses are kept.")
              notice)))))
 
 (deftest voice-clip-moves-nested-windows-test
@@ -546,6 +546,9 @@
     (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}]))
                                     1.0 2.0 0.0 {})))
     (is (nil? (recording-takes/voice-clip (assoc base :cue {:editor-type :timeline :items [] :tracks []}) 1.0 2.0 0.0 {})))
+    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps {:rows [:auto/left] :steps [[:auto/left] []]}))
+                                    1.0 2.0 0.0 {}))
+        "a cue with target steps: a clip has one fixed target (Q8)")
     (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? false}]))
                                      1.0 2.0 0.0 {})))
     (testing "the press is kept, and the notice counts the cue"
