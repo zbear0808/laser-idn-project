@@ -421,3 +421,22 @@
         state (refs/replace-refs {:chains {:cue-chains {} :shows {#uuid "00000000-0000-4000-8000-000000000001" show}}} {:balcony :left})]
     (is (contains? (refs/cue-refs show) :balcony) "named")
     (is (= :left (get-in state [:chains :shows #uuid "00000000-0000-4000-8000-000000000001" :items 0 :target])) "rewritten")))
+
+(deftest group-delete-reaches-target-steps-test
+  (let [ts {:rows [:group/front :auto/right] :steps [[:group/front] [:auto/right]] :rate 2.0}
+        state {:chains {:cue-chains {[0 0] {:items [(preset "p")] :target-steps ts}}
+                        :shows {:s1 {:items [(preset "p")] :target-steps ts}}}}]
+    (is (= #{[0 0]} (refs/cues-using (get-in state [:chains :cue-chains]) :group/front)) "a row is a use")
+    (is (= #{:s1} (refs/shows-using (get-in state [:chains :shows]) :group/front)) "a show's too")
+    (is (= #{:group/front :auto/right} (refs/cue-refs {:target-steps ts})) "its refs, and no :all: steps are its own target")
+    (testing "§ 7: a deleted group leaves its rows and steps"
+      (let [after (refs/replace-refs state {:group/front nil})]
+        (is (= {:rows [:auto/right] :steps [[] [:auto/right]] :rate 2.0} (get-in after [:chains :cue-chains [0 0] :target-steps])))
+        (is (= {:rows [:auto/right] :steps [[] [:auto/right]] :rate 2.0} (get-in after [:chains :shows :s1 :target-steps])))))
+    (testing "a rename keeps it in its place, each step in row order"
+      (is (= {:rows [:group/back :auto/right] :steps [[:group/back] [:auto/right]] :rate 2.0}
+             (get-in (refs/replace-refs state {:group/front :group/back}) [:chains :cue-chains [0 0] :target-steps])))
+      (is (= {:rows [:auto/right] :steps [[:auto/right] [:auto/right]] :rate 2.0}
+             (get-in (refs/replace-refs state {:group/front :auto/right}) [:chains :cue-chains [0 0] :target-steps]))
+          "onto a row it already has: one row"))
+    (is (identical? state (refs/replace-refs state {:group/nothing :auto/left})) "nothing it names: the same state")))
