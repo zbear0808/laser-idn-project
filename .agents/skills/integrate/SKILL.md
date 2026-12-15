@@ -46,6 +46,7 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
    - the dev-mode suites, as CI's `Run dev-mode` steps in `.github/workflows/build-and-test.yml`, with your platform for `:linux`;
    - `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` when the diff touches the output lifecycle (AGENTS.md Testing);
    - `<AREA>_FUZZ_SEEDS=200` for each seeded walk whose area the diff touches;
+   - `clj -M:tlc .agents/skills/verify-<area>` for each verify skill whose `Covers:` list names a file the diff touches; check that the branch moved that skill's sync commit in a commit of its own, after updating the model to the code (`docs/FORMAL_VERIFICATION.md`);
    - a frame contact sheet before and after, for a change to frames;
    - `clj -M:<platform>:test-timing` only when no lane is running; its `Machine:` line must say you're alone.
 

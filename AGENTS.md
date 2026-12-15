@@ -88,6 +88,7 @@ clj -M:<platform>:dev:laser-show      # the full app, which scans the network an
 clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, as CI runs it
 clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
+clj -M:tlc .agents/skills/verify-<area>   # model-check a verify skill's TLA+ specs with TLC (scripts/tlc.clj; docs/FORMAL_VERIFICATION.md)
 clj -M:<platform>:reflection          # reflection check
 clj -M:<platform>:dev:test-ui-headless:ui-gallery   # headless screenshots of every tab, menu and dialog, with an index.md, for UI audits (app-repl skill)
 
@@ -177,6 +178,8 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `test-pyramid`: which machinery tests (TestFX, the pipeline, threads, clocks, sockets, files) check what a pure fn computes, and which src fns could be pure: `clj -M:test-pyramid tests|leads|impure` ranks them by CI seconds; judge each as convert, shrink to wiring, delete or keep.
 - `architecture-review`: review-plan's architecture lens: deep and shallow modules, the deletion test, churn-first scoping; findings and owner questions, never code.
 - `integrate`: merge the lanes, run the gate (every suite locally, CI's Linux and Windows jobs on the branch), land on master, then check CI and clean up.
+- `create-formal-verification-skill`: only when asked; pick where a race or ordering bug costs most, model it in TLA+, check it with TLC (`clj -M:tlc`), and leave a `verify-<area>` skill with its step table, coverage list and sync commit.
+- `maintain-formal-verification-skill`: bring a verify skill's model back in line after covered code changed without it (the runner lists those commits), and tell drift in the model from a bug in the code.
 - `/doc-audit`: run the docs test, then check what it can't (this file's directory table, harness files that disagree, plan status headers).
 
 ## Key Documentation
@@ -186,3 +189,4 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
 - `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR
 - `docs/VISUAL_EDITORS.md`: the drawn parameter editors and the canvas they share
+- `docs/FORMAL_VERIFICATION.md`: what a TLA+ model is here, when and why it has to change with the code, and what to do when TLC goes red
