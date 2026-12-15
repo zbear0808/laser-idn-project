@@ -26,7 +26,8 @@
 
 (def ^:private fallback-name "Cue")
 
-(defn- cue-name
+(defn cue-name
+  "A cue's name for a file or a list: its cell's label (cue-chains/label), \"Cue\" when blank."
   [cell]
   (let [text (cue-chains/label (assoc (cue-chains/grid-content cell) :name (:name cell)))]
     (if (str/blank? text) fallback-name text)))

@@ -60,3 +60,18 @@
                            examples/examples)]
     (doseq [[cell cue] (get-in @persistent/default-show ["content.edn" :chains :cue-chains])]
       (is (contains? example-cues (dissoc cue :name)) (str cell " " (:name cue) " is an example's cue, renamed")))))
+
+(deftest browser-lists-each-examples-cues-test
+  (doseq [{:keys [id]} examples/examples
+          :let [path (examples/folder id)
+                cues (get-in (examples/read-example id) ["content.edn" :chains :cue-chains])
+                {:keys [entries]} (examples/list-folder path)]]
+    (is (examples/browser-path? path))
+    (is (= (sort-by (fn [[c r]] [r c]) (keys cues)) (map :cell entries)) (str id ": every cue, row by row"))
+    (is (every? #(and (= :example-cue (:kind %)) (= path (:path %)) (= (get cues (:cell %)) (:cue %)) (seq (:name %))) entries)
+        (str id))))
+
+(deftest browser-listing-refuses-what-isnt-an-example-test
+  (is (not (examples/browser-path? "/Users/me/examples/")))
+  (is (= {:error "examples/nope/ isn't an example."} (examples/list-folder "examples/nope/")))
+  (is (= {:error "Couldn't read the example Waves 1."} (examples/list-folder "examples/waves-1/" (constantly nil)))))
