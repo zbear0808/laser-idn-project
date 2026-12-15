@@ -155,3 +155,12 @@ Lane perform, branch `perform-calm/all` from `85860359`. P1, P2, P3 built in tha
 - The checklist step "Learn the five controls" could say where: on Perform.
 - `vibe-strip/energy-dots`: Perform no longer calls it.
 
+**Fix round** (from `review-perform.md` and `review-quality.md`):
+- **Commits:** `a2653d9f` the meter's bar is sized by layout · `00a85e33` the meter's border is always there · `3298d13a` `:midi-bound?` from the subscribed maps · `9fa9a898` switch_pad folded into pattern_pads · `bd7e4f13` `bindings-text` takes no fallback · `fcd00a9b` `meter-menus-learn-and-add-test` renamed.
+- **The bar's width (1):** I measured it rather than adding a listener. A graphic-only Label already lays its graphic out at the label's inner width: headless, with no clock ticks, the bar was 344 of 344 px at 1200 and 419 of 419 at 1500, with `fill-width!` commented out. So `fill-width!` did nothing a layout pass doesn't. It's deleted, and nothing replaces it. The new `meter-bar-fills-its-width-without-a-clock-test` pins the width across a resize with no clock; it passes with and without the old fn.
+- **The border (2):** the same test's learning step was red first (the bar went from 419 to 413 px) and is green with the always-there transparent border.
+- **`:midi-bound?` (3):** red first. `vibe-perform-status-sub-test` ran `midi-bound?` once on a status write, and now runs it none.
+- **Folding switch_pad (4):** no behaviour change, and no test required `switch-pad`. `pattern-chip-*` ids and the CSS classes are unchanged.
+- **`bindings-text` (5):** red first. The new `bindings-text-test` errored on arity against the old src. `toolbar.clj:65` (outside my ranges) drops its `""` too, since it would not compile otherwise.
+- **Tests at `fcd00a9b`, all green:** unit (76 tests), and UI `perform`, `perform-learn`, `zone-patterns`, `vibes` and `learn-controls` (59 tests). Kondo 0 warnings, reflection passed, deslop found nothing.
+- **Left for the integrator:** the README screenshots (`docs/images/perform.png`, `vibes.png`), and the display-name and `:all-learned?` copies, as the round's brief said.
