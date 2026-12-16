@@ -88,7 +88,15 @@
                                                        :enabled? true
                                                        :params {:start 0.1 :offset 0.25 :along :stroke
                                                                 :end {:type :sawtooth :min 0.0 :period 4.0
-                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}]})
+                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}
+                                                      {:id #uuid "5a5a5a5a-0000-0000-0000-000000000003" :effect-id :clip
+                                                       :enabled? true
+                                                       :params {:x-min -0.5 :x-max 0.5 :y-min -1.0 :y-max 0.6 :mode :outside}
+                                                       :keyframe-modulator {:enabled? true :driver :time :period 2.0
+                                                                            :time-unit :beats :loop-mode :loop
+                                                                            :edge-behavior :clamp :normalize? true
+                                                                            :keyframes [{:position 0.0 :params {:x-min -0.5 :y-max 0.6 :mode :outside}}
+                                                                                        {:position 1.0 :params {:x-min 0.2 :y-max -0.4 :mode :outside}}]}}]})
                                   (cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
                                                        :enabled? true :params {:x 0.0 :y 0.0}
