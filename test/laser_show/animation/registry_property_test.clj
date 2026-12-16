@@ -105,12 +105,25 @@
   []
   (sort-by :id (remove #(= :internal (:category %)) (vals @reg/!modulators))))
 
+(defn- stm-random-knob
+  [^SplittableRandom rng {:keys [min max]}]
+  (let [{:keys [id params]} (one-of rng (filter #(= :external (:category %)) (user-modulators)))]
+    (assoc (random-params rng params) :type id :active? true
+           :min (in-range rng min max) :max (in-range rng min max))))
+
+(defn- stm-with-knobs
+  [^SplittableRandom rng config params]
+  (reduce (fn [c {:keys [key knob?] :as p}]
+            (if (and knob? (zero? (.nextInt rng 4))) (assoc c key (stm-random-knob rng p)) c))
+          config
+          params))
+
 (defn- random-modulator
   [^SplittableRandom rng]
   (let [{:keys [id params]} (one-of rng (user-modulators))
-        config (assoc (random-params rng params) :type id :active? true)]
+        config (stm-with-knobs rng (assoc (random-params rng params) :type id :active? true) params)]
     (if (zero? (.nextInt rng 6))
-      (assoc config :active? false :value (/ (+ (double (:min config 0.0)) (double (:max config 1.0))) 2.0))
+      (assoc config :active? false :value (reg/get-static-value (assoc config :value nil) 0.5))
       config)))
 
 (defn- modulatable? [{:keys [type]}] (contains? #{:float :int} type))
@@ -167,7 +180,8 @@
 
 (defn- configs-in
   [params]
-  (filter mod/modulator-config? (vals params)))
+  (mapcat (fn [c] (cons c (filter mod/knob? (vals c))))
+          (filter mod/modulator-config? (vals params))))
 
 (defn- finite? [x] (and (number? x) (Double/isFinite (double x))))
 
@@ -253,7 +267,7 @@
           v (mod/evaluate-modulator config (mod/make-context ctx))
           [lo hi] (value-range (merge (into {} (map (juxt :key :default)) (reg/get-params (:type config))) config))
           compiled (when (and point-count (pos? (long point-count)))
-                     (mod/compile-per-point-modulator config point-count))
+                     (mod/compile-per-point-modulator config point-count (mod/make-base-context ctx)))
           cv (when compiled (compiled (double x) (double y) (long point-index)))]
       (when-let [p (cond
                      (not (finite? v)) (str "gave " v)
@@ -412,7 +426,7 @@
                          config (assoc (random-params rng params) :type id :active? true)]
                      {:config config
                       :ctx (cond-> (timing-ctx rng [config])
-                             per-point? (assoc :x x :y y :point-index (.nextInt rng n) :point-count n))}))
+                             (or per-point? (mod/spreads? config)) (assoc :x x :y y :point-index (.nextInt rng n) :point-count n))}))
                  modulator-problem))))
 
 (deftest the-checks-catch-what-they-are-for-test

@@ -87,7 +87,12 @@
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
                (assoc-in [:chains :cue-chains [0 1]]
-                         {:items [(cue-chains/create-preset-instance :circle)
+                         {:items [(cue-chains/create-preset-instance
+                                   :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
+                                                       :enabled? true
+                                                       :params {:start 0.1 :offset 0.25 :along :stroke
+                                                                :end {:type :sawtooth :min 0.0 :period 4.0
+                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}]})
                                   (cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
                                                        :enabled? true :params {:x 0.0 :y 0.0}
@@ -96,12 +101,14 @@
                                                                             :edge-behavior :clamp :normalize? true
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
+                          :speed 1.5
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
                                           (sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :projector-effects :p1] {:items [pg-grid-warp]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
-                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
+                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]
+                                                      :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
                (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
                                                                :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
@@ -196,8 +203,8 @@
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
-                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
-                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
+                     "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
+                     ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
