@@ -1,11 +1,9 @@
 (ns laser-show.backend.sent-frames-golden-test
-  "What one IDN laser at 30,000 pts/s is sent of each fixture cue, under
-   four setups, at beats 0, 0.5, 1.25 and 12.75 (where GHOST.ild's biggest
-   frame plays, which the fit guard thins) at 120 BPM: every frame as
-   offline-render/sent-frame makes it, digested to 1/65536, beside the fit
-   guard's count, against test-resources/sent-frames/golden.edn, recorded on
-   the code before scanner tuning (plans/2026-12-15-scanner-tuning/01-contract.md
-   §7) and never rewritten to pass."
+  "What one IDN laser at 30,000 pts/s is sent of each cue under four setups,
+   at beats 0, 0.5, 1.25 and 12.75 (GHOST.ild's thinned frame) at 120 BPM:
+   each frame as offline-render/sent-frame makes it, digested, with the fit
+   guard's count, against test-resources/sent-frames/golden.edn, recorded
+   before scanner tuning and never rewritten to pass."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
