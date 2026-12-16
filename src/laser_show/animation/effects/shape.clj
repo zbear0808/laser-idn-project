@@ -243,8 +243,7 @@
 
 (defn- segment-length
   ^double [p q]
-  (let [d (Math/hypot (- (double (q t/X)) (double (p t/X))) (- (double (q t/Y)) (double (p t/Y))))]
-    (if (Double/isFinite d) d 0.0)))
+  (cue-timing/finite-or (Math/hypot (- (double (q t/X)) (double (p t/X))) (- (double (q t/Y)) (double (p t/Y)))) 0.0))
 
 (defn- along-segment
   [p q ^double f lit-pt]

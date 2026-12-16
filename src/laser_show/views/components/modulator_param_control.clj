@@ -578,12 +578,9 @@
                      :label-width param-controls/default-label-width})))}))
 
 (defn knob-number-control
-  "A number that may follow a knob (a MIDI CC, OSC or Fader), as a cue's Speed:
-   label, ∿ (#mod-knob-<owner>-<field>) and the number's field
-   (#<owner>-<field>), or the knob's type and its own fields. event is the
-   change event each sends (:value or :text for the number; :knob-toggle?,
-   :mod-type or :mod-param-key for the knob); param-spec gives the number's
-   :min, :max and :default."
+  "A number that may follow a knob, as a cue's Speed: label, ∿
+   (#mod-knob-<owner>-<field>), and its field (#<owner>-<field>) or the knob's
+   type and fields, each sending event; param-spec has :min :max :default."
   [{:keys [owner field label value param-spec event]}]
   (let [knob? (map? value)
         knob-base (assoc event :param-key owner :mod-field field)
