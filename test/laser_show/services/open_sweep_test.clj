@@ -95,11 +95,13 @@
                                                                             :edge-behavior :clamp :normalize? true
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
+                          :speed 1.5
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
                                           (sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
-                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
+                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]
+                                                      :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
                                                 (sweep-reroute cell-reroute-id)]})

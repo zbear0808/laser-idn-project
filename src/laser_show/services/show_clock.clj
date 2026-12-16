@@ -204,7 +204,8 @@
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
                        :faders (:faders inputs)
-                       :live live}
+                       :live live
+                       :input-values input-values}
          before @show-time/!runtime
          t0 (or (:t0-ns before) now-ns)
          now-ms (/ (- (long now-ns) (long t0)) 1e6)
