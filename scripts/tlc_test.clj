@@ -260,14 +260,57 @@
     (is (= "2" (peek (str/split-lines printed))))
     (is interrupted?)))
 
+(defn- no-fetch [_]
+  (throw (ex-info "no download in this test" {})))
+
+(defn- files-in [dir]
+  (sort (map #(.getName ^java.io.File %) (.listFiles (io/file dir)))))
+
+(defn- hex-sha256 [^String s]
+  (.formatHex (java.util.HexFormat/of)
+              (.digest (java.security.MessageDigest/getInstance "SHA-256") (.getBytes s "UTF-8"))))
+
 (deftest refuses-a-jar-with-the-wrong-sha
   (let [dir (temp-dir "tlc-jar-test-")
         jar (io/file dir (str "tla2tools-" tlc/jar-version ".jar"))]
     (try
       (io/make-parents jar)
       (spit jar "not the pinned jar")
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not the pinned 936a2620" (tlc/jar-file dir)))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not the pinned 936a2620" (tlc/jar-file dir no-fetch)))
       (is (not (.exists jar)))
+      (finally
+        (delete-tree! dir)))))
+
+(deftest a-download-is-verified-before-it-is-published
+  (let [dir (temp-dir "tlc-download-test-")
+        jar-name (str "tla2tools-" tlc/jar-version ".jar")
+        stale-part (str jar-name ".part")
+        paths (atom [])
+        writes (fn [content] (fn [^java.nio.file.Path to]
+                               (swap! paths conj to)
+                               (spit (.toFile to) content)))]
+    (try
+      (io/make-parents (io/file dir stale-part))
+      (spit (io/file dir stale-part) "a stale part from an older run, longer than the jar")
+      (testing "a body cut short leaves nothing behind"
+        (is (thrown? java.io.IOException
+                     (tlc/jar-file dir (fn [^java.nio.file.Path to]
+                                         (swap! paths conj to)
+                                         (spit (.toFile to) "7 bytes")
+                                         (throw (java.io.IOException. "connection reset"))))))
+        (is (= [stale-part] (files-in dir))))
+      (testing "a body with the wrong sha256 is never published"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not the pinned" (tlc/jar-file dir (writes "not the jar"))))
+        (is (= [stale-part] (files-in dir))))
+      (testing "the retry publishes exactly the verified body"
+        (with-redefs [tlc/jar-sha256 (hex-sha256 "the jar")]
+          (is (= jar-name (.getName ^java.io.File (tlc/jar-file dir (writes "the jar"))))))
+        (is (= "the jar" (slurp (io/file dir jar-name))))
+        (is (= (sort [stale-part jar-name]) (files-in dir))))
+      (testing "each download writes a temp file of its own beside the jar"
+        (is (= 3 (count (distinct @paths))))
+        (is (every? #(= (.getCanonicalFile (io/file dir)) (.getCanonicalFile (.toFile (.getParent ^java.nio.file.Path %)))) @paths))
+        (is (not-any? #(= stale-part (str (.getFileName ^java.nio.file.Path %))) @paths)))
       (finally
         (delete-tree! dir)))))
 

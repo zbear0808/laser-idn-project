@@ -9,7 +9,7 @@
   (:import [java.io File]
            [java.net URI]
            [java.net.http HttpClient HttpClient$Redirect HttpRequest HttpResponse HttpResponse$BodyHandlers]
-           [java.nio.file CopyOption Files StandardCopyOption]
+           [java.nio.file AtomicMoveNotSupportedException CopyOption Files OpenOption Path StandardCopyOption StandardOpenOption]
            [java.nio.file.attribute FileAttribute]
            [java.security MessageDigest]
            [java.util HexFormat Locale]))
@@ -33,32 +33,51 @@
   (.formatHex (HexFormat/of)
               (.digest (MessageDigest/getInstance "SHA-256") (Files/readAllBytes (.toPath f)))))
 
-(defn- download! [^File target]
-  (io/make-parents target)
-  (let [part (io/file (str (.getPath target) ".part"))
-        client (-> (HttpClient/newBuilder) (.followRedirects HttpClient$Redirect/NORMAL) .build)
+(defn- http-fetch! [^Path to]
+  (let [client (-> (HttpClient/newBuilder) (.followRedirects HttpClient$Redirect/NORMAL) .build)
         request (.build (HttpRequest/newBuilder (URI/create jar-url)))
-        response (.send ^HttpClient client request (HttpResponse$BodyHandlers/ofFile (.toPath part)))]
+        response (.send ^HttpClient client request (HttpResponse$BodyHandlers/ofFile to (into-array OpenOption [StandardOpenOption/WRITE StandardOpenOption/TRUNCATE_EXISTING])))]
     (when-not (= 200 (.statusCode ^HttpResponse response))
-      (.delete part)
-      (throw (ex-info (str "downloading " jar-url " gave HTTP " (.statusCode ^HttpResponse response)) {})))
-    (Files/move (.toPath part) (.toPath target)
-                (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))
+      (throw (ex-info (str "downloading " jar-url " gave HTTP " (.statusCode ^HttpResponse response)) {})))))
+
+(defn- sha-mismatch [^File f got]
+  (ex-info (str (.getPath f) " has sha256 " got ", not the pinned " jar-sha256 ": deleted it")
+           {:file (.getPath f) :sha256 got}))
+
+(defn- publish! [^Path from ^Path to]
+  (try
+    (Files/move from to (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE]))
+    (catch AtomicMoveNotSupportedException _
+      (Files/move from to (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))))
+
+(defn- download! [^File target fetch!]
+  (io/make-parents target)
+  (let [part (Files/createTempFile (.toPath (.getParentFile target)) (str (.getName target) ".")
+                                   ".part" (make-array FileAttribute 0))]
+    (try
+      (fetch! part)
+      (let [got (sha256 (.toFile part))]
+        (when-not (= jar-sha256 got)
+          (throw (sha-mismatch (.toFile part) got))))
+      (publish! part (.toPath target))
+      (finally
+        (Files/deleteIfExists part)))))
 
 (defn jar-file
-  "The pinned tla2tools jar in dir (~/.cache/laser-show/ with no argument),
-  downloaded when missing. Its sha256 is checked every time: a jar that
-  doesn't match is deleted and this throws, before any Java starts."
-  ([] (jar-file (cache-dir)))
-  ([dir]
+  "The pinned tla2tools jar in dir (~/.cache/laser-show/ with no argument). When missing,
+  fetch! (fn [path], an HTTP GET of jar-url by default) writes it to a temp file of its own
+  beside it, published by an atomic move only once its sha256 matches. A cached jar's sha256
+  is checked every time: one that doesn't match is deleted and this throws, before any Java
+  starts."
+  ([] (jar-file (cache-dir) http-fetch!))
+  ([dir fetch!]
    (let [f (io/file dir (str "tla2tools-" jar-version ".jar"))]
-     (when-not (.isFile f)
-       (download! f))
-     (let [got (sha256 f)]
-       (when-not (= jar-sha256 got)
-         (.delete f)
-         (throw (ex-info (str (.getPath f) " has sha256 " got ", not the pinned " jar-sha256 ": deleted it")
-                         {:file (.getPath f) :sha256 got}))))
+     (if (.isFile f)
+       (let [got (sha256 f)]
+         (when-not (= jar-sha256 got)
+           (.delete f)
+           (throw (sha-mismatch f got))))
+       (download! f fetch!))
      f)))
 
 (def ^:private cfg-keywords
