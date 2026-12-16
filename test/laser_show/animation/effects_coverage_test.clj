@@ -33,10 +33,12 @@
    [:zone-pattern :seed] "a routing param: the zone stage reads it"
    [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
    [:zone-pattern :steps] "a routing param: the zone stage reads it"
-   [:reroute :table] "a routing param: the zone stage reads it"})
+   [:reroute :table] "a routing param: the zone stage reads it"
+   [:reveal :offset] "moves the window only once Start or End narrows it"
+   [:reveal :along] "splits the window by stroke only once Start or End narrows it"})
 
 (def ^:private expected-effect-ids
-  #{:scale :smart-size :translate :rotation :corner-pin :bend
+  #{:scale :smart-size :translate :rotation :corner-pin :bend :reveal
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp
