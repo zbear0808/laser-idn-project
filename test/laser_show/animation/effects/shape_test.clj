@@ -9,7 +9,8 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.frames :as frames]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -216,3 +217,42 @@
                     (reveal-shown (reveal l5 {:end 0.5 :start ##-Inf}))))
   (is (shown-close? (reveal-shown (reveal l5 {:end 1.0}))
                     (reveal-shown (reveal l5 {:end 7.0}))) "past its range is its end"))
+
+
+(deftest corner-pin-holds-a-loaded-corner-test
+  (let [frame [[0.3 -0.2 1.0 1.0 1.0] [0.9 0.9 1.0 0.0 0.0] [-0.5 0.4 0.0 1.0 0.0]]]
+    (testing "a NaN corner from a file is that corner at rest, not a dark frame"
+      (is (= frame (pg-corner-pin frame {:tl-x ##NaN})))
+      (is (= (pg-corner-pin frame (assoc pg-keystone :tl-x -1.0))
+             (pg-corner-pin frame (assoc pg-keystone :tl-x ##NaN)))))
+    (testing "a plain number past -2..2 is held to it"
+      (is (= (pg-corner-pin frame (assoc pg-keystone :tr-x 2.0))
+             (pg-corner-pin frame (assoc pg-keystone :tr-x 5.0))))
+      (is (= (pg-corner-pin frame (assoc pg-keystone :bl-y -2.0))
+             (pg-corner-pin frame (assoc pg-keystone :bl-y -40)))))))
+
+(defn- pg-homography-at
+  [corners x y]
+  (let [c (warp/corner-array corners) h (double-array 8) io (double-array [x y])]
+    (warp/solve-homography! c h)
+    (warp/apply-homography! h io)
+    (vec io)))
+
+(deftest corner-pin-never-mixes-the-maps-in-a-frame-test
+  (let [frame (mapv (fn [i] (let [x (- (/ i 5.0) 1.0)] [x (* 0.5 x) 1.0 1.0 1.0])) (range 11))
+        tr-x {:type :pos-x :min -1.4 :max 1.0}
+        tr-x-at #(+ -1.4 (* 2.4 (/ (+ % 1.0) 2.0)))]
+    (testing "the first point's quad convex (TR at 1.0): every point by its own quad's homography, the non-convex ones too"
+      (let [frame (vec (rseq frame))
+            out (pg-corner-pin frame (assoc pg-keystone :tl-x -1.0 :tr-x tr-x))]
+        (is (some #(not (warp/convex? (assoc pg-keystone :tl-x -1.0 :tr-x (tr-x-at (first %))))) frame) "some points' quads aren't convex")
+        (doseq [[[x y] o] (map vector frame out)
+                :let [[ex ey] (pg-homography-at (assoc pg-keystone :tl-x -1.0 :tr-x (tr-x-at x)) x y)]]
+          (is (points/numbers-within? 1e-9 (mapv #(Math/clamp (double %) -1.0 1.0) [ex ey]) (subvec o 0 2)) (pr-str [x y])))))
+    (testing "the first point's quad not convex (TR at -1.4, TL at 0): every point blended, the convex ones too"
+      (let [corners (assoc pg-keystone :tl-x 0.0)
+            out (pg-corner-pin frame (assoc corners :tr-x tr-x))]
+        (is (some #(warp/convex? (assoc corners :tr-x (tr-x-at (first %)))) frame) "some points' quads are convex")
+        (doseq [[[x y] o] (map vector frame out)
+                :let [[ex ey] (warp/quad-xy {:kind :bilinear :corners (assoc corners :tr-x (tr-x-at x))} x y)]]
+          (is (points/numbers-within? 1e-9 (mapv #(Math/clamp (double %) -1.0 1.0) [ex ey]) (subvec o 0 2)) (pr-str [x y])))))))
