@@ -185,7 +185,8 @@
 (defn- handle-window-focus
   [{focused? :fx/event :as event}]
   (if (false? focused?)
-    (update (handle-retire (assoc event :source :pad)) :dispatch-n (fnil conj []) {:event/type :vibe/release-all :only :pad})
+    (update (handle-retire (assoc event :source :pad))
+            :dispatch-n (fnil conj []) {:event/type :vibe/release-all :only :pad})
     {}))
 
 (defn handle
