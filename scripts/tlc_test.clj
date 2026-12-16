@@ -87,8 +87,9 @@
 (deftest a-truncated-trace-is-an-error
   (let [out (:out (raw "StopRace"))
         cut (subs out 0 (str/index-of out "State 4:"))]
-    (is (nil? (:violation (tlc/read-output {:exit 12 :out cut :err ""}))))
-    (is (some #(str/includes? % "trace") (:error (tlc/read-output {:exit 12 :out cut :err ""}))))
+    (let [{:keys [violation error]} (tlc/read-output {:exit 12 :out cut :err ""})]
+      (is (nil? violation))
+      (is (some #(str/includes? % "trace is cut short") error)))
     (is (:error (tlc/read-output {:exit 12 :out (subs out 0 (str/index-of out "/\\ pc = \"check\"")) :err ""})))
     (is (:error (tlc/read-output (edited "Par" "Finished in" "Unfinished"))))))
 
