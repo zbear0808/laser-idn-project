@@ -46,8 +46,14 @@
 (defn- choice-spec [k label choices labels default]
   {:key k :label label :type :choice :choices choices :labels labels :default default})
 
-(defn- always-adds? [bank axis]
-  (and (= 1 bank) (contains? #{"x" "y"} axis)))
+(defn- moded? [bank axis]
+  (not (or (= "m" axis) (and (= 1 bank) (contains? #{"x" "y"} axis)))))
+
+(defn- blank-key [bank]
+  (keyword (str "b" bank "-blank")))
+
+(defn- rot-keys [axis]
+  [(keyword (str "rot-" axis)) (keyword (str "rot-" axis "-speed"))])
 
 (defn- generator-specs [bank [axis axis-label]]
   (let [k (partial gen-key bank axis)
@@ -55,7 +61,7 @@
         default (fn [field fallback] (get cue-45 (k field) fallback))
         mod? (= "m" axis)]
     (cond-> [(choice-spec (k "wave") (label "Wave") waves wave-labels :sine)]
-      (not (or mod? (always-adds? bank axis)))
+      (moded? bank axis)
       (conj (choice-spec (k "mode") (label "Mode") modes mode-labels :add))
       true
       (into [(number-spec (k "per") (label "Periods") (default "per" 1.0) 0.0 100.0)
@@ -75,12 +81,13 @@
   (-> []
       (into (for [bank [1 2 3]
                   spec (conj (into [] (mapcat #(generator-specs bank %)) axes)
-                             (choice-spec (keyword (str "b" bank "-blank")) (str "Bank " bank " Blank") blanks blank-labels :none))]
+                             (choice-spec (blank-key bank) (str "Bank " bank " Blank") blanks blank-labels :none))]
               spec))
       (conj {:key :use-z? :label "Z oscillators" :type :bool :default false})
       (into (for [[axis label] [["x" "X"] ["y" "Y"] ["z" "Z"]]
-                  spec [(number-spec (keyword (str "rot-" axis)) (str "Rotation " label " °") 0.0 -360.0 360.0)
-                        (number-spec (keyword (str "rot-" axis "-speed")) (str "Rotation " label " °/s") 0.0 -360.0 360.0)]]
+                  :let [[at speed] (rot-keys axis)]
+                  spec [(number-spec at (str "Rotation " label " °") 0.0 -360.0 360.0)
+                        (number-spec speed (str "Rotation " label " °/s") 0.0 -360.0 360.0)]]
               spec))
       (into (for [[k label] mirror-flags] {:key k :label label :type :bool :default false}))
       (conj {:key :num-points :label "Point Count" :type :int :default 100 :min 4 :max 1000})))
@@ -93,12 +100,10 @@
   (cue-timing/finite-in-spec (get params k) (specs k)))
 
 (defn- choice-index
-  ^long [params k choices fallback]
+  ^long [params k choices]
   (let [^java.util.List cs choices
         i (.indexOf cs (get params k))]
-    (if (neg? i)
-      (if-let [spec (specs k)] (.indexOf cs (:default spec)) (long fallback))
-      i)))
+    (if (neg? i) (.indexOf cs (:default (specs k))) i)))
 
 (defn- flag? [params k]
   (let [v (get params k)]
@@ -107,13 +112,16 @@
 (def ^:private slots
   (vec (for [bank [1 2 3] [axis] axes]
          {:wave (gen-key bank axis "wave") :per (gen-key bank axis "per")
-          :mode (when-not (or (= "m" axis) (always-adds? bank axis)) (gen-key bank axis "mode"))
+          :mode (when (moded? bank axis) (gen-key bank axis "mode"))
           :phase (gen-key bank axis "phase") :speed (gen-key bank axis "speed")
           :amp (gen-key bank axis "amp") :ofs (gen-key bank axis "ofs")})))
 
+(def ^:private blank-keys
+  (mapv blank-key [1 2 3]))
+
 (def ^:private ^:const stride 7)
 
-(def ^:private ^:const tail (* 7 12))
+(def ^:private ^:const tail (* stride 12))
 
 (defn- wave
   ^double [^long w ^double u ^double s]
@@ -135,11 +143,11 @@
   ^doubles [params ^double seconds]
   (let [g (double-array (+ tail 4))]
     (dotimes [bank 3]
-      (aset g (+ tail bank) (double (choice-index params (keyword (str "b" (inc bank) "-blank")) blanks 0))))
+      (aset g (+ tail bank) (double (choice-index params (blank-keys bank) blanks))))
     (aset g (+ tail 3) (if (flag? params :use-z?) 3.0 2.0))
     (dotimes [slot (count slots)]
       (let [{:keys [mode per phase speed amp ofs] wave-key :wave} (slots slot)
-            w (choice-index params wave-key waves 0)
+            w (choice-index params wave-key waves)
             per' (number params per)
             u0 (+ (number params phase) (* (number params speed) seconds))
             ofs' (number params ofs)
@@ -149,7 +157,7 @@
         (aset g (+ base 2) u0)
         (aset g (+ base 3) (number params amp))
         (aset g (+ base 4) ofs')
-        (aset g (+ base 5) (if mode (double (choice-index params mode modes 1)) 1.0))
+        (aset g (+ base 5) (if mode (double (choice-index params mode modes)) 1.0))
         (aset g (+ base 6) (if (zero? w)
                              (Math/sin (* two-pi (+ u0 per')))
                              (+ (* 32767.0 ofs') (wave w (+ u0 per') 1.0))))))
@@ -192,16 +200,19 @@
         (recur (inc b) dark?))
       dark?)))
 
+(def ^:private rotation-keys
+  (mapv rot-keys ["x" "y" "z"]))
+
 (defn- angle
-  ^double [params ^String axis ^double seconds]
-  (Math/toRadians (+ (number params (keyword (str "rot-" axis)))
-                     (* (number params (keyword (str "rot-" axis "-speed"))) seconds))))
+  ^double [params ^long axis ^double seconds]
+  (let [[at speed] (rotation-keys axis)]
+    (Math/toRadians (+ (number params at) (* (number params speed) seconds)))))
 
 (defn- rotation
   ^doubles [params ^double seconds]
-  (let [a (angle params "x" seconds)
-        b (angle params "y" seconds)
-        c (angle params "z" seconds)
+  (let [a (angle params 0 seconds)
+        b (angle params 1 seconds)
+        c (angle params 2 seconds)
         ca (Math/cos a) sa (Math/sin a)
         cb (Math/cos b) sb (Math/sin b)
         cc (Math/cos c) sc (Math/sin c)]
