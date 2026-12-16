@@ -77,6 +77,8 @@ The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projecto
 
 The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target, and when the project has zone patterns, the header shows their pads (the Pattern row).
 
+**Browser** (the header's toggle, on the Effects tab too) opens the file browser on the left: **This Project** (the saved show's folder), **Places** (folders you pin with **+**) and the examples. It lists cue files, effect files (✦), `.ild` files and shows. Drag a cue file or an `.ild` onto a cue cell, an effect file onto an effects cell, or a cell onto a folder to save it there (or its menu's **Save to Project Folder**). A cell is saved as a plain EDN file. **EXAMPLES** has each example show's cues, and **EXAMPLE EFFECTS** BEYOND's stock QuickFX effects, a folder per bank (`resources/examples/effects/SOURCES.md`).
+
 ### Cue chain editor
 
 **Edit Cue...** (or a double-click) opens the cue's chain: presets from the Geometric, Wave and Beam tabs, each with its own parameters, target and item effects. Items can be grouped, reordered, copied and pasted. **⚡ Controls…** binds a key, MIDI note or OSC address to the cue, and **New Show from Cue** copies it onto a new timeline.
@@ -85,7 +87,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader. Right-click an empty cell for **New zone pattern** or **New tap reaction**.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. Right-click an empty cell for **New zone pattern** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 
