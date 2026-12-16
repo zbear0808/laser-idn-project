@@ -11,9 +11,9 @@
 (def new-length "A new grid's length, at 2 steps a beat a bar of eighths (Z6-Q1 A)." 8)
 
 (defn rows
-  "A grid's rows, top to bottom: its :rows, each once."
+  "A grid's rows, top to bottom: its :rows, each once (targets/steps-rows)."
   [params]
-  (vec (distinct (filter keyword? (:rows params)))))
+  (targets/steps-rows params))
 
 (defn- steps
   [params]
