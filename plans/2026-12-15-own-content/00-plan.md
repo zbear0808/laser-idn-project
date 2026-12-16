@@ -1,6 +1,6 @@
 # Own content: SVG logos, more fonts, and a frame editor
 
-**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
+**Status:** In progress (P0 660dc232; P1 8484f3cc–00f0f523; P2 f6e65f93–3c0e105a; P3 Future)   **Last verified against:** 03659721
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-6; alpha-readiness 04 F9 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:63-65`); halve-review Q04-9 (`plans/2026-12-12-halve-review/04-pure-domain.md:113`, open, its ★ deletes the Text preset)
 
 Tier 2: P2 adds a saved param (`:font`) to a Text item and changes what its saved `:text` holds (planning guide, saved files). P1 changes no saved format. The contract is [`01-contract.md`](01-contract.md). Paths are under `src/laser_show/` unless they start with `test/`, `resources/`, `test-resources/`, `scripts/` or `plans/`. NEW marks anything that doesn't exist yet.
@@ -9,7 +9,14 @@ Tier 2: P2 adds a saved param (`:font`) to a Text item and changes what its save
 
 **Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken, so Text stays (halve-review Q04-9's ★ isn't taken here). Build P0–P2; P3 stays Future. Lane: `own-content/p0-p2`, worktree `../laser-idn-worktrees/own-content-p0p2`.
 
-Nothing is built. The owner asked (2026-12-15) what BEYOND can do that this app can't. One answer is making your own content: you can't bring in a logo, the Text preset has one font that drops accents and every non-Latin letter, and there's no way to draw or fix a frame by hand.
+**Built on `own-content/p0-p2`** (as built: [`as-built-p0-p2.md`](as-built-p0-p2.md)):
+- P0: `660dc232` (the Hershey acknowledgements in `THIRD-PARTY-NOTICES.md`).
+- P1: `8484f3cc` (the Text golden), `c6d05f68` (`draw` moves to `animation/strokes.clj`), `af1f2d97` and `affec863` (`animation/svg.clj`, `svg_path.clj`), `993ae23e` (read-file, the chooser, the notes warning), `00f0f523` (the cue browser, the drop, the button).
+- P2: `f6e65f93` (`scripts/stroke_fonts.clj`, the four font namespaces, `animation/fonts.clj`, CC0 and the notices), `966b92ce` (the Font choice, `typed-text`, folding at draw time), `3c0e105a` (deslop).
+
+**Next is** the integrator's merge and gate (the lane ran focused tests only). P3 stays Future (Q5).
+
+The owner asked (2026-12-15) what BEYOND can do that this app can't. One answer is making your own content: you can't bring in a logo, the Text preset has one font that drops accents and every non-Latin letter, and there's no way to draw or fix a frame by hand.
 
 The plan in one paragraph: **an imported SVG becomes an ILDA file in the store the app already has.** The import converts the logo to points once, off the show clock, and adds an ILDA clip that plays it. Save, Open, cue files, the cue browser, ILDA export and the preview already handle that clip, so the show file doesn't change. A second font, NewStroke (CC0), gives Text accents, Greek and Cyrillic. A frame editor comes later, and it edits the same stored frames.
 
@@ -18,8 +25,6 @@ Phases. Each ships alone.
 - **P1** SVG import: "Import ILDA or SVG…" in the ILDA tab, and `.svg` files in the cue browser, dragged onto a cell (Q1, Q2, Q3).
 - **P2** Fonts: a Font choice on Text, with NewStroke, Simplex and two more Hershey faces. The saved text keeps what you typed (Q4).
 - **P3** Frame editor: **Future** (design only, Q5). §4 P3 gives the smallest useful one.
-
-**Next is** the owner's answers (§11). Then P0 at any time, P1, and P2 (P2 can start from P1's first commit, §10).
 
 Read first: `animation/ilda.clj`, `state/ilda_files.clj`, `animation/text.clj`, then §1.
 

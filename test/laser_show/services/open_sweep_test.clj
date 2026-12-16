@@ -107,7 +107,7 @@
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :projector-effects :p1] {:items [pg-grid-warp]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
-                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]
+                                                               :text {:params {:text "SWEEP" :font :simplex :motion :scroll :scroll-speed 0.5 :window 1.5}})]
                                                       :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
                (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
                                                                :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
@@ -228,6 +228,13 @@
                           :when r]
                       [b r]))
             "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
+        (is (empty? (for [b [nil 7 ##NaN "simplex" :comic {:font :simplex} ["A"]]
+                          :let [r (trouble (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :font] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "a Text item's font made bad costs nothing: it draws in NewStroke")
         (is (empty? (let [items (get-in files ["content.edn" :chains :shows recorded-show :items])
                           i (first (keep-indexed (fn [i item] (when (some :automation (:effects item)) i)) items))]
                       (for [b [5 "x" [:x-scale] {:x-scale true} ##NaN]
