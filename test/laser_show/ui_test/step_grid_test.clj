@@ -134,6 +134,7 @@
   (ui/click! (ui/robot) "#grid-cell-steps-0-0")
   (ui/wait-for! #(ui/window-showing? cue-title))
   (ui/wait-for! #(some? (body)))
+  (events/flush!)
   (is (nil? (get-in (state/get-raw-state) [:playback :active-cues a1])) "the click opened the steps, it played nothing"))
 
 (deftest click-toggles-a-cell-test
@@ -372,6 +373,7 @@
     (ui/submit! (ui/robot) "#param-rate-field")
     (testing "text that sets nothing is put back"
       (ui/wait-for! #(= "4.00" (ui/node-text "#param-rate-field")))
+      (events/flush!)
       (is (= 4.0 (:rate (cue-params)))))))
 
 (deftest add-and-remove-a-row-test
