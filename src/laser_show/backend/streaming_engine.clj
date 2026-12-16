@@ -95,8 +95,7 @@
 (defn create-driver-engine
   "An unstarted engine sending frame-provider's frames through driver. opts:
    :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms-of (a buffered driver's
-   lead in ms, §1.6a: a fn of no args, asked before each :buffer-state)."
+   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms, §1.6a)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
