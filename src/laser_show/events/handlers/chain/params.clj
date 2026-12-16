@@ -1,7 +1,7 @@
 (ns laser-show.events.handlers.chain.params
-  "The chain events' parameter handlers: curves, spatial, scale, a Grid
-   Warp's mesh, a param's value, text and colour, a place list's and a
-   Reroute table's edits, and an effect's UI mode."
+  "The chain events' parameter handlers: curves, spatial, a Grid Warp's mesh,
+   a param's value, text and colour, a place list's and a Reroute table's
+   edits, and an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.cue-timing :as cue-timing]
@@ -79,14 +79,6 @@
           (assoc-in (conj path x-key) x)
           (assoc-in (conj path y-key) y)))
     state))
-
-(defn handle-update-scale-params
-  "Sets :x-scale and :y-scale on the effect at effect-path."
-  [state config {:keys [effect-path x-scale y-scale]}]
-  (let [path (params-path config effect-path)]
-    (-> state
-        (assoc-in (conj path :x-scale) x-scale)
-        (assoc-in (conj path :y-scale) y-scale))))
 
 (defn- mesh-path
   [state config effect-path param-key]

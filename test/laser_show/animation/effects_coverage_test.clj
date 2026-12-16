@@ -15,8 +15,8 @@
             [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
-  {[:scale :uniform?] "UI aspect-lock flag, scale-xf reads :x-scale/:y-scale only"
-   [:smart-size :uniform?] "UI aspect-lock flag, as Scale's"
+  {[:scale :uniform?] "Y follows X: the same at the default scales"
+   [:scale :smart?] "around the content's centre: the same at scale 1"
    [:decimate :kpps] "the test frame is under every budget"
    [:decimate :fps] "the test frame is under every budget"
    [:zone-pattern :style] "a routing param: the zone stage reads it"
@@ -38,7 +38,7 @@
    [:reveal :along] "splits the window by stroke only once Start or End narrows it"})
 
 (def ^:private expected-effect-ids
-  #{:scale :smart-size :translate :rotation :corner-pin :bend :reveal
+  #{:scale :translate :rotation :corner-pin :bend :reveal
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp
