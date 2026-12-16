@@ -94,14 +94,14 @@
     (conj (params-path config effect-path) param-key)))
 
 (defn handle-update-mesh-node
-  "Moves node [i j] (column i of row j, from the bottom) of the mesh
-   param-key of the effect at effect-path to x, y, each held to -1..1; the
+  "Moves node point-id, [i j] (column i of row j, from the bottom), of the
+   mesh param-key of the effect at effect-path to x, y, each held to -1..1; the
    saved mesh is read as warp/read-mesh reads it. Unchanged for a coordinate
    that isn't finite or a node not in the mesh."
-  [state config {:keys [effect-path param-key node x y]}]
+  [state config {:keys [effect-path param-key point-id x y]}]
   (let [path (mesh-path state config effect-path param-key)
         {:keys [cols rows] :as mesh} (warp/read-mesh (some->> path (get-in state)))
-        [i j] (when (and (vector? node) (= 2 (count node))) node)
+        [i j] (when (and (vector? point-id) (= 2 (count point-id))) point-id)
         x (cue-timing/finite x)
         y (cue-timing/finite y)]
     (if (and path x y (int? i) (int? j) (< -1 (long i) (long cols)) (< -1 (long j) (long rows)))
