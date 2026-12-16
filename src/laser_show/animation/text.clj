@@ -142,6 +142,12 @@
   (let [font (fonts/font-id font)]
     (cached [:text raw font] #(or (fold-text raw max-length font) default-text))))
 
+(defn box-text
+  "What a Text item with :text raw keeps and its text box shows and edits:
+   raw as typed (typed-text), or default-text when raw isn't a string."
+  [raw]
+  (if (string? raw) (typed-text raw max-length) default-text))
+
 (defn- text-of [params]
   (shown-text (:text params) (:font params)))
 
