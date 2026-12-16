@@ -255,8 +255,8 @@
     (let [{:keys [can-add? errors config fields]} (form {:open? true :driver :lsps})]
       (is (false? can-add?))
       (is (= {:host "Host is required"} errors))
-      (is (= {:port 7266 :max-packet-bytes 1400} config))
-      (is (= [:host :port :max-packet-bytes] (mapv :key fields))))
+      (is (= {:port 7266 :max-packet-bytes 1400 :listen-replies? false} config))
+      (is (= [:host :port :max-packet-bytes :listen-replies?] (mapv :key fields))))
     (is (true? (:can-add? (form {:open? true :driver :lsps :driver-config {:host "127.0.0.1"}}))))
     (is (= {:port "Port must be 1–65535"}
            (:errors (form {:open? true :driver :lsps :driver-config {:host "127.0.0.1" :port "99999"}}))))
@@ -277,7 +277,7 @@
     (is (= {:driver :idn :idn? true :installed? true :name "IDN (ILDA Digital Network)"}
            (select-keys (info :l) [:driver :idn? :installed? :name])))
     (is (= {:driver :lsps :idn? false :installed? true :name "LSPS point stream (UDP)"
-            :config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400} :summary "LSPS · 127.0.0.1:7266"}
+            :config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false} :summary "LSPS · 127.0.0.1:7266"}
            (select-keys (info :b) [:driver :idn? :installed? :name :config :summary])))
     (is (= {:driver :acme/nova :installed? false :name "acme/nova" :config {:serial "NV-00123"} :fields []}
            (select-keys (info :nova) [:driver :installed? :name :config :fields]))
@@ -295,10 +295,10 @@
                 (assoc-in [:backend :streaming :status :projectors :b] {:state :error :error message}))
           info #(fx/sub-ctx (context s) projector-subs/projector-driver %)
           cards (into {} (map (juxt :id identity)) (fx/sub-ctx (context s) projector-subs/rig-cards))]
-      (is (= {:config {:port 7266 :max-packet-bytes 1400} :summary "LSPS · 7266"}
+      (is (= {:config {:port 7266 :max-packet-bytes 1400 :listen-replies? false} :summary "LSPS · 7266"}
              (select-keys (info :b) [:config :summary]))
           "a string: the field defaults")
-      (is (= {:port 7266 :max-packet-bytes 1400} (:config (info :n))) "a number too")
+      (is (= {:port 7266 :max-packet-bytes 1400 :listen-replies? false} (:config (info :n))) "a number too")
       (is (= {} (:config (info :nova))) "a driver that isn't installed: nothing to show as kept")
       (is (= ["LSPS · 7266" ["LSPS" "7266"]] ((juxt :host-label :address-lines) (cards :b))) "every card has its summary")
       (is (= #{:b :n :nova} (set (keys cards))))
