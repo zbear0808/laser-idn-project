@@ -55,7 +55,8 @@
      :exclude-from-all? false
      :tags #{}
      :enabled? false
-     :scan-rate scan-rate}
+     :scan-rate scan-rate
+     :lead-ms (:default fields/lead-ms)}
     {:name name
      :host host
      :port (or port stream/IDN_PORT)
@@ -68,6 +69,7 @@
      :tags #{}
      :enabled? false
      :scan-rate stream/DEFAULT_SCAN_RATE
+     :lead-ms (:default fields/lead-ms)
      :output-config {:color-bit-depth 8
                      :xy-bit-depth 16}}))
 
@@ -374,7 +376,12 @@
                   (dissoc :port)
 
                   (contains? updates :scan-rate)
-                  (clamp-scan-rate-update descriptor))
+                  (clamp-scan-rate-update descriptor)
+
+                  (contains? updates :lead-ms)
+                  (as-> u (if-let [lead (fields/clamp-lead-ms (:lead-ms u))]
+                            (assoc u :lead-ms lead)
+                            (dissoc u :lead-ms))))
         follow-host (fn [p]
                       (let [[kind _ s] (:stable-id p)]
                         (if (and (contains? updates :host) (= :host kind))

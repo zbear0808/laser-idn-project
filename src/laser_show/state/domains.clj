@@ -274,7 +274,7 @@
 
 (defstate projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
-   :output-config :scan-rate :fit :zone-groups :exclude-from-all? :stable-id :tags :status,
+   :output-config :scan-rate :lead-ms :fit :zone-groups :exclude-from-all? :stable-id :tags :status,
    each as docs/OUTPUT_DRIVERS.md § 1.14 says. Calibration is in [:chains :projector-effects]."
   {})
 
