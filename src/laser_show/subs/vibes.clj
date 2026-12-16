@@ -32,9 +32,9 @@
     (when (not= next-id (fx/sub-ctx context vibe-current-id))
       next-id)))
 
-(defn- vibe-blackout?
+(defn- vibe-dark?
   [context]
-  (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?])))
+  (or (fx/sub-ctx context subs/estop-on?) (fx/sub-ctx context subs/blackout-on?)))
 
 (defn vibe-strip
   "One chip per vibe, in order: [{:id :name :color :energy :current? :next?}]."
@@ -55,28 +55,29 @@
 
 (defn vibe-header
   "The Perform header: the current vibe's {:name :color :energy},
-   :rotation, :blackout?, :banner and :learning. :banner only while BLACKOUT
-   is on: dark-status's :line."
+   :rotation, :dark?, :banner and :learning. :dark? and :banner only while
+   E-STOP or BLACKOUT is on: :banner is dark-status's :line."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         {vibe-name :name :keys [color energy]} (get library (fx/sub-ctx context vibe-current-id))
-        blackout? (fx/sub-ctx context vibe-blackout?)]
+        dark? (fx/sub-ctx context vibe-dark?)]
     {:name vibe-name :color color :energy energy
      :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
-     :blackout? blackout?
-     :banner (when blackout? (:line (fx/sub-ctx context subs/dark-status)))
+     :dark? dark?
+     :banner (when dark? (:line (fx/sub-ctx context subs/dark-status)))
      :learning (fx/sub-ctx context learning-role)}))
 
 (defn vibe-rotation
   "The Perform tab's auto-advance: {:auto? :rotation (:active :armed or
-   :locked) :entered-at (ms) :seconds :next (nil with one vibe) :blackout?}."
+   :locked) :entered-at (ms) :seconds :next (nil with one vibe) :dark?}: it
+   waits while E-STOP or BLACKOUT is on."
   [context]
   {:auto? (fx/sub-val context rotation/auto?)
    :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
    :entered-at (fx/sub-val context get-in [:vibe-runtime :entered-at])
    :seconds (fx/sub-val context rotation/seconds)
    :next (some->> (fx/sub-ctx context vibe-next-id) (get (:library (fx/sub-ctx context vibe-config))) :name)
-   :blackout? (fx/sub-ctx context vibe-blackout?)})
+   :dark? (fx/sub-ctx context vibe-dark?)})
 
 (def ^:private vibe-role-labels
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT"})
@@ -180,9 +181,9 @@
 (defn vibe-pad
   "One of Perform's five pads: {:role :label :bindings :held? :playing
    :learning? :problem :dim? :reactions :effects-only?}, :next and :locked? for
-   VIBE, :on? for BLACKOUT. Lit while its role is held."
+   VIBE, :on? for BLACKOUT. Lit while its role is held; all dim during E-STOP."
   [context role]
-  (let [blackout? (fx/sub-ctx context vibe-blackout?)]
+  (let [estop? (fx/sub-ctx context subs/estop-on?)]
     (cond-> {:role role
              :label (vibe-role-labels role)
              :bindings (fx/sub-ctx context vibe-role-bindings role)
@@ -190,15 +191,14 @@
              :playing (fx/sub-val context vibe-playing-cell role)
              :learning? (vibe-learning? context role)
              :problem (fx/sub-val context vibe-problem role)
-             :dim? (or (not (fx/sub-val context vibes?))
-                       (and blackout? (not= :blackout role)))
+             :dim? (or (not (fx/sub-val context vibes?)) estop?)
              :reactions (:reactions (fx/sub-ctx context vibe-pad-reactions role))
              :effects-only? (:effects-only? (fx/sub-ctx context vibe-pad-reactions role))}
       (= :vibe role) (assoc :next (some->> (fx/sub-ctx context vibe-next-id)
                                            (get (:library (fx/sub-ctx context vibe-config)))
                                            :name)
                             :locked? (fx/sub-val context vibe-locked?))
-      (= :blackout role) (assoc :on? blackout?))))
+      (= :blackout role) (assoc :on? (fx/sub-ctx context subs/blackout-on?)))))
 
 (defn vibe-edited-id
   "The vibe the Vibes tab edits (vibes.library/edited-id): the one selected,

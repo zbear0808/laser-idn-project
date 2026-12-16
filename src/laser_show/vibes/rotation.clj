@@ -36,10 +36,11 @@
 
 (defn- turning?
   [state]
-  (let [{:keys [current entered-at rotation blackout?]} (:vibe-runtime state)
+  (let [{:keys [current entered-at rotation estop? blackout?]} (:vibe-runtime state)
         vibes (-> state :config :vibes)]
     (and (some? current)
          (number? entered-at)
+         (not estop?)
          (not blackout?)
          (not (identical? :locked rotation))
          (some? (get (:library vibes) current))

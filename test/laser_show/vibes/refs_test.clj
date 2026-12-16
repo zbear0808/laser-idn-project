@@ -130,8 +130,10 @@
     (is (= [[[2 3]] true] ((juxt fx-on on?) (refs/restore-fx s {} #{[2 3]} owners))) "the same look: the FX set's again")
     (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :entered-at] 20) {} #{[2 3]} owners)))
         "another look since: off, nobody's")
-    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{[2 3]} owners)))
-        "during blackout too")
+    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :estop?] true) {} #{[2 3]} owners)))
+        "during E-STOP too")
+    (is (= [[[2 3]] true] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{[2 3]} owners)))
+        "after BLACKOUT, which holds the look, the FX set's again")
     (is (= [[] true] ((juxt fx-on on?) (refs/restore-fx s {} #{[2 3]} nil))) "on by hand: it stays on")
     (testing "the held flash's, while the same press holds it"
       (let [held (-> s

@@ -53,8 +53,8 @@
 
 (defn- handle-transport-play
   [{:keys [state]}]
-  (if (ex/blackout? state)
-    (notice/show-notice state notice/blackout-hint :info)
+  (if (ex/estop? state)
+    (notice/show-notice state notice/estop-hint :info)
     (do (ze/reset-zone-debug!)
         {:state (assoc-in state [:playback :playing?] true)})))
 
@@ -76,17 +76,19 @@
               (commit-pending-style)
               (update :projector-ui assoc :calibrating-projector-id nil :identify {}))})
 
-(defn wrap-blackout
-  "handler whose :state, while BLACKOUT is on, never plays: an opener that
-   didn't ask (timecode taking a show over, or one added later) leaves the
-   transport stopped and its intent held. Innermost in the pipeline."
+(defn wrap-dark
+  "handler whose :state never plays while E-STOP is on: an opener that didn't ask (timecode taking a
+   show over, or one added later) leaves the transport stopped and its intent held. Else a :state that
+   plays ends BLACKOUT ([:vibe-runtime :blackout?]). Innermost in the pipeline."
   [handler]
   (fn [event]
     (let [result (handler event)
           s (:state result)]
-      (if (and (ex/blackout? s) (true? (get-in s [:playback :playing?])))
-        (assoc-in result [:state :playback :playing?] false)
-        result))))
+      (cond
+        (not (true? (get-in s [:playback :playing?]))) result
+        (ex/estop? s) (assoc-in result [:state :playback :playing?] false)
+        (ex/blackout? s) (assoc-in result [:state :vibe-runtime :blackout?] false)
+        :else result))))
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
@@ -129,7 +131,7 @@
              (not= command (:command old-clock))
              (true? (get-in state [:config :midi (command-switch kind)])))
       (case kind
-        (:start :continue :mmc-play) (if (or playing? (true? (get-in state [:vibe-runtime :blackout?])))
+        (:start :continue :mmc-play) (if (or playing? (ex/estop? state))
                                        state
                                        (cond-> (:state (handle-transport-play {:state state}))
                                          (= :start kind) (request :align)))
