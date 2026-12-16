@@ -18,7 +18,7 @@
         rec (rd/recording-driver {:id :test/rt})
         start! se/start!
         stop-all! se/stop-all!
-        t0 (r/clock)
+        t0 (System/nanoTime)
         engines (atom [])]
     (driver/register! (:driver rec))
     (rt/open!)

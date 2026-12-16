@@ -12,7 +12,7 @@
         armed (atom false)
         rec (rd/recording-driver {})
         e (r/engine rec (fn [] (when @armed (r/hold! h)) r/lit-frame) 5)
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (se/start! e)
     (r/until! #(<= 2 (count @(:calls rec))) 5000)
     (r/log t0 "1-3. OpenSeesRunning, OpenReturns, OpenRechecks")
@@ -37,7 +37,7 @@
   (let [armed (atom false)
         rec (rd/recording-driver {})
         e (r/engine rec (fn [] (when (compare-and-set! armed true false) (r/pause! 1300)) r/lit-frame) 60)
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (se/start! e)
     (r/streaming! rec 3)
     (reset! armed true)

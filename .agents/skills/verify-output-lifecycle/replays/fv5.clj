@@ -19,7 +19,7 @@
         h-stream (r/hold)
         rec (rd/recording-driver {:on-open (fn [_ _ _] (r/hold! h-open)) :status (fn [_] {:level :ok})})
         e (r/engine rec (constantly r/lit-frame) 5)
-        t0 (r/clock)
+        t0 (System/nanoTime)
         stream-thread (atom nil)]
     (set-validator! (:stats e) (fn [s]
                                  (when (and (identical? @stream-thread (Thread/currentThread))

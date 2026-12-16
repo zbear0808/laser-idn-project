@@ -13,7 +13,7 @@
         rec (rd/recording-driver {})
         e (r/engine rec (constantly r/lit-frame) 5)
         with-loader driver/with-loader
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (with-redefs-fn {#'driver/with-loader (fn [d f]
                                             (when (.startsWith (.getName (Thread/currentThread)) "output-close-") (r/hold! h-close))
                                             (with-loader d f))}

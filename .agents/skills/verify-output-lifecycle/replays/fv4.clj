@@ -11,7 +11,7 @@
         rec (rd/recording-driver {})
         e (r/engine rec (constantly r/lit-frame) 5)
         dark-frame! @#'se/dark-frame!
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (with-redefs-fn {#'se/dark-frame! (fn [& args] (r/hold! h) (apply dark-frame! args))}
       (fn []
         (se/start! e)

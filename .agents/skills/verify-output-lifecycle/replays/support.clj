@@ -42,8 +42,6 @@
 (defn named-thread ^Thread [nm f]
   (doto (Thread. ^Runnable f ^String nm) (.setDaemon true) (.start)))
 
-(defn clock [] (System/nanoTime))
-
 (defn log [t0 & xs]
   (println (format "%6d ms" (long (/ (- (System/nanoTime) (long t0)) 1e6))) (apply str (interpose " " xs))))
 
