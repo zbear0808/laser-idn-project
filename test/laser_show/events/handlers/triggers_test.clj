@@ -17,7 +17,8 @@
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
-            [laser-show.vibes.watchdog :as watchdog]))
+            [laser-show.vibes.watchdog :as watchdog])
+  (:import [javafx.scene.input MouseButton MouseEvent]))
 
 (deftest cue-binding-triggers-the-cell-test
   (let [input {:type :trigger :source :keyboard :id :space :timestamp 1000}
@@ -794,3 +795,72 @@
       (let [in-source (c-source-event-types)]
         (is (every? keyword? in-source) (str "a type the table works out: " (pr-str (remove keyword? in-source))))
         (is (= c-performer-events (set (filter keyword? in-source))))))))
+
+(defn- held-world
+  [bindings]
+  (assoc-in (world bindings) [:chains :cue-chains [0 0] :trigger-mode] :held))
+
+(def ^:private a1-follow {:type :trigger-cue :target [0 0]})
+
+(deftest a-follow-binding-on-a-held-cue-plays-while-held-test
+  (let [pad-key {:source :gamepad :id [0 :a]}
+        h {:source :keyboard :id :h}
+        sources [["a key" h (keyboard :h :pressed) (keyboard :h :released)]
+                 ["a MIDI note" note-60 (midi-note 60 100) (midi-note 60 0)]
+                 ["an OSC button" push (osc-button "/1/push1" 1.0) (osc-button "/1/push1" 0.0)]
+                 ["a gamepad button" pad-key (pad-button :a true) (pad-button :a false)]]]
+    (doseq [[what k press release] sources]
+      (testing what
+        (let [s0 (held-world {k a1-follow})
+              pressed (played s0 press)
+              again (played pressed press)
+              released (played again release)]
+          (is (some? (playing pressed [0 0])) "the press plays A1")
+          (is (= {k (assoc a1-follow :behavior :momentary)} (activations pressed))
+              "and holds it as a momentary key's")
+          (is (= (playing pressed [0 0]) (playing again [0 0])) "a repeat, no release between, plays nothing")
+          (is (nil? (playing released [0 0])) "the release stops A1")
+          (is (empty? (activations released))))))
+    (testing "the cue set back to Toggle mid-press: the press's release still stops it"
+      (let [pressed (played (held-world {note-60 a1-follow}) (midi-note 60 100))
+            released (played (assoc-in pressed [:chains :cue-chains [0 0] :trigger-mode] :toggle) (midi-note 60 0))]
+        (is (nil? (playing released [0 0])))))
+    (testing "a bang (OSC with no argument) is a tap: A1 starts and stops"
+      (let [s0 (held-world {{:source :osc :id "/go"} a1-follow})
+            s (apply played s0 (map key-event (osc/osc-msg->events (input-fixtures/osc-msg "/go") {})))]
+        (is (= (inc (get-in s0 [:playback :pulses :cue :id] 0)) (get-in s [:playback :pulses :cue :id])))
+        (is (nil? (playing s [0 0])))
+        (is (empty? (activations s)))))
+    (testing "MIDI disconnected mid-press: A1 stops, as its note-off would have"
+      (let [pressed (played (held-world {note-60 a1-follow}) (midi-note 60 100))
+            latest (random-uuid)
+            gone (played (assoc-in pressed [:backend :input :midi :requests :connections] latest)
+                         {:event/type :input/midi-disconnected :request-id latest :connected-devices #{}})]
+        (is (nil? (playing gone [0 0])))))
+    (testing "the show's Toggle over a :held cue: a press toggles, its release does nothing"
+      (let [s0 (assoc-in (held-world {note-60 a1-follow}) [:config :cue :trigger-mode] :toggle)
+            released (played s0 (midi-note 60 100) (midi-note 60 0))]
+        (is (some? (playing released [0 0])))))))
+
+(defn- pad-event
+  [type]
+  {:event/type :grid/pointer :col 0 :row 0
+   :fx/event (MouseEvent. type 10.0 10.0 10.0 10.0 MouseButton/PRIMARY 1 false false false false
+                          true false false false false true nil)})
+
+(deftest a-blurred-window-lets-go-of-a-held-pad-test
+  (let [pressed (played (held-world {{:source :keyboard :id :h} b1})
+                        (pad-event MouseEvent/MOUSE_PRESSED) (keyboard :h :pressed))
+        blurred (played pressed {:event/type :vibe/window-focus :fx/event false})
+        later (played blurred {:event/type :grid/activate-cell :col 0 :row 0} (pad-event MouseEvent/MOUSE_RELEASED))]
+    (is (some? (playing pressed [0 0])))
+    (is (= #{{:source :pad :id [0 0]} {:source :keyboard :id :h}} (set (keys (activations pressed)))))
+    (is (nil? (playing blurred [0 0])) "the window lost the focus: A1 stops, as the release would have")
+    (is (some? (playing blurred [1 0])) "the key's hold isn't the pad's: the keyboard lets go of its own")
+    (is (= #{{:source :keyboard :id :h}} (set (keys (activations blurred)))))
+    (is (some? (playing later [0 0])) "the release, if it still comes, ends nothing")
+    (testing "MIDI gone: the pad still holds"
+      (let [latest (random-uuid)
+            gone (played (assoc-in pressed [:backend :input :midi :requests :connections] latest)
+                         {:event/type :input/midi-disconnected :request-id latest :connected-devices #{}})]
+        (is (some? (playing gone [0 0])))))))
