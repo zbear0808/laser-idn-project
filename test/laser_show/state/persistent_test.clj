@@ -614,7 +614,7 @@
 (def ^:private nova-laser
   {:name "Nova 00123" :driver :acme/nova :driver-config {:serial "NV-00123" :output 0 :lead-ms 40}
    :stable-id [:device :acme/nova "NV-00123" 0] :enabled? true :zone-groups [] :exclude-from-all? false
-   :tags #{:graphics} :scan-rate 30000 :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked []}})
+   :tags #{:graphics} :scan-rate 30000 :lead-ms 60 :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked []}})
 
 (deftest unknown-driver-projector-round-trips-test
   (let [state (-> (domains/build-initial-state)

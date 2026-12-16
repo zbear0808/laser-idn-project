@@ -57,7 +57,8 @@
 (defn- start-pull!
   ([rec provider] (start-pull! rec provider 30))
   ([rec provider lead-ms]
-   (se/start! (se/create-driver-engine (:driver rec) {} provider :id :rec :lead-ms lead-ms))))
+   (se/start! (se/create-driver-engine (:driver rec) {} provider :id :rec
+                                       :lead-ms-of (if (fn? lead-ms) lead-ms (constantly lead-ms))))))
 
 (defn- sends [rec] (filterv #(= :send (first %)) @(:calls rec)))
 
@@ -79,6 +80,21 @@
         "held at the 3,000-point target (100 ms), a frame over at most")
     (is (<= (apply max @samples) (+ 3000 20)) "never more than one frame over it")
     (is (zero? (:underruns (se/get-stats engine))))))
+
+(deftest pull-lead-edit-is-live-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 8192 :scan-rate 30000}})
+        lead (atom 20)
+        engine (start-pull! rec (fill-provider (atom [])) #(deref lead))
+        queued #(rd/fifo-queued rec 0 (System/nanoTime))]
+    (try
+      (is (wait/until #(seq (sends rec)) {:timeout-ms 1000}))
+      (Thread/sleep 100)
+      (is (< (queued) 1000) "held near 600 points (20 ms)")
+      (reset! lead 100)
+      (is (wait/until #(< 2500 (queued)) {:timeout-ms 1000}) "the next asks fill to 3,000 points (100 ms)")
+      (finally
+        (test-engines/stop! engine)))
+    (is (= 1 (count (filter (comp #{:open} first) @(:calls rec)))) "on the same session: no restart")))
 
 (deftest pull-driver-gets-present-at-test
   (let [rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000}})
@@ -113,8 +129,7 @@
     (is (every? #(<= (second %) 220) (sends rec)) "frames cut to the session's limit")))
 
 (deftest pull-driver-keepalive-within-max-gap-test
-  (doseq [[why tweak] [["a queue that never drains" (fn [answer _] (assoc answer :queued-points 4096))]
-                       ["an answer that isn't finite" (fn [answer _] (assoc answer :queued-points ##NaN))]]]
+  (doseq [[why tweak] [["a queue that never drains" (fn [answer _] (assoc answer :queued-points 4096))]]]
     (testing why
       (let [sent-at (atom [])
             rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000} :buffer-state tweak})
@@ -161,7 +176,10 @@
 
 (deftest pull-underrun-counts-each-drain-once-test
   (let [rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000}
-                                  :buffer-state (fn [answer i] (if (<= 20 i 22) (assoc answer :queued-points 0) answer))})
+                                  :buffer-state (fn [answer i]
+                                                  (if (<= 20 i 22)
+                                                    (assoc answer :queued-points 0)
+                                                    (update answer :queued-points max 1)))})
         engine (start-pull! rec (fill-provider (atom [])))]
     (try
       (is (wait/until #(pos? (:underruns (se/get-stats engine))) {:timeout-ms 2000}))
@@ -188,3 +206,65 @@
           after-close (drop-while #(not= :close (if (vector? %) (first %) %)) calls)]
       (is (seq after-close))
       (is (not-any? #(and (vector? %) (= :send (first %))) after-close) (pr-str (take-last 5 calls))))))
+
+(deftest pull-unknown-buffer-state-paces-like-push-test
+  (doseq [[why tweak] [["no answer" (constantly nil)]
+                       ["an answer that isn't finite" (fn [answer _] (assoc answer :queued-points ##NaN))]]]
+    (testing why
+      (let [sent-at (atom [])
+            requests (atom [])
+            provider (fill-provider requests)
+            rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000} :buffer-state tweak})
+            engine (start-pull! rec (fn [request] (swap! sent-at conj (System/nanoTime)) (provider request)))]
+        (try
+          (Thread/sleep 400)
+          (finally
+            (test-engines/stop! engine)))
+        (let [gaps (map #(/ (- %2 %1) 1e6) @sent-at (rest @sent-at))]
+          (is (<= 18 (count @sent-at) 26) (pr-str (count @sent-at)))
+          (is (every? #(<= 12.0 % 30.0) gaps) (pr-str gaps))
+          (is (every? #(nil? (:point-budget %)) @requests) "sized as the push loop: no budget")
+          (is (every? #(= 20 (second %)) (drop-last se/DARK_FRAMES (sends rec))) "the frame as made, never filled"))))))
+
+(defn- fixed-provider
+  [n]
+  (let [frame (into [[0.0 0.0 0.0 0.0 0.0]] (map (fn [i] [(/ (mod i 40) 40.0) 0.0 1.0 1.0 1.0])) (range 1 n))]
+    (fn [_] frame)))
+
+(deftest pull-frame-longer-than-room-waits-test
+  (doseq [[queued expect] [[800 #(<= % 200)] [0 #(= % 300)]]]
+    (let [rec (rd/recording-driver {:fifo {:capacity 1000 :scan-rate 30000}
+                                    :buffer-state (fn [answer _] (assoc answer :queued-points queued))})
+          engine (start-pull! rec (fixed-provider 300))]
+      (try
+        (Thread/sleep 300)
+        (finally
+          (test-engines/stop! engine)))
+      (let [counts (map second (drop-last se/DARK_FRAMES (sends rec)))]
+        (is (seq counts))
+        (is (every? #(or (zero? %) (expect %)) counts) (pr-str [queued (frequencies counts)]))
+        (when (zero? queued) (is (some pos? counts)))))))
+
+(deftest pull-frame-longer-than-capacity-is-cut-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 1000 :scan-rate 30000}})
+        engine (start-pull! rec (fixed-provider 1500))]
+    (try
+      (Thread/sleep 400)
+      (finally
+        (test-engines/stop! engine)))
+    (let [counts (map second (sends rec))]
+      (is (some pos? counts))
+      (is (every? #(<= % 1000) counts) (pr-str (frequencies counts)))
+      (is (= [] @(:overfills rec))))))
+
+(deftest pull-skip-waits-for-the-queue-to-drain-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 1000 :scan-rate 30000}
+                                  :buffer-state (fn [answer _] (assoc answer :queued-points 700))})
+        calls (atom 0)
+        frame ((fixed-provider 900) nil)
+        engine (start-pull! rec (fn [_] (swap! calls inc) frame) 100)]
+    (try
+      (Thread/sleep 300)
+      (finally
+        (test-engines/stop! engine)))
+    (is (<= @calls 40) (str @calls " provider calls; 600 points over at 30,000 pps is 20 ms each"))))

@@ -1077,3 +1077,13 @@
   (testing "no request: as before"
     (is (= (me/projector-frame :p (snapshot [] :playing? false))
            (me/projector-frame :p (snapshot [] :playing? false) nil)))))
+
+(deftest lead-ms-of-reads-the-newest-snapshot-test
+  (let [lead (me/lead-ms-of :p1)
+        publish! #(show-time/publish! {:engine-inputs {:projectors {:p1 {:lead-ms %}}}})]
+    (show-time/reset-runtime!)
+    (is (= 30 (lead)) "no snapshot yet: the default")
+    (doseq [[saved expected] [[80 80] [1 5] [900 250] [##NaN 30] ["40" 30] [nil 30]]]
+      (publish! saved)
+      (is (= expected (lead)) (pr-str saved)))
+    (show-time/reset-runtime!)))
