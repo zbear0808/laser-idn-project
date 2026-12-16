@@ -72,7 +72,8 @@
   (ilda-support/load-fixture! "laser-dac-test.ild"))
 
 (defn- sweep-ilda-item [timing]
-  (assoc (cue-chains/create-preset-instance :ilda {:params {:file (sweep-ilda-file) :timing timing}})
+  (assoc (cue-chains/create-preset-instance :ilda {:params {:file (sweep-ilda-file) :timing timing
+                                                            :playback (if (= :beats timing) :hold :loop)}})
          :id (if (= :beats timing) #uuid "5a5a5a5a-0000-0000-0000-0000000001da" #uuid "5a5a5a5a-0000-0000-0000-0000000000da")))
 
 (defn- base-state []
