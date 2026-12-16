@@ -1,7 +1,8 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry, pure, over -1..1: Lens's fitted radial
-   map and subdivide, which adds points along long lit lines so that a warp
-   bends them. No registry: effects and routing share it."
+   map, a quad's map (a homography when it is convex), and subdivide, which
+   adds points along long lit lines so that a warp bends them. No registry:
+   effects and routing share it."
   (:require [laser-show.animation.types :as t]))
 
 (set! *warn-on-reflection* true)
@@ -53,3 +54,74 @@
                                (recur (inc i) (rf acc [(+ ax (* f dx)) (+ ay (* f dy)) (pt t/R) (pt t/G) (pt t/B)])))
                      :else (rf acc pt))))
                (rf result pt)))))))))
+
+(defn- corner-loop
+  [{:keys [bl-x bl-y br-x br-y tr-x tr-y tl-x tl-y]}]
+  [[bl-x bl-y] [br-x br-y] [tr-x tr-y] [tl-x tl-y]])
+
+(defn convex?
+  "Do corners {:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y}, finite
+   numbers each, make a strictly convex quad, either way round?"
+  [corners]
+  (let [ps (corner-loop corners)]
+    (and (every? (fn [[x y]] (and (number? x) (number? y) (Double/isFinite (double x)) (Double/isFinite (double y)))) ps)
+         (let [turns (mapv (fn [i]
+                             (let [[ax ay] (nth ps i)
+                                   [bx by] (nth ps (mod (inc (long i)) 4))
+                                   [cx cy] (nth ps (mod (+ (long i) 2) 4))]
+                               (- (* (- (double bx) (double ax)) (- (double cy) (double by)))
+                                  (* (- (double by) (double ay)) (- (double cx) (double bx))))))
+                           (range 4))]
+           (or (every? #(pos? (double %)) turns) (every? #(neg? (double %)) turns))))))
+
+(defn- homography
+  [corners]
+  (let [[[x0 y0] [x1 y1] [x2 y2] [x3 y3]] (corner-loop corners)
+        x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)
+        x2 (double x2) y2 (double y2) x3 (double x3) y3 (double y3)
+        dx1 (- x1 x2) dy1 (- y1 y2)
+        dx2 (- x3 x2) dy2 (- y3 y2)
+        dx3 (- (+ (- x0 x1) x2) x3) dy3 (- (+ (- y0 y1) y2) y3)
+        den (- (* dx1 dy2) (* dx2 dy1))
+        g (/ (- (* dx3 dy2) (* dx2 dy3)) den)
+        h (/ (- (* dx1 dy3) (* dx3 dy1)) den)]
+    [(+ (- x1 x0) (* g x1)) (+ (- x3 x0) (* h x3)) x0
+     (+ (- y1 y0) (* g y1)) (+ (- y3 y0) (* h y3)) y0
+     g h]))
+
+(defn quad-map
+  "The map that takes the field's corners to corners {:tl-x … :br-y}: for a
+   convex quad its homography, {:kind :homography :h [a b c d e f g h]} over
+   u = (x + 1)/2, v = (y + 1)/2, which keeps lines straight; else
+   {:kind :bilinear :corners corners}, the corners blended."
+  [corners]
+  (if (convex? corners)
+    {:kind :homography :h (homography corners)}
+    {:kind :bilinear :corners corners}))
+
+(defn- bilinear-xy
+  [{:keys [tl-x tl-y tr-x tr-y bl-x bl-y br-x br-y]} ^double x ^double y]
+  (let [u (/ (+ x 1.0) 2.0)
+        v (/ (+ y 1.0) 2.0)
+        one-minus-u (- 1.0 u)
+        one-minus-v (- 1.0 v)]
+    [(+ (* one-minus-u one-minus-v (double bl-x))
+        (* u one-minus-v (double br-x))
+        (* one-minus-u v (double tl-x))
+        (* u v (double tr-x)))
+     (+ (* one-minus-u one-minus-v (double bl-y))
+        (* u one-minus-v (double br-y))
+        (* one-minus-u v (double tl-y))
+        (* u v (double tr-y)))]))
+
+(defn quad-xy
+  "[x' y'], where quad-map's m takes the point x, y."
+  [m ^double x ^double y]
+  (if (= :homography (:kind m))
+    (let [[a b c d e f g h] (:h m)
+          u (/ (+ x 1.0) 2.0)
+          v (/ (+ y 1.0) 2.0)
+          w (+ (* (double g) u) (* (double h) v) 1.0)]
+      [(/ (+ (* (double a) u) (* (double b) v) (double c)) w)
+       (/ (+ (* (double d) u) (* (double e) v) (double f)) w)])
+    (bilinear-xy (:corners m) x y)))

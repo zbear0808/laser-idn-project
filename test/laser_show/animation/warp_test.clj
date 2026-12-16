@@ -57,3 +57,70 @@
       (is (= in (map peek (rest steps)))))
     (is (= [1 4 5 10] (map count (rest steps))))
     (is (= (last steps) (rf (last steps))) "nothing held back for the end")))
+
+(def ^:private pg-square
+  {:tl-x -1.0 :tl-y 1.0 :tr-x 1.0 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
+
+(def ^:private pg-keystone
+  {:tl-x -0.5 :tl-y 1.0 :tr-x 0.5 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
+
+(defn- pg-bilinear
+  [{:keys [tl-x tl-y tr-x tr-y bl-x bl-y br-x br-y]} x y]
+  (let [u (/ (+ x 1.0) 2.0) v (/ (+ y 1.0) 2.0)]
+    [(+ (* (- 1 u) (- 1 v) bl-x) (* u (- 1 v) br-x) (* (- 1 u) v tl-x) (* u v tr-x))
+     (+ (* (- 1 u) (- 1 v) bl-y) (* u (- 1 v) br-y) (* (- 1 u) v tl-y) (* u v tr-y))]))
+
+(def ^:private pg-grid
+  (for [i (range -4 5) j (range -4 5)] [(/ i 4.0) (/ j 4.0)]))
+
+(deftest quad-map-of-the-square-is-the-identity-test
+  (let [m (warp/quad-map pg-square)]
+    (is (= :homography (:kind m)))
+    (doseq [[x y] pg-grid]
+      (is (pg-near? 1e-12 [x y] (warp/quad-xy m x y)) (pr-str [x y])))))
+
+(deftest homography-keeps-lines-straight-test
+  (let [m (warp/quad-map pg-keystone)]
+    (is (= :homography (:kind m)))
+    (testing "§ 7.2"
+      (doseq [[in out] [[[0 0] [0 0.3333]] [[1 0] [0.6667 0.3333]] [[0.5 0.5] [0.2857 0.7143]]
+                        [[-0.5 -0.5] [-0.4 -0.2]] [[-1 -1] [-1 -1]] [[1 1] [0.5 1]] [[-1 1] [-0.5 1]] [[1 -1] [1 -1]]]]
+        (is (pg-near? 1e-4 out (apply warp/quad-xy m in)) (pr-str in))))
+    (testing "along x = y the slope from BL is 4/3 at every point"
+      (doseq [t [-0.75 -0.25 0.0 0.5 0.9 1.0]]
+        (let [[x y] (warp/quad-xy m t t)]
+          (is (pg-near? 1e-9 [(/ 4.0 3.0)] [(/ (+ y 1.0) (+ x 1.0))]) (str t)))))
+    (testing "three points on any straight line stay on one"
+      (doseq [[[ax ay] [bx by]] [[[-1 -0.3] [1 0.8]] [[-0.9 0.9] [0.7 -1]] [[0.2 -1] [0.2 1]]]
+              :let [p (fn [f] (warp/quad-xy m (+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))))
+                    [[x0 y0] [x1 y1] [x2 y2]] (map p [0.0 0.37 1.0])]]
+        (is (< (Math/abs (- (* (- x1 x0) (- y2 y0)) (* (- y1 y0) (- x2 x0)))) 1e-12))))))
+
+(deftest parallelogram-maps-as-bilinear-test
+  (doseq [corners [(update-vals pg-square #(+ % 0.2))
+                   {:tl-x -0.6 :tl-y 1.0 :tr-x 1.0 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 0.6 :br-y -1.0}
+                   {:tl-x -0.5 :tl-y 0.5 :tr-x 0.5 :tr-y 0.9 :bl-x -0.5 :bl-y -0.5 :br-x 0.5 :br-y -0.1}]]
+    (let [m (warp/quad-map corners)]
+      (is (pg-near? 1e-15 [0.0 0.0] (subvec (:h m) 6)) "g = h = 0")
+      (doseq [[x y] pg-grid]
+        (is (pg-near? 1e-12 (pg-bilinear corners x y) (warp/quad-xy m x y))))))
+  (is (pg-near? 1e-12 [0.7 0.25] (warp/quad-xy (warp/quad-map (reduce #(update %1 %2 + 0.2) pg-square [:tl-x :tr-x :bl-x :br-x])) 0.5 0.25))
+      "§ 7.2: every corner moved 0.2 in x"))
+
+(deftest non-convex-quad-maps-bilinearly-test
+  (doseq [[what corners] [["a dart" (assoc pg-square :tr-x -0.2 :tr-y -0.5)]
+                          ["a bow-tie" (assoc pg-square :tr-x -1.0 :tl-x 1.0)]
+                          ["three corners in a line" (assoc pg-square :tr-x 0.0 :tr-y 0.0 :tl-x -1.0 :tl-y -1.0)]
+                          ["a NaN corner" (assoc pg-square :tl-x ##NaN)]]]
+    (testing what
+      (is (not (warp/convex? corners)))
+      (let [m (warp/quad-map corners)]
+        (is (= :bilinear (:kind m)))
+        (doseq [[x y] pg-grid
+                :let [expected (pg-bilinear corners x y)]
+                :when (every? #(Double/isFinite %) expected)]
+          (is (pg-near? 1e-12 expected (warp/quad-xy m x y)))))))
+  (testing "convex quads, either way round"
+    (is (warp/convex? pg-square))
+    (is (warp/convex? pg-keystone))
+    (is (warp/convex? (assoc pg-square :tl-x 1.0 :tr-x -1.0 :bl-x 1.0 :br-x -1.0)) "mirrored")))
