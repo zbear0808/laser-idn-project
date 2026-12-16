@@ -126,6 +126,24 @@
         (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))
             "the grid cell says it")))))
 
+(deftest abstract-preset-edit-test
+  (let [robot (ui/robot)]
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#abstract-tab")))
+    (ui/click! robot "#abstract-tab")
+    (ui/wait-for! #(some? (ui/bank-button "Abstract")))
+    (ui/on-fx-thread #(.fire (ui/bank-button "Abstract")))
+    (testing "the Abstract tab adds an Abstract item with its defaults"
+      (is (ui/wait-for! #(= [:abstract] (mapv :preset-id (items)))))
+      (is (= 0.0625 (:phase-speed (params-of (:id (first (items))))))))
+    (testing "a typed phase speed is stored as a number"
+      (let [id (:id (first (items)))]
+        (ui/wait-for! #(some? (ui/first-node "#param-phase-speed-field")))
+        (ui/fill! robot "#param-phase-speed-field" "-0.5")
+        (ui/submit! robot "#param-phase-speed-field")
+        (is (ui/wait-for! #(= -0.5 (:phase-speed (params-of id)))))))))
+
 (deftest ilda-test-pattern-test
   (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
