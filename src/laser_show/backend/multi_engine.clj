@@ -200,9 +200,7 @@
                            wall (System/currentTimeMillis)]
                        (when (show-time/stale? snapshot now wall)
                          (throw (stalled snapshot now wall)))))
-                 frame (if request
-                         (projector-frame projector-id snapshot request)
-                         (projector-frame projector-id snapshot))
+                 frame (projector-frame projector-id snapshot request)
                  fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
                  frame (cond-> frame fit (vary-meta assoc :fit fit))]
              (output-errors/ok! [:provider projector-id])
@@ -229,4 +227,6 @@
         (se/create-driver-engine output-driver config frame-provider
                                  :id projector-id
                                  :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
-                                 :frame-signal show-time/frame-signal)))))
+                                 :frame-signal show-time/frame-signal
+                                 :lead-ms (max 1.0 (double (or (cue-timing/finite (:lead-ms projector))
+                                                               se/DEFAULT_LEAD_MS))))))))
