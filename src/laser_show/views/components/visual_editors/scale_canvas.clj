@@ -124,31 +124,25 @@
 (defn- calculate-new-scale
   [handle-id mx my cx cy base-size max-size x-scale y-scale uniform?]
   (let [[wx wy] (canvas-to-world mx my cx cy)
-        handle-def (u/seek #(= (:id %) handle-id) handle-defs)
-        axis (:axis handle-def)
+        {:keys [axis pos-fn]} (u/seek #(= (:id %) handle-id) handle-defs)
+        [side-x side-y] (pos-fn 1 1)
         base-pixel-size (* base-size max-size)
-        raw-x-scale (if (pos? base-pixel-size)
-                      (/ (Math/abs wx) base-pixel-size)
-                      1.0)
-        raw-y-scale (if (pos? base-pixel-size)
-                      (/ (Math/abs wy) base-pixel-size)
-                      1.0)
-        x-sign (if (neg? wx) -1 1)
-        y-sign (if (pos? wy) 1 -1)
-        [new-x new-y]
-        (if uniform?
-          (let [v (* (if (= :y axis) y-sign x-sign)
-                     (clamp-scale (case axis
-                                    :x raw-x-scale
-                                    :y raw-y-scale
-                                    :both (/ (+ raw-x-scale raw-y-scale) 2.0))))]
-            [v v])
-          (case axis
-            :x [(* x-sign (clamp-scale raw-x-scale)) y-scale]
-            :y [x-scale (* y-sign (clamp-scale raw-y-scale))]
-            :both [(* x-sign (clamp-scale raw-x-scale))
-                   (* y-sign (clamp-scale raw-y-scale))]))]
-    [new-x new-y]))
+        along (fn [w side]
+                (if (and (pos? base-pixel-size) (not (zero? side)))
+                  (clamp-scale (/ w (* side base-pixel-size)))
+                  1.0))
+        new-x (along wx side-x)
+        new-y (along wy side-y)]
+    (if uniform?
+      (let [v (case axis
+                :x new-x
+                :y new-y
+                :both (/ (+ new-x new-y) 2.0))]
+        [v v])
+      (case axis
+        :x [new-x y-scale]
+        :y [x-scale new-y]
+        :both [new-x new-y]))))
 
 (defn scale-canvas
   "The scale canvas at :x-scale :y-scale (-5 to 5): :margin px around the reach of scale

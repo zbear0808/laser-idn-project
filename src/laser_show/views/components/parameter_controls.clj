@@ -158,7 +158,7 @@
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]
-  (let [value (if (some? current-value) current-value (:default param-spec false))
+  (let [value (true? (if (some? current-value) current-value (:default param-spec false)))
         display-label (param-label param-key param-spec)]
     {:fx/type :h-box
      :spacing 8

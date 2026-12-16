@@ -94,7 +94,7 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:actions-gap`; `:box-class` and `:translate-box-class`
   (`visual-editor-compact` marks a compact editor and has no rule).
 - Flags: `:hints?` (a hint line, else the hint is the canvas's tooltip),
-  `:readouts-beside?`, `:short-labels?` (Reset, Uniform, Keyframes),
+  `:readouts-beside?`, `:short-labels?` (Reset, Uniform, Smart, Keyframes),
   `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
   with the parameters), `:strip-readouts?`, `:canvas-labels?`.
 

@@ -101,6 +101,17 @@
           after (drag s scale-canvas/scale-canvas [184 140] [250 140])]
       (is (= {:x 1.0 :y 1.0} (:value (canvas-opts s scale-canvas/scale-canvas))))
       (is (= [2.5 2.5] ((juxt :x-scale :y-scale) (:params (stored-effect after)))))))
+  (testing "with keyframes on, the Smart Scale checkbox sets the selected keyframe's"
+    (let [s (with-effect {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0} :keyframe-modulator keyframed})
+          after (run-event s (:on-selected-changed (check-box s "scale-smart-checkbox")))]
+      (is (= [nil true] (mapv #(get-in % [:params :smart?]) (get-in (stored-effect after) [:keyframe-modulator :keyframes]))))))
+  (testing "each handle scales out on its own side, and mirrors only past the centre"
+    (let [s (with-effect {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0}})
+          scales #((juxt :x-scale :y-scale) (:params (stored-effect %)))]
+      (is (= [2.0 1.0] (scales (drag s scale-canvas/scale-canvas [96 140] [52 140]))) "the left handle, dragged left")
+      (is (= [1.0 2.0] (scales (drag s scale-canvas/scale-canvas [140 184] [140 228]))) "the bottom one, dragged down")
+      (is (= [2.0 2.0] (scales (drag s scale-canvas/scale-canvas [96 184] [52 228]))) "the bottom-left corner")
+      (is (= [-1.0 1.0] (scales (drag s scale-canvas/scale-canvas [96 140] [184 140]))) "the left handle, past the centre")))
   (testing "a drag with keyframes on moves the selected keyframe, not the base params"
     (let [s (with-effect {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0} :keyframe-modulator keyframed})
           after (drag s scale-canvas/scale-canvas [228 140] [250 140])]
