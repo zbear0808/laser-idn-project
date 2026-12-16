@@ -253,3 +253,15 @@
       (is (some pos? counts))
       (is (every? #(<= % 1000) counts) (pr-str (frequencies counts)))
       (is (= [] @(:overfills rec))))))
+
+(deftest pull-skip-waits-for-the-queue-to-drain-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 1000 :scan-rate 30000}
+                                  :buffer-state (fn [answer _] (assoc answer :queued-points 700))})
+        calls (atom 0)
+        frame ((fixed-provider 900) nil)
+        engine (start-pull! rec (fn [_] (swap! calls inc) frame) 100)]
+    (try
+      (Thread/sleep 300)
+      (finally
+        (test-engines/stop! engine)))
+    (is (<= @calls 40) (str @calls " provider calls; 600 points over at 30,000 pps is 20 ms each"))))

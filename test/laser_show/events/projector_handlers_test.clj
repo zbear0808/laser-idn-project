@@ -1460,7 +1460,7 @@
         result (add-manual open {:driver :lsps :name "Bridge" :driver-config {:host "127.0.0.1" :port "7266"}})
         [id p] (only-projector result)]
     (is (= {:name "Bridge" :driver :lsps
-            :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
+            :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}
             :stable-id [:manual :lsps id]
             :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 25000 :lead-ms 30}
            p)
@@ -1556,7 +1556,7 @@
                   (typed {:event/type :projectors/set-manual-field :key :host :value " 127.0.0.1 "}))
             [p & more] (added (submit-form s))]
         (is (nil? more))
-        (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}}
+        (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}}
                (select-keys p [:name :driver :driver-config])))))
     (testing "a form that can't be added adds nothing, and stays open as typed"
       (doseq [[label form] [["no host" {:name "Stage left" :port "7300"}]

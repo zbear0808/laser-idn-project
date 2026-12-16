@@ -523,7 +523,7 @@
                                    static (min (long static) (long (:capacity-points state)))
                                    :else (:capacity-points state))
                       room (when state (- (long (:capacity-points state)) (long (:queued-points state))))
-                      skipped? (volatile! false)
+                      over (volatile! 0)
                       frame (frame-provider {:point-budget budget :present-at-ns present-at-ns
                                              :max-points max-points})
                       sent (send-provided! engine session owner frame produce-start
@@ -533,14 +533,17 @@
                                                              (cond
                                                                (not (and room (> (count f) (long room)))) (do (await-gap!) f)
                                                                keepalive? (do (await-gap!) (t/empty-frame))
-                                                               :else (do (vreset! skipped? true) nil)))
+                                                               :else (do (vreset! over (- (count f) (long room))) nil)))
                                                   :ctx-of (fn [t] (send-ctx t produce-start present-at-ns budget))))]
                   (when sent
                     (vreset! last-sent sent)
                     (vreset! last-threw false)
                     (report-ok! engine run))
-                  (if @skipped?
-                    (timing/park-until (+ (System/nanoTime) gap-ns) keep-running?)
+                  (if (pos? (long @over))
+                    (let [rate (double (or (:scan-rate state) (:scan-rate info)))
+                          drain-ns (long (/ (* 1e9 (double @over)) rate))
+                          due-ns (+ (long @last-attempt) keepalive-ns)]
+                      (timing/park-until (min due-ns (+ (System/nanoTime) (max gap-ns drain-ns))) keep-running?))
                     (attempted!))))]
     (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (not @reopen))
