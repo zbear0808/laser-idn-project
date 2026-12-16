@@ -32,20 +32,17 @@
    :limit {:safety {:limit [-0.6 -0.6 0.6 0.6] :blocked []}}
    :blocked-bar {:safety {:limit [-1.0 -1.0 1.0 1.0] :blocked [[-0.2 -1.0 0.2 1.0]]}}})
 
-(defn- preset [id & [opts]]
-  (cue-chains/create-preset-instance id opts))
-
 (defn- ilda-clip [file-name]
-  (preset :ilda {:params {:file (ilda-support/load-fixture! file-name)}}))
+  (cue-chains/create-preset-instance :ilda {:params {:file (ilda-support/load-fixture! file-name)}}))
 
 (defn- cues []
   (into (sorted-map)
         (concat (for [id [:circle :square :triangle :star :spiral :wave :beam-fan :horizontal-line]]
-                  [(name id) [(preset id)]])
-                [["text-AB" [(preset :text {:params {:text "AB"}})]]
+                  [(name id) [(cue-chains/create-preset-instance id)]])
+                [["text-AB" [(cue-chains/create-preset-instance :text {:params {:text "AB"}})]]
                  ["TEST_30K.ILD" [(ilda-clip "TEST_30K.ILD")]]
                  ["GHOST.ild" [(ilda-clip "GHOST.ild")]]
-                 ["square+circle" [(preset :square) (preset :circle)]]])))
+                 ["square+circle" [(cue-chains/create-preset-instance :square) (cue-chains/create-preset-instance :circle)]]])))
 
 (defn- setup-state
   [{:keys [chain safety]} items]
