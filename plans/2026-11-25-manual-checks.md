@@ -315,7 +315,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 
 ## H26 · The Abstract preset on a scanner (P2)
 
-**Why:** the Abstract preset (`animation/generators.clj` `abstract-frame`, `plans/2026-12-15-abstract-preset/`) draws Lissajous, rose and harmonograph figures with no corner dwell, and its phases drift every tick. Loopback can't show whether a real scanner draws a dense rose cleanly, or whether the drift looks smooth.
+**Why:** the Abstract preset (`animation/generators.clj` `abstract-frame`, `plans/2026-12-15-abstract-preset/@bd98dd76`) draws Lissajous, rose and harmonograph figures with no corner dwell, and its phases drift every tick. Loopback can't show whether a real scanner draws a dense rose cleanly, or whether the drift looks smooth.
 
 1. At 30 kpps, play the default Abstract, then a figure eight (X 1, Y 2), a 3-petal rose (X 4, Y 4, X2 −2, Y2 −2, Mix 0.5) and a harmonograph (Decay 0.7), each at 256 and then 512 points.
 2. Each draws cleanly, without tails at its tight turns, and the laser's card stays at or above its minimum frame rate.
