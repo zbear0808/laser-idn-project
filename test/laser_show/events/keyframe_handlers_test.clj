@@ -73,6 +73,12 @@
       (is (= {:x 0.5 :y 0.3 :z 0.0} (-> kf-mod :keyframes first :params)) 
           "Keyframes should use effect's current params")))
   
+  (testing "a flag stays what it is: false isn't made 0.0, which a checkbox shows as on"
+    (let [state (make-test-state [(assoc sample-effect :effect-id :scale :params {:x-scale 1.5 :uniform? false :smart? true})])
+          result (keyframe/handle-toggle-enabled state sample-config [0] true)]
+      (is (= {:x-scale 1.5 :uniform? false :smart? true}
+             (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes 0 :params])))))
+
   (testing "Enabling existing modulator just sets enabled? flag"
     (let [state (make-test-state [sample-effect-with-keyframes])
           disabled-state (assoc-in state 

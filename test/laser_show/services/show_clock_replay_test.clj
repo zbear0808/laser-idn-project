@@ -375,14 +375,15 @@
                          ["release-all" {:event/type :vibe/release-all}]
                          ["the watchdog's release" {:event/type :vibe/release :role :flash :reason :watchdog}]
                          ["BLACKOUT" {:event/type :vibe/press :role :blackout}]
-                         ["a FLASH during BLACKOUT" {:event/type :vibe/press :role :flash :src :pad}]
-                         ["BLACKOUT's hold" {:event/type :vibe/press :role :blackout :input-time 0}]
-                         ["BLACKOUT's release" {:event/type :vibe/release :role :blackout :input-time 1000}]]]
+                         ["E-STOP" {:event/type :vibe/press :role :estop}]
+                         ["a FLASH during E-STOP" {:event/type :vibe/press :role :flash :src :pad}]
+                         ["E-STOP's hold" {:event/type :vibe/press :role :estop :input-time 0}]
+                         ["E-STOP's release" {:event/type :vibe/release :role :estop :input-time 1000}]]]
     (fire! event)
     (quiet #(ticks! 4 2))
     (is (= {} (overridden)) label))
   (is (= {} (get-in (state/get-raw-state) [:playback :automation])))
-  (testing "04 §7.7: with the look handed back, BLACKOUT and its release leave it handed back: its restart is no new run"
+  (testing "04 §7.7: with the look handed back, BLACKOUT and Play leave it handed back: its restart is no new run"
     (look-world!)
     (quiet #(ticks! 0 2))
     (fire! {:event/type :vibe/press :role :flash :src :pad})
@@ -396,12 +397,11 @@
       (fire! {:event/type :vibe/press :role :blackout})
       (quiet #(ticks! 4 2))
       (is (= {k1 #{:look}} (overridden)) "BLACKOUT")
-      (is (empty? (vr :fx-on)) "the look off in the dark")
-      (fire! {:event/type :vibe/press :role :blackout :input-time 0})
-      (fire! {:event/type :vibe/release :role :blackout :input-time 1000})
+      (is (= look (vr :fx-on)) "the look held in the dark")
+      (fire! {:event/type :transport/play})
       (let [s (quiet #(ticks! 6 2))]
-        (is (= {k1 #{:look}} (overridden)) "its release")
-        (testing "04 §8: after the release, what was there before is there again"
+        (is (= {k1 #{:look}} (overridden)) "Play")
+        (testing "04 §8: after Play, what was there before is there again"
           (is (= look (vr :fx-on)))
           (is (every? #(true? (get-in (state/get-raw-state) [:chains :effect-chains % :active?])) look))
           (is (= bed (:cell (:bed (vr :voices)))) "the bed's cell")

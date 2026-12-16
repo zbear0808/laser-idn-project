@@ -276,12 +276,19 @@
              playback
              (dissoc (:active-cues playback) cell)))
 
+(defn let-go-all
+  "playback with every intent let go (a chased one stopped for its episode)
+   and the transport stopped: E-STOP's."
+  [playback]
+  (-> (let-go-of-held playback nil)
+      (assoc :playing? false :active-cell nil)))
+
 (defn activate-cue
-  "playback with cell's run-id started (opts :start-beat :decay-beats :hold? :at-global-beat
-   :dark?) and :playing? set, a stopped transport's held intents let go (a chased one stopped
-   for its episode); :dark? (BLACKOUT): it joins the held ones and :playing? stays."
-  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark?]}]
-  (-> (if (or dark? (true? (:playing? playback)))
+  "playback with cell's run-id started (opts :start-beat :decay-beats :hold? :at-global-beat :dark?
+   :resume?) and :playing? set, a stopped transport's held intents let go (a chased one stopped for its
+   episode); :dark? (E-STOP): it joins them and :playing? stays; :resume? (BLACKOUT): they play with it."
+  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark? resume?]}]
+  (-> (if (or dark? resume? (true? (:playing? playback)))
         playback
         (let-go-of-held playback cell))
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
