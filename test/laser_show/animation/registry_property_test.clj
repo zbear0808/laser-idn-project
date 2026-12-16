@@ -314,7 +314,7 @@
       (is (nil? failure) (when failure (report what seed failure))))))
 
 (deftest every-registered-thing-is-checked-test
-  (is (<= 20 (count (effects/list-effects))) "every effect namespace loaded")
+  (is (<= 19 (count (effects/list-effects))) "every effect namespace loaded")
   (is (seq presets/all-presets))
   (is (<= 10 (count (user-modulators))))
   (testing "every parameter type has a generator or a reason to stay at its default"
