@@ -585,10 +585,21 @@
 
 (defn- join-within
   [^Thread thread ms]
-  (try
-    (.join thread (long ms))
-    (catch InterruptedException _
-      (.interrupt (Thread/currentThread)))))
+  (let [deadline (+ (System/nanoTime) (timing/ms->nanos ms))]
+    (loop [interrupted? (boolean (Thread/interrupted))]
+      (let [left (timing/nanos->ms (- deadline (System/nanoTime)))]
+        (if (and (.isAlive thread) (pos? left))
+          (recur (boolean (try
+                            (.join thread left)
+                            interrupted?
+                            (catch InterruptedException _
+                              true))))
+          interrupted?)))))
+
+(defn- restore-interrupt!
+  [interrupted?]
+  (when interrupted?
+    (.interrupt (Thread/currentThread))))
 
 (defn- close-session!
   [engine session]
@@ -602,7 +613,7 @@
                                            (log/error e "Output driver" (:driver-id engine)
                                                       "failed to close" (:id engine))))))]
     (.start thread)
-    (join-within thread CLOSE_MS)
+    (restore-interrupt! (join-within thread CLOSE_MS))
     (when (.isAlive thread)
       (log/warn "Output driver" (:driver-id engine) "is still closing" (:id engine)
                 "after" CLOSE_MS "ms; leaving it behind"))))
@@ -719,19 +730,26 @@
 (defn stop-all!
   "Stop engines together: clear each running? flag, end each run, join each
    thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside
-   it), then close its session. An interrupt ends the waits, never the closes."
+   it), then close its session. An interrupt shortens no wait and stays set."
   [engines]
-  (let [deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
+  (let [interrupted? (volatile! (Thread/interrupted))
+        deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
         _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
         stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
     (run! revoke-run! stopping)
-    (doseq [engine stopping]
-      (when-let [^Thread thread @(:thread engine)]
-        (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime)))))
-        (when (.isAlive thread)
-          (log/warn "Streaming engine" (:id engine)
-                    "is still sending after its join; closing its session under it (C-4)")))
-      (close! engine))
+    (try
+      (doseq [engine stopping]
+        (when-let [^Thread thread @(:thread engine)]
+          (when (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime)))))
+            (vreset! interrupted? true))
+          (when (.isAlive thread)
+            (log/warn "Streaming engine" (:id engine)
+                      "is still sending after its join; closing its session under it (C-4)")))
+        (when (Thread/interrupted)
+          (vreset! interrupted? true))
+        (close! engine))
+      (finally
+        (restore-interrupt! @interrupted?)))
     stopping))
 
 (defn running?

@@ -791,6 +791,27 @@
   (let [before-close (vec (take-while #(not= [:close] %) calls))]
     (subvec before-close (max 0 (- (count before-close) 4)))))
 
+(deftest stop-all-interrupted-still-joins-each-engine-test
+  (testing "C-13: an interrupt during stop-all! ends no engine's join early, and stays set"
+    (let [rec-a (rd/recording-driver)
+          rec-b (rd/recording-driver)
+          engines [(start-driver-engine! rec-a (constantly lit-frame))
+                   (start-driver-engine! rec-b (constantly lit-frame) :id :rec-b)]
+          interrupted-after (promise)
+          stopper (Thread. (fn []
+                             (se/stop-all! engines)
+                             (deliver interrupted-after (Thread/interrupted))))]
+      (is (dac/wait-for! #(and (<= 3 (count (calls-of :send @(:calls rec-a))))
+                               (<= 3 (count (calls-of :send @(:calls rec-b))))) 2000))
+      (.start stopper)
+      (LockSupport/parkNanos 5000000)
+      (.interrupt stopper)
+      (.join stopper 3000)
+      (is (true? (deref interrupted-after 0 nil)))
+      (doseq [rec [rec-a rec-b]]
+        (is (= [[:send 0] [:send 0] [:send 0]] (subvec (dark-tail-lane-tail @(:calls rec)) 1)))
+        (is (= [:close] (peek @(:calls rec))))))))
+
 (deftest stop-sends-a-dark-tail-before-the-close-test
   (testing "C-13: Stop sends [] DARK_FRAMES times, an interval apart, on the streaming thread, then closes"
     (let [rec (rd/recording-driver)

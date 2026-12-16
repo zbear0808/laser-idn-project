@@ -176,7 +176,10 @@
 
 (deftest pull-underrun-counts-each-drain-once-test
   (let [rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000}
-                                  :buffer-state (fn [answer i] (if (<= 20 i 22) (assoc answer :queued-points 0) answer))})
+                                  :buffer-state (fn [answer i]
+                                                  (if (<= 20 i 22)
+                                                    (assoc answer :queued-points 0)
+                                                    (update answer :queued-points max 1)))})
         engine (start-pull! rec (fill-provider (atom [])))]
     (try
       (is (wait/until #(pos? (:underruns (se/get-stats engine))) {:timeout-ms 2000}))

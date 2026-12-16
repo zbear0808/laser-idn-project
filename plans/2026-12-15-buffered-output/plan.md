@@ -321,3 +321,6 @@ Branch `buffered-output/lead`, from 4a0afb5c.
 - **Integration: never more than the room.** With a known queue, `pull-loop` doesn't send a non-empty frame longer than `capacity − queued`: it waits 1 ms and asks again (past the keepalive gap, `[]` goes out instead); the frame limit is `min(max points, capacity)`, so sanitize cuts a frame that could never fit (red: `streaming-engine-pull-test/pull-frame-longer-than-room-waits-test` and `pull-frame-longer-than-capacity-is-cut-test`, 3 failures, 10 overfills). §1.6a "Room" and C-14 updated.
 
 - Integration fix round: a skipped pull frame parks until the queue drains by its overflow at the scan rate (capped at the keepalive); LSPS buffer-state is nil when the echoed frame is no longer in the sent list, session-info ignores a stale reply, and the reply reader logs a socket error once and parks 50 ms before retrying.
+
+## As built (integration: walk C-13 race)
+- An interrupt during `stop-all!` no longer ends an engine's join: `join-within` waits to its bounded deadline and the interrupt is set again after, so no session closes under its dark tail (walk seeds 157, 178, 78, 79, 86, 196). `pull-underrun-counts-each-drain-once-test` keeps the fake queue non-empty outside its forced window (10 of 10 runs green). `OUTPUT_WALK_SEEDS=200` green.
