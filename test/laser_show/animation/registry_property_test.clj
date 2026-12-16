@@ -193,6 +193,21 @@
 (defn- points-problem [out]
   (first (keep-indexed (fn [i pt] (when-let [p (point-problem pt)] (str "point " i " " (pr-str pt) " " p))) out)))
 
+(def ^:private cuts-lit-lines
+  {:clip "adds a point where a lit line crosses its rectangle's edge, and darkens what it hides"})
+
+(defn- kept-in-place?
+  [in out]
+  (loop [in (seq in) out (seq out)]
+    (cond
+      (nil? in) true
+      (nil? out) false
+      (= (subvec (first in) 0 2) (subvec (first out) 0 2))
+      (let [[a b] [(first in) (first out)]]
+        (and (or (= a b) (t/blanked? b))
+             (recur (next in) (next out))))
+      :else (recur in (next out)))))
+
 (defn- subsequence? [out in]
   (loop [out (seq out) in (seq in)]
     (cond
@@ -212,6 +227,8 @@
                                                     (str "lit the blanked point " i " " (pr-str pt) ": " (pr-str (nth out i)))))
                                        in)))
         :thinned (when-not (subsequence? out in) "isn't a subsequence of its input")
+        :cut (or (when (< (count out) (count in)) (str (count out) " points out of " (count in)))
+                 (when-not (kept-in-place? in out) "moved, dropped or recoloured a point it kept"))
         :added (or (when (< (count out) (count in)) (str (count out) " points out of " (count in)))
                    (when (not= (dark-count out) (dark-count in))
                      (str (dark-count out) " dark points out of " (dark-count in) " that came in")))
@@ -224,6 +241,7 @@
                                 (cond
                                   (contains? point-count-exemptions effect-id) :thinned
                                   (contains? adds-lit-points effect-id) :added
+                                  (contains? cuts-lit-lines effect-id) :cut
                                   :else :kept))]
       {:problem (str effect-id ": " p)})
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
@@ -232,7 +250,7 @@
   (output-errors/clear!)
   (try
     (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
-          p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points) :effect-id) chain) :thinned-chain :kept))]
+          p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points cuts-lit-lines) :effect-id) chain) :thinned-chain :kept))]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
         p {:problem (str "the chain " (mapv :effect-id chain) ": " p)}))
