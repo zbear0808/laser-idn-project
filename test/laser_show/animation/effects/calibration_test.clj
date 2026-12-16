@@ -122,3 +122,47 @@
     (let [again (luts (bent 0))]
       (is (not (identical? first-luts again)) "the 17th curves push the oldest out: built again")
       (is (= (mapv vec first-luts) (mapv vec again)) "to the same values"))))
+
+(defn- pg-chain
+  [frame effect-id params]
+  (effects/apply-effect-chain frame {:effects [{:id (random-uuid) :effect-id effect-id :enabled? true :params params}]}))
+
+(defn- pg-close?
+  [tolerance expected actual]
+  (and (= (count expected) (count actual))
+       (every? true? (map (fn [e a] (< (Math/abs (- (double e) (double a))) tolerance)) expected actual))))
+
+(def ^:private pg-frame
+  [[0.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0] [0.5 0.5 0.0 0.0 0.0] [-0.5 0.0 0.2 0.4 0.6]])
+
+(deftest lens-at-rest-passes-points-through-test
+  (is (identical? pg-frame (effects/apply-effect-chain pg-frame {:effects []})))
+  (doseq [params [{} {:amount 0.0} {:amount ##NaN} {:amount "0.1"}]]
+    (testing (pr-str params)
+      (is (= pg-frame (pg-chain pg-frame :lens params))))))
+
+(deftest lens-bows-a-two-point-edge-test
+  (testing "k 0.15: the right edge, two points, becomes a curve through the subdivided points, its ends kept"
+    (let [out (pg-chain [[1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 1.0 1.0 1.0]] :lens {:amount 0.15})
+          xs (map first out)]
+      (is (< 20 (count out)))
+      (is (pg-close? 1e-9 [1.0 -1.0] (subvec (first out) 0 2)))
+      (is (pg-close? 1e-9 [1.0 1.0] (subvec (peek out) 0 2)))
+      (is (< (apply min xs) 0.9) "the middle pulled in: a pincushion pre-warp")
+      (is (pg-close? 1e-3 [0.8846] [(apply min xs)]) "the edge's midpoint, where § 7.1 puts (1, 0)"))))
+
+(deftest lens-keeps-colours-and-blanks-test
+  (let [out (pg-chain pg-frame :lens {:amount -0.15})
+        colours (map #(subvec % 2) out)]
+    (testing "the colours in order, each added point in the colour of the lit point after it"
+      (is (= (map #(subvec % 2) pg-frame) (dedupe colours))))
+    (testing "a blanked point stays blanked, and only lit points are added"
+      (is (= 2 (count (filter #(= [0.0 0.0 0.0] %) colours)))))
+    (testing "(1, 1) moved as § 7.1 says, the centre kept"
+      (is (pg-close? 1e-4 [0.8235 0.8235] (subvec (last (filter #(= [0.0 1.0 0.0] (subvec % 2)) out)) 0 2)))
+      (is (= [0.0 0.0 0.0 0.0 0.0] (first out))))))
+
+(deftest lens-holds-a-loaded-amount-to-its-range-test
+  (let [frame [[1.0 1.0 1.0 1.0 1.0] [0.5 0.0 0.0 0.0 0.0]]]
+    (is (= (pg-chain frame :lens {:amount -0.15}) (pg-chain frame :lens {:amount -0.5})) "-0.5 from a file draws as -0.15")
+    (is (= (pg-chain frame :lens {:amount 0.15}) (pg-chain frame :lens {:amount 3})) "3 draws as 0.15")))
