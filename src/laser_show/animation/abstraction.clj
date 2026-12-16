@@ -1,10 +1,8 @@
 (ns laser-show.animation.abstraction
   "The Abstraction preset: BEYOND's TAbsList generator as the proj-beyond-fb
-   probe measured it (native-measurements §8). Point i of :num-points N sits
-   at s = i/N, so the figure doesn't close. Three banks run in order on a
-   running point, each with an X, Y and Z generator and a MOD oscillator;
-   then the point turns in 3-D, mirror copies follow, and it is drawn as x, y.
-   Times are the cue's clock seconds."
+   probe measured it (native-measurements §8). Point i of N at s = i/N runs
+   three banks of X, Y, Z generators and a MOD oscillator, then turns in 3-D
+   and gains mirror copies, drawn as x, y; times are clock seconds."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u]))
@@ -71,12 +69,9 @@
    [:swap-xz? "Copy X↔Z"] [:swap-yz? "Copy Y↔Z"] [:swap-xy? "Copy X↔Y"]])
 
 (def parameters
-  "The Abstraction preset's params but its colour, as preset :parameters
-   specs: the one table of their ranges and defaults, which draw Abstracts 1
-   cue 45. Bank b's generator on axis a (x, y, z, or m for its MOD) is
-   :b<b>-<a>-wave, -mode, -per (cycles across the points), -phase (turns),
-   -speed (turns per second), -amp and -ofs (field units; a MOD's are a
-   fraction); bank 1's X and Y always add, and a MOD has no mode."
+  "The preset's params but its colour, as :parameters specs drawing Abstracts 1
+   cue 45: bank b's axis a (x y z, m its MOD) is :b<b>-<a>-wave, -mode (none on
+   b1 x and y, or m), -per, -phase (turns), -speed (turns/s), -amp and -ofs."
   (-> []
       (into (for [bank [1 2 3]
                   spec (conj (into [] (mapcat #(generator-specs bank %)) axes)
@@ -237,13 +232,9 @@
     (t/blanked-point x y)))
 
 (defn abstraction-frame
-  "The Abstraction preset's frame at the cue's clock (:time-ms) for params
-   (parameters, and :red :green :blue): N points of the banks, turned by
-   Rz·Ry·Rx of each :rot-a + :rot-a-speed·t degrees. Without a mirror a
-   blanked point at point 0 leads; with any, the frame is closed dark at both
-   ends and a copy of it follows per mirror, in parameters' order. A point
-   whose bank's :b<b>-blank sees its MOD's k rise (or fall) from the last
-   point's is dark. Bad numbers read as defaults."
+  "The Abstraction frame of params at the cue's :time-ms: a blanked lead, then
+   the N points; with a mirror, the frame closed dark at both ends and a copy
+   per mirror instead. Bad numbers read as defaults."
   [params timing-ctx]
   (let [seconds (/ (cue-timing/finite-or (:time-ms timing-ctx) 0.0) 1000.0)
         n (long (Math/rint (number params :num-points)))
