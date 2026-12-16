@@ -21,7 +21,16 @@
         shown #(mapv first (param-controls/shown-params params-map %))]
     (is (= [:x-scale :y-scale :uniform?] (shown {:uniform? false})))
     (is (= [:x-scale :uniform?] (shown {:uniform? true})) "Y Scale under Uniform")
-    (is (= [:x-scale :y-scale :uniform?] (shown {:uniform? "true"})) "only true hides it")))
+    (is (= [:x-scale :y-scale :uniform?] (shown {:uniform? "true"})) "only true hides it")
+    (is (= [:x-scale :uniform?]
+           (mapv :param-key (:children (param-controls/param-controls-list {:params-map params-map :current-params {:uniform? true}}))))
+        "the parameter list shows what shown-params gives")))
+
+(deftest a-flag-shows-checked-only-when-true-test
+  (doseq [[v checked?] [[true true] [false false] [0.0 false] [nil false] ["true" false]]]
+    (let [d (#'param-controls/param-checkbox {:param-key :uniform? :param-spec {:type :boolean :default false}
+                                              :current-value v :on-change-event {:event/type :chain/update-param}})]
+      (is (= checked? (get-in d [:children 0 :value])) (pr-str v)))))
 
 (deftest slider-reads-a-bad-stored-value-as-the-default-test
   (is (= [2.5 "2.50"] (pc-views-slider-shows {:type :float :default 1.0} 2.5)))

@@ -1,6 +1,6 @@
 # Shape editors: Bend's canvas, one Scale
 
-**Status:** In progress (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Done (2026-12-15: dba9759f, d0ebf8b4, 4204b5a5, and the review's fixes)   **Last verified against:** 113fbdec
 **Depends on:** none   **Supersedes:** none   **Related findings:** consolidation-review 03 F1 (Scale/Smart Size's copied params)
 
 Tier 1 brief. The owner asked (2026-12-15): a visual editor for Bend; Smart Size folded into Scale, Scale's way by default, with a Smart Scale checkbox; Uniform made real (U1 ★A).
@@ -25,3 +25,7 @@ Tier 1 brief. The owner asked (2026-12-15): a visual editor for Bend; Smart Size
 **Tests.** `laser-show.views.components.effect-param-ui-test` (NEW: scale, rotation, bend edits land in the base or the selected keyframe; reset), `drag-preview-test` (Bend's preview is what's stored), `sizing-test` (Bend's square), `custom-param-renderers-test`, `shape-test` (the table; smart and uniform), `effects-coverage-test`, `effects-pin-test` (Smart Size's lines go; no other moves), `parameter-controls-test` (`:hidden-when`), `live-edits-test`, UI: `compact-editors-test` (Bend's gesture, the card fit), `main-window-test`.
 
 ## As built
+- `dba9759f` the Scale editor's events (and Rotation's reset); `d0ebf8b4` Smart Scale and a real Uniform, Smart Size deleted, `:hidden-when`; `4204b5a5` Bend's editor, and the Scale checkboxes keep the `check-box` class (they had lost the app's box: Uniform's showed as a dash).
+- Review fixes: turning keyframes on stored a false flag as 0.0 (`keyframe.clj` `normalize-param-value`'s `or`), which a checkbox showed as on and Blackout's `:enabled` read as on; a flag's checkbox shows only `true` as on. Five of the Scale canvas's eight handles mirrored the scale as soon as they moved (the sign came from the pointer's side, not the handle's): each now scales out on its own side and mirrors only past the centre.
+- Frames: contact sheets of the default show's `[4 3]` (Bend), `[4 1]` and `[7 3]` (Scale) at 113fbdec and on the branch are byte-identical (`debug-output/sheet-{4-3,4-1,7-3}-{before,after}.png`); `effects_pin.edn` loses only Smart Size's lines.
+- Left as it was: with a spatial keyframe driver (`:pos-x` …), a flag takes the first keyframe's value for the whole frame (`effects.clj` `create-spatial-keyframe-params`), so a flag ticked on another keyframe changes nothing there.

@@ -59,9 +59,10 @@
 
 (defn- normalize-param-value
   [value default]
-  (if (reg/modulated? value)
-    (reg/get-static-value value default)
-    (or value default)))
+  (cond
+    (reg/modulated? value) (reg/get-static-value value default)
+    (nil? value) default
+    :else value))
 
 (defn- normalize-params-for-keyframes
   [params]
