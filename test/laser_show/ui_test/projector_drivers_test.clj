@@ -140,7 +140,7 @@
   {:id :test/choice :name "Choice test" :transport :other
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}]
-   :open (fn [_ _] {}) :send-frame! (fn [_ _]) :close! (fn [_])})
+   :open (fn [_ _] {}) :send-frame! (fn [_ _ _]) :close! (fn [_])})
 
 (deftest add-manual-fields-share-one-grid-test
   (let [robot (ui/robot)]
