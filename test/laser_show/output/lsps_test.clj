@@ -77,7 +77,7 @@
           :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE :max stream/MAX_SCAN_RATE
                                      :default stream/DEFAULT_SCAN_RATE}
                          :max-points-per-frame 65535}
-          :discover? false :addon nil}
+          :discover? false :buffered? false :addon nil}
          (get (driver/descriptors) :lsps)))
   (is (= [:lsps {:host "h" :port 7266 :max-packet-bytes 1400}]
          (driver/projector-config {:driver :lsps :driver-config {:host "h" :port 7266}}))
