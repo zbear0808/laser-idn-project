@@ -1,8 +1,9 @@
 (ns laser-show.events.handlers.grid
   "Event handlers for grid cell operations: triggering and selection (toggle,
-   retrigger, or while held: a pad's press keeps its activation as a key's,
-   its release or drag's end ends it), content (clear, move), the clipboard (copy, paste), and cue files
-   (state.cue-file): a cell saved to one, one loaded into a cell."
+   retrigger, or while held: a pad's press keeps its activation as a key's, and
+   its release or a drag's end ends it), content (clear, move), the clipboard
+   (copy, paste), and cue files (state.cue-file): a cell saved to one, one
+   loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]

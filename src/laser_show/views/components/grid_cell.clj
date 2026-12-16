@@ -79,10 +79,9 @@
     (events/dispatch! event)))
 
 (defn generic-grid-cell
-  "A grid cell. :on-click, :on-right-click, :on-pointer (each mouse or touch press and
-   release) and :on-drag-end (a drag from it ended) get only :col and :row (the handler
-   reads what the cell holds); without :drag-config it has no drag handlers;
-   :context-menu-items show only while it is empty."
+  "A grid cell. :on-click, :on-right-click, :on-pointer (mouse and touch presses and
+   releases) and :on-drag-end get only :col and :row (the handler reads what the cell
+   holds); without :drag-config it has no drag handlers; :context-menu-items show only while it is empty."
   [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
@@ -242,8 +241,9 @@
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
 (defn grid-cell
-  "A cue cell: a click plays it (or selects it when empty; a While-held cue plays from
-   the press to its release), a double-click opens its cue chain editor, a right-click its menu; it drags and drops its content."
+  "A cue cell: a click plays it (or selects it when empty), a While-held cue from the
+   press to its release; a double-click opens its cue chain editor, a right-click its
+   menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         has-content? (:has-content? display-data)
