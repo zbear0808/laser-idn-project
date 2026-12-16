@@ -142,3 +142,24 @@
 (deftest bad-beats-read-as-zero-test
   (doseq [ctx [{:effective-beats ##NaN} {} {:effective-beats "4"}]]
     (is (= (text-at banner 0.0) (presets/generate-frame-with-params :text banner ctx)) (pr-str ctx))))
+
+(def ^:private golden-cases
+  [{:text "HI"}
+   {:text "HELLO WORLD" :size 0.5}
+   {:text "Wg@" :align :left :letter-spacing 0.2 :point-spacing 0.01}
+   {:text "Café 42" :red 1.0 :green 0.0 :blue 0.5 :align :right :size 0.2}])
+
+(defn- golden-digest [frame]
+  [(count frame) (hash (mapv (fn [p] (mapv #(Math/round (* 65536.0 (double %))) p)) frame))])
+
+(def ^:private simplex-golden
+  [[63 1236343278] [17 -1989727621]
+   [325 -444570571] [186 1364303671]
+   [469 843098159] [346 63916730]
+   [195 826886960] [145 259186877]])
+
+(deftest frames-golden-test
+  (testing "still and scrolling frames in Simplex, as recorded before draw moved to animation.strokes"
+    (is (= simplex-golden
+           (vec (for [p golden-cases motion [:still :scroll]]
+                  (golden-digest (text-at (assoc p :font :simplex :motion motion :window 1.2) 3.0))))))))
