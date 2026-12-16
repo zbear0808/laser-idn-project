@@ -1,11 +1,13 @@
 # Scanner tuning: colour shift, holds at corners and line ends, and jump points, per laser
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15; ST-1's safety-stage yes is owed before P2)   **Last verified against:** 113fbdec
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-1; alpha-readiness 04 F4 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:32-37`); manual-checks H1 step 3 Z1 (`edge-dwell`, overshoot) and H14 (`plans/2026-11-25-manual-checks.md:53-54`, `:198`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `docs/` or `dev/`. **NEW** marks what doesn't exist yet. The frozen part (the settings, the rules, frame examples, invariants and pins) is [01-contract.md](01-contract.md).
 
 ## Start here
+
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. ST-1 adds a stage on the path into `guard-safety`, so the owner's explicit yes is asked for separately; until it comes, build P0 and P1 (pins and the pure stage) and stop before P2. Lane: `scanner-tuning/p0-p1`, worktree `../laser-idn-worktrees/scanner-tuning-p0p1`.
 
 **What this plan is:** a per-laser stage that changes point timing so real galvos stop drawing tails and rounded corners. It holds the beam still at sharp corners and at the ends of lines, holds it dark at both ends of a jump, adds dark points along long jumps (more for a longer jump and a faster scan rate), and sends colours a little later than positions (colour shift) so the light meets the mirrors. Every setting is 0 by default, and at 0 a laser draws exactly as today. Nothing is built. **Next is** the owner's answers below, then P0 (a golden of what each laser is sent today; it needs none of them).
 

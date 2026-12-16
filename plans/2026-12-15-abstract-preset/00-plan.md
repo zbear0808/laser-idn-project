@@ -1,9 +1,11 @@
 # Abstract preset: Lissajous, rose and harmonograph figures from summed sines (BG-5)
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-5; param-automation audit-03 M8 (preset params aren't modulatable, `plans/2026-12-04-param-automation/audit-03-scope-ux.md:94`)
 
 ## Start here
+
+**Answered (owner, 2026-12-15):** "let's implement each of these": Q1 (b) and Q2 (a). Lane: `abstract-preset/p1`, worktree `../laser-idn-worktrees/abstract-preset-p1`.
 Tier 1: one registry entry, one timed generator, a bank tab and tests. No saved-file, wire or safety path: an abstract cue is a preset item like Circle's. Next is the owner's answers to Q1–Q2, then P1 on `abstract-preset/p1`. Paths are under `src/laser_show/` unless they start with `test/`; proj-beyond-fb paths are under `beyond58/docs/` there.
 
 ## Current behaviour and root cause

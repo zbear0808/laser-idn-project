@@ -1,6 +1,6 @@
 # Space-time modulation: contract
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
 **Depends on:** none (the phases' edges are in `00-plan.md`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4
 
 What a saved show holds after each phase, and the pins that keep today's output where nothing new is set. No version or migration (AGENTS.md § No Users Yet). If file-format-versions has landed when a phase starts, its rule for added keys applies. Every number below enters from a file, so its one reader reads it with `cue-timing/finite` or `finite-in` (`animation/cue_timing.clj:37-64`), and `laser-show.services.open-sweep-test` sweeps it.

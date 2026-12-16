@@ -1,6 +1,6 @@
 # Contract: SVG import, Text fonts
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
 
 This goes with [`00-plan.md`](00-plan.md). It holds the examples the tests are written from. All coordinates are output units (−1..1, y up), and a point is `[x y r g b]` (AGENTS.md § Conventions).
 

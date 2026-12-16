@@ -1,11 +1,13 @@
 # Projection geometry: lens and scanner correction, a perspective Corner Pin, a grid warp, and zones on one laser
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15; Q6 and Q7 safety yes owed before P5–P6)   **Last verified against:** 113fbdec
 **Depends on:** 2026-12-15-target-steps/P1 (P5 only: both edit `vibes/library.clj:63-102` and `subs/routing.clj`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-3; improvement-review 03 #17 and LE2 (`plans/2026-12-03-improvement-review/03-animation-effects.md:255`, `:528`); alpha-readiness 04 F12; zones-needs 04 C-1, 08 P-3 and R-11, 09 Q4; ux-review 05 P-3; ui-consolidation 07 U-11 (Q-U6)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `docs/` or `resources/`. NEW marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
 
 ## Start here
+
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. Q6 (audience) and Q7 (test pattern, a safety-stage fn) are asked for separately, and P5 waits for target-steps P1 anyway. Build P1–P4 now. Lane: `projection-geometry/p1-p4`, worktree `../laser-idn-worktrees/projection-geometry-p1p4`.
 
 - **The gap (BG-3).** A projector's calibration can't fix four things BEYOND fixes:
   - (a) a lens's barrel or pincushion (radial), since Lens Distortion went (`6ef250a3`; it was Shape-only anyway);

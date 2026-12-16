@@ -1,11 +1,13 @@
 # Own content: SVG logos, more fonts, and a frame editor
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-6; alpha-readiness 04 F9 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:63-65`); halve-review Q04-9 (`plans/2026-12-12-halve-review/04-pure-domain.md:113`, open, its ★ deletes the Text preset)
 
 Tier 2: P2 adds a saved param (`:font`) to a Text item and changes what its saved `:text` holds (planning guide, saved files). P1 changes no saved format. The contract is [`01-contract.md`](01-contract.md). Paths are under `src/laser_show/` unless they start with `test/`, `resources/`, `test-resources/`, `scripts/` or `plans/`. NEW marks anything that doesn't exist yet.
 
 ## Start here
+
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken, so Text stays (halve-review Q04-9's ★ isn't taken here). Build P0–P2; P3 stays Future. Lane: `own-content/p0-p2`, worktree `../laser-idn-worktrees/own-content-p0p2`.
 
 Nothing is built. The owner asked (2026-12-15) what BEYOND can do that this app can't. One answer is making your own content: you can't bring in a logo, the Text preset has one font that drops accents and every non-Latin letter, and there's no way to draw or fix a frame by hand.
 

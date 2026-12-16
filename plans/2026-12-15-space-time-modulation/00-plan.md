@@ -1,11 +1,13 @@
 # Space-time modulation: waves that travel along a shape, Reveal, knobs on a modulator's settings, a delay per laser
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
 **Depends on:** 2026-12-15-target-steps/P1 (phase S5 only)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md:225-231`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
 
 ## Start here
+
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. Build S1–S4 now; S5 waits for target-steps P1 on master. Lane: `space-time-modulation/s1-s4`, worktree `../laser-idn-worktrees/space-time-modulation-s1s4`.
 
 **The gap (BG-4).** A parameter follows time (Sine, Sawtooth …) or a point's place on the shape (Point Index, Position X/Y, Radial, Angle), never both. So nothing travels along a shape except two special cases (§1.3). A modulator's own settings are plain numbers, so no knob widens or speeds up a parameter that already moves. No item can play on each laser a little later than on the one before (BEYOND's MultiEffect). And only a straight line can be drawn on, with X Scale.
 
