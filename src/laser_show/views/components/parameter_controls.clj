@@ -132,8 +132,7 @@
                               :max max
                               :is-int? is-int?)})))
 
-(defn choice-text
-  "A choice as its param says it: its :labels' text, else its name."
+(defn- choice-text
   [param-spec item]
   (if (some? item) (get (:labels param-spec) item (name item)) ""))
 

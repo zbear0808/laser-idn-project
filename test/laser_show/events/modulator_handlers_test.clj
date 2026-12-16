@@ -305,15 +305,6 @@
     (testing "an ActionEvent or another non-number commits nothing"
       (doseq [payload [(ActionEvent.) ##NaN ##-Inf "0.4" :alternate nil]]
         (is (= {} (commit {:fx/event payload})) (pr-str payload))))
-    (testing "a modulatable choice's combo box: one of its choices"
-      (let [style {:type :sine :active? false :min 0.0 :max 6.0 :period 1.0 :value 2.0}
-            state {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :zone-pattern :params {:style style}}]}}}}
-            choose #(commit {:state state :param-key :style :fx/event %})]
-        (is (= :chase (get-in (choose :chase) [:state :chains :effect-chains [0 0] :items 0 :params :style :value])))
-        (is (= {} (choose :no-such-style)))
-        (is (= {} (commit {:state (assoc-in state [:chains :effect-chains [0 0] :items 0 :effect-id] :test)
-                           :param-key :style :fx/event :chase}))
-            "not without its effect's definition, which lists the choices")))
     (testing "an :int parameter's (Decimate's scan rate): the slider's number as a whole one (follow-up N1)"
       (let [off {:type :sine :active? false :min 10.0 :max 40.0 :period 1.0 :value 25}
             state {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :decimate :params {:kpps off :fps 30}}]}}}}

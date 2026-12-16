@@ -18,7 +18,7 @@
  "laser_show/views/components/grid_tab.clj" 1
  "laser_show/views/components/group_matrix.clj" 1
  "laser_show/views/components/identify_input.clj" 1
- "laser_show/views/components/modulator_param_control.clj" 11
+ "laser_show/views/components/modulator_param_control.clj" 10
  "laser_show/views/components/osc_settings.clj" 1
  "laser_show/views/components/preview.clj" 14
  "laser_show/views/components/rig_file_status.clj" 1
