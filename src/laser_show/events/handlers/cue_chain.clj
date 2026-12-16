@@ -124,7 +124,7 @@
 (defn- handle-cue-chain-set-target
   [{:keys [col row state] :as event}]
   (if-let [cue (get-in state [:chains :cue-chains [col row]])]
-    {:state (assoc-in state [:chains :cue-chains [col row]] (with-target cue (h/chosen-target event)))}
+    {:state (assoc-in state [:chains :cue-chains [col row]] (-> cue (dissoc :target-steps) (with-target (h/chosen-target event))))}
     {:state state}))
 
 (defn- handle-cue-chain-set-item-target

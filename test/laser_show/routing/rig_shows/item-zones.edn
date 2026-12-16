@@ -12,7 +12,6 @@
      {:target :auto/right}
      {:target :auto/center}],
     :show-labels? true},
-   :pattern-pads {},
    :cue {:trigger-mode :default},
    :vibes
    {:order [],

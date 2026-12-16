@@ -78,7 +78,7 @@
 
 (defn grid-clip
   "The clip a step grid's Copy makes: grid is routing.step-grid/copy's
-   {:zones :steps}."
+   {:rows :steps}."
   [grid now]
   {:type :step-grid :grid grid :copied-at now})
 

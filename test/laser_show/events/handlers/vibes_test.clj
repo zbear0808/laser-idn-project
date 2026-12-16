@@ -575,93 +575,30 @@
   [state]
   (get-in state [:chains :effect-chains [1 3]]))
 
-(deftest add-zone-reaction-test
-  (let [s0 (playing three-lasers)]
-    (doseq [[kind cell-name slot on? zones step-on] [[:zone-hop "Shapes · Zone hop" [:fx] true [:lane/lasers] :hit]
-                                                      [:zone-swap "Shapes · Zone swap" [:fx] true [:auto/left :auto/right] :accent]
-                                                      [:zone-shift "Shapes · Zone shift" [:fx] true [:auto/left :auto/right] :accent]
-                                                      [:zone-chase "Shapes · Zone chase" [:flash :fx] false [:lane/lasers]
-                                                       :clock]]]
-      (testing (name kind)
-        (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})
-              cell (new-cell s1)
-              fx (get-in cell [:items 0])]
-          (is (= cell-name (:name cell)) "named after the vibe, in the first empty effect cell")
-          (is (= [:zone-pattern] (mapv :effect-id (:items cell))))
-          (is (uuid? (:id fx)))
-          (is (= [zones step-on] [(get-in fx [:params :zones]) (get-in fx [:params :step-on])]))
-          (is (= [[1 3]] (get-in s1 (into [:config :vibes :library :vibe-1] slot))) "its FX set, or its flash FX")
-          (is (= on? (:active? cell)) (if on? "Shapes plays: on at once" "the chase waits for FLASH"))
-          (is (= 1 (pipeline/undo-depth s1)) "one undo step")
-          (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
-          (is (true? (get-in s1 [:project :dirty?])))
-          (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
-            (is (nil? (new-cell undone)) "undone: gone")
-            (is (= [] (get-in undone (into [:config :vibes :library :vibe-1] slot)))))
-          (testing "the show lock refuses it, as every vibe edit: only the notice changes"
-            (let [locked (assoc-in s0 [:ui :show-lock?] true)
-                  s (pipeline/run-event locked {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
-              (is (= (:chains locked) (:chains s)))
-              (is (= (:config locked) (:config s)))
-              (is (= 0 (pipeline/undo-depth s)))
-              (is (= :vibe/add-reaction (get-in s [:ui :show-lock-notice :event]))))))))
-    (testing "the chase comes on while FLASH is held"
-      (let [held (-> s0
-                     (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-chase})
-                     (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1500}))]
-        (is (true? (:active? (new-cell held))))
-        (is (false? (:active? (new-cell (pipeline/run-event held {:event/type :vibe/release :role :flash :input-time 2500})))))))
-    (testing "for a vibe that doesn't play: off until it does"
-      (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :zone-swap})]
-        (is (= "Lines · Zone swap" (:name (new-cell s1))))
-        (is (false? (:active? (new-cell s1))))
-        (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})))))))))
-
-(deftest greyed-zone-reaction-changes-nothing-test
-  (testing "§12.4: with no laser on and in All the hop and the chase have nowhere to go, so nothing is made"
-    (let [s0 (playing {})]
-      (doseq [kind [:zone-hop :zone-chase]]
-        (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
-          (is (= (:chains s0) (:chains s1)) (name kind))
-          (is (= (:config s0) (:config s1)))
-          (is (= 0 (pipeline/undo-depth s1)) "no undo step")
-          (is (false? (get-in s1 [:project :dirty?])))))
-      (testing "the swap and the shift take Left and Right, which every rig has"
-        (is (= "Shapes · Zone swap" (:name (new-cell (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})))))))))
-
-(deftest zone-reaction-that-can-reach-the-crowd-stays-off-test
-  (testing "V10 A: a Zone swap whose places were edited to take in the crowd's group can reach it"
+(deftest reroute-cell-that-can-reach-the-crowd-stays-off-test
+  (testing "V10 A: a Reroute in the FX set whose table was edited to take in the crowd's group can reach it"
     (let [s0 (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
                                                :tags #{:crowd-scanning} :exclude-from-all? true}))
           re-entered #(-> %
                           (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
                           (pipeline/run-event {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
-          made (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
-          _ (is (true? (:active? (new-cell made))) "as made, Left and Right reach no scanner: on")
-          s1 (re-entered (assoc-in made [:chains :effect-chains [1 3] :items 0 :params :zones] [:auto/left :crowd]))]
+          made (re-entered (-> s0
+                               (assoc-in [:chains :effect-chains [1 3]]
+                                         {:name "Shapes · Reroute" :active? false
+                                          :items [{:id #uuid "00000000-0000-0000-0000-0000000013a1" :effect-id :reroute :enabled? true
+                                                   :params {:table {:auto/left :auto/right}}}]})
+                               (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) [1 3])))
+          _ (is (true? (:active? (new-cell made))) "Left to Right reaches no scanner: on")
+          s1 (re-entered (assoc-in made [:chains :effect-chains [1 3] :items 0 :params :table] {:auto/left :crowd}))]
       (is (= [[1 3]] (get-in s1 [:config :vibes :library :vibe-1 :fx])) "in the FX set")
       (is (false? (:active? (new-cell s1))) "but the vibe leaves it off")
-      (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint s1))
-          "the Vibes tab's lint says why, where the reaction was made")
+      (is (some #(re-find #"^Shapes: D2 \(Reroute\) can send pictures to the crowd" (:text %)) (library/lint s1))
+          "the Vibes tab's lint says why")
       (is (= {:why :audience-fx :cell [1 3]} (get-in (re-entered s1) [:vibe-runtime :problem]))
           "and Perform's status line, when the vibe switches its FX set on")
       (is (false? (:active? (new-cell (re-entered s1)))))
       (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}))))
-          "Allow audience cells: on at once")
-      (testing "the hop's Every laser can't reach the scanner, which is out of All: on"
-        (let [s (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})]
-          (is (= [:lane/lasers] (get-in (new-cell s) [:items 0 :params :zones])))
-          (is (true? (:active? (new-cell s))))
-          (is (nil? (get-in (re-entered s) [:vibe-runtime :problem])))))))
-  (testing "a scanner left in All, the middle laser: the hop leaves it out of its places and comes on; Left and Right
-            both reach it, so the swap isn't made"
-    (let [s0 (playing (update three-lasers :p2 assoc :tags #{:crowd-scanning}))
-          hop (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})
-          swap (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})]
-      (is (= [:auto.laser/p1 :auto.laser/p3] (get-in (new-cell hop) [:items 0 :params :zones])))
-      (is (true? (:active? (new-cell hop))))
-      (is (nil? (new-cell swap)))
-      (is (= (:chains s0) (:chains swap))))))
+          "Allow audience cells: on at once"))))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -994,12 +931,15 @@
 (deftest the-vibe-s-refusal-names-the-cell-its-content-is-in-test
   (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
                                                  :tags #{:crowd-scanning} :exclude-from-all? true}))
-               (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
-               (assoc-in [:chains :effect-chains [1 3] :items 0 :params :zones] [:auto/left :crowd])
+               (assoc-in [:chains :effect-chains [1 3]]
+                         {:name "Shapes · Reroute" :active? false
+                          :items [{:id #uuid "00000000-0000-0000-0000-0000000013a2" :effect-id :reroute :enabled? true
+                                   :params {:table {:auto/left :crowd}}}]})
+               (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) [1 3])
                (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
                (pipeline/run-event {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
         moved (pipeline/run-event s0 (move [1 3] [5 3]))]
-    (is (= {:why :audience-fx :cell [1 3]} (rt s0 :problem)) "Shapes left the reaction at [1 3] off")
+    (is (= {:why :audience-fx :cell [1 3]} (rt s0 :problem)) "Shapes left the Reroute at [1 3] off")
     (is (= {:why :audience-fx :cell [5 3]} (rt moved :problem)) "moved, the refusal names where it went")
     (is (= {:why :audience-fx :cell [1 3]} (rt (pipeline/run-event moved {:event/type :edit/undo}) :problem)) "and so does Undo")
     (is (nil? (rt (pipeline/run-event s0 {:event/type :effects/clear-cell :col 1 :row 3}) :problem)) "cleared, it goes")

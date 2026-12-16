@@ -132,7 +132,7 @@
 (defn- handle-add-reaction
   [{:keys [state vibe kind] :as event}]
   (let [was (get-in state [:config :vibes])
-        state' (reactions/add-to-vibe state vibe kind (library/audience-groups state))]
+        state' (reactions/add-to-vibe state vibe kind)]
     {:state (if (= was (get-in state' [:config :vibes]))
               state
               (engine/reconcile state' was (timing/current-time-ms event)))}))

@@ -423,7 +423,7 @@
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with
-   fresh ids, never a Master or a zone pattern (S-1). nil when
+   fresh ids, never a Master or a Reroute (S-1). nil when
    nothing is left."
   [items]
   (let [out (strip-masters (effects/point-effects (vec items)))]

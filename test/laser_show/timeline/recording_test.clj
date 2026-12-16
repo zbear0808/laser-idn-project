@@ -524,10 +524,10 @@
     (let [{:keys [world report]} (section-7-2)
           world (-> world
                     (update-in [:chains :shows s1] model/apply-op {:op :delete-tracks :track-ids [t-hit]})
-                    (assoc-in [:recording :log 6 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}])))
+                    (assoc-in [:recording :log 6 :cue] (assoc shape :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}])))
           {:keys [notice]} (recording-takes/write-pass world report)]
       (is (= (str "Recorded nothing for HIT: its track is gone. "
-                  "1 cue couldn't be copied (a zone pattern or a timeline); its presses are kept.")
+                  "1 cue couldn't be copied (steps, a Reroute or a timeline); its presses are kept.")
              notice)))))
 
 (deftest voice-clip-moves-nested-windows-test
@@ -540,16 +540,21 @@
     (is (not= c (:id child)) "a deep copy")
     (is (= 3.0 (:timeline/offset clip)))))
 
-(deftest zone-pattern-and-timeline-voices-make-no-clip-test
+(deftest reroute-and-timeline-voices-make-no-clip-test
   (let [base {:cell [0 0] :role :hit :voice :hit :target :all}]
-    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}]))
+    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}]))
                                     1.0 2.0 0.0 {})))
     (is (nil? (recording-takes/voice-clip (assoc base :cue {:editor-type :timeline :items [] :tracks []}) 1.0 2.0 0.0 {})))
-    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? false}]))
+    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps {:rows [:auto/left] :steps [[:auto/left] []]}))
+                                    1.0 2.0 0.0 {}))
+        "a cue with target steps: a clip has one fixed target (Q8)")
+    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps "x")) 1.0 2.0 0.0 {}))
+        "steps that aren't a map are no steps: the cue copies")
+    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :reroutes [{:effect-id :reroute :enabled? false :params {:table {}}}]))
                                      1.0 2.0 0.0 {})))
     (testing "the press is kept, and the notice counts the cue"
       (let [{:keys [world report]} (section-7-2)
-            world (assoc-in world [:recording :log 1 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}]))
+            world (assoc-in world [:recording :log 1 :cue] (assoc shape :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}]))
             {:keys [state notice]} (recording-takes/write-pass world (assoc report :stamps (select-keys (:stamps report) [1 2 3 4])))
             hit-lane (filter #(and (= t-hit (:track-id %)) (:take-id %)) (:items (get-in state [:chains :shows s1])))]
         (is (= [:press] (map :type hit-lane)))

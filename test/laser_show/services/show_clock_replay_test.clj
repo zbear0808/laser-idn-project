@@ -25,8 +25,7 @@
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
-            [laser-show.vibes.library :as library]
-            [laser-show.vibes.reactions :as reactions]))
+            [laser-show.vibes.library :as library]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005f1")
 (def ^:private k1 (shows/play-key s1))
@@ -173,17 +172,17 @@
 
 (def ^:private fx-set
   {[0 1] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})
-   [5 5] (assoc (reactions/reaction-cell :zone-hop nil) :active? true)})
+   [5 5] {:active? true :items [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :auto/left}}}]}})
 
 (defn- without [show & ids] (update show :items (fn [items] (filterv #(not (contains? (set ids) (:id %))) items))))
 
 (deftest show-look-keeps-the-fx-set-off-its-frames-test
-  (testing "invariant 8: the FX set's Scale stays off F's frames, its Zone hop stays on them; the grid cue beside F gets both"
+  (testing "invariant 8: the FX set's Scale stays off F's frames, its Reroute stays on them; the grid cue beside F gets both"
     (let [on (run-f (fixture) 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
           hop-only (run-f (fixture) 2.0 2 :chains (update fx-set [0 1] assoc :active? false) :vr {:fx-on [[5 5]]})
           off (run-f (fixture) 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
       (is (seq (frames on k1)))
-      (is (= (frames hop-only k1) (frames on k1)) "F: as if only the FX set's Zone hop were on")
+      (is (= (frames hop-only k1) (frames on k1)) "F: as if only the FX set's Reroute were on")
       (is (not= (frames off [0 0]) (frames on [0 0])) "the grid cue: the FX set applies")))
   (testing "a show with no FX item gets the whole live grid, as today"
     (let [plain (without (fixture) :f1 :f2 :f3 :f4)
@@ -195,8 +194,8 @@
           off (run-f (fixture) 2.0 2 :chains {} :vr {:fx-on []})]
       (is (not= (frames off k1) (frames on k1)) "a cell switched on by hand reaches F"))))
 
-(deftest a-live-zone-hop-still-narrows-a-replayed-show-test
-  (testing "S-1: a show playing its own look keeps the live FX set's Zone hop, so it never reaches more zones than live"
+(deftest a-live-reroute-still-narrows-a-replayed-show-test
+  (testing "S-1: a show playing its own look keeps the live FX set's Reroute, so it never reaches more zones than live"
     (let [rig (select-keys (rig-shows/rig-state) [:projectors :virtual-projectors :rig])
           keys-of (fn [hop?]
                     (init! {s1 (fixture)} {})
@@ -207,9 +206,8 @@
                     (set (keys (frames (quiet #(ticks! 0 2)) k1))))
           free (keys-of false)
           hopped (keys-of true)]
-      (is (= #{:all} free) "without the hop, F draws to All")
-      (is (seq hopped))
-      (is (not (contains? hopped :all)) (str "with it, the hop takes F's All picture to one place: " hopped)))))
+      (is (= #{:all} free) "without the Reroute, F draws to All")
+      (is (= #{:auto/left} hopped) "with it, the Reroute takes F's All picture to Left"))))
 
 (deftest held-flash-reaches-a-show-that-plays-its-look-test
   (let [flash {[7 7] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})}
@@ -272,17 +270,17 @@
     (is (= (frames none [0 0]) (frames with [0 0])) "the grid cue as without b1")
     (is (= (frames none (shows/play-key s2)) (frames with (shows/play-key s2))) "the second show as without b1")))
 
-(deftest an-fx-items-zone-pattern-never-plays-at-replay-test
-  (testing "T1's review: cue-refs counts no :fx item, and nothing checks an FX item against the audience at replay (P3 must add that check before a look may hold a zone pattern); so its zone pattern, which the live rule would refuse in its cell, never plays"
+(deftest an-fx-items-reroute-never-plays-at-replay-test
+  (testing "T1's review: cue-refs counts no :fx item, and nothing checks an FX item against the audience at replay; so its Reroute, which the live rule would refuse in its cell, never plays"
     (let [rig (rig-shows/rig-state)
-          hop (reactions/reaction-cell :zone-hop nil [:crowd])
+          hop {:active? false :items [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :crowd}}}]}
           show (update (fixture) :items conj {:id :f8 :type :fx :fx/cell [5 5] :track-id :t-look
                                                :effects (:items hop) :timeline/start 0.0 :timeline/duration 16.0})
           state (assoc-in rig [:chains :effect-chains [5 5]] hop)]
       (is (true? (library/audience-fx? state [5 5] (library/audience-groups state)))
-          "live, the audience rule refuses its cell's crowd Zone hop")
+          "live, the audience rule refuses its cell's Reroute to the crowd")
       (is (= #{} (targets/cue-refs {:items [(last (:items show))]} nil nil)) "cue-refs counts none of it")
-      (is (not-any? #(= :zone-pattern (:effect-id %))
+      (is (not-any? #(= :reroute (:effect-id %))
                     (mapcat :effects (replay/look-at (replay/index show (model/playing-items show {})) 2.0 #{}))))
       (init! {s1 show} {})
       (state/swap-state! merge (select-keys rig [:projectors :virtual-projectors :rig]))

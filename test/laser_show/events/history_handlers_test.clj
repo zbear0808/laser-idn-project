@@ -8,7 +8,6 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.test-support.pipeline :as pipeline]))
@@ -301,20 +300,24 @@
                   (keys effects))
         label)))
 
-(def ^:private grid-id #uuid "00000000-0000-0000-0000-0000000016d1")
 (def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000016d2")
-(def ^:private grid-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id grid-id})
+
+(def ^:private scale-target
+  {:domain :effect-chains :entity-key [1 0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000016d1"})
 
 (defn- valid-events
   []
-  (let [s (-> (test-state)
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
-              (pipeline/run-event {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
-        press {:editor-id grid-session :target grid-target :history/gesture-id press-g}
-        pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
+  (let [s (pipeline/run-event (test-state) {:event/type :target-steps/add :cue-key [0 0] :editor-id grid-session})
+        press {:editor-id grid-session :cue-key [0 0] :history/gesture-id press-g}
+        pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))
+        scaled (assoc-in (test-state) [:chains :effect-chains [1 0]]
+                         {:active? false :items [{:id (:effect-instance-id scale-target) :effect-id :scale :enabled? true
+                                                  :params {:x-scale 1.0 :y-scale 1.0}}]})]
     {:step-grid/paint-start (assoc press :state s :row 0 :step 1)
      :step-grid/paint (assoc press :state pressed :row 0 :step 2)
-     :modulator/toggle (assoc grid-target :state s :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true)}))
+     :step-grid/set-setting {:state s :cue-key [0 0] :param-key :rate :value 3.0}
+     :target-steps/remove {:state s :cue-key [0 0]}
+     :modulator/toggle (assoc scale-target :state scaled :param-key :x-scale :param-spec {:min -5.0 :max 5.0} :fx/event true)}))
 
 (deftest history-labels-name-real-events-test
   (let [preset {:state (test-state) :col 0 :row 0 :item-id item-id}
@@ -501,8 +504,8 @@
   (let [tree {:active? true
               :items [{:id #uuid "77777777-0000-0000-0000-000000000001" :type :group :name "Outer"
                        :items [{:id #uuid "77777777-0000-0000-0000-000000000002" :type :group :name "Off" :enabled? false
-                                :items [(assoc (zone-patterns/preset-instance :chase :cell)
-                                               :id #uuid "77777777-0000-0000-0000-000000000003")
+                                :items [{:id #uuid "77777777-0000-0000-0000-000000000003" :effect-id :reroute :enabled? true
+                                         :params {:table {}}}
                                         {:id #uuid "77777777-0000-0000-0000-000000000004" :effect-id :scale}]}]}]}
         cell #(get-in %1 [:chains :effect-chains %2])
         kept (fn [s] {:cells (get-in s [:chains :effect-chains])
@@ -511,19 +514,19 @@
                       :history (select-keys (:history s) [:undo-stack :redo-stack])
                       :dirty? (get-in s [:project :dirty?])})
         reaction {:event/type :effects/new-reaction :col 2 :row 1 :kind :step-colour}
-        pattern {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase}
+        reroute {:event/type :reroute/new-cell :col 2 :row 1}
         seeded #(history/mark-clean (assoc-in (clean-state) [:chains :effect-chains [2 1]] %))]
     (testing "both New menus, chosen while [2 1] was empty, find a disabled tree there: nothing happens"
       (let [s0 (seeded tree)]
-        (doseq [intent [reaction pattern]]
+        (doseq [intent [reaction reroute]]
           (is (= (kept s0) (kept (pipeline/run-event s0 intent))) (str (:event/type intent))))))
-    (testing "a named cell with no items is empty: each creates, in one step, and only the pattern opens its editor"
+    (testing "a named cell with no items is empty: each creates, in one step, and only the Reroute opens its editor"
       (let [s0 (seeded {:name "Old" :items []})
             reacted (pipeline/run-event s0 reaction)
-            patterned (pipeline/run-event s0 pattern)]
+            patterned (pipeline/run-event s0 reroute)]
         (is (= ["Step colour" 1] [(:name (cell reacted [2 1])) (pipeline/undo-depth reacted)]))
         (is (not (get-in reacted [:ui :dialogs :effect-chain-editor :open?])))
-        (is (= [:zone-pattern 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (pipeline/undo-depth patterned)]))
+        (is (= [:reroute 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (pipeline/undo-depth patterned)]))
         (is (true? (get-in patterned [:ui :dialogs :effect-chain-editor :open?])))))
     (testing "a move takes the whole stored tree, its ids and the vibe that names it, in one step"
       (let [fx #(get-in % [:config :vibes :library :vibe-1 :fx])

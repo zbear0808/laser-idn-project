@@ -14,7 +14,7 @@
    [laser-show.events.helpers :as h]
    [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
-   [laser-show.routing.zone-patterns :as zone-patterns]))
+   [laser-show.routing.reroute :as reroute]))
 
 (defn- params-path [config effect-path]
   (u/concatv (:items-path config) effect-path [:params]))
@@ -145,25 +145,13 @@
       (assoc-in state items-path (assoc-in items-vec (conj (vec effect-path) :params param-key) value)))))
 
 (defn handle-edit-ref-table
-  "A Reroute table's :edit (zone-patterns/edit-table) applied to the table
+  "A Reroute table's :edit (reroute/edit-table) applied to the table
    the effect at :effect-path has now, so two edits of one render both land."
   [state config {:keys [effect-path param-key edit]}]
   (let [items-path (:items-path config)
         items-vec (vec (get-in state items-path []))]
     (if (map? (get-in items-vec (vec effect-path)))
-      (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) zone-patterns/edit-table edit))
-      state)))
-
-(defn handle-edit-ref-list
-  "A place list's :edit (zone-patterns/edit-place-list) on the list the effect has now,
-   so two edits of one render both land."
-  [state config {:keys [effect-path param-key edit]}]
-  (let [items-path (:items-path config)
-        items-vec (vec (get-in state items-path []))
-        path (conj (vec effect-path) :params param-key)]
-    (if (map? (get-in items-vec (vec effect-path)))
-      (let [refs (zone-patterns/place-list (get-in items-vec path) (:default (param-spec state config effect-path param-key)))]
-        (assoc-in state items-path (assoc-in items-vec path (zone-patterns/edit-place-list refs edit))))
+      (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) reroute/edit-table edit))
       state)))
 
 (defn handle-update-param-from-text
