@@ -10,24 +10,19 @@
     :clamp-after? false,
     :params {:amount 0.0},
     :keyframe-modulator
-    {:repeats 1.0,
+    {:repeats 2.0,
      :loop-mode :loop,
      :time-unit :beats,
      :enabled? true,
      :normalize? false,
-     :scroll 0.0,
+     :scroll 1.0,
      :keyframes
      [{:position 0.0, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.125, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.25,
+      {:position 0.25, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.5,
        :interpolation :linear,
        :params {:amount 0.996078431372549}}
-      {:position 0.375, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.625, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.75,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.875, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.75, :interpolation :linear, :params {:amount 0.0}}
       {:position 1.0, :interpolation :linear, :params {:amount 0.0}}],
      :edge-behavior :clamp,
      :period 4.0,

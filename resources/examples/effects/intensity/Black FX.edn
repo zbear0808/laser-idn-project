@@ -10,70 +10,21 @@
     :clamp-after? false,
     :params {:amount 0.996078431372549},
     :keyframe-modulator
-    {:repeats 1.0,
+    {:repeats 8.0,
      :loop-mode :loop,
      :time-unit :beats,
      :enabled? true,
      :normalize? true,
-     :scroll 0.0,
+     :scroll 0.6000000238418579,
      :keyframes
      [{:position 0.0,
        :interpolation :linear,
        :params {:amount 0.996078431372549}}
-      {:position 0.050048828125,
+      {:position 0.400390625,
        :interpolation :linear,
        :params {:amount 0.996078431372549}}
-      {:position 0.0625, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.074951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.175048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.1875, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.199951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.300048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.3125, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.324951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.425048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.4375, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.449951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.550048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.5625, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.574951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.675048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.6875, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.699951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.800048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.8125, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.824951171875,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.925048828125,
-       :interpolation :linear,
-       :params {:amount 0.996078431372549}}
-      {:position 0.9375, :interpolation :linear, :params {:amount 0.0}}
-      {:position 0.949951171875,
+      {:position 0.5, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.599609375,
        :interpolation :linear,
        :params {:amount 0.996078431372549}}
       {:position 1.0,

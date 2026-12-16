@@ -15,7 +15,7 @@
      :time-unit :beats,
      :enabled? true,
      :normalize? true,
-     :scroll 0.0,
+     :scroll 0.10000000149011612,
      :keyframes
      [{:position 0.0,
        :interpolation :linear,
