@@ -419,8 +419,8 @@
               :text (ilda/file-text current-value)}))
 
 (defn- param-text
-  [{:keys [param-key param-spec current-value on-change-event label-width]}]
-  (let [text (text/shown-text current-value)]
+  [{:keys [param-key param-spec current-value current-params on-change-event label-width]}]
+  (let [text (text/shown-text current-value (:font current-params))]
     (param-row (param-label param-key param-spec) label-width
                {:fx/type commit-field/commit-field
                 :id (str "param-" (name param-key) "-text")
@@ -431,7 +431,8 @@
 
 (defn param-control
   "The control for the param-spec's :type: slider, choice, check box, the zone pattern
-   refs, step list, ref table, ILDA file or text."
+   refs, step list, ref table, ILDA file or text (as the item's :font, from
+   :current-params, draws it)."
   [{:keys [param-spec] :as props}]
   (case (:type param-spec :float)
     :choice {:fx/type param-choice
@@ -456,6 +457,7 @@
            :param-key (:param-key props)
            :param-spec param-spec
            :current-value (:current-value props)
+           :current-params (:current-params props)
            :on-change-event (:on-change-event props)
            :label-width (:label-width props)}
     :ilda-file {:fx/type param-ilda-file
@@ -498,6 +500,7 @@
         :param-key param-key
         :param-spec param-spec
         :current-value (get current-params param-key)
+        :current-params current-params
         :on-change-event on-change-event
         :on-text-event on-text-event
         :label-width label-width}))))
@@ -513,6 +516,7 @@
                  :param-key param-key
                  :param-spec param-spec
                  :current-value (get current-params param-key)
+                 :current-params current-params
                  :on-change-event on-change-event
                  :on-text-event on-text-event
                  :label-width default-label-width}))})

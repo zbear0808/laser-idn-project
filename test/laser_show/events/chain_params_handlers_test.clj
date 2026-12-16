@@ -334,3 +334,14 @@
     (testing "the same size, a size that isn't a finite number, or no axis: nothing changes"
       (doseq [[axis v] [[:cols 3] [:cols ##NaN] [:rows "4"] [:rows nil] [:depth 4] [nil 4]]]
         (is (= moved (resize axis v)) (pr-str [axis v]))))))
+
+(deftest text-keeps-what-was-typed-test
+  (let [cfg (chain-paths/chain-config :cue-chains [0 0])
+        st {:chains {:cue-chains {[0 0] {:items [{:type :preset :preset-id :text :id #uuid "7e000000-0000-4000-8000-000000000001"
+                                                   :params {:text "LASER" :font :simplex}}]}}}}
+        set-text (fn [v] (get-in (params/handle-update-param st cfg {:effect-path [0] :param-key :text :value v})
+                                 [:chains :cue-chains [0 0] :items 0 :params :text]))]
+    (is (= "Café Москва" (set-text "Café Москва")) "kept as typed, though Simplex draws only \"Cafe \"")
+    (is (= "A B" (set-text "A\tB")))
+    (is (= (apply str (repeat 64 "A")) (set-text (apply str (repeat 70 "A")))))
+    (is (= "LASER" (set-text 42)) "a non-string changes nothing")))

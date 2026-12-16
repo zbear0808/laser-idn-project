@@ -1,5 +1,6 @@
 (ns laser-show.animation.text-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.fonts :as fonts]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.text :as text]
             [laser-show.animation.types :as t]
@@ -29,18 +30,51 @@
   (Math/hypot (- (double x2) (double x1)) (- (double y2) (double y1))))
 
 (deftest fold-text-test
-  (is (= "cafe" (text/fold-text "café" 64)))
-  (is (= "Uber Muller" (text/fold-text "Über Müller" 64)))
-  (is (= "\"OK\" - 'a'" (text/fold-text "“OK” – ‘a’" 64)))
-  (is (= "strasse... aeo" (text/fold-text "straße… æø" 64)))
-  (is (= "AB" (text/fold-text "A😀B" 64)) "dropped, no gap")
-  (is (= "AB" (text/fold-text "A𠀡B" 64)) "a character past U+FFFF, whose low 16 bits are a printable one")
-  (is (= "" (text/fold-text "🏴󠁧󠁢󠁥󠁮󠁧󠁿" 64)) "a flag's tag characters")
-  (is (= "A B" (text/fold-text "A\tB" 64)))
-  (is (= "ABC" (text/fold-text "ABCDEF" 3)))
-  (is (= "" (text/fold-text "" 64)))
+  (testing "contract §3's table: what each font draws of what was typed"
+    (doseq [[typed newstroke ascii] [["Café" "Café" "Cafe"]
+                                     ["straße" "straße" "strasse"]
+                                     ["Phở" "Phở" "Pho"]
+                                     ["Москва" "Москва" ""]
+                                     ["Ελλάδα" "Ελλάδα" ""]
+                                     ["日本" "" ""]
+                                     ["A😀B" "AB" "AB"]
+                                     ["A B" "A B" "A B"]]]
+      (is (= newstroke (text/fold-text typed 64 :newstroke)) typed)
+      (doseq [font [:simplex :script :duplex]]
+        (is (= ascii (text/fold-text typed 64 font)) (str typed " " font)))))
+  (is (= "Uber Muller" (text/fold-text "Über Müller" 64 :simplex)))
+  (is (= "\"OK\" - 'a'" (text/fold-text "“OK” – ‘a’" 64 :simplex)))
+  (is (= "strasse... aeo" (text/fold-text "straße… æø" 64 :simplex)))
+  (is (= "“OK” – ‘a’" (text/fold-text "“OK” – ‘a’" 64 :newstroke)) "NewStroke has the quotes and dashes")
+  (is (= "Café" (text/fold-text "Cafe\u0301" 64 :newstroke)) "a combining accent composes (NFC)")
+  (is (= "AB" (text/fold-text "A𠀡B" 64 :simplex)) "a character past U+FFFF, whose low 16 bits are a printable one")
+  (is (= "" (text/fold-text "🏴󠁧󠁢󠁥󠁮󠁧󠁿" 64 :newstroke)) "a flag's tag characters")
+  (is (= "A B" (text/fold-text "A\tB" 64 :simplex)))
+  (is (= "ABC" (text/fold-text "ABCDEF" 3 :newstroke)))
+  (is (= "" (text/fold-text "" 64 :newstroke)))
+  (testing "never a character outside the font"
+    (doseq [font [:newstroke :simplex :script :duplex]]
+      (let [glyphs (fonts/glyphs font)]
+        (is (every? #(contains? glyphs %) (text/fold-text "Ça va? Ελλάδα Москва 日本 ǣ ß 😀 ‽" 64 font)) (str font)))))
   (doseq [bad [nil 42 ##NaN :kw ["A"]]]
-    (is (nil? (text/fold-text bad 64)) (pr-str bad))))
+    (is (nil? (text/fold-text bad 64 :newstroke)) (pr-str bad))))
+
+(deftest typed-text-test
+  (is (= "Café" (text/typed-text "Café" 64)))
+  (is (= "A😀B" (text/typed-text "A😀B" 64)))
+  (is (= "A B C D" (text/typed-text "A\tB\nC\rD" 64)))
+  (is (= (apply str (repeat 64 "A")) (text/typed-text (apply str (repeat 70 "A")) 64)))
+  (is (= "😀😀" (text/typed-text "😀😀😀" 2)) "never half a pair")
+  (doseq [bad [42 nil ##NaN :x]]
+    (is (nil? (text/typed-text bad 64)) (pr-str bad))))
+
+(deftest accents-draw-in-newstroke-test
+  (let [lit (fn [p] (count (remove t/blanked? (still p))))]
+    (is (> (lit {:text "É" :font :newstroke}) (lit {:text "E" :font :newstroke})) "the accent is drawn")
+    (is (= (still {:text "E" :font :simplex}) (still {:text "É" :font :simplex})) "Simplex draws its base letter")
+    (is (seq (still {:text "Москва"})) "NewStroke is the default")
+    (is (= [] (still {:text "Москва" :font :simplex})))
+    (is (= (still {:text "Москва"}) (still {:text "Москва" :font :comic})) "an unknown font reads as NewStroke")))
 
 (deftest still-draws-strokes-test
   (let [frame (still {:text "I"})]
@@ -93,12 +127,13 @@
 (deftest bad-text-draws-the-default-test
   (doseq [bad [42 nil ##NaN :x]]
     (is (= (still {:text text/default-text}) (still {:text bad})) (pr-str bad))
-    (is (= text/default-text (text/shown-text bad)))))
+    (is (= text/default-text (text/shown-text bad :newstroke)))))
 
 (deftest characters-past-the-font-never-throw-test
-  (doseq [s ["A𠀡B" "🏴󠁧󠁢󠁥󠁮󠁧󠁿" (apply str (repeat 40 "𠀡A"))]]
-    (is (vector? (still {:text s})) s)
-    (is (vector? (text-at (assoc banner :text s) 2.0)) s)))
+  (doseq [font [:newstroke :simplex :script :duplex nil :comic 42]
+          s ["A𠀡B" "🏴󠁧󠁢󠁥󠁮󠁧󠁿" (apply str (repeat 40 "𠀡A")) "日本 Москва ‽ ǣ"]]
+    (is (vector? (still {:text s :font font})) (str font " " s))
+    (is (vector? (text-at (assoc banner :text s :font font) 2.0)) (str font " " s))))
 
 (deftest bad-numbers-take-their-defaults-test
   (is (= (still {:text "HI"})
@@ -109,7 +144,7 @@
 
 (deftest still-cache-returns-same-frame-test
   (is (identical? (still {:text "SAME"}) (still {:text "SAME"})))
-  (is (= (still {:text "cafe"}) (still {:text "café"}))))
+  (is (= (still {:text "cafe" :font :simplex}) (still {:text "café" :font :simplex}))))
 
 (deftest scroll-moves-with-beats-test
   (is (= [] (text-at banner 0.0)) "it starts just past the right edge")
@@ -124,7 +159,7 @@
         "half a screen a beat later")))
 
 (deftest scroll-wraps-test
-  (let [w (:width (text/layout "HI" 0.3 0.0))
+  (let [w (:width (text/layout :newstroke "HI" 0.3 0.0))
         period-beats (/ (+ (double w) 2.0) 0.5)]
     (doseq [b [1.0 2.5 3.25]]
       (is (frames-close? (text-at banner b) (text-at banner (+ b period-beats))) (str b)))))
@@ -142,3 +177,34 @@
 (deftest bad-beats-read-as-zero-test
   (doseq [ctx [{:effective-beats ##NaN} {} {:effective-beats "4"}]]
     (is (= (text-at banner 0.0) (presets/generate-frame-with-params :text banner ctx)) (pr-str ctx))))
+
+(def ^:private golden-cases
+  [{:text "HI"}
+   {:text "HELLO WORLD" :size 0.5}
+   {:text "Wg@" :align :left :letter-spacing 0.2 :point-spacing 0.01}
+   {:text "Café 42" :red 1.0 :green 0.0 :blue 0.5 :align :right :size 0.2}])
+
+(defn- golden-digest [frame]
+  [(count frame) (hash (mapv (fn [p] (mapv #(Math/round (* 65536.0 (double %))) p)) frame))])
+
+(def ^:private simplex-golden
+  [[63 1236343278] [17 -1989727621]
+   [325 -444570571] [186 1364303671]
+   [469 843098159] [346 63916730]
+   [195 826886960] [145 259186877]])
+
+(def ^:private newstroke-golden
+  [[62 548839472] [17 -492709866]
+   [285 -1288670901] [164 1521639206]
+   [370 -2091293167] [260 -1756373592]
+   [180 -937571498] [138 -1077128669]])
+
+(defn- golden-frames [font]
+  (vec (for [p golden-cases motion [:still :scroll]]
+         (golden-digest (text-at (assoc p :font font :motion motion :window 1.2) 3.0)))))
+
+(deftest frames-golden-test
+  (testing "still and scrolling frames in Simplex, as recorded before draw moved to animation.strokes"
+    (is (= simplex-golden (golden-frames :simplex))))
+  (testing "and in NewStroke, as recorded when it came"
+    (is (= newstroke-golden (golden-frames :newstroke)))))

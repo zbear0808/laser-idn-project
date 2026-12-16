@@ -9,7 +9,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
-           [javafx.scene.control Labeled]
+           [javafx.scene.control ComboBox Labeled]
            [javafx.scene.input KeyCode]
            [javafx.scene.paint Color]))
 
@@ -95,7 +95,8 @@
     (ui/click! (ui/robot) "#ilda-import")
     (testing "the chosen file is a clip of the cue, and its editor names it"
       (is (ui/wait-for! #(= [:ilda] (mapv :preset-id (items)))))
-      (is (= [{:description "ILDA files (.ild)" :extensions ["*.ild" "*.ILD"]}] (:extension-filters (first @asked))))
+      (is (= [{:description "ILDA or SVG files (.ild, .svg)" :extensions ["*.ild" "*.ILD" "*.svg" "*.SVG"]}]
+             (:extension-filters (first @asked))))
       (is (= {:name "GHOST.ild" :frames 916} (select-keys (:file (:params (first (items)))) [:name :frames])))
       (ui/assert-text! "#ilda-file-label" "GHOST.ild · 916 frames"))
     (testing "the bank has the show's file now, and it adds another clip of it"
@@ -104,6 +105,26 @@
       (is (ui/wait-for! #(= 2 (count (items)))))
       (is (apply = (map (comp :file :params) (items))))
       (is (= 1 (count @asked)) "no chooser for a file the show has"))))
+
+(deftest svg-import-test
+  (let [path (.getAbsolutePath (File. "test-resources/svg/club.svg"))]
+    (with-redefs [events/effects (merge events/effects
+                                        {:fx/show-file-chooser (fn [opts dispatch]
+                                                                 (dispatch (assoc (:on-result opts) :file-path path)))})]
+      (app/start-test!))
+    (ui/sync-fx!)
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#ilda-tab")))
+    (ui/click! (ui/robot) "#ilda-tab")
+    (ui/wait-for! #(some? (ui/first-node "#ilda-import")))
+    (ui/assert-text! "#ilda-import" "Import ILDA or SVG…")
+    (ui/click! (ui/robot) "#ilda-import")
+    (testing "the drawing is a one-frame clip of the cue, named after the SVG"
+      (is (ui/wait-for! #(= [:ilda] (mapv :preset-id (items)))))
+      (ui/assert-text! "#ilda-file-label" "club.svg · 1 frame"))
+    (testing "its notes are a warning"
+      (is (ui/wait-for! #(= :warning (get-in (state/get-raw-state) [:ui :notice :level])))))))
 
 (deftest text-preset-edit-test
   (let [robot (ui/robot)]
@@ -124,7 +145,18 @@
         (is (ui/wait-for! #(= "DROP" (:text (params-of id)))))
         (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth))))
         (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))
-            "the grid cell says it")))))
+            "the grid cell says it")))
+    (testing "accents are kept as typed; the box shows what the chosen font draws"
+      (let [id (:id (first (items)))]
+        (ui/type! robot "#param-text-text" "Café")
+        (ui/press! robot KeyCode/ENTER)
+        (is (ui/wait-for! #(= "Café" (:text (params-of id)))))
+        (is (= :newstroke (:font (params-of id))) "a new Text item is in NewStroke")
+        (ui/assert-text! "#param-text-text" "Café")
+        (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-font-choice") :simplex))
+        (is (ui/wait-for! #(= :simplex (:font (params-of id)))))
+        (ui/assert-text! "#param-text-text" "Cafe")
+        (is (= "Café" (:text (params-of id))) "what was typed stays")))))
 
 (deftest abstract-preset-edit-test
   (let [robot (ui/robot)]

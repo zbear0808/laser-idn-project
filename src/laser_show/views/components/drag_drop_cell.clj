@@ -37,8 +37,8 @@
   (and (nat-int? col) (nat-int? row)))
 
 (def file-drag-type
-  "The drag type of a file dragged out of the cue browser: {:path :kind}, :kind :cue or
-   :ilda, or an example's cue, {:path its example's folder :kind :example-cue :example-cell [col row]}."
+  "The drag type of a file dragged out of the cue browser: {:path :kind}, :kind :cue,
+   :ilda or :svg, or an example's cue, {:path its example's folder :kind :example-cue :example-cell [col row]}."
   :browser-file)
 
 (defn file-payload?
@@ -46,7 +46,7 @@
   [p]
   (and (string? (:path p))
        (case (:kind p)
-         (:cue :ilda) true
+         (:cue :ilda :svg) true
          :example-cue (let [[col row :as cell] (:example-cell p)]
                         (and (vector? cell) (= 2 (count cell)) (nat-int? col) (nat-int? row)))
          false)))
