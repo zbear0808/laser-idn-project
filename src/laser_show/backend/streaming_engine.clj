@@ -353,15 +353,16 @@
   (let [{frame-tick :tick at-ns :at-ns fit :fit} (meta frame)
         frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
         produced (System/nanoTime)
-        frame (prepare frame)
-        send-start (System/nanoTime)
-        [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick))
-        sent (System/nanoTime)]
-    (profiler/record-idn-streaming! (/ (+ (- produced (long produce-start)) (- sent send-start)) 1000.0))
-    (swap! (:stats engine) #(assoc (update-stats % sent duration-us packet-count target-us
-                                                 (tick-to-send-us frame-tick at-ns sent))
-                                   :fit fit))
-    sent))
+        frame (prepare frame)]
+    (when @(:running? engine)
+      (let [send-start (System/nanoTime)
+            [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick))
+            sent (System/nanoTime)]
+        (profiler/record-idn-streaming! (/ (+ (- produced (long produce-start)) (- sent send-start)) 1000.0))
+        (swap! (:stats engine) #(assoc (update-stats % sent duration-us packet-count target-us
+                                                     (tick-to-send-us frame-tick at-ns sent))
+                                       :fit fit))
+        sent))))
 
 (defn- recover!
   [engine session owner e {:keys [last-sent last-threw reopen await-gap!]}]
@@ -443,9 +444,10 @@
                                            (assoc send-opts
                                                   :prepare (fn [f] (when-not paced? (await-gap!)) f)
                                                   :ctx-of (fn [t] (send-ctx t produce-start produce-start nil))))]
-                  (vreset! last-sent sent)
-                  (vreset! last-threw false)
-                  (report-ok! engine run)))
+                  (when sent
+                    (vreset! last-sent sent)
+                    (vreset! last-threw false)
+                    (report-ok! engine run))))
               
               (catch Throwable e
                 (recover! engine session owner e loop-state)))
@@ -528,9 +530,10 @@
                                                              (await-gap!)
                                                              (if (and room (> (count f) (long room))) (t/empty-frame) f))
                                                   :ctx-of (fn [t] (send-ctx t produce-start present-at-ns budget))))]
-                  (vreset! last-sent sent)
-                  (vreset! last-threw false)
-                  (report-ok! engine run)
+                  (when sent
+                    (vreset! last-sent sent)
+                    (vreset! last-threw false)
+                    (report-ok! engine run))
                   (attempted!)))]
     (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) lead-ms))
     (while (and @running? (not @reopen))
@@ -538,7 +541,7 @@
             due-ns (+ (long @last-attempt) keepalive-ns)]
         (try
           (let [state (driver/sanitize-buffer-state (driver/with-loader driver #(buffer-state session now)))
-                step (when state (pull-step state lead-ms info now))]
+                step (when (and state @running?) (pull-step state lead-ms info now))]
             (when step
               (let [empty? (boolean (:underrun? step))
                     drained? (and empty? (not @was-empty?))]
