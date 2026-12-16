@@ -504,8 +504,6 @@
                      :modulator-event-base modulator-event-base
                      :label-width param-controls/default-label-width})))}))
 
-(def ^:private knob-categories #{:external})
-
 (defn knob-number-control
   "A number that may follow a knob, as a cue's Speed: label, ∿
    (#mod-knob-<owner>-<field>), and its field (#<owner>-<field>) or the knob's
@@ -522,11 +520,11 @@
                           :spacing 4
                           :alignment :center-left
                           :children [{:fx/type :label :text label :min-width :use-pref-size}
-                                     (knob-toggle knob-event knob? knob-categories)
+                                     (knob-toggle knob-event knob? mod/knob-categories)
                                      (if knob?
                                        {:fx/type modulator-type-selector
                                         :current-type (:type value)
-                                        :categories knob-categories
+                                        :categories mod/knob-categories
                                         :on-select-event knob-base}
                                        {:fx/type param-controls/number-field
                                         :id (id-part knob-base)
