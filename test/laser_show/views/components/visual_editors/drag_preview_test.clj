@@ -14,7 +14,8 @@
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
-            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas])
+            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene.input MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000b2")
@@ -87,6 +88,19 @@
       (doseq [[from to] [[[0.0 0.5] [0.0 0.9]] [[0.0 0.5] [0.0 -3.0]] [[0.5 0.375] [0.6 0.375]] [[-0.5 0.375] [-1.2 0.0]]]]
         (let [{:keys [preview-value dispatch]} (drag opts (px from) (px to))]
           (is (= preview-value (select-keys (:params (stored s dispatch)) [:amount :squareness])) (str from " to " to))))))
+  (testing "clip: the corner it shows is the bounds stored, held to -2..2"
+    (let [opts (opts-of spatial-canvas/spatial-canvas {:width 280 :height 280
+                                                       :bounds {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0}
+                                                       :points [{:id :min :x -1.0 :y -1.0} {:id :max :x 1.0 :y 1.0}]
+                                                       :rect {:corners [:min :max] :keep :inside}
+                                                       :on-point-drag (assoc address :event/type :chain/update-spatial-params
+                                                                             :param-map {:min {:x :x-min :y :y-min}
+                                                                                         :max {:x :x-max :y :y-max}})})
+          s (state-with {:effect-id :clip :params {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}})]
+      (doseq [to [[175.0 122.5] [300.0 -20.0] [10.0 270.0]]]
+        (let [{:keys [preview-value dispatch]} (drag opts [210.0 70.0] to)
+              shown (first (filter #(= :max (:id %)) preview-value))]
+          (is (= [(:x shown) (:y shown)] ((juxt :x-max :y-max) (:params (stored s dispatch)))) (str to))))))
   (testing "curve: point 1 dragged past point 2 in one event, a corner keeps its x"
     (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
           opts (opts-of curve-canvas/curve-canvas {:width 280 :height 280 :padding 25 :labels? true :color "#FF5555"

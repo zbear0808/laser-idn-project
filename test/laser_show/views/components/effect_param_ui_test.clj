@@ -16,7 +16,8 @@
             [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
-            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas])
+            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000e1")
@@ -43,7 +44,7 @@
 
 (def ^:private expanded
   #{effect-param-ui/custom-param-renderer renderers/scale-visual-editor renderers/rotate-visual-editor
-    renderers/bend-visual-editor})
+    renderers/bend-visual-editor renderers/clip-visual-editor})
 
 (defn- descs
   [description]
@@ -177,3 +178,36 @@
       (is (= {:amount 0.0 :squareness 0.0} (:params (stored-effect after))))
       (is (bend-params-near? {:amount -0.75 :squareness 0.0}
                              (get-in (stored-effect after) [:keyframe-modulator :keyframes 1 :params]))))))
+
+(defn- clip-px
+  [[wx wy]]
+  [(* 280.0 (/ (+ wx 2.0) 4.0)) (* 280.0 (/ (- 2.0 wy) 4.0))])
+
+(defn- clip-chip
+  [state id]
+  (desc-of state #(and (= :button (:fx/type %)) (= id (:id %)))))
+
+(deftest clip-editor-edits-land-where-it-shows-them-test
+  (let [s (with-effect {:effect-id :clip :params {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0 :mode :inside}})]
+    (testing "its corners are the rectangle's, on a canvas spanning -2..2"
+      (is (= [{:id :min :x -1.0 :y -1.0} {:id :max :x 1.0 :y 1.0}]
+             (mapv #(select-keys % [:id :x :y]) (:value (canvas-opts s spatial-canvas/spatial-canvas))))))
+    (testing "the max corner, dragged, sets X Max and Y Max; the min corner X Min and Y Min"
+      (is (= {:x-min -1.0 :x-max 0.5 :y-min -1.0 :y-max 0.25 :mode :inside}
+             (:params (stored-effect (drag s spatial-canvas/spatial-canvas (clip-px [1.0 1.0]) (clip-px [0.5 0.25]))))))
+      (is (= {:x-min -0.5 :x-max 1.0 :y-min -0.75 :y-max 1.0 :mode :inside}
+             (:params (stored-effect (drag s spatial-canvas/spatial-canvas (clip-px [-1.0 -1.0]) (clip-px [-0.5 -0.75])))))))
+    (testing "the Outside chip sets only :mode, and shows it chosen"
+      (let [after (run-event s (:on-action (clip-chip s "clip-mode-outside")))]
+        (is (= {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0 :mode :outside} (:params (stored-effect after))))
+        (is (= ["chip-selected"] (:style-class (clip-chip after "clip-mode-outside"))))
+        (is (= ["chip"] (:style-class (clip-chip after "clip-mode-inside")))))))
+  (testing "with keyframes on, a drag and the chips set the selected keyframe's"
+    (let [s (with-effect {:effect-id :clip :params {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
+                          :keyframe-modulator (assoc keyframed :keyframes [{:position 0.0 :params {:x-max 1.0 :y-max 1.0}}
+                                                                           {:position 1.0 :params {:x-max 0.5 :y-max 0.5}}])})
+          dragged (drag s spatial-canvas/spatial-canvas (clip-px [0.5 0.5]) (clip-px [0.25 0.75]))
+          chosen (run-event s (:on-action (clip-chip s "clip-mode-outside")))]
+      (is (= {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0} (:params (stored-effect dragged))))
+      (is (= {:x-max 0.25 :y-max 0.75} (get-in (stored-effect dragged) [:keyframe-modulator :keyframes 1 :params])))
+      (is (= :outside (get-in (stored-effect chosen) [:keyframe-modulator :keyframes 1 :params :mode]))))))
