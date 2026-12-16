@@ -39,7 +39,7 @@
 
 (deftest filled-replaces-settings-no-edit-makes-test
   (let [km {:enabled? true :driver :time :period 2.0 :time-unit :seconds :loop-mode :once
-            :edge-behavior :wrap :normalize? false :repeats 3.0 :scroll -0.25 :keyframes []}]
+           :edge-behavior :wrap :normalize? false :repeats 3.0 :scroll -0.25 :moves :back :keyframes []}]
     (is (identical? km (:keyframe-modulator (kf/filled {:keyframe-modulator km}))) "valid settings stay")
     (doseq [[k bad] [[:period ##NaN] [:period ##Inf] [:period 0] [:period -1.0] [:period "4"] [:period nil]
                      [:driver :sideways] [:driver nil] [:time-unit :ms] [:loop-mode "loop"]
@@ -380,7 +380,7 @@
           beats [0.0 1.3 7.9]]
     (is (kt-close? [0.0 0.125 0.25 0.625 1.0] (kt-reds km beats))
         (str (pr-str km) " at " beats " beats: the palette across the points, clamped, not moving")))
-  (let [f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod {:driver :pos-x :repeats 1.0 :scroll 0.0 :keyframes kt-palette}} 5)]
+  (let [f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod {:driver :pos-x :repeats 1.0 :scroll 0.0 :keyframes kt-palette}} 5 nil)]
     (is (kt-close? [0.0 0.125 0.25 0.625 1.0] (mapv #(f (double %) 0.0 0) [-1.0 -0.5 0.0 0.5 1.0])) "compiled, the same"))
   (is (< (Math/abs (- 1.0 (:red (kf/eval-keyframe {:driver :pos-x :repeats 1.0 :scroll 0.0 :edge-behavior :clamp :keyframes kt-palette}
                                                   {:x 1.0 :effective-beats 3.3}))))
@@ -407,7 +407,7 @@
                                                       {:x -1.0 :accumulated-ms 2000.0 :effective-beats 99.0}))) 1e-9)))
   (testing "compiled per point, as evaluated"
     (let [km {:driver :pos-x :repeats 2.0 :scroll 0.5 :keyframes kt-palette}
-          f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod km :phase 0.25} 5)]
+          f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod km} 5 {:effective-beats 0.5})]
       (is (kt-close? (mapv #(:red (kf/eval-keyframe (assoc km :edge-behavior :clamp) {:x % :effective-beats 0.5})) [-1.0 -0.5 0.0 0.5 1.0])
                      (mapv #(f (double %) 0.0 0) [-1.0 -0.5 0.0 0.5 1.0]))))))
 
@@ -418,3 +418,45 @@
     (is (== 0.25 (kf/scroll-phase km cue)) "no ACCENT yet: it scrolls from the cue's start")
     (is (== 0.25 (kf/scroll-phase km pressed)) "ACCENT half a beat ago: from the press")
     (is (== 0.0 (kf/scroll-phase (assoc km :scroll 0.0) pressed)) "no scroll, no phase")))
+
+(def ^:private stm-moving
+  {:enabled? true :driver :point-index :moves :forward :period 4.0 :time-unit :beats :loop-mode :loop
+   :edge-behavior :clamp :normalize? true
+   :keyframes [{:position 0.0 :params {:x 0.0}} {:position 0.5 :params {:x 1.0}} {:position 1.0 :params {:x 0.0}}]})
+
+(defn- stm-at [beat i n]
+  {:accumulated-beats beat :effective-beats beat :accumulated-ms (* 500.0 beat) :bpm 120.0 :point-index i :point-count n})
+
+(deftest moving-profile-scrolls-along-the-shape-test
+  (is (< (Math/abs (- 0.25 (kf/get-keyframe-position stm-moving (stm-at 1.0 2 5)))) 1e-12)
+      "a quarter of the period on, the point at 0.5 reads the profile at 0.25")
+  (is (< (Math/abs (- 0.5 (kf/get-keyframe-position stm-moving (stm-at 0.0 2 5)))) 1e-12) "at the start, its own place")
+  (is (< (Math/abs (- 0.75 (kf/get-keyframe-position stm-moving (stm-at 1.0 0 5)))) 1e-12) "and it wraps round")
+  (is (< (Math/abs (- 0.5 (kf/get-keyframe-position (assoc stm-moving :moves :still) (stm-at 1.0 2 5)))) 1e-12)
+      "Still is today's: the point alone")
+  (testing "compiled, as interpreted"
+    (let [config {:type :unified-keyframe-param :keyframe-mod stm-moving :param-key :x :active? true}]
+      (doseq [beat [0.0 1.0 2.7] i (range 5)
+              :let [ctx (stm-at beat i 5)]]
+        (is (< (Math/abs (- (mod/evaluate-modulator config (mod/make-context ctx))
+                            ((mod/compile-per-point-modulator config 5 (mod/make-base-context (dissoc ctx :point-index))) 0.0 0.0 i)))
+               1e-12)
+            (pr-str beat i))))))
+
+(deftest moves-back-scrolls-the-other-way-test
+  (is (< (Math/abs (- 0.75 (kf/get-keyframe-position (assoc stm-moving :moves :back) (stm-at 1.0 2 5)))) 1e-12))
+  (is (< (Math/abs (- 0.25 (kf/get-keyframe-position (assoc stm-moving :moves :back :driver :pos-x) {:x -0.5 :effective-beats 4.0 :accumulated-beats 4.0 :bpm 120.0}))) 1e-12)
+      "a whole period on, back where it was")
+  (doseq [moves [nil :sideways "forward"]]
+    (is (< (Math/abs (- 0.5 (kf/get-keyframe-position (assoc stm-moving :moves moves) (stm-at 1.0 2 5)))) 1e-12)
+        (str (pr-str moves) " plays Still"))
+    (is (not (kf/moves? (assoc stm-moving :moves moves)))))
+  (is (not (kf/moves? (assoc stm-moving :driver :time))) "a time driver never moves"))
+
+(deftest moves-and-scroll-add-test
+  (is (< (Math/abs (- 0.5 (kf/get-keyframe-position (assoc stm-moving :scroll 0.25) (stm-at 1.0 2 5)))) 1e-12)
+      "Forward a quarter period on, scrolled a quarter cycle back: the point's own place")
+  (is (< (Math/abs (- 0.0 (kf/get-keyframe-position (assoc stm-moving :moves :back :scroll 0.25 :repeats 2.0) (stm-at 1.0 1 5)))) 1e-12)
+      "Back a quarter, a quarter more by Scroll, repeated twice: 2 × 0.25 + 0.5")
+  (is (kf/scrolls? (assoc stm-moving :moves :still :scroll 0.5)))
+  (is (not (kf/scrolls? (assoc stm-moving :moves :still)))))

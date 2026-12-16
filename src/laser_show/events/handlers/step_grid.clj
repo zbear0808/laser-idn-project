@@ -1,17 +1,16 @@
 (ns laser-show.events.handlers.step-grid
-  "The step grid's events (zones Z6). The window names its zone pattern by
-   target {:domain :entity-key :effect-instance-id}, found where it is now
-   (locate); gone, its input does nothing. Each edit is one \"Edit Step Grid\"
-   undo step, a paint drag one transaction from press to release; keyframes on,
-   no edit. Open starts an :editor-id session; the cursor is UI state."
-  (:require [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.chains :as chains]
+  "A cue's steps (routing.target-steps) and the steps window's events, which
+   name the cue by :cue-key (a playback key); a cue without steps takes no edit.
+   :target-steps/add gives a cue steps and opens the window, /remove takes them
+   away. Each edit is one undo step, a paint drag one from press to release.
+   Open starts an :editor-id session; the cursor is UI state."
+  (:require [clojure.string :as str]
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
-            [laser-show.events.show-lock :as show-lock]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.target-steps :as target-steps]
+            [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.history :as history]
             [laser-show.timeline.shows :as shows]))
@@ -20,44 +19,36 @@
 
 (def ^:private label "Edit Step Grid")
 
-(defn- address
-  [target]
-  (select-keys target [:domain :entity-key :effect-instance-id]))
+(defn- steps-path
+  [k]
+  (conj (shows/cue-path k) :target-steps))
 
-(defn locate
-  "target's zone pattern where it is now: {:effect-path :path :instance},
-   or nil when its cell holds no pattern with that id. A path is good for the
-   event that found it only."
-  [state {:keys [domain entity-key effect-instance-id]}]
-  (when-let [items-path (chain-paths/zone-pattern-items-path domain entity-key)]
-    (when-let [found (step-grid/locate-pattern (get-in state items-path) effect-instance-id)]
-      (assoc found :path (into items-path (:effect-path found))))))
-
-(defn- pattern-at
-  [state target]
-  (:instance (locate state target)))
+(defn- steps-at
+  [state k]
+  (when (some? k)
+    (targets/cue-steps (get-in state (shows/cue-path k)))))
 
 (defn- shown?
-  [state target]
-  (let [{:keys [open?] shown :target} (get-in state dialog-path)]
-    (and (true? open?) (map? target) (= shown (address target)))))
+  [state k]
+  (let [{:keys [open? cue-key]} (get-in state dialog-path)]
+    (and (true? open?) (some? k) (= k cue-key))))
 
 (defn- editing?
-  [state editor-id target]
+  [state editor-id k]
   (and (some? editor-id)
-       (shown? state target)
+       (shown? state k)
        (= editor-id (get-in state (conj dialog-path :editor-id)))))
 
 (defn- paint-source
-  [editor-id target]
-  [:step-grid editor-id (address target)])
+  [editor-id k]
+  [:step-grid editor-id k])
 
 (defn- open-paint
-  [state editor-id target id]
+  [state editor-id k id]
   (let [tx (get-in state [:history :transaction])]
     (when (and (some? id)
                (= id (:gesture-id tx))
-               (= (paint-source editor-id target) (:source-id tx)))
+               (= (paint-source editor-id k) (:source-id tx)))
       tx)))
 
 (defn- seal-paint
@@ -67,47 +58,40 @@
       (assoc state :history (history/commit-transaction (:history state) state))
       state)))
 
-(defn- keyframes-on?
-  [fx]
-  (true? (get-in fx [:keyframe-modulator :enabled?])))
-
 (defn- lasers
   [state]
   (rig/e-order (rig/rig-inputs state)))
 
 (defn- grid-params
-  [state target]
-  (when-let [fx (pattern-at state target)]
-    (step-grid/as-grid (:params fx) (lasers state))))
+  [state k]
+  (some-> (steps-at state k) step-grid/normalize))
 
 (defn- row-ref
   [params row]
   (if (keyword? row) row (when (integer? row) (get (step-grid/rows params) row))))
 
-(defn- set-cursor [state target cell]
-  (if (= (address target) (get-in state (conj dialog-path :target)))
-    (assoc-in state (conj dialog-path :cursor) (step-grid/fit-cursor (grid-params state target) cell))
+(defn- set-cursor [state k cell]
+  (if (= k (get-in state (conj dialog-path :cue-key)))
+    (assoc-in state (conj dialog-path :cursor) (step-grid/fit-cursor (grid-params state k) cell))
     state))
 
 (defn- cursor [state] (get-in state (conj dialog-path :cursor) [0 0]))
 
 (defn- edit
-  [state target f]
-  (let [{fx :instance :keys [path]} (locate state target)]
-    (if (or (nil? fx) (keyframes-on? fx))
-      state
-      (let [params (step-grid/as-grid (:params fx) (lasers state))
-            edited (step-grid/normalize (f params))]
-        (if (= edited (:params fx))
-          state
-          (-> state
-              (assoc-in (conj path :params) edited)
-              (set-cursor target (cursor state))))))))
+  [state k f]
+  (if-let [ts (steps-at state k)]
+    (let [edited (step-grid/normalize (f (step-grid/normalize ts)))]
+      (if (= edited ts)
+        state
+        (-> state
+            (assoc-in (steps-path k) edited)
+            (set-cursor k (cursor state)))))
+    state))
 
 (defn- handle-edit
-  [{:keys [target state] :as event} f]
-  {:state (if (shown? state target)
-            (edit state target #(f % event))
+  [{:keys [cue-key state] :as event} f]
+  {:state (if (shown? state cue-key)
+            (edit state cue-key #(f % event))
             state)})
 
 (defn- cell
@@ -117,44 +101,20 @@
     (let [[r s] (cursor state)]
       [(row-ref params r) s])))
 
-(defn- with-first-pattern
-  [state {:keys [domain entity-key effect-instance-id]}]
-  (let [items-path (chain-paths/zone-pattern-items-path domain entity-key)]
-    (when (and (= :cue-zone-patterns domain)
-               items-path
-               (nil? effect-instance-id)
-               (not (show-lock/locked? state))
-               (some? (get-in state (shows/cue-path entity-key)))
-               (nil? (zone-patterns/stage-index (get-in state items-path) :zone-pattern)))
-      (let [fx (chains/ensure-item-fields (zone-patterns/preset-instance :steps :cue))]
-        {:state (update-in state items-path zone-patterns/with-stage-effect fx)
-         :target {:domain domain :entity-key entity-key :effect-instance-id (:id fx)}}))))
+(defn- open-window
+  [state k editor-id]
+  (let [same? (= k (get-in state (conj dialog-path :cue-key)))]
+    (assoc-in (seal-paint state (constantly true)) dialog-path
+              {:open? true
+               :cue-key k
+               :editor-id (or editor-id (random-uuid))
+               :cursor (if same? (step-grid/fit-cursor (grid-params state k) (cursor state)) [0 0])})))
 
 (defn- handle-open
-  [{:keys [target create-first? editor-id state]}]
-  (let [settled (seal-paint state (constantly true))
-        created (when create-first? (with-first-pattern settled target))
-        target (if created (:target created) (address target))
-        state' (if created (:state created) settled)
-        found (when (or created (not create-first?)) (locate state' target))
-        fx (:instance found)]
-    (if (nil? fx)
-      {:state state}
-      (let [locked? (show-lock/locked? state)
-            convert? (and (not locked?) (not (keyframes-on? fx)) (not (step-grid/grid? (:params fx))))
-            e (lasers state)
-            same? (= target (get-in state (conj dialog-path :target)))
-            state' (cond-> state'
-                     convert? (assoc-in (conj (:path found) :params) (step-grid/as-grid (:params fx) e)))]
-        {:state (assoc-in state' dialog-path
-                          (cond-> {:open? true
-                                   :target target
-                                   :editor-id (or editor-id (random-uuid))
-                                   :cursor (if same? (step-grid/fit-cursor (grid-params state' target) (cursor state)) [0 0])}
-                            (and convert? (step-grid/became-rows (get-in fx [:params :zones]) e))
-                            (assoc :every-laser (step-grid/became-rows (get-in fx [:params :zones]) e))
-                            (and same? (not convert?) (get-in state (conj dialog-path :every-laser)))
-                            (assoc :every-laser (get-in state (conj dialog-path :every-laser)))))}))))
+  [{:keys [cue-key editor-id state]}]
+  {:state (if (steps-at state cue-key)
+            (open-window state cue-key editor-id)
+            state)})
 
 (defn close-editor
   "state with the step grid window of session editor-id (nil: whichever)
@@ -169,9 +129,40 @@
           (assoc-in (conj dialog-path :open?) false)
           (update-in dialog-path dissoc :editor-id)))))
 
+(defn- handle-add
+  [{:keys [cue-key editor-id state]}]
+  (let [path (shows/cue-path cue-key)
+        cue (when (some? cue-key) (get-in state path))]
+    (cond
+      (not (map? cue)) {:state state}
+      (steps-at state cue-key) {:state (open-window state cue-key editor-id)}
+      :else {:state (-> state
+                        (assoc-in path (-> cue
+                                           (dissoc :target)
+                                           (assoc :target-steps (step-grid/from-target (:target cue)))))
+                        (open-window cue-key editor-id))})))
+
+(defn- handle-remove
+  [{:keys [cue-key state]}]
+  {:state (if (steps-at state cue-key)
+            (cond-> (update-in state (shows/cue-path cue-key) dissoc :target-steps)
+              (shown? state cue-key) (close-editor nil))
+            state)})
+
+(defn- typed-number
+  [text]
+  (when (string? text) (parse-double (str/trim text))))
+
+(defn- handle-set-setting
+  [{:keys [cue-key param-key state] :as event}]
+  (let [v (target-steps/read-setting param-key (h/first-some (:fx/event event) (:value event) (typed-number (:text event))))]
+    {:state (if (and (some? v) (shown? state cue-key))
+              (edit state cue-key #(assoc % param-key v))
+              state)}))
+
 (defn- handle-cursor
-  [{:keys [target row step move to state]}]
-  (if-let [params (when (shown? state target) (grid-params state target))]
+  [{:keys [cue-key row step move to state]}]
+  (if-let [params (when (shown? state cue-key) (grid-params state cue-key))]
     (let [[r s] (cursor state)
           len (step-grid/length params)
           to-cell (cond
@@ -180,99 +171,77 @@
                     (= :last to) [r (dec len)]
                     (some? step) [(or (when (integer? row) row) r) step]
                     :else [r s])]
-      {:state (set-cursor state target to-cell)})
+      {:state (set-cursor state cue-key to-cell)})
     {:state state}))
 
 (defn- handle-paint-start
-  [{:keys [editor-id target row step state time] id :history/gesture-id}]
-  (let [fx (when (and (uuid? id)
-                      (not= id (history/gesture-id (:history state)))
-                      (editing? state editor-id target))
-             (pattern-at state target))
-        params (when (and fx (not (keyframes-on? fx))) (grid-params state target))
+  [{:keys [editor-id cue-key row step state time] id :history/gesture-id}]
+  (let [params (when (and (uuid? id)
+                          (not= id (history/gesture-id (:history state)))
+                          (editing? state editor-id cue-key))
+                 (grid-params state cue-key))
         ref (when params (row-ref params row))]
     (if (and ref (integer? step) (< -1 step (step-grid/length params)))
-      (let [target (address target)
-            on? (not (step-grid/lit? params ref step))
+      (let [on? (not (step-grid/lit? params ref step))
             begun (history/begin-transaction (get state :history {}) state
                                              {:label label
                                               :gesture-id id
-                                              :source-id (paint-source editor-id target)
+                                              :source-id (paint-source editor-id cue-key)
                                               :ui-context {:active-tab (get-in state [:ui :active-tab])
                                                            :selected-cell (get-in state [:grid :selected-cell])}
                                               :now time})]
         {:state (-> state
                     (assoc :history (assoc-in begun [:transaction :paint] {:on? on? :at [row step]}))
-                    (edit target #(step-grid/paint % ref step on?))
-                    (set-cursor target [row step]))})
+                    (edit cue-key #(step-grid/paint % ref step on?))
+                    (set-cursor cue-key [row step]))})
       {})))
 
 (defn- handle-paint
-  [{:keys [editor-id target row step state] id :history/gesture-id}]
-  (let [{{:keys [on? at]} :paint} (open-paint state editor-id target id)
-        params (when (and (some? on?) (editing? state editor-id target))
-                 (grid-params state target))]
+  [{:keys [editor-id cue-key row step state] id :history/gesture-id}]
+  (let [{{:keys [on? at]} :paint} (open-paint state editor-id cue-key id)
+        params (when (and (some? on?) (editing? state editor-id cue-key))
+                 (grid-params state cue-key))]
     (if (and params (integer? row) (integer? step) (not= at [row step])
              (< -1 row (count (step-grid/rows params))) (< -1 step (step-grid/length params)))
       (let [rs (step-grid/rows params)
             cells (step-grid/line-cells at [row step])]
         {:state (-> state
-                    (edit target (fn [p] (reduce (fn [p [r s]] (if-let [ref (get rs r)] (step-grid/paint p ref s on?) p)) p cells)))
+                    (edit cue-key (fn [p] (reduce (fn [p [r s]] (if-let [ref (get rs r)] (step-grid/paint p ref s on?) p)) p cells)))
                     (assoc-in [:history :transaction :paint :at] [row step])
-                    (set-cursor target [row step]))})
+                    (set-cursor cue-key [row step]))})
       {})))
 
 (defn- handle-paint-end
-  [{:keys [editor-id target state] id :history/gesture-id}]
-  (if (open-paint state editor-id target id)
+  [{:keys [editor-id cue-key state] id :history/gesture-id}]
+  (if (open-paint state editor-id cue-key id)
     {:state (assoc state :history (history/finish-transaction (:history state) state id))}
     {}))
 
 (defn- handle-copy
-  [{:keys [target state] :as event}]
-  (if-let [params (when (shown? state target) (grid-params state target))]
+  [{:keys [cue-key state] :as event}]
+  (if-let [params (when (shown? state cue-key) (grid-params state cue-key))]
     (let [clip (clipboard/grid-clip (step-grid/copy params) (timing/current-time-ms event))]
       {:state (assoc-in state [:ui :clipboard] clip)
        :clipboard/write clip})
     {:state state}))
 
 (defn- handle-paste
-  [{:keys [target state] :as event}]
-  (if (and (shown? state target) (pattern-at state target))
+  [{:keys [cue-key state] :as event}]
+  (if (and (shown? state cue-key) (steps-at state cue-key))
     (h/with-clipboard event
       (fn [state clip]
         (when-let [grid (clipboard/payload clip :step-grid)]
-          {:state (edit state target #(step-grid/paste % grid))})))
+          {:state (edit state cue-key #(step-grid/paste % grid))})))
     {:state state}))
 
-(def ^:private control-namespaces
-  #{"chain" "modulator"})
-
-(defn- control-event?
-  [{:keys [event/type dialog-id]}]
-  (and (= :step-grid-editor dialog-id)
-       (keyword? type)
-       (contains? control-namespaces (namespace type))))
-
-(defn wrap-step-grid-control-target
-  "Pipeline step just outside the show lock: a window parameter control's
-   event (it sends the target) goes on with :effect-path where the pattern is
-   now, while the window shows it with keyframes off; else {}."
-  [handler]
-  (fn [{:keys [state] :as event}]
-    (if-not (control-event? event)
-      (handler event)
-      (let [target (address event)
-            {fx :instance :keys [effect-path]} (when (shown? state target) (locate state target))]
-        (if (and fx (not (keyframes-on? fx)))
-          (handler (assoc event :effect-path effect-path))
-          {})))))
-
 (defn handle
-  "Dispatch :step-grid/* events."
+  "Dispatch :step-grid/* and :target-steps/* events."
   [{:keys [event/type state] :as event}]
   (case type
+    :target-steps/add (handle-add event)
+    :target-steps/remove (handle-remove event)
     :step-grid/open (handle-open event)
+    :step-grid/set-setting (handle-set-setting event)
     :step-grid/cursor (handle-cursor event)
     :step-grid/paint-start (handle-paint-start event)
     :step-grid/paint (handle-paint event)
@@ -290,7 +259,7 @@
     :step-grid/fill-step (handle-edit event (fn [p e] (step-grid/fill-step p (second (cell state p e)))))
     :step-grid/rotate (handle-edit event (fn [p {:keys [by]}] (step-grid/rotate p by)))
     :step-grid/start-from (handle-edit event (fn [p {:keys [style]}]
-                                               (if (some #{style} step-grid/start-styles)
+                                               (if (some #{style} target-steps/fill-styles)
                                                  (step-grid/from-style p style (step-grid/length p))
                                                  p)))
     :step-grid/copy (handle-copy event)

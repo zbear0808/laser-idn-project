@@ -10,13 +10,13 @@
             [laser-show.animation.effects.zone]
             [laser-show.animation.registries :as registries]
             [laser-show.events.handlers :as handlers]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]
+            [laser-show.views.dialogs.reroute-editor :as reroute-dialog]
             [laser-show.views.harness :as harness]
             [laser-show.views.tabs.projectors :as projectors-tab])
   (:import [javafx.scene Node Parent]
@@ -109,17 +109,17 @@
       (is (= [false true] (editor-shows-width steps))
           "and its parameter editor: the canvas, then the numeric rows with the new label")))
 
-  (testing "the pattern window: its full parameter editor's title"
+  (testing "the Reroute window: its full parameter editor's title"
     (let [steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc-in [:ui :dialogs :zone-pattern-editor] {:open? true :cue-key [0 0]})
+                     (assoc-in [:ui :dialogs :reroute-editor] {:open? true :cue-key [0 0]})
                      (assoc-in [:chains :cue-chains [0 0]]
                                {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
-                                :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id (random-uuid))]}))
-                 {:fx/type @#'zone-pattern-dialog/content}
-                 :zone-pattern "Moves")]
-      (is (= [#{"PARAMETERS: Zone pattern"} #{"PARAMETERS: Moves"}]
-             (headers steps ["PARAMETERS: Zone pattern" "PARAMETERS: Moves"])))))
+                                :reroutes [(assoc (reroute/instance) :id (random-uuid))]}))
+                 {:fx/type @#'reroute-dialog/content}
+                 :reroute "Moves")]
+      (is (= [#{"PARAMETERS: Reroute"} #{"PARAMETERS: Moves"}]
+             (headers steps ["PARAMETERS: Reroute" "PARAMETERS: Moves"])))))
 
   (testing "the Timeline Editor: the selected clip's effect card, whose header names it (its compact parameter editor has no title)"
     (let [clip (random-uuid)

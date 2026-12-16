@@ -12,7 +12,7 @@
 (deftest project-zip-mapping-test
   (is (= {:project-metadata
           {:paths [{:path [:config] :owner :show :merge-defaults? true
-                    :keys [:preview :input :cue :pattern-pads :default-target :vibes]}
+                    :keys [:preview :input :cue :default-target :vibes]}
                    {:path [:timing] :owner :show :keys [:bpm]}
                    {:path [:grid] :owner :show :keys [:column-targets]}]}
           :hardware
@@ -47,7 +47,7 @@
 
 (deftest undo-document-test
   (testing "what the undo document takes of each root"
-    (is (= {:config {:preview {:on? true} :input nil :cue nil :pattern-pads nil :default-target nil :vibes {:order [:v1]}}
+    (is (= {:config {:preview {:on? true} :input nil :cue nil :default-target nil :vibes {:order [:v1]}}
             :timing {:bpm 128.0}
             :grid {:column-targets {0 :left}}
             :projectors {:p {:name "P"}}
@@ -56,7 +56,7 @@
             :rig {:order [:p]}
             :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
            (history/extract-document-state every-root)))
-    (is (= {:config {:preview nil :input nil :cue nil :pattern-pads nil :default-target nil :vibes nil}
+    (is (= {:config {:preview nil :input nil :cue nil :default-target nil :vibes nil}
             :timing {:bpm nil} :grid {:column-targets nil}
             :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
             :chains nil}

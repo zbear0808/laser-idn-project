@@ -52,7 +52,7 @@
    :automation {:default {}
                 :doc "{show-key #{:look :slider-1 :slider-2}}: which playing shows an operator's input handed back to the live vibe (:look: their recorded look and bed off), and which fader curves a fader move handed back to the live fader, the show clock's copy for the Back to show button (show-time/status-paths, subs/automation-overridden?). Session only: not saved or undone"}
    :pulses {:default {}
-            :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
+            :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, :zone-step/press). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
    :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
@@ -154,7 +154,7 @@
                                              :active-bank-tab :shape}
                        :timeline-cue-editor {:open? false}
                        :quantize-settings {:open? false}
-                       :zone-pattern-editor {:open? false}
+                       :reroute-editor {:open? false}
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
                                               :name nil
@@ -260,8 +260,6 @@
            :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}; a MIDI key names its input ({:source :midi :device :channel :note}, [:midi device ch cc]): the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
-   :pattern-pads {:default {}
-                  :doc "{pad-id {:bar? true}}: a pattern pad's setting (zones plan Z5): with :bar?, its presses (and its learned keys') wait for the next bar. Show content"}
    :default-target {:default nil
                     :doc "The show's default target (zones plan Z4, routing.targets): what a cue without one of its own, in a column without one, draws to; nil is All. Show content"}
    :vibes {:default {:order []
@@ -323,14 +321,6 @@
                      :description "Lasers set to Scans the audience"
                      :color "#E67E22"}
            :doc "Crowd Scanning: the Scans the audience switch's group, built in"}})
-
-(defstate pattern-pads
-  "The pattern pads' style for every zone pattern that follows them. Live:
-   never undone, unsaved or saved; Open and New reset it."
-  {:style {:default nil
-           :doc "nil As set (every pattern its own style), :off (those that follow the pads don't move), or a style (routing.zone-patterns/styles)"}
-   :pending {:default nil
-             :doc "{:id :style :at-beat :bar?}: a switch waiting for its beat (routing.zone-patterns/schedule-style); the show clock plays it from that beat until :show-clock/pattern-due commits it"}})
 
 (defstate zone-group-ui
   "UI state for zone group selection.
@@ -487,7 +477,7 @@
 
 (def show-config-keys
   "The [:config] keys a show carries."
-  [:preview :input :cue :pattern-pads :default-target :vibes])
+  [:preview :input :cue :default-target :vibes])
 
 (def machine-config-keys
   "The [:config] keys this machine's settings.edn carries, never a show."

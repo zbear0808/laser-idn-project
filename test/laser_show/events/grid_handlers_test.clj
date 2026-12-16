@@ -333,3 +333,17 @@
       (let [result (grid/handle (assoc on-result :error "Tunnel.edn isn't a cue." :state saved-show))]
         (is (= (get-in saved-show [:chains :cue-chains]) (get-in result [:state :chains :cue-chains])))
         (is (= "Tunnel.edn isn't a cue." (get-in result [:state :ui :notice :text])))))))
+
+(deftest svg-drop-loads-a-clip-test
+  (doseq [kind [:svg :ilda]]
+    (let [asked (grid/handle {:event/type :grid/drop-file :kind kind :path "/logos/club.svg" :col 2 :row 1 :state saved-show})]
+      (is (= {:event/type :ilda/chosen :file-path "/logos/club.svg"
+              :then {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id}}
+             (:dispatch asked))
+          (str kind))))
+  (let [file {:sha "9f2c" :name "club.svg" :frames 1}
+        after (:state (grid/handle {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id
+                                    :item-id :ilda :params {:file file} :state saved-show}))
+        item (get-in after [:chains :cue-chains [2 1] :items 0])]
+    (is (= [:ilda file] [(:preset-id item) (get-in item [:params :file])]))
+    (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))

@@ -1,36 +1,28 @@
 (ns laser-show.routing.step-grid
-  "The step grid: a zone pattern of style Steps, its :zones the rows and its
-   :steps the refs lit on each step ([] a rest). Pure: each edit takes and
-   returns its params in normal form (a step names only rows, each once, in
-   row order), unchanged when it can't apply. A grid is found by its
-   pattern's id (locate-pattern)."
-  (:require [laser-show.animation.chains :as chains]
-            [laser-show.common.util :as u]
+  "The step grid: a cue's target steps (routing.target-steps), its :rows the
+   rows and its :steps the refs lit on each step ([] a rest). Pure: each edit
+   takes and returns the steps in normal form (a step names only rows, each
+   once, in row order), unchanged when it can't apply."
+  (:require [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.target-steps :as target-steps]
+            [laser-show.routing.targets :as targets]))
 
-(def min-length "The shortest grid." 1)
-(def max-length "The longest grid (Z6-Q4 A)." 64)
 (def new-length "A new grid's length, at 2 steps a beat a bar of eighths (Z6-Q1 A)." 8)
 
-(def start-styles
-  "What a grid can start from (08 §7): Z5's styles that light places, then
-   Center-out and All on."
-  [:alternate :chase :ping-pong :random :center-out :all-on])
-
 (defn rows
-  "A grid's rows, top to bottom: its :zones, each once."
+  "A grid's rows, top to bottom: its :rows, each once (targets/steps-rows)."
   [params]
-  (vec (distinct (filter keyword? (:zones params)))))
+  (targets/steps-rows params))
 
 (defn- steps
   [params]
-  (mapv #(if (sequential? %) (vec %) []) (zone-remap/grid-steps params)))
+  (mapv #(if (sequential? %) (vec %) []) (target-steps/grid-steps params)))
 
 (defn length
   "How many steps a grid has."
   [params]
-  (count (zone-remap/grid-steps params)))
+  (count (target-steps/grid-steps params)))
 
 (defn fit-cursor
   "The cursor [row step] moved inside the grid params is, as longs; a nil
@@ -41,35 +33,14 @@
     [(max 0 (min last-row (long (or r 0))))
      (max 0 (min last-step (long (or s 0))))]))
 
-(defn grid?
-  "Is params a step grid with steps (a pattern of style Steps that has some)?"
-  [params]
-  (and (= :steps (:style params)) (pos? (length params))))
-
-(defn locate-pattern
-  "{:effect-path :instance} of the zone pattern with id instance-id in
-   owner-items, groups searched too; nil unless it is one."
-  [owner-items instance-id]
-  (when (and (uuid? instance-id) (sequential? owner-items))
-    (let [items (vec owner-items)]
-      (when-let [path (chains/find-path-by-id items instance-id)]
-        (let [fx (chains/get-item-at-path items path)]
-          (when (= :zone-pattern (:effect-id fx))
-            {:effect-path path :instance fx}))))))
-
-(defn- in-row-order
-  [rows refs]
-  (let [lit (set refs)]
-    (filterv lit rows)))
-
 (defn normalize
   "params with its rows once each and each step only rows, once each, in
    row order (08 invariant 2)."
   [params]
   (let [rs (rows params)]
     (assoc params
-           :zones rs
-           :steps (mapv #(in-row-order rs %) (steps params)))))
+           :rows rs
+           :steps (mapv #(target-steps/in-row-order rs %) (steps params)))))
 
 (defn lit?
   "Does ref light on step of the grid?"
@@ -103,14 +74,11 @@
    end, shorter cuts the end."
   [params n]
   (if (number? n)
-    (let [n (max min-length (min max-length (long n)))
+    (let [n (max target-steps/min-length (min target-steps/max-length (long n)))
           ss (steps params)
           l (count ss)]
       (normalize (assoc params :steps (if (<= n l) (subvec ss 0 n) (into ss (repeat (- n l) []))))))
     params))
-
-(defn- row-ref? [ref]
-  (and (keyword? ref) (not= :lane/lasers ref)))
 
 (defn next-row
   "The row + Row adds: the first of Left, Right, then each of lasers' own
@@ -122,28 +90,28 @@
 
 (defn add-row
   "ref as a new row at the bottom, unlit; refused for a row already there
-   and for Every laser, which can't be a row (S-4)."
+   and for a ref that isn't a keyword."
   [params ref]
-  (if (and (row-ref? ref) (not (some #{ref} (rows params))))
-    (normalize (assoc params :zones (conj (rows params) ref)))
+  (if (and (keyword? ref) (not (some #{ref} (rows params))))
+    (normalize (assoc params :rows (conj (rows params) ref)))
     params))
 
 (defn remove-row
   "ref's row gone, and out of every step."
   [params ref]
   (if (some #{ref} (rows params))
-    (normalize (assoc params :zones (filterv #(not= ref %) (rows params))))
+    (normalize (assoc params :rows (filterv #(not= ref %) (rows params))))
     params))
 
 (defn replace-row
   "Row old as new, in its place, every step that lit old lighting new;
-   refused when new is a row already (or Every laser)."
+   refused when old is no row, or new is a row already or isn't a keyword."
   [params old new]
   (let [rs (rows params)]
-    (if (and (some #{old} rs) (row-ref? new) (not (some #{new} rs)))
+    (if (and (some #{old} rs) (keyword? new) (not (some #{new} rs)))
       (let [swap #(if (= old %) new %)]
         (normalize (assoc params
-                          :zones (mapv swap rs)
+                          :rows (mapv swap rs)
                           :steps (mapv #(mapv swap %) (steps params)))))
       params)))
 
@@ -158,7 +126,7 @@
       (let [j (max 0 (min (dec (count rs)) (+ i (long delta))))]
         (if (= i j)
           params
-          (normalize (assoc params :zones (u/insert-at (u/remove-at rs i) j ref))))))))
+          (normalize (assoc params :rows (u/insert-at (u/remove-at rs i) j ref))))))))
 
 (defn fill-row
   "ref's row lit on every every-th step from the first (every 1, 2 or 4:
@@ -207,83 +175,36 @@
       params
       (normalize (assoc params :steps (vec (take n (drop (mod (- (long by)) n) (cycle ss)))))))))
 
-(defn center-out
-  "n steps over rows from the middle out: the middle row (the middle two
-   with an even count), then the pair one further out, and so on, then the
-   middle again."
-  [rows n]
-  (let [c (count rows)]
-    (if (zero? c)
-      (vec (repeat n []))
-      (let [lo (quot (dec c) 2)
-            hi (quot c 2)
-            rings (vec (for [i (range (inc lo))]
-                         (in-row-order rows [(nth rows (- lo i)) (nth rows (+ hi i))])))]
-        (mapv #(nth rings (mod % (count rings))) (range n))))))
-
 (defn from-style
-  "params with n steps of style over its rows, each in row order: the lit
-   styles' lit-set, Center-out or All on; any other style gives rests."
+  "params with n steps of style over its rows (target-steps/fill)."
   [params style n]
-  (let [rs (rows params)
-        n (max min-length (min max-length (long n)))]
-    (normalize
-     (assoc params :steps
-            (case style
-              :center-out (center-out rs n)
-              :all-on (vec (repeat n rs))
-              (mapv #(in-row-order rs (zone-remap/lit-set style params rs %)) (range n)))))))
+  (normalize (assoc params :steps (:steps (target-steps/fill (assoc params :rows (rows params)) style n)))))
 
-(defn- every-laser-rows
-  [lasers]
-  (if (<= (count lasers) 1) [:auto/left :auto/right] (mapv rig/laser-ref lasers)))
-
-(defn grid-rows
-  "refs as a grid's rows, each once: Every laser becomes a row per laser of
-   lasers (or Left and Right for one or none)."
-  [refs lasers]
-  (let [refs (vec (distinct (filter keyword? refs)))]
-    (if-not (some #{:lane/lasers} refs)
-      refs
-      (vec (distinct (mapcat #(if (= :lane/lasers %) (every-laser-rows lasers) [%]) refs))))))
-
-(defn became-rows
-  "The rows Every laser became in grid-rows, for the window's note; nil
-   when refs don't hold it."
-  [refs lasers]
-  (when (some #{:lane/lasers} refs)
-    (let [own (set refs)]
-      (filterv #(not (contains? own %)) (grid-rows refs lasers)))))
-
-(defn as-grid
-  "params as a step grid: a grid, or one that was, keeps its steps; another
-   pattern gets rows from its zones and 8 steps of its style, so it plays the
-   same; a style a grid can't copy starts as Alternate."
-  [params lasers]
-  (cond
-    (grid? params) (normalize params)
-    (pos? (length params)) (normalize (assoc params :style :steps))
-    :else
-    (let [style (:style params)
-          from (if (contains? #{:alternate :chase :ping-pong :random} style) style :alternate)]
-      (-> (assoc params :zones (grid-rows (:zones params) lasers))
-          (from-style from new-length)
-          (assoc :style :steps :follow-pads? false)))))
+(defn from-target
+  "A cue's new steps, from its own target t: t's refs as the rows when it
+   names 2 or more, else target-steps/defaults' rows; new-length steps of
+   Alternate at 2 steps a beat."
+  [t]
+  (let [t (targets/normalize-target t)]
+    (from-style (assoc target-steps/defaults
+                       :rows (if (vector? t) t (:rows target-steps/defaults))
+                       :rate 2.0)
+                :alternate new-length)))
 
 (defn copy
-  "What Copy keeps of a grid: {:zones (its rows) :steps}."
+  "What Copy keeps of a grid: {:rows :steps}."
   [params]
   (let [p (normalize params)]
-    {:zones (:zones p) :steps (:steps p)}))
+    {:rows (:rows p) :steps (:steps p)}))
 
 (defn paste
   "clip pasted into params: its missing rows added at the bottom, its steps
    lighting each ref where it did, its length; the other rows go dark."
-  [params {clip-rows :zones clip-steps :steps}]
+  [params {clip-rows :rows clip-steps :steps}]
   (if (and (sequential? clip-steps) (seq clip-steps))
     (let [rs (rows params)
-          added (into rs (comp (filter row-ref?) (remove (set rs))) clip-rows)]
-      (normalize (assoc params :zones added :steps (vec (take max-length clip-steps)))))
+          added (into rs (comp (filter keyword?) (remove (set rs))) clip-rows)]
+      (normalize (assoc params :rows added :steps (vec (take target-steps/max-length clip-steps)))))
     params))
 
 (defn cell-at

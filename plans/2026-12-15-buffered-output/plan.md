@@ -1,0 +1,270 @@
+# Buffered output: a pull engine for FIFO DACs
+
+**Status:** Ready (2026-12-15)   **Last verified against:** 416d1619
+**Depends on:** none   **Supersedes:** none   **Related findings:** brief-plans.md (reviewer reports, 2026-12-15)
+
+The two add-on plans (FB4/FB3, ILW) follow the contract in §7.1. This plan owns it.
+
+## Start here
+Nothing is built yet. Before any code, the owner answers §11. Then Phase 0 commits the contract doc changes and the pins (§8.1). Read the brief (`brief-plans.md`), then §1 and §7.1.
+
+## 1. Current behaviour (file:line)
+
+All paths are under `src/laser_show/` unless they say otherwise.
+
+**Driver map.**
+- Required keys: `[:open :send-frame! :close!]` plus data keys (`output/driver.clj:25-28`). Optional fns: `[:ready? :on-error :discover :describe :status]` (`output/driver.clj:31`). `validate` checks only that they are fns (`output/driver.clj:61-89`).
+- The descriptor copied into app state has `:capabilities` and nothing for pacing (`output/driver.clj:134-142`). `:capabilities` is fixed when the add-on loads: `{:scan-rate {...} :max-points-per-frame n}` (`docs/OUTPUT_DRIVERS.md:47`), read by `frame-limit` (`output/driver.clj:205-214`).
+- `:open` gets `ctx {:id :scan-rate :fps :cancelled?}` (`backend/streaming_engine.clj:445-446`). The session it returns is opaque: the host reads nothing from it.
+- `:send-frame!` is `(send! session frame)`, two args, with no timing (`backend/streaming_engine.clj:232-238`).
+
+**Engine loop** (`backend/streaming_engine.clj:312-405`, `streaming-loop`).
+- It wakes on the show clock's tick (`:await frame-signal`, :327-329) or on its own deadline (:330). A device-paced driver (`:ready?` present, :317) is then polled every `READY_POLL_US` = 500 µs (:23-25, `await-ready!` :240-253) for at most one frame interval. If it never says ready, the tick is skipped (`:frames-skipped`, :345).
+- The frame is `(frame-provider)` with no arguments (:347). The loop sanitizes it and cuts it to `:max-points` (:352), then sends it.
+- `ctx` never says when the frame was rendered or when it will play. The frame's meta has `:tick :at-ns :fit` (:348; stamped by `stamp`, `backend/multi_engine.clj:89-91`), and the engine keeps it to itself (stats :362-364).
+- The dark tail on stop (`send-dark-tail!` :299-310, C-13) and the dark frame (`dark-frame!` :286-297) ask `:ready?` first.
+
+**Frame provider** (`backend/multi_engine.clj:177-198`). It reads `show-time/latest`, the snapshot the show clock publishes at 60 Hz (`services/show_clock.clj:225-226` stamps `:at-ns`). It calls `projector-frame` (:127-144) → `show-frame` (:146-173): the composed frame, then calibration, then `guard-safety` (:93-102). The frame's length is whatever the cues drew. Fit-guard thins it to `⌊scan-rate / min-fps⌋` (`animation/fit_guard.clj:46-51`, `guard` :196) only as a ceiling, never to fill the time until the next send.
+
+**Scan rate.** It is fixed per engine (`streaming_engine.clj:104`). It is part of `fingerprint` (`backend/output_runtime.clj:31-36`), so editing it restarts the stream: `sync!` (:134-147) stops the stale engine and starts a fresh one.
+
+**LSPS** (`output/lsps.clj`). It is one-way UDP. The header is 20 bytes (`put-header!` :60-71, `HEADER_BYTES` :20; `docs/OUTPUT_DRIVERS.md:444-466`). The duration comes from the requested scan rate (`lsps.clj:141-143`). The socket never reads.
+
+**Lead.** Each add-on keeps its own lead: FB4 80 ms, ILW 60 ms (brief; in the add-on repos). The host has no such setting. Projector keys are listed at `state/domains.clj:277-281`.
+
+**Tests that pin today's behaviour:**
+- `streaming-engine-test/device-paced-driver-waits-for-ready-test` (`test/laser_show/backend/streaming_engine_test.clj:617`) and `device-paced-driver-skips-a-tick-test` (:642).
+- `sent-frames-golden-test/sent-frames-as-recorded-test` (`test/laser_show/backend/sent_frames_golden_test.clj:95`).
+- `lsps-test/three-point-frame-bytes-test` (`test/laser_show/output/lsps_test.clj:89`) and the other byte tests there.
+- The walk's `next-step` (`test/laser_show/backend/output_runtime_walk_test.clj:272-295`) and `walk-driver` (:79-113).
+- The TLA+ step table (`.agents/skills/verify-output-lifecycle/SKILL.md:36-87`; `LoopReady` :48 and `DarkReady` :59 model `:ready?`).
+
+## 2. Root cause
+The send loop is built for IDN: a 60 Hz push of one frame of whatever length, with a yes/no `:ready?`. A FIFO DAC needs three things the host doesn't give it:
+1. how many points to send now (queue depth against a target);
+2. when those points will play, so the frame can be rendered for that moment;
+3. a frame long enough to cover the gap.
+
+Each add-on therefore guesses its fill open-loop, keeps a long lead, and repeats whole frames. Everything the host needs is already measured inside the add-ons. The contract just has no key to hand it over.
+
+## 3. Reuse / extend
+| Existing thing (file:line) | How it's reused |
+|---|---|
+| `optional-fns` and `validate` (`output/driver.clj:31,61`) | gain `:buffer-state` and `:session-info`. The validator rejects a driver that has both `:ready?` and `:buffer-state` |
+| `descriptor` (`output/driver.clj:134`) | gains `:buffered?`, data the UI can see |
+| `frame-limit` (`output/driver.clj:205`) | becomes the static cap. The session's `:max-points-per-frame` lowers it per session |
+| `streaming-loop` (`streaming_engine.clj:312`) | the push branch stays as it is. A pull branch is a sibling fn (§4) that shares `send-frame!`, the error/recovery `catch` and the dark tail |
+| `send-frame!` (`streaming_engine.clj:232`) | passes the new `ctx` as a third argument |
+| `frame-rules/sanitize-frame` (call at `streaming_engine.clj:352`) | still runs on every frame, pull or push, at the same place |
+| `fit-guard/budget` (`animation/fit_guard.clj:46`) | its ceiling stays. The point budget is a floor that the pull path fills up to, never above the ceiling or the frame limit |
+| `create-projector-frame-provider` (`multi_engine.clj:177`) | takes an optional request map `{:point-budget n :present-at-ns t}`; called with no arguments it behaves as today |
+| `stamp` (`multi_engine.clj:89`) | is reused for meta. `:present-at-ns` joins `:tick :at-ns` |
+| `recording-driver` (`test/laser_show/output/recording_driver.clj`) | gains a simulated FIFO (queue drained at the scan rate) for the engine tests and the walk |
+| `lsps_receiver.clj` (`test/laser_show/output/`) | gains the optional reply, as a fake bridge |
+| `handle-projectors-update-settings` (`events/handlers/projector.clj:364`) | carries `:lead-ms`, clamped like `clamp-scan-rate-update` (:358-362) |
+
+## 4. Changes per namespace
+- `laser-show.output.driver` (existing, `output/driver.clj`):
+  - `optional-fns` (:31) gains `:buffer-state` and `:session-info`.
+  - `validate` (:61) adds the rule "`:ready?` and `:buffer-state` exclude each other".
+  - `descriptor` (:134) adds `:buffered? (fn? (:buffer-state driver))`.
+  - NEW `sanitize-buffer-state [x] -> map|nil` and NEW `sanitize-session-info [x] -> map|nil` use `cue-timing/finite` (AGENTS § Bad values), in the style of `sanitize-status` (:385).
+- `laser-show.backend.streaming-engine` (existing):
+  - `create-driver-engine` (:87) takes a NEW `:lead-ms` option and gains a NEW `:session-info (atom nil)` field.
+  - `open-session!` (:440) calls `:session-info` once after `:open` returns, on the streaming thread. It stores the sanitized result and keeps today's values when the result is nil.
+  - `send-frame!` (:232) calls `(send! session frame ctx)`.
+  - NEW `pull-loop [engine session owner]` is the pull branch, chosen in `run-engine` (:479) when the driver has `:buffer-state`.
+  - NEW `pull-step [buffer-state lead-ms info now-ns] -> {:budget n :present-at-ns t :wake-at-ns t}` is a pure decision, unit-tested by table (§7.2).
+  - `dark-frame!` (:286) and `send-dark-tail!` (:299): a pull driver gets its tail without a ready wait.
+  - `update-stats` (:255) gains `:queued-points :lead-us :underruns`.
+- `laser-show.backend.multi-engine` (existing, **safety stage**):
+  - The provider fn (:179) takes an optional request.
+  - `show-frame` (:146) and `test-pattern-frame` (:115) fill to `:point-budget` inside the fn passed to `guard-safety`, so the safety zone still runs last on the filled frame.
+  - `stamp` (:89) adds `:present-at-ns` and `:point-budget`. It needs a `Safety-reviewed:` trailer (§11 Q4).
+- `laser-show.animation.point-budget` (NEW, pure): one fn, `fill [frame budget cap] -> frame`. It repeats the whole frame until it reaches at least `budget` points, never more than `cap`. It sits in `animation/` because it is per-frame math with no I/O, beside `fit_guard.clj`. It is a new ns because neither `fit_guard` (which thins) nor `frame_rules` (sanitizing, safety stage) owns lengthening.
+- `laser-show.backend.output-runtime` (existing): `fingerprint` (:31) is unchanged. `:lead-ms` is left out of it, so an edit doesn't restart the engine: the engine reads it live from the snapshot's `:engine-inputs` (`multi_engine.clj:30-51` already carries `:projectors`).
+- `laser-show.output.lsps` (existing):
+  - `put-header!` (:60) writes a 24-byte header with NEW `present-in-us` at offset 20.
+  - NEW optional reply reader: a daemon thread of the driver's own, under §1.10's rules, started in `open` (:109) when the NEW field `:listen-replies?` is on.
+  - NEW `:buffer-state`, which reads the reply atom.
+  - NEW `:session-info`, which returns the bridge's reported scan rate.
+- `laser-show.state.domains` (existing, :277-281): the projector doc gains `:lead-ms` (default `DEFAULT_LEAD_MS` = 30, NEW, in the projector constructor `events/handlers/projector.clj:58,70,109`).
+- `laser-show.views.tabs.projectors` (existing, `views/tabs/projectors.clj:181` area): a Lead (ms) spinner, shown when the driver descriptor's `:buffered?` is true. It gets a stable `:id`.
+- `docs/OUTPUT_DRIVERS.md`, per section:
+  - §1.2 table (:41-56): rows for `:buffer-state` and `:session-info`, the new `:send-frame!` arity, and the `:open` row.
+  - §1.4 "each frame" (:92) gets a pull row.
+  - NEW §1.6a "Buffered drivers (`:buffer-state`)", with the table from §7.2.
+  - §1.7 C-1 notes the budget-filled frame. C-3 and C-7 add `:buffer-state` and `:session-info`. NEW C-14 (§7.1). C-13's last sentence changes.
+  - §3.2 (:448-466) gets the new header row. §3.3 examples are recomputed. NEW §3.7 "Replies".
+  - §3.2's close paragraph (:483) keeps scan rate in the restart list.
+
+## 5. State placement
+| Key / path | Lives in | Written by | Undo/dirty? |
+|---|---|---|---|
+| `[:projectors id :lead-ms]` | document (rig file, beside `:scan-rate`) | `handle-projectors-update-settings` (`projector.clj:364`), dispatched from `views/tabs/projectors.clj` (NEW spinner) | yes, like `:scan-rate` |
+| driver descriptor `:buffered?` | app state `[:backend :drivers …]` (copied by `descriptors`, `driver.clj:144`) | the driver registry at load | no |
+| engine `:session-info` | runtime atom in the engine map | the streaming thread (`open-session!`) | no |
+| engine stats `:queued-points :lead-us :underruns` | runtime atom `:stats` (`streaming_engine.clj:44`) | streaming thread; published by `publish-status!` (`output_runtime.clj:271`) every 250 ms | no |
+| LSPS reply atom | runtime, in the LSPS session | LSPS's reply thread | no |
+
+No async app-state writes. Engines read `:lead-ms` from the published snapshot, never from `state/get-raw-state` per tick.
+
+## 6. Events and effects
+| Event / effect key | Exists? | Dispatched from (file:line) | Pure? |
+|---|---|---|---|
+| `:projectors/update-settings` with `:updates {:lead-ms n}` | yes (`projector.clj:744`) | `views/tabs/projectors.clj` (NEW spinner beside `:181`) | yes |
+
+No new effect: the engines pick the change up from the next snapshot.
+
+## 7. Data examples and invariants
+
+### 7.1 The contract (lands in `docs/OUTPUT_DRIVERS.md` first)
+
+```clojure
+;; driver map, NEW optional keys
+{:buffer-state (fn [session now-ns]
+                 {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :measured? false})
+ :session-info (fn [session]
+                 {:scan-rate 29970 :max-points-per-frame 4096 :points-multiple 383})}
+
+;; :send-frame! is now (fn [session frame ctx]), for every driver
+ctx {:tick 812 :rendered-at-ns 9100000000 :present-at-ns 9140000000 :point-budget 1200}
+;; push drivers get :point-budget nil and :present-at-ns = :rendered-at-ns
+```
+
+Rules:
+- `:buffer-state` runs only on the streaming thread (C-3), returns at once from what the session knows, and may throw `{:reopen? true}`. A value that isn't finite (`##NaN`, text) counts as missing. A missing result means "unknown": the engine waits 1 ms and asks again, and after `KEEPALIVE` rules (`streaming_engine.clj:59-85`) it sends a frame anyway.
+- `:session-info` runs once per session, right after `:open`. The host renders for its `:scan-rate` and caps frames at `min(capabilities max, info max)`. It rounds `:point-budget` up to a multiple of `:points-multiple`, then down when that passes the cap.
+- **C-14 (NEW).** A driver with `:buffer-state` gets frames only when its queue is below the target. Every frame still went through calibration → budget fill → safety zone → sanitize → cut (C-1, C-12), in that order.
+
+### 7.2 `pull-step` examples (scan 30 kpps, lead 30 ms → target 900 points, cap 4096, multiple 1)
+
+| queued | capacity | → budget | present-at (from now) | next wake |
+|---|---|---|---|---|
+| 900 | 4096 | 0 (no send) | — | when queued hits 900 − 30 (1 ms of points): now + 1 ms |
+| 300 | 4096 | 600 | now + 10 ms (300/30k) | after the send, at once re-asked |
+| 0 (underrun) | 4096 | 900; `:underruns` +1 | now | at once |
+| 4000 | 4096 | 0 | — | now + (4000 − 870)/30k ≈ 104 ms, capped at 1 frame interval |
+| 300, multiple 383 | 4096 | 766 (2 × 383) | now + 10 ms | at once |
+
+Invariants:
+- budget ≤ capacity − queued;
+- budget ≤ the frame limit;
+- budget = 0 while queued ≥ target;
+- present-at ≥ now;
+- the engine never sends more often than every 1 ms;
+- a send happens at least every `MAX_GAP_MS` = 200 ms while running, even with budget 0, as a frame of at least the multiple, so the C-5 stuck check and keepalive still hold.
+
+### 7.3 `point-budget/fill`
+| frame (n points) | budget | cap | → points |
+|---|---|---|---|
+| 200 | 600 | 4096 | 600 (3 copies) |
+| 250 | 600 | 4096 | 750 (3 copies, whole frames only) |
+| 0 (`[]`) | 600 | 4096 | 0: dark stays dark; the engine sends `[]` |
+| 3000 | 600 | 4096 | 3000 (never shortened) |
+| 3000 | 4000 | 4096 | 3000 (a second copy would pass the cap) |
+
+Invariant: the output is the input repeated k ≥ 1 times. It adds no point position or colour that wasn't in the frame.
+
+### 7.4 LSPS header (24 bytes) and reply
+Offsets 0–19 as today (`docs/OUTPUT_DRIVERS.md:450-461`), then offset 20, 4 bytes: `present-in-us`, unsigned, µs from this packet's send to when its frame's first point should play (0 for push, empty or close).
+
+Example 1 becomes 54 bytes: the header ends `… 00 00 00 50 | 00 00 9C 40` (present in 40,000 µs). The version stays `1` (AGENTS § No Users Yet).
+
+Reply (bridge → sender's source port, optional, ≤ 1 per 5 ms):
+`"LSPR" | version 1 | flags 0 | 2 pad | u32 queued-points | u32 capacity-points | u32 scan-rate | u32 echo of last frame number`, 24 bytes.
+
+Without replies within 1 s, LSPS's `:buffer-state` returns nil. The engine then falls back to push timing (§7.1, missing).
+
+## 8. Tests (named test vars + fixtures)
+
+### 8.1 Pins, Phase 0, before any code
+- `sent-frames-golden-test/sent-frames-as-recorded-test` stays green for push drivers through every phase (IDN and LSPS frame content are unchanged). The LSPS bytes change on purpose in Phase 3, together with `lsps-test/three-point-frame-bytes-test` (:89).
+- NEW `streaming-engine-test/push-driver-unchanged-by-pull-test`: a recorded push driver's send times and frames on a fixed fake clock, recorded before Phase 1.
+
+### 8.2 New tests
+- `driver-test/buffer-state-and-ready-exclude-test`, `driver-test/descriptor-says-buffered-test`, `driver-test/sanitize-buffer-state-rejects-nan-test`.
+- `streaming-engine-test/pull-step-table-test` (§7.2 rows), `pull-driver-fills-to-lead-test` (fake FIFO recording driver at 30 kpps: queue held within target ± 1 ms of points over 2 s, no underrun), `pull-driver-gets-present-at-test`, `session-info-scan-rate-sets-budget-test`, `pull-driver-keepalive-within-max-gap-test`, `pull-buffer-state-throws-reopen-test`, `pull-stop-sends-dark-tail-test` (C-13).
+- `point-budget-test/fill-table-test` (§7.3), `point-budget-test/fill-adds-no-new-points-test` (property, seeded, `POINT_BUDGET_FUZZ_SEED`).
+- `multi-engine-test/budget-fill-runs-before-safety-zone-test`: a frame with points outside the zone, filled, comes out clipped in every copy.
+- `lsps-test/header-carries-present-in-us-test`, `lsps-test/reply-drives-buffer-state-test` (with `lsps_receiver` replying), `lsps-test/no-reply-means-push-test`.
+- `projector-handlers-test/lead-ms-clamps-test` (clamped to 5–250 ms; NaN and text are dropped).
+- TestFX: `ui-test.projectors-test/lead-spinner-only-for-buffered-driver-test`.
+- `services.open-sweep-test` fixture gains `:lead-ms`.
+
+### 8.3 `output-runtime-walk-test` (AGENTS § Output lifecycle)
+- Projector `:b` becomes a pull driver: `walk-driver` (:79) adds a fake FIFO `:buffer-state`.
+- NEW steps in `next-step` (:272), carving its ranges:
+  - `{:step :throw-buffer-state :id :kind (:plain :reopen)}`
+  - `{:step :block-buffer-state :id :ms}` (a contract breach; C-5 must still report it)
+  - `{:step :nan-buffer-state :id}`
+  - `{:step :edit-lead :id :value}` (must not restart the engine: registry identity is checked)
+- Checks:
+  - `check-sessions` (:449) asserts no `:buffer-state` call after `:close!` (C-3, C-8);
+  - a new check asserts the queue never overfills capacity.
+- The integrator runs `OUTPUT_WALK_SEEDS=200`.
+
+### 8.4 verify-output-lifecycle
+The model must change (`docs/FORMAL_VERIFICATION.md`):
+- `OutputEngine.tla` gains `LoopBufferState` and `LoopBufferStateThrows`, which replace `LoopReady`/`LoopReadyThrows` for a pull engine.
+- `DarkReady` gets no pull twin: the tail asks nothing.
+- The step table at `SKILL.md:48-49,59` gets the new rows, and the sync commit moves.
+- P2 extends to "no `:buffer-state` after close or reopen throw".
+- Run `clj -M:tlc .agents/skills/verify-output-lifecycle` before and after. A changed Recorded cell is drift to fix in the model, unless the replay shows a code bug.
+
+## 9. Out of scope / alternatives considered
+- **Resending a frame during a host stall** (the DAC keeps looping the last points while the frame provider is stuck): out of scope. §11 Q5 asks.
+- **A live scan-rate change without a restart:** it stays in `fingerprint`. That would need a `:set-scan-rate!` key and a model change; a later plan.
+- **Fit-guard following the session's actual scan rate:** it reads routing's requested rate (`routing/rig.clj:418`). The difference is the device's rounding (< 1 % in the brief's cases), so it waits.
+- **`:open` returning `{:session :info}`:** rejected. It changes every driver's `:open`, and the host would unwrap an opaque value. A separate `:session-info` key costs one call.
+- **Fill after the safety zone, in the engine:** rejected. It is simpler, but the safety zone would no longer be the last stage of the frame (AGENTS § Safety Stage).
+- **Resampling to the exact budget, instead of whole copies:** it changes the draw speed of the content. Whole copies keep it; the queue absorbs the overshoot.
+- **Rendering ahead** (a show-clock lookahead so frames are rendered for `present-at`): §11 Q1.
+- **Replace or refactor:** refactor in place. The push loop stays. Pull is a sibling fn chosen at `run-engine`, so the push path's tests and the TLA+ push steps keep holding.
+
+## 10. Lanes and merge order
+Phase order: 0 (doc and pins) → 1 (driver keys, engine pull, fill) → 2 (lead-ms setting and UI) → 3 (LSPS header and reply) → 4 (walk test and TLA+). Phases 2 and 3 can run in parallel after 1.
+
+| Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
+|---|---|---|---|---|
+| contract | `buffered-output/contract` | `docs/OUTPUT_DRIVERS.md`, the pin tests §8.1 | `sent-frames-golden-test`, NEW push pin | — |
+| engine | `buffered-output/engine` | `output/driver.clj`, `backend/streaming_engine.clj`, `backend/multi_engine.clj` (safety, owner yes), `animation/point_budget.clj`, `recording_driver.clj`, all built-in `:send-frame!` arities (`idn/driver.clj`, `output/lsps.clj` arity only) | `-n laser-show.backend.streaming-engine-test`, `driver-test`, `point-budget-test`, `multi-engine-test` | contract |
+| lead | `buffered-output/lead` | `state/domains.clj`, `events/handlers/projector.clj`, `views/tabs/projectors.clj`, open-sweep fixture | `projector-handlers-test`, `projectors-test` (UI) | engine |
+| lsps | `buffered-output/lsps` | `output/lsps.clj` header and reply, `test/.../lsps_receiver.clj`, `lsps_test.clj` | `-n laser-show.output.lsps-test` | engine |
+| lifecycle | `buffered-output/lifecycle` | `output_runtime_walk_test.clj`, `.agents/skills/verify-output-lifecycle/*` | walk at default seeds; `clj -M:tlc …` | engine, lsps |
+
+The add-on repos' plans merge after `engine` lands on master (they need the 3-arg `:send-frame!` and the new keys). The integrator runs the full gate, the 200-seed walk and the timing tests alone.
+
+## 11. Questions for the owner
+- **Q1 Render ahead?** Today a frame is drawn for "now" and a FIFO plays it `lead-ms` later, so a buffered laser trails the beat by its lead (about 30 ms here, against 60–80 ms today). Options:
+  - (a) ★ No render-ahead in this plan. Drivers get `:present-at-ns`, and the shorter, measured lead cuts the trail. Cost: a small fixed lag remains. It blocks nothing.
+  - (b) A per-projector show-time offset: the provider renders the snapshot's cues at `present-at`. Cost: one render per projector per send instead of per tick, so CPU grows with the projector count. It blocks Phase 1's provider shape.
+  - (c) The show clock renders ahead by the rig's largest lead and holds IDN frames back to match. Cost: every laser gets the largest lag, and IDN needs a delay line.
+- **Q2 Default lead:** the Lead (ms) a new buffered projector starts with.
+  - (a) ★ 30 ms, as most FIFOs run with measured fill;
+  - (b) 60 ms, today's ILW value and safer on Wi-Fi;
+  - (c) per driver, from `:capabilities :lead-ms`.
+
+  It blocks Phase 2.
+- **Q3 Lead range in the UI:** (a) ★ 5–250 ms; (b) 10–100 ms. It blocks Phase 2.
+- **Q4 Budget fill inside `guard-safety`'s fn** (`backend/multi_engine.clj`, a safety-stage file). Repeating a frame adds no new positions, and the safety zone still runs on the result.
+  - (a) ★ Yes, with a `Safety-reviewed:` trailer;
+  - (b) No: buffered drivers repeat frames themselves, as today.
+
+  It blocks Phase 1.
+- **Q5 Keep looping during a host stall?** When the frame provider is stuck or throws, should a buffered laser keep drawing its last frame (lit) until `MAX_GAP_MS`, instead of going dark?
+  - (a) ★ No: it goes dark as today (a failure goes dark);
+  - (b) Yes, up to 200 ms. That changes the "failure goes dark" invariant and needs a safety review.
+
+  It blocks nothing.
+- **Q6 LSPS replies on by default?**
+  - (a) ★ Off: a new field `:listen-replies?`, false;
+  - (b) On: a bridge that doesn't reply costs nothing, but the socket then listens on every LSPS stream.
+
+  It blocks Phase 3.
+
+Reply all ★, or name the ids you'd change.
+
+## Owner answers
+
+2026-12-15: all ★ (the owner). Every Q in this plan takes its ★ option.

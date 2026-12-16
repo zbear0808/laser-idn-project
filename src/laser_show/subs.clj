@@ -295,21 +295,17 @@
   [context]
   (set (keys (fx/sub-val context get-in [:chains :effect-chains]))))
 
-(defn- effect-cell-stores
+(defn- effect-cell-holds-an-effect?
   [context col row]
-  (let [leaves (:leaves (fx/sub-ctx context stored-effect-cell col row))
-        ids (into #{} (map :effect-id) leaves)]
-    {:effect? (boolean (and (seq leaves)
-                            (not (and (= 1 (count leaves))
-                                      (faders/master-only?
-                                       {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))
-     :zone-pattern? (contains? ids :zone-pattern)}))
+  (let [leaves (:leaves (fx/sub-ctx context stored-effect-cell col row))]
+    (boolean (and (seq leaves)
+                  (not (and (= 1 (count leaves))
+                            (faders/master-only?
+                             {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))))
 
-(defn some-effect-cell?
-  "Does some effects-grid cell hold k: :effect? (an effect beyond the
-   master fader) or :zone-pattern?"
-  [context k]
-  (boolean (some (fn [[col row]] (k (fx/sub-ctx context effect-cell-stores col row)))
+(defn- some-effect-cell?
+  [context]
+  (boolean (some (fn [[col row]] (fx/sub-ctx context effect-cell-holds-an-effect? col row))
                  (fx/sub-ctx context effect-cells))))
 
 (defn effect-cell-display-data
@@ -342,7 +338,7 @@
    (vibes.faders/master-only?) not counting, so a new project's grid still
    shows the Effects tab's hint."
   [context]
-  (not (some-effect-cell? context :effect?)))
+  (not (some-effect-cell? context)))
 
 (defn effect-descriptors
   "{id descriptor} of every registered effect, its definition without its

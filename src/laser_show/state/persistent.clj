@@ -230,7 +230,6 @@
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
       (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
       (assoc-in [:grid :selected-cell] nil)
-      (assoc :pattern-pads (:pattern-pads initial))
       (update :projector-ui merge (select-keys (:projector-ui initial)
                                                [:active-projector :active-virtual-projector
                                                 :calibrating-projector-id :identify]))

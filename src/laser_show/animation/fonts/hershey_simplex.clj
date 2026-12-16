@@ -1,13 +1,13 @@
 (ns laser-show.animation.fonts.hershey-simplex
-  "The Hershey Simplex Roman font as data for laser text: one stroke per
-   line of each letter. The Hershey Fonts were created by Dr. A. V. Hershey at
-   the U. S. National Bureau of Standards; this format by James Hurt,
-   Cognition, Inc. Converted from futural.jhf (github.com/kamalmostafa/
-   hershey-fonts): x from the glyph's left edge, y up from the baseline.")
+  "The Hershey Simplex Roman font as laser text's strokes. The Hershey Fonts
+   were created by Dr. A. V. Hershey at the U. S. National Bureau of
+   Standards; this format by James Hurt, Cognition, Inc. From futural.jhf
+   (github.com/kamalmostafa/hershey-fonts) by scripts/stroke_fonts.clj: x
+   from the glyph's left edge, y up from the baseline.")
 
 (def cap-height
-  "The height of a capital letter in font units: A, H and I rise from the
-   baseline (0) to 21."
+  "The height of a capital letter in font units: from the baseline (0)
+   to 21."
   21)
 
 (def glyphs

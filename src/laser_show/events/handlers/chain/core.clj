@@ -66,6 +66,12 @@
       
       :chain/reset-params
       {:state (params/handle-reset-params state config event)}
+
+      :chain/update-mesh-node
+      {:state (params/handle-update-mesh-node state config event)}
+
+      :chain/set-mesh-size
+      {:state (params/handle-set-mesh-size state config event)}
       
       :chain/update-param
       {:state (params/handle-update-param state config event)}
@@ -76,9 +82,6 @@
       
       :chain/edit-ref-table
       {:state (params/handle-edit-ref-table state config event)}
-
-      :chain/edit-ref-list
-      {:state (params/handle-edit-ref-list state config event)}
 
       :chain/update-param-from-text
       {:state (params/handle-update-param-from-text state config event)}

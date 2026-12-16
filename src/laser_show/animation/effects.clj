@@ -162,9 +162,8 @@
         keyframes))
 
 (defn- create-spatial-keyframe-params
-  [keyframe-mod effect-def context]
-  (let [phase (kf/scroll-phase keyframe-mod context)
-        ks (extract-keyframe-param-keys keyframe-mod)
+  [keyframe-mod effect-def]
+  (let [ks (extract-keyframe-param-keys keyframe-mod)
         specs (u/map-into :key (:parameters effect-def))
         raw (sort-by :position (get keyframe-mod :keyframes []))
         keyframes (as-the-editor-shows raw ks specs)
@@ -175,7 +174,7 @@
                         animates? (and (every? #(number? (get-in % [:params k])) keyframes)
                                        (or (nil? spec) (and (numeric-param? spec) (first-of raw k number?))))]
                     (cond
-                      animates? [k {:type :unified-keyframe-param :keyframe-mod shown :param-key k :phase phase :active? true}]
+                      animates? [k {:type :unified-keyframe-param :keyframe-mod shown :param-key k :active? true}]
                       (numeric-param? spec) nil
                       :else (when-let [[v] (first-of keyframes k any?)] [k v])))))
           ks)))
@@ -198,8 +197,11 @@
 (defn- nan-number? [x]
   (and (number? x) (Double/isNaN (double x))))
 
-(defn- nan-value-step [_ _ v]
+(defn- nan-leaf-step [_ _ v]
   (if (nan-number? v) (reduced true) false))
+
+(defn- nan-value-step [_ _ v]
+  (if (or (nan-number? v) (and (map? v) (reduce-kv nan-leaf-step false v))) (reduced true) false))
 
 (defn- nan-param-step [_ k v]
   (if (or (nan-number? v) (and (map? v) (reduce-kv nan-value-step false v)))
@@ -279,7 +281,7 @@
                 spatial-driver? (and keyframe-enabled?
                                      (mod/keyframe-modulator-requires-per-point? effect-instance))
                 user-params (cond
-                              spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def (mod-context frame-ctx time-ms bpm))
+                              spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
                               keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
                               :else (:params effect-instance))
                 user-params (automated user-params effect-instance effect-def (:timing-ctx frame-ctx))
@@ -421,14 +423,19 @@
    constant for a number or a global modulator, a compiled fn for a per-point
    one; the first and last are IFn$DDLD, which at calls unboxed."
   [param-key params time-ms bpm ctx]
-  (let [param-val (get params param-key)
+  (let [raw (get params param-key)
+        param-val (if (and (mod/modulator-config? raw) (mod/knobbed? raw))
+                    (mod/with-knobs raw (mod-context ctx time-ms bpm))
+                    raw)
         point-count (:point-count ctx)]
     (cond
       (not (mod/modulator-config? param-val))
       (constant-resolver param-val)
       
       (mod/config-requires-per-point? param-val)
-      (if-let [compiled-fn (mod/compile-per-point-modulator param-val point-count)]
+      (if-let [compiled-fn (mod/compile-per-point-modulator
+                            param-val point-count
+                            (when (mod/reads-time-per-point? param-val) (base-context ctx time-ms bpm point-count)))]
         compiled-fn
         (let [base-ctx (base-context ctx time-ms bpm point-count)]
           (fn [x y idx]
@@ -462,18 +469,10 @@
                   :else item)))
         items))
 
-(defn choice-at
-  "The choice a modulated :choice parameter's value v picks: the one at
-   index ⌊v + 1e-9⌋, clamped to choices; nil for none."
-  [choices v]
-  (let [n (count choices)]
-    (when (pos? n)
-      (nth choices (max 0 (min (dec n) (long (Math/floor (+ (double v) 1e-9)))))))))
-
 (defn resolve-effect-params
   "An effect instance's parameters at timing-ctx as its transducer gets them,
-   resolved once, each in its declared range, a modulated choice picked by
-   index; a :modulatable? false one is its own. For zone-stage effects."
+   resolved once, each in its declared range; a :modulatable? false one is
+   its own. For zone-stage effects."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
         effect-def (get-effect effect-id)
@@ -483,14 +482,7 @@
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
         fixed (::fixed-keys (meta effect-def))
-        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))
-        resolved (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
-                                               (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
-                        own)]
-    (reduce (fn [params {:keys [key type choices modulatable?]}]
-              (let [v (get params key)]
-                (if (and modulatable? (= :choice type) (number? v))
-                  (assoc params key (choice-at choices v))
-                  params)))
-            resolved
-            (:parameters effect-def))))
+        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))]
+    (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
+                                  (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
+           own)))

@@ -155,6 +155,7 @@
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (deref entered 3000 false) "the start is under way")
       (dispatch! {:event/type :idn/stop-multi-streaming})
+      (is (events/flush!) "Stop is handled before the registry is read")
       (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000))))
   (is (dac/wait-for! every-sender-closed? 1000) "the engine that started got its close pair")
   (is (dac/quiet? *dac* 300) "nothing streams after Stop")

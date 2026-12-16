@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.state.cell-file :as cell-file]
+            [laser-show.state.ilda-files :as ilda-files]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support])
   (:import [java.io File]
@@ -161,6 +162,18 @@
     (is (= {:cell {:items [circle]} :name "Mine" :ilda-files {}}
            (cell-file/cue-of (pr-str {:type :cue-chain :name "Mine" :data {:items [circle]} :ilda-files {}}) "Mine.edn")))))
 
+(deftest svg-clip-cue-round-trip-test
+  (in-temp
+   (fn [^File dir]
+     (let [club (:file (ilda-files/read-file "test-resources/svg/rect.svg"))
+           cell {:name "Club" :items [(ilda-item club)]}
+           {:keys [path]} (cell-file/write! :cue (str dir) cell)]
+       (is (= "rect.svg" (:name club)))
+       (is (= #{"Club.edn" "rect.svg.ild"} (names dir)) "the drawn frame sits beside the cue as an .ild")
+       (ilda-support/empty-store!)
+       (is (= {:cell cell :name "Club"} (cell-file/read-file :cue path)))
+       (is (contains? (ilda-store/bytes-of [(:sha club)]) (:sha club)))))))
+
 (deftest list-folder-test
   (in-temp
    (fn [^File dir]
@@ -171,10 +184,12 @@
      (spit (io/file dir "Club.zip") "")
      (Files/write (.toPath (io/file dir "logo.ild")) (ilda-support/fixture-bytes "GHOST.ild")
                   ^"[Ljava.nio.file.OpenOption;" (make-array java.nio.file.OpenOption 0))
+     (spit (io/file dir "Ring.SVG") "<svg/>")
      (.mkdir (io/file dir "Loops"))
      (spit (io/file dir "notes.edn") "{:not :a-cue}")
      (is (= [{:name "Loops" :kind :folder} {:name "Club.zip" :kind :show}
-             {:name "logo.ild" :kind :ilda} {:name "Red.edn" :kind :effect} {:name "Tunnel.edn" :kind :cue}]
+             {:name "logo.ild" :kind :ilda} {:name "Red.edn" :kind :effect} {:name "Ring.SVG" :kind :svg}
+             {:name "Tunnel.edn" :kind :cue}]
             (mapv #(dissoc % :path) (:entries (cell-file/list-folder (str dir))))))
      (is (= (str (io/file dir "Loops")) (:path (first (:entries (cell-file/list-folder (str dir)))))))
      (is (re-find #"isn't there" (:error (cell-file/list-folder (str (io/file dir "gone")))))))))

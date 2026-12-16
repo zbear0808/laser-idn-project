@@ -1,11 +1,9 @@
 (ns laser-show.views.dialogs.step-grid-editor
-  "The step grid's own non-modal window, opened from a cue's Pattern chip, its pattern
-   window or an effects cell: a row per place, a column per step, click or drag to
-   paint, ⌘Z / ⇧⌘Z / ⌘Y undo and redo. Greyed out while the pattern's keyframes or the
-   show lock are on; the playhead and Now line come from the show clock's newest tick,
-   never app state."
+  "The steps window, a cue's own non-modal window, opened from its Target menu or its
+   grid cell's ⇄: a row per group, a column per step, click or drag to paint, ⌘Z / ⇧⌘Z
+   / ⌘Y undo and redo. Greyed out while the show lock is on; the playhead and Now line
+   come from the show clock's newest tick, never app state."
   (:require [cljfx.api :as fx]
-            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
@@ -16,35 +14,21 @@
 
 (def ^:private dialog-id :step-grid-editor)
 
-(defn window-title
-  "\"Step Grid — Cue A1 \"Beams\" · Zone pattern\": where the pattern is and its cue's
-   or cell's name; a show's pattern gives \"Step Grid — Show \"Intro\" · Zone pattern\"."
-  [{:keys [domain entity-key]} chain-name]
-  (if (shows/play-key? entity-key)
-    (str "Step Grid — Show \"" (shows/title {:name chain-name}) "\" · Zone pattern")
-    (let [[col row] entity-key]
-      (str "Step Grid — " (if (= :effect-chains domain) "Effects " "Cue ") (u/cell-label col row)
-           (when (seq chain-name) (str " \"" chain-name "\""))
-           " · Zone pattern"))))
-
 (defn- guard-text
-  [{:keys [keyframes? locked?]}]
-  (cond
-    keyframes? "This pattern's keyframes are on. Switch them off to edit its grid."
-    locked? "The show lock is on. Unlock it on the Perform tab to edit this grid."
-    :else nil))
+  [{:keys [locked?]}]
+  (when locked? "The show lock is on. Unlock it on the Perform tab to edit these steps."))
 
 (defn- note [id text & classes]
   {:fx/type :label
    :id id
    :text text
    :wrap-text true
-   :style-class (into ["label" "zone-pattern-fold"] classes)})
+   :style-class (into ["label" "zone-fold"] classes)})
 
 (defn- content
   [{:keys [fx/context]}]
-  (let [{:keys [target editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
-        grid (when target (fx/sub-ctx context routing-subs/step-grid target))
+  (let [{:keys [cue-key editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
+        grid (fx/sub-ctx context routing-subs/step-grid cue-key)
         guard (when grid (guard-text grid))
         close {:event/type :ui/close-dialog :dialog-id dialog-id :editor-id editor-id}]
     {:fx/type :v-box
@@ -69,22 +53,22 @@
               :id "step-grid-edit-area"
               :spacing 12
               :disable (some? guard)
-              :children [{:fx/type step-grid-view/toolbar :target target :grid grid}
-                         {:fx/type step-grid-view/grid-view :editor-id editor-id :target target :grid grid}
-                         {:fx/type step-grid-view/moves-and-pads :target target :grid grid}]}]
+              :children [{:fx/type step-grid-view/toolbar :cue-key cue-key :grid grid}
+                         {:fx/type step-grid-view/grid-view :editor-id editor-id :cue-key cue-key :grid grid}]}]
             (when guard
-              [(note "step-grid-guard" guard "zone-pattern-warning" "zone-pattern-warning-warn")])
-            (when-let [text (:every-laser-note grid)]
-              [(note "step-grid-every-laser-note" text)])
-            [(assoc (note "step-grid-fold" (fx/sub-ctx context routing-subs/pattern-fold (get-in grid [:params :zones])))
-                    :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-pattern-fold-icon"]})]))}}
+              [(note "step-grid-guard" guard "zone-warning" "zone-warning-warn")])
+            (map-indexed (fn [i {:keys [level text]}]
+                           (note (str "step-grid-warning-" i) text "zone-warning" (str "zone-warning-" (name level))))
+                         (:warnings grid))
+            [(assoc (note "step-grid-fold" (fx/sub-ctx context routing-subs/steps-fold (mapv :ref (:rows grid))))
+                    :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-fold-icon"]})]))}}
         {:fx/type :v-box
          :v-box/vgrow :always
          :alignment :center
          :style-class "dialog-placeholder"
          :children [{:fx/type :label
                      :id "step-grid-missing"
-                     :text "This pattern is no longer in this cell."
+                     :text "This cue has no steps."
                      :style-class "dialog-placeholder-text"}]})
       {:fx/type :h-box
        :alignment :center-left
@@ -109,16 +93,11 @@
 (defn step-grid-editor-dialog
   "The step grid window."
   [{:keys [fx/context]}]
-  (let [{:keys [target editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
-        entity-key (:entity-key target)
-        [col row] entity-key
-        chain-name (cond
-                     (= :effect-chains (:domain target)) (:name (fx/sub-ctx context subs/effect-cell-chain col row))
-                     (shows/play-key? entity-key) (fx/sub-val context get-in (conj (shows/cue-path entity-key) :name))
-                     :else (:name (fx/sub-ctx context subs/cue-cell-chain col row)))]
+  (let [{:keys [cue-key editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
+        chain-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
      :dialog-id dialog-id
-     :title (window-title target chain-name)
+     :title (if (some? cue-key) (common/cue-window-title "Steps" cue-key chain-name) "Steps")
      :min-width 720
      :min-height 460
      :on-close-request (close-request editor-id)

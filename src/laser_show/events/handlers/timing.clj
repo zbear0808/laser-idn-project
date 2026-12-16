@@ -12,7 +12,6 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
@@ -58,12 +57,6 @@
     (do (ze/reset-zone-debug!)
         {:state (assoc-in state [:playback :playing?] true)})))
 
-(defn- commit-pending-style
-  [state]
-  (if-let [pending (get-in state [:pattern-pads :pending])]
-    (zone-patterns/commit-style state (:style pending))
-    state))
-
 (defn- handle-transport-stop
   [{:keys [state reason]}]
   {:state (-> state
@@ -73,7 +66,6 @@
                                          (nil? (get-in state [:recording :session :stop])))
                                   {:keep :all}
                                   {}))
-              (commit-pending-style)
               (update :projector-ui assoc :calibrating-projector-id nil :identify {}))})
 
 (defn wrap-dark
@@ -92,9 +84,7 @@
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
-  {:state (-> state
-              (request :restart)
-              (commit-pending-style))})
+  {:state (request state :restart)})
 
 (defn- follow-link-tempo [state bpm]
   (if (link/should-follow-bpm? state bpm)
@@ -258,12 +248,6 @@
 
       :else {})))
 
-(defn- handle-show-clock-pattern-due
-  [{:keys [id state]}]
-  {:state (if (and (some? id) (= id (get-in state [:pattern-pads :pending :id])))
-            (zone-patterns/commit-style state (get-in state [:pattern-pads :pending :style]))
-            state)})
-
 (defn- handle-show-clock-status
   [{:keys [status state]}]
   {:state (reduce-kv (fn [s k path] (assoc-in s path (get status k)))
@@ -353,7 +337,6 @@
     :show-clock/status (handle-show-clock-status event)
 
     :automation/re-enable {:state (counted-request (:state event) :re-enable (timing/current-time-ms event))}
-    :show-clock/pattern-due (handle-show-clock-pattern-due event)
     :show-clock/run-failed (handle-show-clock-run-failed event)
     
     :timing/toggle-link-sync (handle-timing-toggle-link-sync event)

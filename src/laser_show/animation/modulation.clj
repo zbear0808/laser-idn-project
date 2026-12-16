@@ -4,7 +4,9 @@
    context, each kept in its parameter's range once bound to it. The
    evaluators are in modulator-evaluators, the types in modulators."
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.keyframes :as kf]
+   [laser-show.animation.modulator-evaluators :as mod-eval]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.modulators]
    [laser-show.animation.pulses :as pulses]
@@ -63,13 +65,38 @@
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
+(defn knob?
+  "Is v a config a modulator's setting can follow: a MIDI CC, an OSC value
+   or a Fader (category :external)?"
+  [v]
+  (and (modulator-config? v)
+       (= :external (:category (reg/get-modulator (:type v))))))
+
+(defn spreads?
+  "Is config a switched-on wave whose :spread is a knob (knob?) or a finite
+   number other than 0, so its phase shifts along the shape
+   (modulator-evaluators/spread-compilers)?"
+  [config]
+  (and (map? config)
+       (contains? mod-eval/spread-compilers (:type config))
+       (let [v (:spread config)]
+         (or (knob? v) (not (zero? (cue-timing/finite-or v 0.0)))))
+       (reg/active-modulator? config)))
+
+(defn reads-time-per-point?
+  "Does per-point config also read the frame's time: a wave that spreads?, or
+   a spatial keyframe animation that scrolls (keyframes/scrolls?)?"
+  [config]
+  (or (spreads? config)
+      (and (= :unified-keyframe-param (:type config))
+           (kf/scrolls? (:keyframe-mod config)))))
+
 (defn config-requires-per-point?
-  "Check if a modulator config requires per-point context.
-   Returns true if the modulator type is registered with :per-point? true AND :active? is true.
-   Inactive modulators don't need per-point processing - they return a static value."
+  "Is config a switched-on modulator evaluated at each point: a per-point type,
+   or a wave that spreads?. One switched off returns a static value."
   [config]
   (and (modulator-config? config)
-       (reg/per-point? (:type config))
+       (or (reg/per-point? (:type config)) (spreads? config))
        (reg/active-modulator? config)))
 
 (defn keyframe-modulator-requires-per-point?
@@ -109,6 +136,49 @@
              (reg/get-defaults (:type config))
              config))
 
+(defn knobbed?
+  "Does config hold something other than a number in a setting that may
+   follow a knob (modulator-registry/knob-fields)?"
+  [config]
+  (let [ks (reg/knob-fields (:type config))
+        n (count ks)]
+    (loop [i 0]
+      (if (< i n)
+        (let [v (get config (nth ks i))]
+          (if (or (nil? v) (number? v)) (recur (inc i)) true))
+        false))))
+
+(declare resolve-param)
+
+(defn- knob-value
+  [v type k context]
+  (let [default (get (reg/get-defaults type) k)]
+    (if (and (knob? v) (not-any? map? (vals v)))
+      (if-let [r (cue-timing/finite (resolve-param v context))] r default)
+      default)))
+
+(defn with-knobs
+  "config with each knob setting at its knob's value in context (one level
+   deep); anything else there but a number, or a knob reading NaN, at the
+   setting's registry default. config itself (identical?) when none needs it."
+  [config context]
+  (if (knobbed? config)
+    (let [type (:type config)]
+      (reduce (fn [c k]
+                (let [v (get c k)]
+                  (if (or (nil? v) (number? v)) c (assoc c k (knob-value v type k context)))))
+              config
+              (reg/knob-fields type)))
+    config))
+
+(defn- restarted
+  [full-config context]
+  (let [source (:restart-on full-config)]
+    (if (or (nil? source) (= :own source))
+      context
+      (pulses/rebase context source (and (not= :decay (:type full-config))
+                                         (not= :once (:loop-mode full-config)))))))
+
 (defn evaluate-modulator
   "config's value in context, a missing key at its registry default, timed
    from :restart-on's newest press, inside its bounded range; :value or :min
@@ -116,19 +186,15 @@
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [full-config (with-defaults config)
-           source (:restart-on full-config)]
-       (eval-fn full-config
-                (if (or (nil? source) (= :own source))
-                  context
-                  (pulses/rebase context source (and (not= :decay (:type full-config))
-                                                     (not= :once (:loop-mode full-config)))))))
+     (let [full-config (with-knobs (with-defaults config) context)]
+       (eval-fn full-config (restarted full-config context)))
      (get config :value (get config :min 0.0)))
    config))
 
 (defn resolve-param
-  "param's value: a modulator evaluated when :active?, else its :value or
-   midpoint, inside its bounded range; any other value as it is."
+  "param's value: a modulator evaluated when :active?, else its static value
+   (modulator-registry/get-static-value), inside its bounded range; any other
+   value as it is."
   [param context]
   (cond
     (not (modulator-config? param))
@@ -138,24 +204,20 @@
     (evaluate-modulator param context)
 
     :else
-    (let [{:keys [min max value]} param]
-      (in-bounds (or value
-                     (when (and min max)
-                       (/ (+ (double min) (double max)) 2.0))
-                     0.0)
-                 param))))
+    (in-bounds (reg/get-static-value param 0.0) param)))
 
 (defn resolve-params
   [params context]
   (update-vals params #(resolve-param % context)))
 
 (defn compile-per-point-modulator
-  "(fn [^double x ^double y ^long idx] value) compiled from a per-point
-   modulator config for point-count points, with its registry defaults and in
-   its bounded range; nil when its type has no compiler."
-  [config point-count]
+  "(fn [^double x ^double y ^long idx] value) of per-point config over
+   point-count points, defaults filled, knobs read, bounded; context is the
+   frame's base context, nil unless it reads-time-per-point?. nil: no compiler."
+  [config point-count context]
   (when-let [compiler (reg/get-compiler (:type config))]
-    (let [f (compiler (with-defaults config) point-count)]
+    (let [full-config (with-knobs (with-defaults config) context)
+          f (compiler full-config point-count (when context (restarted full-config context)))]
       (if-let [[lo hi] (::bounds config)]
         (if (instance? IFn$DDLD f)
           (let [lo? (some? lo) hi? (some? hi)

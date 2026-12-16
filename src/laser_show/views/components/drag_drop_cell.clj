@@ -38,8 +38,8 @@
 
 (def file-drag-type
   "The drag type of a file a cue cell takes, dragged out of the file browser: {:path :kind},
-   :kind :cue or :ilda, or an example's cue, {:path its example's folder :kind :example-cue
-   :example-cell [col row]}."
+   :kind :cue, :ilda or :svg, or an example's cue, {:path its example's folder :kind
+   :example-cue :example-cell [col row]}."
   :browser-file)
 
 (def effect-file-drag-type
@@ -59,7 +59,7 @@
 (defn file-payload?
   "Is p a file drag's payload a cue cell takes (file-drag-type)?"
   [p]
-  (browser-payload? #{:cue :ilda} :example-cue p))
+  (browser-payload? #{:cue :ilda :svg} :example-cue p))
 
 (defn effect-file-payload?
   "Is p a file drag's payload an effects cell takes (effect-file-drag-type)?"

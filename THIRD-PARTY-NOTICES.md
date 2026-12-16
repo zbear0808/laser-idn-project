@@ -41,7 +41,7 @@ The source code of each component is at its project page. Versions are those `de
 | OpenJFX (JavaFX) | 28-ea+11 | GPL-2.0 with the Classpath Exception | Oracle and/or its affiliates | https://openjfx.io |
 | OpenJDK runtime (bundled by the installers) | 25 | GPL-2.0 with the Classpath Exception | Oracle and/or its affiliates | https://openjdk.org |
 
-The licence texts are `licenses/EPL-1.0.txt`, `EPL-2.0.txt`, `MIT.txt`, `BSD-3-Clause.txt`, `Zlib.txt`, `Apache-2.0.txt`, `LGPL-2.0-only.txt`, `GPL-2.0-only.txt` with `Classpath-exception-2.0.txt`, `OFL-1.1.txt` and `CC-BY-4.0.txt`. For the MIT, BSD and Zlib components, the copyright line in the table above stands in for the `<year> <copyright holders>` placeholder in their licence text.
+The licence texts are `licenses/EPL-1.0.txt`, `EPL-2.0.txt`, `MIT.txt`, `BSD-3-Clause.txt`, `Zlib.txt`, `Apache-2.0.txt`, `LGPL-2.0-only.txt`, `GPL-2.0-only.txt` with `Classpath-exception-2.0.txt`, `OFL-1.1.txt`, `CC-BY-4.0.txt` and `CC0-1.0.txt`. For the MIT, BSD and Zlib components, the copyright line in the table above stands in for the `<year> <copyright holders>` placeholder in their licence text.
 
 midi-clj and osc-clj state no licence in their jars or repositories. They come from the Overtone project and are used here as published on Clojars.
 
@@ -50,6 +50,15 @@ midi-clj and osc-clj state no licence in their jars or repositories. They come f
 | File | Source | Terms |
 |---|---|---|
 | `resources/ilda/TEST_12K.ILD`, `TEST_30K.ILD` | ILDA's sample and test files (`resources/ilda/SOURCES.md`) | Published by the International Laser Display Association for testing laser systems; no licence stated |
+| `src/laser_show/animation/fonts/hershey_simplex.clj`, `hershey_script.clj`, `hershey_duplex.clj` (the Hershey fonts) | Hershey Simplex Roman, Simplex Script and Duplex Roman (`futural.jhf`, `scripts.jhf`, `futuram.jhf`) from https://github.com/kamalmostafa/hershey-fonts (`hershey-fonts.notes`; the data first came from http://emergent.unpythonic.net/software/hershey), converted by `scripts/stroke_fonts.clj` | May be used by anyone for any purpose, commercial or otherwise, provided the acknowledgements below are distributed with the font data; may be converted into any other format except the one distributed by the U.S. NTIS |
+| `src/laser_show/animation/fonts/newstroke.clj` (the NewStroke font) | NewStroke by Vladimir Uryvaev, `font.lib`, `symbol.lib` and `charlist.txt` of `newstroke-font.tgz` (dated 2015-11-18), http://vovanium.ru/sledy/newstroke/en, converted by `scripts/stroke_fonts.clj` | CC0-1.0 (`licenses/CC0-1.0.txt`): the author's README says "Now released under CC0 licence, to give it right to be used in any project" |
+
+### The Hershey fonts' acknowledgements
+
+The font terms (`hershey-fonts.notes`) require these to be distributed with the font data:
+
+- The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards.
+- The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821 (mit-eddie!ci-dandelion!hurt).
 
 ## Trademarks
 

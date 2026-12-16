@@ -169,7 +169,7 @@
     :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (example-cue state path example-cell))]
                    {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cue))}
                    {:state state})
-    :ilda {:state state
+    (:ilda :svg) {:state state
            :dispatch {:event/type :ilda/chosen :file-path path
                       :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}}
     {:state state}))

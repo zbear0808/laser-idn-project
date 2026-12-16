@@ -1173,7 +1173,7 @@
     (is (= "LASER" (get-in clip [:params :text])) "a new Text clip starts with the default")
     (is (= "DROP" (get-in (ilda-clip-of (:state r)) [:params :text])))
     (is (= "Edit Clip" (:history/description r)))
-    (is (= "\"OK\"" (get-in (ilda-clip-of (:state (edit "“OK”"))) [:params :text])) "stored as the font draws it")
+    (is (= "“OK”" (get-in (ilda-clip-of (:state (edit "“OK”"))) [:params :text])) "stored as typed: the font folds it only when drawing")
     (is (= "“DROP”" (presets/item-name (ilda-clip-of (:state r)))) "its label is its text")
     (doseq [bad [42 nil]]
       (is (identical? s (:state (edit bad))) (pr-str bad)))))

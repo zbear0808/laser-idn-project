@@ -125,6 +125,8 @@
   (def kf-bar (web (:keyframe-bar c)))
   (def kf-bar-border (web (:keyframe-bar-border c)))
   (def kf-tick-label (web (:keyframe-tick-label c)))
+  (def step-playhead-fill (web-a (:step-playhead c) 0.35))
+  (def step-playhead-edge (web-a (:text-primary c) 0.9))
   (def safety-bg (web (:safety-bg c)))
   (def safety-frame (web (:safety-frame c)))
   (def safety-limit (web (:safety-limit c)))
