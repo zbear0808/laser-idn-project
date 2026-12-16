@@ -14,7 +14,7 @@
   [{:keys [driver]} n]
   (let [session ((:open driver) {} {})]
     (doseq [i (range n)]
-      ((:send-frame! driver) session (frame i)))))
+      ((:send-frame! driver) session (frame i) nil))))
 
 (defn- sends [{:keys [calls]}]
   (count (filter #(= :send (first %)) @calls)))

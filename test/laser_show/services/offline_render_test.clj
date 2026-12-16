@@ -101,7 +101,7 @@
         rendered (atom 0)
         seen (atom [])
         projector-frame me/projector-frame]
-    (with-redefs [me/projector-frame (fn [pid snapshot] (swap! rendered inc) (projector-frame pid snapshot))
+    (with-redefs [me/projector-frame (fn [pid snapshot & _] (swap! rendered inc) (projector-frame pid snapshot nil))
                   offline-render/cue-ticks (fn [& _] (throw (ex-info "the export keeps no map of its ticks" {})))]
       (offline-render/ilda-export! state (assoc export-opts :beats 16.0) {} (fn [^bytes chunk] (swap! seen conj [@rendered (alength chunk)]))))
     (is (= (concat [0] (range 1 241) [240]) (map first @seen))
