@@ -104,7 +104,8 @@
 
 (defn resolve-item
   "{:target :from :via} of one item: its own, its track's, its parent's as a
-   child sees it, else fallback; :target in normal form, never nil."
+   child sees it, else fallback; :target in normal form, nil only for a
+   rest (:rest? true), which draws nothing."
   [own track parent fallback]
   (if-let [t (normalize-target own)]
     {:target t :from :item}

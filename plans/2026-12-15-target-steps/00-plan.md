@@ -125,7 +125,7 @@ No new effect keys. Every new editing event goes into `show-lock/blocked-events`
 |---|---|
 | that cue at cue beats 0.0, 0.5, 1.0, 1.5, 2.0 | steps 0 1 2 3 0; cue target `:auto/left`, `:auto/right`, rest (its inheriting items dark), `[:auto/left :auto/right]`, `:auto/left` |
 | an item with its own target `:auto.laser/p2` in that cue | `:auto.laser/p2` on every step, rests too |
-| `:step-on :hit`, 3 HIT presses since the cue started, rate 1 | step 3 |
+| `:step-on :hit`, the show clock's running HIT count is 3, rate 1 | step 3 |
 | rate `##NaN`, offset `"x"` (a hand-edited file) | rate 1.0, offset 0.0; no throw (open-sweep) |
 | group `:group/front` deleted, rows `[:group/front :auto/right]`, steps `[[:group/front] [:auto/right]]` | rows `[:auto/right]`, steps `[[] [:auto/right]]` |
 | `:target-steps/add` on a cue whose target is `[:auto/left :auto/right]` | rows `[:auto/left :auto/right]`, 8 steps of Alternate at rate 2.0, `:target` gone |
