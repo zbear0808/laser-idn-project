@@ -1040,3 +1040,56 @@
                    1e-9)
           (pr-str config beat i))
       (is (<= -0.5 (nth vs i) 2.0)))))
+
+(def ^:private stm-knob-sine
+  {:type :sine :min 0.0 :period 1.0 :max {:type :midi :channel 1 :cc 21 :min 0.0 :max 2.0}})
+
+(defn- stm-cc [v] (mod/make-context (assoc (stm-timing 0.0) :input-values {[:midi 0 21] v})))
+
+(deftest a-knob-sets-a-sines-max-test
+  (is (approx= 0.5 (mod/evaluate-modulator stm-knob-sine (stm-cc 0.25)) 1e-12) "CC 21 at 0.25: Max 0.5, at the sine's peak")
+  (is (approx= 2.0 (mod/evaluate-modulator stm-knob-sine (stm-cc 1.0)) 1e-12))
+  (is (approx= 1.0 (mod/evaluate-modulator (mod/bounded stm-knob-sine 0.0 1.0) (stm-cc 1.0)) 1e-12)
+      "then bounded to its parameter's range")
+  (is (approx= 0.25 (mod/evaluate-modulator stm-knob-sine (mod/make-context (assoc (stm-timing 0.25) :input-values {[:midi 0 21] 0.25}))) 1e-12)
+      "a quarter period on, half of 0.5")
+  (testing "a knob on Phase slides the wave"
+    (let [config {:type :sine :min 0.0 :max 1.0 :period 1.0 :phase {:type :macro :slot :slider-2 :min 0.0 :max 1.0 :default 0.0}}]
+      (is (approx= 1.0 (mod/evaluate-modulator config (mod/make-context (stm-timing 0.0))) 1e-12) "until moved, its default")
+      (is (approx= 0.0 (mod/evaluate-modulator config (mod/make-context (assoc (stm-timing 0.0) :input-values {[:macro :slider-2] 0.5}))) 1e-12))))
+  (testing "a knob on Spread spreads it"
+    (let [config (assoc stm-spread-sine :spread {:type :midi :channel 1 :cc 5 :min 0.0 :max 2.0})
+          ctx (assoc (stm-timing 0.0) :input-values {[:midi 0 5] 0.5})
+          r (effects/make-param-resolver :v {:v config} 0.0 120.0 {:point-count 5 :timing-ctx ctx})]
+      (is (stm-close? [1.0 0.5 0.0 0.5 1.0] (mapv (fn [i [x y]] (r x y i)) (range) stm-line))))))
+
+(deftest knobs-resolve-once-a-frame-test
+  (let [config (assoc stm-spread-sine :max {:type :midi :channel 1 :cc 21 :min 0.0 :max 1.0})
+        reads (atom 0)
+        ctx (assoc (stm-timing 0.0) :input-values (reify clojure.lang.ILookup
+                                                    (valAt [_ _] (swap! reads inc) 1.0)
+                                                    (valAt [_ _ _] (swap! reads inc) 1.0)))
+        r (effects/make-param-resolver :v {:v config} 0.0 120.0 {:point-count 5 :timing-ctx ctx})
+        n @reads]
+    (dotimes [i 5] (r 0.0 0.0 i))
+    (is (= 1 n) "the CC read once, as the frame's resolver is made")
+    (is (= n @reads) "and never per point"))
+  (is (identical? stm-spread-sine (mod/with-knobs stm-spread-sine (mod/make-context (stm-timing 0.0))))
+      "a config with no knob is itself"))
+
+(deftest a-deeper-or-per-point-knob-reads-the-default-test
+  (doseq [bad [{:type :point-index :min 0.0 :max 2.0}
+               {:type :sine :min 0.0 :max 2.0 :period 1.0}
+               {:type :midi :channel 1 :cc 21 :min 0.0 :max {:type :midi :channel 1 :cc 22 :min 0.0 :max 1.0}}
+               {:type :nonesuch}
+               {:no :type}]]
+    (is (== 1.0 (:max (mod/with-knobs (assoc stm-knob-sine :max bad) (stm-cc 0.25)))) (pr-str bad)))
+  (is (== 1.0 (:max (mod/with-knobs (assoc stm-knob-sine :max {:type :midi :cc 21 :min ##NaN :max 1.0}) (stm-cc 0.25))))
+      "a knob that reads NaN: the field's default")
+  (is (== 0.0 (:phase (mod/with-knobs (assoc stm-knob-sine :phase "x") (stm-cc 0.25)))) "text is no knob, and a number field reads its default")
+  (is (= 7 (:period (mod/with-knobs (assoc stm-knob-sine :period 7) (stm-cc 0.25)))) "Period is no knob field: left as it is"))
+
+(deftest an-off-modulator-with-a-knob-has-a-static-value-test
+  (is (== 0.5 (mod/resolve-param (assoc stm-knob-sine :active? false) (stm-cc 0.9)))
+      "the midpoint of Min and the knob's static value (1.0)")
+  (is (== 0.5 (reg/get-static-value (assoc stm-knob-sine :active? false) 3.0))))
