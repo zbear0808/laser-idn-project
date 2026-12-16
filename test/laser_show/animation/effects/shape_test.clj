@@ -294,10 +294,8 @@
                                           {:effects [pin]} ctx)]
       (is (every? #(Double/isFinite %) (mapcat #(subvec % 0 2) out)) (pr-str out)))))
 
-(defn- clip
-  ([frame params] (clip frame params nil))
-  ([frame params timing-ctx]
-   (effects/apply-effect-chain frame {:effects [{:effect-id :clip :enabled? true :params params}]} timing-ctx)))
+(defn- clip [frame params]
+  (effects/apply-effect-chain frame {:effects [{:effect-id :clip :enabled? true :params params}]}))
 
 (def ^:private l2 [(lit -0.5 0.0) (lit 0.5 0.0)])
 
