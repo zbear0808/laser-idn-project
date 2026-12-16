@@ -9,6 +9,13 @@
 
 (def ^:private fixture "test-resources/tlc-fixture")
 
+(defn- temp-dir [prefix]
+  (io/file (System/getProperty "java.io.tmpdir") (str prefix (System/nanoTime))))
+
+(defn- delete-tree! [dir]
+  (doseq [^java.io.File f (reverse (file-seq (io/file dir)))]
+    (.delete f)))
+
 (defn- output [name]
   (tlc/read-output (slurp (io/file fixture "out" (str name ".out")))))
 
@@ -74,7 +81,7 @@
   (is (nil? (tlc/labels "test-resources/no-such-skill"))))
 
 (deftest reads-a-row-that-names-several-actions
-  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "tlc-test-" (System/nanoTime)))]
+  (let [dir (temp-dir "tlc-test-")]
     (try
       (io/make-parents (io/file dir "SKILL.md"))
       (spit (io/file dir "SKILL.md")
@@ -85,7 +92,7 @@
               "Plain" "a row without backticks" "Words" "a row without backticks"}
              (tlc/labels dir)))
       (finally
-        (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+        (delete-tree! dir)))))
 
 (deftest reads-the-coverage-record
   (is (= {:sync "8bc04d9c"
@@ -150,7 +157,7 @@
   (is (= 2 (tlc/exit-code [] nil))))
 
 (deftest refuses-a-jar-with-the-wrong-sha
-  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "tlc-jar-test-" (System/nanoTime)))
+  (let [dir (temp-dir "tlc-jar-test-")
         jar (io/file dir (str "tla2tools-" tlc/jar-version ".jar"))]
     (try
       (io/make-parents jar)
@@ -158,7 +165,7 @@
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not the pinned 936a2620" (tlc/jar-file dir)))
       (is (not (.exists jar)))
       (finally
-        (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+        (delete-tree! dir)))))
 
 (defn run
   "Runs these tests, and exits 0 when they pass."
