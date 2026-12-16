@@ -101,6 +101,13 @@
     (when (string? file)
       (.getParent (.getAbsoluteFile (java.io.File. ^String file))))))
 
+(defn browser-example
+  "The entry of kind (:example-cue or :example-effect) at example-cell in the file
+   browser's last listing of the example folder path, or nil."
+  [state path kind example-cell]
+  (some #(when (and (= kind (:kind %)) (= example-cell (:cell %))) %)
+        (get-in state [:ui :browser :listings path :entries])))
+
 (defn- ui [state]
   (:ui state))
 

@@ -157,16 +157,11 @@
     (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
     :else {:state state}))
 
-(defn- example-cue
-  [state path example-cell]
-  (some #(when (and (= :example-cue (:kind %)) (= example-cell (:cell %))) (:cue %))
-        (get-in state [:ui :browser :listings path :entries])))
-
 (defn- handle-grid-drop-file
   [{:keys [col row path kind example-cell state] :as event}]
   (case kind
     :cue (handle-grid-load-cue-file event)
-    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (example-cue state path example-cell))]
+    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (:cue (ex/browser-example state path :example-cue example-cell)))]
                    {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cue))}
                    {:state state})
     (:ilda :svg) {:state state

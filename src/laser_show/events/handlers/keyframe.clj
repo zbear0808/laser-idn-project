@@ -106,7 +106,7 @@
 (defn handle-update-setting
   "Update a single keyframe modulator setting.
    setting-key is one of :period, :time-unit, :loop-mode, :restart-on,
-   :repeats, :scroll."
+   :repeats, :scroll, :moves."
   [state config effect-path setting-key value]
   (-> state
       (update-keyframe-modulator config effect-path assoc setting-key value)))

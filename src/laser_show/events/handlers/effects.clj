@@ -104,11 +104,6 @@
   [state col row cell]
   (assoc-in state [:chains :effect-chains [col row]] (assoc (chains/fresh-ids cell) :active? false)))
 
-(defn- example-effect
-  [state path example-cell]
-  (some #(when (and (= :example-effect (:kind %)) (= example-cell (:cell %))) (:effects %))
-        (get-in state [:ui :browser :listings path :entries])))
-
 (defn- handle-effects-drop-file
   [{:keys [col row path kind example-cell state]}]
   (if (and (string? path) (nat-int? col) (nat-int? row))
@@ -117,7 +112,7 @@
                :cell-file/read {:kind :effect
                                 :path path
                                 :on-result (h/for-document {:event/type :effects/file-read :col col :row row} state)}}
-      :example-effect (if-let [cell (example-effect state path example-cell)]
+      :example-effect (if-let [cell (:effects (ex/browser-example state path :example-effect example-cell))]
                         {:state (loaded state col row cell)}
                         {:state state})
       {:state state})
