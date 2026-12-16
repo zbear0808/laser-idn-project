@@ -24,6 +24,7 @@
             [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
@@ -218,7 +219,7 @@
          pulses (show-time/pulse-view runtime)
          beats (show-time/global-beats runtime)
          [routing-cache routing] (routing-step (:routing-cache runtime) state)
-         zone-ctx (frame-service/zone-ctx routing)
+         zone-ctx (zone-remap/routing-ctx routing)
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
