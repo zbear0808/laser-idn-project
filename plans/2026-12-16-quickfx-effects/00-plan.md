@@ -1,6 +1,6 @@
 # QuickFX effects: spatial repeats and scroll, effect files, and a file browser
 
-**Status:** In progress (branch `quickfx-effects/p1-p2`)   **Last verified against:** f0c2a472
+**Status:** Review (branch `quickfx-effects/p1-p2`: P1 89dfa5df 83b4a235, P2 f793cb63 2baf0539 18430721 dbefa374)   **Last verified against:** f0c2a472
 **Depends on:** cue-browser/P3   **Supersedes:** none   **Related findings:** none
 
 Tier 2: it adds two saved keyframe settings and a saved file (an effects cell as plain EDN), and changes the default show.
@@ -12,7 +12,19 @@ The owner approved this direction (2026-12-16) and answered its decisions in the
 - **P1** spatial keyframes gain `:repeats` and `:scroll`.
 - **P2** effect files, a general file browser on both grid tabs, the converted effects as examples, a subset in the default show, docs.
 
-Next is P1.
+Both phases are built on `quickfx-effects/p1-p2` and wait for the integrator. Next is the integrator's review and gate. When the converter writes its zips or reports again, run `(laser-show.quickfx-import/import! "<proj-beyond-fb>/_temp/quickfx/out")` then `(laser-show.quickfx-import/default-show!)` in a `:dev` REPL, and commit what changes.
+
+- **P1: built** (pin `89dfa5df`, change `83b4a235`). As built: `kf/setting` (a setting as it plays: its value, or the default), `kf/repeats`, `kf/repeated?`, `kf/scroll-phase`, `kf/wrap-position`; `effects.clj` puts each per-point modulator's `:phase` (the frame's `scroll-phase`); both unified readers wrap with it. The panel's Period, Repeats and Scroll share one spinner (`number-setting`). `kf/filled` gives every opened animation the two settings, so the default show and Sheets 1 were written again with them (no value changed: the pin is `keyframes-test/defaults-change-nothing-test`). Tests: `keyframes-test` (pin, `repeats-and-scroll-test`, `scroll-follows-restart-on-test`, the filled sweep), `applied-controls-test` (Repeats, Scroll), `open-sweep-test` (both swept), UI `modulator-editor-test`, `compact-editors-test`.
+- **P2: built** (`f793cb63` files, browser and events; `2baf0539` examples, importer, default show; `18430721` docs; `dbefa374` the import again, with the converter's `:repeats` and `:scroll`). Changed from §4 and §7: an effect file is saved and loaded **off** (`:active?` dropped on save, false on load), so a drop never changes what plays; a cue file names its kind `:cue`, an effect file `:effect` (the browser's `:effect` and `:example-effect`); the index holds `{:file :cell}`, the names come from the files. The importer needs `org.clojure/data.json`, added to `:dev` only. Tests: `cell-file-test` (17), `effects-handlers-test` (save, load undoably and off, the example drop), `browser-handlers-test/file-saved-names-the-file-and-lists-its-folder-test`, `examples-test` (`every-effect-example-reads-test`, `default-show-effects-come-from-the-examples-test`, `browser-lists-each-effect-bank-test`), `persistent-test` (the new-project tests, `default-show-fills-the-grid-test` with the layout below), `open-sweep-test/every-effect-file-number-made-bad-keeps-the-clock-running-test`, UI `file-browser-test` (10: the effects tab, an effect file and an example dragged onto effects cells, refused by the other grid, a cell into a folder, Save to Project Folder).
+
+The default show's effects grid, every cell off but the Master:
+
+| Row | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| 0 | Red | Orange | Yellow | Green | Cyan | Blue | Magenta | White |
+| 1 | L / R | Up / down | Rock | Throb | Zoom | Bounce | Circle | Beat Bounce |
+| 2 | Pulse | Flash | Strobe | Hue Scroll | RGB Cycle | RGB | Red White | Red Green |
+| 3 | Master (on) | | | | | | | |
 
 ## 1. Current behaviour (file:line)
 
@@ -91,7 +103,7 @@ Invariants: defaults give exactly today's value at every point; otherwise the re
 
 An effect file (`Red.edn`): `{:type :effects-cell :name "Red" :data {:name "Red" :active? false :items [{:type :effect :effect-id :set-color …}]}}`. It reads with `clipboard/<-system-text`'s checks; loaded, its ids are fresh and `:active?` is kept as saved.
 
-The examples index (`resources/examples/effects/index.edn`): `[{:id :color-1 :name "Color 1" :effects [{:file "Red.edn" :cell [0 0] :name "Red"} …]} …]`, grid order (row, then column).
+The examples index (`resources/examples/effects/index.edn`): `[{:id :color-1 :name "Color 1" :effects [{:file "Red.edn" :cell [0 0]} …]} …]`, grid order (row, then column).
 
 ## 8. Tests (named test vars + fixtures)
 
