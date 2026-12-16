@@ -1,6 +1,6 @@
 # Formal verification: port pstack's skills, and model-check the output lifecycle
 
-**Status:** Phase 1 built on `formal-verification/p1`, not merged (as-built-p1.md); Phase 2 next (2026-12-15: the owner said go; every §11 question takes its ★)   **Last verified against:** 6f7df0f4
+**Status:** In progress (Phase 1 built: 16f8bec2..93c815e4 on `formal-verification/p1`, not merged; 2026-12-15: the owner said go; every §11 question takes its ★)   **Last verified against:** 6f7df0f4
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-13-tech-debt-review G1 (00-overview.md:84), 2026-12-13-real-peers F1 (00-plan.md:16)
 
 ## Start here
