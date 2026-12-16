@@ -12,7 +12,9 @@
 | 94f46d28 | test(tlc): the fixture's Sync: and Covers: outside a fence, in backticks, as the create skill asks |
 | d752c83d | docs(agents): clj -M:tlc, the two formal verification skills, the doc, and the integrator's verify-skill gate line |
 | 4f276d59 | fix(tlc): each rerun gets a metadir of its own, and a crash prints its last lines |
-| (this note's commit) | plan: formal verification Phase 1 as built |
+| 93c815e4 | plan: formal verification Phase 1 as built |
+| a9727334 | plan: formal verification's Status starts with In progress |
+| 8a668364 | refactor: deslop formal-verification/p1 (the test's temp-folder helpers, once) |
 
 ## What's there
 
