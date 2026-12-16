@@ -1,0 +1,67 @@
+{:type :effects-cell,
+ :name "Ripple",
+ :data
+ {:name "Ripple",
+  :items
+  [{:id #uuid "738a0c69-6068-33d2-904a-1fef8fda91d0",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.996078431372549},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? false,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.049479166666666664,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.16666666666666666,
+       :interpolation :linear,
+       :params {:amount 0.26666666666666666}}
+      {:position 0.3001302083333333,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.3333333323333333,
+       :interpolation :linear,
+       :params {:amount 0.4980392156912743}}
+      {:position 0.3333333333333333,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.3828125,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:amount 0.26666666666666666}}
+      {:position 0.6334635416666666,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.6666666656666667,
+       :interpolation :linear,
+       :params {:amount 0.4980392156912743}}
+      {:position 0.6666666666666666,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.7161458333333333,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.8333333333333333,
+       :interpolation :linear,
+       :params {:amount 0.26666666666666666}}
+      {:position 0.966796875,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:amount 0.4980392156912743}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :radial}}]}}

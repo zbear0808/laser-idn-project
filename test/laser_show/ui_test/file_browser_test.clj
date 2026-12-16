@@ -188,6 +188,19 @@
         (ui/wait-for! #(some? (row-named "Red.edn")))
         (is (fb-effects-content? 0 0) "the cell stays")))))
 
+(deftest ^:os-specific drag-example-effect-onto-effects-cell-test
+  (open-browser!)
+  (fb-effects-tab!)
+  (ui/wait-for! #(ui/visible? "#browser-effects-color-1"))
+  (ui/click-node! (ui/robot) (ui/first-node "#browser-effects-color-1"))
+  (ui/wait-for! #(some? (row-named "Orange")))
+  (is (= {:accepted? true :completed? true}
+         (ui/fire-drop! (ui/first-node "#effects-cell-4-2")
+                        (dd/drag-content :browser-effect-file {:path "examples/effects/color-1/" :kind :example-effect :example-cell [1 0]}) 20 20
+                        :mode TransferMode/COPY :gesture-source (row-named "Orange"))))
+  (ui/wait-for! #(fb-effects-content? 4 2))
+  (is (= ["Orange" false] ((juxt :name :active?) (get-in (state/get-raw-state) [:chains :effect-chains [4 2]])))))
+
 (deftest ^:os-specific save-effects-to-project-folder-test
   (events/write-state! assoc-in [:chains :effect-chains [1 0]] fb-red)
   (fb-effects-tab!)

@@ -1,0 +1,46 @@
+{:type :effects-cell,
+ :name "GM",
+ :data
+ {:name "GM",
+  :items
+  [{:id #uuid "3334ec27-ac5f-3899-8a27-a7c397d7ce8e",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 1.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.25,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 1.0}}
+      {:position 0.499999999,
+       :interpolation :linear,
+       :params
+       {:red 1.999955756559757E-12,
+        :green 0.999999999998,
+        :blue 1.999955756559757E-12}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.75,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params
+       {:red 1.999955756559757E-12,
+        :green 0.999999999998,
+        :blue 1.999955756559757E-12}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

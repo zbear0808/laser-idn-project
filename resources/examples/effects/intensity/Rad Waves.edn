@@ -1,0 +1,34 @@
+{:type :effects-cell,
+ :name "Rad Waves",
+ :data
+ {:name "Rad Waves",
+  :items
+  [{:id #uuid "af3ad2a4-d861-36ad-a7d2-36b21b2ef7f3",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? false,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.125, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.25,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.375, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.625, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.75,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.875, :interpolation :linear, :params {:amount 0.0}}
+      {:position 1.0, :interpolation :linear, :params {:amount 0.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :radial}}]}}

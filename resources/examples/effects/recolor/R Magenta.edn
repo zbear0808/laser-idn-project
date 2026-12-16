@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Magenta",
+ :data
+ {:name "R>Magenta",
+  :items
+  [{:id #uuid "982e5cbc-b07c-329c-90ab-e56399afd440",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees -60.0}}]}}

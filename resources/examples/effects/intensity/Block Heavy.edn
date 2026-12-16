@@ -1,0 +1,77 @@
+{:type :effects-cell,
+ :name "Block Heavy",
+ :data
+ {:name "Block Heavy",
+  :items
+  [{:id #uuid "1204189b-2217-3108-9534-00bbfedcbcee",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.05555555555555555,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.1111111111111111,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.16666666666666666,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.2222222222222222,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.2777777777777778,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.3333333333333333,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.38888888888888884,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.4444444444444444,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.5555555565555556,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.6111111111111112,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.6666666676666667,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.7222222222222222,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.7777777777777778,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.8333333333333334,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.8888888888888888,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.9444444444444444,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

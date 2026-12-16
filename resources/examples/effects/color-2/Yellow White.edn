@@ -1,0 +1,49 @@
+{:type :effects-cell,
+ :name "Yellow White",
+ :data
+ {:name "Yellow White",
+  :items
+  [{:id #uuid "f4c6cc26-93f9-363e-8fa6-04f27540284c",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 1.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.125,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.375,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.625,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.875,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

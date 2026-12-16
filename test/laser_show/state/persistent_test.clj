@@ -461,7 +461,10 @@
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
                                                 (assoc-in [:chains :effect-chains [4 1]] {:items [{:effect-id :scale}]})))]
-    (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "File > New: the old cells go, the Master comes")
+    (is (= (set (keys (get-in @persistent/default-show ["content.edn" :chains :effect-chains])))
+           (set (keys (get-in fresh [:chains :effect-chains]))))
+        "File > New: the old cells go, the default show's come")
+    (is (= [[0 3]] (keep (fn [[at cell]] (when (:active? cell) at)) (get-in fresh [:chains :effect-chains]))) "only the Master on")
     (is (= ["Master" true] ((juxt :name :active?) (get-in fresh [:chains :effect-chains [0 3]]))))
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
@@ -574,7 +577,8 @@
       (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts (invariant 2)")))
     (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains]) (get-in fresh [:chains :cue-chains]))
         "the show is new: the default show's cues")
-    (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "with the Master")
+    (is (= (get-in @persistent/default-show ["content.edn" :chains :effect-chains]) (get-in fresh [:chains :effect-chains]))
+        "and its effects, the Master among them")
     (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet (S-ZR-3)")
     (is (false? (get-in fresh [:project :dirty?])))))
 
@@ -971,6 +975,14 @@
     (is (every? cues (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
         "every vibe plays cells that have cues")
     (is (= "Master" (get-in show [:chains :effect-chains [0 3] :name])))
+    (is (= [["Red" "Orange" "Yellow" "Green" "Cyan" "Blue" "Magenta" "White"]
+            ["L / R" "Up / down" "Rock" "Throb" "Zoom" "Bounce" "Circle" "Beat Bounce"]
+            ["Pulse" "Flash" "Strobe" "Hue Scroll" "RGB Cycle" "RGB" "Red White" "Red Green"]
+            ["Master" nil nil nil nil nil nil nil]]
+           (for [row (range 4)] (for [col (range 8)] (get-in show [:chains :effect-chains [col row] :name]))))
+        "BEYOND's QuickFX colours, motion, intensity and chases (dev/laser_show/quickfx_import.clj default-effects), beside the Master")
+    (is (= [[0 3]] (keep (fn [[at cell]] (when (:active? cell) at)) (get-in show [:chains :effect-chains]))) "every one off but the Master")
+    (is (every? empty? (mapcat (juxt :fx (comp :fx :flash)) vibes)) "no vibe plays an effects cell")
     (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
 (deftest unreadable-default-show-starts-empty-test
