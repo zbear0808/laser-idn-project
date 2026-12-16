@@ -206,6 +206,14 @@
     (is (not (mod/config-requires-per-point? {:type :triangle :min 0 :max 1})))
     (is (not (mod/config-requires-per-point? {:type :square :min 0 :max 1})))
     (is (not (mod/config-requires-per-point? {:type :sawtooth :min 0 :max 1})))
+
+    (is (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread 1.0}))
+    (is (mod/config-requires-per-point? {:type :ease-in :min 0 :max 1 :spread -0.5 :across :x}))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread 0.0})))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread ##NaN})))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread "1"})))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread 1.0 :active? false})))
+    (is (not (mod/config-requires-per-point? {:type :random :min 0 :max 1 :spread 1.0})))
     
     (is (not (mod/config-requires-per-point? 1.5)))
     (is (not (mod/config-requires-per-point? "test")))))
@@ -269,7 +277,7 @@
         wrap {:min -1.0 :max 3.0 :wrap? true}
         point-index mod-eval/compile-point-index
         keyframe (fn [driver pc]
-                   (mod-eval/compile-unified-keyframe-param {:param-key :a :keyframe-mod {:driver driver :keyframes kfs}} pc))]
+                   (mod-eval/compile-unified-keyframe-param {:param-key :a :keyframe-mod {:driver driver :keyframes kfs}} pc nil))]
     (doseq [[what f x idx expected]
             [["point index, no points" (point-index unit 0) 0.0 0 0.0]
              ["point index, one point" (point-index unit 1) 0.0 0 0.0]
@@ -926,7 +934,7 @@
     (is (= 5.0 (mod/evaluate-modulator (mod/bounded (cc 10.0) nil 5.0) ctx)))
     (is (= 5.0 (mod/resolve-param (mod/bounded (assoc (cc 10.0) :active? false :value 8.0) 0.0 5.0) ctx))
         "a switched-off one's value too")
-    (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1) 0.5 0.0 0))
+    (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1 nil) 0.5 0.0 0))
         "compiled per point: pos-x 7.5 at x 0.5")))
 
 (deftest defaults-are-cached-when-a-modulator-registers-test
@@ -949,7 +957,86 @@
                                           :keyframes [{:position 0.0 :params {:a 0.0}}
                                                       {:position 0.5 :params {:a 1.0}}
                                                       {:position 1.0 :params {:a 0.5}}]}}
-        f (mod-eval/compile-unified-keyframe-param cfg 10)]
+        f (mod-eval/compile-unified-keyframe-param cfg 10 nil)]
     (is (== 1.0 (f 0.0 0.0 0)) "x 0 is position 0.5")
     (is (== 0.75 (f 0.5 0.0 0)) "between the last two")
     (is (Double/isNaN (f ##NaN 0.0 0)) "a NaN position reads between the last keyframe and the first, and stays NaN")))
+
+(defn- stm-timing [beat]
+  {:accumulated-beats beat :effective-beats beat :accumulated-ms (* 500.0 beat) :time-ms (* 500.0 beat) :bpm 120.0})
+
+(defn- stm-resolver [config n beat]
+  (effects/make-param-resolver :v {:v config} (* 500.0 beat) 120.0 {:point-count n :timing-ctx (stm-timing beat)}))
+
+(defn- stm-values [config xs beat]
+  (let [r (stm-resolver config (count xs) beat)]
+    (mapv (fn [i [x y]] (r (double x) (double y) i)) (range) xs)))
+
+(defn- stm-close? [expected actual]
+  (and (= (count expected) (count actual))
+       (every? true? (map #(approx= %1 %2 1e-9) expected actual))))
+
+(def ^:private stm-line (mapv (fn [x] [x 0.0]) [-1.0 -0.5 0.0 0.5 1.0]))
+
+(def ^:private stm-spread-sine {:type :sine :min 0.0 :max 1.0 :period 1.0 :spread 1.0 :across :points})
+
+(deftest spread-sine-travels-along-the-points-test
+  (is (stm-close? [1.0 0.5 0.0 0.5 1.0] (stm-values stm-spread-sine stm-line 0.0)))
+  (is (stm-close? [0.5 1.0 0.5 0.0 0.5] (stm-values stm-spread-sine stm-line 0.25)) "the peak moved one point forward")
+  (testing "compiled, as interpreted"
+    (doseq [beat [0.0 0.25 1.7] i (range 5)
+            :let [[x y] (nth stm-line i)]]
+      (is (approx= (nth (stm-values stm-spread-sine stm-line beat) i)
+                   (mod/evaluate-modulator stm-spread-sine (mod/make-context (assoc (stm-timing beat) :x x :y y :point-index i :point-count 5)))
+                   1e-12)))))
+
+(deftest spread-zero-is-a-constant-test
+  (doseq [config [(assoc stm-spread-sine :spread 0.0) (dissoc stm-spread-sine :spread) (assoc stm-spread-sine :spread ##NaN)]]
+    (let [r (stm-resolver config 5 0.0)]
+      (is (instance? laser_show.animation.effects.ConstantNumber r) (pr-str config))
+      (is (== 1.0 (r 0.0 0.0 3))))))
+
+(deftest spread-across-each-place-test
+  (is (stm-close? [1.0 0.5 0.0] (stm-values (assoc stm-spread-sine :spread 0.5 :across :x) [[-1.0 0.0] [0.0 0.0] [1.0 0.0]] 0.0)))
+  (is (stm-close? [1.0 0.5 0.0] (stm-values (assoc stm-spread-sine :spread 0.5 :across :y) [[0.3 -1.0] [0.3 0.0] [0.3 1.0]] 0.0)))
+  (testing "each place reads as its per-point modulator from 0 to 1"
+    (doseq [[across type] [[:points :point-index] [:x :pos-x] [:y :pos-y] [:radius :radial] [:angle :angle]]
+            [i [x y]] (map-indexed vector [[0.3 -0.8] [-0.5 0.5] [0.9 0.1] [-0.2 -0.7]])]
+      (let [pos ((mod-eval/position-fn across 4) x y i)
+            place ((mod/compile-per-point-modulator {:type type :min 0.0 :max 1.0 :normalize? true} 4 nil) x y i)]
+        (is (approx= place pos 1e-12) (pr-str across x y))))))
+
+(deftest spread-once-holds-each-points-phase-test
+  (let [config (assoc stm-spread-sine :loop-mode :once :once-periods 1.0 :spread 0.5)
+        at-5 (stm-values config stm-line 5.0)]
+    (is (stm-close? at-5 (stm-values config stm-line 6.0)) "a still wave")
+    (is (< 0.1 (- (apply max at-5) (apply min at-5))) "each point at its own phase")))
+
+(deftest spread-without-a-point-reads-position-zero-test
+  (doseq [beat [0.0 0.3 2.6]]
+    (is (== (mod/resolve-param (dissoc stm-spread-sine :spread) (mod/make-context (stm-timing beat)))
+            (mod/resolve-param stm-spread-sine (mod/make-context (stm-timing beat)))))))
+
+(def ^:private stm-spreadable #{:sine :triangle :sawtooth :square :ease-in :ease-out :ease-in-out})
+
+(deftest spreadable-waves-have-compilers-test
+  (doseq [id stm-spreadable]
+    (is (some? (reg/get-compiler id)) (str id))
+    (is (not (reg/per-point? id)) (str id " is still not per point by itself"))
+    (is (= #{:spread :across} (set (filter #{:spread :across} (map :key (reg/get-params id))))) (str id)))
+  (doseq [id [:random :decay :envelope :step :energy :midi :pos-x]]
+    (is (not-any? #{:spread :across} (map :key (reg/get-params id))) (str id)))
+  (testing "every spread wave, compiled, as interpreted, and inside its range"
+    (doseq [id stm-spreadable
+            loop-mode [:loop :once]
+            beat [0.0 0.4 3.3]
+            spread [1.0 -2.5]
+            across [:points :x :angle]
+            :let [config {:type id :min -0.5 :max 2.0 :period 2.0 :loop-mode loop-mode :spread spread :across across}
+                  vs (stm-values config stm-line beat)]
+            [i [x y]] (map-indexed vector stm-line)]
+      (is (approx= (nth vs i)
+                   (mod/evaluate-modulator config (mod/make-context (assoc (stm-timing beat) :x x :y y :point-index i :point-count 5)))
+                   1e-9)
+          (pr-str config beat i))
+      (is (<= -0.5 (nth vs i) 2.0)))))

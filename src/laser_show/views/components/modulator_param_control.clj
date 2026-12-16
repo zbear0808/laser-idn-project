@@ -187,12 +187,16 @@
         base-params (cond->> (:params descriptor [])
                       (= :projector-effects (:domain on-param-change-event))
                       (remove #(= :restart-on (:key %))))
-        params (mapv (fn [param-def]
-                       (case (:key param-def)
-                         (:min :max) (assoc param-def
-                                            :min (or (:min param-spec) -10.0)
-                                            :max (or (:max param-spec) 10.0))
-                         param-def))
+        spread (:spread modulator-config)
+        spreads? (and (number? spread) (not (zero? (double spread))))
+        params (into []
+                     (keep (fn [param-def]
+                             (case (:key param-def)
+                               (:min :max) (assoc param-def
+                                                  :min (or (:min param-spec) -10.0)
+                                                  :max (or (:max param-spec) 10.0))
+                               :across (when spreads? param-def)
+                               param-def)))
                      base-params)]
     {:fx/type :v-box
      :spacing 4
@@ -216,28 +220,30 @@
                                  :text "Reset modulator phase"
                                  :style "-fx-text-fill: #707070; -fx-font-size: 9;"}]}])
                  (for [param-def params]
-                   (case (:type param-def)
-                     :choice {:fx/type modulator-param-choice
-                              :param-def param-def
-                              :current-value (get modulator-config (:key param-def))
-                              :on-change-event on-param-change-event}
-                     :text {:fx/type modulator-param-text
-                            :param-def param-def
-                            :current-value (get modulator-config (:key param-def))
-                            :on-change-event on-param-change-event}
-                     :number-list {:fx/type modulator-param-number-list
-                                   :param-def param-def
-                                   :current-value (get modulator-config (:key param-def))
-                                   :on-change-event on-param-change-event}
-                     :boolean {:fx/type modulator-param-boolean
+                   (assoc
+                    (case (:type param-def)
+                      :choice {:fx/type modulator-param-choice
                                :param-def param-def
                                :current-value (get modulator-config (:key param-def))
                                :on-change-event on-param-change-event}
-                     {:fx/type modulator-param-slider
-                      :param-def param-def
-                      :current-value (get modulator-config (:key param-def))
-                      :on-change-event on-param-change-event
-                      :on-text-event on-param-change-event}))))}))
+                      :text {:fx/type modulator-param-text
+                             :param-def param-def
+                             :current-value (get modulator-config (:key param-def))
+                             :on-change-event on-param-change-event}
+                      :number-list {:fx/type modulator-param-number-list
+                                    :param-def param-def
+                                    :current-value (get modulator-config (:key param-def))
+                                    :on-change-event on-param-change-event}
+                      :boolean {:fx/type modulator-param-boolean
+                                :param-def param-def
+                                :current-value (get modulator-config (:key param-def))
+                                :on-change-event on-param-change-event}
+                      {:fx/type modulator-param-slider
+                       :param-def param-def
+                       :current-value (get modulator-config (:key param-def))
+                       :on-change-event on-param-change-event
+                       :on-text-event on-param-change-event})
+                    :fx/key (:key param-def)))))}))
 
 (defn- timeline-automation
   [context base param-key]

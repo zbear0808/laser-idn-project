@@ -94,12 +94,30 @@
                  0.0)
        0.0))))
 
+(defn moves?
+  "Does keyframe animation config scroll its spatial profile over time: a
+   spatial :driver whose :moves is :forward or :back? Any other :moves,
+   missing or not, is Still."
+  [config]
+  (and (spatial-driver? (:driver config))
+       (contains? #{:forward :back} (:moves config))))
+
+(defn moving-position
+  "position, a spatial driver's 0..1, scrolled by config's :moves at the
+   context's time in its :period: fmod(position - t, 1) going :forward,
+   fmod(position + t, 1) going :back; position itself when it is :still."
+  ^double [config context ^double position]
+  (case (:moves config)
+    :forward (u/fmod (- position (calculate-time-position config context)) 1.0)
+    :back (u/fmod (+ position (calculate-time-position config context)) 1.0)
+    position))
+
 (defn get-keyframe-position
   "The position in 0..1 a keyframe animation reads: spatial for a spatial
-   :driver, else time."
+   :driver, scrolled when it moves, else time."
   ^double [{:keys [driver] :as config} context]
   (if (spatial-driver? driver)
-    (calculate-spatial-position driver context config)
+    (moving-position config context (calculate-spatial-position driver context config))
     (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes

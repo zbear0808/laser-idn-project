@@ -233,7 +233,7 @@
           v (mod/evaluate-modulator config (mod/make-context ctx))
           [lo hi] (value-range (merge (into {} (map (juxt :key :default)) (reg/get-params (:type config))) config))
           compiled (when (and point-count (pos? (long point-count)))
-                     (mod/compile-per-point-modulator config point-count))
+                     (mod/compile-per-point-modulator config point-count (mod/make-base-context ctx)))
           cv (when compiled (compiled (double x) (double y) (long point-index)))]
       (when-let [p (cond
                      (not (finite? v)) (str "gave " v)
@@ -392,7 +392,7 @@
                          config (assoc (random-params rng params) :type id :active? true)]
                      {:config config
                       :ctx (cond-> (timing-ctx rng [config])
-                             per-point? (assoc :x x :y y :point-index (.nextInt rng n) :point-count n))}))
+                             (or per-point? (mod/spreads? config)) (assoc :x x :y y :point-index (.nextInt rng n) :point-count n))}))
                  modulator-problem))))
 
 (deftest the-checks-catch-what-they-are-for-test

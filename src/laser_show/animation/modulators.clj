@@ -1,7 +1,7 @@
 (ns laser-show.animation.modulators
   "The modulator types, one row each, registered with their evaluator
-   and, for a per-point type, its compiler (modulator-evaluators). Load it
-   to fill the modulator registry."
+   and, for a per-point type or a wave a Spread shifts along the shape, its
+   compiler (modulator-evaluators). Load it to fill the modulator registry."
   (:require
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.modulator-evaluators :as mod-eval]))
@@ -44,10 +44,17 @@
 
 (def ^:private phase {:key :phase :label "Phase" :type :float :min 0.0 :max 1.0 :default 0.0})
 
-(def ^:private wave-params (conj timed phase restart-on-param))
+(def ^:private spread
+  {:key :spread :label "Spread" :type :float :min -8.0 :max 8.0 :default 0.0})
+
+(def ^:private across
+  {:key :across :label "Across" :type :choice :choices [:points :x :y :radius :angle]
+   :labels {:points "Points" :x "X" :y "Y" :radius "Radius" :angle "Angle"} :default :points})
+
+(def ^:private wave-params (conj timed phase spread across restart-on-param))
 
 (def ^:private square-params
-  (conj timed {:key :duty-cycle :label "Duty Cycle" :type :float :min 0.0 :max 1.0 :default 0.5} phase restart-on-param))
+  (conj timed {:key :duty-cycle :label "Duty Cycle" :type :float :min 0.0 :max 1.0 :default 0.5} phase spread across restart-on-param))
 
 (def ^:private decay-params
   (into min-max
@@ -125,7 +132,8 @@
     :description "Internal modulator for per-point keyframe param evaluation"}])
 
 (doseq [{:keys [id] :as m} modulator-table
-        :let [compiler (get mod-eval/modulator-compilers id)]]
+        :let [compiler (get mod-eval/modulator-compilers id)
+              spread-compiler (get mod-eval/spread-compilers id)]]
   (reg/register-modulator! (assoc m :evaluator (get mod-eval/modulator-evaluators id) :per-point? (some? compiler)))
-  (when compiler
-    (reg/register-compiler! id compiler)))
+  (when-let [c (or compiler spread-compiler)]
+    (reg/register-compiler! id c)))
