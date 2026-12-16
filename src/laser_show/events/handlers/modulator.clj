@@ -1,10 +1,9 @@
 (ns laser-show.events.handlers.modulator
   "Modulator events: :modulator/toggle, set-type, update-param and
    update-static-value, each naming its effect by instance (:domain :entity-key
-   :param-key), and with :mod-field the knob or time wave in that setting
-   instead (modulation/setting-source?). A field edit changes its own field
-   only, so two edits of one render both stay; a gone effect, keyframes on,
-   another kind or bad input do nothing ({})."
+   :param-key), with :mod-field the knob or wave in that setting instead. A
+   field edit changes its own field only, so two edits of one render both stay;
+   a gone effect, keyframes on, another kind or bad input do nothing ({})."
   (:require
    [clojure.string :as str]
    [clojure.tools.logging :as log]
