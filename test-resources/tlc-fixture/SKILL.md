@@ -9,9 +9,10 @@ The verify-skill record `scripts/tlc_test.clj` reads, around the two specs from 
 | `Stop` | Stop clears `:running?` | P1 |
 | `Close` | the session is closed | P1 |
 
-| Invariant | Property | Says |
-|---|---|---|
-| `NoSendAfterClose` | P1 | no frame is sent to a session after its close |
+| Invariant | Property | Recorded | Says |
+|---|---|---|---|
+| `StopRace.NoSendAfterClose` | P1 | BREAKS in 4 steps, trace 04ef9d4b | no frame is sent to a session after its close: StopRace's loop sends on the closed session |
+| `StopRaceFixed.NoSendAfterClose` | P1 | holds | the same, with the guard on `Close` |
 
 Sync: `8bc04d9c` (move it only after confirming the models describe the code at the new commit)
 
