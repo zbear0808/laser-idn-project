@@ -125,10 +125,9 @@
     action))
 
 (defn handle-input
-  "A press plays what its key is bound to now and keeps it as the key's
-   activation; its release ends that. A press whose activation still holds (a
-   repeat) plays nothing; any other plays as new, replacing a stale one. A
-   cue the press finds :held plays as a momentary binding's would."
+  "A press plays what its key is bound to now, a :held cue as momentary, and keeps
+   it as the key's activation; its release ends that. A repeat (its activation
+   still holds) plays nothing; any other press plays as new, replacing a stale one."
   [{:keys [state input-event] :as trigger}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
