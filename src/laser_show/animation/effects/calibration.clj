@@ -1,9 +1,12 @@
 (ns laser-show.animation.effects.calibration
   "Calibration effects: static per-projector corrections for differences
-   between lasers (RGB curves on normalized 0..1 points, axis transforms)."
-  (:require [laser-show.animation.effects :as effects]
+   between lasers (RGB curves on normalized 0..1 points, axis transforms)
+   and for the lens and the wall (Lens)."
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
@@ -83,3 +86,33 @@
                {:key :mirror-y? :label "Mirror Y" :type :bool :default false}
                {:key :swap-axes? :label "Swap Axes" :type :bool :default false}]
   :apply-transducer axis-transform-xf})
+
+(defn- at-rest
+  [clamp?]
+  (if clamp? (map t/clamp-point-xy) identity))
+
+(defn- warped
+  [clamp? warp-xy]
+  (comp (warp/subdivide warp/max-step)
+        (map (fn [pt]
+               (let [[x y] (warp-xy (double (pt t/X)) (double (pt t/Y)))]
+                 (t/update-point-xy pt (double x) (double y) clamp?))))))
+
+(def ^:private ^:const lens-limit
+  0.15)
+
+(defn- lens-xf
+  [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        k (cue-timing/finite-in (:amount (effects/resolve-params-global params time-ms bpm ctx)) (- lens-limit) lens-limit 0.0)]
+    (if (zero? k)
+      (at-rest clamp?)
+      (warped clamp? (fn [x y] (warp/lens-xy k x y))))))
+
+(effects/register-effect!
+ {:id :lens
+  :transforms-xy? true
+  :name "Lens"
+  :category :calibration
+  :parameters [{:key :amount :label "Barrel ↔ Pincushion" :type :float :default 0.0 :min (- lens-limit) :max lens-limit}]
+  :apply-transducer lens-xf})

@@ -39,7 +39,7 @@
   #{:scale :smart-size :translate :rotation :corner-pin :bend
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
-    :rgb-curves :axis-transform
+    :rgb-curves :axis-transform :lens
     :decimate
     :zone-pattern :reroute})
 

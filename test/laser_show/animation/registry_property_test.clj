@@ -36,6 +36,9 @@
 (def ^:private point-count-exemptions
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
 
+(def ^:private adds-lit-points
+  {:lens "adds points along long lit lines while it bends them (warp/subdivide)"})
+
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
 
@@ -187,13 +190,19 @@
                                                     (str "lit the blanked point " i " " (pr-str pt) ": " (pr-str (nth out i)))))
                                        in)))
         :thinned (when-not (subsequence? out in) "isn't a subsequence of its input")
+        :added (or (when (< (count out) (count in)) (str (count out) " points out of " (count in)))
+                   (when (not= (dark-count out) (dark-count in))
+                     (str (dark-count out) " dark points out of " (dark-count in) " that came in")))
         :thinned-chain (when (< (dark-count out) (dark-count in))
                          (str (dark-count out) " dark points out of " (dark-count in) " that came in")))))
 
 (defn- effect-problem [{:keys [effect-id params frame ctx]}]
   (try
     (when-let [p (frame-problem frame (points/run-effect effect-id params frame ctx)
-                                (if (contains? point-count-exemptions effect-id) :thinned :kept))]
+                                (cond
+                                  (contains? point-count-exemptions effect-id) :thinned
+                                  (contains? adds-lit-points effect-id) :added
+                                  :else :kept))]
       {:problem (str effect-id ": " p)})
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
 
@@ -201,7 +210,7 @@
   (output-errors/clear!)
   (try
     (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
-          p (frame-problem frame out (if (some (comp point-count-exemptions :effect-id) chain) :thinned-chain :kept))]
+          p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points) :effect-id) chain) :thinned-chain :kept))]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
         p {:problem (str "the chain " (mapv :effect-id chain) ": " p)}))
@@ -327,7 +336,7 @@
           (str id " " key " is a " type ": give param-value a generator, or list the type in kept-at-default")))))
 
 (deftest exemptions-are-current-test
-  (doseq [id (keys point-count-exemptions)]
+  (doseq [id (concat (keys point-count-exemptions) (keys adds-lit-points))]
     (is (some? (effects/get-effect id)) (str id " is exempt but not registered")))
   (doseq [[id k] (keys range-exemptions)]
     (is (some #(= k (:key %)) (reg/get-params id)) (str [id k] " is exempt but no longer a parameter"))))
