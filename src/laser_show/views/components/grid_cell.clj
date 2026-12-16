@@ -72,11 +72,18 @@
           (.consume e))
       (cell-dropped e))))
 
+(defn- with-drag-end
+  [drag-done event]
+  (fn [e]
+    (drag-done e)
+    (events/dispatch! event)))
+
 (defn generic-grid-cell
-  "A grid cell. :on-click and :on-right-click get only :col and :row (the handler reads
-   what the cell holds); without :drag-config it has no drag handlers;
+  "A grid cell. :on-click, :on-right-click, :on-pointer (each mouse or touch press and
+   release) and :on-drag-end (a drag from it ended) get only :col and :row (the handler
+   reads what the cell holds); without :drag-config it has no drag handlers;
    :context-menu-items show only while it is empty."
-  [{:keys [col row cell-type display-data on-click on-right-click
+  [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
         [width height] (or size [80 60])
@@ -164,6 +171,14 @@
                                          :col col
                                          :row row
                                          :on-drop on-drop}))
+               on-pointer
+               (merge (let [pointer (assoc on-pointer :col col :row row)]
+                        {:on-mouse-pressed pointer
+                         :on-mouse-released pointer
+                         :on-touch-pressed pointer
+                         :on-touch-released pointer}))
+               (and drag-config on-drag-end)
+               (update :on-drag-done with-drag-end (assoc on-drag-end :col col :row row))
                (:file-drop? drag-config)
                (update :on-drag-over file-drag-over)
                (:file-drop? drag-config)
@@ -191,6 +206,11 @@
     (.consume e)
     (events/dispatch! {:event/type :step-grid/open :cue-key (.getUserData ^Node (.getSource e))})))
 
+(defn- keep-press!
+  [^MouseEvent e]
+  (when (= MouseButton/PRIMARY (.getButton e))
+    (.consume e)))
+
 (defn- target-badge
   [col row {:keys [text inherited? steps?]}]
   {:fx/type :h-box
@@ -208,6 +228,7 @@
                            :style-class ["label" "grid-cell-target-badge-text"]})
                steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
                              :user-data [col row]
+                             :on-mouse-pressed keep-press!
                              :on-mouse-clicked open-steps!
                              :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
@@ -221,8 +242,8 @@
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
 (defn grid-cell
-  "A cue cell: a click plays it (or selects it when empty), a double-click opens its cue
-   chain editor, a right-click its menu; it drags and drops its content."
+  "A cue cell: a click plays it (or selects it when empty; a While-held cue plays from
+   the press to its release), a double-click opens its cue chain editor, a right-click its menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         has-content? (:has-content? display-data)
@@ -291,6 +312,8 @@
      :cell-type :grid
      :display-data cell-display-data
      :on-click {:event/type :grid/trigger-cell}
+     :on-pointer {:event/type :grid/pointer}
+     :on-drag-end {:event/type :grid/pad-release}
      :on-right-click open-editor-event
      :drag-config {:drag-type :grid-cell
                    :file-drop? true

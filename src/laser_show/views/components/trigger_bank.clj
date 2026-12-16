@@ -27,7 +27,7 @@
       :name "While held (momentary)"
       :description "The effect is on while the control is held down."}]
     [{:id :follow
-      :name "Follow the cue's mode (toggle or retrigger)"
+      :name "Follow the cue's mode (toggle, retrigger or while held)"
       :description "A press does what the cue's trigger mode says."}
      {:id :momentary
       :name "While held (momentary)"
