@@ -62,6 +62,10 @@
 - `modulation_test.clj` was 1,095 lines: the Spread and knob tests moved to NEW `laser-show.animation.spread-test`; the position check went to `place-test`.
 - Tests: place, spread, modulation, keyframes, effects-pin, registry-property, effects, effects-coverage, comments, or-defaults and docs green (169 tests); `modulator-editor-test` green; reflection check passed. These are refactors under the pin, so there was no red run; `place-test` is new with `place.clj`.
 
+## Footer fit (integration fix)
+
+At the Cue Chain Editor's minimum 960×640 the footer's Speed label showed "Sp…" (`main-window-test/cue-chain-editor-footer-fits-test`, red on this branch). `knob-number-control` is compact now: its label keeps its width (`:min-width :use-pref-size`), the field is 40 px with 2/4 px padding, spacing 4. Green after: that test, `cue-chain-editor-footer-says-what-it-does-test` and `cue-speed-test`.
+
 ## param-automation P8
 
 S3 touches the shape P8's `param-curves/modulated-config` reads: a modulator's `:min` or `:max` may now hold a knob config. As planned (§9), whichever lands second makes `modulated-config` modulate a knob field's inner `:min` and `:max` instead of skipping the config.
