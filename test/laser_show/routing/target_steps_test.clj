@@ -60,6 +60,15 @@
   (is (= 2.5 (target-steps/rate {:rate 2.5})) "a finite rate is itself")
   (is (= -3.0 (target-steps/offset {:offset -3})) "a whole offset, as a double"))
 
+(deftest a-huge-rate-or-offset-is-clamped-to-its-setting-test
+  (is (= 8.0 (target-steps/rate {:rate 1e300})) "Rate's most")
+  (is (= -8.0 (target-steps/rate {:rate -1e300})) "Rate's least")
+  (is (= 64.0 (target-steps/offset {:offset 1e19})) "Offset's most")
+  (is (= -64.0 (target-steps/offset {:offset -1e300})) "Offset's least")
+  (doseq [ts [{:rate 1e300} {:rate -1e300} {:offset 1e19} {:offset -1e300} {:rate 1e300 :offset 1e19}]]
+    (is (integer? (target-steps/step (merge plan-steps ts) {:beats {:cue 1e3 :global 1e3} :pulses nil}))
+        (str (pr-str ts) ": a step, no throw"))))
+
 (deftest a-step-on-that-isnt-a-keyword-reads-as-the-beat-test
   (doseq [bad ["hit" 5 ##NaN {:type :sine}]]
     (is (= :clock (target-steps/step-on {:step-on bad})) (pr-str bad))

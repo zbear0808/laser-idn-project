@@ -46,6 +46,12 @@
     (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent nil)) "nothing drawn: one blanked point, an ILDA frame's least")
     (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent [])) "a stage that failed dark: the same")))
 
+(deftest a-cue-whose-steps-are-saved-huge-renders-test
+  (doseq [ts [{:rate 1e300} {:rate -1e300} {:offset 1e19}]]
+    (let [state (assoc-in (rig-shows/open-show "item-zones") [:chains :cue-chains [0 0] :target-steps]
+                          (merge {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} ts))]
+      (is (= 3 (count (offline-render/cue-ticks state [0 0] [0.0 1.0 2.0] {}))) (str (pr-str ts) ": every beat renders")))))
+
 (deftest frame-beats-test
   (let [state (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0)]
     (is (= 60 (count (offline-render/frame-beats state [0 0] 4.0 30.0))) "4 beats at 120 BPM: 2 s, 60 frames at 30 a second")
