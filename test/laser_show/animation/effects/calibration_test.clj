@@ -166,3 +166,35 @@
   (let [frame [[1.0 1.0 1.0 1.0 1.0] [0.5 0.0 0.0 0.0 0.0]]]
     (is (= (pg-chain frame :lens {:amount -0.15}) (pg-chain frame :lens {:amount -0.5})) "-0.5 from a file draws as -0.15")
     (is (= (pg-chain frame :lens {:amount 0.15}) (pg-chain frame :lens {:amount 3})) "3 draws as 0.15")))
+
+(deftest scanner-geometry-terms-test
+  (doseq [[params cases] [[{:pincushion-x 0.2} [[[0.8 0.8] [0.9024 0.8]] [[1.0 0.0] [1.0 0.0]] [[0.5 0.5] [0.525 0.5]]]]
+                          [{:pincushion-y 0.2} [[[0.8 0.8] [0.8 0.9024]] [[0.0 1.0] [0.0 1.0]]]]
+                          [{:bow-y 0.1} [[[0.0 0.0] [0.0 0.0]] [[1.0 0.0] [1.0 0.1]] [[-0.5 0.5] [-0.5 0.525]]]]
+                          [{:bow-x 0.1} [[[0.0 1.0] [0.1 1.0]] [[0.0 0.0] [0.0 0.0]]]]
+                          [{:linearity-x 0.2} [[[0.5 0.0] [0.575 0.0]] [[1.0 0.0] [1.0 0.0]]]]
+                          [{:linearity-y 0.2} [[[0.0 0.5] [0.0 0.575]] [[0.0 -1.0] [0.0 -1.0]]]]
+                          [{:shear-x 0.1} [[[0.0 1.0] [0.1 1.0]] [[0.5 -0.5] [0.45 -0.5]]]]
+                          [{:shear-y 0.1} [[[1.0 0.0] [1.0 0.1]]]]
+                          [{:pincushion-x 0.2 :shear-x 0.1} [[[0.5 0.5] [0.575 0.5]]]]]
+          [[x y] expected] cases]
+    (testing (str params " at " [x y])
+      (let [out (pg-chain [[x y 1.0 0.5 0.0]] :scanner-geometry params)]
+        (is (= 1 (count out)))
+        (is (pg-close? 1e-9 expected (subvec (first out) 0 2)))
+        (is (= [1.0 0.5 0.0] (subvec (first out) 2))))))
+  (testing "a point pushed past ±1 is clamped"
+    (is (= [1.0 1.0] (subvec (first (pg-chain [[1.0 1.0 1.0 1.0 1.0]] :scanner-geometry {:shear-x 0.3})) 0 2))))
+  (testing "a loaded term past ±0.3 is held to it, a NaN one is 0"
+    (is (= (pg-chain [[0.0 1.0 1.0 1.0 1.0]] :scanner-geometry {:bow-x 0.3})
+           (pg-chain [[0.0 1.0 1.0 1.0 1.0]] :scanner-geometry {:bow-x 2.0 :shear-y ##NaN}))))
+  (testing "a long lit line is subdivided while it bends, and bows"
+    (let [out (pg-chain [[-1.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 1.0 1.0]] :scanner-geometry {:bow-y 0.1})]
+      (is (< 20 (count out)))
+      (is (pg-close? 1e-9 [0.0] [(apply min (map second out))]) "the middle stays")
+      (is (pg-close? 1e-9 [0.1 0.1] [(second (first out)) (second (peek out))]) "the ends rise"))))
+
+(deftest scanner-geometry-at-rest-passes-points-through-test
+  (doseq [params [{} {:pincushion-x 0.0 :bow-y 0.0} {:linearity-x ##NaN}]]
+    (testing (pr-str params)
+      (is (= pg-frame (pg-chain pg-frame :scanner-geometry params))))))

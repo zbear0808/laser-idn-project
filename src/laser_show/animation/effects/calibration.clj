@@ -1,7 +1,7 @@
 (ns laser-show.animation.effects.calibration
   "Calibration effects: static per-projector corrections for differences
    between lasers (RGB curves on normalized 0..1 points, axis transforms)
-   and for the lens and the wall (Lens)."
+   and for the lens and the scanners (Lens, Scanner Geometry)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
@@ -116,3 +116,30 @@
   :category :calibration
   :parameters [{:key :amount :label "Barrel ↔ Pincushion" :type :float :default 0.0 :min (- lens-limit) :max lens-limit}]
   :apply-transducer lens-xf})
+
+(def ^:private ^:const term-limit
+  0.3)
+
+(def ^:private scanner-terms
+  [[:pincushion-x "Pincushion X"] [:pincushion-y "Pincushion Y"]
+   [:bow-x "Bow X"] [:bow-y "Bow Y"]
+   [:linearity-x "Linearity X"] [:linearity-y "Linearity Y"]
+   [:shear-x "Shear X"] [:shear-y "Shear Y"]])
+
+(defn- scanner-geometry-xf
+  [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        resolved (effects/resolve-params-global params time-ms bpm ctx)
+        terms (into {} (map (fn [[k]] [k (cue-timing/finite-in (get resolved k) (- term-limit) term-limit 0.0)])) scanner-terms)]
+    (if (every? zero? (vals terms))
+      (at-rest clamp?)
+      (warped clamp? (fn [x y] (warp/terms-xy terms x y))))))
+
+(effects/register-effect!
+ {:id :scanner-geometry
+  :transforms-xy? true
+  :name "Scanner Geometry"
+  :category :calibration
+  :parameters (mapv (fn [[k label]] {:key k :label label :type :float :default 0.0 :min (- term-limit) :max term-limit})
+                    scanner-terms)
+  :apply-transducer scanner-geometry-xf})

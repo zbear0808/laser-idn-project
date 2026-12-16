@@ -37,7 +37,8 @@
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
 
 (def ^:private adds-lit-points
-  {:lens "adds points along long lit lines while it bends them (warp/subdivide)"})
+  {:lens "adds points along long lit lines while it bends them (warp/subdivide)"
+   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide)"})
 
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
