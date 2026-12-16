@@ -12,7 +12,7 @@
         rec (rd/recording-driver {:ready (fn [] (when @armed (r/hold! h)) true)
                                   :fail-ready? (fn [_] (realized? (:release h)))})
         e (r/engine rec (constantly r/lit-frame) 60)
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (se/start! e)
     (r/streaming! rec 3)
     (reset! armed true)

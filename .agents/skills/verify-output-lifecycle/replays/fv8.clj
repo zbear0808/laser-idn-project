@@ -11,7 +11,7 @@
   (let [ready (atom true)
         rec (rd/recording-driver {:ready (fn [] @ready)})
         e (r/engine rec (constantly r/lit-frame) 60)
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (se/start! e)
     (r/streaming! rec 3)
     (r/log t0 "1-7. open, LoopSeesRunning, LoopReady, SendLit, SendReturns: lit frames; now :ready? says no")

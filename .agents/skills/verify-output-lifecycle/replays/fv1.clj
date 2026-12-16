@@ -11,7 +11,7 @@
         armed (atom false)
         rec (rd/recording-driver {:result (fn [frame] (when (and @armed (seq frame)) (r/hold! h)) nil)})
         e (r/engine rec (constantly r/lit-frame) 5)
-        t0 (r/clock)
+        t0 (System/nanoTime)
         close-at (atom nil)]
     (se/start! e)
     (r/streaming! rec 2)

@@ -22,7 +22,7 @@
                                               (r/hold! h)
                                               (throw (ex-info "replay: the send fails after Stop" {}))))})
         e (r/engine rec (constantly r/lit-frame) 5)
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (se/start! e)
     (r/streaming! rec 2)
     (reset! armed true)

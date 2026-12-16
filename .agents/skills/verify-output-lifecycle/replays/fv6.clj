@@ -14,7 +14,7 @@
         rec (rd/recording-driver (merge {:status (fn [_] {:level :ok})} (opts reopen)))
         e (r/engine rec (constantly r/lit-frame) 5)
         drop-session! @#'se/drop-session!
-        t0 (r/clock)]
+        t0 (System/nanoTime)]
     (with-redefs-fn {#'se/drop-session! (fn [& args] (r/hold! h-drop) (apply drop-session! args))}
       (fn []
         (se/start! e)
