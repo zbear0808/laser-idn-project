@@ -1,0 +1,13 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 88 and seed -6472096162323644997 with 1 worker on 8 cores with 3641MB heap and 64MB offheap memory [pid: 1] (Mac OS X 27.2.1 aarch64, Homebrew 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/tlc-run/Par.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Par
+Starting... (2026-12-15 15:45:51)
+Computing initial states...
+Error: Invariant Zero is violated by the initial state:
+/\ rec = [n |-> 0, tag |-> "x"]
+/\ pc = <<"a", "a">>
+
+Finished in 00s at (2026-12-15 15:45:52)
