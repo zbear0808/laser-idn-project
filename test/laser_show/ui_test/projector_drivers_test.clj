@@ -601,3 +601,35 @@
               (is (= 1 (count (filter :close? (rx/packets r)))) "one CLOSE")
               (Thread/sleep 300)
               (is (= n (count (rx/packets r))) "and nothing after it"))))))))
+
+(deftest lead-field-only-for-buffered-driver-test
+  (let [robot (ui/robot)
+        lead #(get-in (state/get-raw-state) [:projectors :fifo :lead-ms])
+        rec (rd/recording-driver {:id :test/fifo-dac :fifo {:capacity 4096 :scan-rate 30000}})]
+    (with-driver rec
+      (fn []
+        (events/write-state! #(-> % (assoc :projectors {:bridge bridge
+                                                        :fifo {:name "Fifo" :driver :test/fifo-dac :driver-config {}
+                                                               :stable-id [:manual :test/fifo-dac :fifo] :zone-groups []
+                                                               :exclude-from-all? false :enabled? false :scan-rate 30000
+                                                               :lead-ms 30}})
+                                  (assoc-in [:projector-ui :active-projector] :fifo)))
+        (ui/click! robot "#projectors-tab")
+        (ui/assert-text! "#projector-lead-field" "30")
+        (testing "a lead is kept to 5-250 ms"
+          (ui/fill! robot "#projector-lead-field" "500")
+          (ui/submit! robot "#projector-lead-field")
+          (ui/wait-for! #(= 250 (lead)))
+          (ui/assert-text! "#projector-lead-field" "250")
+          (ui/fill! robot "#projector-lead-field" "40")
+          (ui/submit! robot "#projector-lead-field")
+          (ui/wait-for! #(= 40 (lead))))
+        (testing "text is put back, not applied"
+          (ui/fill! robot "#projector-lead-field" "soon")
+          (ui/submit! robot "#projector-lead-field")
+          (ui/assert-text! "#projector-lead-field" "40")
+          (is (= 40 (lead))))
+        (testing "a driver without a queue has no lead"
+          (events/dispatch! {:event/type :projectors/select-projector :projector-id :bridge})
+          (ui/wait-for! #(some? (ui/query "#driver-field-max-packet-bytes")))
+          (is (nil? (ui/query "#projector-lead-field"))))))))
