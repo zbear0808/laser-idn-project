@@ -23,7 +23,6 @@
           :curve-padding 25.0
           :spacing 8.0
           :padding 8.0
-          :row-height 26.0
           :readout-gap 12.0
           :settings-gap 15.0
           :actions-gap 10.0
@@ -47,7 +46,6 @@
              :curve-padding (scaled 25.0)
              :spacing 4.0
              :padding 4.0
-             :row-height 20.0
              :readout-gap 4.0
              :settings-gap 4.0
              :actions-gap 4.0

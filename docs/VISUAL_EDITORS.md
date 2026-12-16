@@ -89,8 +89,8 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:scale-margin` and `:curve-padding` scale with the side, so a drag maps
   a fraction of the canvas to the same value at both sizes;
   `:scale-pick-radius` stays at least the 8 px a hovered handle is drawn.
-- Layout, px: `:spacing` and `:padding` of an editor's rows, `:row-height`
-  of the zone pattern's rows, `:readout-gap`, `:settings-gap`,
+- Layout, px: `:spacing` and `:padding` of an editor's rows,
+  `:readout-gap`, `:settings-gap`,
   `:actions-gap`; `:box-class` and `:translate-box-class`
   (`visual-editor-compact` marks a compact editor and has no rule).
 - Flags: `:hints?` (a hint line, else the hint is the canvas's tooltip),
