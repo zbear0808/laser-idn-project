@@ -35,11 +35,12 @@
 
 (deftest filled-replaces-settings-no-edit-makes-test
   (let [km {:enabled? true :driver :time :period 2.0 :time-unit :seconds :loop-mode :once
-            :edge-behavior :wrap :normalize? false :moves :back :keyframes []}]
+            :edge-behavior :wrap :normalize? false :moves :back :repeats 2.5 :keyframes []}]
     (is (identical? km (:keyframe-modulator (kf/filled {:keyframe-modulator km}))) "valid settings stay")
     (doseq [[k bad] [[:period ##NaN] [:period ##Inf] [:period 0] [:period -1.0] [:period "4"] [:period nil]
                      [:driver :sideways] [:driver nil] [:time-unit :ms] [:loop-mode "loop"]
-                     [:edge-behavior nil] [:normalize? "yes"]]]
+                     [:edge-behavior nil] [:normalize? "yes"]
+                     [:repeats ##NaN] [:repeats ##-Inf] [:repeats 0] [:repeats -2.0] [:repeats 64.5] [:repeats "2"] [:repeats nil]]]
       (is (= (assoc km k (get kf/default-config k))
              (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
           (pr-str k bad)))))
@@ -383,3 +384,44 @@
         (str (pr-str moves) " plays Still"))
     (is (not (kf/moves? (assoc stm-moving :moves moves)))))
   (is (not (kf/moves? (assoc stm-moving :driver :time))) "a time driver never moves"))
+
+(defn- near? [a b]
+  (< (Math/abs (- (double a) (double b))) 1e-12))
+
+(deftest repeats-scales-the-place-test
+  (doseq [[r p want] [[1.0 0.7 0.7] [1.0 1.0 1.0] [1.0 1.2 1.2] [1.0 -0.3 -0.3]
+                      [2.0 0.0 0.0] [2.0 0.25 0.5] [2.0 0.5 1.0] [2.0 0.75 0.5] [2.0 1.0 1.0]
+                      [2.5 0.5 0.25] [0.5 1.0 0.5] [3.0 0.4 0.2]]]
+    (is (near? want (kf/repeated-position r p)) (pr-str r p)))
+  (let [still (assoc stm-moving :moves :still :repeats 2.0)]
+    (is (= [0.0 0.5 1.0 0.5 1.0] (mapv #(kf/get-keyframe-position still (stm-at 0.0 % 5)) (range 5)))
+        "twice along five points: each copy runs from the first keyframe to the last")
+    (is (= [0.0 1.0 0.0 1.0 0.0] (mapv #(:x (kf/eval-keyframe still (stm-at 0.0 % 5))) (range 5))))
+    (is (near? 0.25 (kf/get-keyframe-position (assoc still :driver :pos-x :repeats 2.5) {:x 0.0}))
+        "on X, the middle of the shape is a quarter into its third copy")
+    (is (= (mapv #(kf/get-keyframe-position (dissoc stm-moving :moves) (stm-at 0.0 % 5)) (range 5))
+           (mapv #(kf/get-keyframe-position (assoc stm-moving :moves :still :repeats 1.0) (stm-at 0.0 % 5)) (range 5)))
+        "one repeat draws as before")
+    (is (near? 0.5 (kf/get-keyframe-position (assoc stm-moving :driver :time :repeats 3.0) (stm-at 2.0 1 5)))
+        "a time driver ignores it")))
+
+(deftest repeats-then-moves-test
+  (let [config (assoc stm-moving :moves :back :repeats 2.0)]
+    (is (near? 0.75 (kf/get-keyframe-position config (stm-at 1.0 1 5)))
+        "the point at 0.25 reads 0.5 twice along, then a quarter period on going back")
+    (is (near? 0.25 (kf/get-keyframe-position (assoc config :moves :forward) (stm-at 1.0 1 5))))
+    (is (near? 0.0 (kf/get-keyframe-position (assoc config :repeats 0.5) (stm-at 2.0 4 5)))
+        "half along the profile, then half a period on: round to the start")))
+
+(deftest compiled-repeats-as-interpreted-test
+  (doseq [r [1.0 2.0 2.5 0.5 0.3] moves [:still :forward :back] beat [0.0 1.0 2.7]
+          driver [:point-index :pos-x]
+          :let [km (assoc stm-moving :repeats r :moves moves :driver driver)
+                config {:type :unified-keyframe-param :keyframe-mod km :param-key :x :active? true}
+                compiled (mod/compile-per-point-modulator config 7 (mod/make-base-context (dissoc (stm-at beat 0 7) :point-index)))]
+          i (range 7)
+          :let [x (- (* i (/ 2.0 6)) 1.0)
+                ctx (assoc (stm-at beat i 7) :x x :y 0.0)]]
+    (is (near? (mod/evaluate-modulator config (mod/make-context ctx)) (compiled x 0.0 i))
+        (pr-str r moves beat driver i))
+    (is (near? (:x (kf/eval-keyframe km ctx)) (compiled x 0.0 i)) (pr-str :eval-keyframe r moves beat driver i))))
