@@ -140,6 +140,27 @@
 
 
 
+(deftest a-break-of-no-unchecked-invariant-stops-with-tlc-s-words
+  (testing "a PROPERTY alone"
+    (let [{:keys [seen run]} (canned "Prop" "Prop")
+          {:keys [error results]} (tlc/check-spec "Prop" (slurp (io/file fixture "out" "Prop.cfg")) run)]
+      (is (= 1 (count @seen)))
+      (is (= [] results))
+      (is (str/includes? (first error) "x"))
+      (is (some #{"Error: Invariant x is violated."} error))))
+  (testing "a PROPERTY beside an INVARIANT that holds"
+    (let [{:keys [seen run]} (canned "PropInv" "PropInv")
+          {:keys [error results]} (tlc/check-spec "PropInv" (slurp (io/file fixture "out" "PropInv.cfg")) run)]
+      (is (= 1 (count @seen)))
+      (is (= [{:invariant "Holds" :holds? nil}] results))
+      (is (some #{"Error: Invariant x is violated."} error))))
+  (testing "a name already reported"
+    (let [{:keys [seen run]} (canned "StopRace" "StopRace")
+          {:keys [error results]} (tlc/check-spec "StopRace" "INIT Init\nNEXT Next\nINVARIANTS NoSendAfterClose Other\n" run)]
+      (is (= 2 (count @seen)))
+      (is (= [["NoSendAfterClose" false] ["Other" nil]] (map (juxt :invariant :holds?) results)))
+      (is (some #{"Error: Invariant NoSendAfterClose is violated."} error)))))
+
 (deftest reads-the-step-table
   (is (= {"Check" "the streaming loop sees :running? true"
           "Send" "the loop's :send-frame!"

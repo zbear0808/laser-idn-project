@@ -245,25 +245,34 @@
 (defn check-spec
   "Checks spec against cfg-text, rerun without each invariant that breaks; run-tlc! is (fn
   [cfg-text n]) giving TLC's {:exit :out :err} for run n: {:spec :version :states :complete?
-  :results [{:invariant :holds? :trace}]}, with :error when TLC stopped on anything but a
-  broken invariant."
+  :results [{:invariant :holds? :trace}]}, :holds? nil when unchecked, with :error when TLC
+  stopped on anything but a broken invariant the config names and no earlier run reported."
   [spec cfg-text run-tlc!]
-  (loop [cfg cfg-text broken [] runs []]
-    (let [out (read-output (run-tlc! cfg (count runs)))
-          runs (conj runs out)
-          broken (cond-> broken
-                   (:violation out) (conj (assoc (:violation out) :holds? false)))
-          left (remove (set (map :invariant broken)) (cfg-invariants cfg-text))]
-      (if (and (:violation out) (seq left))
-        (recur (without-invariants cfg [(:invariant (:violation out))]) broken runs)
-        (cond-> {:spec spec
-                 :version (:version out)
-                 :complete? (boolean (:passed? out))
-                 :states (when-let [counts (seq (keep :states runs))] (apply max counts))
-                 :results (let [by-name (into {} (map (juxt :invariant identity) broken))]
-                            (vec (for [i (cfg-invariants cfg-text)]
-                                   (or (by-name i) {:invariant i :holds? (boolean (:passed? out))}))))}
-          (:error out) (assoc :error (:error out)))))))
+  (let [configured (cfg-invariants cfg-text)]
+    (loop [cfg cfg-text broken [] runs []]
+      (let [raw (run-tlc! cfg (count runs))
+            out (read-output raw)
+            runs (conj runs out)
+            {:keys [invariant] :as violation} (:violation out)
+            unchecked (remove (set (map :invariant broken)) configured)
+            known? (some #{invariant} unchecked)
+            broken (cond-> broken known? (conj (assoc violation :holds? false)))
+            error (cond
+                    (:error out) (:error out)
+                    (and violation (not known?))
+                    (tool-error (str "TLC says " invariant " broke, which the .cfg doesn't name as an INVARIANT"
+                                     " still unchecked (a PROPERTY, or one reported already)")
+                                raw))]
+        (if (and known? (not error) (next unchecked))
+          (recur (without-invariants cfg [invariant]) broken runs)
+          (cond-> {:spec spec
+                   :version (:version out)
+                   :complete? (boolean (:passed? out))
+                   :states (when-let [counts (seq (keep :states runs))] (apply max counts))
+                   :results (let [by-name (into {} (map (juxt :invariant identity) broken))]
+                              (vec (for [i configured]
+                                     (or (by-name i) {:invariant i :holds? (when (:passed? out) true)}))))}
+            error (assoc :error error)))))))
 
 (defn run-spec
   "check-spec on tla-file and its same-named .cfg, by TLC in a temp copy of its folder, with
