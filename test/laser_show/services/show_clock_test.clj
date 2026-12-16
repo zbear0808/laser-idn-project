@@ -10,8 +10,8 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.vibes.engine :as engine]
             [laser-show.app]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
@@ -1311,15 +1311,45 @@
       (events/event-handler {:event/type :vibe/press :role :blackout})
       (doseq [i (range 6)]
         (let [snapshot (show-clock/tick! (* (+ 6 i) 16666667))]
-          (is (= [] (:cues snapshot)) "the tick after BLACKOUT and its inline stop draws nothing, and every tick until its release")
+          (is (= [] (:cues snapshot)) "the tick after BLACKOUT and its inline stop draws nothing, and every tick until a start")
           (is (false? (:playing? snapshot)))
-          (is (true? (get-in snapshot [:engine-inputs :blackout?])))
+          (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
           (is (empty? (#'me/projector-frame :p snapshot)) "so the laser is sent nothing")))
       (is (nil? (get-in (state/get-raw-state) [:recording :session :stop])) "the pass goes on")
       (is (some? (position [:show show-id])) "the show counts on undrawn")
       (events/event-handler {:event/type :vibe/press :role :blackout :input-time 50000})
-      (events/event-handler {:event/type :vibe/release :role :blackout :input-time (+ 50000 engine/restore-hold-ms)})
-      (is (seq (:cues (ticks! 2 (* 12 16666667)))) "held a second and let go, it draws again"))))
+      (is (empty? (:cues (ticks! 1 (* 12 16666667)))) "a second press: still dark")
+      (events/event-handler {:event/type :transport/play})
+      (is (seq (:cues (ticks! 2 (* 13 16666667)))) "Play, and it draws again"))))
+
+(deftest blackout-latch-release-test
+  (dark-latch/release! (dark-latch/generation))
+  (let [g (dark-latch/engage!)]
+    (try
+      (testing "a tick of a state without the generation leaves the latch engaged"
+        (ticks! 1)
+        (is (dark-latch/engaged?)))
+      (events/write-state! assoc-in [:vibe-runtime :latch-gen] g)
+      (let [at-publish (atom nil)
+            publish show-time/publish!]
+        (with-redefs [show-time/publish! (fn [snapshot] (reset! at-publish (dark-latch/engaged?)) (publish snapshot))]
+          (ticks! 1 16666667))
+        (is (true? @at-publish) "engaged while the tick drawn from that state publishes")
+        (is (false? (dark-latch/engaged?)) "released after it"))
+      (testing "never during E-STOP"
+        (let [g2 (dark-latch/engage!)]
+          (events/write-state! update :vibe-runtime assoc :latch-gen g2 :estop? true)
+          (ticks! 1 (* 2 16666667))
+          (is (dark-latch/engaged?))
+          (events/write-state! assoc-in [:vibe-runtime :estop?] false)
+          (ticks! 1 (* 3 16666667))
+          (is (not (dark-latch/engaged?)) "and released once it clears")))
+      (testing "a newer generation (E-STOP, Stop streaming) stays engaged"
+        (dark-latch/engage!)
+        (ticks! 1 (* 4 16666667))
+        (is (dark-latch/engaged?)))
+      (finally
+        (dark-latch/release! (dark-latch/generation))))))
 
 (def ^:private live-fx #uuid "00000000-0000-0000-0000-0000000000e1")
 (def ^:private live-item #uuid "00000000-0000-0000-0000-0000000000e2")
@@ -1497,9 +1527,9 @@
       (is (= :running (get-in (state/get-raw-state) [:backend :timecode :state])))
       (is (= :running (get-in (state/get-raw-state) [:backend :input :midi :clock :state]))))))
 
-(deftest a-gap-while-streaming-turns-blackout-on-test
+(deftest a-gap-while-streaming-turns-estop-on-test
   (let [streaming (assoc-in (domains/build-initial-state) [:backend :streaming :running?] true)
-        dark (assoc-in streaming [:vibe-runtime :blackout?] true)
+        dark (assoc-in streaming [:vibe-runtime :estop?] true)
         idle (assoc-in streaming [:backend :streaming :running?] false)
         before {:nano-ns 0 :wall-ms 0}
         asleep {:nano-ns 16000000 :wall-ms 192000}
@@ -1507,23 +1537,23 @@
     (testing "no gap: a tick"
       (is (= {:tick? true} (show-clock/plan-iteration before {:nano-ns 16000000 :wall-ms 16} streaming)))
       (is (= {:tick? true} (show-clock/plan-iteration nil before streaming)) "the first iteration"))
-    (testing "a gap while streaming: BLACKOUT on, the gap by the clock that saw it, and no tick"
-      (is (= {:tick? false :waiting? true :dispatch {:event/type :vibe/blackout-on :reason :wake :gap-ms 192000}}
+    (testing "a gap while streaming: E-STOP on, the gap by the clock that saw it, and no tick"
+      (is (= {:tick? false :waiting? true :dispatch {:event/type :vibe/estop-on :reason :wake :gap-ms 192000}}
              (show-clock/plan-iteration before asleep streaming)))
-      (is (= {:event/type :vibe/blackout-on :reason :wake :gap-ms 6000}
+      (is (= {:event/type :vibe/estop-on :reason :wake :gap-ms 6000}
              (:dispatch (show-clock/plan-iteration before {:nano-ns 6000000000 :wall-ms 6000} streaming)))))
-    (testing "waiting with BLACKOUT still off: no tick, and no second dispatch"
+    (testing "waiting with E-STOP still off: no tick, and no second dispatch"
       (is (= {:tick? false :waiting? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one streaming))))
-    (testing "waiting ends once BLACKOUT is in state, or streaming is off"
+    (testing "waiting ends once E-STOP is in state, or streaming is off"
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one dark)))
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one idle))))
-    (testing "a gap with Stream off, or with BLACKOUT already on: a tick, nothing dispatched"
+    (testing "a gap with Stream off, or with E-STOP already on: a tick, nothing dispatched"
       (is (= {:tick? true} (show-clock/plan-iteration before asleep idle)))
       (is (= {:tick? true} (show-clock/plan-iteration before asleep dark))))
-    (testing "the dispatch, handled, puts BLACKOUT in state, which ends the wait"
+    (testing "the dispatch, handled, puts E-STOP in state, which ends the wait"
       (state/init-state! streaming)
       (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
-      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
+      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
 
 (deftest tick-carries-each-cues-step-test

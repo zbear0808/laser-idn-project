@@ -15,5 +15,5 @@
  "laser_show/views/components/show_table.clj" 1
  "laser_show/views/components/visual_editors/canvas_interaction.clj" 4
  "laser_show/views/components/visual_editors/keyframe_timeline.clj" 1
- "laser_show/views/components/visual_editors/scale_canvas.clj" 5
+ "laser_show/views/components/visual_editors/scale_canvas.clj" 3
  "laser_show/views/components/visual_editors/spatial_canvas.clj" 1}

@@ -33,6 +33,7 @@
             [laser-show.events.effects.timers :as timers]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.events.latching :as latching]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-errors :as output-errors]
@@ -726,19 +727,19 @@
                (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (new-learn-id))))))
 
 (def inner-pipeline
-  "handlers/handle-event under BLACKOUT's guard (timing/wrap-blackout), inside the show lock,
+  "handlers/handle-event under E-STOP's guard (timing/wrap-dark), inside the show lock,
    an effect edit's target and the timeline invariants; no
    history, dirty flag, sync or effect. The live edits run a drag through it."
   (-> handlers/handle-event
-      timing-handlers/wrap-blackout
+      timing-handlers/wrap-dark
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker;
-   inside history, which never sees [:recording]), history, dirty, safety versions, output sync,
-   rig autosave, recovery copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event."
+  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker; inside
+   history, which never sees [:recording]), history, dirty, safety versions, output sync, rig autosave, recovery
+   copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event, BLACKOUT's latch gen."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -751,7 +752,8 @@
       input-handlers/wrap-learn-lifetime
       wrap-lost-update-check
       with-fresh-learn-id
-      with-fx-event))
+      with-fx-event
+      latching/wrap-latch-gen))
 
 (def ^:private leading-effects
   [:state :input/sync-learn])

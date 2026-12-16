@@ -421,8 +421,8 @@
            (:effect-owners (history/make-snapshot {:state owned :description "Move"}))))
     (is (not (contains? (:document-state (history/make-snapshot {:state owned})) :effect-owners)) "not the document's")
     (is (not (contains? (history/make-snapshot {:state sample-state}) :effect-owners)) "none, nothing owned")
-    (testing "during blackout the FX set has no look to come back to"
-      (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :blackout?] true)}))))))))
+    (testing "during E-STOP the FX set has no look to come back to"
+      (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :estop?] true)}))))))))
 
 (deftest restore-clamps-selected-keyframe-test
   (let [kf (fn [n sel] {:enabled? true :selected-keyframe sel

@@ -1,10 +1,11 @@
 (ns laser-show.events.handlers.zone-step
   "The Zone step key (07 §7.3): :zone-step/press bumps the :zone-step
    pulse that steps and modulators can step or restart on, skipped in
-   blackout; :zone-step/pointer is the STEP pad's press, and
+   E-STOP; :zone-step/pointer is the STEP pad's press, and
    :zone-step/clear-control forgets its keys."
   (:require [laser-show.common.util :as u]
-            [laser-show.events.handlers.vibes :as vibes]))
+            [laser-show.events.handlers.vibes :as vibes]
+            [laser-show.state.extractors :as ex]))
 
 (defn- handle-pointer
   [{:keys [fx/event state]}]
@@ -14,7 +15,7 @@
 
 (defn- handle-press
   [{:keys [state]}]
-  {:state (if (get-in state [:vibe-runtime :blackout?])
+  {:state (if (ex/estop? state)
             state
             (update-in state [:playback :pulses :zone-step :id] (fnil inc 0)))})
 

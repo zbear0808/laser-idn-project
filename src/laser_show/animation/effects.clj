@@ -374,6 +374,12 @@
     (ConstantNumber. v (double v))
     (fn [_x _y _idx] v)))
 
+(defn constant-zero?
+  "Is resolver r (make-param-resolver) a number's that is 0 at every point:
+   a static 0, or a global modulator at 0 this frame?"
+  [r]
+  (and (instance? ConstantNumber r) (zero? (.-d ^ConstantNumber r))))
+
 (defmacro at
   "The value resolver r gives at a point as a primitive double, unboxed for
    a number's or a compiled modulator's; (at r pt idx) reads x and y only

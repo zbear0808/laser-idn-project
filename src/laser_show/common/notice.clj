@@ -17,10 +17,10 @@
      :dispatch-later {:event {:event/type :ui/clear-notice :id id}
                       :delay-ms notice-ms}}))
 
-(def blackout-hint
-  "The one sentence that says how the light comes back while BLACKOUT is on:
-   the notice of a refused Play or a tap on BLACKOUT."
-  "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back.")
+(def estop-hint
+  "The one sentence that says how E-STOP clears while it is on: the notice
+   of a refused Play or a tap on E-STOP."
+  "E-STOP is on. Hold E-STOP for 1 s to clear it.")
 
 (def ^:private level-rank {:info 0 :warning 1 :error 2})
 

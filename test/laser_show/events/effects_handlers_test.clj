@@ -102,7 +102,7 @@
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
             [added & more] (get-in state [:chains :effect-chains [2 1] :items])]
         (is (= :scale (:effect-id added)))
-        (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false} (:params added))
+        (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
         (is (uuid? (:id added)))

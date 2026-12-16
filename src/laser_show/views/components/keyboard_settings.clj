@@ -58,5 +58,5 @@
                              :wrap-text true}
                             {:fx/type :label
                              :id "keyboard-reserved"
-                             :text "Escape is reserved for BLACKOUT."
+                             :text "Escape is reserved for E-STOP."
                              :style-class "label-secondary"}]}]}))

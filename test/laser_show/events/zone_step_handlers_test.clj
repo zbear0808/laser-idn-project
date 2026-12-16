@@ -14,14 +14,14 @@
       (assoc-in [:playback :playing?] true)
       (history/mark-clean)))
 
-(deftest press-pulses-and-blackout-ignores-test
+(deftest press-pulses-and-estop-ignores-test
   (let [s (pipeline/run-event (fresh) {:event/type :zone-step/press :src :pad})]
     (is (= {:id 1} (get-in s [:playback :pulses :zone-step])) "a press of the Zone step key, as a cue start pulses :cue")
     (is (= {:id 2} (get-in (pipeline/run-event s {:event/type :zone-step/press :src :input :input-time 5}) [:playback :pulses :zone-step])))
     (is (empty? (get-in s [:history :undo-stack])) "a press, no edit")
     (is (false? (get-in s [:project :dirty?]))))
-  (testing "during blackout no press pulses (vibe Phase 4's invariant 9)"
-    (let [dark (-> (fresh) (assoc-in [:vibe-runtime :blackout?] true) (assoc-in [:playback :playing?] false))]
+  (testing "during E-STOP no press pulses (vibe Phase 4's invariant 9)"
+    (let [dark (-> (fresh) (assoc-in [:vibe-runtime :estop?] true) (assoc-in [:playback :playing?] false))]
       (is (= (:playback dark) (:playback (pipeline/run-event dark {:event/type :zone-step/press})))))))
 
 (deftest pad-press-is-a-press-test

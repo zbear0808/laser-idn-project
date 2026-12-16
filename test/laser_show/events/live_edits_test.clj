@@ -55,7 +55,8 @@
 (def ^:private drag-events
   [(tagged (assoc (address 0 fx-id) :event/type :chain/update-param :param-key :angle :value 42.0))
    (tagged (assoc (address 1 #uuid "00000000-0000-0000-0000-0000000000b5")
-                  :event/type :chain/update-scale-params :x-scale 1.5 :y-scale 0.5))
+                  :event/type :chain/update-spatial-params :point-id :scale :x 1.5 :y 0.5
+                  :param-map {:scale {:x :x-scale :y :y-scale}}))
    (tagged (assoc (address 2 #uuid "00000000-0000-0000-0000-0000000000b6")
                   :event/type :keyframe/move :keyframe (nth kfs 1) :new-position 0.7))
    (tagged (assoc (address 3 #uuid "00000000-0000-0000-0000-0000000000b7")

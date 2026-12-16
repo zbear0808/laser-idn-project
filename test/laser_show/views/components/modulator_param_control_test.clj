@@ -5,6 +5,12 @@
             [laser-show.animation.registries :as registries]
             [laser-show.views.components.modulator-param-control :as mod-param]))
 
+(deftest the-modulatable-list-hides-what-a-flag-hides-test
+  (let [params-map (array-map :x-scale {:key :x-scale :type :float} :y-scale {:key :y-scale :type :float :hidden-when :uniform?})]
+    (is (= [:x-scale] (mapv :param-key (:children (mod-param/modulatable-param-controls-list
+                                                   {:params-map params-map :current-params {:uniform? true}}))))
+        "Y Scale under Uniform")))
+
 (defn- hr-views-slider-shows
   [param-def value]
   (let [desc (#'mod-param/modulator-param-slider

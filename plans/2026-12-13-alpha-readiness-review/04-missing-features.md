@@ -79,6 +79,7 @@ Feature-wise the app is broad, wider than most hobby tools: a cue grid, an effec
 - **Where:** `animation/effects/shape.clj:219-225`: `:lens-distortion` has `:category :shape`, so it can't go in a projector's calibration chain. Pincushion from a projection surface has to be fixed in each cue. There's no multi-point warp (Beyond has one).
 - **Fix:** register a calibration-category copy (or let the category list hold both). **S.**
 - **Severity:** later. *Read.*
+- **Since:** Lens Distortion is deleted (bend-effect, 2026-12-15); a calibration warp would be new.
 
 ### F13 · Audio-locked timeline is a non-goal; say how to work around it (later)
 - **Where:** README.md:329-342 (no audio playback or FFT). LaserOS and QuickShow build timelines against a song file.
