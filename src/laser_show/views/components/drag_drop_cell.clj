@@ -221,10 +221,9 @@
        (drag-done e)))))
 
 (defn make-drag-done-handler
-  "The drag-done handler of the node a drag starts from: it ends that node's drag
-   however it ended; given a cell's drag-type and on-end, it first dispatches
-   on-end with the dragged cell's :col and :row, its drag's payload. The same fn
-   each time for the same arguments."
+  "The drag-done handler of the node a drag starts from, ending its drag; given
+   a cell's drag-type and on-end, it first dispatches on-end with the dragged
+   cell's :col and :row. The same fn for the same arguments."
   ([] drag-done)
   ([drag-type on-end] (drag-done-sending drag-type on-end)))
 

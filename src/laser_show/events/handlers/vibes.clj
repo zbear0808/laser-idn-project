@@ -1,7 +1,6 @@
 (ns laser-show.events.handlers.vibes
   "Vibe mode's events: the five roles (from trigger bindings with their
-   :input-time, and Perform's pads, strip and menus; the window's blur lets go
-   of the pads' holds through :trigger/window-focus), played by
+   :input-time, and Perform's pads, strip and menus), played by
    vibes.engine on [:vibe-runtime]; the Vibes tab's edits, each one undo step
    that what plays follows (engine/reconcile); its selection and Learn all; the
    faders; and :vibe/set-show-lock."

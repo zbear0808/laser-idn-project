@@ -77,10 +77,9 @@
       (cell-dropped e))))
 
 (defn generic-grid-cell
-  "A grid cell. :on-click, :on-right-click, :on-pointer (mouse and touch presses and
-   releases) and :on-drag-end (a drag from it ended) get only :col and :row (the
-   handler reads what the cell holds); without :drag-config it has no drag handlers;
-   :context-menu-items show only while it is empty."
+  "A grid cell. :on-click, :on-right-click, :on-pointer (presses and releases) and
+   :on-drag-end (its drag ended) get only :col and :row (the handler reads the cell);
+   without :drag-config no drag handlers; :context-menu-items show only while it is empty."
   [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data

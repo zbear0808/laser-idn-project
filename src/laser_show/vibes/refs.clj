@@ -94,10 +94,9 @@
         (update-held :trigger-cue (moved-onto from to)))))
 
 (defn remove-cue
-  "state after the cue at cell was cleared: no pool names it, a flash cue or
-   bed that was it is nil, a solo flash won't start it again, and a held key's
-   or pad's release stops nothing there. A voice that played it is forgotten
-   once its run is gone (laser-show.vibes.engine)."
+  "state after the cue at cell was cleared: no pool, flash or bed names it, a
+   solo flash won't start it again, and a held key's or pad's release stops
+   nothing there (a voice that played it goes with its run, vibes.engine)."
   [state cell]
   (-> state
       (update-vibes (fn [vibe]
