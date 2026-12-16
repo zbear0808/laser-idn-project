@@ -1,6 +1,6 @@
 # C1: ILDA "Once, then hold" and 256-beat loops
 
-**Status:** In progress (2026-12-16)   **Last verified against:** a203f1b3
+**Status:** Done (lane; f0e5391f..2b0ec362)   **Last verified against:** a203f1b3
 Lane C1 of [00-overview.md](00-overview.md); lane rules in [brief-lanes.md](brief-lanes.md).
 
 ## Current behaviour
@@ -27,6 +27,10 @@ Lane C1 of [00-overview.md](00-overview.md); lane rules in [brief-lanes.md](brie
 Invariants: `:hold` and `:once` agree for every step < n; an unknown `:playback` still loops; the safety stage is untouched.
 
 ## Tests
-`laser-show.animation.ilda-test/frame-index-test`, `/hold-draws-the-last-frame-test` (**NEW**: the store's last frame, and the .ild export of a hold cue lit past its end where once is dark), `/ilda-preset-choices-test` (**NEW**); `laser-show.ui-test.preset-param-editor-test/ilda-import-test` (the combo lists Once, then hold and sets it); `effects-pin-test`, `open-sweep-test` (the CDJ show's clip plays `:hold`), `registry-property-test`.
+`laser-show.animation.ilda-test/frame-index-test`, `/hold-draws-the-last-frame-test`, `/a-hold-cue-exports-its-last-frame-test` (**NEW**: the store's last frame; the .ild export of a hold cue lit past its end where once is dark), `/ilda-preset-choices-test` (**NEW**); `laser-show.ui-test.preset-param-editor-test/ilda-import-test` (the combo lists Once, then hold and sets it); `effects-pin-test`, `open-sweep-test` (the CDJ show's clip plays `:hold`), `registry-property-test`.
 
 ## As built
+- Commits: e32bf8b4 (`:hold`, labels, 256 beats; red first: 11 ilda-test failures), 0c72ed79 (open-sweep's CDJ clip plays `:hold`), 7960634a (editor combo; red against the old preset: 1 failure, 1 error), fd479ba7 (docstring to 3 lines), 2b0ec362 (deslop).
+- Green: `ilda-test` (16), `open-sweep-test` (3), `preset-param-editor-test` (8, headless), `effects-pin-test` + `registry-property-test` + `ilda-handlers-test` (32; golden unchanged), `comments-test` + `or-defaults-test`; kondo src test 0/0; reflection at baseline.
+- Contact sheets (`debug-output/`, GHOST.ild `:hold :timing :beats :beats 2` on item-zones [0 0], beats 0, 1, 1.99, 2.5, 4, 8): `c1-hold-before.png` loops back to frame 0 at 2.5, 4 and 8; `c1-hold-after.png` shows 1.99's last frame at 2.5, 4 and 8. Only Laser 2 draws in both.
+- Deviations: the export test sits in `ilda-test`, not `offline-render-test` (owned files). Left: none.
