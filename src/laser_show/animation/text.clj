@@ -5,7 +5,7 @@
    them. Pure but for its cache of layouts and still frames."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fonts.hershey-simplex :as font]
-            [laser-show.animation.types :as t]
+            [laser-show.animation.strokes :as strokes]
             [laser-show.common.util :as u])
   (:import [java.text Normalizer Normalizer$Form]
            [java.util.concurrent ConcurrentHashMap]))
@@ -102,54 +102,6 @@
 (defn- cached-layout [text size letter-spacing]
   (cached [:layout text size letter-spacing] #(layout text size letter-spacing)))
 
-(defn- draw
-  [{:keys [strokes]} scale dx lo hi spacing [r g b]]
-  (let [strokes (vec strokes)
-        n-strokes (count strokes)
-        scale (double scale) dx (double dx) lo (double lo) hi (double hi)
-        spacing (double spacing) r (double r) g (double g) b (double b)]
-    (loop [si 0 out (transient [])]
-      (if (< si n-strokes)
-        (let [^doubles s (strokes si)
-              n (quot (alength s) 2)]
-          (recur
-           (inc si)
-           (if (= 1 n)
-             (let [x (+ dx (* scale (aget s 0))) y (* scale (aget s 1))]
-               (if (and (<= lo x) (<= x hi))
-                 (-> out (conj! (t/blanked-point x y)) (conj! (t/make-point x y r g b)))
-                 out))
-             (loop [i 1 out out lit? false]
-               (if (< i n)
-                 (let [ax (+ dx (* scale (aget s (* 2 (dec i)))))
-                       ay (* scale (aget s (inc (* 2 (dec i)))))
-                       bx (+ dx (* scale (aget s (* 2 i))))
-                       by (* scale (aget s (inc (* 2 i))))
-                       ddx (- bx ax)
-                       ddy (- by ay)
-                       inside? (and (<= lo ax) (<= ax hi))
-                       ta (/ (- lo ax) ddx)
-                       tb (/ (- hi ax) ddx)
-                       t0 (if (zero? ddx) (if inside? 0.0 1.0) (Math/max 0.0 (Math/min ta tb)))
-                       t1 (if (zero? ddx) (if inside? 1.0 0.0) (Math/min 1.0 (Math/max ta tb)))]
-                   (if (< t1 t0)
-                     (recur (inc i) out false)
-                     (let [x1 (+ ax (* t0 ddx)) y1 (+ ay (* t0 ddy))
-                           x2 (+ ax (* t1 ddx)) y2 (+ ay (* t1 ddy))
-                           out (if (or (not lit?) (pos? t0))
-                                 (-> out (conj! (t/blanked-point x1 y1)) (conj! (t/make-point x1 y1 r g b)))
-                                 out)
-                           rx (- x2 x1) ry (- y2 y1)
-                           steps (max 1 (long (Math/ceil (/ (Math/sqrt (+ (* rx rx) (* ry ry))) spacing))))
-                           out (loop [k 1 out out]
-                                 (if (<= k steps)
-                                   (let [f (/ (double k) (double steps))]
-                                     (recur (inc k) (conj! out (t/make-point (+ x1 (* f rx)) (+ y1 (* f ry)) r g b))))
-                                   out))]
-                       (recur (inc i) out (>= t1 1.0)))))
-                 out)))))
-        (persistent! out)))))
-
 (defn- number-param ^double [params k]
   (let [[lo hi default] (ranges k)]
     (cue-timing/finite-in (params k) lo hi default)))
@@ -178,7 +130,7 @@
              :left (- half)
              :right (- half w)
              (- (/ w 2.0)))]
-    (draw lay scale dx Double/NEGATIVE_INFINITY Double/POSITIVE_INFINITY (number-param params :point-spacing) (rgb params))))
+    (strokes/draw (:strokes lay) scale dx Double/NEGATIVE_INFINITY Double/POSITIVE_INFINITY (number-param params :point-spacing) (rgb params))))
 
 (defn- scroll-frame
   [text params timing-ctx]
@@ -189,7 +141,7 @@
         travelled (* (number-param params :scroll-speed) 2.0 beats)
         period (+ (double width) window)
         dx (- half (u/mod-double travelled period))]
-    (draw lay 1.0 dx (- half) half (number-param params :point-spacing) (rgb params))))
+    (strokes/draw (:strokes lay) 1.0 dx (- half) half (number-param params :point-spacing) (rgb params))))
 
 (defn text-frame
   "The Text preset's frame of params' :text at timing-ctx: :still (placed by
