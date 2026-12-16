@@ -3,7 +3,7 @@
 Branch `abstract-preset/p1`, worktree `../laser-idn-worktrees/abstract-preset-p1`, from `beyond-gaps/plans` (`03659721`). Q1 (b) and Q2 (a), as the owner answered.
 
 ## Commits
-- `d8030cff` feat(presets): Abstract: `gen/abstract-frame` and `gen/abstract-ranges` (`animation/generators.clj`), `preset-abstract` in `animation/presets.clj`, the four `abstract-preset-test` vars, and `effects_pin.edn`'s `[:preset :abstract]` group (the only line `p2-record-golden!` changed).
+- `d8030cff` feat(presets): Abstract: `gen/abstract-frame` and `gen/abstract-ranges` (since the fix round `gen/abstract-parameters`, the one table) (`animation/generators.clj`), `preset-abstract` in `animation/presets.clj`, the four `abstract-preset-test` vars, and `effects_pin.edn`'s `[:preset :abstract]` group (the only line `p2-record-golden!` changed).
 - `6dc22e7c` feat(preset-bank): the Abstract tab (`views/components/preset_bank.clj`), and `preset-param-editor-test/abstract-preset-edit-test` (NEW).
 - `aea49966` test(open-sweep): an Abstract cue at cell [6 6]; `:phase-speed` and `:x2-freq` in the swept-kinds list. README lists Abstract.
 - `3fc82df1` refactor: deslop (abstract-frame's docstring to 3 lines, as comments-test requires; a test reads the preset's defaults).
