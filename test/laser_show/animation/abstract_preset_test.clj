@@ -55,10 +55,11 @@
                   {:x-freq 7 :y-freq 3 :x2-freq -11 :y2-freq 12 :mix 0.65 :phase-2 0.2 :phase-speed 0.3 :size 1.0}
                   {:x-freq 1 :y-freq 12 :num-points 16 :size 0.1}]]
     (testing (pr-str params)
-      (let [frame (abstract-at params 1.7)
-            size (double (:size params 0.5))
+      (let [full (merge (presets/get-default-params :abstract) params)
+            frame (abstract-at params 1.7)
+            size (double (:size full))
             lit (rest frame)]
-        (is (= (inc (long (:num-points params 256))) (count frame)))
+        (is (= (inc (long (:num-points full))) (count frame)))
         (is (t/blanked? (first frame)))
         (is (= (subvec (first frame) 0 2) (subvec (first lit) 0 2)) "the blanked point sits at point 0")
         (is (abstract-close? 1e-9 [(first lit)] [(last lit)]) "the last lit point is the first")

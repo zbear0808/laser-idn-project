@@ -301,13 +301,9 @@
   (cue-timing/finite-in (get params k) 0.0 1.0 1.0))
 
 (defn abstract-frame
-  "The Abstract preset's frame at timing-ctx's :effective-beats: a blanked
-   point, then :num-points lit ones along s in 0..1, where each axis sums
-   two sines (frequencies :x-freq and :x2-freq, :y-freq and :y2-freq),
-   weighted 1 − :mix and :mix, scaled by :size·e^(−:decay·s). Y leads X by
-   :phase, and the second oscillator by :phase-2; each phase moves by its
-   speed per beat. Each number is clamped to abstract-ranges, and a bad one
-   reads as its default."
+  "The Abstract preset's frame at :effective-beats: a blanked point, then
+   :num-points lit ones, each axis two sines mixed by :mix and scaled by
+   :size·e^(−:decay·s), phases drifting per beat; bad numbers read as defaults."
   [params timing-ctx]
   (let [n (long (abstract-whole params :num-points))
         fx (abstract-whole params :x-freq)
