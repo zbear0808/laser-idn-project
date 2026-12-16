@@ -104,7 +104,7 @@
 
 (defn- stm-random-knob
   [^SplittableRandom rng {:keys [min max]}]
-  (let [{:keys [id params]} (one-of rng (filter #(= :external (:category %)) (user-modulators)))]
+  (let [{:keys [id params]} (one-of rng (filter #(contains? mod/setting-categories (:category %)) (user-modulators)))]
     (assoc (random-params rng params) :type id :active? true
            :min (in-range rng min max) :max (in-range rng min max))))
 

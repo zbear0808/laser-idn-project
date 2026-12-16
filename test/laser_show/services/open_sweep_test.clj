@@ -86,7 +86,9 @@
                          {:items [(cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
                                                        :enabled? true
-                                                       :params {:start 0.1 :offset 0.25 :along :stroke
+                                                       :params {:start {:type :sine :min 0.0 :period 1.0
+                                                                        :max {:type :triangle :min 0.1 :max 0.3 :period 2.0}}
+                                                                :offset 0.25 :along :stroke
                                                                 :end {:type :sawtooth :min 0.0 :period 4.0
                                                                       :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}]})
                                   (cue-chains/create-preset-instance
