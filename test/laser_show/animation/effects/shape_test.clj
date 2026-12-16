@@ -2,10 +2,12 @@
   "Scale: around the field's centre, Y by X under Uniform, and with Smart Scale around
    the centre of the frame's lit content. Bend: an arch across the field, its ends
    kept. Corner Pin: a convex quad by its homography, at rest untouched. Reveal: a
-   window along the drawn path, its hidden part dark."
+   window along the drawn path, its hidden part dark. Clip: a rectangle kept inside
+   or outside, cut at its edges."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.timeline-close :refer [close?]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.frames :as frames]
@@ -291,3 +293,108 @@
                                            [-0.9623367913252687 -1.0 0.0 0.0 0.0]]
                                           {:effects [pin]} ctx)]
       (is (every? #(Double/isFinite %) (mapcat #(subvec % 0 2) out)) (pr-str out)))))
+
+(defn- clip
+  ([frame params] (clip frame params nil))
+  ([frame params timing-ctx]
+   (effects/apply-effect-chain frame {:effects [{:effect-id :clip :enabled? true :params params}]} timing-ctx)))
+
+(def ^:private l2 [(lit -0.5 0.0) (lit 0.5 0.0)])
+
+(deftest clip-keeps-the-inside-and-cuts-at-its-edges-test
+  (doseq [[params expected] [[{:x-max 0.0} [[-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 false]]]
+                             [{:x-min -0.25 :x-max 0.25} [[-0.5 0.0 false] [-0.25 0.0 false] [0.25 0.0 true] [0.5 0.0 false]]]
+                             [{:x-min 0.0} [[-0.5 0.0 false] [0.0 0.0 false] [0.5 0.0 true]]]
+                             [{:y-min 0.5} [[-0.5 0.0 false] [0.5 0.0 false]]]
+                             [{:x-min 0.5 :x-max -0.5} [[-0.5 0.0 false] [0.5 0.0 false]]]]]
+    (is (shown-close? expected (reveal-shown (clip l2 params))) (pr-str params)))
+  (testing "a cut point keeps the colour of the point its segment arrives at"
+    (is (= [0.2 0.4 0.6] (subvec (nth (clip [(lit -0.5 0.0) [0.5 0.0 0.2 0.4 0.6]] {:x-max 0.0}) 1) 2))))
+  (testing "a segment through the rectangle and out again is cut at both edges"
+    (is (shown-close? [[-0.5 -0.5 false] [-0.25 -0.25 false] [0.25 0.25 true] [0.5 0.5 false]]
+                      (reveal-shown (clip [(lit -0.5 -0.5) (lit 0.5 0.5)] {:x-min -0.25 :x-max 0.25 :y-min -0.9 :y-max 0.9})))))
+  (testing "the rectangle is closed: a point on its edge is kept"
+    (is (= [(lit 0.5 0.0)] (clip [(lit 0.5 0.0)] {:x-max 0.5}))))
+  (testing "a dot (lit where the beam already is) is kept or dark by where it is"
+    (let [fan [(dark -0.5 0.0) (lit -0.5 0.0) (dark 0.5 0.0) (lit 0.5 0.0)]]
+      (is (= [(dark -0.5 0.0) (dark -0.5 0.0) (dark 0.5 0.0) (lit 0.5 0.0)] (clip fan {:x-min 0.0}))))))
+
+(deftest clip-outside-keeps-what-inside-hides-test
+  (is (shown-close? [[-0.5 0.0 true] [-0.25 0.0 true] [0.25 0.0 false] [0.5 0.0 true]]
+                    (reveal-shown (clip l2 {:x-min -0.25 :x-max 0.25 :mode :outside}))))
+  (is (shown-close? [[-0.5 0.0 false] [0.0 0.0 false] [0.5 0.0 true]]
+                    (reveal-shown (clip l2 {:x-max 0.0 :mode :outside}))))
+  (testing "a rectangle with no inside hides nothing"
+    (doseq [params [{:x-min 0.5 :x-max -0.5 :mode :outside} {:y-min 0.2 :y-max 0.1 :mode :outside}]]
+      (is (every? true? (map identical? l5 (clip l5 params))) (pr-str params))))
+  (testing "a zero-width rectangle hides only a point on it"
+    (is (shown-close? [[-0.5 0.0 true] [0.5 0.0 true]] (reveal-shown (clip l2 {:x-min 0.0 :x-max 0.0 :mode :outside}))))
+    (is (= [(dark 0.0 0.0)] (clip [(lit 0.0 0.0)] {:x-min 0.0 :x-max 0.0 :mode :outside})))))
+
+(deftest clip-at-its-defaults-is-the-frame-test
+  (doseq [params [{} {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0} {:mode :inside}]]
+    (let [out (clip two-lines params)]
+      (is (= (count two-lines) (count out)))
+      (is (every? true? (map identical? two-lines out)) (pr-str params)))))
+
+(defn- clip-kept?
+  [{:keys [x-min x-max y-min y-max mode]} x y eps]
+  (let [in? (and (<= (- x-min eps) x (+ x-max eps)) (<= (- y-min eps) y (+ y-max eps)))
+        interior? (and (< (+ x-min eps) x (- x-max eps)) (< (+ y-min eps) y (- y-max eps)))]
+    (if (= :outside mode) (not interior?) in?)))
+
+(defn- clip-in-order?
+  [frame out]
+  (loop [frame (seq frame) out (seq out)]
+    (cond
+      (empty? frame) true
+      (empty? out) false
+      (let [[x y :as pt] (first frame) [ox oy :as o] (first out)]
+        (and (== x ox) (== y oy) (or (= pt o) (t/blanked? o))))
+      (recur (rest frame) (rest out))
+      :else (recur frame (rest out)))))
+
+(deftest clip-never-lights-outside-what-it-keeps-test
+  (let [rng (java.util.SplittableRandom. 20261216)
+        coord #(- (* 3.0 (.nextDouble rng)) 1.5)
+        rand-pt #(let [x (coord) y (coord)] (if (zero? (.nextInt rng 3)) (dark x y) (lit x y)))
+        bound #(- (* 4.0 (.nextDouble rng)) 2.0)]
+    (dotimes [_ 300]
+      (let [frame (vec (repeatedly (.nextInt rng 30) rand-pt))
+            params {:x-min (bound) :x-max (bound) :y-min (bound) :y-max (bound)
+                    :mode (if (.nextBoolean rng) :inside :outside)}
+            out (clip frame params)
+            msg (pr-str frame params)]
+        (is (<= (count frame) (count out) (* 3 (count frame))) msg)
+        (is (clip-in-order? frame out) (str "each point in order, at its place, as it was or dark " msg))
+        (doseq [i (range (count out))
+                :let [[qx qy :as q] (nth out i)]
+                :when (not (t/blanked? q))]
+          (if (zero? i)
+            (is (clip-kept? params qx qy 1e-9) msg)
+            (let [[px py] (nth out (dec i))]
+              (doseq [f (range 0.0 1.0001 0.125)]
+                (is (clip-kept? params (+ px (* f (- qx px))) (+ py (* f (- qy py))) 1e-9)
+                    (str "lit segment " i " leaves what it keeps " msg))))))))))
+
+(deftest clip-reads-bad-numbers-as-defaults-test
+  (is (every? true? (map identical? l5 (clip l5 {:x-min ##NaN :x-max "x" :y-min ##-Inf :y-max nil :mode "y"}))))
+  (is (= (clip l2 {:x-max 0.0}) (clip l2 {:x-max 0.0 :x-min ##Inf})))
+  (is (= (clip l2 {:x-max 2.0 :x-min -0.25}) (clip l2 {:x-max 7.0 :x-min -0.25})) "past its range is its end"))
+
+(deftest clip-keyframes-move-the-rectangle-test
+  (let [at-beat #(cue-timing/get-cue-timing-context {:accumulated-beats % :accumulated-ms (* 500.0 %) :phase-offset 0.0} 120.0)
+        keyed (fn [mode]
+                {:effect-id :clip :enabled? true :params {}
+                 :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
+                                      :edge-behavior :clamp :normalize? true
+                                      :keyframes [{:position 0.0 :params {:x-max 1.0 :mode mode}}
+                                                  {:position 1.0 :params {:x-max 0.0 :mode mode}}]}})
+        run #(effects/apply-effect-chain l5 {:effects [(keyed %1)]} (at-beat %2))]
+    (is (every? true? (map identical? l5 (run :inside 0.0))) "at its first key it keeps the whole line")
+    (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 true] [0.75 0.0 true] [1.0 0.0 false]]
+                      (reveal-shown (run :inside 1.0)))
+        "a quarter of the way, x-max is 0.75")
+    (is (shown-close? [[-1.0 0.0 false] [-0.5 0.0 false] [0.0 0.0 false] [0.5 0.0 false] [0.75 0.0 false] [1.0 0.0 true]]
+                      (reveal-shown (run :outside 1.0)))
+        "the keyframes' mode holds")))
