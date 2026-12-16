@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "Purple",
+ :data
+ {:name "Purple",
+  :items
+  [{:id #uuid "1ff226a8-d588-3630-a99a-211b41739ba7",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}]}}

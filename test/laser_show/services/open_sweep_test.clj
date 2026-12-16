@@ -1,6 +1,6 @@
 (ns laser-show.services.open-sweep-test
-  "Every number a saved show or cue file holds, one per path shape, made ##NaN, ##Inf,
-   text or nil, opened as Open (or a cue file's load) opens it and played on the show
+  "Every number a saved show, cue or effect file holds, one per path shape, made ##NaN,
+   ##Inf, text or nil, opened as Open (or a file's load) opens it and played on the show
    clock: no tick nor :input/sync may throw, and nothing that darkens every laser or
    stops the status may fail. A saved field the fixture doesn't hold isn't swept;
    settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
@@ -15,13 +15,14 @@
             [laser-show.app]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.cue-file :as cue-file]
+            [laser-show.state.cell-file :as cell-file]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files]
@@ -122,6 +123,15 @@
                                                       :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
                (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
                                                                :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
+               (assoc-in [:chains :effect-chains [5 5]]
+                         {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
+                                                 :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}
+                                                 :keyframe-modulator {:enabled? true :driver :point-index :period 4.0
+                                                                      :time-unit :beats :loop-mode :loop
+                                                                      :edge-behavior :clamp :normalize? true
+                                                                      :repeats 2.0 :scroll 0.5
+                                                                      :keyframes [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}}
+                                                                                  {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}]}}]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(sweep-reroute cell-reroute-id)]})
                (assoc-in [:chains :shows]
@@ -211,14 +221,14 @@
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
                      ":reroutes :i :params :table :auto/right"
                      ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
-                     ":keyframe-modulator :period"
+                     ":keyframe-modulator :period" ":keyframe-modulator :repeats" ":keyframe-modulator :scroll"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, an envelope's points, a track effect's param and a Grid Warp's mesh")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values
@@ -282,7 +292,7 @@
 
 (defn- load-cue-text
   [st text]
-  (let [{:keys [cell error]} (cue-file/cue-of text "Sweep.edn")]
+  (let [{:keys [cell error]} (cell-file/cue-of text "Sweep.edn")]
     (if error
       st
       (:state (grid/handle {:event/type :grid/cue-file-read :col 3 :row 3 :cell cell
@@ -295,7 +305,7 @@
       (let [base (base-state)
             docs (for [at [[0 1] [2 2] [6 5]]
                        :let [cell (get-in base [:chains :cue-chains at])]]
-                   (cue-file/cue-doc cell "Sweep" (update-vals (ilda/files-in cell) :name)))
+                   (cell-file/cue-doc cell "Sweep" (update-vals (ilda/files-in cell) :name)))
             leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
             failures (for [[doc p] leaves b bad-values
                            :let [r (trouble (play (load-cue-text base (pr-str (assoc-in doc p b)))))]
@@ -308,6 +318,32 @@
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))
+
+(defn- load-effects-text
+  [st text]
+  (let [{:keys [cell error]} (cell-file/effects-of text "Sweep.edn")]
+    (if error
+      st
+      (-> (:state (effects-handlers/handle {:event/type :effects/file-read :col 4 :row 4 :cell cell
+                                            :document-id (get-in st [:project :document-id]) :state st}))
+          (assoc-in [:chains :effect-chains [4 4] :active?] true)))))
+
+(deftest every-effect-file-number-made-bad-keeps-the-clock-running-test
+  (try
+    (let [base (base-state)
+          docs (for [at [[5 5] [1 3]]]
+                 (cell-file/effects-doc (get-in base [:chains :effect-chains at]) "Sweep"))
+          leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
+          failures (for [[doc p] leaves b bad-values
+                         :let [r (trouble (play (load-effects-text base (pr-str (assoc-in doc p b)))))]
+                         :when r]
+                     [p b r])]
+      (is (< 10 (count leaves)) "the effect files hold numbers: a spatial keyframe animation, a Reroute")
+      (is (every? #(some? (get-in (load-effects-text base (pr-str %)) [:chains :effect-chains [4 4]])) docs) "each loads as saved")
+      (is (empty? failures) (str/join "\n" (map pr-str failures))))
+    (finally
+      (output-errors/clear!)
+      (show-time/reset-runtime!))))
 
 (deftest every-swept-show-saves-again-test
   (let [dir (test-files/temp-dir! "sweep-saves")

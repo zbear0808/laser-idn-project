@@ -1,0 +1,20 @@
+{:type :effects-cell,
+ :name "Hue Scroll",
+ :data
+ {:name "Hue Scroll",
+  :items
+  [{:id #uuid "949cf08d-761b-3035-9a75-c123e506ea8e",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:degrees
+     {:type :sawtooth,
+      :min 180.0,
+      :max -180.0,
+      :period 8.0,
+      :phase 0.5,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}

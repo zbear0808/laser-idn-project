@@ -52,21 +52,25 @@
     (seq effect-lines) (str/join "\n" effect-lines)
     (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
 
+(def ^:private file-drops
+  {:grid {:drag-type dd/file-drag-type :valid? dd/file-payload? :event :grid/drop-file}
+   :effects {:drag-type dd/effect-file-drag-type :valid? dd/effect-file-payload? :event :effects/drop-file}})
+
 (defn- file-drag-over
-  [cell-over]
+  [cell-over {:keys [drag-type]}]
   (fn [^DragEvent e]
-    (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
+    (if (dd/has-payload? (.getDragboard e) drag-type)
       (do (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY]))
           (.consume e))
       (cell-over e))))
 
 (defn- file-drag-dropped
-  [cell-dropped col row]
+  [cell-dropped {:keys [drag-type valid? event]} col row]
   (fn [^DragEvent e]
-    (if (dd/has-payload? (.getDragboard e) dd/file-drag-type)
-      (do (if-let [payload (dd/read-payload e dd/file-drag-type dd/file-payload?)]
+    (if (dd/has-payload? (.getDragboard e) drag-type)
+      (do (if-let [payload (dd/read-payload e drag-type valid?)]
             (do (events/dispatch! (merge (select-keys payload [:path :kind :example-cell])
-                                         {:event/type :grid/drop-file :col col :row row}))
+                                         {:event/type event :col col :row row}))
                 (.setDropCompleted e true))
             (.setDropCompleted e false))
           (.consume e))
@@ -179,9 +183,9 @@
                (and drag-config on-drag-end)
                (update :on-drag-done with-drag-end (assoc on-drag-end :col col :row row))
                (:file-drop? drag-config)
-               (update :on-drag-over file-drag-over)
+               (update :on-drag-over file-drag-over (file-drops cell-type))
                (:file-drop? drag-config)
-               (update :on-drag-dropped file-drag-dropped col row))]
+               (update :on-drag-dropped file-drag-dropped (file-drops cell-type) col row))]
     (if has-context-menu?
       (cond-> {:fx/type :label
                :content-display :graphic-only
@@ -394,6 +398,12 @@
                                            {:fx/type :menu-item
                                             :text "Edit Effect Chain..."
                                             :on-action {:event/type :effect-chain/open-editor :col col :row row}}
+                                           (when has-content?
+                                             {:fx/type :menu-item
+                                              :id "save-effects-to-project-menu-item"
+                                              :text "Save to Project Folder"
+                                              :disable (nil? (fx/sub-ctx context subs/project-folder))
+                                              :on-action {:event/type :effects/save-to-project :col col :row row}})
                                            (when-not has-content?
                                              (new-reaction-menu col row))
                                            (when-not has-content?
@@ -421,6 +431,7 @@
      :on-click {:event/type :effects/toggle-cell}
      :on-right-click {:event/type :effect-chain/open-editor}
      :drag-config {:drag-type :effects-cell
+                   :file-drop? true
                    :on-drop {:event/type :effects/move-cell}}
      :label-fn effects-label
      :tooltip-fn effects-tooltip
