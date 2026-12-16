@@ -22,6 +22,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
 
@@ -210,6 +211,15 @@
              (vreset! smoothed nil)
              nil)))))))
 
+(defn lead-ms-of
+  "A fn of no args: projector-id's lead in ms from the newest snapshot, read
+   live; where a rig file's :lead-ms enters the engine, so a missing or bad
+   value, or no snapshot yet, reads as fields/lead-ms's :default."
+  [projector-id]
+  (fn []
+    (or (fields/clamp-lead-ms (get-in (show-time/latest) [:engine-inputs :projectors projector-id :lead-ms]))
+        (:default fields/lead-ms))))
+
 (defn create-engine-for-projector
   "An unstarted streaming engine for projector, through its driver at
    scan-rate/of-projector; nil for an IDN projector with an invalid host.
@@ -228,5 +238,4 @@
                                  :id projector-id
                                  :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
                                  :frame-signal show-time/frame-signal
-                                 :lead-ms (max 1.0 (double (or (cue-timing/finite (:lead-ms projector))
-                                                               se/DEFAULT_LEAD_MS))))))))
+                                 :lead-ms-of (lead-ms-of projector-id))))))

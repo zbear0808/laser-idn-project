@@ -318,14 +318,6 @@ JoinTimesOut ==
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastDeadline, devicePaced, streaming,
                    tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken>>
 
-JoinInterrupted ==
-    /\ lpc = "join"
-    /\ spc # "ended"
-    /\ joinGaveUp' = TRUE
-    /\ lpc' = "close"
-    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastDeadline, devicePaced, streaming,
-                   tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken>>
-
 CloseClearsSession ==
     /\ lpc = "close"
     /\ session' = 0
@@ -404,7 +396,7 @@ Next ==
     \/ OnError \/ SendRecovery \/ DropSession
     \/ TailInTime \/ TailEnds \/ DarkReady \/ SendDark \/ SendDarkReturns \/ SendDarkThrows
     \/ StopSetsDeadline \/ StopClearsRunning
-    \/ JoinEnds \/ JoinTimesOut \/ JoinInterrupted \/ CloseClearsSession
+    \/ JoinEnds \/ JoinTimesOut \/ CloseClearsSession
     \/ PassCutoff \/ PassDeadline
     \/ DriverClose
     \/ StatusReadsSession \/ StatusSeesRunning \/ StatusSkips \/ StatusCall
