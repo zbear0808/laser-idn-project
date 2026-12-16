@@ -173,19 +173,22 @@
        (remove #(str/blank? (first %)))))
 
 (defn- trace-steps [lines]
-  (let [steps (for [[header & body] (blocks lines)]
-                (let [[_ n action line] (re-matches #"State (\d+): <(Initial predicate|\S+)(?: line (\d+).*)?>" header)]
-                  {:n (some-> n parse-long) :action action :line (some-> line parse-long) :vars (state-vars body)
-                   :header header}))]
-    (or (some (fn [[i {:keys [n action vars header]}]]
-                (cond
-                  (nil? n) (str "the state header \"" header "\" isn't TLC's")
-                  (not= n (inc i)) (str "the trace jumps to state " n " after " i)
-                  (not= (zero? i) (= "Initial predicate" action)) (str "state " n " is " action)
-                  (nil? vars) (str "state " n " has no variables TLC's way")))
-              (map-indexed vector steps))
-        (when (empty? steps) "the trace has no states")
-        (mapv #(dissoc % :n :header) steps))))
+  (let [steps (vec (for [[header & body] (blocks lines)]
+                     (let [[_ n action line] (re-matches #"State (\d+): <(Initial predicate|\S+)(?: line (\d+).*)?>" header)]
+                       {:n (some-> n parse-long) :action action :line (some-> line parse-long) :vars (state-vars body)
+                        :header header})))
+        problem (if (empty? steps)
+                  "the trace has no states"
+                  (some (fn [[i {:keys [n action vars header]}]]
+                          (cond
+                            (nil? n) (str "the state header \"" header "\" isn't TLC's")
+                            (not= n (inc i)) (str "the trace jumps to state " n " after " i)
+                            (not= (zero? i) (= "Initial predicate" action)) (str "state " n " is " action)
+                            (nil? vars) (str "state " n " has no variables TLC's way")))
+                        (map-indexed vector steps)))]
+    (if problem
+      {:problem problem}
+      {:steps (mapv #(dissoc % :n :header) steps)})))
 
 (defn- tlc-lines [lines]
   (let [from-error (drop-while #(not (re-find #"^(?:Error:|\*\*\*)" %)) lines)]
@@ -215,10 +218,10 @@
                    {:why "the initial state's trace is cut short"}))
       :else (let [[_ & trace-on] (drop-while #(not= "Error: The behavior up to this point is:" %) after)
                   [trace tail] (split-with (complement ends?) trace-on)
-                  steps (when (seq tail) (trace-steps trace))]
+                  {:keys [problem steps]} (when (seq tail) (trace-steps trace))]
               (cond
                 (empty? tail) {:why "the trace is cut short: no line ends it"}
-                (string? steps) {:why (str "the trace is malformed: " steps)}
+                problem {:why (str "the trace is malformed: " problem)}
                 :else {:invariant invariant :trace steps})))))
 
 (defn read-output
@@ -250,7 +253,8 @@
     (.delete x)))
 
 (defn- tlc! [^File jar ^File run-dir spec-name cfg-name meta-name]
-  (sh/sh (java-bin (System/getProperty "java.home") (System/getProperty "os.name")) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
+  (sh/sh (java-bin (System/getProperty "java.home") (System/getProperty "os.name"))
+         "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
          "-workers" "1" "-deadlock" "-config" cfg-name
          "-metadir" (.getPath (io/file run-dir meta-name))
          (str spec-name ".tla")
@@ -292,7 +296,7 @@
                    :states (when-let [counts (seq (keep :states runs))] (apply max counts))
                    :results (let [by-name (into {} (map (juxt :invariant identity) broken))]
                               (vec (for [i configured]
-                                     (or (by-name i) {:invariant i :holds? (when (:passed? out) true)}))))}
+                                     (or (by-name i) {:invariant i :holds? (:passed? out)}))))}
             error (assoc :error error)))))))
 
 (defn run-spec
@@ -560,9 +564,10 @@
     (if (empty? specs)
       (do (println (str "No spec with a .cfg of the same name in " skill-dir)) 2)
       (let [runs (mapv run-spec specs)
+            rows (invariant-rows skill-dir)
             stale-result (stale skill-dir)]
-        (print (report runs (labels skill-dir) (invariant-rows skill-dir) stale-result))
-        (exit-code runs (invariant-rows skill-dir) stale-result)))))
+        (print (report runs (labels skill-dir) rows stale-result))
+        (exit-code runs rows stale-result)))))
 
 (defn main-code
   "What clj -M:tlc args prints, and the exit code it ends with."
