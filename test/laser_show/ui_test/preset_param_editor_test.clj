@@ -99,6 +99,12 @@
              (:extension-filters (first @asked))))
       (is (= {:name "GHOST.ild" :frames 916} (select-keys (:file (:params (first (items)))) [:name :frames])))
       (ui/assert-text! "#ilda-file-label" "GHOST.ild · 916 frames"))
+    (testing "Playback offers Once, then hold, and the clip plays it"
+      (let [^ComboBox combo (ui/query "#param-playback-choice")]
+        (is (= [:loop :once :hold :bounce] (vec (.getItems combo))))
+        (ui/on-fx-thread #(.setValue combo :hold))
+        (is (ui/wait-for! #(= :hold (:playback (:params (first (items)))))))
+        (is (ui/wait-for! #(= "Once, then hold" (.getText (.getButtonCell combo)))))))
     (testing "the bank has the show's file now, and it adds another clip of it"
       (ui/wait-for! #(some? (ui/bank-button "GHOST.ild")))
       (ui/on-fx-thread #(.fire (ui/bank-button "GHOST.ild")))
