@@ -71,6 +71,28 @@
           (.setFill gc (if color (cc/color color) cc/ve-accent-fill))
           (.fillPolygon gc xs ys (count coords)))))))
 
+(defn- draw-rect
+  [^GraphicsContext gc width height bounds {:keys [corners keep]} points-map]
+  (let [[a b] (map points-map corners)]
+    (when (and a b)
+      (let [[ax ay] (world-to-canvas (:x a) (:y a) width height bounds)
+            [bx by] (world-to-canvas (:x b) (:y b) width height bounds)
+            x0 (min ax bx) y0 (min ay by) w (abs (- bx ax)) h (abs (- by ay))
+            inverted? (or (> (:x a) (:x b)) (> (:y a) (:y b)))]
+        (.setFill gc cc/ve-accent-fill)
+        (cond
+          (= :outside keep) (if inverted?
+                              (.fillRect gc 0 0 width height)
+                              (do (.fillRect gc 0 0 width y0)
+                                  (.fillRect gc 0 (+ y0 h) width (- height y0 h))
+                                  (.fillRect gc 0 y0 x0 h)
+                                  (.fillRect gc (+ x0 w) y0 (- width x0 w) h)))
+          inverted? nil
+          :else (.fillRect gc x0 y0 w h))
+        (.setStroke gc cc/ve-accent-light)
+        (.setLineWidth gc 2)
+        (.strokeRect gc x0 y0 w h)))))
+
 (defn- draw-point
   [^GraphicsContext gc x y radius color label hover? keyboard-selected?]
   (let [actual-radius (if hover? (+ radius 2) radius)]
@@ -135,9 +157,10 @@
         points))
 
 (defn spatial-canvas
-  "The spatial canvas of :points in :bounds, with :lines and :polygon, sending
-   :on-point-drag and :on-reset."
-  [{:keys [width height bounds points lines polygon on-point-drag on-reset readout-key]}]
+  "The spatial canvas of :points in :bounds, with :lines, :polygon and :rect (the box
+   two :corners span, filled inside for :keep :inside, around for :outside, nothing
+   inside when inverted), sending :on-point-drag and :on-reset."
+  [{:keys [width height bounds points lines polygon rect on-point-drag on-reset readout-key]}]
 
   (ci/interactive-canvas
    {:width width
@@ -145,7 +168,7 @@
     :value points
     :pump? true
     :readout-key readout-key
-    :draw-key [width height bounds lines polygon]
+    :draw-key [width height bounds lines polygon rect]
     :cursor "crosshair"
 
     :initial-drag-state {:keyboard-selected-id (some-> points first :id)}
@@ -162,6 +185,8 @@
         (draw-coordinate-labels gc width height bounds)
         (when polygon
           (draw-polygon gc width height bounds polygon points-map))
+        (when rect
+          (draw-rect gc width height bounds rect points-map))
         (doseq [line lines]
           (draw-line gc width height bounds line points-map))
         (doseq [{:keys [id x y color label]} (vals points-map)]
