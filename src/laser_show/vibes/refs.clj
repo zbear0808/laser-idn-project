@@ -167,7 +167,7 @@
   "Who owns the effect cells that are on, kept with each undo step for
    restore-fx; nil when nothing owns any."
   [state]
-  (let [{:keys [fx-on current entered-at blackout? voices held]} (:vibe-runtime state)
+  (let [{:keys [fx-on current entered-at estop? voices held]} (:vibe-runtime state)
         flash (:flash voices)
         holds (into {}
                     (keep (fn [[k {:keys [type target]}]]
@@ -176,15 +176,15 @@
     (not-empty
      (cond-> {}
        (seq fx-on) (assoc :fx-on (vec fx-on))
-       (and current (not blackout?)) (assoc :look [current entered-at])
+       (and current (not estop?)) (assoc :look [current entered-at])
        flash (assoc :flash {:fx (vec (:fx flash)) :fx-on (vec (:fx-on flash)) :press (get-in held [:flash :at])})
        (seq holds) (assoc :holds holds)))))
 
 (defn- give-back
   [state cell {:keys [fx-on look flash holds]}]
-  (let [{:keys [current entered-at blackout? held] :as rt} (:vibe-runtime state)
+  (let [{:keys [current entered-at estop? held] :as rt} (:vibe-runtime state)
         in? (fn [cells] (boolean (some #{cell} cells)))
-        fx? (and (in? fx-on) (some? look) (not blackout?) (= look [current entered-at]))
+        fx? (and (in? fx-on) (some? look) (not estop?) (= look [current entered-at]))
         press? (and (some? (:press flash)) (some? (get-in rt [:voices :flash]))
                     (= (:press flash) (get-in held [:flash :at])))
         key (some (fn [[k target]]

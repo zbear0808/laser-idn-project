@@ -30,7 +30,7 @@
    show [:show id]; :requests for the show clock. Where each cue is never
    reaches app state: views draw it from show-time/latest."
   {:playing? {:default false
-              :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while BLACKOUT is on ([:vibe-runtime :blackout?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-blackout); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
+              :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone, unless BLACKOUT is on, when they play with it (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while E-STOP is on ([:vibe-runtime :estop?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-dark); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a grid cell [col row] or a
                        show [:show id] (timeline.shows/play-key), with no position:
@@ -91,15 +91,19 @@
   {:current {:default nil
              :doc "Id of the vibe playing, nil until the first press or :vibe/select"}
    :entered-at {:default nil
-                :doc "Event time (ms) the current vibe began, or its time began again (an unlock, AUTO on, BLACKOUT off): the rotation's :seconds count from it"}
+                :doc "Event time (ms) the current vibe began, or its time began again (an unlock, AUTO on, E-STOP cleared): the rotation's :seconds count from it"}
    :rotation {:default :active
               :doc ":active, :armed (auto-advance waits for a phrase gap or a FLASH release, laser-show.vibes.rotation) or :locked (VIBE held)"}
    :auto? {:default nil
            :doc "The Perform tab's AUTO switch, for the session; nil until it is used, which means the saved [:config :vibes :settings :rotation :mode]"}
+   :estop? {:default false
+            :doc "E-STOP is on: nothing lights, every cue was let go, and the other presses are ignored until E-STOP is held clear-hold-ms (vibes.engine)"}
    :blackout? {:default false
-               :doc "BLACKOUT is on: every other press is ignored until it is pressed again"}
+               :doc "BLACKOUT was pressed and nothing has played since: timing/wrap-dark clears it once a result plays; auto-advance and vibe edits wait while it is on"}
+   :latch-gen {:default nil
+               :doc "The dark latch generation BLACKOUT's last press engaged (backend.dark-latch), released by the show clock once it has published a tick of a state that holds it"}
    :held {:default {}
-          :doc "role -> {:at ms :src :input|:pad}: the roles pressed and not let go yet"}
+          :doc "role -> {:at ms :src :input|:pad}: the roles pressed and not let go yet, and :estop for E-STOP's hold"}
    :voices {:default {}
             :doc "role -> what its press started: {:cell :run :mode} (:hit :accent), {:cell :run} (:bed), {:cell :run :fx :fx-on :solo?} (:flash)"}
    :duck {:default {}
