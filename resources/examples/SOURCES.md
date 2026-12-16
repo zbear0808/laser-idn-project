@@ -1,6 +1,6 @@
 # Example shows
 
-File > Open Example opens these (`laser-show.state.examples`), the way File > New opens the default show: no file, so Save asks where. Each folder holds a show's three members, as `laser-show.default-show/export-example!` writes them. The default show (`resources/default-show/`) is 32 cues picked from them.
+File > Open Example opens these (`laser-show.state.examples`), the way File > New opens the default show: no file, so Save asks where. Each folder holds a show's three members, as `laser-show.default-show/export-example!` writes them. The default show (`resources/default-show/`) is 32 cues picked from them. The example effects, BEYOND's QuickFX bank, are in `effects/` (`effects/SOURCES.md`).
 
 ## Source
 

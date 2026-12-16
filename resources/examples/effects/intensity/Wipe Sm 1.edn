@@ -1,0 +1,33 @@
+{:type :effects-cell,
+ :name "Wipe Sm 1",
+ :data
+ {:name "Wipe Sm 1",
+  :items
+  [{:id #uuid "a0a0de45-716f-399b-8dbd-61a140926a02",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.3124999953433872,
+       :interpolation :linear,
+       :params {:amount 0.0}}
+      {:position 0.6249999906867744,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.9374999860301616,
+       :interpolation :linear,
+       :params {:amount 0.0}}
+      {:position 1.0, :interpolation :linear, :params {:amount 0.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

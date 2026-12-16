@@ -1,0 +1,49 @@
+{:type :effects-cell,
+ :name "Teal White",
+ :data
+ {:name "Teal White",
+  :items
+  [{:id #uuid "738a0c69-6068-33d2-904a-1fef8fda91d0",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 1.0, :blue 0.5019607843137255},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.125,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.375,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.625,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.875,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

@@ -1,0 +1,58 @@
+{:type :effects-cell,
+ :name "G B",
+ :data
+ {:name "G B",
+  :items
+  [{:id #uuid "f8301e15-4931-3a83-9a98-3e66c09d28cb",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 1.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.1318359375,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
+      {:position 0.25,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+      {:position 0.314453125,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.0, :blue 1.0}}
+      {:position 0.499999999,
+       :interpolation :linear,
+       :params
+       {:red 0.0,
+        :green 0.9999999999973054,
+        :blue 2.6946223030677174E-12}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.6318359375,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
+      {:position 0.75,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+      {:position 0.814453125,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params
+       {:red 0.0,
+        :green 0.9999999999973054,
+        :blue 2.6946223030677174E-12}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

@@ -1,0 +1,40 @@
+{:type :effects-cell,
+ :name "R Y",
+ :data
+ {:name "R Y",
+  :items
+  [{:id #uuid "6e226800-9336-3c76-8103-7be9cf9e1f99",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 0.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.0}}
+      {:position 0.25,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.499999999,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.999955756559757E-12, :blue 0.0}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.0}}
+      {:position 0.75,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.999955756559757E-12, :blue 0.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

@@ -1,0 +1,49 @@
+{:type :effects-cell,
+ :name "Green White",
+ :data
+ {:name "Green White",
+  :items
+  [{:id #uuid "2404f6a3-d805-34d5-ad3c-ded9df10f981",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 1.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.125,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.375,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.625,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.875,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

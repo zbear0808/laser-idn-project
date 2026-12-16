@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Aqua",
+ :data
+ {:name "R>Aqua",
+  :items
+  [{:id #uuid "28f7b7a6-e15d-365f-a20e-cc3087047335",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees -150.0}}]}}
