@@ -15,7 +15,7 @@
 
 | Input | Output |
 |---|---|
-| `{:type :sine :min 0.0 :period 1.0 :max {:type :sawtooth :min 1.0 :max 2.0 :period 4.0}}` at beat 0 | 1.0 (Max 1.0, the outer sine's peak) |
+| `{:type :sine :min 0.0 :period 1.0 :max {:type :sawtooth :min 1.0 :max 2.0 :period 4.0}}` at beat 0 | 2.0 (the sawtooth ramps down from its Max; the outer sine at its peak) |
 | same at beat 2 | 1.5 (inner sawtooth half way; outer sine at its peak again) |
 | inner `{:type :sine :spread 1.0 …}`, `{:type :pos-x …}`, `{:type :envelope …}`, an inner with `:max {:type :midi …}`, `:min ##NaN` | Max reads its default 1.0 |
 | outer `:spread` a plain Triangle; resolver over 5 points | per point, the Triangle read once that frame |
