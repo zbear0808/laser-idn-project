@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.modulator
   "Modulator events: :modulator/toggle, set-type, update-param and
    update-static-value, each naming its effect by instance (:domain :entity-key
-   :param-key), and with :mod-field the knob in that setting instead. A field
-   edit changes its own field only, so two edits of one render both stay; a gone
-   effect, keyframes on, another kind or bad input do nothing ({})."
+   :param-key), with :mod-field the knob or wave in that setting instead. A
+   field edit changes its own field only, so two edits of one render both stay;
+   a gone effect, keyframes on, another kind or bad input do nothing ({})."
   (:require
    [clojure.string :as str]
    [clojure.tools.logging :as log]
@@ -26,7 +26,7 @@
   [{:keys [param-key param-spec mod-field] on? :fx/event :as event}]
   (if-let [{knob :value :as target} (field-target event)]
     (let [new-value (cond
-                      (and on? (mod/knob? knob)) (when-not (reg/active-modulator? knob) (assoc knob :active? true))
+                      (and on? (mod/setting-source? knob)) (when-not (reg/active-modulator? knob) (assoc knob :active? true))
                       on? (mod-defs/build-default-modulator :midi (knob-range target mod-field param-spec))
                       (map? knob) (reg/get-static-value knob (get (reg/get-defaults (:type (:outer target))) mod-field))
                       :else nil)]
@@ -101,12 +101,12 @@
                                                     :value (if mod-field (assoc outer mod-field value) value)})})
 
 (defn- selectable-type?
-  [domain mod-type knob?]
+  [domain mod-type setting?]
   (let [category (:category (reg/get-modulator mod-type))]
     (and (some? category)
          (not= :internal category)
          (not (and (= :projector-effects domain) (= :pulse category)))
-         (or (not knob?) (= :external category)))))
+         (or (not setting?) (contains? mod/setting-categories category)))))
 
 (defn- handle-set-type
   [{:keys [state domain param-key param-spec] :as event}]
