@@ -158,33 +158,19 @@
       (and (keyword? restart) (not= :own restart)) #{restart}
       :else #{})))
 
-(defn- clamp-width
-  ^long [width n]
-  (let [n (long n)]
-    (max 1 (min n (long (cue-timing/finite-in width 1.0 (double (max 1 n)) 1.0))))))
-
-(defn- window
-  [l start width]
-  (let [n (count l)]
-    (into #{} (map #(nth l (mod (+ (long start) (long %)) n))) (range width))))
-
 (defn lit-set
-  "The places of lane l lit at step for Alternate, Chase, Ping-pong or
-   Random (by params' :width, :path, :seed); one place lights on every step,
-   no place or another style nothing."
-  [style params l step]
-  (let [n (count l)
-        width (clamp-width (:width params) n)]
+  "The places of lane l lit at step: Alternate every other place, Chase one
+   place a step round the loop, Ping-pong one there and back, Random one at
+   seed 0; no place or another style nothing."
+  [style l step]
+  (let [n (count l)]
     (if (zero? n)
       #{}
       (case style
         :alternate (into #{} (keep-indexed (fn [i r] (when (= (mod i 2) (mod step 2)) r))) l)
-        (:chase :ping-pong) (let [path (if (= :ping-pong style) :bounce (:path params))]
-                              (if (= :bounce path)
-                                (let [start (ring-index step (inc (- n width)) :bounce)]
-                                  (into #{} (subvec l start (+ start width))))
-                                (window l (ring-index step n :loop) width)))
-        :random (window l (scatter-index step n (long (cue-timing/finite-or (:seed params) 0.0))) width)
+        :chase #{(nth l (ring-index step n :loop))}
+        :ping-pong #{(nth l (ring-index step n :bounce))}
+        :random #{(nth l (scatter-index step n 0))}
         #{}))))
 
 (defn center-out
@@ -211,7 +197,7 @@
            (case style
              :center-out (center-out rs n)
              :all-on (vec (repeat n rs))
-             (mapv #(in-row-order rs (lit-set style ts rs %)) (range n))))))
+             (mapv #(in-row-order rs (lit-set style rs %)) (range n))))))
 
 (defn- step-targets
   [rows steps]
