@@ -11,7 +11,6 @@
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.playback :as playback]
             [laser-show.vibes.reactions :as reactions]))
@@ -79,9 +78,9 @@
   [state [col] cue]
   (targets/cue-refs cue (get-in state [:grid :column-targets col]) (get-in state [:config :default-target])))
 
-(defn- cue-patterns
+(defn- cue-reroutes
   [cue]
-  (remove #(false? (:enabled? %)) (:zone-patterns cue)))
+  (remove #(false? (:enabled? %)) (:reroutes cue)))
 
 (defn- stage-reach
   [state {:keys [effect-id params]}]
@@ -98,7 +97,7 @@
    or an enabled zone-stage effect's :reach?"
   [state cell cue groups]
   (boolean (or (some #(contains? groups %) (cue-refs state cell cue))
-               (some #(stage-reaches? state groups %) (cue-patterns cue)))))
+               (some #(stage-reaches? state groups %) (cue-reroutes cue)))))
 
 (defn audience-cell?
   "Can the cue at cell reach the audience (audience-cue?)?"
@@ -418,26 +417,13 @@
               (rig/effective-order (get-in state [:rig :order]) projectors))
         (some #(when (some #{group} (rig/stored-refs %)) (:name %)) (crowd-virtual-projectors state)))))
 
-(defn- fx-names
-  [state]
-  (targets/names (rig/target-groups state)))
-
-(defn- lane-place
-  [state params ref]
-  (if (some #{ref} (:zones params)) (rig/ref-name state ref) "Every laser"))
-
-(defn- table-place
-  [state _params ref]
-  (rig/ref-name state ref))
-
 (def ^:private stage-words
-  {:zone-pattern {:its "its zone pattern" :places "its places" :place lane-place :warnings zone-patterns/warnings}
-   :reroute {:its "its Reroute" :places "its table" :place table-place}})
+  {:reroute {:its "its Reroute" :places "its table"}})
 
 (defn- place-audience
-  [state groups {:keys [effect-id params] :as fx}]
+  [state groups fx]
   (when-let [ref (u/seek #(contains? groups %) (stage-reach state fx))]
-    [ref ((get-in stage-words [effect-id :place]) state params ref)]))
+    [ref (rig/ref-name state ref)]))
 
 (defn- audience-text
   [state vibe-name cell cue groups]
@@ -445,7 +431,7 @@
         ref (if (some #{:crowd} hits) :crowd (first (sort hits)))
         through (cond
                   (nil? ref)
-                  (let [fx (u/seek #(stage-reaches? state groups %) (cue-patterns cue))
+                  (let [fx (u/seek #(stage-reaches? state groups %) (cue-reroutes cue))
                         [audience] (place-audience state groups fx)]
                     (str (get-in stage-words [(:effect-id fx) :its]) " (" (rig/ref-name state audience) ")"))
                   :else
@@ -465,30 +451,22 @@
       nil)))
 
 (defn- stage-rows
-  [state vibe-name cell {:keys [effect-id params] :as fx} groups names]
+  [state vibe-name cell {:keys [effect-id] :as fx} groups]
   (let [words (get stage-words effect-id)
         subject (str vibe-name ": " (cell-name cell) " (" (:name (effects/get-effect effect-id)) ")")
         [ref what] (when groups (place-audience state groups fx))]
-    (concat
-     (when ref
-       [{:level :warn
-         :text (str subject " can send pictures to the crowd (" (rig/ref-name state ref)
-                    "), so this vibe never switches it on. Allow audience cells, or take " what
-                    " out of " (:places words))}])
-     (when-let [warnings (:warnings words)]
-       (warnings state params names subject)))))
+    (when ref
+      [{:level :warn
+        :text (str subject " can send pictures to the crowd (" (rig/ref-name state ref)
+                   "), so this vibe never switches it on. Allow audience cells, or take " what
+                   " out of " (:places words))}])))
 
 (defn- fx-problems
   [state vibe-name cells groups]
-  (let [cells (distinct cells)
-        stage (into [] (keep (fn [cell] (when-let [fxs (seq (stage-effects (get-in state [:chains :effect-chains cell :items])))]
-                                          [cell fxs])))
-                    cells)
-        names (when (seq stage) (fx-names state))]
-    (for [[cell fxs] stage
-          fx fxs
-          row (stage-rows state vibe-name cell fx groups names)]
-      row)))
+  (for [cell (distinct cells)
+        fx (stage-effects (get-in state [:chains :effect-chains cell :items]))
+        row (stage-rows state vibe-name cell fx groups)]
+    row))
 
 (defn- moves-only
   [vibe-name role-name moves]

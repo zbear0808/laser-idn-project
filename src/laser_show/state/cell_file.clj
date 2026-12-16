@@ -275,13 +275,14 @@
       (.isDirectory file) :folder
       (not (.isFile file)) nil
       (str/ends-with? n ilda-extension) :ilda
+      (str/ends-with? n ".svg") :svg
       (str/ends-with? n ".zip") :show
       (str/ends-with? n extension) (edn-kind file))))
 
 (defn list-folder
   "{:entries [{:name :kind :path}]} of folder's folders, cue and effect .edns (cue-of,
-   effects-of: :cue, :effect), .ilds and show .zips, folders first, then by name, hidden
-   and other files left out; {:error text} when it isn't there or can't be read."
+   effects-of: :cue, :effect), .ilds, .svgs and show .zips, folders first, then by name,
+   hidden and other files left out; {:error text} when it isn't there or can't be read."
   [folder]
   (let [dir (io/file folder)
         files (when (.isDirectory dir) (.listFiles dir))]

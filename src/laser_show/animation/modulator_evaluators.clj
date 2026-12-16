@@ -1,17 +1,19 @@
 (ns laser-show.animation.modulator-evaluators
   "The modulators' evaluators, each (fn [config context] value), and the
-   per-point types' compilers, each (fn [config point-count] (fn [x y idx]
-   value)); modulators registers them, modulation evaluates them."
+   compilers of the per-point types and of a wave spread along the shape,
+   each (fn [config point-count context] (fn [x y idx] value)); modulators
+   registers them, modulation evaluates them."
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.keyframes :as kf]
+   [laser-show.animation.place :as place]
    [laser-show.animation.pulses :as pulses]
    [laser-show.common.util :as u]
    [laser-show.input.store :as store])
   (:import
-   [clojure.lang IFn$DDLLD]))
+   [clojure.lang IFn$DD IFn$DDLD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -73,34 +75,71 @@
         :else final-phase'))
     (u/fmod (calculate-loop-mode-phase period phase time-unit context) 1.0)))
 
-(defn- ease-evaluator
-  [curve]
-  (fn [{:keys [min max] :as config} context]
-    (let [lo (double min)]
-      (+ lo (* (- (double max) lo) (interp/apply-interpolation (ease-progress config context) curve))))))
+(def ^:private ease-curves
+  {:ease-in :exp-grow :ease-out :exp-decay :ease-in-out :ease-in-out})
 
-(defn- eval-sine
-  [{:keys [min max] :as config} context]
-  (let [phase (calculate-wave-phase config context)]
-    (time/oscillate (double min) (double max) phase :sine)))
+(defn- base-phase
+  ^double [type config context]
+  (case type
+    (:sine :triangle) (calculate-wave-phase config context)
+    :sawtooth (calculate-sawtooth-phase config context)
+    :square (calculate-square-phase config context)
+    (ease-progress config context)))
 
-(defn- eval-triangle
-  [{:keys [min max] :as config} context]
-  (let [phase (calculate-wave-phase config context)]
-    (time/oscillate (double min) (double max) phase :triangle)))
+(defn- wave-shape
+  [type {:keys [min max duty-cycle]}]
+  (let [lo (double min)
+        hi (double max)]
+    (case type
+      :sine (fn ^double [^double p] (time/oscillate lo hi p :sine))
+      :triangle (fn ^double [^double p] (time/oscillate lo hi p :triangle))
+      :sawtooth (fn ^double [^double p] (time/oscillate lo hi p :sawtooth))
+      :square (let [duty (double duty-cycle)]
+                (fn ^double [^double p] (if (< (u/fmod p 1.0) duty) hi lo)))
+      (let [curve (get ease-curves type)]
+        (fn ^double [^double p] (+ lo (* (- hi lo) (interp/apply-interpolation p curve))))))))
 
-(defn- eval-sawtooth
-  [{:keys [min max] :as config} context]
-  (let [phase (calculate-sawtooth-phase config context)]
-    (time/oscillate (double min) (double max) phase :sawtooth)))
+(defn- shifted
+  ^double [type ^double base ^double offset]
+  (cond
+    (zero? offset) base
+    (contains? ease-curves type) (u/fmod (- base offset) 1.0)
+    :else (- base offset)))
 
-(defn- eval-square
-  [{:keys [min max duty-cycle] :as config} context]
-  (let [phase (calculate-square-phase config context)
-        cycle-phase (u/fmod phase 1.0)]
-    (if (< cycle-phase (double duty-cycle))
-      (double max)
-      (double min))))
+(defn- spread-of
+  ^double [config]
+  (cue-timing/finite-or (:spread config) 0.0))
+
+(defn- point-offset
+  ^double [config {:keys [x y point-index point-count]}]
+  (let [spread (spread-of config)]
+    (if (or (zero? spread) (nil? x) (nil? y) (nil? point-index) (nil? point-count))
+      0.0
+      (* spread (.invokePrim ^IFn$DDLD (place/place-fn (:across config) true point-count)
+                             (double x) (double y) (long point-index))))))
+
+(defn- wave-evaluator
+  [type]
+  (fn [config context]
+    (.invokePrim ^IFn$DD (wave-shape type config)
+                 (shifted type (base-phase type config context) (point-offset config context)))))
+
+(defn- spread-compiler
+  [type]
+  (fn [config point-count context]
+    (let [base (base-phase type config context)
+          spread (spread-of config)
+          ^IFn$DDLD place (place/place-fn (:across config) true point-count)
+          ^IFn$DD shape (wave-shape type config)]
+      (fn ^double [^double x ^double y ^long idx]
+        (.invokePrim shape (shifted type base (* spread (.invokePrim place x y idx))))))))
+
+(def spread-compilers
+  "{type compiler} of the waves a Spread can shift along the shape, each
+   (fn [config point-count context] (fn [x y idx] value)): the phase at a
+   point is the context's minus Spread × its place by Across."
+  (into {} (map (fn [type] [type (spread-compiler type)]))
+        [:sine :triangle :sawtooth :square :ease-in :ease-out :ease-in-out]))
 
 (defn- eval-decay
   [{:keys [min max duration time-unit decay-curve]} context]
@@ -178,17 +217,11 @@
         lo (double min)]
     (+ lo (* v (- (double max) lo)))))
 
-(defn- spatial-position
-  ^double [keyframe-mod phase ^double s]
-  (if (kf/repeated? keyframe-mod)
-    (kf/wrap-position (kf/repeats keyframe-mod) (cue-timing/finite-or phase 0.0) s)
-    s))
-
 (defn- eval-unified-keyframe-param
-  [{:keys [keyframe-mod param-key phase]} context]
-  (let [{:keys [keyframes driver]} keyframe-mod]
+  [{:keys [keyframe-mod param-key]} context]
+  (let [{:keys [keyframes]} keyframe-mod]
     (if (seq keyframes)
-      (let [position (spatial-position keyframe-mod phase (kf/calculate-spatial-position driver context keyframe-mod))
+      (let [position (kf/spatial-position keyframe-mod context)
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (kf/calculate-interp-factor before after position)
@@ -200,71 +233,41 @@
           v1))
       0.0)))
 
-(def ^:private sqrt-2 (Math/sqrt 2.0))
-
 (defn- constant-fn
   [^double v]
   (fn ^double [^double _x ^double _y ^long _idx] v))
 
-(defn- compile-pos-x
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)]
-    (fn ^double [^double x ^double _y ^long _idx]
-      (let [t (/ (+ x 1.0) 2.0)]
-        (+ min-v (* t range-v))))))
+(defn- place-compiler
+  [kind]
+  (fn [config point-count]
+    (let [min-v (double (:min config))
+          range-v (- (double (:max config)) min-v)
+          ^IFn$DDLD f (place/place-fn kind (:normalize? config) point-count)]
+      (fn ^double [^double x ^double y ^long idx]
+        (+ min-v (* (.invokePrim f x y idx) range-v))))))
 
-(defn- compile-pos-y
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)]
-    (fn ^double [^double _x ^double y ^long _idx]
-      (let [t (/ (+ y 1.0) 2.0)]
-        (+ min-v (* t range-v))))))
+(def ^:private compile-pos-x (place-compiler :x))
 
-(defn- compile-radial
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)
-        normalize? (:normalize? config)
-        max-dist (if normalize? (Math/sqrt 2.0) 1.0)]
-    (fn ^double [^double x ^double y ^long _idx]
-      (let [dist (Math/sqrt (+ (* x x) (* y y)))
-            t (clojure.core/min 1.0 (/ dist max-dist))]
-        (+ min-v (* t range-v))))))
+(def ^:private compile-pos-y (place-compiler :y))
+
+(def ^:private compile-radial (place-compiler :radius))
+
+(def ^:private compile-angle (place-compiler :angle))
 
 (defn compile-point-index
   "(fn [^double x ^double y ^long idx] value) of a point index modulator
    (:min :max :wrap?) over point-count points."
   [config point-count]
   (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)
+        range-v (- (double (:max config)) min-v)
         wrap? (boolean (:wrap? config))
-        denom (clojure.core/max 1.0 (double (dec (long point-count))))]
+        ^IFn$DDLD f (place/place-fn :points nil point-count)]
     (if (pos? (long point-count))
-      (fn ^double [^double _x ^double _y ^long idx]
-        (let [t (/ (double idx) denom)
+      (fn ^double [^double x ^double y ^long idx]
+        (let [t (.invokePrim f x y idx)
               t' (if wrap? (u/fmod t 1.0) t)]
           (+ min-v (* t' range-v))))
       (constant-fn min-v))))
-
-(defn- compile-angle
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)
-        two-pi (* 2.0 Math/PI)]
-    (fn ^double [^double x ^double y ^long _idx]
-      (let [raw-angle (Math/atan2 y x)
-            normalized (if (neg? raw-angle)
-                         (+ raw-angle two-pi)
-                         raw-angle)
-            t (/ normalized two-pi)]
-        (+ min-v (* t range-v))))))
 
 (defn- index-after
   ^long [^doubles positions ^double position]
@@ -278,44 +281,23 @@
 
 (defn compile-unified-keyframe-param
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
-   animation's :param-key over point-count points, its keyframes sorted once."
-  [config point-count]
-  (let [{:keys [keyframe-mod param-key phase]} config
+   animation's :param-key over point-count points, its keyframes sorted once;
+   one that scrolls reads its phase from context, the frame's."
+  [config point-count context]
+  (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
         point-count' (long point-count)
         repeated? (kf/repeated? keyframe-mod)
         repeats (kf/repeats keyframe-mod)
-        phase (cue-timing/finite-or phase 0.0)]
+        phase (if (and repeated? context) (kf/scroll-phase keyframe-mod context) 0.0)]
 
     (if (seq keyframes)
       (let [sorted-keyframes (vec (sort-by :position keyframes))
             n (count sorted-keyframes)
 
-            pos-fn (case driver
-                     :point-index
-                     (let [pc (double point-count')
-                           pc-minus-1 (- pc 1.0)
-                           denom (clojure.core/max 1.0 pc-minus-1)]
-                       (fn ^double [^double _x ^double _y ^long idx ^long _pc]
-                         (if (<= pc 1.0)
-                           0.0
-                           (/ (double idx) denom))))
-
-                     :pos-x
-                     (fn ^double [^double x ^double _y ^long _idx ^long _pc]
-                       (/ (+ x 1.0) 2.0))
-
-                     :pos-y
-                     (fn ^double [^double _x ^double y ^long _idx ^long _pc]
-                       (/ (+ y 1.0) 2.0))
-
-                     :radial
-                     (let [max-dist (double (if normalize? sqrt-2 1.0))]
-                       (fn ^double [^double x ^double y ^long _idx ^long _pc]
-                         (let [dist (Math/sqrt (+ (* x x) (* y y)))]
-                           (clojure.core/min 1.0 (/ dist max-dist)))))
-
-                     (fn ^double [^double _x ^double _y ^long _idx ^long _pc] 0.0))
+            pos-fn (if-let [kind (get kf/driver-places driver)]
+                     (place/place-fn kind normalize? point-count')
+                     (constant-fn 0.0))
 
             positions (double-array (map :position sorted-keyframes))
 
@@ -326,7 +308,7 @@
             interp-modes (mapv :interpolation sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
-          (let [s (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')
+          (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)
                 position (if repeated? (kf/wrap-position repeats phase s) s)
                 first-pos (aget positions 0)
                 last-pos (aget positions (dec n))]
@@ -354,14 +336,19 @@
 
       (constant-fn 0.0))))
 
+(defn- without-context
+  [compile]
+  (fn [config point-count _context] (compile config point-count)))
+
 (def modulator-compilers
   "{type compiler} of the per-point modulator types: each (fn [config
-   point-count] (fn [x y idx] value))."
-  {:pos-x                   compile-pos-x
-   :pos-y                   compile-pos-y
-   :radial                  compile-radial
-   :point-index             compile-point-index
-   :angle                   compile-angle
+   point-count context] (fn [x y idx] value)), context the frame's or nil;
+   only a keyframe animation that moves reads it."
+  {:pos-x                   (without-context compile-pos-x)
+   :pos-y                   (without-context compile-pos-y)
+   :radial                  (without-context compile-radial)
+   :point-index             (without-context compile-point-index)
+   :angle                   (without-context compile-angle)
    :unified-keyframe-param  compile-unified-keyframe-param})
 
 (defn- at-point
@@ -374,13 +361,13 @@
 (def modulator-evaluators
   "Map of modulator type keywords to their evaluation functions.
    Each function takes [config context] and returns a value."
-  {:sine         eval-sine
-   :triangle     eval-triangle
-   :sawtooth     eval-sawtooth
-   :ease-in      (ease-evaluator :exp-grow)
-   :ease-out     (ease-evaluator :exp-decay)
-   :ease-in-out  (ease-evaluator :ease-in-out)
-   :square       eval-square
+  {:sine         (wave-evaluator :sine)
+   :triangle     (wave-evaluator :triangle)
+   :sawtooth     (wave-evaluator :sawtooth)
+   :ease-in      (wave-evaluator :ease-in)
+   :ease-out     (wave-evaluator :ease-out)
+   :ease-in-out  (wave-evaluator :ease-in-out)
+   :square       (wave-evaluator :square)
    :decay        eval-decay
    :random       eval-random
    :envelope     eval-envelope

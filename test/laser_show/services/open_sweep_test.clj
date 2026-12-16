@@ -20,7 +20,6 @@
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.cell-file :as cell-file]
@@ -38,10 +37,14 @@
 (def ^:private mtc-show #uuid "00000000-0000-4000-8000-0000000005f2")
 (def ^:private cdj-show #uuid "00000000-0000-4000-8000-0000000005f3")
 (def ^:private session #uuid "00000000-0000-4000-8000-0000000005d1")
-(def ^:private zone-pattern-id #uuid "00000000-0000-4000-8000-0000000005f4")
-(def ^:private cell-pattern-id #uuid "00000000-0000-4000-8000-0000000005f5")
 (def ^:private cue-reroute-id #uuid "00000000-0000-4000-8000-0000000005f6")
 (def ^:private cell-reroute-id #uuid "00000000-0000-4000-8000-0000000005f7")
+(def ^:private pg-grid-warp-id #uuid "00000000-0000-4000-8000-0000000005f8")
+
+(def ^:private pg-grid-warp
+  {:id pg-grid-warp-id :effect-id :grid-warp :enabled? true
+   :params {:mesh {:cols 3 :rows 3
+                   :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 0.0] [0.2 0.0] [1.0 0.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}}})
 
 (defn- sweep-reroute [id]
   {:id id :effect-id :reroute :enabled? true
@@ -54,8 +57,7 @@
   #{[:show-clock] [:routing] [:show-clock-status] [:vibe-step]})
 
 (def ^:private zone-stage-keys
-  #{[:zone-patterns :cue zone-pattern-id] [:zone-patterns :effects cell-pattern-id]
-    [:zone-patterns :cue cue-reroute-id] [:zone-patterns :effects cell-reroute-id]})
+  #{[:reroutes :cue cue-reroute-id] [:reroutes :effects cell-reroute-id]})
 
 (def ^:private tick-times-ns [0 100000000 1000000000 4000000000])
 
@@ -82,7 +84,12 @@
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
                (assoc-in [:chains :cue-chains [0 1]]
-                         {:items [(cue-chains/create-preset-instance :circle)
+                         {:items [(cue-chains/create-preset-instance
+                                   :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
+                                                       :enabled? true
+                                                       :params {:start 0.1 :offset 0.25 :along :stroke
+                                                                :end {:type :sawtooth :min 0.0 :period 4.0
+                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}]})
                                   (cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
                                                        :enabled? true :params {:x 0.0 :y 0.0}
@@ -91,11 +98,20 @@
                                                                             :edge-behavior :clamp :normalize? true
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
-                          :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
-                                          (sweep-reroute cue-reroute-id)]})
+                          :speed 1.5
+                          :reroutes [(sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
+               (assoc-in [:chains :projector-effects :p1] {:items [pg-grid-warp]})
+               (assoc-in [:chains :cue-chains [3 2]] {:items [(cue-chains/create-preset-instance :circle)]
+                                                      :target-steps {:rows [:auto/left :graphics :crowd]
+                                                                     :steps [[:auto/left] [] [:graphics :crowd]]
+                                                                     :rate 2.0 :offset 1.0 :step-on :clock :clock :cue
+                                                                     :restart-on :own}})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
-                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
+                                                               :text {:params {:text "SWEEP" :font :simplex :motion :scroll :scroll-speed 0.5 :window 1.5}})]
+                                                      :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
+               (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
+                                                               :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
                (assoc-in [:chains :effect-chains [5 5]]
                          {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
                                                  :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}
@@ -106,8 +122,7 @@
                                                                       :keyframes [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}}
                                                                                   {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}]}}]})
                (assoc-in [:chains :effect-chains [1 3]]
-                         {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
-                                                (sweep-reroute cell-reroute-id)]})
+                         {:active? true :items [(sweep-reroute cell-reroute-id)]})
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
                                               (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
@@ -172,6 +187,11 @@
             tick-times-ns)
       (not-empty (filterv (some-fn darkening-keys zone-stage-keys) (keys (output-errors/snapshot))))))
 
+(defn- trouble-or-a-dark-cue
+  [st]
+  (or (trouble st)
+      (not-empty (filterv #(= :render (first %)) (keys (output-errors/snapshot))))))
+
 (deftest every-saved-number-made-bad-keeps-the-clock-running-test
   (with-redefs [mtc/decoder (constantly {:synced? true :heard-ns 0 :anchor-ns 0 :anchor-seconds 3602.0 :fps 25 :direction :forward})
                 djlink/positions (constantly {1 {:ms 2000 :at-ns 0 :pitch 1.0 :playing? true :precise? true}})]
@@ -188,16 +208,16 @@
         (is (every? (fn [kind] (some #(str/includes? % kind) (keys swept)))
                     ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]" "[:automation true]"
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
-                     ":zone-patterns :i :params :rate" ":zone-patterns :i :params :offset"
-                     ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
-                     ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
-                     ":zone-patterns :i :params :table :auto/right"
+                     ":reroutes :i :params :table :auto/right"
+                     ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
                      ":keyframe-modulator :period" ":keyframe-modulator :repeats" ":keyframe-modulator :scroll"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
-                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, repeats and scroll, an envelope's points and a track effect's param")
+                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
+                     "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
+                     ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values
@@ -213,6 +233,17 @@
                           :when r]
                       [b r]))
             "an ILDA clip's file made bad costs only its own cue")
+        (is (empty? (for [b [nil "x" 7 {:rows 7 :steps "x"} {:rows [:auto/left] :steps [7 [8] nil]} {:rate {:type :sine}}
+                             {:rows [:auto/left] :steps [[:auto/left]] :step-on "hit" :clock 3 :restart-on 9}
+                             {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1e300}
+                             {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate -1e300}
+                             {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :offset 1e19}]
+                          :let [r (trouble-or-a-dark-cue (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [3 2] :target-steps] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "a cue's target steps made bad, whole or in part, cost nothing")
         (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W")) "A𠀡B🏴󠁧󠁢󠁥󠁮󠁧󠁿"]
                           :let [r (trouble (play (persistent/apply-loaded-project
                                                   base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :text] b)
@@ -220,6 +251,13 @@
                           :when r]
                       [b r]))
             "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
+        (is (empty? (for [b [nil 7 ##NaN "simplex" :comic {:font :simplex} ["A"]]
+                          :let [r (trouble (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :font] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "a Text item's font made bad costs nothing: it draws in NewStroke")
         (is (empty? (let [items (get-in files ["content.edn" :chains :shows recorded-show :items])
                           i (first (keep-indexed (fn [i item] (when (some :automation (:effects item)) i)) items))]
                       (for [b [5 "x" [:x-scale] {:x-scale true} ##NaN]
@@ -289,7 +327,7 @@
                          :let [r (trouble (play (load-effects-text base (pr-str (assoc-in doc p b)))))]
                          :when r]
                      [p b r])]
-      (is (< 10 (count leaves)) "the effect files hold numbers: a spatial keyframe animation, a zone pattern")
+      (is (< 10 (count leaves)) "the effect files hold numbers: a spatial keyframe animation, a Reroute")
       (is (every? #(some? (get-in (load-effects-text base (pr-str %)) [:chains :effect-chains [4 4]])) docs) "each loads as saved")
       (is (empty? failures) (str/join "\n" (map pr-str failures))))
     (finally

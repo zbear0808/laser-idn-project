@@ -1,20 +1,20 @@
 (ns laser-show.animation.keyframes
   "Keyframe animations: a parameter's values at positions (0..1) of a period,
-   or across a frame for a spatial driver (repeated :repeats times, moving
-   :scroll cycles per :time-unit), each keyframe's :interpolation curving to
-   the next: {:keyframes [{:position 0.0 :params {:x 0} :interpolation :linear} …]
-    :period 2.0 :loop-mode :loop}"
+   or across a frame for a spatial driver (repeated, scrolled and moved: see
+   spatial-position), each keyframe's :interpolation (:linear, :exp-decay,
+   :exp-grow, :ease-in-out, :step) curving to the next:
+   {:keyframes [{:position 0.0 :params {:x 0} :interpolation :linear} …] :period 2.0}"
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.interpolation :as interp]
+   [laser-show.animation.place :as place]
    [laser-show.animation.pulses :as pulses]
    [laser-show.animation.time :as time]
-   [laser-show.common.util :as u]))
+   [laser-show.common.util :as u])
+  (:import [clojure.lang IFn$DDLD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
-
-(def ^:private sqrt-2 (Math/sqrt 2.0))
 
 (def default-config
   "A keyframe animation's settings when it is made, and what a saved one
@@ -66,6 +66,10 @@
     (vector? x) (u/mapv-same filled x)
     :else x))
 
+(def driver-places
+  "{driver kind}: the place (animation.place/place-fn) each spatial driver reads."
+  {:point-index :points :pos-x :x :pos-y :y :radial :radius})
+
 (defn spatial-driver?
   "Returns true if the driver type is spatial (requires per-point evaluation)"
   [driver]
@@ -90,19 +94,15 @@
   (^double [driver context]
    (calculate-spatial-position driver context default-config))
   (^double [driver context config]
-   (let [{:keys [x y point-index point-count]} context]
+   (let [{:keys [x y point-index point-count]} context
+         at (fn ^double [x y idx]
+              (.invokePrim ^IFn$DDLD (place/place-fn (get driver-places driver) (:normalize? config) point-count)
+                           (double x) (double y) (long idx)))]
      (case driver
-       :point-index (if (and point-index point-count (> (double point-count) 1.0))
-                      (/ (double point-index) (- (double point-count) 1.0))
-                      0.0)
-       :pos-x (if (some? x) (/ (+ (double x) 1.0) 2.0) 0.5)
-       :pos-y (if (some? y) (/ (+ (double y) 1.0) 2.0) 0.5)
-       :radial (if (and (some? x) (some? y))
-                 (let [x (double x)
-                       y (double y)]
-                   (min 1.0 (/ (Math/sqrt (+ (* x x) (* y y)))
-                               (double (if (:normalize? config) sqrt-2 1.0)))))
-                 0.0)
+       :point-index (if (and point-index point-count (> (double point-count) 1.0)) (at 0.0 0.0 point-index) 0.0)
+       :pos-x (if (some? x) (at x 0.0 0) 0.5)
+       :pos-y (if (some? y) (at 0.0 y 0) 0.5)
+       :radial (if (and (some? x) (some? y)) (at x y 0) 0.0)
        0.0))))
 
 (defn repeats
@@ -110,24 +110,47 @@
   ^double [config]
   (double (setting config :repeats)))
 
-(defn repeated?
-  "Does config repeat or scroll its spatial keyframes, so their position
-   wraps (wrap-position)? Not at 1 repeat and no scroll: the default."
+(defn moves?
+  "Does keyframe animation config scroll its spatial profile over time: a
+   spatial :driver whose :moves is :forward or :back? Any other :moves,
+   missing or not, is Still."
   [config]
-  (not (and (== 1.0 (repeats config)) (zero? (double (setting config :scroll))))))
+  (and (spatial-driver? (:driver config))
+       (contains? #{:forward :back} (:moves config))))
+
+(defn scrolls?
+  "Does config's spatial profile move over time: a :scroll other than 0, or
+   Moves (moves?)?"
+  [config]
+  (or (moves? config) (not (zero? (double (setting config :scroll))))))
+
+(defn repeated?
+  "Does config repeat or move its spatial keyframes, so their position wraps
+   (wrap-position)? Not at 1 repeat, no scroll and Still: the default."
+  [config]
+  (or (not (== 1.0 (repeats config))) (scrolls? config)))
+
+(defn- moves-phase
+  ^double [config context]
+  (case (:moves config)
+    :forward (- (calculate-time-position config context))
+    :back (calculate-time-position config context)
+    0.0))
 
 (defn scroll-phase
-  "How far config's spatial keyframes have scrolled at the context's time, in
-   0..1: frac(:scroll × t), t the loop time in :time-unit counted from
-   :restart-on's newest press, as calculate-time-position counts it."
+  "How far config's spatial keyframes have moved at the context's time, in 0..1:
+   frac(:scroll × t + m), t the loop time in :time-unit from :restart-on's newest
+   press, m :moves' share of its :period (calculate-time-position), less :forward."
   ^double [{:keys [time-unit restart-on] :as config} context]
-  (let [scroll (double (setting config :scroll))]
-    (if (zero? scroll)
-      0.0
-      (let [context (if (and restart-on (not= :own restart-on))
-                      (pulses/rebase context restart-on true)
-                      context)]
-        (u/fmod (* scroll (time/get-loop-time-from-context context time-unit)) 1.0)))))
+  (let [scroll (double (setting config :scroll))
+        scrolled (if (zero? scroll)
+                   0.0
+                   (let [context (if (and restart-on (not= :own restart-on))
+                                   (pulses/rebase context restart-on true)
+                                   context)]
+                     (* scroll (time/get-loop-time-from-context context time-unit))))
+        moved (if (moves? config) (moves-phase config context) 0.0)]
+    (u/fmod (+ scrolled moved) 1.0)))
 
 (defn wrap-position
   "The position in [0, 1) spatial keyframes are read at for a driver's
@@ -135,15 +158,21 @@
   ^double [^double repeats ^double phase ^double s]
   (u/fmod (+ (* repeats s) phase) 1.0))
 
+(defn spatial-position
+  "The position in 0..1 config's spatial keyframes are read at for the context's
+   point: its :driver's, wrapped by :repeats and scroll-phase when repeated?."
+  ^double [{:keys [driver] :as config} context]
+  (let [s (calculate-spatial-position driver context config)]
+    (if (repeated? config)
+      (wrap-position (repeats config) (scroll-phase config context) s)
+      s)))
+
 (defn get-keyframe-position
-  "The position in 0..1 a keyframe animation reads: spatial for a spatial
-   :driver (repeated and scrolled when repeated?), else time."
+  "The position in 0..1 a keyframe animation reads: spatial-position for a
+   spatial :driver, else time."
   ^double [{:keys [driver] :as config} context]
   (if (spatial-driver? driver)
-    (let [s (calculate-spatial-position driver context config)]
-      (if (repeated? config)
-        (wrap-position (repeats config) (scroll-phase config context) s)
-        s))
+    (spatial-position config context)
     (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes

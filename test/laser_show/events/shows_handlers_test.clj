@@ -158,6 +158,11 @@
       (is (= :auto/left (:target (show-of s 3 1)))))
     (testing "its own target stays"
       (is (= :auto/right (:target (show-of (assoc-in s [:chains :cue-chains [3 1] :target] :auto/right) 3 1)))))
+    (testing "a cue with steps keeps them, and takes no target beside them (invariant 1)"
+      (let [ts {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0}
+            show (show-of (assoc-in s [:chains :cue-chains [3 1] :target-steps] ts) 3 1)]
+        (is (= ts (:target-steps show)))
+        (is (not (contains? show :target)))))
     (testing "no name: Untitled; a name: kept"
       (is (= "Untitled" (:name (show-of s 3 1))))
       (is (= "Bounce" (:name (show-of (assoc-in s [:chains :cue-chains [3 1] :name] "Bounce") 3 1)))))

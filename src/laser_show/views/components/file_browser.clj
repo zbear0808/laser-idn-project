@@ -49,11 +49,12 @@
     (:cue :example-cue) "◆"
     (:effect :example-effect) "✦"
     :ilda "∿"
+    :svg "✎"
     :show "▣"
     ""))
 
 (def ^:private drag-type-of
-  {:cue dd/file-drag-type :ilda dd/file-drag-type :example-cue dd/file-drag-type
+  {:cue dd/file-drag-type :ilda dd/file-drag-type :svg dd/file-drag-type :example-cue dd/file-drag-type
    :effect dd/effect-file-drag-type :example-effect dd/effect-file-drag-type})
 
 (defn- on-clicked [{:keys [kind path]}]

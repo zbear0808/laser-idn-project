@@ -25,7 +25,7 @@
 
 (def ^:const beats-per-bar
   "Beats in a bar, counted from beat 0: the timeline's ruler, the beat
-   squares, a pattern pad's bar step, Record's count-in and the step grid's
+   squares, Record's count-in and the step grid's
    bar marks."
   4)
 
@@ -62,6 +62,11 @@
     (if (Double/isNaN d)
       default
       (Math/clamp d lo hi))))
+
+(defn finite-in-spec
+  "x read as finite-in reads it, by a param spec's :min, :max and :default."
+  ^double [x {:keys [min max default]}]
+  (finite-in x (double min) (double max) (double default)))
 
 (defn positive
   "x as a double when it is a finite number above 0, else nil."

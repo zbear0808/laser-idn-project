@@ -26,7 +26,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
 | `animation/` | Frames, effects, modulators, presets, show time, the safety zone (`safety.clj`). No I/O (registries and caches only) |
-| `routing/` | The rig as data, zones, zone groups, maps and patterns, the step grid; composes what each laser draws. No I/O |
+| `routing/` | The rig as data, zones, zone groups, target steps and Reroute, the step grid; composes what each laser draws. No I/O |
 | `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
 | `vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
 | `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet) |

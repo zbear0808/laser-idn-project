@@ -4,7 +4,7 @@ File > Open Example opens these (`laser-show.state.examples`), the way File > Ne
 
 ## Source
 
-Each folder is one page of the stock **BEYOND Workspace Version 5.8** that Pangolin BEYOND 5.8.0.2193 ships. The owner chose to ship them (2026-12-13); whether Pangolin's licence for its stock content allows that isn't settled here. They were converted by `proj-beyond-fb` at `218d95a` with its working tree's conversion of layer and Shape effects (2026-12-16, not yet committed there), targeting this app's build that reads `:repeats` and `:scroll`:
+Each folder is one page of the stock **BEYOND Workspace Version 5.8** that Pangolin BEYOND 5.8.0.2193 ships. The owner chose to ship them (2026-12-13); whether Pangolin's licence for its stock content allows that isn't settled here. They were converted by `proj-beyond-fb` at `17e0ea3`, targeting this app's build that reads `:repeats` and `:scroll`:
 
 ```bash
 ./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn _temp/extracted-workspace-2193 OUT --base-shapes --target <this checkout>

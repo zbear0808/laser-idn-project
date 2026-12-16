@@ -75,7 +75,7 @@ The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projecto
 
 ### Grid
 
-The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target, and when the project has zone patterns, the header shows their pads (the Pattern row).
+The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target.
 
 **Browser** (the header's toggle, on the Effects tab too) opens the file browser on the left: **This Project** (the saved show's folder), **Places** (folders you pin with **+**) and the examples. It lists cue files, effect files (✦), `.ild` files and shows. Drag a cue file or an `.ild` onto a cue cell, an effect file onto an effects cell, or a cell onto a folder to save it there (or its menu's **Save to Project Folder**). A cell is saved as a plain EDN file. **EXAMPLES** has each example show's cues, and **EXAMPLE EFFECTS** BEYOND's stock QuickFX effects, a folder per bank (`resources/examples/effects/SOURCES.md`).
 
@@ -87,7 +87,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. Right-click an empty cell for **New zone pattern** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 
@@ -104,15 +104,15 @@ The laser show uses a frame-based animation system with the following core types
 
 What you can build a cue from:
 
-- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA file…** plays an `.ild` file, looped, once or bounced, by frame rate or beats); and Text.
+- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); Text (NewStroke, with accents, Greek and Cyrillic, or the Hershey Simplex, Script and Duplex faces); and Abstract (Lissajous, rose and harmonograph figures: two sines per axis, mixed, whose phases drift in turns per beat).
 - **ILDA export:** **Export .ild…** on a grid cell's menu, or on a show's row in the Shows tab, writes the cue or show to an `.ild` file.
 - **Effects** ([`src/laser_show/animation/effects/`](src/laser_show/animation/effects/)):
-  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Bend, Corner Pin, Decimate.
+  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Bend, Corner Pin, Decimate, Reveal (shows part of the drawn path: put End on a Sawtooth and the shape draws itself on).
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
   - Intensity: Intensity, Blackout, Threshold, Trace Fade (Comet).
-  - Zone: Zone pattern, Reroute.
-  - Calibration (per projector): Axis Transform, RGB Curves, Corner Pin, Decimate.
-- **Modulators** ([`src/laser_show/animation/modulators.clj`](src/laser_show/animation/modulators.clj)): Sine, Triangle, Sawtooth, Square, Random and Decay waves; Envelope, Step and Energy pulses; Position X, Position Y, Radial, Point Index and Angle, which vary a parameter along the shape; and MIDI CC, OSC and Fader, which follow a controller. Modulators count in beats or seconds, so they follow the tempo.
+  - Zone: Reroute.
+  - Calibration (per projector): Axis Transform, RGB Curves, Corner Pin, Lens, Scanner Geometry, Grid Warp, Decimate.
+- **Modulators** ([`src/laser_show/animation/modulators.clj`](src/laser_show/animation/modulators.clj)): Sine, Triangle, Sawtooth, Square, Random and Decay waves; Envelope, Step and Energy pulses; Position X, Position Y, Radial, Point Index and Angle, which vary a parameter along the shape; and MIDI CC, OSC and Fader, which follow a controller. Modulators count in beats or seconds, so they follow the tempo. A wave's **Spread** shifts it along the shape (Across: Points, X, Y, Radius or Angle), so a Sine on Translate Y runs along a line; spatial keyframes' **Moves** scrolls their profile along it.
 
 In a geometric effect’s **Advanced** section, **Clamp after this transform** is on by default. Turn it off to let later transforms recover coordinates outside `[-1, 1]`. For example, an X coordinate of `0.75` scaled by 2 and then by ½ ends at `0.5` with the first clamp on, or `0.75` with it off. The finished cue is bounded after its group, track and global effects; the projector’s calibration chain also finishes bounded, before its safety zone is applied.
 
@@ -130,7 +130,7 @@ The **Safety Zone** is the last stage before the wire, after calibration. Drag t
 
 ### Zone Groups
 
-Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** (built in: it can be renamed but not deleted) and **Graphics** come with a new project, and **+** adds your own. A cue, an item or a column draws into one group or several (**Combine**). A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between groups on the beat, and a **Reroute** effect sends what is drawn into one group to another (Left to Odd, Right to Even, or everything to All). Either sits on a cue, or in an effects-grid cell, where it moves every cue that plays.
+Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** (built in: it can be renamed but not deleted) and **Graphics** come with a new project, and **+** adds your own. A cue, an item or a column draws into one group or several (**Combine**). A cue's Target menu also has **Steps…**: the cue's target then steps through groups at a rate, on the beat or on a press (HIT, ACCENT, FLASH, a vibe change, a cue start or the Zone step key), drawn in a grid of groups by steps, where an empty step is a rest; **Start from** makes Alternate, Chase, Ping-pong, Random, Center-out or All on. A **Reroute** effect sends what is drawn into one group to another (Left to Odd, Right to Even, or everything to All); it sits on a cue, or in an effects-grid cell, where it moves every cue that plays.
 
 ![The Zone Groups tab: the Left group's lasers](docs/images/zone-groups.png)
 
@@ -248,14 +248,14 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 ![The Vibes tab: the Shapes vibe's HIT pool, four cues from row A](docs/images/vibes.png)
 
-![The Perform tab: HIT held, with the zone pattern pads below](docs/images/perform.png)
+![The Perform tab: HIT held on a cue with steps, and the STEP pad below](docs/images/perform.png)
 
-**Tap reactions:** a press can also move effects. Each role's **Tap reactions** menu adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. The zone reactions move pictures between places instead: **Zone hop** puts the All picture on the next laser at each HIT, **Zone swap** and **Zone shift** trade what the cues draw into Left and Right at each ACCENT, and **Zone chase** runs the All picture across the lasers, a laser a beat, while FLASH is held. They are zone patterns you can edit; the hop and the chase need a laser that's on.
+**Tap reactions:** a press can also move effects. Each role's **Tap reactions** menu adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. To move a cue between places on a press, give it **Steps…** that step on that press; Perform's **STEP** pad, shown while a cue has steps, presses the Zone step key.
 
 **Auto-advance:** with **AUTO** on (Perform tab, off by default), a vibe that has played 45 s changes to the next at a phrase gap (no key down, two beats without a HIT), or when FLASH is let go. A locked vibe stays.
 
 **Safety:**
-- A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to Scans the audience) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. Nor does a vibe switch on an effect cell whose zone pattern can send pictures there (Perform says which), and a new Zone hop or Zone chase leaves out a laser that scans the audience.
+- A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to Scans the audience) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. A cue whose steps light such a group on any step counts as one on every step. Nor does a vibe switch on an effect cell whose Reroute can send pictures there (Perform says which).
 - **BLACKOUT** (Perform's pad, its learned key, the toolbar button) goes dark at once and holds what was playing; every press does it again, and nothing brings the light back by itself: not auto-advance, nor a vibe edit. The next thing you start (a cue, a vibe key, VIBE, Space or a show) brings the held cues and the bed back with it.
 - **E-STOP** (the red toolbar button, **Transport → E-STOP** and Esc) is the emergency stop. It goes dark at once and stops every cue. While it is on nothing lights: a cue you start waits, Play is refused, and a show that timecode or a CDJ takes over waits too. It clears only when its button is held for 1 s and let go, and then nothing comes back: the stage stays dark, as after BLACKOUT, until you start something. Esc and the menu only turn it on, and New and Open leave it on. It's a software control: keep the projector's own emergency stop in reach.
 - **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, E-STOP, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.

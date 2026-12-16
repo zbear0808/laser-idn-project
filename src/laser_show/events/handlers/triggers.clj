@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.triggers
   "Trigger inputs resolved and translated into the domain events (vibe roles
-   → :vibe/*, pattern pads → :pattern-pads/*). A press keeps what it played as
+   → :vibe/*, the Zone step key → :zone-step/press). A press keeps what it played as
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
    (:trigger/retire); New and Open forget every one."
@@ -32,7 +32,7 @@
   #{:vibe :vibe-select})
 
 (def ^:private quiet-action?
-  #{:vibe :vibe-select :pattern-pad :zone-step :record :capture})
+  #{:vibe :vibe-select :zone-step :record :capture})
 
 (defn- vibe-event
   [{:keys [type role vibe]} input-event]
@@ -53,13 +53,9 @@
       (vibe-action? type)
       (vibe-event action input-event)
 
-      (= :pattern-pad type)
-      (when (bindings/pressed? input-event)
-        {:event/type :pattern-pads/press :pad target :src :input :input-time (:timestamp input-event)})
-
       (= :zone-step type)
       (when (bindings/pressed? input-event)
-        {:event/type :pattern-pads/step :src :input :input-time (:timestamp input-event)})
+        {:event/type :zone-step/press :src :input :input-time (:timestamp input-event)})
 
       (= :record type)
       (when (bindings/pressed? input-event)

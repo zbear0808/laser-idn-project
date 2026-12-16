@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.perform-test
   "The Perform tab: pads by mouse, touch or a learned control, the vibe strip, the
    banner, learning, a hold ending on focus loss, the meters, and safety (the show lock,
-   NO OUTPUT, audience marks, a stuck pad). The pads leave out the headless robot's
+   NO OUTPUT, audience marks, a stuck pad), and the STEP pad. The pads leave out the headless robot's
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
   (:require [clojure.edn :as edn]
@@ -14,14 +14,14 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.library :as library]
-            [laser-show.vibes.reactions :as reactions])
+            [laser-show.vibes.reactions :as reactions]
+            [laser-show.views.components.step-pad :as step-pad])
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk.quantum WindowStage]
            [javafx.event Event]
@@ -536,16 +536,16 @@
   (let [robot (ui/robot)
         allowed? #(get-in (state/get-raw-state) [:config :vibes :library :vibe-1 :allow-audience?])
         with-ids (fn [items] (mapv #(assoc % :id (random-uuid)) items))
-        pattern (assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :zones] [:auto.laser/main :balcony])]
+        steps {:rows [:auto.laser/main :balcony] :steps [[:auto.laser/main] [:balcony]] :rate 1.0 :offset 0.0
+               :step-on :clock :clock :cue :restart-on :own}]
     (events/write-state! #(-> %
                               (assoc-in [:rig :order] [:main :aud])
                               (assoc :projectors {:main {:name "Main" :host "10.0.0.1" :enabled? true :zone-groups []}
                                                   :aud {:name "Aud" :host "10.0.0.2" :enabled? false :exclude-from-all? true
                                                         :tags #{:crowd-scanning} :zone-groups [:balcony]}})
                               (assoc-in [:zone-groups :balcony] {:id :balcony :name "Balcony" :color "#123456"})
-                              (assoc-in [:chains :cue-chains [0 0]] {:target :auto.laser/main
-                                                                     :items (with-ids [{:type :preset :preset-id :circle}])
-                                                                     :zone-patterns (with-ids [pattern])})
+                              (assoc-in [:chains :cue-chains [0 0]] {:items (with-ids [{:type :preset :preset-id :circle}])
+                                                                     :target-steps steps})
                               (assoc-in [:chains :effect-chains [1 3]] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
                               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])))
@@ -667,3 +667,30 @@
         (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
         (finally
           (store/clear-continuous-values!))))))
+
+(deftest step-pad-steps-a-cue-test
+  (let [robot (ui/robot)
+        step #(get-in (show-time/latest) [:target-steps [0 0]])]
+    (events/write-state! update-in [:chains :cue-chains [0 0]] assoc
+                         :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
+                                        :rate 1.0 :offset 0.0 :step-on :zone-step :clock :cue :restart-on :own})
+    (open-perform! robot)
+    (ui/wait-for! #(ui/visible? "#step-pad"))
+    (is (= (step-pad/tooltip nil) (ui/tooltip-text "#step-pad")))
+    (ui/assert-text! "#step-pad-count" "0")
+    (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
+    (ui/wait-for! #(some? (intent [0 0])))
+    (fixtures/with-clock
+     (fn [_]
+       (testing "the cue plays its steps at step 0 before a press"
+         (ui/wait-for! #(= 0 (step))))
+       (ui/press-node! robot "#step-pad")
+       (ui/release-node! robot "#step-pad")
+       (ui/wait-for! #(= 1 (get-in (state/get-raw-state) [:playback :pulses :zone-step :id])))
+       (testing "the clock stamps the press: the count, and the cue's next step"
+         (ui/wait-for! #(= "1" (ui/node-text "#step-pad-count")))
+         (ui/wait-for! #(= 1 (step))))
+       (ui/press-node! robot "#step-pad")
+       (ui/release-node! robot "#step-pad")
+       (ui/wait-for! #(= 2 (step)))
+       (ui/wait-for! #(= "2" (ui/node-text "#step-pad-count")))))))

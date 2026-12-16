@@ -46,6 +46,12 @@
     (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent nil)) "nothing drawn: one blanked point, an ILDA frame's least")
     (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent [])) "a stage that failed dark: the same")))
 
+(deftest a-cue-whose-steps-are-saved-huge-renders-test
+  (doseq [ts [{:rate 1e300} {:rate -1e300} {:offset 1e19}]]
+    (let [state (assoc-in (rig-shows/open-show "item-zones") [:chains :cue-chains [0 0] :target-steps]
+                          (merge {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} ts))]
+      (is (= 3 (count (offline-render/cue-ticks state [0 0] [0.0 1.0 2.0] {}))) (str (pr-str ts) ": every beat renders")))))
+
 (deftest frame-beats-test
   (let [state (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0)]
     (is (= 60 (count (offline-render/frame-beats state [0 0] 4.0 30.0))) "4 beats at 120 BPM: 2 s, 60 frames at 30 a second")
@@ -120,3 +126,20 @@
         (is (contains? (output-errors/snapshot) [:safety :p2])))
       (finally
         (output-errors/clear!)))))
+
+(defn- stm-turning-cue [speed]
+  {:speed speed
+   :items [{:id (java.util.UUID. 7 1) :type :preset :preset-id :circle :enabled? true :params {:num-points 32}
+            :effects [{:id (java.util.UUID. 7 2) :effect-id :rotation :enabled? true
+                       :params {:angle {:type :sawtooth :min 0.0 :max 360.0 :period 3.0}}}]}]})
+
+(defn- stm-frames-at [speed given]
+  (let [state (assoc-in (rig-shows/open-show "item-zones") [:chains :cue-chains [5 5]] (stm-turning-cue speed))]
+    (mapcat (comp vals :zone-frames) (:cues (get (offline-render/cue-ticks state [5 5] [1.0] given) 1.0)))))
+
+(deftest a-speed-knob-reads-the-values-given-test
+  (let [knob {:type :midi :channel 1 :cc 22 :min 0.25 :max 4.0}
+        given {[:midi 0 22] 1.0}]
+    (is (seq (stm-frames-at 4.0 {})))
+    (is (= (stm-frames-at 4.0 {}) (stm-frames-at knob given)) "CC 22 at 1.0: the cue plays at 4x, as Speed 4 does")
+    (is (not= (stm-frames-at 0.25 {}) (stm-frames-at knob given)) "not at the knob's Min")))

@@ -1078,7 +1078,7 @@
                  (assoc cue :timeline/chase (:source o))
                  (dissoc cue :timeline/chase))
     :nudge-alignment (nudge-alignment cue (:ms o))
-    :set-cue-target (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target))
+    :set-cue-target (let [cue (dissoc cue :target-steps)] (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target)))
     :set-envelope (set-envelope cue o)
     :set-automation-points (set-curve-points cue o)
     :edit-automation (edit-automation cue o)
