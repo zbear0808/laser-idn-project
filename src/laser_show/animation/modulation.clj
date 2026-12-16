@@ -172,10 +172,9 @@
       default)))
 
 (defn with-knobs
-  "config with each setting that follows a knob or a time wave
-   (setting-source?) at its value in context, one level deep; anything else
-   there but a number, or one reading NaN, at the setting's registry default.
-   config itself (identical?) when none needs it."
+  "config with each knob or time wave (setting-source?) in a setting at its
+   value in context, one level deep; anything else but a number there, or a
+   NaN, at the setting's default. config itself (identical?) if none needs it."
   [config context]
   (if (knobbed? config)
     (let [type (:type config)]
