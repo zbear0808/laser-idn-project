@@ -271,26 +271,33 @@
    :num-points and :red :green :blue."
   (frame-generator :horizontal-line generate-horizontal-line))
 
-(def abstract-ranges
-  "Each number of the Abstract preset: [min max default]. The frequencies
-   and :num-points are whole; the phases are turns, the speeds turns per beat."
-  {:x-freq [1 12 3]
-   :y-freq [1 12 2]
-   :phase [0.0 1.0 0.25]
-   :phase-speed [-1.0 1.0 0.0625]
-   :x2-freq [-12 12 0]
-   :y2-freq [-12 12 0]
-   :mix [0.0 1.0 0.0]
-   :phase-2 [0.0 1.0 0.0]
-   :phase-2-speed [-1.0 1.0 0.0]
-   :decay [0.0 4.0 0.0]
-   :size [0.1 1.0 0.5]
-   :num-points [16 512 256]})
+(defn- abstract-spec [k label type default lo hi]
+  {:key k :label label :type type :default default :min lo :max hi})
+
+(def abstract-parameters
+  "The Abstract preset's number params, as preset :parameters specs: the one
+   table of their ranges. Frequencies and :num-points are whole; phases are
+   turns, speeds turns per beat."
+  [(abstract-spec :x-freq "X Frequency" :int 3 1 12)
+   (abstract-spec :y-freq "Y Frequency" :int 2 1 12)
+   (abstract-spec :phase "Phase" :float 0.25 0.0 1.0)
+   (abstract-spec :phase-speed "Phase Speed" :float 0.0625 -1.0 1.0)
+   (abstract-spec :x2-freq "X2 Frequency" :int 0 -12 12)
+   (abstract-spec :y2-freq "Y2 Frequency" :int 0 -12 12)
+   (abstract-spec :mix "Mix" :float 0.0 0.0 1.0)
+   (abstract-spec :phase-2 "Phase 2" :float 0.0 0.0 1.0)
+   (abstract-spec :phase-2-speed "Phase 2 Speed" :float 0.0 -1.0 1.0)
+   (abstract-spec :decay "Decay" :float 0.0 0.0 4.0)
+   (abstract-spec :size "Size" :float 0.5 0.1 1.0)
+   (abstract-spec :num-points "Point Count" :int 256 16 512)])
+
+(def ^:private abstract-specs
+  (u/map-into :key abstract-parameters))
 
 (defn- abstract-number
   ^double [params k]
-  (let [[lo hi default] (abstract-ranges k)]
-    (cue-timing/finite-in (get params k) (double lo) (double hi) (double default))))
+  (let [{:keys [min max default]} (abstract-specs k)]
+    (cue-timing/finite-in (get params k) (double min) (double max) (double default))))
 
 (defn- abstract-whole
   ^double [params k]
