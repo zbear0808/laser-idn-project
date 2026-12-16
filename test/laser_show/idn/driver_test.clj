@@ -30,7 +30,7 @@
           (try
             (doseq [t times-ms]
               (reset! clock (Math/round (* (double t) 1e6)))
-              (send-frame! session (frame-at t)))
+              (send-frame! session (frame-at t) nil))
             (finally
               (close! session)))))
       (let [n (+ 2 (count times-ms))]
@@ -127,8 +127,8 @@
                             {:id :driver-test :scan-rate 25000 :fps 60})]
           (reset! (:sequence-counter session) 65534)
           (try
-            (send-frame! session lit)
-            (send-frame! session lit)
+            (send-frame! session lit nil)
+            (send-frame! session lit nil)
             (finally
               (close! session))))
         (dac/wait-for! #(= 4 (count @(:received fake))) 2000)

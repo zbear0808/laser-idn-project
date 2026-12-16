@@ -27,7 +27,7 @@
   (:value result))
 
 (defn- call! [rec k thread-name & args]
-  (on-thread thread-name #(apply (get-in rec [:driver k]) args)))
+  (on-thread thread-name #(apply (get-in rec [:driver k]) (cond-> (vec args) (= :send-frame! k) (conj nil)))))
 
 (defn- open! [rec]
   (value! (call! rec :open streaming {} ctx)))
@@ -180,7 +180,7 @@
           sent (promise)
           release (promise)
           sender (Thread. ^Runnable (fn []
-                                      ((get-in rec [:driver :send-frame!]) s good-frame)
+                                      ((get-in rec [:driver :send-frame!]) s good-frame nil)
                                       (deliver sent true)
                                       (deref release 5000 nil))
                           ^String streaming)]
