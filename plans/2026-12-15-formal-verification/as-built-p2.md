@@ -9,7 +9,8 @@
 | ab9868ae | feat(verify): verify-output-lifecycle, TLA+ models of the engine's stop and close and of drain! |
 | 6b6b0c06 | docs: the output lifecycle's model in FORMAL_VERIFICATION.md, a worked example per trigger, and its AGENTS.md line |
 | 65cd2ec4 | docs(skills): breaks in a lane's own worktree, app-side hold points for replays, and where time may pass |
-| (this note) | plan: formal verification Phase 2 as built |
+| 0f3ef91c | plan: formal verification Phase 2 as built |
+| (last) | plan: as-built-p2's test results, its commits |
 
 ## What's there
 
@@ -198,7 +199,8 @@ Every break turned the property its row names red, in fewer steps or on a path t
 - Breaks B1–B5: each red as tabled, each restored run equal to the first.
 - Replays: `p1 loop tail status reopen h1 drain drain-late`, each red as shown (FV1–FV7, H1).
 - G1 seeds 19, 103, 100, 141: each passes alone.
-- `clj -X:tlc tlc-test/run`, kondo, `laser-show.docs-test`, `laser-show.comments-test`: see the last lines of this note.
+- `clj -X:tlc tlc-test/run`: 17 tests, 44 assertions, 0 failures. `clj -M:kondo --lint src test scripts --parallel --fail-level warning`: 0 errors, 0 warnings. `laser-show.docs-test`: 7 tests, 0 failures (red before this note existed: the skill and the doc cite it). `laser-show.comments-test`: 11 tests, 0 failures.
+- `deslop`: the branch changes nothing under `src`, `test` or `dev`, so it had nothing to strip; the specs carry no comments and no unused operator but `Spec`, kept as the behaviour formula a statechart run reads.
 
 ## Left
 
