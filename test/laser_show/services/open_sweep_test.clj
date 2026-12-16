@@ -96,7 +96,15 @@
                                                                             :time-unit :beats :loop-mode :loop
                                                                             :edge-behavior :clamp :normalize? true
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
-                                                                                        {:position 1.0 :params {:x 0.5}}]}}]})]
+                                                                                        {:position 1.0 :params {:x 0.5}}]}}
+                                                                      {:id #uuid "5a5a5a5a-0000-0000-0000-000000000003" :effect-id :set-color
+                                                                       :enabled? true :params {:red 1.0 :green 1.0 :blue 1.0}
+                                                                       :keyframe-modulator {:enabled? true :driver :point-index :period 2.0
+                                                                                            :time-unit :beats :loop-mode :loop
+                                                                                            :edge-behavior :clamp :normalize? true
+                                                                                            :repeats 2.5 :moves :back
+                                                                                            :keyframes [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}}
+                                                                                                        {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}]}}]})]
                           :speed 1.5
                           :reroutes [(sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
@@ -200,14 +208,14 @@
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
                      ":reroutes :i :params :table :auto/right"
                      ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
-                     ":keyframe-modulator :period"
+                     ":keyframe-modulator :period" ":keyframe-modulator :repeats"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, an envelope's points, a track effect's param and a Grid Warp's mesh")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period and repeats, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values
