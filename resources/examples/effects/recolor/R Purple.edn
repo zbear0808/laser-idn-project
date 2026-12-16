@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Purple",
+ :data
+ {:name "R>Purple",
+  :items
+  [{:id #uuid "1ff226a8-d588-3630-a99a-211b41739ba7",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees -90.0}}]}}

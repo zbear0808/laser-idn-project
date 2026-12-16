@@ -219,9 +219,9 @@
 
 (defn- eval-unified-keyframe-param
   [{:keys [keyframe-mod param-key]} context]
-  (let [{:keys [keyframes driver]} keyframe-mod]
+  (let [{:keys [keyframes]} keyframe-mod]
     (if (seq keyframes)
-      (let [position (kf/moving-position keyframe-mod context (kf/calculate-spatial-position driver context keyframe-mod))
+      (let [position (kf/spatial-position keyframe-mod context)
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (kf/calculate-interp-factor before after position)
@@ -282,16 +282,14 @@
 (defn compile-unified-keyframe-param
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
    animation's :param-key over point-count points, its keyframes sorted once;
-   one that moves scrolls by its time in context, the frame's."
+   one that scrolls reads its phase from context, the frame's."
   [config point-count context]
   (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
         point-count' (long point-count)
-        moving? (boolean (and context (kf/moves? keyframe-mod)))
-        shift (if moving?
-                (let [t (kf/calculate-time-position keyframe-mod context)]
-                  (if (= :back (:moves keyframe-mod)) t (- t)))
-                0.0)]
+        repeated? (kf/repeated? keyframe-mod)
+        repeats (kf/repeats keyframe-mod)
+        phase (if (and repeated? context) (kf/scroll-phase keyframe-mod context) 0.0)]
 
     (if (seq keyframes)
       (let [sorted-keyframes (vec (sort-by :position keyframes))
@@ -310,8 +308,8 @@
             interp-modes (mapv :interpolation sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
-          (let [p (.invokePrim ^IFn$DDLD pos-fn x y idx)
-                position (if moving? (u/fmod (+ p shift) 1.0) p)
+          (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)
+                position (if repeated? (kf/wrap-position repeats phase s) s)
                 first-pos (aget positions 0)
                 last-pos (aget positions (dec n))]
 
