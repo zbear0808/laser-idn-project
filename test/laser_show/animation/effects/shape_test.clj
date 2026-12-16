@@ -1,6 +1,7 @@
 (ns laser-show.animation.effects.shape-test
-  "Smart Size: Scale around the centre of the frame's lit content rather
-   than the origin. Bend: an arch across the field, its ends kept."
+  "Scale: around the field's centre, Y by X under Uniform, and with Smart Scale around
+   the centre of the frame's lit content. Bend: an arch across the field, its ends
+   kept."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
@@ -15,8 +16,11 @@
        (every? true? (map (fn [[ex ey] [ax ay]] (and (close? ex ax) (close? ey ay)))
                           expected actual))))
 
-(defn- smart-size [frame params]
-  (effects/apply-effect-chain frame {:effects [{:effect-id :smart-size :enabled? true :params params}]}))
+(defn- scale [frame params]
+  (effects/apply-effect-chain frame {:effects [{:effect-id :scale :enabled? true :params params}]}))
+
+(defn- smart-scale [frame params]
+  (scale frame (assoc params :smart? true)))
 
 (def ^:private off-centre-square
   [(dark 0.0 0.0)
@@ -32,25 +36,34 @@
   (testing "an empty frame"
     (is (= [0.0 0.0] (shape/content-center [])))))
 
-(deftest smart-size-scales-around-content-test
+(deftest scale-around-the-field-or-the-content-test
+  (doseq [[pt params out] [[(lit 0.5 0.2) {:x-scale 2.0 :y-scale 0.5} [1.0 0.1]]
+                           [(lit 0.5 0.2) {:x-scale 2.0 :y-scale 0.5 :uniform? true} [1.0 0.4]]
+                           [(lit 0.5 0.2) {:x-scale 2.0 :y-scale 0.5 :uniform? "yes"} [1.0 0.1]]]]
+    (is (xy-close? [out] (scale [pt] params)) (pr-str params)))
+  (is (xy-close? [[0.25 0.25] [0.4 0.4]] (take 2 (smart-scale off-centre-square {:x-scale 0.5 :y-scale 2.0 :uniform? true})))
+      "Smart Scale and Uniform together: the content's corner halfway to its centre on both axes")
+  (is (xy-close? (scale off-centre-square {:x-scale 0.5 :y-scale 0.5})
+                 (scale off-centre-square {:x-scale 0.5 :y-scale 0.5 :smart? "true"}))
+      "a flag holds only true: any other value is off"))
+
+(deftest smart-scale-scales-around-content-test
   (testing "halving shrinks the square towards its own centre, not the frame's"
     (is (xy-close? [[0.25 0.25] [0.4 0.4] [0.6 0.4] [0.6 0.6] [0.4 0.6]]
-                   (smart-size off-centre-square {:x-scale 0.5 :y-scale 0.5}))))
+                   (smart-scale off-centre-square {:x-scale 0.5 :y-scale 0.5}))))
   (testing "colours are kept"
-    (is (= [0.0 0.0 0.0] (subvec (first (smart-size off-centre-square {:x-scale 0.5 :y-scale 0.5})) 2))))
-  (testing "a centred frame scales as Scale does"
-    (let [frame [(lit -0.5 -0.5) (lit 0.5 -0.5) (lit 0.5 0.5) (lit -0.5 0.5)]
-          scale (effects/apply-effect-chain frame {:effects [{:effect-id :scale :enabled? true
-                                                              :params {:x-scale 0.5 :y-scale 2.0}}]})]
-      (is (xy-close? scale (smart-size frame {:x-scale 0.5 :y-scale 2.0})))))
+    (is (= [0.0 0.0 0.0] (subvec (first (smart-scale off-centre-square {:x-scale 0.5 :y-scale 0.5})) 2))))
+  (testing "a centred frame scales as it does without Smart Scale"
+    (let [frame [(lit -0.5 -0.5) (lit 0.5 -0.5) (lit 0.5 0.5) (lit -0.5 0.5)]]
+      (is (xy-close? (scale frame {:x-scale 0.5 :y-scale 2.0}) (smart-scale frame {:x-scale 0.5 :y-scale 2.0})))))
   (testing "defaults leave the frame as it is"
-    (is (xy-close? off-centre-square (smart-size off-centre-square {})))))
+    (is (xy-close? off-centre-square (smart-scale off-centre-square {})))))
 
-(deftest smart-size-in-a-chain-test
+(deftest smart-scale-in-a-chain-test
   (testing "effects after it get the scaled points"
     (let [out (effects/apply-effect-chain
                off-centre-square
-               {:effects [{:effect-id :smart-size :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}
+               {:effects [{:effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5 :smart? true}}
                           {:effect-id :translate :enabled? true :params {:x -0.5 :y -0.5}}]})]
       (is (xy-close? [[-0.25 -0.25] [-0.1 -0.1] [0.1 -0.1] [0.1 0.1] [-0.1 0.1]] out)))))
 
