@@ -109,9 +109,9 @@
   (::defaults (meta (get @!modulators id))))
 
 (defn knob-fields
-  "[key …] of a modulator type's settings that may follow a knob (:knob?
-   true), as cached when it was registered; nil for none or a type not
-   registered."
+  "[key …] of a modulator type's settings that may follow a knob or a time
+   wave (:knob? true), as cached when it was registered; nil for none or a
+   type not registered."
   [id]
   (::knob-fields (meta (get @!modulators id))))
 

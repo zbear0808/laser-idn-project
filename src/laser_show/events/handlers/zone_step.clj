@@ -4,12 +4,12 @@
    E-STOP; :zone-step/pointer is the STEP pad's press, and
    :zone-step/clear-control forgets its keys."
   (:require [laser-show.common.util :as u]
-            [laser-show.events.handlers.vibes :as vibes]
+            [laser-show.input.pointer :as pointer]
             [laser-show.state.extractors :as ex]))
 
 (defn- handle-pointer
   [{:keys [fx/event state]}]
-  (if (= :press (vibes/pointer-action event))
+  (if (= :press (pointer/action event))
     {:dispatch {:event/type :zone-step/press :src :pad}}
     {:state state}))
 

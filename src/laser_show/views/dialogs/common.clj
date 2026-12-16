@@ -62,10 +62,11 @@
 (def trigger-mode-options
   "Options for per-cue trigger mode dropdown."
   [{:id :toggle :name "Toggle"}
-   {:id :retrigger :name "Retrigger"}])
+   {:id :retrigger :name "Retrigger"}
+   {:id :held :name "While held"}])
 
 (defn trigger-mode-dropdown
-  "The Trigger picker for the cue at [col row]: Toggle or Retrigger."
+  "The Trigger picker for the cue at [col row]: Toggle, Retrigger or While held."
   [{:keys [col row trigger-mode]}]
   (let [current-option (or (u/seek #(= (:id %) trigger-mode) trigger-mode-options)
                            (first trigger-mode-options))]
@@ -77,6 +78,7 @@
                  :min-width :use-pref-size
                  :style-class "zone-picker-label"}
                 (text/cells {:fx/type :combo-box
+                             :id "cue-trigger-mode"
                              :value current-option
                              :pref-width 120
                              :min-width :use-pref-size
@@ -84,6 +86,7 @@
                              :tooltip {:fx/type :tooltip
                                        :text (str "Toggle: a click starts the cue, the next one stops it\n"
                                                   "Retrigger: every click starts it again\n"
+                                                  "While held: it plays while its pad, key or note is held down\n"
                                                   "The toolbar's Trigger can set it for every cue")}
                              :on-value-changed {:event/type :cue-chain/set-trigger-mode
                                                 :col col

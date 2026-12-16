@@ -50,9 +50,26 @@
 
 (defn- same-or [from to] #(if (= from %) to %))
 
+(defn- moved-onto [from to] #(cond (= to %) nil (= from %) to :else %))
+
+(defn- update-held
+  [state action-type f]
+  (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
+    (let [activations' (reduce-kv (fn [m k {:keys [type target] :as action}]
+                                    (if (and (= action-type type) (vector? target))
+                                      (let [target' (f target)]
+                                        (cond-> m (not= target target') (assoc k (assoc action :target target'))))
+                                      m))
+                                  activations activations)]
+      (if (identical? activations activations')
+        state
+        (assoc-in state [:trigger-runtime :activations] activations')))
+    state))
+
 (defn move-cue
-  "state after the cue at from moved to to: the vibes and what the engine
-   plays name to where they named from, pools keeping order and bags cycling."
+  "state after the cue at from moved to to: the vibes, what the engine plays
+   and held keys' and pads' name to where they named from, pools keeping order
+   and bags cycling; a hold on to's own cue is let go of."
   [state from to]
   (if (= from to)
     state
@@ -67,18 +84,19 @@
          (fn [rt]
            (-> rt
                (update-some [:voices] update-cells (same-or from to))
-               (update-some [:duck] update-cells #(cond (= to %) nil (= from %) to :else %))
+               (update-some [:duck] update-cells (moved-onto from to))
                (update-some [:bags] update-vals
                             (fn [bag]
                               (-> bag
                                   (update :items moved-in from to)
                                   (update :remaining moved-in from to)
-                                  (update :last #(cond (= from %) to (= to %) nil :else %)))))))))))
+                                  (update :last (moved-onto from to))))))))
+        (update-held :trigger-cue (moved-onto from to)))))
 
 (defn remove-cue
-  "state after the cue at cell was cleared: no pool names it, a flash cue or
-   bed that was it is nil, and a solo flash won't start it again. A voice
-   that played it is forgotten once its run is gone (laser-show.vibes.engine)."
+  "state after the cue at cell was cleared: no pool, flash or bed names it, a
+   solo flash won't start it again, and a held key's or pad's release stops
+   nothing there (a voice that played it goes with its run, vibes.engine)."
   [state cell]
   (-> state
       (update-vibes (fn [vibe]
@@ -87,7 +105,8 @@
                           (update-some [:accent :cells] without cell)
                           (update-some [:flash :cue] #(when (not= cell %) %))
                           (update-some [:bed] #(when (not= cell %) %)))))
-      (update-runtime #(update-some % [:duck] update-cells (fn [c] (when (not= cell c) c))))))
+      (update-runtime #(update-some % [:duck] update-cells (fn [c] (when (not= cell c) c))))
+      (update-held :trigger-cue #(when (not= cell %) %))))
 
 (defn- update-problem-cell
   [state f]
@@ -99,27 +118,13 @@
         :else (assoc-in state [:vibe-runtime :problem :cell] cell')))
     state))
 
-(defn- update-held-fx
-  [state f]
-  (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
-    (let [activations' (reduce-kv (fn [m k {:keys [type target] :as action}]
-                                    (if (and (= :trigger-effect type) (vector? target))
-                                      (let [target' (f target)]
-                                        (cond-> m (not= target target') (assoc k (assoc action :target target'))))
-                                      m))
-                                  activations activations)]
-      (if (identical? activations activations')
-        state
-        (assoc-in state [:trigger-runtime :activations] activations')))
-    state))
-
 (defn move-fx
   "state after the effect cell at from moved to to: FX sets, flashes, the
    engine's switched cells and held keys' follow; to's own cell is let go of."
   [state from to]
   (if (= from to)
     state
-    (let [moved #(cond (= to %) nil (= from %) to :else %)]
+    (let [moved (moved-onto from to)]
       (-> state
           (update-vibes (fn [vibe]
                           (-> vibe
@@ -131,7 +136,7 @@
                                 (update-some [:voices :flash :fx] rename from to)
                                 (update-some [:voices :flash :fx-on] moved-in from to))))
           (update-problem-cell moved)
-          (update-held-fx moved)))))
+          (update-held :trigger-effect moved)))))
 
 (defn remove-fx
   "state after the effect cell at cell was cleared: no FX set or flash names
@@ -150,7 +155,7 @@
                               (update-some [:voices :flash :fx] without cell)
                               (update-some [:voices :flash :fx-on] without cell))))
         (update-problem-cell gone)
-        (update-held-fx gone))))
+        (update-held :trigger-effect gone))))
 
 (defn- restored
   [cells sources]
@@ -216,7 +221,7 @@
                                          (update-some [:voices :flash :fx] restored sources)
                                          (update-some [:voices :flash :fx-on] restored sources))))
                    (update-problem-cell #(restored-cell sources %))
-                   (update-held-fx #(restored-cell sources %)))]
+                   (update-held :trigger-effect #(restored-cell sources %)))]
      (reduce #(give-back %1 %2 owners) state (sort replaced)))))
 
 (defn move-trigger-targets

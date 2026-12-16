@@ -39,6 +39,12 @@
    :repeats #(some? (cue-timing/positive %))
    :scroll #(some? (cue-timing/finite %))})
 
+(defn valid-setting?
+  "Does an edit of keyframe setting k to v make a value the readers take as
+   stored (default-config's settings); any v for a setting it doesn't hold?"
+  [k v]
+  (if-let [ok? (setting-valid? k)] (boolean (ok? v)) true))
+
 (defn setting
   "config's setting k as it plays: its own value, or default-config's when it
    holds none an edit makes."

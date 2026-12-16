@@ -358,10 +358,12 @@
                (pipeline/run-event {:event/type :vibe/press :role :hit :src :pad :input-time 1000})
                (pipeline/run-event {:event/type :vibe/press :role :accent :input-time 1000}))
         hit-cell (get-in s1 [:vibe-runtime :voices :hit :cell])
-        focus (fn [focused?] (handlers/handle-event {:event/type :vibe/window-focus :fx/event focused? :state s1}))]
-    (is (= {:dispatch {:event/type :vibe/release-all :only :pad}} (focus false)))
+        focus (fn [focused?] (handlers/handle-event {:event/type :trigger/window-focus :fx/event focused? :state s1}))]
+    (is (= {:dispatch-n [{:event/type :vibe/release-all :only :pad}]}
+           (focus false))
+        "and the grid pads' holds (triggers-test/a-blurred-window-lets-go-of-a-held-pad-test)")
     (is (= {} (focus true)) "focus coming back changes nothing")
-    (let [s2 (pipeline/run-event s1 {:event/type :vibe/window-focus :fx/event false :input-time 2000})]
+    (let [s2 (pipeline/run-event s1 {:event/type :trigger/window-focus :fx/event false :input-time 2000})]
       (is (nil? (get-in s2 [:vibe-runtime :held :hit])) "the pointer's hold ended")
       (is (nil? (get-in s2 [:playback :active-cues hit-cell])) "held for a second: cut")
       (is (= :input (get-in s2 [:vibe-runtime :held :accent :src])) "a MIDI hold doesn't end on focus loss")

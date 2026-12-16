@@ -74,7 +74,8 @@
   (ilda-support/load-fixture! "laser-dac-test.ild"))
 
 (defn- sweep-ilda-item [timing]
-  (assoc (cue-chains/create-preset-instance :ilda {:params {:file (sweep-ilda-file) :timing timing}})
+  (assoc (cue-chains/create-preset-instance :ilda {:params {:file (sweep-ilda-file) :timing timing
+                                                            :playback (if (= :beats timing) :hold :loop)}})
          :id (if (= :beats timing) #uuid "5a5a5a5a-0000-0000-0000-0000000001da" #uuid "5a5a5a5a-0000-0000-0000-0000000000da")))
 
 (defn- base-state []
@@ -89,9 +90,19 @@
                          {:items [(cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
                                                        :enabled? true
-                                                       :params {:start 0.1 :offset 0.25 :along :stroke
+                                                       :params {:start {:type :sine :min 0.0 :period 1.0
+                                                                        :max {:type :triangle :min 0.1 :max 0.3 :period 2.0}}
+                                                                :offset 0.25 :along :stroke
                                                                 :end {:type :sawtooth :min 0.0 :period 4.0
-                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}]})
+                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}
+                                                      {:id #uuid "5a5a5a5a-0000-0000-0000-000000000003" :effect-id :clip
+                                                       :enabled? true
+                                                       :params {:x-min -0.5 :x-max 0.5 :y-min -1.0 :y-max 0.6 :mode :outside}
+                                                       :keyframe-modulator {:enabled? true :driver :time :period 2.0
+                                                                            :time-unit :beats :loop-mode :loop
+                                                                            :edge-behavior :clamp :normalize? true
+                                                                            :keyframes [{:position 0.0 :params {:x-min -0.5 :y-max 0.6 :mode :outside}}
+                                                                                        {:position 1.0 :params {:x-min 0.2 :y-max -0.4 :mode :outside}}]}}]})
                                   (cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
                                                        :enabled? true :params {:x 0.0 :y 0.0}
@@ -114,6 +125,9 @@
                                                       :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
                (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
                                                                :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
+               (assoc-in [:chains :cue-chains [6 7]] {:items [(cue-chains/create-preset-instance
+                                                               :abstraction {:params {:b1-m-amp 0.25 :b1-blank :falling :b2-x-mode :multiplier
+                                                                                      :b2-x-ofs 0.01 :rot-x-speed 30.0 :use-z? true :mirror-x? true}})]})
                (assoc-in [:chains :effect-chains [5 5]]
                          {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
                                                  :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}
@@ -222,6 +236,7 @@
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
+                     "[:preset false] :params :b2-x-ofs"
                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
