@@ -428,3 +428,21 @@
   (doseq [bad [nil ##NaN ##Inf ##-Inf "30"]]
     (is (nil? (fit-guard/whole bad)) (pr-str bad))
     (is (nil? (fit-guard/tens bad)) (pr-str bad))))
+
+(deftest guard-at-30000-pts-before-tuning-test
+  (let [record (fn [n & fit] (:fit (apply guarded (points/lit-circle n) 30000 fit)))
+        counts-of (fn [r] (mapv #(get r %) [:points-in :points :reduced-pct :dim-pct]))]
+    (testing "scanner tuning 01-contract §6's rows as the guard leaves them with no reserve: a budget of 1,500"
+      (is (= [1400 1400 0.0 0.0] (counts-of (record 1400))))
+      (is (close? (/ 30000.0 1400) (:guard-fps (record 1400))) "21.43 fps")
+      (is (= [1500 1500 0.0 0.0] (counts-of (record 1500))))
+      (is (close? 20.0 (:guard-fps (record 1500))))
+      (is (= [3000 1800 40.0 0.0] (counts-of (record 3000))) "the floor, 60%")
+      (is (close? (/ 30000.0 1800) (:guard-fps (record 3000))) "16.67 fps")
+      (is (close? (* 100.0 (- 1.0 (/ 30000.0 1800 20.0))) (:dim-pct (record 3000 :dim? true))) "dims to 83.3%")
+      (is (= [1600 1500 6.25 0.0] (counts-of (record 1600)))))
+    (testing "recount of the 1,500 record to 1,502 sent: what was sent over what came in"
+      (let [r (fit-guard/recount (record 1500) 1502)]
+        (is (= [1500 1502 1502] [(:points-in r) (:points r) (:effect-points r)]))
+        (is (close? (/ 30000.0 1502) (:guard-fps r)) "19.97 fps")
+        (is (close? (/ -200.0 1500) (:reduced-pct r)))))))
