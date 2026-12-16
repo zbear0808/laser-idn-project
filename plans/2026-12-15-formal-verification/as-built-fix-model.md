@@ -24,7 +24,7 @@
 - **review-quality #10 (C-8).** `SendDarkThrows` throws plain or `{:reopen? true}`; the latter marks `reopened`, so a pending poll's `StatusCall` trips `NoCallAfterReopen`.
 - **P1 by path.** P1's shortest trace hides the rest (R1), so four more invariants check P1 on each path, partitioned by a history variable `tailFate` set at `LoopEnds` and `TailInTime`: `DarkAfterLateFrame` (FV1), `DarkAfterPacedTail` (FV8), `DarkAfterReadyThrew` (FV9), `DarkAfterSendThrew` (FV10). Each is P1 restricted to one path; P1 holds exactly when all four do. A fix to one finding flips its own row.
 - **R4, R5, R6.** Not modelled; each under "Left out" with the fix that needs it (R4 the call split for FV3/FV4 and FV5/FV6's fixes; R5 a second Stop for FV1's; R6 C-10 unchecked and P2c weaker than C-9).
-- **review-quality #8.** Every step-table row names each fn fully qualified; `laser-show.docs-test` resolves them (the step table now has 53 rows).
+- **review-quality #8.** Every step-table row names each fn fully qualified; `laser-show.docs-test` resolves them (the step table now has 52 rows).
 - **review-quality #9.** The doc's flag example reads the flag in an action of its own.
 - **review-quality #10 (links), #11.** The replays live in `.agents/skills/verify-output-lifecycle/replays/`; the skill and the doc point there; `as-built-p2.md` keeps a pointer and its FV2 and G1 lines are corrected.
 - **Recorded cells.** The invariant table has `| Invariant | Property | Recorded | Says | Finding, and the harm on stage |`; the "Result at sync" table is gone. Sync moved to 9f2340ee in a commit of its own (src unchanged from 6f7df0f4, `docs/OUTPUT_DRIVERS.md` from a0d02b10).
@@ -49,7 +49,7 @@
 
 ## Red first, and the checks that can still fail
 
-- The engine model before the change (a0d02b10's, copied to `~/scratch/fv-fix/base`) had no path to FV8's break shown, none to FV9 or FV10 at all. After 18ab1882 the four path invariants are red (14, 17, 15, 12 steps), as each replay is.
+- The engine model before the change (a0d02b10's, copied to `~/scratch/fv-fix/base`) reached FV8's break but never showed it (P1's shortest trace hid it), couldn't reach FV9's (no `:ready?` throw), and called FV10's exempt (`~threw[s]`). After 18ab1882 the four path invariants are red (14, 17, 15, 12 steps), as each replay is.
 - The runtime: with the old rule restored (`LifecycleWaits == TRUE`, a stall anywhere) P3a breaks in 10 steps, P3b in 11; without `stop-lifecycle!`'s second wait (the first give-up goes straight to the stop) P3a breaks in 9, P3b in 10. So P3's hold is the time rule's, and the model still sees FV7 when a stall is let in.
 - The P2 breaks B1–B5 rerun against today's model (model halves only, in `~/scratch/fv-fix/brk/`; the code halves and the runner's stale line were shown in Phase 2): B1 (no tail) `DarkAfterLateFrame` 14 → 12 (91577455), P2b and `DarkAfterPacedTail` → hold; B2 (close before clear) P2e holds → 9 steps (8784f179); B3 (no join) P1 12 → 9, P2a 10 → 9, P2b 14 → 13; B4 (no `register!` guard) **holds → holds**: `drain!` waits for the lifecycle thread, whose own closed recheck stops the engine, so the guard matters only under FV7's stall (the doc says so); B5 (no `@running?` in the poll) P2c 9 → 9 on a new path, 2a1cc238.
 
