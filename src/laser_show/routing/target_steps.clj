@@ -128,9 +128,9 @@
       :else (pulses/step-index :scatter n k))))
 
 (defn step-t
-  "What a step counts at ctx {:beats {:cue :global} :pulses}: the beats of
-   its :clock (the cue's unless :global; since :restart-on's newest press),
-   or a pulse source's press count. A missing or bad number reads 0."
+  "What a step counts at ctx {:beats {:cue :global} :pulses}: its :clock's beats
+   (since :restart-on's newest press), or the show clock's running press count
+   of its source, not the cue's presses. A missing or bad number reads 0."
   ^double [params {:keys [beats pulses]}]
   (let [source (step-on params)]
     (if (= :clock source)
@@ -142,7 +142,8 @@
       (cue-timing/finite-or (get-in pulses [source :count]) 0.0))))
 
 (defn step
-  "The step ts is at, at ctx {:beats {:cue :global} :pulses}: unbounded,
+  "The step ts is at, at ctx {:beats {:cue :global} :pulses} (step-t: on a
+   press, the show clock's running count of that source): unbounded,
    negative for a backwards rate; target-at wraps it."
   ^long [ts ctx]
   (step-index (offset ts) (rate ts) (step-t ts ctx)))

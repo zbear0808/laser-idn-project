@@ -90,7 +90,7 @@
 
 (defn add-row
   "ref as a new row at the bottom, unlit; refused for a row already there
-   and for Every laser, which can't be a row (S-4)."
+   and for a ref that isn't a keyword."
   [params ref]
   (if (and (keyword? ref) (not (some #{ref} (rows params))))
     (normalize (assoc params :rows (conj (rows params) ref)))
@@ -105,7 +105,7 @@
 
 (defn replace-row
   "Row old as new, in its place, every step that lit old lighting new;
-   refused when new is a row already (or Every laser)."
+   refused when old is no row, or new is a row already or isn't a keyword."
   [params old new]
   (let [rs (rows params)]
     (if (and (some #{old} rs) (keyword? new) (not (some #{new} rs)))

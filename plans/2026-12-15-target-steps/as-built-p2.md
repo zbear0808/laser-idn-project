@@ -40,7 +40,7 @@
 ### Views
 - **Target menu** (`target-control`): the `:cue` scope ends in `Steps…` when the menu has a `:cue-key`. With steps, it ends in `Edit steps…` (ticked) and `Remove steps` instead. These are `:action` rows with ids `target-steps-add`, `target-steps-edit` and `target-steps-remove`. The column, item, show and preview scopes get none.
   - With steps, no other row is ticked, the chip says `target-steps/describe` and has no "from" label.
-  - A new `:steps` scope serves the window's row menus: All and the groups, ticked by row, no Every laser, with the audience mark.
+  - The `:places` scope serves the window's row menus: All and the groups, ticked by row, no Every laser, with the audience mark.
 - **Window toolbar**: `param-controls/param-control` with a `:step-grid/set-setting` template, so no ∿.
 - **Window**: title "Steps — Cue A1 \"Beams\"" or "Steps — Show \"Intro\"". The guard is the show lock only. It shows `target-steps/warnings` and the fold line, and "This cue has no steps." when the cue has none.
 - **Playhead**: reads `[:target-steps cue-key]`. Its colours are `canvas/step-playhead-fill` and `step-playhead-edge`, from the new theme colour `:step-playhead`. The colour-literal baseline loses `step_grid.clj`'s 2.

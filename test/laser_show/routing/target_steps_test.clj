@@ -45,7 +45,7 @@
   (is (= -1 (at-beats (assoc plan-steps :rate -2.0) 0.5)) "backwards: negative, target-at wraps it")
   (is (= 198 (target-steps/step (assoc plan-steps :clock :global) {:beats {:cue 0.0 :global 99.0}})) "counted from the show's beats")
   (is (= 3 (target-steps/step (assoc plan-steps :step-on :hit :rate 1.0) {:beats {:cue 50.0} :pulses {:hit (press 3 0.5)}}))
-      "§ 7: Step on HIT, 3 presses since the cue started, rate 1: step 3")
+      "Step on HIT, the show clock's running HIT count 3, rate 1: step 3, whatever the cue's beats")
   (is (= 1 (target-steps/step plan-steps {:beats {:cue 0.5 :global nil} :pulses nil}))
       "no show beats (a render with no global clock) reads 0, and the cue's still count")
   (is (= 0 (target-steps/step (assoc plan-steps :clock :global) {})) "no beats at all: 0"))
