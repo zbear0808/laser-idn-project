@@ -187,8 +187,8 @@
 
 (defn- open-steps!
   [^MouseEvent e]
-  (.consume e)
   (when (= MouseButton/PRIMARY (.getButton e))
+    (.consume e)
     (events/dispatch! {:event/type :step-grid/open :cue-key (.getUserData ^Node (.getSource e))})))
 
 (defn- target-badge
