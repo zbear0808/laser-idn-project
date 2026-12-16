@@ -138,11 +138,14 @@
     (is (= [[] []] (:steps (target-steps/fill {:rows []} :chase 2))) "no rows: rests")))
 
 (deftest lit-set-test
-  (let [lit (fn [style params k] (set (target-steps/lit-set style params abcd k)))]
-    (is (= #{:auto/left :group/c} (lit :alternate {} 0)))
-    (is (= #{:auto/right :group/c} (lit :chase {:width 2} 1)) "a width")
-    (is (= #{} (lit :steps {:steps [[:auto/left]]} 0)) "a step grid's :steps are zone-remap's")
-    (is (= #{} (set (target-steps/lit-set :chase {} [] 2))) "no places")))
+  (let [lit (fn [style k] (set (target-steps/lit-set style abcd k)))]
+    (is (= #{:auto/left :group/c} (lit :alternate 0)))
+    (is (= [#{:auto/left} #{:auto/right} #{:group/c} #{:group/d} #{:auto/left}] (mapv #(lit :chase %) (range 5)))
+        "Chase: one place a step, round the loop")
+    (is (= [#{:group/d} #{:group/c} #{:auto/right}] (mapv #(lit :ping-pong %) [3 4 5])) "Ping-pong: back at the end")
+    (is (= #{:group/c} (lit :random 0)) "Random: seed 0")
+    (is (= #{} (lit :shift 0)) "another style: nothing")
+    (is (= #{} (set (target-steps/lit-set :chase [] 2))) "no places")))
 
 (deftest sources-test
   (is (= #{} (target-steps/sources plan-steps)) "the beat, from its own clock")
