@@ -131,7 +131,7 @@
   [^Path2D$Double p st cmd args]
   (let [rel? (Character/isLowerCase (char cmd))
         c (Character/toUpperCase (char cmd))
-        {:keys [x y sx sy cx cy prev closed?]} st
+        {:keys [x y cx cy prev closed?]} st
         x (double x) y (double y)
         ox (if rel? x 0.0) oy (if rel? y 0.0)
         reopen! (fn [] (when closed? (.moveTo p x y)))]
