@@ -5,6 +5,7 @@
    ends that. A source that can't send releases any more retires its keys'
    (:trigger/retire); New and Open forget every one."
   (:require [laser-show.common.util :as u]
+            [laser-show.events.handlers.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -116,10 +117,17 @@
       :toggle-show (and momentary? (some? (shows/key-show-id target)) (playing? target))
       false)))
 
+(defn- as-held
+  [state {:keys [type target behavior] :as action}]
+  (if (and (= :trigger-cue type) (not= :momentary behavior) (vector? target)
+           (= :held (grid/trigger-mode state (first target) (second target))))
+    (assoc action :behavior :momentary)
+    action))
+
 (defn handle-input
-  "A press plays what its key is bound to now and keeps it as the key's
-   activation; its release ends that. A press whose activation still holds (a
-   repeat) plays nothing; any other plays as new, replacing a stale one."
+  "A press plays what its key is bound to now, a :held cue as momentary, and keeps
+   it as the key's activation; its release ends that. A repeat (its activation
+   still holds) plays nothing; any other press plays as new, replacing a stale one."
   [{:keys [state input-event] :as trigger}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
@@ -134,7 +142,7 @@
       {}
 
       :else
-      (let [action (bindings/configured-action state input-event)]
+      (let [action (some->> (bindings/configured-action state input-event) (as-held state))]
         (run-action (cond
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
