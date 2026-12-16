@@ -349,7 +349,7 @@
         frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
         produced (System/nanoTime)
         frame (prepare frame)]
-    (when @(:running? engine)
+    (when (and frame @(:running? engine))
       (let [send-start (System/nanoTime)
             [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick))
             sent (System/nanoTime)]
@@ -514,22 +514,34 @@
         attempted! (fn [] (let [now (System/nanoTime)]
                             (vreset! last-attempt now)
                             (swap! stats assoc :last-attempt-ns now)))
-        send! (fn [budget present-at-ns room]
+        send! (fn [budget present-at-ns state keepalive?]
                 (let [produce-start (System/nanoTime)
                       present-at-ns (max (long present-at-ns) produce-start)
+                      static (:max-points info)
+                      max-points (cond
+                                   (nil? state) static
+                                   static (min (long static) (long (:capacity-points state)))
+                                   :else (:capacity-points state))
+                      room (when state (- (long (:capacity-points state)) (long (:queued-points state))))
+                      skipped? (volatile! false)
                       frame (frame-provider {:point-budget budget :present-at-ns present-at-ns
-                                             :max-points (:max-points info)})
+                                             :max-points max-points})
                       sent (send-provided! engine session owner frame produce-start
                                            (assoc send-opts
+                                                  :max-points max-points
                                                   :prepare (fn [f]
-                                                             (await-gap!)
-                                                             (if (and room (> (count f) (long room))) (t/empty-frame) f))
+                                                             (cond
+                                                               (not (and room (> (count f) (long room)))) (do (await-gap!) f)
+                                                               keepalive? (do (await-gap!) (t/empty-frame))
+                                                               :else (do (vreset! skipped? true) nil)))
                                                   :ctx-of (fn [t] (send-ctx t produce-start present-at-ns budget))))]
                   (when sent
                     (vreset! last-sent sent)
                     (vreset! last-threw false)
                     (report-ok! engine run))
-                  (attempted!)))]
+                  (if @skipped?
+                    (timing/park-until (+ (System/nanoTime) gap-ns) keep-running?)
+                    (attempted!))))]
     (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (not @reopen))
       (let [now (System/nanoTime)
@@ -547,11 +559,10 @@
               (nil? state)
               (let [push-due (+ (long @last-attempt) interval-ns)]
                 (if (and (>= now push-due) @running?)
-                  (send! nil now nil)
+                  (send! nil now nil false)
                   (timing/park-until push-due keep-running?)))
-              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) nil)
-              (>= now due-ns) (send! (when step keepalive-budget) now
-                                     (- (long (:capacity-points state)) (long (:queued-points state))))
+              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) state (>= now due-ns))
+              (>= now due-ns) (send! (when step keepalive-budget) now state true)
               :else (timing/park-until (min due-ns (long (if step (:wake-at-ns step) (+ now gap-ns))))
                                        keep-running?)))
           (catch Throwable e

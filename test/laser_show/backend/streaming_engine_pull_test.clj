@@ -222,3 +222,34 @@
           (is (every? #(<= 12.0 % 30.0) gaps) (pr-str gaps))
           (is (every? #(nil? (:point-budget %)) @requests) "sized as the push loop: no budget")
           (is (every? #(= 20 (second %)) (drop-last se/DARK_FRAMES (sends rec))) "the frame as made, never filled"))))))
+
+(defn- fixed-provider
+  [n]
+  (let [frame (into [[0.0 0.0 0.0 0.0 0.0]] (map (fn [i] [(/ (mod i 40) 40.0) 0.0 1.0 1.0 1.0])) (range 1 n))]
+    (fn [_] frame)))
+
+(deftest pull-frame-longer-than-room-waits-test
+  (doseq [[queued expect] [[800 #(<= % 200)] [0 #(= % 300)]]]
+    (let [rec (rd/recording-driver {:fifo {:capacity 1000 :scan-rate 30000}
+                                    :buffer-state (fn [answer _] (assoc answer :queued-points queued))})
+          engine (start-pull! rec (fixed-provider 300))]
+      (try
+        (Thread/sleep 300)
+        (finally
+          (test-engines/stop! engine)))
+      (let [counts (map second (drop-last se/DARK_FRAMES (sends rec)))]
+        (is (seq counts))
+        (is (every? #(or (zero? %) (expect %)) counts) (pr-str [queued (frequencies counts)]))
+        (when (zero? queued) (is (some pos? counts)))))))
+
+(deftest pull-frame-longer-than-capacity-is-cut-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 1000 :scan-rate 30000}})
+        engine (start-pull! rec (fixed-provider 1500))]
+    (try
+      (Thread/sleep 400)
+      (finally
+        (test-engines/stop! engine)))
+    (let [counts (map second (sends rec))]
+      (is (some pos? counts))
+      (is (every? #(<= % 1000) counts) (pr-str (frequencies counts)))
+      (is (= [] @(:overfills rec))))))
