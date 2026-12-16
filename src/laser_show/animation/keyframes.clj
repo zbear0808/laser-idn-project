@@ -1,8 +1,8 @@
 (ns laser-show.animation.keyframes
   "Keyframe animations: a parameter's values at positions (0..1) of a period,
-   or across a frame for a spatial driver, each keyframe's :interpolation
-   (:linear, :exp-decay, :exp-grow, :ease-in-out, :step) curving to the next:
-   {:keyframes [{:position 0.0 :params {:x 0} :interpolation :linear} …]
+   or across a frame for a spatial driver (repeated :repeats times, moving
+   :scroll cycles per :time-unit), each keyframe's :interpolation curving to
+   the next: {:keyframes [{:position 0.0 :params {:x 0} :interpolation :linear} …]
     :period 2.0 :loop-mode :loop}"
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
@@ -25,7 +25,9 @@
    :time-unit :beats
    :loop-mode :loop
    :edge-behavior :clamp
-   :normalize? true})
+   :normalize? true
+   :repeats 1.0
+   :scroll 0.0})
 
 (def ^:private setting-valid?
   {:driver #{:time :point-index :pos-x :pos-y :radial}
@@ -33,7 +35,16 @@
    :time-unit #{:beats :seconds}
    :loop-mode #{:loop :once}
    :edge-behavior #{:clamp :wrap}
-   :normalize? boolean?})
+   :normalize? boolean?
+   :repeats #(some? (cue-timing/positive %))
+   :scroll #(some? (cue-timing/finite %))})
+
+(defn setting
+  "config's setting k as it plays: its own value, or default-config's when it
+   holds none an edit makes."
+  [config k]
+  (let [v (get config k)]
+    (if ((setting-valid? k) v) v (get default-config k))))
 
 (defn- settings-filled
   [km]
@@ -94,12 +105,45 @@
                  0.0)
        0.0))))
 
+(defn repeats
+  "config's :repeats as a double, its default when it has none that an edit makes."
+  ^double [config]
+  (double (setting config :repeats)))
+
+(defn repeated?
+  "Does config repeat or scroll its spatial keyframes, so their position
+   wraps (wrap-position)? Not at 1 repeat and no scroll: the default."
+  [config]
+  (not (and (== 1.0 (repeats config)) (zero? (double (setting config :scroll))))))
+
+(defn scroll-phase
+  "How far config's spatial keyframes have scrolled at the context's time, in
+   0..1: frac(:scroll × t), t the loop time in :time-unit counted from
+   :restart-on's newest press, as calculate-time-position counts it."
+  ^double [{:keys [time-unit restart-on] :as config} context]
+  (let [scroll (double (setting config :scroll))]
+    (if (zero? scroll)
+      0.0
+      (let [context (if (and restart-on (not= :own restart-on))
+                      (pulses/rebase context restart-on true)
+                      context)]
+        (u/fmod (* scroll (time/get-loop-time-from-context context time-unit)) 1.0)))))
+
+(defn wrap-position
+  "The position in [0, 1) spatial keyframes are read at for a driver's
+   position s: frac(repeats × s + phase), phase from scroll-phase."
+  ^double [^double repeats ^double phase ^double s]
+  (u/fmod (+ (* repeats s) phase) 1.0))
+
 (defn get-keyframe-position
   "The position in 0..1 a keyframe animation reads: spatial for a spatial
-   :driver, else time."
+   :driver (repeated and scrolled when repeated?), else time."
   ^double [{:keys [driver] :as config} context]
   (if (spatial-driver? driver)
-    (calculate-spatial-position driver context config)
+    (let [s (calculate-spatial-position driver context config)]
+      (if (repeated? config)
+        (wrap-position (repeats config) (scroll-phase config context) s)
+        s))
     (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes

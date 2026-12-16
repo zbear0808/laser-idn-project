@@ -3,6 +3,7 @@
    per-point types' compilers, each (fn [config point-count] (fn [x y idx]
    value)); modulators registers them, modulation evaluates them."
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.keyframes :as kf]
@@ -177,11 +178,17 @@
         lo (double min)]
     (+ lo (* v (- (double max) lo)))))
 
+(defn- spatial-position
+  ^double [keyframe-mod phase ^double s]
+  (if (kf/repeated? keyframe-mod)
+    (kf/wrap-position (kf/repeats keyframe-mod) (cue-timing/finite-or phase 0.0) s)
+    s))
+
 (defn- eval-unified-keyframe-param
-  [{:keys [keyframe-mod param-key]} context]
+  [{:keys [keyframe-mod param-key phase]} context]
   (let [{:keys [keyframes driver]} keyframe-mod]
     (if (seq keyframes)
-      (let [position (kf/calculate-spatial-position driver context keyframe-mod)
+      (let [position (spatial-position keyframe-mod phase (kf/calculate-spatial-position driver context keyframe-mod))
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (kf/calculate-interp-factor before after position)
@@ -273,9 +280,12 @@
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
    animation's :param-key over point-count points, its keyframes sorted once."
   [config point-count]
-  (let [{:keys [keyframe-mod param-key]} config
+  (let [{:keys [keyframe-mod param-key phase]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
-        point-count' (long point-count)]
+        point-count' (long point-count)
+        repeated? (kf/repeated? keyframe-mod)
+        repeats (kf/repeats keyframe-mod)
+        phase (cue-timing/finite-or phase 0.0)]
 
     (if (seq keyframes)
       (let [sorted-keyframes (vec (sort-by :position keyframes))
@@ -316,7 +326,8 @@
             interp-modes (mapv :interpolation sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
-          (let [position (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')
+          (let [s (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')
+                position (if repeated? (kf/wrap-position repeats phase s) s)
                 first-pos (aget positions 0)
                 last-pos (aget positions (dec n))]
 

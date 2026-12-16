@@ -95,6 +95,15 @@
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
+               (assoc-in [:chains :effect-chains [5 5]]
+                         {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
+                                                 :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}
+                                                 :keyframe-modulator {:enabled? true :driver :point-index :period 4.0
+                                                                      :time-unit :beats :loop-mode :loop
+                                                                      :edge-behavior :clamp :normalize? true
+                                                                      :repeats 2.0 :scroll 0.5
+                                                                      :keyframes [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}}
+                                                                                  {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}]}}]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
                                                 (sweep-reroute cell-reroute-id)]})
@@ -182,12 +191,12 @@
                      ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
                      ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
                      ":zone-patterns :i :params :table :auto/right"
-                     ":keyframe-modulator :period"
+                     ":keyframe-modulator :period" ":keyframe-modulator :repeats" ":keyframe-modulator :scroll"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, repeats and scroll, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values

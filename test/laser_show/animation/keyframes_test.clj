@@ -39,11 +39,12 @@
 
 (deftest filled-replaces-settings-no-edit-makes-test
   (let [km {:enabled? true :driver :time :period 2.0 :time-unit :seconds :loop-mode :once
-            :edge-behavior :wrap :normalize? false :keyframes []}]
+            :edge-behavior :wrap :normalize? false :repeats 3.0 :scroll -0.25 :keyframes []}]
     (is (identical? km (:keyframe-modulator (kf/filled {:keyframe-modulator km}))) "valid settings stay")
     (doseq [[k bad] [[:period ##NaN] [:period ##Inf] [:period 0] [:period -1.0] [:period "4"] [:period nil]
                      [:driver :sideways] [:driver nil] [:time-unit :ms] [:loop-mode "loop"]
-                     [:edge-behavior nil] [:normalize? "yes"]]]
+                     [:edge-behavior nil] [:normalize? "yes"]
+                     [:repeats 0] [:repeats -2.0] [:repeats ##NaN] [:repeats "2"] [:scroll ##Inf] [:scroll "0.5"] [:scroll nil]]]
       (is (= (assoc km k (get kf/default-config k))
              (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
           (pr-str k bad)))))
@@ -385,3 +386,35 @@
                                                   {:x 1.0 :effective-beats 3.3}))))
          1e-9)
       "the last point reads the last keyframe"))
+
+(deftest repeats-and-scroll-test
+  (doseq [[repeats scroll s beats expected] [[1.0 0.0 1.0 5.0 1.0]
+                                             [2.0 0.0 0.75 5.0 0.5]
+                                             [1.0 0.5 0.25 1.0 0.75]
+                                             [1.0 -0.5 0.25 1.0 0.75]
+                                             [3.0 0.25 0.5 2.0 0.0]]]
+    (is (< (Math/abs (- (double expected)
+                        (kf/get-keyframe-position {:driver :pos-x :repeats repeats :scroll scroll}
+                                                  {:x (- (* 2.0 s) 1.0) :effective-beats beats :accumulated-beats beats})))
+           1e-9)
+        (pr-str [repeats scroll s beats])))
+  (testing "the palette repeats twice across the points"
+    (is (kt-close? [0.0 0.25 0.0 0.25 0.0] (kt-reds {:driver :point-index :repeats 2.0} 0.0))))
+  (testing "and scrolls: a quarter cycle on in half a beat at 0.5 a beat"
+    (is (kt-close? [0.125 0.25 0.625 0.0 0.125] (kt-reds {:driver :point-index :scroll 0.5} 0.5))))
+  (testing "in seconds"
+    (is (< (Math/abs (- 0.5 (kf/get-keyframe-position {:driver :pos-x :scroll 0.25 :time-unit :seconds}
+                                                      {:x -1.0 :accumulated-ms 2000.0 :effective-beats 99.0}))) 1e-9)))
+  (testing "compiled per point, as evaluated"
+    (let [km {:driver :pos-x :repeats 2.0 :scroll 0.5 :keyframes kt-palette}
+          f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod km :phase 0.25} 5)]
+      (is (kt-close? (mapv #(:red (kf/eval-keyframe (assoc km :edge-behavior :clamp) {:x % :effective-beats 0.5})) [-1.0 -0.5 0.0 0.5 1.0])
+                     (mapv #(f (double %) 0.0 0) [-1.0 -0.5 0.0 0.5 1.0]))))))
+
+(deftest scroll-follows-restart-on-test
+  (let [km {:driver :pos-x :scroll 0.5 :restart-on :accent}
+        cue {:accumulated-beats 6.5 :effective-beats 6.5 :accumulated-ms 3250.0 :time-ms 3250.0 :bpm 120.0}
+        pressed (assoc cue :pulses {:accent {:count 1 :beats 0.5 :ms 250.0 :held? false :since-release 0.5 :recent [0.5]}})]
+    (is (== 0.25 (kf/scroll-phase km cue)) "no ACCENT yet: it scrolls from the cue's start")
+    (is (== 0.25 (kf/scroll-phase km pressed)) "ACCENT half a beat ago: from the press")
+    (is (== 0.0 (kf/scroll-phase (assoc km :scroll 0.0) pressed)) "no scroll, no phase")))

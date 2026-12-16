@@ -281,7 +281,14 @@
                       ["keyframe-restart-on" nil :own :hit :keyframe/update-setting]
                       ["keyframe-interp" nil :linear :exp-grow :keyframe/set-interpolation]
                       ["param-rate-slider" nil 2.0 3.0 :keyframe/update-param]
-                      ["keyframe-enabled" nil true false :keyframe/toggle-enabled]])})))
+                      ["keyframe-enabled" nil true false :keyframe/toggle-enabled]])})
+    (check-view!
+     {:view "a spatial driver's repeats and scroll"
+      :state (pattern-window (update keyframed :keyframe-modulator merge {:driver :point-index :edge-behavior :clamp :repeats 1.0 :scroll 0.0})
+                             :numeric)
+      :desc dialog
+      :rows (row-maps [["keyframe-repeats" nil 1.0 2.0 :keyframe/update-setting]
+                      ["keyframe-scroll" nil 0.0 0.5 :keyframe/update-setting]])})))
 
 (deftest pad-bars-test
   (let [state (-> (desc/starter-state) lasers
