@@ -1,10 +1,13 @@
 (ns laser-show.animation.effects.shape-test
   "Smart Size: Scale around the centre of the frame's lit content rather
-   than the origin. Bend: an arch across the field, its ends kept."
+   than the origin. Bend: an arch across the field, its ends kept. Reveal:
+   a window along the drawn path, its hidden part dark."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.effects.shape :as shape]))
+            [laser-show.animation.effects.shape :as shape]
+            [laser-show.animation.frames :as frames]
+            [laser-show.animation.types :as t]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -84,3 +87,81 @@
   (let [frame [(lit 0.3 0.4) (dark -0.9 0.1)]]
     (is (every? true? (map identical? frame (bend frame {}))) "the same points, none made")
     (is (every? true? (map identical? frame (bend frame {:amount 0.0 :squareness 0.0}))))))
+
+(defn- reveal [frame params]
+  (effects/apply-effect-chain frame {:effects [{:effect-id :reveal :enabled? true :params params}]}))
+
+(def ^:private l5 (mapv #(lit % 0.0) [-1.0 -0.5 0.0 0.5 1.0]))
+
+(defn- reveal-shown [frame]
+  (mapv (fn [[x y :as pt]] [x y (not (t/blanked? pt))]) frame))
+
+(defn- shown-close? [expected actual]
+  (and (= (count expected) (count actual))
+       (every? true? (map (fn [[ex ey el] [ax ay al]] (and (close? ex ax) (close? ey ay) (= el al)))
+                          expected actual))))
+
+(deftest reveal-cuts-a-line-at-start-and-end-test
+  (doseq [[params expected] [[{:end 0.5} [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 false] [1.0 0.0 false]]]
+                             [{:end 0.6} [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.2 0.0 true] [1.0 0.0 false]]]
+                             [{:start 0.3} [[-1.0 0.0 false] [-0.4 0.0 false] [0.0 0.0 true] [0.5 0.0 true] [1.0 0.0 true]]]
+                             [{:start 0.55 :end 0.6} [[-1.0 0.0 false] [-0.5 0.0 false] [0.1 0.0 false] [0.2 0.0 true] [1.0 0.0 false]]]
+                             [{:start 0.6 :end 0.3} [[-1.0 0.0 false] [-0.5 0.0 false] [0.0 0.0 false] [0.5 0.0 false] [1.0 0.0 false]]]]]
+    (is (shown-close? expected (reveal-shown (reveal l5 params))) (pr-str params)))
+  (testing "a cut point keeps its own colour"
+    (is (= [1.0 1.0 1.0] (subvec (nth (reveal l5 {:end 0.6}) 3) 2)))))
+
+(deftest reveal-offset-wraps-round-the-path-test
+  (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 false] [0.5 0.0 false] [1.0 0.0 true]]
+                    (reveal-shown (reveal l5 {:start 0.0 :end 0.5 :offset 0.75}))))
+  (is (shown-close? (reveal-shown (reveal l5 {:start 0.0 :end 0.5 :offset 0.75}))
+                    (reveal-shown (reveal l5 {:start 0.0 :end 0.5 :offset -0.25})))
+      "a negative offset wraps the same way")
+  (testing "a gap shorter than one segment is drawn whole"
+    (is (shown-close? (reveal-shown l5) (reveal-shown (reveal l5 {:start 0.0 :end 0.95 :offset 0.6}))))))
+
+(def ^:private two-lines
+  (frames/concatenate-frames [l5 (mapv (fn [[x _ r g b]] [x 0.5 r g b]) l5)]))
+
+(deftest reveal-along-each-stroke-test
+  (let [shown (reveal-shown (reveal two-lines {:end 0.5 :along :stroke}))]
+    (is (= 12 (count shown)))
+    (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 false] [1.0 0.0 false]] (subvec shown 0 5)))
+    (is (shown-close? [[-1.0 0.5 true] [-0.5 0.5 true] [0.0 0.5 true] [0.5 0.5 false] [1.0 0.5 false]] (subvec shown 7 12))))
+  (testing "along the whole frame, half its drawn length is the first line"
+    (is (shown-close? (reveal-shown (mapv #(t/blanked-point (% 0) (% 1)) (subvec two-lines 5)))
+                      (reveal-shown (subvec (reveal two-lines {:end 0.5}) 5))))
+    (is (= (subvec two-lines 0 5) (subvec (reveal two-lines {:end 0.5}) 0 5)))))
+
+(deftest reveal-of-dots-counts-points-test
+  (let [fan (vec (mapcat (fn [x] [(dark x 0.5) (lit x 0.5) (lit x 0.5)]) [-0.75 -0.25 0.25 0.75]))
+        shown (reveal-shown (reveal fan {:end 0.5}))]
+    (is (= [true true true true false false false false]
+           (into [] (keep-indexed (fn [i [_ _ shown?]] (when (pos? (mod i 3)) shown?))) shown)))
+    (is (= (mapv #(subvec % 0 2) fan) (mapv #(subvec % 0 2) shown)) "nothing moves")))
+
+(deftest reveal-at-its-defaults-is-the-frame-test
+  (doseq [params [{} {:start 0.0 :end 1.0 :offset 0.4} {:along :stroke}]]
+    (let [out (reveal two-lines params)]
+      (is (= (count two-lines) (count out)))
+      (is (every? true? (map identical? two-lines out)) (pr-str params)))))
+
+(deftest reveal-never-lights-a-dark-point-test
+  (let [rng (java.util.SplittableRandom. 20261215)
+        rand-pt #(let [x (- (* 2.0 (.nextDouble rng)) 1.0) y (- (* 2.0 (.nextDouble rng)) 1.0)]
+                   (if (zero? (.nextInt rng 3)) (dark x y) (lit x y)))]
+    (dotimes [_ 300]
+      (let [frame (vec (repeatedly (.nextInt rng 30) rand-pt))
+            params {:start (.nextDouble rng) :end (.nextDouble rng) :offset (- (* 2.0 (.nextDouble rng)) 1.0)
+                    :along (if (.nextBoolean rng) :frame :stroke)}
+            out (reveal frame params)]
+        (is (= (count frame) (count out)) (pr-str frame params))
+        (is (every? true? (map (fn [in o] (or (not (t/blanked? in)) (t/blanked? o))) frame out))
+            (pr-str frame params))))))
+
+(deftest reveal-reads-bad-numbers-as-defaults-test
+  (is (every? true? (map identical? l5 (reveal l5 {:end ##NaN :start "x" :offset ##Inf :along "y"}))))
+  (is (shown-close? (reveal-shown (reveal l5 {:end 0.5}))
+                    (reveal-shown (reveal l5 {:end 0.5 :start ##-Inf}))))
+  (is (shown-close? (reveal-shown (reveal l5 {:end 1.0}))
+                    (reveal-shown (reveal l5 {:end 7.0}))) "past its range is its end"))

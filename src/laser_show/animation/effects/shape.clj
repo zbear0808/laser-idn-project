@@ -1,5 +1,6 @@
 (ns laser-show.animation.effects.shape
-  (:require [laser-show.animation.effects :as effects]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u]))
 
@@ -225,3 +226,190 @@
   :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
                {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
   :apply-transducer bend-xf})
+
+(def ^:private reveal-params
+  [{:key :start :label "Start" :type :float :default 0.0 :min 0.0 :max 1.0}
+   {:key :end :label "End" :type :float :default 1.0 :min 0.0 :max 1.0}
+   {:key :offset :label "Offset" :type :float :default 0.0 :min -1.0 :max 1.0}
+   {:key :along :label "Along" :type :choice :choices [:frame :stroke]
+    :labels {:frame "Whole frame" :stroke "Each stroke"} :default :frame}])
+
+(def ^:private ^:const reveal-eps 1e-9)
+
+(defn- reveal-in
+  ^double [params k]
+  (let [{:keys [min max default]} (u/seek #(= k (:key %)) reveal-params)]
+    (cue-timing/finite-in (get params k) (double min) (double max) (double default))))
+
+(defn- segment-length
+  ^double [p q]
+  (let [d (Math/hypot (- (double (q t/X)) (double (p t/X))) (- (double (q t/Y)) (double (p t/Y))))]
+    (if (Double/isFinite d) d 0.0)))
+
+(defn- along-segment
+  [p q ^double f lit-pt]
+  (let [px (double (p t/X))
+        py (double (p t/Y))
+        x (+ px (* f (- (double (q t/X)) px)))
+        y (+ py (* f (- (double (q t/Y)) py)))]
+    (if lit-pt
+      [x y (lit-pt t/R) (lit-pt t/G) (lit-pt t/B)]
+      [x y 0.0 0.0 0.0])))
+
+(defn- window-pieces
+  ^doubles [^double start ^double end ^double offset]
+  (let [a (u/fmod (+ start offset) 1.0)
+        b (+ a (- end start))]
+    (if (<= b 1.0)
+      (double-array [a b])
+      (double-array [a 1.0 0.0 (- b 1.0)]))))
+
+(defn- scaled-pieces
+  ^doubles [^doubles w ^double base ^double len]
+  (let [out (double-array (alength w))]
+    (dotimes [j (alength w)]
+      (aset out j (+ base (* len (aget w j)))))
+    out))
+
+(defn- in-pieces?
+  [^doubles w ^double u]
+  (loop [j 0]
+    (and (< j (alength w))
+         (or (and (<= (- (aget w j) reveal-eps) u) (< u (- (aget w (inc j)) reveal-eps)))
+             (recur (+ j 2))))))
+
+(defn- at-a-piece-end?
+  [^doubles w ^double u]
+  (loop [j 0]
+    (and (< j (alength w))
+         (or (<= (Math/abs (- u (aget w (inc j)))) reveal-eps)
+             (recur (+ j 2))))))
+
+(defn- overlap!
+  ^long [^doubles w ^double a ^double b ^doubles cut]
+  (loop [j 0 n 0 total 0.0]
+    (if (< j (alength w))
+      (let [lo (Math/max a (aget w j))
+            hi (Math/min b (aget w (inc j)))]
+        (if (> (- hi lo) reveal-eps)
+          (do (aset cut 0 lo)
+              (aset cut 1 hi)
+              (recur (+ j 2) (inc n) (+ total (- hi lo))))
+          (recur (+ j 2) n total)))
+      (do (aset cut 2 total) n))))
+
+(defn- reveal-by-count!
+  [^booleans lit ^booleans shown from to ^doubles window]
+  (let [from (long from)
+        to (long to)
+        m (loop [i from m 0] (if (< i to) (recur (inc i) (if (aget lit i) (inc m) m)) m))]
+    (loop [i from k 0]
+      (when (< i to)
+        (if (aget lit i)
+          (do (aset shown i (boolean (in-pieces? window (/ (+ (double k) 0.5) (double m)))))
+              (recur (inc i) (inc k)))
+          (recur (inc i) k))))))
+
+(defn- reveal-segment!
+  [frame ^objects out ^booleans shown ^doubles s i ^doubles w ^doubles cut]
+  (let [i (long i)
+        a (aget s (dec i))
+        b (aget s i)
+        seg (- b a)
+        n (overlap! w a b cut)
+        cut-a (aget cut 0)
+        cut-b (aget cut 1)]
+    (cond
+      (zero? n) nil
+      (or (> n 1) (>= (aget cut 2) (- seg reveal-eps))) (aset shown i true)
+      :else
+      (let [p (nth frame (dec i))
+            q (nth frame i)]
+        (aset shown i true)
+        (when (< cut-b (- b reveal-eps))
+          (aset out i (along-segment p q (/ (- cut-b a) seg) q)))
+        (when (> cut-a (+ a reveal-eps))
+          (aset out (dec i) (if (aget shown (dec i)) p (along-segment p q (/ (- cut-a a) seg) nil))))))))
+
+(defn- reveal-range!
+  [frame ^objects out ^booleans lit ^booleans shown ^doubles s from to ^doubles window]
+  (let [from (long from)
+        to (long to)
+        base (if (zero? from) 0.0 (aget s (dec from)))
+        len (- (aget s (dec to)) base)]
+    (if (<= len reveal-eps)
+      (reveal-by-count! lit shown from to window)
+      (let [w (scaled-pieces window base len)
+            cut (double-array 3)]
+        (loop [i from]
+          (when (< i to)
+            (when (aget lit i)
+              (let [b (aget s i)]
+                (if (or (zero? i) (<= (- b (aget s (dec i))) reveal-eps))
+                  (aset shown i (boolean (or (in-pieces? w b)
+                                             (and (pos? i) (aget shown (dec i)) (at-a-piece-end? w b)))))
+                  (reveal-segment! frame out shown s i w cut))))
+            (recur (inc i))))))))
+
+(defn- reveal
+  [frame ^doubles window along]
+  (let [n (count frame)
+        out (object-array frame)
+        lit (boolean-array n)
+        shown (boolean-array n)
+        s (double-array n)]
+    (dotimes [i n]
+      (let [pt (nth frame i)
+            on? (not (t/blanked? pt))]
+        (aset lit i on?)
+        (when (pos? i)
+          (aset s i (+ (aget s (dec i)) (if on? (segment-length (nth frame (dec i)) pt) 0.0))))))
+    (if (= :stroke along)
+      (loop [from 0 i 1]
+        (cond
+          (>= i n) (reveal-range! frame out lit shown s from n window)
+          (and (aget lit i) (not (aget lit (dec i)))) (do (reveal-range! frame out lit shown s from i window)
+                                                          (recur i (inc i)))
+          :else (recur from (inc i))))
+      (reveal-range! frame out lit shown s 0 n window))
+    (into []
+          (map-indexed (fn [i pt]
+                         (if (and (aget lit i) (not (aget shown i)))
+                           [(pt t/X) (pt t/Y) 0.0 0.0 0.0]
+                           pt)))
+          out)))
+
+(defn- blank-lit
+  [pt]
+  (if (t/blanked? pt) pt [(pt t/X) (pt t/Y) 0.0 0.0 0.0]))
+
+(defn- reveal-xf
+  [time-ms bpm params ctx]
+  (let [params (effects/resolve-params-global params time-ms bpm ctx)
+        start (reveal-in params :start)
+        end (reveal-in params :end)
+        offset (reveal-in params :offset)
+        along (if (= :stroke (:along params)) :stroke :frame)]
+    (cond
+      (and (<= start 0.0) (>= end 1.0)) identity
+      (<= end start) (map blank-lit)
+      :else
+      (let [window (window-pieces start end offset)]
+        (fn [rf]
+          (let [points (volatile! (transient []))]
+            (fn
+              ([] (rf))
+              ([result]
+               (let [frame (persistent! @points)]
+                 (vreset! points (transient []))
+                 (rf (reduce rf result (if (pos? (count frame)) (reveal frame window along) frame)))))
+              ([result point]
+               (vswap! points conj! point)
+               result))))))))
+
+(effects/register-effect!
+ {:id :reveal
+  :name "Reveal"
+  :category :shape
+  :parameters reveal-params
+  :apply-transducer reveal-xf})
