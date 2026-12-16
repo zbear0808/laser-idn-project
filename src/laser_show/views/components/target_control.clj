@@ -39,12 +39,11 @@
 (defn menu-model
   "The Target menu's rows for ctx {:scope :own :inherited :names :audience :lane :cue-key
    :steps?}, each {:kind :text :checked? :target}. :show: no Inherit; :preview: Master, no
-   Combine; :pattern: Every laser first; :steps: ticked by :lane; :cue: Steps… :action rows."
+   Combine; :places (steps rows, a Reroute's table): ticked by :lane; :cue: Steps… rows."
   [{:keys [scope own inherited names audience lane cue-key steps?]}]
   (let [own (when-not steps? (targets/normalize-target own))
-        pattern? (= :pattern scope)
         in-lane (set lane)
-        checked? (fn [ref] (if (contains? #{:pattern :steps} scope) (contains? in-lane ref) (= own ref)))
+        checked? (fn [ref] (if (= :places scope) (contains? in-lane ref) (= own ref)))
         groups (for [g (ordered-groups names)]
                  {:kind :group :ref (:id g) :text (:name g) :checked? (checked? (:id g))
                   :audience? (contains? audience (:id g)) :target (:id g)})
@@ -59,9 +58,7 @@
         (contains? (disj every-row-scopes :show) scope)
         [{:kind :inherit :text (inherit-text names inherited) :checked? (and (nil? own) (not steps?)) :target nil}]
         (= :preview scope)
-        [{:kind :master :text "Master (everything)" :checked? (nil? own) :target nil}]
-        pattern?
-        [{:kind :ref :ref :lane/lasers :text "Every laser, left to right" :checked? (checked? :lane/lasers) :target :lane/lasers}])
+        [{:kind :master :text "Master (everything)" :checked? (nil? own) :target nil}])
       [{:kind :ref :ref :all :text "All" :target :all
         :checked? (if (= :show scope) (or (nil? own) (= :all own)) (checked? :all))}]
       [{:kind :header :text "GROUPS"}]

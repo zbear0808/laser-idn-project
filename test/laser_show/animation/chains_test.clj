@@ -292,9 +292,9 @@
 
 (def ^:private stored-pattern
   {:id #uuid "00000000-0000-0000-0000-000000000032"
-   :effect-id :zone-pattern
+   :effect-id :reroute
    :enabled? true
-   :params {:style :chase}})
+   :params {:table {:auto/left :auto/right}}})
 
 (def ^:private disabled-tree
   [{:id #uuid "00000000-0000-0000-0000-000000000030"

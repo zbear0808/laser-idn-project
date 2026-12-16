@@ -35,8 +35,8 @@
                          {:id #uuid "00000000-0000-0000-0000-0000000000b7" :effect-id :translate :enabled? true
                           :params {:x 0.0 :y 0.0}}]})
       (assoc-in [:chains :effect-chains [0 1]]
-                {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :zone-pattern
-                                        :enabled? true :params {:rate 1.0}}]})
+                {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :reroute
+                                        :enabled? true :params {:table {} :rate 1.0}}]})
       (assoc-in [:project :document-id] doc)
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
@@ -93,7 +93,7 @@
                               :param-key :rate :value 2.0})
         rate #(get-in % [:chains :effect-chains [0 1] :items 0 :params :rate])
         render #(:state (live-edits/render-state % {[:canvas :c1] (entry [pattern-edit] 1)} 1000))]
-    (testing "without the lock a zone pattern's edit renders"
+    (testing "without the lock a Reroute's edit renders"
       (is (= 2.0 (rate (render (pressed))))))
     (testing "with it, the edit the lock refuses renders as app state holds it, as its release would leave it"
       (let [s (assoc-in (pressed) [:ui :show-lock?] true)]

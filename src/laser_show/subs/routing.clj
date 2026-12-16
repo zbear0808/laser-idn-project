@@ -1,7 +1,7 @@
 (ns laser-show.subs.routing
   "The UI's reads of routing: target groups and zone groups, the badges
-   and reach of a target, a cue's steps and their window, zone patterns,
-   pattern and step pads."
+   and reach of a target, a cue's steps and their window and the STEP pad,
+   a cue's Reroute."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
@@ -93,11 +93,6 @@
   (when-let [badge (fx/sub-ctx context cell-target-badge col row)]
     (targets/cell-badge-tooltip (fx/sub-ctx context names-ctx) badge)))
 
-(defn- pad-switch
-  [context config-key id pending match?]
-  {:pending (when match? (if (:bar? pending) :bar :beat))
-   :bar? (true? (fx/sub-val context get-in [:config config-key id :bar?]))})
-
 (defn- draw-refs
   [context k]
   (let [cue (fx/sub-val context get-in (shows/cue-path k))]
@@ -130,30 +125,16 @@
                        (fx/sub-ctx context default-target)
                        (key-column k)))
 
-(defn cue-stage-effect
-  "The first effect-id (:zone-pattern, :reroute) among the :zone-patterns of
-   the cue playing under playback key k (a grid cell's [col row] or a
-   show's [:show id]), and where: {:effect-path [i] :effect fx}, or nil."
-  [context k effect-id]
+(defn cue-reroute
+  "The first Reroute among the :zone-patterns of the cue playing under
+   playback key k (a grid cell's [col row] or a show's [:show id]), and
+   where: {:effect-path [i] :effect fx}, or nil."
+  [context k]
   (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
-    (when-let [i (zone-patterns/stage-index items effect-id)]
+    (when-let [i (zone-patterns/stage-index items)]
       {:effect-path [i] :effect (nth items i)})))
 
-(defn zone-pattern-at
-  "The effect at effect-path of domain's entity (:cue-zone-patterns, a
-   cue's patterns, entity-key a playback key; :effect-chains, a cell's
-   items), or nil."
-  [context domain entity-key effect-path]
-  (when (sequential? effect-path)
-    (case domain
-      :cue-zone-patterns (fx/sub-val context get-in (into (conj (shows/cue-path entity-key) :zone-patterns) effect-path))
-      :effect-chains (fx/sub-val context get-in (into [:chains :effect-chains entity-key :items] effect-path))
-      nil)))
-
-(defn pattern-world
-  "What a pattern's lane and warnings, and a cue's steps' warnings, read of
-   the show (routing.zone-patterns, routing.target-steps): the rig, the
-   groups, the keys learned. Their fold lines read less: pattern-fold-world."
+(defn- steps-world
   [context]
   {:projectors (fx/sub-val context :projectors)
    :rig (fx/sub-val context :rig)
@@ -163,7 +144,7 @@
 (def ^:private fold-projector-keys
   [:name :host :service-id :enabled? :exclude-from-all? :zone-groups])
 
-(defn- pattern-fold-world
+(defn- steps-fold-world
   [context]
   {:projectors (update-vals (fx/sub-val context :projectors) #(select-keys % fold-projector-keys))
    :rig (select-keys (fx/sub-val context :rig) [:order :middle])
@@ -171,65 +152,37 @@
 
 (defn- fold-names
   [context]
-  (targets/names (rig/target-groups (fx/sub-ctx context pattern-fold-world))))
+  (targets/names (rig/target-groups (fx/sub-ctx context steps-fold-world))))
 
-(defn pattern-fold
-  "How a pattern lane (zones, in order) folds onto this rig, the ⓘ line
-   (zone-patterns/fold-text). A group's name changes it; a rate or a key
-   learned doesn't."
-  [context zones]
-  (zone-patterns/fold-text (fx/sub-ctx context pattern-fold-world) {:zones zones} (fx/sub-ctx context fold-names)))
-
-(defn- holds-a-zone-pattern? [items]
-  (some? (zone-patterns/stage-index items :zone-pattern)))
-
-(defn- cue-has-zone-patterns?
+(defn- cue-has-steps?
   [context col row]
-  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns])))
+  (map? (fx/sub-val context get-in [:chains :cue-chains [col row] :target-steps])))
 
-(defn- show-has-zone-patterns?
+(defn- show-has-steps?
   [context id]
-  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :shows id :zone-patterns])))
+  (map? (fx/sub-val context get-in [:chains :shows id :target-steps])))
 
-(defn zone-patterns-in-use?
-  "Does a zone pattern sit anywhere, on or off: on a cue, a library show or
-   an effects cell? The pattern pads show then. Each part is its own sub."
+(defn steps-in-use?
+  "Does a cue or a library show have steps? Perform's STEP pad shows then.
+   Each part is its own sub."
   [context]
   (boolean
-   (or (some (fn [[col row]] (fx/sub-ctx context cue-has-zone-patterns? col row))
+   (or (some (fn [[col row]] (fx/sub-ctx context cue-has-steps? col row))
              (fx/sub-ctx context subs/cue-cells))
-       (some #(fx/sub-ctx context show-has-zone-patterns? %) (fx/sub-ctx context subs/show-ids))
-       (subs/some-effect-cell? context :zone-pattern?))))
+       (some #(fx/sub-ctx context show-has-steps? %) (fx/sub-ctx context subs/show-ids)))))
 
-(defn- pattern-pad-bindings
-  [context pad]
+(defn- zone-step-bindings
+  [context]
   (->> (fx/sub-val context get-in [:config :input :trigger-map])
-       (keep (fn [[k action]]
-               (when (if (= :step pad)
-                       (= :zone-step (:type action))
-                       (and (= :pattern-pad (:type action)) (= pad (:target action))))
-                 k)))
+       (keep (fn [[k action]] (when (= :zone-step (:type action)) k)))
        (sort-by pr-str)
        vec))
-
-(defn pattern-pad
-  "One pattern pad: {:id :name :active? :pending (nil, :beat or :bar)
-   :bar? :learning? :bindings}."
-  [context pad]
-  (let [{:keys [style pending]} (fx/sub-val context :pattern-pads)]
-    (into {:id pad
-           :name (zone-patterns/pad-name pad)
-           :active? (= pad (zone-patterns/style-pad style))
-           :learning? (input-subs/learning? context {:type :pattern-pad :target pad})
-           :bindings (fx/sub-ctx context pattern-pad-bindings pad)}
-          (pad-switch context :pattern-pads pad pending
-                      (and pending (= pad (zone-patterns/style-pad (:style pending))))))))
 
 (defn step-pad
   "STEP (07 §7.3): {:bindings (the Zone step key's) :learning?}; the count
    it shows is the newest tick's."
   [context]
-  {:bindings (fx/sub-ctx context pattern-pad-bindings :step)
+  {:bindings (fx/sub-ctx context zone-step-bindings)
    :learning? (input-subs/learning? context {:type :zone-step})})
 
 (defn cue-steps
@@ -251,7 +204,7 @@
    (target-steps/fold-text). A group's name changes it; a rate or a key
    learned doesn't."
   [context rows]
-  (target-steps/fold-text (fx/sub-ctx context pattern-fold-world) {:rows rows} (fx/sub-ctx context fold-names)))
+  (target-steps/fold-text (fx/sub-ctx context steps-fold-world) {:rows rows} (fx/sub-ctx context fold-names)))
 
 (defn step-grid
   "The steps window for the cue under playback key k, or nil when it has no
@@ -259,7 +212,7 @@
    :warnings}."
   [context k]
   (when-let [ts (fx/sub-ctx context cue-steps k)]
-    (let [world (fx/sub-ctx context pattern-world)
+    (let [world (fx/sub-ctx context steps-world)
           lasers (rig/e-order (rig/rig-inputs world))
           params (step-grid/normalize ts)
           names (fx/sub-ctx context names-ctx)

@@ -1,6 +1,6 @@
 (ns laser-show.views.components.effect-param-ui
   "The effect parameter UI both chain editors use: standard controls, or a custom visual
-   editor (translate, corner pin, rotation, scale, RGB curves, zone pattern, reroute)
+   editor (translate, corner pin, rotation, scale, RGB curves, reroute)
    with a visual/numeric mode toggle, sending events made from the templates it is
    given."
   (:require [laser-show.animation.modulator-registry :as reg]
@@ -36,7 +36,7 @@
         renderer-type (:renderer ui-hints)
         has-modulators? (boolean (some (fn [[_k v]] (reg/active-modulator? v)) current-params))
         single-param-visual-editor? (contains? #{:rotation-dial :hue-slider :hue-shift-strip
-                                                 :oklab-hue-shift-strip :zone-pattern :reroute}
+                                                 :oklab-hue-shift-strip :reroute}
                                                renderer-type)
         actual-mode (if (and has-modulators? (not single-param-visual-editor?))
                       :numeric
@@ -145,15 +145,6 @@
                       :set-color-picker (assoc canvas
                                                :fx/type custom-renderers/set-color-picker-visual-editor
                                                :event-template on-color-change-event)
-
-                      :zone-pattern {:fx/type zone-pattern-editor/pattern-visual
-                                     :current-params current-params
-                                     :params-map params-map
-                                     :on-change-event on-change-event
-                                     :on-text-event on-text-event
-                                     :modulator-event-base (when enable-modulators? modulator-event-base)
-                                     :effect-keys spatial-event-keys
-                                     :size size}
 
                       :reroute {:fx/type zone-pattern-editor/reroute-visual
                                 :current-params current-params

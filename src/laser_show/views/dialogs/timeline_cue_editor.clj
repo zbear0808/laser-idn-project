@@ -1,6 +1,6 @@
 (ns laser-show.views.dialogs.timeline-cue-editor
   "The editor of one library show, named by the dialog's :show-id: its timeline, Target,
-   zone pattern and name; a placeholder while the show isn't in the library (an undo
+   Reroute and name; a placeholder while the show isn't in the library (an undo
    took it)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]

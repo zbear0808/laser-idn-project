@@ -34,7 +34,7 @@
    :id id
    :text text
    :wrap-text true
-   :style-class (into ["label" "zone-pattern-fold"] classes)})
+   :style-class (into ["label" "zone-fold"] classes)})
 
 (defn- content
   [{:keys [fx/context]}]
@@ -67,12 +67,12 @@
               :children [{:fx/type step-grid-view/toolbar :cue-key cue-key :grid grid}
                          {:fx/type step-grid-view/grid-view :editor-id editor-id :cue-key cue-key :grid grid}]}]
             (when guard
-              [(note "step-grid-guard" guard "zone-pattern-warning" "zone-pattern-warning-warn")])
+              [(note "step-grid-guard" guard "zone-warning" "zone-warning-warn")])
             (map-indexed (fn [i {:keys [level text]}]
-                           (note (str "step-grid-warning-" i) text "zone-pattern-warning" (str "zone-pattern-warning-" (name level))))
+                           (note (str "step-grid-warning-" i) text "zone-warning" (str "zone-warning-" (name level))))
                          (:warnings grid))
             [(assoc (note "step-grid-fold" (fx/sub-ctx context routing-subs/steps-fold (mapv :ref (:rows grid))))
-                    :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-pattern-fold-icon"]})]))}}
+                    :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-fold-icon"]})]))}}
         {:fx/type :v-box
          :v-box/vgrow :always
          :alignment :center

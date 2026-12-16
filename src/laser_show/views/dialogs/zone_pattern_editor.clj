@@ -1,8 +1,7 @@
 (ns laser-show.views.dialogs.zone-pattern-editor
-  "The pattern window (\"Zone Pattern — Cue A1 \"Beams\"\"), dialog data {:cue-key k}:
-   the shared effect parameter editor on the cue's :cue-zone-patterns, so it takes
-   modulators and keyframes; Remove takes it away. With :effect-id :reroute it is the
-   cue's Reroute window."
+  "A cue's Reroute window (\"Reroute — Cue A1 \"Beams\"\"), dialog data {:cue-key k}:
+   the shared effect parameter editor on the cue's :cue-zone-patterns; Remove takes it
+   away."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -13,36 +12,20 @@
             [laser-show.views.dialogs.common :as common]))
 
 (defn window-title
-  "\"Zone Pattern — Cue A1 \"Beams\"\": what it edits (\"Zone Pattern\", \"Reroute\"),
-   the cell and the cue's name; a show's key gives \"… — Show \"Intro\"\"."
-  [what cue-key cue-name]
+  "\"Reroute — Cue A1 \"Beams\"\": the cell and the cue's name; a show's key gives
+   \"Reroute — Show \"Intro\"\"."
+  [cue-key cue-name]
   (if (shows/play-key? cue-key)
-    (str what " — Show \"" (shows/title {:name cue-name}) "\"")
+    (str "Reroute — Show \"" (shows/title {:name cue-name}) "\"")
     (let [[col row] cue-key]
-      (str what " — Cue " (u/cell-label col row)
+      (str "Reroute — Cue " (u/cell-label col row)
            (when (seq cue-name) (str " \"" cue-name "\""))))))
-
-(def ^:private kinds
-  {:zone-pattern {:title "Zone Pattern"
-                  :none "This cue has no zone pattern."
-                  :remove-tip "Take the pattern off this cue: its pictures stay in the places they're drawn into"
-                  :remove-event (fn [cue-key] {:event/type :zone-patterns/set-cue-pattern :cue-key cue-key :style nil})}
-   :reroute {:title "Reroute"
-             :none "This cue has no Reroute. Click its Reroute chip to add one."
-             :remove-tip "Take the Reroute off this cue: its pictures stay in the places they're drawn into"
-             :remove-event (fn [cue-key] {:event/type :zone-patterns/remove-cue-reroute :cue-key cue-key})}})
-
-(defn- edited-kind
-  [dialog-data]
-  (if (= :reroute (:effect-id dialog-data)) :reroute :zone-pattern))
 
 (defn- content
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-pattern-editor)
         cue-key (:cue-key dialog-data)
-        kind (edited-kind dialog-data)
-        {:keys [effect-path] pattern :effect} (fx/sub-ctx context routing-subs/cue-stage-effect cue-key kind)
-        {:keys [none remove-tip remove-event]} (kinds kind)
+        {:keys [effect-path] reroute :effect} (fx/sub-ctx context routing-subs/cue-reroute cue-key)
         close {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor}]
     {:fx/type :v-box
      :spacing 0
@@ -50,14 +33,14 @@
      :pref-width 760
      :pref-height 620
      :children
-     [(if pattern
+     [(if reroute
         {:fx/type param-editor/effect-parameter-editor
          :v-box/vgrow :always
          :domain :cue-zone-patterns
          :entity-key cue-key
          :effect-path effect-path
-         :effect pattern
-         :effect-def (fx/sub-ctx context subs/effect-descriptor (:effect-id pattern))
+         :effect reroute
+         :effect-def (fx/sub-ctx context subs/effect-descriptor (:effect-id reroute))
          :dialog-data dialog-data
          :size :full}
         {:fx/type :v-box
@@ -65,7 +48,7 @@
          :alignment :center
          :style-class "dialog-placeholder"
          :children [{:fx/type :label
-                     :text none
+                     :text "This cue has no Reroute. Click its Reroute chip to add one."
                      :style-class "dialog-placeholder-text"}]})
       {:fx/type :h-box
        :alignment :center-left
@@ -73,31 +56,31 @@
        :style-class "dialog-footer"
        :children [{:fx/type :region :h-box/hgrow :always}
                   {:fx/type :button
-                   :id "zone-pattern-remove"
+                   :id "reroute-window-remove"
                    :text "Remove"
                    :min-width :use-pref-size
-                   :disable (nil? pattern)
+                   :disable (nil? reroute)
                    :style-class "button-secondary"
-                   :tooltip {:fx/type :tooltip :text remove-tip}
+                   :tooltip {:fx/type :tooltip :text "Take the Reroute off this cue: its pictures stay in the places they're drawn into"}
                    :on-action (fn [_]
-                                (events/dispatch! (remove-event cue-key))
+                                (events/dispatch! {:event/type :zone-patterns/remove-cue-reroute :cue-key cue-key})
                                 (events/dispatch! close))}
                   {:fx/type :button
-                   :id "zone-pattern-close"
+                   :id "reroute-window-close"
                    :text "Close"
                    :min-width :use-pref-size
                    :style-class "button-primary"
                    :on-action close}]}]}))
 
 (defn zone-pattern-editor-dialog
-  "The pattern window, or a cue's Reroute window."
+  "A cue's Reroute window."
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-pattern-editor)
         cue-key (:cue-key dialog-data)
         cue-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
      :dialog-id :zone-pattern-editor
-     :title (window-title (:title (kinds (edited-kind dialog-data))) cue-key cue-name)
+     :title (window-title cue-key cue-name)
      :min-width 640
      :min-height 480
      :content {:fx/type content}}))

@@ -692,31 +692,29 @@
     (finally
       (stop-learning!))))
 
-(deftest relearning-a-pattern-pad-moves-its-key-test
+(deftest relearning-the-zone-step-key-moves-it-test
   (try
-    (let [chase {:type :pattern-pad :target :chase}
-          off {:type :pattern-pad :target :off}
+    (let [hit {:type :vibe :role :hit}
+          accent {:type :vibe :role :accent}
           step {:type :zone-step}
           s0 (assoc-in (shown) [:config :input :trigger-map]
-                       {(note-key 36) chase (note-key 37) off (note-key 38) step})]
-      (is (= chase (learning-target (learning s0 chase))) "learn aims at the pad")
-      (is (= {(note-key 50) chase (note-key 37) off (note-key 38) step} (trigger-map (captured (learning s0 chase) (note 50))))
-          "zones plan Z5: one key a pad, so learning it again moves it; the other pads keep theirs")
-      (is (= {(note-key 36) chase (note-key 37) off (note-key 51) step} (trigger-map (captured (learning s0 step) (note 51))))
-          "the Zone step key moves too")
-      (testing "the label names a pad over another one's key"
-        (let [s (-> (assoc-in (shown) [:config :input :trigger-map] {(note-key 37) off (note-key 38) step})
+                       {(note-key 36) hit (note-key 37) accent (note-key 38) step})]
+      (is (= step (learning-target (learning s0 step))) "learn aims at STEP")
+      (is (= {(note-key 36) hit (note-key 37) accent (note-key 51) step} (trigger-map (captured (learning s0 step) (note 51))))
+          "one key for the Zone step key, so learning it again moves it; the pads keep theirs")
+      (testing "the label names the key a pad takes over"
+        (let [s (-> (assoc-in (shown) [:config :input :trigger-map] {(note-key 37) accent (note-key 38) step})
                     (history/mark-clean)
-                    (learning chase))
+                    (learning hit))
               label (fn [k] (history/undo-label (:history (captured s (note k)))))]
-          (is (= "Learn Control (replaces pattern pad Off)" (label 37)))
+          (is (= "Learn Control (replaces ACCENT)" (label 37)))
           (is (= "Learn Control (replaces zone step)" (label 38))))))
     (finally
       (stop-learning!))))
 
 (deftest pad-learn-ignores-a-cc-test
   (try
-    (let [chase {:type :pattern-pad :target :chase}
+    (let [chase {:type :zone-step}
           s0 (shown)
           [_ p] (armed s0 (start-learn s0 chase))]
       (move! 0 1 0.1 0.9 0.0 1.0)

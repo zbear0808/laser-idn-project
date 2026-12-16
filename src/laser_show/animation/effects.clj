@@ -455,18 +455,10 @@
                   :else item)))
         items))
 
-(defn choice-at
-  "The choice a modulated :choice parameter's value v picks: the one at
-   index ⌊v + 1e-9⌋, clamped to choices; nil for none."
-  [choices v]
-  (let [n (count choices)]
-    (when (pos? n)
-      (nth choices (max 0 (min (dec n) (long (Math/floor (+ (double v) 1e-9)))))))))
-
 (defn resolve-effect-params
   "An effect instance's parameters at timing-ctx as its transducer gets them,
-   resolved once, each in its declared range, a modulated choice picked by
-   index; a :modulatable? false one is its own. For zone-stage effects."
+   resolved once, each in its declared range; a :modulatable? false one is
+   its own. For zone-stage effects."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
         effect-def (get-effect effect-id)
@@ -476,14 +468,7 @@
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
         fixed (::fixed-keys (meta effect-def))
-        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))
-        resolved (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
-                                               (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
-                        own)]
-    (reduce (fn [params {:keys [key type choices modulatable?]}]
-              (let [v (get params key)]
-                (if (and modulatable? (= :choice type) (number? v))
-                  (assoc params key (choice-at choices v))
-                  params)))
-            resolved
-            (:parameters effect-def))))
+        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))]
+    (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
+                                  (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
+           own)))

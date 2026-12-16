@@ -11,7 +11,6 @@
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -93,10 +92,8 @@
    {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :auto/left}
    {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
    {:event/type :timeline/set-cue-target :show-id timeline-u :target :auto/left}
-   {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}
-   {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :alternate}
-   {:event/type :pattern-pads/set-pad-bar :pad :chase :bar? true}
-   {:event/type :pattern-pads/clear-control :pad :chase}
+   {:event/type :zone-patterns/new-cell :col 5 :row 2}
+   {:event/type :zone-step/clear-control}
    {:event/type :step-grid/toggle :cue-key b1 :row :auto/left :step 1}
    {:event/type :step-grid/set-setting :cue-key b1 :param-key :rate :value 4.0}
    {:event/type :target-steps/remove :cue-key b1}
@@ -122,7 +119,7 @@
                (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
                (assoc-in [:chains :cue-chains [7 3]] {:items [] :target :auto.laser/p9})
                (assoc-in [:chains :cue-chains [0 0] :items 0 :id] a1-item)
-               (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 51}] {:type :pattern-pad :target :chase})
+               (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 51}] {:type :zone-step})
                (with-b1-grid)
                (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
                                                       :tracks [{:id :t1 :type :track :name "T"}]
@@ -228,10 +225,7 @@
                    {:event/type :effects/toggle-cell :col 0 :row 3}
                    {:event/type :vibe/select-for-edit :vibe :vibe-2}
                    {:event/type :ui/set-active-tab :tab-id :grid}
-                   {:event/type :pattern-pads/press :pad :chase}
-                   {:event/type :pattern-pads/schedule :pad :off :clock {:beats 3.0 :running? false :now-ms 0}}
-                   {:event/type :pattern-pads/step :src :pad}
-                   {:event/type :show-clock/pattern-due :id :x :style :off}]]
+                   {:event/type :zone-step/press :src :pad}]]
       (is (same? event) (str (:event/type event) " is the same locked or not")))
     (testing "BLACKOUT's hold, and its release a second later, bring the light back (dark-means-dark R15)"
       (let [dark (run s0 {:event/type :vibe/press :role :blackout} 1000)
@@ -646,32 +640,8 @@
       (is (= {:text "Turn Device On or Off refused" :event :projectors/enable-device}
              (get-in s [:ui :show-lock-notice]))))))
 
-(deftest locked-zone-pattern-edits-are-refused-test
-  (let [pattern (assoc (zone-patterns/preset-instance :chase :cue) :id :p1)
-        s0 (-> (starter)
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :p2)]})
-               (history/mark-clean))
-        refused [{:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :rate :value 2.0}
-                 {:event/type :chain/set-items :domain :cue-zone-patterns :entity-key [0 0] :items []}
-                 {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0] :param-key :zones :value [:auto/left]}
-                 {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id :p1
-                  :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true}
-                 {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :width
-                  :value 2}]]
-    (doseq [event refused]
-      (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
-        (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
-        (let [s (run (lock s0) event)]
-          (is (= (lock s0) (without-notices s)) "locked, only the notice")
-          (is (= {:text "Zone pattern edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
-    (testing "a point effect's edit in a cell goes through, as before"
-      (let [s (run (lock s0) {:event/type :chain/update-param :domain :effect-chains :entity-key [0 3] :effect-path [0]
-                              :param-key :amount :value 0.5})]
-        (is (nil? (get-in s [:ui :show-lock-notice])))
-        (is (= 0.5 (get-in s [:chains :effect-chains [0 3] :items 0 :params :amount])))))
-    (testing "switching a pattern cell on is a performer's"
-      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))
+(deftest locked-steps-edits-are-refused-test
+  (let [s0 (history/mark-clean (starter))]
     (testing "a cue's steps' own edits are refused with their label (zones plan Z6)"
       (let [k [6 2]
             s1 (-> s0
@@ -705,12 +675,24 @@
                     :param-key :table :value {}}
                    {:event/type :zone-patterns/add-cue-reroute :cue-key [1 0]}
                    {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}
-                   {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :reroute}]]
+                   {:event/type :zone-patterns/new-cell :col 5 :row 2}]]
       (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
         (let [s (run (lock s0) event)]
           (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
           (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
+    (doseq [event [{:event/type :chain/set-items :domain :cue-zone-patterns :entity-key [0 0] :items []}
+                   {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
+                    :param-key :table :value {:auto/right :auto/left}}]]
+      (testing (str (:event/type event) " on a Reroute: its own notice")
+        (let [s (run (lock s0) event)]
+          (is (= (lock s0) (without-notices s)) "locked, only the notice")
+          (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
+    (testing "a point effect's edit in a cell goes through, as before"
+      (let [s (run (lock s0) {:event/type :chain/update-param :domain :effect-chains :entity-key [0 3] :effect-path [0]
+                              :param-key :amount :value 0.5})]
+        (is (nil? (get-in s [:ui :show-lock-notice])))
+        (is (= 0.5 (get-in s [:chains :effect-chains [0 3] :items 0 :params :amount])))))
     (testing "switching a Reroute cell on is a performer's"
       (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))))
 
@@ -752,9 +734,8 @@
   (let [pattern-id #uuid "0000000a-0000-0000-0000-000000000001"
         point-id #uuid "0000000a-0000-0000-0000-000000000002"
         wave {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
-        pattern (-> (zone-patterns/preset-instance :swap :cell)
-                    (assoc :id pattern-id)
-                    (assoc-in [:params :offset] (assoc wave :min -4.0 :max 4.0)))
+        pattern {:id pattern-id :effect-id :reroute :enabled? true
+                 :params {:table {} :offset (assoc wave :min -4.0 :max 4.0)}}
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount wave}}
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
@@ -775,7 +756,7 @@
         (let [effects (handle (lock s0) event)
               s (:state effects)]
           (is (= (lock s0) (without-notices s)) "locked, only the notice")
-          (is (= {:text "Zone pattern edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice])))
+          (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice])))
           (is (= #{:state :dispatch-later} (set (keys effects)))))))
     (doseq [event point-edits]
       (testing (str "the point effect's " (:event/type event) ", now where the pattern was rendered")
@@ -789,7 +770,7 @@
 (deftest lock-classifies-reordered-colour-target-test
   (let [colour-id #uuid "0000000a-0000-0000-0000-0000000000c1"
         white {:red 1.0 :green 1.0 :blue 1.0}
-        pattern (assoc (zone-patterns/preset-instance :swap :cell) :id #uuid "0000000a-0000-0000-0000-0000000000c2")
+        pattern {:id #uuid "0000000a-0000-0000-0000-0000000000c2" :effect-id :reroute :enabled? true :params {:table {}}}
         set-color {:id colour-id :effect-id :set-color :enabled? true :params white
                    :keyframe-modulator {:enabled? false :selected-keyframe 1
                                         :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
@@ -811,7 +792,7 @@
 (deftest lock-classifies-reordered-parameter-target-test
   (let [pattern-id #uuid "0000000a-0000-0000-0000-0000000000e1"
         point-id #uuid "0000000a-0000-0000-0000-0000000000e2"
-        pattern (assoc (zone-patterns/preset-instance :swap :cell) :id pattern-id)
+        pattern {:id pattern-id :effect-id :reroute :enabled? true :params {:table {} :rate 1.0}}
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount 1.0}}
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
@@ -833,7 +814,7 @@
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
         (let [s (run (lock s0) event)]
           (is (= (lock s0) (without-notices s)) "locked, only the notice")
-          (is (= {:text "Zone pattern edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
+          (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
     (doseq [event point-edits]
       (testing (str "the point effect's " (:event/type event) ", now where the pattern was rendered")
         (let [s (run (lock s0) event)]

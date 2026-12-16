@@ -14,7 +14,6 @@
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
@@ -154,10 +153,12 @@
 
 (deftest a-filled-show-round-trips-test
   (let [macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
-        pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
-                 :params {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
-                          :step-on :hit :clock :cue :follow-pads? true :restart-on :own :path :loop :width 1 :seed 0}}
-        cell-pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-0000000000c1")
+        reroute {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :reroute :enabled? true
+                 :params {:table {:auto/left :auto/right}}}
+        steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] []]
+               :rate 2.0 :offset 0.0 :step-on :hit :clock :cue :restart-on :own}
+        cell-reroute {:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :reroute :enabled? true
+                      :params {:table {:all :auto/odd}}}
         saved (-> (test-state)
                   (starter/apply-starter-vibes)
                   (starter/apply-starter-effects)
@@ -166,14 +167,14 @@
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
                   (assoc-in [:config :default-target] :auto/center)
-                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
-                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-pattern]})
-                  (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
+                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [reroute])
+                  (assoc-in [:chains :cue-chains [1 0]] {:items [] :target-steps steps})
+                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-reroute]}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
     (doseq [path [[:timing :bpm] [:grid :column-targets] [:config :default-target]
-                  [:config :vibes] [:config :input :macro-map] [:config :pattern-pads]
-                  [:chains :cue-chains [0 0]] [:chains :effect-chains]]]
+                  [:config :vibes] [:config :input :macro-map]
+                  [:chains :cue-chains [0 0]] [:chains :cue-chains [1 0]] [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
     (is (false? (get-in loaded [:project :dirty?])))
     (is (= {} (:projectors loaded)) "the rig the load found: none")
@@ -181,7 +182,7 @@
         "and the zip's copy of the projector, as it was")))
 
 (deftest show-config-keys-pin-test
-  (is (= #{:preview :input :cue :pattern-pads :default-target :vibes}
+  (is (= #{:preview :input :cue :default-target :vibes}
          (set (keys (get-in (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state)))
                             ["project-metadata.edn" :config]))))))
 
@@ -636,26 +637,26 @@
         (is (= (assoc nova-laser :enabled? false) (get-in set-up [:projectors :projector-acme-nova-NV-00123-0]))
             "set up on an empty rig, it comes in off")))))
 
-(defn- pinned-patterns
+(defn- pinned-places
   [pin]
-  {:cue [{:id #uuid "00000000-0000-0000-0000-0000000000b1" :effect-id :zone-pattern :enabled? false
-          :params {:style :steps :from pin :zones [:auto/center pin] :steps [[] [:auto/center pin] [pin] []]}}]
+  {:cue {:rows [:auto/center pin] :steps [[] [:auto/center pin] [pin] []]
+         :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}
    :cell [{:id #uuid "00000000-0000-0000-0000-0000000000b2" :type :group :enabled? false
-           :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :zone-pattern :enabled? true
-                    :params {:from pin}
+           :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :reroute :enabled? true
+                    :params {:table {pin :all}}
                     :keyframe-modulator (assoc kf/default-config
                                                :enabled? false
-                                               :keyframes [{:position 0.0 :params {:zones [pin]}}
-                                                           {:position 1.0 :params {:steps [[pin] []]}}])}]}]})
+                                               :keyframes [{:position 0.0 :params {:table {:auto/left pin}}}
+                                                           {:position 1.0 :params {:table {pin :auto/right}}}])}]}]})
 
-(defn- with-pinned-patterns [state pin]
-  (let [{:keys [cue cell]} (pinned-patterns pin)]
+(defn- with-pinned-places [state pin]
+  (let [{:keys [cue cell]} (pinned-places pin)]
     (-> state
         (assoc-in [:chains :cue-chains [2 0]] {:items [{:type :preset :id #uuid "00000000-0000-0000-0000-0000000000b4" :preset-id :circle}]
-                                               :zone-patterns cue})
+                                               :target-steps cue})
         (assoc-in [:chains :effect-chains [2 0]] {:active? false :items cell}))))
 
-(deftest pattern-pins-round-trip-across-rigs-test
+(deftest steps-and-reroute-pins-round-trip-across-rigs-test
   (let [rig-a (-> (domains/build-initial-state)
                   (assoc :projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1
                                                              :unit-id unit-l :stable-id [:unit unit-l 1] :enabled? true
@@ -665,50 +666,43 @@
         pin-b :auto.laser/projector-10-0-0-57-1
         zip (fn [n] (doto (java.io.File/createTempFile (str "pattern-pins-" n) ".zip") (.deleteOnExit)))
         [zip-1 zip-2] [(zip 1) (zip 2)]
-        patterns (fn [s] {:cue (get-in s [:chains :cue-chains [2 0] :zone-patterns])
-                          :cell (get-in s [:chains :effect-chains [2 0] :items])})
+        places (fn [s] {:cue (get-in s [:chains :cue-chains [2 0] :target-steps])
+                        :cell (get-in s [:chains :effect-chains [2 0] :items])})
         opened-clean (fn [here loaded label]
                        (doseq [path rig-paths]
                          (is (identical? (get-in here path) (get-in loaded path)) (str label ": " path " is this machine's")))
                        (is (empty? (get-in loaded [:history :undo-stack])) label)
                        (is (false? (get-in loaded [:project :dirty?])) (str label ": renamed before the baseline")))]
     (try
-      (is (some? (save! (with-pinned-patterns rig-a pin-a) (str zip-1))) "made on rig A, where Laser L is .5")
+      (is (some? (save! (with-pinned-places rig-a pin-a) (str zip-1))) "made on rig A, where Laser L is .5")
       (let [rig-b (on-a-rig)
             on-b (open rig-b (str zip-1))]
         (testing "opened on rig B, where the same unit is .57: both grids, every keyframe, order and rests kept"
-          (is (= (pinned-patterns pin-b) (patterns on-b)))
+          (is (= (pinned-places pin-b) (places on-b)))
           (opened-clean rig-b on-b "on B"))
         (is (some? (save! on-b (str zip-2))) "saved again on B: its copy of the rig is B's now")
         (testing "reopened on B: as it was"
           (let [again (open rig-b (str zip-2))]
-            (is (= (pinned-patterns pin-b) (patterns again)))
+            (is (= (pinned-places pin-b) (places again)))
             (opened-clean rig-b again "again on B")))
         (testing "and opened on A again: back on the unit's id there"
           (let [back (open rig-a (str zip-2))]
-            (is (= (pinned-patterns pin-a) (patterns back)))
+            (is (= (pinned-places pin-a) (places back)))
             (opened-clean rig-a back "back on A"))))
       (finally
         (.delete zip-1)
         (.delete zip-2)))))
 
-(deftest pattern-pads-are-not-saved-test
-  (let [show (-> (domains/build-initial-state)
-                 (assoc :pattern-pads {:style :chase :pending {:id 1 :style :off :at-beat 9.0 :bar? false}})
-                 (assoc-in [:playback :pulses :zone-step] {:id 7}))
+(deftest zone-step-presses-are-not-saved-test
+  (let [show (assoc-in (domains/build-initial-state) [:playback :pulses :zone-step] {:id 7})
         files (persistent/project-files show)]
-    (is (not-any? #{:pattern-pads} (keys (apply merge (vals files)))) "the pads' live style isn't saved: a show opens As set")
-    (is (not-any? #(= :zone-step %) (tree-seq coll? seq files)) "nor the Zone step key's presses")
-    (is (= {:style nil :pending nil} (:pattern-pads (persistent/apply-loaded-project show files "x.zip"))))))
+    (is (not-any? #(= :zone-step %) (tree-seq coll? seq files)) "the Zone step key's presses aren't saved")))
 
-(deftest session-reset-clears-the-pads-test
-  (let [busy (-> (domains/build-initial-state)
-                 (assoc :pattern-pads {:style :chase :pending {:id 1 :style :off :at-beat 9.0 :bar? false}})
-                 (assoc-in [:playback :pulses :zone-step] {:id 7}))]
+(deftest session-reset-clears-the-zone-step-count-test
+  (let [busy (assoc-in (domains/build-initial-state) [:playback :pulses :zone-step] {:id 7})]
     (doseq [[label s] [["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]
                        ["New" (persistent/default-show-state busy)]]]
       (testing label
-        (is (= {:style nil :pending nil} (:pattern-pads s)) "As set again")
         (is (nil? (get-in s [:playback :pulses :zone-step])) "the Zone step key's count starts again")))))
 
 (def ^:private empty-grids

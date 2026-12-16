@@ -24,7 +24,6 @@
             [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
@@ -219,7 +218,7 @@
          pulses (show-time/pulse-view runtime)
          beats (show-time/global-beats runtime)
          [routing-cache routing] (routing-step (:routing-cache runtime) state)
-         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
+         zone-ctx (frame-service/zone-ctx routing)
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
@@ -242,7 +241,6 @@
                                                      :faders (:faders inputs)
                                                      :recording (:recording runtime)
                                                      :routing routing
-                                                     :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
                                                      :engine-inputs (me/engine-inputs state wall-ms)
                                                      :composed composed
                                                      :preview (delay (frame-service/preview-data cues composed)))

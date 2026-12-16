@@ -1,85 +1,17 @@
 (ns laser-show.views.components.zone-pattern-editor
-  "Zone patterns in the editors: the Reroute chip in both cue editors' footers, a
-   Reroute's editor and a zone pattern's visual editor (its rows, Now, how it folds onto
-   this rig). What they say comes from pure fns (cell-tooltip, rows, now-text …)."
+  "Reroute in the editors: the Reroute chip in both cue editors' footers, an effects
+   cell's Reroute line and a Reroute's editor. What they say comes from pure fns
+   (reroute-cell-tooltip)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.animation.modulator-registry :as reg]
-            [laser-show.common.text :as phrases]
-            [laser-show.common.util :as u]
-            [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.subs.routing :as routing-subs]
-            [laser-show.views.components.applied-value :as applied-value]
-            [laser-show.views.components.clock-view :as clock-view]
-            [laser-show.views.components.modulator-param-control :as mod-param]
-            [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.components.visual-editors.sizing :as sizing])
-  (:import [javafx.scene.control Labeled]))
+            [laser-show.views.components.parameter-controls :as param-controls]))
 
 (defn- enabled
-  [pattern]
-  (when (and (map? pattern) (not (false? (:enabled? pattern)))) pattern))
-
-(defn- style-of
-  [params]
-  (let [s (:style params)] (when (keyword? s) s)))
-
-(defn- lane-refs [params]
-  (vec (distinct (filter keyword? (:zones params)))))
-
-(def ^:private press-words
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "vibe change" :any "HIT, ACCENT or FLASH"
-   :cue "cue start" :zone-step "Zone step key press"})
-
-(defn- press-word [source]
-  (get press-words source (some-> source name)))
-
-(defn- style-name [style]
-  (get zone-patterns/style-names style "Modulated"))
-
-(defn- lane-words
-  [style refs names]
-  (cond
-    (= [:lane/lasers] refs) "across every laser"
-    (empty? refs) "in no places"
-    (#{:alternate :swap} style) (zone-patterns/lane-text style refs names)
-    :else (str "along " (zone-patterns/lane-text style refs names))))
-
-(defn- steps-text [a]
-  (str (phrases/number-text a) (if (== 1.0 (double a)) " step" " steps")))
-
-(defn rate-words
-  "How fast a pattern steps, as its tooltips say it: \"1 step a beat\", \"2
-   steps a beat\", \"1 step every 2 beats\", \"1 step on each HIT\",
-   \"standing still\"; a backwards one says so."
-  [params]
-  (let [rate (:rate params)]
-    (if-not (number? rate)
-      "at a rate a modulator sets"
-      (let [r (double rate)
-            a (Math/abs r)
-            back (when (neg? r) ", backwards")
-            source (target-steps/step-on params)]
-        (cond
-          (zero? a) "standing still"
-          (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
-          (and (< a 1.0) (== (/ 1.0 a) (Math/rint (/ 1.0 a)))) (str "1 step every " (phrases/number-text (/ 1.0 a)) " beats" back)
-          :else (str (steps-text a) " a beat" back))))))
-
-(defn cell-tooltip
-  "An effects cell's line for a zone pattern (07 §7.2): \"Zone pattern:
-   Chase across every laser, 2 steps a beat (show beats)\"."
-  [params names]
-  (let [style (style-of params)]
-    (str "Zone pattern: " (style-name style) " "
-         (lane-words style (lane-refs params) names)
-         ", " (rate-words params)
-         (when (= :clock (target-steps/step-on params))
-           (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
+  [reroute]
+  (when (and (map? reroute) (not (false? (:enabled? reroute)))) reroute))
 
 (defn- reroute-text
   [params names]
@@ -101,175 +33,6 @@
    that move a picture by their from refs' names; \"Reroute: nothing\" for none."
   [params names]
   (str "Reroute: " (reroute-text params names)))
-
-(defn rows
-  "The rows the pattern window shows for style (nil, picked by a modulator: every row)
-   stepping on step-on."
-  [style step-on]
-  (let [any? (not (some #{style} zone-patterns/styles))
-        lit? (or any? (contains? zone-remap/lit-styles style))]
-    (u/concatv [:style :follow-pads? :zones]
-                 (when lit? [:source])
-                 [:rate :step-on]
-                 (when (= :clock step-on) [:clock :restart-on])
-                 [:offset]
-                 (when (or any? (= :chase style)) [:path])
-                 (when (or any? (#{:chase :ping-pong :random} style)) [:width])
-                 (when (or any? (= :random style)) [:seed]))))
-
-(defn lane-mode
-  "How the Zones row picks the lane: Swap's two places (:pair), else a list."
-  [style]
-  (if (= :swap style) :pair :list))
-
-(defn- now-places [style params l step names]
-  (let [say #(targets/ref-name names %)]
-    (cond
-      (= :off style) "as drawn (the pads say Off)"
-      (contains? zone-remap/lit-styles style)
-      (let [lit (target-steps/lit-set style params l step)]
-        (if (seq lit) (str/join " " (map say (filter lit l))) "nothing"))
-      (contains? zone-remap/permute-styles style)
-      (let [perm (zone-remap/permutation style l step)]
-        (cond
-          (empty? perm) "as drawn"
-          (= :swap style) (str (say (nth l 0)) " ⇄ " (say (nth l 1)))
-          :else (str (say (first l)) " → " (say (get perm (first l))))))
-      :else "–")))
-
-(defn- now-text
-  [style params l step names]
-  (if (number? step)
-    (str (now-places style params l (long step) names) " (step " step ")")
-    "– (not playing)"))
-
-(defn- redraw-now!
-  [^Labeled node snapshot {:keys [id style params lane names]}]
-  (let [step (get-in (clock-view/fresh-tick snapshot) [:zone-steps id])]
-    (clock-view/set-text! node (now-text style params lane step names))))
-
-(def ^:private label-width 90)
-
-(defn- control
-  [{:keys [current-params params-map on-change-event on-text-event modulator-event-base]} k]
-  {:fx/type (if modulator-event-base mod-param/modulatable-param-control param-controls/param-control)
-   :param-key k
-   :param-spec (get params-map k)
-   :current-value (get current-params k)
-   :on-change-event on-change-event
-   :on-text-event on-text-event
-   :modulator-event-base modulator-event-base
-   :label-width label-width})
-
-(defn- row
-  [k & children]
-  {:fx/type :h-box
-   :id (str "zone-pattern-row-" (name k))
-   :spacing 10
-   :alignment :top-left
-   :children (filterv some? children)})
-
-(defn- hint [line-height text]
-  {:fx/type :label :text text :min-width :use-pref-size :min-height line-height
-   :style-class ["label" "label-hint" "zone-pattern-hint"]})
-
-(defn- moves-radios
-  [{:keys [current-params params-map on-change-event]}]
-  (let [spec (get params-map :source)
-        v (if (keyword? (:source current-params)) (:source current-params) (:default spec))]
-    {:fx/type :h-box
-     :spacing 10
-     :alignment :center-left
-     :children (into [{:fx/type :label :text (:label spec "Moves") :pref-width label-width :style-class ["label-secondary"]}]
-                     (for [c (:choices spec)]
-                       {:fx/type applied-value/applied-control
-                        :property :selected
-                        :address [on-change-event :source c]
-                        :value (= c v)
-                        :on-change (fn [selected?]
-                                     (when selected?
-                                       (assoc on-change-event :param-key :source :value c)))
-                        :desc (cond-> {:fx/type :radio-button
-                                       :id (str "zone-pattern-source-" (name c))
-                                       :text (param-controls/choice-text spec c)
-                                       :focus-traversable false}
-                                (= :auto c) (assoc :tooltip {:fx/type :tooltip
-                                                             :text "Automatic: the All picture if the cue draws into All, else what's in the zones"}))}))}))
-
-(defn pattern-visual
-  "A zone pattern's visual editor (:zone-pattern renderer): its style's rows, ∿ on
-   Style, Rate and Offset, Now from the newest tick, the fold and the warnings; :size's
-   :spacing and :row-height."
-  [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
-  (let [params current-params
-        style (style-of params)
-        shown (set (rows style (target-steps/step-on params)))
-        names (fx/sub-ctx context routing-subs/names-ctx)
-        world (fx/sub-ctx context routing-subs/pattern-world)
-        effect (fx/sub-ctx context routing-subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))
-        live (fx/sub-val context get-in [:pattern-pads :style])
-        e (rig/e-order (rig/rig-inputs world))
-        l (zone-remap/lane (:zones params) #(rig/known-ref? world %) e)
-        playing (zone-remap/effective-style params live)
-        warnings (zone-patterns/warnings world params names)
-        show? #(contains? shown %)
-        {:keys [spacing] line-height :row-height} (sizing/dims size)]
-    {:fx/type :v-box
-     :id "zone-pattern-visual"
-     :spacing spacing
-     :children
-     (filterv
-      some?
-      (concat
-       [(row :style
-             (control props :style)
-             {:fx/type applied-value/applied-control
-              :property :selected
-              :address [on-change-event :follow-pads?]
-              :value (not (false? (:follow-pads? params)))
-              :on-change (fn [on?] (assoc on-change-event :param-key :follow-pads? :value on?))
-              :desc {:fx/type :check-box
-                     :id "zone-pattern-follow-pads"
-                     :text "Follows the pattern pads"
-                     :min-height line-height
-                     :focus-traversable false}})
-        (when (show? :zones)
-          (row :zones
-               (assoc (control props :zones)
-                      :fx/type param-controls/param-ref-list
-                      :pair? (= :pair (lane-mode style)))))]
-       (when (show? :source)
-         [(row :source (if (reg/modulated? (:source params)) (control props :source) (moves-radios props)))])
-       [(row :rate (control props :rate) (hint line-height (rate-words params)))
-        (row :step-on (control props :step-on))]
-       (when (show? :clock)
-         [(row :clock (control props :clock))
-          (row :restart-on (control props :restart-on))])
-       [(row :offset (control props :offset))]
-       (when (show? :path) [(row :path (control props :path))])
-       (when (show? :width) [(row :width (control props :width))])
-       (when (show? :seed) [(row :seed (control props :seed))])
-       [(row :now
-             {:fx/type :label :text "Now" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
-             {:fx/type clock-view/ext-clock-redraw
-              :redraw! #'redraw-now!
-              :desc {:fx/type :label
-                     :id "zone-pattern-now"
-                     :min-height line-height
-                     :text (now-text playing params l nil names)
-                     :user-data {:id (:id effect) :style playing :params params :lane l :names names}
-                     :style-class ["label" "zone-pattern-now"]}})
-        {:fx/type :label
-         :id "zone-pattern-fold"
-         :text (fx/sub-ctx context routing-subs/pattern-fold (:zones params))
-         :wrap-text true
-         :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-pattern-fold-icon"]}
-         :style-class ["label" "zone-pattern-fold"]}]
-       (for [{:keys [level text]} warnings]
-         {:fx/type :label
-          :text text
-          :wrap-text true
-          :style-class ["label" "zone-pattern-warning" (str "zone-pattern-warning-" (name level))]})))}))
 
 (defn reroute-visual
   "A Reroute's editor (the :reroute renderer): what it does, then its table
@@ -293,7 +56,7 @@
   "\"Reroute:\" and its chip: None or what the cue's Reroute moves; a click opens it, or
    adds one first (:zone-patterns/add-cue-reroute)."
   [{:keys [fx/context cue-key]}]
-  (let [reroute (:effect (fx/sub-ctx context routing-subs/cue-stage-effect cue-key :reroute))
+  (let [reroute (:effect (fx/sub-ctx context routing-subs/cue-reroute cue-key))
         names (fx/sub-ctx context routing-subs/names-ctx)]
     {:fx/type :h-box
      :spacing 6
@@ -304,12 +67,12 @@
                  :text (reroute-chip-text reroute names)
                  :focus-traversable false
                  :min-width :use-pref-size
-                 :style-class (cond-> ["button" "target-chip" "pattern-chip"] (nil? (enabled reroute)) (conj "pattern-chip-none"))
+                 :style-class (cond-> ["button" "target-chip" "reroute-chip"] (nil? (enabled reroute)) (conj "reroute-chip-none"))
                  :tooltip {:fx/type :tooltip
                            :text (cond
                                    (enabled reroute) (str (reroute-cell-tooltip (:params reroute) names) ". Click to edit it.")
                                    reroute "The cue's Reroute is off: its pictures stay in the places they're drawn into. Click to edit it."
                                    :else "No Reroute: the cue's pictures stay in the places they're drawn into. Click to add one.")}
                  :on-action (if reroute
-                              {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key :effect-id :reroute}}
+                              {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key}}
                               {:event/type :zone-patterns/add-cue-reroute :cue-key cue-key})}]}))

@@ -40,8 +40,6 @@
  [["apply-request" "(or (:offset request) 0.0)"]
   ["newest-tick" "(or (:tick (clojure.core/deref !snapshot)) 0)"]
   ["run-for" "(or (:start-beat intent) 0.0)"]]
-"src/laser_show/routing/pad_timing.clj"
- [["schedule-slot" "(or (:beats clock) 0.0)"]]
 "src/laser_show/timeline/model.clj"
  [["apply-op*" "(or (:params o) {})"]
   ["apply-op*" "(or (:start o) 0.0)"]]

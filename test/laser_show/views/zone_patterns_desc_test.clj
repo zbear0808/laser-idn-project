@@ -1,10 +1,8 @@
 (ns laser-show.views.zone-patterns-desc-test
-  "Zone patterns as the views describe them for a state (test-support.desc):
-   the cue editor's footer has no Pattern chip, its Reroute chip says what it
-   moves, and the pattern pads show for a pattern stored anywhere. Playing and
-   learning them is laser-show.ui-test.zone-patterns-test's."
+  "A cue's Reroute as the views describe it for a state (test-support.desc):
+   the cue editor's footer has no Pattern chip, and its Reroute chip says what
+   it moves."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
@@ -17,22 +15,6 @@
              (:on-action (last (:items (desc/by-id tree "target-chip-cue")))))
           "the Target menu ends in Steps…"))))
 
-(deftest stored-pattern-shows-pads-without-running-test
-  (let [s0 (desc/starter-state)
-        nested {:active? true
-                :items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :type :group :name "Outer"
-                         :items [{:id #uuid "00000000-0000-0000-0000-0000000000e2" :type :group :name "Off" :enabled? false
-                                  :items [(assoc (zone-patterns/preset-instance :chase :cell)
-                                                 :id #uuid "00000000-0000-0000-0000-0000000000e3")
-                                          {:id #uuid "00000000-0000-0000-0000-0000000000e4" :effect-id :scale :params {}}]}]}]}]
-    (is (not (desc/visible? (desc/main-window s0 :grid) "pattern-strip")) "a new show: no pads")
-    (testing "a pattern in a disabled group: the pattern pads"
-      (let [s (assoc-in s0 [:chains :effect-chains [2 1]] nested)]
-        (is (desc/visible? (desc/main-window s :grid) "pattern-strip"))
-        (is (desc/visible? (desc/main-window s :perform) "pattern-row"))))
-    (testing "removed: none"
-      (is (not (desc/visible? (desc/main-window s0 :perform) "pattern-row"))))))
-
 (deftest reroute-chip-says-what-it-moves-test
   (let [open (fn [state] (desc/by-id (desc/render (desc/context (desc/run state {:event/type :cue-chain/open-editor :col 0 :row 0}))
                                                   {:fx/type cue-editor/cue-chain-editor-dialog})
@@ -44,7 +26,7 @@
     (is (= "None" (:text (open s0))))
     (is (= {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
     (is (= "Left → Odd, Right → Even" (:text (open (with rr)))))
-    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0] :effect-id :reroute}}
+    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
            (:on-action (open (with rr))))
         "one: a click opens it")
     (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")

@@ -17,7 +17,6 @@
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.animation.frames :as frames]
@@ -474,16 +473,14 @@
     (testing "without routing: none"
       (is (= {} (:projector-frames (frame-service/preview-data cues)))))))
 
-(defn- pattern-fx
-  [id style where & {:as more}]
-  (-> (zone-patterns/preset-instance style where)
-      (assoc :id id)
-      (update :params merge more)))
+(defn- reroute-fx
+  [id table]
+  {:id id :effect-id :reroute :enabled? true :params {:table table}})
 
 (defn- circle-cue
-  [& patterns]
+  [& reroutes]
   {:items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]
-   :zone-patterns (vec patterns)})
+   :zone-patterns (vec reroutes)})
 
 (defn- at-beats
   [beats]
@@ -491,7 +488,7 @@
    :time-ms (* 500.0 beats) :bpm 120.0})
 
 (def ^:private every-ref-ctx
-  {:known? (constantly true) :lasers [:p1 :p2 :p3]})
+  {:known? (constantly true)})
 
 (defn- render-with
   [cue cue-beats global-beats & {:keys [cells global-effects zone-ctx pulses]}]
@@ -505,75 +502,83 @@
 (defn- the-circle []
   (:all (frame-service/generate-frames-by-zone (circle-cue) (at-beats 0.0) {})))
 
-(deftest cue-pattern-runs-before-grid-patterns-test
-  (testing "07 §8.7: the cue's Alternate takes the All picture to A or B, then the cell's Swap trades A and B"
-    (let [P (the-circle)
-          cue (circle-cue (pattern-fx :cue-p :alternate :cue))
-          cells [{:cell [0 1] :effect (pattern-fx :cell-p :swap :cell)}]]
-      (is (= {:auto/left P} (render-with cue 0.0 0.0)) "the cue's alone, step 0")
-      (is (= {:auto/right P} (render-with cue 0.0 1.0 :cells cells)) "cue step 0, cell step 1: A, then traded to B")
-      (is (= {:auto/left P} (render-with cue 1.0 1.0 :cells cells)) "cue step 1, cell step 1: B, then traded to A")
-      (is (= {:auto/left P} (render-with cue 0.0 2.0 :cells cells)) "the cell's even step changes nothing"))))
+(defn- steps-cue
+  [rows & {:as settings}]
+  {:items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]
+   :target-steps (merge {:rows rows :steps (mapv vector rows) :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}
+                        settings)})
 
-(deftest grid-patterns-run-in-reading-order-test
+(deftest cue-reroute-runs-before-grid-reroutes-test
+  (testing "07 §8.7: the cue's Reroute takes the All picture to Left, then the cell's takes Left to Right"
+    (let [P (the-circle)
+          cue (circle-cue (reroute-fx :cue-r {:all :auto/left}))
+          cells [{:cell [0 1] :effect (reroute-fx :cell-r {:auto/left :auto/right})}]]
+      (is (= {:auto/left P} (render-with cue 0.0 0.0)) "the cue's alone")
+      (is (= {:auto/right P} (render-with cue 0.0 0.0 :cells cells)) "then the cell's"))))
+
+(deftest grid-reroutes-run-in-reading-order-test
   (testing "probe v24's twelve cells, put in out of order: the stage reads them row by row, left to right"
     (let [order [13 10 12 2 1 11 20 21 23 22 3 0]
           chains (reduce (fn [m n] (assoc m [(mod n 10) (quot n 10)]
-                                          {:active? true :items [(pattern-fx (keyword (str "p" n)) :shift :cell)]}))
+                                          {:active? true :items [(reroute-fx (keyword (str "p" n)) {:auto/left :auto/right})]}))
                          {} order)
           cells (frame-service/get-active-zone-effects {:chains {:effect-chains chains}})]
       (is (= [[0 0] [1 0] [2 0] [3 0] [0 1] [1 1] [2 1] [3 1] [0 2] [1 2] [2 2] [3 2]] (mapv :cell cells)))
       (is (= :p0 (get-in cells [0 :effect :id])))))
-  (testing "a Swap in row 0 runs before a Shift in row 1, whichever was put in first"
+  (testing "a Reroute in row 0 runs before one in row 1, whichever was put in first"
     (let [X (the-circle)
-          swap {:active? true :items [(pattern-fx :s :swap :cell)]}
-          shift {:active? true :items [(pattern-fx :t :shift :cell :zones [:auto/left :auto/right :group/c])]}
-          state {:chains {:effect-chains (array-map [0 1] shift [1 0] swap)}}
+          first-row {:active? true :items [(reroute-fx :s {:auto/left :auto/right})]}
+          second-row {:active? true :items [(reroute-fx :t {:auto/right :group/c})]}
+          state {:chains {:effect-chains (array-map [0 1] second-row [1 0] first-row)}}
           cells (frame-service/get-active-zone-effects state)
           cue {:target :auto/left :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}]
       (is (= [[1 0] [0 1]] (mapv :cell cells)))
-      (is (= {:group/c X} (render-with cue 0.0 1.0 :cells cells)) "A swapped to B, then shifted on to C")))
-  (testing "only enabled patterns of cells that are on, in chain order, through groups; no point effect"
+      (is (= {:group/c X} (render-with cue 0.0 1.0 :cells cells)) "Left to Right, then on to C")))
+  (testing "only enabled Reroutes of cells that are on, in chain order, through groups; no point effect"
     (let [state {:chains {:effect-chains {[0 0] {:active? true :items [{:type :group :enabled? true
-                                                                        :items [(pattern-fx :a :chase :cell)
-                                                                                (assoc (pattern-fx :b :chase :cell) :enabled? false)]}
+                                                                        :items [(reroute-fx :a {})
+                                                                                (assoc (reroute-fx :b {}) :enabled? false)]}
                                                                        {:id :sc :effect-id :scale :enabled? true :params {}}
-                                                                       (pattern-fx :c :swap :cell)]}
-                                          [1 0] {:active? false :items [(pattern-fx :d :swap :cell)]}}}}]
+                                                                       (reroute-fx :c {})]}
+                                          [1 0] {:active? false :items [(reroute-fx :d {})]}}}}]
       (is (= [:a :c] (mapv (comp :id :effect) (frame-service/get-active-zone-effects state)))))))
+
+(defn- with-fake-stage!
+  [id run-zones f]
+  (effects/register-effect! {:id id :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
+                             :run-zones run-zones
+                             :apply-transducer (fn [_ _ _ _] identity)})
+  (try
+    (f)
+    (finally
+      (swap! effects/!effect-registry dissoc id))))
 
 (deftest zone-stage-runs-each-effects-own-stage-test
   (let [P (the-circle)
         calls (atom [])
-        fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
-              :run-zones (fn [frames params _]
-                           (swap! calls conj params)
-                           {:frames (update-keys frames (constantly :auto/odd)) :step nil :f (constantly :auto/odd)})
-              :apply-transducer (fn [_ _ _ _] identity)}
         item {:id :fake :effect-id :test-fake-zone-stage :enabled? true :params {}}]
-    (effects/register-effect! fake)
-    (try
-      (let [out (render-with (circle-cue item) 1.0 1.0)]
-        (is (= {:auto/odd P} out) "the stage runs the registered effect's :run-zones, not a zone pattern's")
-        (is (= 1 (count @calls)))
-        (is (nil? (meta out)) "a nil step is not stored"))
-      (testing "a zone pattern's step is still stored beside it"
-        (is (= {:p 1} (:zone-steps (meta (render-with (circle-cue item (pattern-fx :p :chase :cue :zones [:auto/left :auto/right])) 1.0 1.0))))))
-      (finally
-        (swap! effects/!effect-registry dissoc :test-fake-zone-stage)))))
+    (with-fake-stage! :test-fake-zone-stage
+      (fn [frames params _]
+        (swap! calls conj params)
+        {:frames (update-keys frames (constantly :auto/odd)) :f (constantly :auto/odd)})
+      (fn []
+        (let [out (render-with (circle-cue item) 1.0 1.0)]
+          (is (= {:auto/odd P} out) "the stage runs the registered effect's :run-zones")
+          (is (= 1 (count @calls)))
+          (is (nil? (meta out)) "nothing rides on the frames"))))))
 
 (deftest reroute-cell-moves-every-playing-cue-test
   (let [P (the-circle)
-        reroute {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/odd :auto/right :auto/even}}}
+        reroute (reroute-fx :rr {:auto/left :auto/odd :auto/right :auto/even})
         state {:chains {:effect-chains {[0 0] {:active? true :items [reroute]}}}}
         cells (frame-service/get-active-zone-effects state)
         left-cue {:target :auto/left :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}
         right-cue {:target :auto/right :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}
-        alternating (circle-cue (pattern-fx :p :alternate :cue))]
+        alternating (steps-cue [:auto/left :auto/right])]
     (is (= [:rr] (mapv (comp :id :effect) cells)) "a Reroute cell that is on runs in the zone stage")
     (is (= {:auto/odd P} (render-with left-cue 0.0 0.0 :cells cells)) "a cue drawn into Left goes to Odd")
     (is (= {:auto/even P} (render-with right-cue 0.0 0.0 :cells cells)) "one drawn into Right to Even")
-    (is (= {:auto/odd P} (render-with alternating 0.0 0.0 :cells cells)) "a cue's own pattern lights Left, then the cell reroutes it")
+    (is (= {:auto/odd P} (render-with alternating 0.0 0.0 :cells cells)) "a cue's own steps light Left, then the cell reroutes it")
     (is (= {:auto/even P} (render-with alternating 1.0 0.0 :cells cells)) "and Right on the next step")
     (is (= {:all P} (render-with (circle-cue) 0.0 0.0 :cells cells)) "All isn't in the table, so it stays")
     (is (nil? (meta (render-with left-cue 0.0 0.0 :cells cells))) "a Reroute has no step to store")))
@@ -581,55 +586,50 @@
 (deftest stage-runs-before-point-effects-test
   (let [P (the-circle)
         half {:effects [{:id :half :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 1.0}}]}
-        cue (circle-cue (pattern-fx :p :chase :cue :zones [:auto/left :auto/right]))
+        cue (circle-cue (reroute-fx :p {:all :auto/right}))
         out (render-with cue 1.0 1.0 :global-effects half)]
     (is (= [:auto/right] (keys out)) "moved first")
     (is (= (effects/apply-effect-chain P half (at-beats 1.0)) (:auto/right out)) "then the point effect on the moved picture"))
   (testing "the point chain leaves the zone-stage effects out"
-    (let [state {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)
+    (let [state {:chains {:effect-chains {[0 0] {:active? true :items [(reroute-fx :p {})
                                                                        {:id :sc :effect-id :scale :enabled? true :params {}}]}}}}]
       (is (= [:sc] (mapv :id (:effects (frame-service/get-active-global-effects state)))))
-      (is (nil? (frame-service/get-active-global-effects {:chains {:effect-chains {[0 0] {:active? true :items [(pattern-fx :p :chase :cell)]}}}}))
-          "a cell of patterns only: no point chain at all")
+      (is (nil? (frame-service/get-active-global-effects {:chains {:effect-chains {[0 0] {:active? true :items [(reroute-fx :p {})]}}}}))
+          "a cell of Reroutes only: no point chain at all")
       (is (= [:p] (mapv (comp :id :effect) (:zone-effects (frame-service/render-context state {} (:global show-time/initial-runtime)))))
           "the render context carries them apart"))))
 
 (deftest copy-gets-point-effects-once-test
   (let [half {:effects [{:id :half :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 1.0}}]}
-        cue (circle-cue (pattern-fx :p :alternate :cue :zones [:auto/left :auto/right :group/c :group/d] :source :picture))
+        cue (steps-cue [:auto/left :auto/right :group/c :group/d] :steps [[:auto/left :group/c] [:auto/right :group/d]])
         [out calls] (counting-chains #(render-with cue 0.0 0.0 :global-effects half))]
     (is (= [[:auto/left :group/c]] (keys out)) "A and C lit: one frame under both (S-1)")
     (is (= 1 calls) "one picture, one run of the point chain")))
 
-(deftest throwing-pattern-leaves-the-frames-test
+(deftest throwing-stage-effect-leaves-the-frames-test
   (let [P (the-circle)
-        broken (pattern-fx :broken :chase :cue :zones :auto/left)
-        good (pattern-fx :good :chase :cue :zones [:auto/left :auto/right])]
-    (output-errors/clear!)
-    (is (= {:auto/right P} (render-with (circle-cue broken good) 1.0 1.0)) "the broken one is skipped, the next one runs")
-    (is (some? (get (output-errors/snapshot) [:zone-patterns :cue :broken])) "reported under its id")
-    (is (= {:all P} (render-with (circle-cue broken) 1.0 1.0)) "alone: the frames as they were")
-    (testing "a cell's too"
-      (is (= {:all P} (render-with (circle-cue) 1.0 1.0 :cells [{:cell [2 1] :effect (assoc broken :id :cell-broken)}])))
-      (is (some? (get (output-errors/snapshot) [:zone-patterns :effects :cell-broken]))))
-    (output-errors/clear!)))
+        broken {:id :broken :effect-id :test-throwing-zone-stage :enabled? true :params {}}
+        good (reroute-fx :good {:all :auto/right})]
+    (with-fake-stage! :test-throwing-zone-stage
+      (fn [_ _ _] (throw (ex-info "broken" {})))
+      (fn []
+        (output-errors/clear!)
+        (is (= {:auto/right P} (render-with (circle-cue broken good) 1.0 1.0)) "the broken one is skipped, the next one runs")
+        (is (some? (get (output-errors/snapshot) [:zone-patterns :cue :broken])) "reported under its id")
+        (is (= {:all P} (render-with (circle-cue broken) 1.0 1.0)) "alone: the frames as they were")
+        (testing "a cell's too"
+          (is (= {:all P} (render-with (circle-cue) 1.0 1.0 :cells [{:cell [2 1] :effect (assoc broken :id :cell-broken)}])))
+          (is (some? (get (output-errors/snapshot) [:zone-patterns :effects :cell-broken]))))
+        (output-errors/clear!)))))
 
 (deftest unregistered-cue-stage-item-is-skipped-quietly-test
   (let [P (the-circle)
         gone {:id :gone :effect-id :no-such-effect :enabled? true :params {}}
-        good (pattern-fx :good :chase :cue :zones [:auto/left :auto/right])]
+        good (reroute-fx :good {:all :auto/right})]
     (output-errors/clear!)
     (is (= {:auto/right P} (render-with (circle-cue gone good) 1.0 1.0)) "the next one runs")
     (is (nil? (get (output-errors/snapshot) [:zone-patterns :cue :gone])) "as a cell's is: skipped, not reported")
     (output-errors/clear!)))
-
-(deftest timeline-cue-pattern-loops-with-the-cue-test
-  (let [cue (assoc (timeline-cue {:items [(clip-at 0.0)]})
-                   :loop {:enabled? true :start 0.0 :duration 4.0}
-                   :zone-patterns [(pattern-fx :p :chase :cue :zones [:auto/left :auto/right :group/c :group/d])])
-        zone (fn [beats] (first (keys (render-with cue beats beats))))]
-    (is (= [:auto/left :auto/right :group/c :group/d] (mapv zone [0.0 1.0 2.0 3.0])) "a zone a beat")
-    (is (= [:auto/left :auto/right :group/c] (mapv zone [4.0 5.0 6.0])) "the loop starts it again with the cue")))
 
 (deftest a-loop-that-doesnt-play-doesnt-wrap-the-windows-test
   (let [cue (fn [lp] (assoc (timeline-cue {}) :loop lp))]
@@ -640,51 +640,48 @@
       (is (= {} (render-at (cue lp) 5.0))
           (str (pr-str lp) ": no loop (model/loop-of), as the playhead (cue-timing) has none: beat 5 is past the clip")))))
 
-(deftest cue-and-global-clock-test
+(deftest steps-cue-and-global-clock-test
   (let [P (the-circle)
-        on (fn [clock] (render-with (circle-cue (pattern-fx :p :alternate :cue :clock clock)) 1.0 6.0))]
+        on (fn [clock] (render-with (steps-cue [:auto/left :auto/right] :clock clock) 1.0 6.0))]
     (is (= {:auto/right P} (on :cue)) "the cue's start: beat 1 is step 1 (Z5-Q6 A)")
     (is (= {:auto/left P} (on :global)) "the show's beats: beat 6 is step 6")))
 
-(deftest pattern-steps-on-a-press-test
+(deftest steps-on-a-press-test
   (let [P (the-circle)
-        cue (circle-cue (pattern-fx :p :chase :cue :zones [:auto/left :auto/right :group/c] :step-on :hit))
+        cue (steps-cue [:auto/left :auto/right :group/c] :step-on :hit)
         press (fn [n] {:hit {:count n :beats 0.25 :ms 125.0 :held? false :since-release 0.25 :recent [0.25]}})]
     (is (= {:auto/left P} (render-with cue 7.3 7.3)) "no press: step 0, whatever the beat")
     (is (= {:auto/right P} (render-with cue 7.3 7.3 :pulses (press 1))) "one HIT: one step")
     (is (= {:auto/left P} (render-with cue 7.3 7.3 :pulses (press 3))) "three: round to A again")
-    (testing "a cell's pattern sees the same presses"
-      (is (= {:group/c P} (render-with (circle-cue) 7.3 7.3 :pulses (press 2)
-                                      :cells [{:cell [0 0] :effect (pattern-fx :q :chase :cell :zones [:auto/left :auto/right :group/c] :step-on :hit)}]))))
-    (testing "the steps the patterns are at go with the frames"
-      (is (= {:p 1} (:zone-steps (meta (render-with cue 7.3 7.3 :pulses (press 1)))))))))
+    (testing "the step goes with the frames"
+      (is (= 1 (:target-step (meta (render-with cue 7.3 7.3 :pulses (press 1)))))))))
 
-(deftest no-pattern-renders-as-before-test
+(deftest no-reroute-renders-as-before-test
   (let [cue (circle-cue)
         plain (frame-service/generate-frames-by-zone (dissoc cue :zone-patterns) (at-beats 1.0) {})
         stage-calls (atom 0)
-        pattern-def (effects/get-effect :zone-pattern)]
-    (swap! effects/!effect-registry assoc :zone-pattern
-           (assoc pattern-def :run-zones (fn [& args] (swap! stage-calls inc) (apply (:run-zones pattern-def) args))))
+        reroute-def (effects/get-effect :reroute)]
+    (swap! effects/!effect-registry assoc :reroute
+           (assoc reroute-def :run-zones (fn [& args] (swap! stage-calls inc) (apply (:run-zones reroute-def) args))))
     (try
-      (is (= plain (render-with cue 1.0 1.0)) "no pattern on the cue, none in a cell")
-      (is (= plain (render-with (circle-cue (assoc (pattern-fx :p :alternate :cue) :enabled? false)) 1.0 1.0))
-          "a disabled pattern is none")
+      (is (= plain (render-with cue 1.0 1.0)) "no Reroute on the cue, none in a cell")
+      (is (= plain (render-with (circle-cue (assoc (reroute-fx :p {:all :auto/left}) :enabled? false)) 1.0 1.0))
+          "a disabled Reroute is none")
       (is (zero? @stage-calls) "the stage doesn't even run")
       (is (nil? (meta (render-with cue 1.0 1.0))) "and nothing new rides on the frames")
-      (render-with (circle-cue (pattern-fx :p :alternate :cue)) 1.0 1.0)
+      (render-with (circle-cue (reroute-fx :p {:all :auto/left})) 1.0 1.0)
       (is (= 1 @stage-calls) "an enabled one runs it")
       (finally
-        (swap! effects/!effect-registry assoc :zone-pattern pattern-def)))
+        (swap! effects/!effect-registry assoc :reroute reroute-def)))
     (is (= plain (render-with cue 1.0 1.0 :zone-ctx nil)) "no zone context: the same")))
 
 (deftest item-points-follow-the-stage-test
-  (let [cue (assoc (circle-cue (pattern-fx :p :chase :cue :zones [:auto/left :auto/right])) :items
+  (let [cue (assoc (circle-cue (reroute-fx :p {:all :auto/right})) :items
                    [{:id :ring :type :preset :preset-id :circle :enabled? true :effects []}])
         out (frame-service/generate-frames-by-zone cue (at-beats 1.0) {:item-points? true :zone-ctx every-ref-ctx
                                                                   :global-ctx (at-beats 1.0)})]
     (is (= [[:ring {:auto/right (count (:auto/right out))}]] (:item-points (meta out)))
-        "an editor's \"Most points\" finds the item where the pattern put it")))
+        "an editor's \"Most points\" finds the item where the Reroute put it")))
 
 (deftest split-clip-renders-as-the-whole-test
   (let [whole {:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
@@ -767,9 +764,9 @@
 (defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
 
 (deftest show-look-runs-between-the-zone-stage-and-the-grid-test
-  (testing "the cue's Alternate moves its picture, then the show's look (a translate) runs, then the grid's Scale"
+  (testing "the cue's Reroute moves its picture, then the show's look (a translate) runs, then the grid's Scale"
     (let [P (the-circle)
-          cue (circle-cue (pattern-fx :cue-p :alternate :cue))
+          cue (circle-cue (reroute-fx :cue-p {:all :auto/left}))
           look [{:offset 0.0 :cells [[0 1]]
                  :effects [{:id :t :effect-id :translate :enabled? true :params {:x 0.1 :y 0.0}}]}]
           grid {:effects [{:id :s :effect-id :scale :enabled? true :params {:x-scale 1.2 :y-scale 1.0 :uniform? false}}]}
@@ -787,13 +784,13 @@
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
         master (assoc (faders/master-cell) :active? true)
         rainbow {:active? true :items [{:id :hu :effect-id :hue-shift :enabled? true :params {:degrees 60.0}}]}
-        hop {:active? true :items [(pattern-fx :hop :chase :cell)]}
+        hop {:active? true :items [(reroute-fx :hop {:auto/left :auto/right})]}
         state {:chains {:effect-chains {[0 1] scale [5 5] hop [0 3] master [6 0] rainbow}}
                :vibe-runtime {:fx-on [[0 1] [5 5] [0 3]]}}
         {:keys [live-cells global-effects] :as grid} (frame-service/show-grid state)]
     (is (= #{[0 3] [6 0]} live-cells) "the FX set's cells are left out, but the one holding a Master")
     (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
-    (is (not (contains? grid :zone-effects)) "the FX set's zone patterns aren't its: the live grid's stay on a show's frames (S-1)")
+    (is (not (contains? grid :zone-effects)) "the FX set's Reroutes aren't its: the live grid's stay on a show's frames (S-1)")
     (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
 
 (deftest ilda-item-follows-cue-time-test
@@ -1067,4 +1064,4 @@
 
 (deftest a-cue-without-steps-carries-no-step-test
   (is (nil? (meta (render-with (circle-cue) 1.0 1.0))) "no :target-step, no meta")
-  (is (not (contains? (meta (render-with (circle-cue (pattern-fx :p :alternate :cue)) 1.0 1.0)) :target-step))))
+  (is (not (contains? (meta (render-with (circle-cue (reroute-fx :p {:all :auto/left})) 1.0 1.0)) :target-step))))

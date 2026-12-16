@@ -162,8 +162,8 @@
   ^double [x] (* cue-timing/beats-per-bar (Math/floor (/ (double x) cue-timing/beats-per-bar))))
 
 (defn stage-effect-on?
-  "Does show move its pictures with target steps or an enabled zone
-   pattern? A recorded clip has one fixed target (target steps Q8)."
+  "Does show move its pictures with target steps or an enabled Reroute?
+   A recorded clip has one fixed target (target steps Q8)."
   [show]
   (boolean (or (some? (:target-steps show)) (some chains/item-enabled? (:zone-patterns show)))))
 
@@ -183,7 +183,7 @@
       (and (empty? rts) (not arm?)) "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."
       (and off (not (playback/chases? show)))
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." off (ex/bpm state))
-      (stage-effect-on? show) "This show moves its pictures with steps, a zone pattern or a Reroute, so it can't be recorded into."
+      (stage-effect-on? show) "This show moves its pictures with steps or a Reroute, so it can't be recorded into."
       :else (when-not show-id "Open a show in the timeline editor to record."))))
 
 (defn- count-in-beat

@@ -20,7 +20,6 @@
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-effects :as ze]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.state.extractors :as ex]
             [laser-show.input.store :as store]
@@ -41,8 +40,7 @@
 
 (defn get-active-global-effects
   "The effects grid's active point effects in state as one chain, or nil;
-   without the cells in the set except. Zone patterns and Reroutes aren't
-   point effects (get-active-zone-effects)."
+   without the cells in the set except. Reroutes aren't point effects (get-active-zone-effects)."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (let [effect-chains (get-in state [:chains :effect-chains] {})]
@@ -61,8 +59,7 @@
            {:effects active-effects}))))))
 
 (defn get-active-zone-effects
-  "The effects grid's zone-stage effects that run (zone patterns and
-   Reroutes), [{:cell :effect} …], each enabled one in a cell that is on,
+  "The effects grid's zone-stage effects that run (Reroutes), [{:cell :effect} …], each enabled one in a cell that is on,
    in reading order: row, then column, then chain order."
   [state]
   (into []
@@ -75,7 +72,7 @@
 (defn show-grid
   "The effects grid as a show that plays its own recorded look gets it:
    {:live-cells :global-effects}, the point chain without the live FX set's
-   cells, except a cell holding a Master. Zone patterns stay as on every cue."
+   cells, except a cell holding a Master. Reroutes stay as on every cue."
   [state]
   (let [chains (get-in state [:chains :effect-chains] {})
         except (into #{} (remove #(faders/holds-master? (get chains %))) (get-in state [:vibe-runtime :fx-on]))]
@@ -84,14 +81,9 @@
 
 (defn zone-ctx
   "What every cue's zone stage shares in one tick (zones plan Z5): the
-   rig's refs and lasers from the tick's routing (zone-remap/routing-ctx)
-   and the pattern pads' live style (nil As set, :off, a style)."
-  [routing live-style]
-  (assoc (zone-remap/routing-ctx routing) :live-style live-style))
-
-(defn- state-zone-ctx
-  [state beats]
-  (zone-ctx (rig/routing (rig/routing-inputs state)) (zone-patterns/live-style state beats)))
+   rig's refs from the tick's routing (zone-remap/routing-ctx)."
+  [routing]
+  (zone-remap/routing-ctx routing))
 
 (defn render-context-with-inputs
   "What every cue's render in one tick shares, made once per tick by the
@@ -118,7 +110,7 @@
    (render-context state input-values global-clock nil))
   ([state input-values global-clock pulses]
    (render-context state input-values global-clock pulses
-                   (state-zone-ctx state (double (:effective-beats global-clock)))))
+                   (zone-ctx (rig/routing (rig/routing-inputs state)))))
   ([state input-values global-clock pulses zone-ctx]
    (render-context-with-inputs state (faders/with-faders input-values (get-in state [:config :input :macro-map]))
                                global-clock pulses zone-ctx)))
@@ -246,33 +238,32 @@
                inner)))
          tracks)))
 
-(defn- stage-patterns
+(defn- stage-effects
   [cue-chain timing-ctx zone-effects global-ctx]
   (into (into []
               (comp (filter chains/item-enabled?)
                     (filter #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))))
-                    (map (fn [fx] {:id (:id fx) :key [:zone-patterns :cue (:id fx)] :effect fx :timing timing-ctx})))
+                    (map (fn [fx] {:key [:zone-patterns :cue (:id fx)] :effect fx :timing timing-ctx})))
               (:zone-patterns cue-chain))
         (map (fn [{:keys [effect]}]
-               {:id (:id effect) :key [:zone-patterns :effects (:id effect)] :effect effect :timing global-ctx}))
+               {:key [:zone-patterns :effects (:id effect)] :effect effect :timing global-ctx}))
         zone-effects))
 
 (defn- run-zone-stage
-  [frames patterns ctx]
-  (reduce (fn [acc {:keys [id key effect timing]}]
+  [frames stage-fx ctx]
+  (reduce (fn [acc {:keys [key effect timing]}]
             (try
               (let [params (effects/resolve-effect-params effect timing)
                     run-zones (:run-zones (effects/get-effect (:effect-id effect)))
-                    {:keys [frames step f]} (run-zones (:frames acc) params ctx)]
+                    {:keys [frames f]} (run-zones (:frames acc) params ctx)]
                 (output-errors/ok! key)
                 (cond-> (assoc acc :frames frames)
-                  (and (some? id) (some? step)) (assoc-in [:steps id] step)
                   f (update :fs conj f)))
               (catch Throwable e
                 (output-errors/report! key e)
                 acc)))
-          {:frames frames :steps {} :fs []}
-          patterns))
+          {:frames frames :fs []}
+          stage-fx))
 
 (defn- no-light? [item] (contains? takes/no-light-types (:type item)))
 
@@ -364,7 +355,7 @@
 (defn generate-frames-by-zone
   "A cue's frames, {target frame}: items as targets/resolve-item sends them
    (the cue's own target at its step), the zone stage, the global point
-   effects. Meta :zone-steps from patterns, :target-step k from steps."
+   effects. Meta :target-step k from steps."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
@@ -423,16 +414,15 @@
                             (merge-key-frames item-key-frames))
          grid-ctx (when (or global-effects (seq zone-effects))
                     (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
-         patterns (stage-patterns cue-chain timing-ctx zone-effects grid-ctx)
-         stage (when (seq patterns)
-                 (run-zone-stage combined-by-zone patterns (merge zone-ctx (step-clock timing-ctx global-ctx))))
-         steps (:steps stage)
+         stage-fx (stage-effects cue-chain timing-ctx zone-effects grid-ctx)
+         stage (when (seq stage-fx)
+                 (run-zone-stage combined-by-zone stage-fx zone-ctx))
          staged (if stage (:frames stage) combined-by-zone)
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
-       (or item-points? (seq steps) ts)
+       (or item-points? ts)
        (with-meta (cond-> {}
                     item-points? (assoc :item-points (reduce zone-remap/rekey-item-points
                                                              (into []
@@ -441,7 +431,6 @@
                                                                              [(:id item) (update-vals by-zone count)])))
                                                                    (map vector items item-key-frames))
                                                              (:fs stage)))
-                    (seq steps) (assoc :zone-steps steps)
                     ts (assoc :target-step target-step))))))
 
 (defn- ref-frames
