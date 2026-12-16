@@ -222,6 +222,7 @@
    :cue-chain/set-name "Rename Cue"
    :cue-chain/set-target "Change Cue Target"
    :cue-chain/set-item-target "Change Target"
+   :cue-chain/set-speed "Change Cue Speed"
    :cue-chain/update-preset-param "Edit Preset"
    :cue-chain/update-preset-param-from-text "Edit Preset"
    :cue-chain/update-preset-color "Change Preset Color"

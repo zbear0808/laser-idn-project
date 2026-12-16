@@ -320,6 +320,7 @@
   (let [preset {:state (test-state) :col 0 :row 0 :item-id item-id}
         valid (assoc (valid-events)
                      :cue-chain/set-item-target {:state (test-state) :col 0 :row 0 :item-id item-id :target :auto/left}
+                     :cue-chain/set-speed {:state (test-state) :col 0 :row 0 :value 2.0}
                      :cue-chain/update-preset-param (assoc preset :param-key :size :value 2.0)
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")

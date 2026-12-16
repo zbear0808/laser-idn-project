@@ -576,3 +576,38 @@
                      :on-text-event on-text-event
                      :modulator-event-base modulator-event-base
                      :label-width param-controls/default-label-width})))}))
+
+(defn knob-number-control
+  "A number that may follow a knob (a MIDI CC, OSC or Fader), as a cue's Speed:
+   label, ∿ (#mod-knob-<owner>-<field>) and the number's field
+   (#<owner>-<field>), or the knob's type and its own fields. event is the
+   change event each sends (:value or :text for the number; :knob-toggle?,
+   :mod-type or :mod-param-key for the knob); param-spec gives the number's
+   :min, :max and :default."
+  [{:keys [owner field label value param-spec event]}]
+  (let [knob? (map? value)
+        knob-base (assoc event :param-key owner :mod-field field)
+        knob-event (assoc knob-base :knob-toggle? true)
+        number (if (number? value) (double value) (double (:default param-spec)))]
+    {:fx/type :v-box
+     :spacing 4
+     :children (filterv some?
+                        [{:fx/type :h-box
+                          :spacing 6
+                          :alignment :center-left
+                          :children [{:fx/type :label :text label}
+                                     (knob-toggle knob-event knob?)
+                                     (if knob?
+                                       {:fx/type modulator-type-selector
+                                        :current-type (:type value)
+                                        :on-select-event knob-base}
+                                       {:fx/type param-controls/number-field
+                                        :id (id-part knob-base)
+                                        :text (format "%.2f" number)
+                                        :pref-width 50
+                                        :event event})]}
+                         (when knob?
+                           {:fx/type modulator-params-editor
+                            :modulator-config value
+                            :on-param-change-event knob-base
+                            :param-spec (select-keys param-spec [:min :max])})])}))

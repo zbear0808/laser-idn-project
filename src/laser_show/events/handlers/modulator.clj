@@ -144,7 +144,10 @@
   [mod-type key]
   (u/seek #(= key (:key %)) (reg/get-params mod-type)))
 
-(defn- field-value
+(defn field-value
+  "The value event sets a modulator's field-def to: a typed :text parsed to
+   its type (the number clamped to :mod-param-min and :mod-param-max), or
+   :value or :fx/event when it is that type's; nil when it sets nothing."
   [{:keys [type choices]} event]
   (if (or (:mod-text-field? event) (:text-field? event))
     (let [text (:text event)]
