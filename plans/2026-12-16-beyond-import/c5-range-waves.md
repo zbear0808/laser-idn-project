@@ -1,6 +1,6 @@
 # C5: time waves in a modulator's settings (range-waves)
 
-**Status:** In progress (2026-12-16)   **Last verified against:** a203f1b3   Lane brief, tier 1; the overview's row C5.
+**Status:** Done (5de19dec..b796623d; the integrator merges it)   **Last verified against:** a203f1b3   Lane brief, tier 1; the overview's row C5.
 
 **Now.** A modulator's setting marked `:knob?` (`modulators.clj:37-38`, `:47`, `:50`; cached by `modulator_registry.clj:44-46`, read by `knob-fields` `:111-116`) may hold a config only when `knob?` says it's `:external` (`modulation.clj:68-73`). `knob-value` (`:153-158`) reads anything else, a Sine included, as the setting's registry default, so `{:type :sine :max {:type :sine …}}` plays with Max 1.0 (pinned today by `spread-test/a-deeper-or-per-point-knob-reads-the-default-test`). The handler refuses a non-external type for a `:mod-field` (`events/handlers/modulator.clj:103-109`), and the editor lists only `:external` types in a setting's selector (`modulator_param_control.clj:58`).
 
@@ -26,3 +26,8 @@
 **Tests.** `spread-test/a-wave-sets-a-sines-max-test`, `…/setting-waves-resolve-once-a-frame-test`, `…/a-deeper-or-per-point-knob-reads-the-default-test` (Sine leaves its bad list); `modulator-handlers-test/a-field-takes-a-knob-or-a-wave-test`; `registry-property-test` (random knobs may be waves); `open-sweep-test` (its Reveal's Start becomes a Sine whose Max is a wave); `modulator-editor-test/a-wave-on-max-follows-the-beat-test`; `modulator-param-control-test`. Contact sheets before and after.
 
 ## As built
+Commits: 5de19dec brief; a56a4fb8 modulation (`setting-categories`, `setting-source?`; `knob-value`, `spreads?`); 913c9eba the handler; a5cc57b9 the editor (the selector's `:categories`, no Spread/Across in a setting's wave, the tooltip); b796623d docstring lengths.
+Red first, then green: `spread-test` (9 assertions: Max read 1.0), `modulator-handlers-test/a-field-takes-a-knob-or-a-wave-test` (3 failures, 2 errors), `modulator-editor-test/a-wave-on-max-follows-the-beat-test` (2 failures, 3 errors). Green: spread, modulation, effects, effects-pin (golden unchanged), registry-property (and 25 seeds), open-sweep, modulator-handlers, modulator-param-control, comments, or-defaults; UI modulator-editor and cue-speed (27 tests); kondo and reflection clean.
+Contact sheets, `debug-output/c5-before.png` and `c5-after.png` (the Y Oscillator above on a horizontal line, beats 0–4): before, the same amplitude in every column (Min and Max read their defaults); after, it shrinks to 0.1 at beat 2 and swells back to 0.5 at beat 4.
+Deviations: the handler `events/handlers/modulator.clj` isn't in §10's list (it serves the Min/Max editor; no lane owns it). The table's first row was 1.0 in the first draft: the sawtooth ramps down, so it's 2.0.
+Left: a cue's Speed stays knob-only; BEYOND's keyed amplitude (19 of 22 kind-18 items) isn't periodic, so the converter writes the nearest wave or a Decay.
