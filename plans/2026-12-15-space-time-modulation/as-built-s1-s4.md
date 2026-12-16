@@ -47,7 +47,13 @@
 - **New knob ids.** The UI test uses Intensity's Amount, so its id is `#mod-knob-amount-max`, not `#mod-knob-x-scale-max`.
 - **No scorecard metrics.** The brief forbids a lane running the scorecard, and a metric without a baseline fails it, so `:reveal`, `:chain-spread` and `:chain-knob` are left to the integrator (reply, Requests).
 - **Files outside the lane table:** `events/handlers/history.clj` and `events/show_lock.clj` (one line each, as §6 asks), with their tests' valid-event tables (`history_handlers_test.clj`, `show_lock_test.clj`); `modulator_handlers_test.clj`'s Square defaults gain `:spread 0.0 :across :points`.
-- **Offline render reads a Speed knob with no input.** `offline_render.clj` calls `show-time/step` with nil inputs, so a knob Speed reads its knob's value at no CC (its Min) in the export and the contact sheet; a number Speed applies. S5 owns that file.
+- **Offline render reads the values it is given** (review fix): `offline_render.clj` passes `{:input-values inputs}` to `show-time/step`, so a knob Speed plays in an export or contact sheet as live (`offline-render-test/a-speed-knob-reads-the-values-given-test`).
+
+## Review fixes (review-modulation.md #1–#3)
+
+- #1, offline render: above. Red: two assertions failed (the knob played at its Min); green after.
+- #2, Across shows when Spread follows a knob: the editor reads `mod/spreads?` (`modulator-editor-test/across-shows-when-spread-follows-a-knob-test`; red: timed out on a hidden Across).
+- #3, `spreads?` treats a knob in `:spread` as spreading, so `config-requires-per-point?` and `reads-time-per-point?` hold for a raw config too (`modulation-test/a-spread-knob-spreads-test`; red: three assertions).
 
 ## param-automation P8
 
