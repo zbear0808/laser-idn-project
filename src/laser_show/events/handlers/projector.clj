@@ -363,6 +363,12 @@
     (assoc updates :scan-rate rate)
     (dissoc updates :scan-rate)))
 
+(defn- clamp-lead-update
+  [updates]
+  (if-let [lead (fields/clamp-lead-ms (:lead-ms updates))]
+    (assoc updates :lead-ms lead)
+    (dissoc updates :lead-ms)))
+
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
   (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
@@ -379,9 +385,7 @@
                   (clamp-scan-rate-update descriptor)
 
                   (contains? updates :lead-ms)
-                  (as-> u (if-let [lead (fields/clamp-lead-ms (:lead-ms u))]
-                            (assoc u :lead-ms lead)
-                            (dissoc u :lead-ms))))
+                  clamp-lead-update)
         follow-host (fn [p]
                       (let [[kind _ s] (:stable-id p)]
                         (if (and (contains? updates :host) (= :host kind))

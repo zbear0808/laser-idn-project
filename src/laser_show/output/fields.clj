@@ -1,7 +1,8 @@
 (ns laser-show.output.fields
   "Driver field specs the built-in drivers share (docs/OUTPUT_DRIVERS.md
    §1), and the range check that reads a spec's :min and :max. Pure data,
-   so a view, a handler and a driver may each require it.")
+   so a view, a handler and a driver may each require it."
+  (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (def port
   "A network port field: a whole number 1–65535. A driver adds its
@@ -26,5 +27,5 @@
   "x rounded and clamped to lead-ms's range, or nil when x isn't a finite
    number."
   [x]
-  (when (and (number? x) (Double/isFinite (double x)))
-    (-> (Math/round (double x)) (max (:min lead-ms)) (min (:max lead-ms)))))
+  (when-let [d (cue-timing/finite x)]
+    (-> (Math/round (double d)) (max (:min lead-ms)) (min (:max lead-ms)))))
