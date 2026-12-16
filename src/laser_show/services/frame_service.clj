@@ -79,12 +79,6 @@
     {:live-cells (into #{} (keep (fn [[cell chain]] (when (and (:active? chain) (not (contains? except cell))) cell))) chains)
      :global-effects (get-active-global-effects state except)}))
 
-(defn zone-ctx
-  "What every cue's zone stage shares in one tick (zones plan Z5): the
-   rig's refs from the tick's routing (zone-remap/routing-ctx)."
-  [routing]
-  (zone-remap/routing-ctx routing))
-
 (defn render-context-with-inputs
   "What every cue's render in one tick shares, made once per tick by the
    show clock: {:input-values :pulses :global-effects :zone-effects :zone-ctx
@@ -110,7 +104,7 @@
    (render-context state input-values global-clock nil))
   ([state input-values global-clock pulses]
    (render-context state input-values global-clock pulses
-                   (zone-ctx (rig/routing (rig/routing-inputs state)))))
+                   (zone-remap/routing-ctx (rig/routing (rig/routing-inputs state)))))
   ([state input-values global-clock pulses zone-ctx]
    (render-context-with-inputs state (faders/with-faders input-values (get-in state [:config :input :macro-map]))
                                global-clock pulses zone-ctx)))

@@ -13,6 +13,7 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
@@ -77,7 +78,7 @@
   (let [pulses (show-time/pulse-view runtime)
         global (:global runtime)
         routing (rig/routing (rig/routing-inputs state))
-        zone-ctx (frame-service/zone-ctx routing)
+        zone-ctx (zone-remap/routing-ctx routing)
         {:keys [cues] :as rendered} (render state inputs global (show-time/active-runs state runtime) pulses zone-ctx
                                              (:recording runtime))
         composed (frame-service/laser-frames cues routing)]
