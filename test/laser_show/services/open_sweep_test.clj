@@ -95,6 +95,8 @@
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
+               (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
+                                                               :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
                                                 (sweep-reroute cell-reroute-id)]})
@@ -186,7 +188,8 @@
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
-                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
+                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
+                     "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
