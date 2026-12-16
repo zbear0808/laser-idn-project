@@ -2,7 +2,8 @@
   "The shape presets: each a name, category, parameter specs and a
    :generator of params, or a :timed-generator of params and the item's
    timing context; :clip-beats is a new timeline clip's length."
-  (:require [laser-show.animation.fonts :as fonts]
+  (:require [laser-show.animation.abstraction :as abstraction]
+            [laser-show.animation.fonts :as fonts]
             [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.text :as text]
@@ -146,6 +147,14 @@
                      gen/abstract-parameters)
    :timed-generator gen/abstract-frame})
 
+(def preset-abstraction
+  {:id :abstraction
+   :name "Abstraction"
+   :category :abstract
+   :parameters (into (color-params "Color" [1.0 1.0 1.0])
+                     abstraction/parameters)
+   :timed-generator abstraction/abstraction-frame})
+
 (def all-presets
   "Vector of all available presets."
   [preset-circle
@@ -158,7 +167,8 @@
    preset-horizontal-line
    preset-ilda
    preset-text
-   preset-abstract])
+   preset-abstract
+   preset-abstraction])
 
 (def presets-by-id
   "Map of preset ID to preset definition."
