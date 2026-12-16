@@ -19,6 +19,7 @@ Branch `own-content/p0-p2`, from `beyond-gaps/plans` (`03659721`). Plan: [`00-pl
 | fix | `6d705db9` | the Text box shows and edits the typed text (`text/box-text`); `#param-text-drawn` says what the font draws when that differs (content review should-fix 1) |
 | fix | `eea56846` | NewStroke's glyphs are a map decoded as the namespace loads, not a delay the first Text tick forced (nit 2) |
 | fix | `6f8238be` | `shown-text` and the still-frame cache take `box-text` first, so a long `:text` is cut to 64 code points before folding or caching (nit 3) |
+| fix | `2df9a239` | a cache hit cuts nothing: only a `:text` over 64 chars is cut, so `text-still-hit` is back to 4,594 B/call (5,178 after `6f8238be`; baseline 4,138, limit 4,759; escape analysis off, this Mac) |
 
 ## Tests run (focused only, as the brief says)
 
