@@ -101,7 +101,7 @@ P2
 
 Invariants: defaults give exactly today's value at every point; otherwise the read position is in [0, 1); the keyframe lookup stays clamp.
 
-An effect file (`Red.edn`): `{:type :effects-cell :name "Red" :data {:name "Red" :active? false :items [{:type :effect :effect-id :set-color …}]}}`. It reads with `clipboard/<-system-text`'s checks; loaded, its ids are fresh and `:active?` is kept as saved.
+An effect file (`Red.edn`): `{:type :effects-cell :name "Red" :data {:name "Red" :items [{:type :effect :effect-id :set-color …}]}}`. It reads with `clipboard/<-system-text`'s checks; loaded, its ids are fresh and it is off.
 
 The examples index (`resources/examples/effects/index.edn`): `[{:id :color-1 :name "Color 1" :effects [{:file "Red.edn" :cell [0 0]} …]} …]`, grid order (row, then column).
 
