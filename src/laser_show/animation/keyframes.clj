@@ -25,8 +25,7 @@
    :time-unit :beats
    :loop-mode :loop
    :edge-behavior :clamp
-   :normalize? true
-   :repeats 1.0})
+   :normalize? true})
 
 (def ^:private setting-valid?
   {:driver #{:time :point-index :pos-x :pos-y :radial}
@@ -34,17 +33,7 @@
    :time-unit #{:beats :seconds}
    :loop-mode #{:loop :once}
    :edge-behavior #{:clamp :wrap}
-   :normalize? boolean?
-   :repeats #(when-let [r (cue-timing/positive %)] (<= (double r) 64.0))})
-
-(defn valid-setting?
-  "Is v a value an edit may give setting k: one default-config's setting
-   may hold (:repeats a finite number in (0, 64]); any v for a setting
-   default-config doesn't hold."
-  [k v]
-  (if-let [valid? (setting-valid? k)]
-    (boolean (valid? v))
-    true))
+   :normalize? boolean?})
 
 (defn- settings-filled
   [km]
@@ -123,39 +112,12 @@
     :back (u/fmod (+ position (calculate-time-position config context)) 1.0)
     position))
 
-(defn repeated-position
-  "position, a spatial driver's place, read with the profile repeated
-   repeats times along the shape: position itself at 1.0, else
-   frac(repeats * position), where a copy's end reads 1.0, as one copy's does."
-  ^double [^double repeats ^double position]
-  (if (== repeats 1.0)
-    position
-    (let [x (* repeats position)
-          f (u/fmod x 1.0)]
-      (if (and (zero? f) (pos? x)) 1.0 f))))
-
-(defn repeats?
-  "Does keyframe animation config repeat its spatial profile along the shape:
-   a spatial :driver whose :repeats is a number other than 1.0? Any other
-   :repeats, missing or not, is one copy."
-  [config]
-  (let [r (:repeats config)]
-    (and (spatial-driver? (:driver config)) (number? r) (not (== (double r) 1.0)))))
-
-(defn spatial-position
-  "The 0..1 position a spatial keyframe animation reads at the context's
-   point: its place, repeated when it repeats?, then scrolled by its :moves."
-  ^double [{:keys [driver] :as config} context]
-  (let [place (calculate-spatial-position driver context config)]
-    (moving-position config context
-                     (if (repeats? config) (repeated-position (double (:repeats config)) place) place))))
-
 (defn get-keyframe-position
-  "The position in 0..1 a keyframe animation reads: spatial-position for a
-   spatial :driver, else time."
+  "The position in 0..1 a keyframe animation reads: spatial for a spatial
+   :driver, scrolled when it moves, else time."
   ^double [{:keys [driver] :as config} context]
   (if (spatial-driver? driver)
-    (spatial-position config context)
+    (moving-position config context (calculate-spatial-position driver context config))
     (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes
