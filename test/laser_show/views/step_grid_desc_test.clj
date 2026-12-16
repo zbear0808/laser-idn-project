@@ -5,12 +5,16 @@
    laser-show.ui-test.step-grid-test's."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.events.core :as events]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.vibes :as vibe-subs]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]))
+            [laser-show.views.components.grid-cell :as grid-cell]
+            [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog])
+  (:import [javafx.scene.input MouseButton MouseEvent]
+           [javafx.scene.layout Region]))
 
 (defn- steps-path [& ks] (into [:chains :cue-chains [0 0] :target-steps] ks))
 
@@ -98,3 +102,22 @@
     (is (= "This cue has no steps." (:text (desc/by-id tree "step-grid-missing"))))
     (is (nil? (desc/by-id tree "step-grid-body")))
     (is (some? (desc/by-id tree "step-grid-close")))))
+
+(defn- badge-click
+  [button]
+  (let [badge (doto (Region.) (.setUserData [0 0]))]
+    (.copyFor (MouseEvent. MouseEvent/MOUSE_CLICKED 1.0 2.0 1.0 2.0 button (int 1)
+                           false false false false (= button MouseButton/PRIMARY) false (= button MouseButton/SECONDARY)
+                           true false true nil)
+              badge badge)))
+
+(deftest the-steps-badge-takes-only-its-left-click-test
+  (let [sent (atom [])]
+    (with-redefs [events/dispatch! #(swap! sent conj %)]
+      (let [left (badge-click MouseButton/PRIMARY)
+            right (badge-click MouseButton/SECONDARY)]
+        (#'grid-cell/open-steps! left)
+        (#'grid-cell/open-steps! right)
+        (is (.isConsumed ^MouseEvent left) "a left click opens the steps and goes no further")
+        (is (= [{:event/type :step-grid/open :cue-key [0 0]}] @sent) "only the left click opens them")
+        (is (not (.isConsumed ^MouseEvent right)) "a right click goes on to the cell")))))
