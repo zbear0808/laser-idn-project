@@ -1,7 +1,7 @@
 (ns laser-show.state.cell-file-test
   "A cue saved as plain EDN, with the .ild files it plays beside it
    (plans/2026-12-13-cue-browser/00-plan.md P2), and an effects cell
-   (plans/2026-12-16-quickfx-effects/00-plan.md P2)."
+   (plans/2026-12-16-quickfx-effects/00-plan.md@c57244c3 P2)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]

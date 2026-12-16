@@ -1,5 +1,5 @@
 (ns laser-show.quickfx-import
-  "Ship BEYOND's QuickFX effects (plans/2026-12-16-quickfx-effects/00-plan.md P2): (import! dir)
+  "Ship BEYOND's QuickFX effects (plans/2026-12-16-quickfx-effects/00-plan.md@c57244c3 P2): (import! dir)
    reads proj-beyond-fb's convert-quickfx-idn projects in dir (NN-<bank>.zip, each with its
    .import-report.json) and writes, under resources/examples/effects/, an effect file per cell
    its report doesn't call blocked, the index and SOURCES.md; (default-show!) then puts
