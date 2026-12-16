@@ -1,6 +1,7 @@
 (ns laser-show.views.components.visual-editors.scale-canvas
-  "The scale canvas: a rectangle scaled about its centre by 8 handles (uniform with
-   :uniform?), negative to mirror; right-click resets to 1.0, arrow keys nudge."
+  "The scale canvas: a rectangle scaled about its centre by 8 handles, negative to
+   mirror; with :uniform? every handle sets both axes to one scale, as the effect then
+   scales Y by X. Right-click resets, arrow keys nudge."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -123,32 +124,30 @@
 (defn- calculate-new-scale
   [handle-id mx my cx cy base-size max-size x-scale y-scale uniform?]
   (let [[wx wy] (canvas-to-world mx my cx cy)
-        handle-def (u/seek #(= (:id %) handle-id) handle-defs)
-        axis (:axis handle-def)
+        {:keys [axis pos-fn]} (u/seek #(= (:id %) handle-id) handle-defs)
+        [side-x side-y] (pos-fn 1 1)
         base-pixel-size (* base-size max-size)
-        raw-x-scale (if (pos? base-pixel-size)
-                      (/ (Math/abs wx) base-pixel-size)
-                      1.0)
-        raw-y-scale (if (pos? base-pixel-size)
-                      (/ (Math/abs wy) base-pixel-size)
-                      1.0)
-        x-sign (if (neg? wx) -1 1)
-        y-sign (if (pos? wy) 1 -1)
-        [new-x new-y]
-        (if uniform?
-          (let [avg-scale (/ (+ raw-x-scale raw-y-scale) 2.0)]
-            [(* x-sign (clamp-scale avg-scale))
-             (* y-sign (clamp-scale avg-scale))])
-          (case axis
-            :x [(* x-sign (clamp-scale raw-x-scale)) y-scale]
-            :y [x-scale (* y-sign (clamp-scale raw-y-scale))]
-            :both [(* x-sign (clamp-scale raw-x-scale))
-                   (* y-sign (clamp-scale raw-y-scale))]))]
-    [new-x new-y]))
+        along (fn [w side]
+                (if (and (pos? base-pixel-size) (not (zero? side)))
+                  (clamp-scale (/ w (* side base-pixel-size)))
+                  1.0))
+        new-x (along wx side-x)
+        new-y (along wy side-y)]
+    (if uniform?
+      (let [v (case axis
+                :x new-x
+                :y new-y
+                :both (/ (+ new-x new-y) 2.0))]
+        [v v])
+      (case axis
+        :x [new-x y-scale]
+        :y [x-scale new-y]
+        :both [new-x new-y]))))
 
 (defn scale-canvas
   "The scale canvas at :x-scale :y-scale (-5 to 5): :margin px around the reach of scale
-   2.5, :pick-radius px to pick a handle; :on-scale-change gets :x-scale :y-scale."
+   2.5, :pick-radius px to pick a handle; :on-scale-change gets the new scales as :x and
+   :y (a spatial-params event's), :on-reset is sent as it is."
   [{:keys [width height margin pick-radius x-scale y-scale uniform? on-scale-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)
@@ -203,9 +202,7 @@
                                                  base-size max-size x y uniform?)]
           {:preview-value {:x new-x :y new-y}
            :dispatch (when on-scale-change
-                       (assoc on-scale-change
-                              :x-scale new-x
-                              :y-scale new-y))}))
+                       (assoc on-scale-change :x new-x :y new-y))}))
 
       :on-hover
       (fn [mx my state _drag-info]
@@ -230,13 +227,10 @@
                           KeyCode/DOWN  [0 (- step)])
                 [new-x new-y]
                 (if uniform?
-                  (let [delta (if (not= dx 0) dx dy)]
-                    [(clamp-scale (+ x delta))
-                     (clamp-scale (+ y delta))])
+                  (let [v (clamp-scale (+ x (if (not= dx 0) dx dy)))]
+                    [v v])
                   [(clamp-scale (+ x dx))
                    (clamp-scale (+ y dy))])]
             {:dispatch (when on-scale-change
-                         (assoc on-scale-change
-                                :x-scale new-x
-                                :y-scale new-y))
+                         (assoc on-scale-change :x new-x :y new-y))
              :consumed? true})))})))

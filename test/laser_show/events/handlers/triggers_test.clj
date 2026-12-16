@@ -36,11 +36,11 @@
            (get-in result [:state :trigger-runtime :held-inputs])))))
 
 (deftest bound-agrees-with-handle-input-test
-  (let [state {:config {:input {:trigger-map {{:source :keyboard :id :a} {:type :stop-all}
-                                              {:source :keyboard :id :b} {:type :stop-all}
+  (let [state {:config {:input {:trigger-map {{:source :keyboard :id :a} {:type :tap-tempo}
+                                              {:source :keyboard :id :b} {:type :tap-tempo}
                                               {:source :keyboard :id :c} {:type :tap-tempo}}}}}]
-    (doseq [[id expected] [[:a :transport/stop]
-                           [:b :transport/stop]
+    (doseq [[id expected] [[:a :timing/tap-tempo]
+                           [:b :timing/tap-tempo]
                            [:c :timing/tap-tempo]
                            [:d nil]
                            [:e nil]]]
@@ -734,7 +734,7 @@
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :zone-step/press
-    :transport/stop :timing/tap-tempo
+    :timing/tap-tempo
     :recording/toggle :recording/capture})
 
 (defn- c-forbidden?
@@ -758,7 +758,7 @@
   []
   (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
     (concat
-     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-step :stop-all
+     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-step
                  :tap-tempo :record :capture :no-such-type]
            target targets
            behavior [nil :momentary :follow]]

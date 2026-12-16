@@ -8,7 +8,7 @@ A Clojure desktop app for running laser shows on several projectors over the ILD
 
 **Lasers can blind people and start fires.** This is alpha software. It is not a safety system and has no audience-scanning safety: it does not calculate exposure limits, detect a stopped or slow beam, or know where your scanners really point. Its safety zone clips only what it sends.
 
-Use a projector with a hardware interlock, an emergency stop within reach, and scan-fail protection. Start at low power with a beam stop, and leave a margin around every zone. Stop streaming and BLACKOUT are software controls: if the app, the computer or the network stops, what the projector shows is up to the projector.
+Use a projector with a hardware interlock, an emergency stop within reach, and scan-fail protection. Start at low power with a beam stop, and leave a margin around every zone. Stop streaming, E-STOP and BLACKOUT are software controls: if the app, the computer or the network stops, what the projector shows is up to the projector.
 
 Never scan an audience unless you are qualified and it is legal where you are (in the US it needs an FDA variance). Provided without warranty (GPL-3.0 §15–16); you are responsible for how you use it.
 
@@ -55,7 +55,7 @@ From a fresh install to a beam, with the laser at low power and pointed somewher
 2. Open the **Projectors** tab and click **Scan**. Each laser output it finds becomes a card, and the header says what the scan found. Found nothing? Click **Add Manual...**, pick IDN and type the DAC's IP address (port 7255). The card then says **Answers · <its name>** or **No answer from <address>**; right-click a card for **Check address** to ask again.
 3. Tick **On** on the card: a new laser comes in off.
 4. Click **Stream** in the toolbar. Stream on checks each laser that is on, and a notice names any that didn't answer.
-5. Click a cue on the **Grid**. ■ (Space) stops the show, **BLACKOUT** (Esc) goes dark at once, and **Stop streaming** closes the streams.
+5. Click a cue on the **Grid**. Space stops the show, **BLACKOUT** goes dark until you start something, **E-STOP** (Esc) goes dark and stops every cue, and **Stop streaming** closes the streams.
 
 **No laser yet?** Run [idn-mock-receiver](https://github.com/zbear0808/idn-mock-receiver) on the same computer: it answers IDN-Hello like a DAC and shows what each laser would get. Add it with **Add Manual...** → IDN, host `127.0.0.1` and the port it prints.
 
@@ -71,7 +71,7 @@ The header's sentence says which of these to check (the install steps for each s
 
 ## A Tour of the App
 
-The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Play/Stop, Retrigger, the red **BLACKOUT** button, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Two stops, two names: ■ (Space) stops the show and holds its cues for ▶, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT (Esc) goes dark at once and keeps the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header). **View → Show Preview** hides it.
+The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Retrigger, the red **E-STOP** button and **BLACKOUT**, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Space stops the show and holds its cues until Space again, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT and E-STOP (Esc) go dark at once and keep the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header). **View → Show Preview** hides it.
 
 ### Grid
 
@@ -105,7 +105,7 @@ What you can build a cue from:
 - **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA file…** plays an `.ild` file, looped, once or bounced, by frame rate or beats); and Text.
 - **ILDA export:** **Export .ild…** on a grid cell's menu, or on a show's row in the Shows tab, writes the cue or show to an `.ild` file.
 - **Effects** ([`src/laser_show/animation/effects/`](src/laser_show/animation/effects/)):
-  - Shape: Translate, Rotation, Scale, Smart Size, Lens Distortion, Corner Pin, Decimate.
+  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Bend, Corner Pin, Decimate.
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
   - Intensity: Intensity, Blackout, Threshold, Trace Fade (Comet).
   - Zone: Reroute.
@@ -158,11 +158,11 @@ No DAC is listed as working until someone has run it here. Third-party IDN adapt
 
 ## Input System
 
-Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, a show (**Learn Control…** on its Shows row: a press starts or stops it) and Stop (**Learn Stop Control…** on the toolbar's ▶/■) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
+Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, and a show (**Learn Control…** on its Shows row: a press starts or stops it) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows), from any input or the one picked in **Settings → Timecode**.
-- **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on). **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. **Clock and MMC input** takes them from one MIDI input only (Any input by default). None of them lights the lasers during BLACKOUT. Song Position Pointer and MMC Locate are ignored.
-- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, and of a hold on BLACKOUT, which then brings nothing back, but not of BLACKOUT's key (see **BLACKOUT** in [Vibe Mode](#vibe-mode)) nor of the cue.
+- **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on). **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. **Clock and MMC input** takes them from one MIDI input only (Any input by default). None of them lights the lasers during E-STOP. Song Position Pointer and MMC Locate are ignored.
+- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, and of a hold on E-STOP, which then clears nothing, but not of the cue.
 - The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the MIDI Clock switches, the OSC server, its port and mappings), the CDJ network switch and latency, the timecode source and the window's size are saved on this computer, not in the show (settings.edn in the app folder, see [Where your files are](#where-your-files-are)). A change in **Settings** saves itself and doesn't make the show unsaved. When the app starts, the inputs reconnect, the OSC server starts and the CDJ network joins as they were left; opening a show or **File → New** never changes them. The window opens at the size it had when you quit.
 - **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off for the session.
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
@@ -170,7 +170,7 @@ Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_s
 
 To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. A MIDI binding names its controller as your computer reports it ("APC40 mkII · Ch 1 Note 36"), so two controllers on one channel play their own bindings; on a computer where the controller has another name, learn it again. **Settings → Keyboard** turns keyboard controls on or off for the session.
 
-Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound: it is BLACKOUT (on, never off), and while a learn waits it only cancels the learn. Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
+Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound: it is E-STOP (on, never off), and while a learn waits it only cancels the learn. Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
 
 ## Timeline Shows
 
@@ -235,7 +235,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 | **ACCENT** | the same from a second pool, layered over HIT | the same (2 beats by default) |
 | **FLASH** | the vibe's flash cue and flash effects; a solo flash steps the others aside | the look returns |
 | **VIBE** | – | a tap goes to the next vibe; a hold of 0.6 s locks the vibe |
-| **BLACKOUT** | everything dark, test patterns too, the other keys ignored; cue presses, Play and timecode wait. While on, a press starts a hold | while on, let go after 1 s or more: the light comes back; a tap only says how |
+| **BLACKOUT** | everything dark at once, test patterns too; HIT, ACCENT and FLASH stop, the rest is held. Every press does it again | nothing: the next start (a cue, a vibe key, VIBE, a show, Space) brings back what was held with it |
 
 | Fader | |
 |---|---|
@@ -254,9 +254,10 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 **Safety:**
 - A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to Scans the audience) is never picked unless the vibe ticks **Allow audience cells**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. A cue whose steps light such a group on any step counts as one on every step. Nor does a vibe switch on an effect cell whose Reroute can send pictures there (Perform says which).
-- **BLACKOUT** is the app's quickest way to dark, on every tab: Perform's pad, the red button in the toolbar, **Transport → BLACKOUT** and Esc are the same switch. It's a software control: keep the projector's own emergency stop in reach. While it is on nothing lights: a cue you start waits with the held cues, Play is refused, and a show that timecode or a CDJ takes over waits too. The light comes back only when BLACKOUT is held for 1 s and let go (the pad, the toolbar button or its learned key); Esc and the menu only turn it on, and New and Open leave it on. A key bound to it presses it again only once that key's release has come: a release lost on the way (a TouchOSC 0.0 dropped over Wi-Fi) swallows the next press, and a control that sends presses with an argument and never a release (Companion's `/x 1`) presses BLACKOUT once a session. An OSC message without arguments is a press and its release at once, so it turns BLACKOUT on but can't bring the light back. Bind BLACKOUT to a button that sends its press and, when let go, its release.
-- **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.
-- A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. A hold on BLACKOUT is let go of too, and brings nothing back; BLACKOUT's key itself holds until its release comes (above). MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
+- **BLACKOUT** (Perform's pad, its learned key, the toolbar button) goes dark at once and holds what was playing; every press does it again, and nothing brings the light back by itself: not auto-advance, nor a vibe edit. The next thing you start (a cue, a vibe key, VIBE, Space or a show) brings the held cues and the bed back with it.
+- **E-STOP** (the red toolbar button, **Transport → E-STOP** and Esc) is the emergency stop. It goes dark at once and stops every cue. While it is on nothing lights: a cue you start waits, Play is refused, and a show that timecode or a CDJ takes over waits too. It clears only when its button is held for 1 s and let go, and then nothing comes back: the stage stays dark, as after BLACKOUT, until you start something. Esc and the menu only turn it on, and New and Open leave it on. It's a software control: keep the projector's own emergency stop in reach.
+- **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, E-STOP, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.
+- A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. A hold on E-STOP is let go of too, and clears nothing. MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
 - Playing while nothing streams shows **NO OUTPUT** on Perform.
 
 ### Vibe mode cheat sheet
@@ -266,13 +267,13 @@ HIT       tap: a cue that decays    hold: plays until you let go
 ACCENT    the same from a second pool, on top of HIT
 FLASH     hold for the big moment; let go and the look returns
 VIBE      tap: next vibe            hold 0.6 s: lock the vibe
-BLACKOUT  dark, every other key off; hold 1 s and let go to come back
+BLACKOUT  dark now, every press; the next start brings the show back
 
 Fader 1   Intensity (full until moved)
 Fader 2   Morph (what this vibe wires to it)
 
 Pads: blue = held · red = BLACKOUT on · orange border = learning ·
-dim = no vibes, or BLACKOUT · AUDIENCE = may reach the crowd ·
+dim = no vibes, or E-STOP · AUDIENCE = may reach the crowd ·
 the bar under a pad flashes on each press
 ```
 

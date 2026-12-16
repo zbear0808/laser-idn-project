@@ -215,7 +215,8 @@
     (doseq [event [{:event/type :vibe/press :role :hit}
                    {:event/type :vibe/release :role :hit}
                    {:event/type :vibe/press :role :blackout}
-                   {:event/type :vibe/blackout-on}
+                   {:event/type :vibe/press :role :estop}
+                   {:event/type :vibe/estop-on}
                    {:event/type :vibe/select :vibe :vibe-2}
                    {:event/type :vibe/release-all}
                    {:event/type :vibe/set-auto :auto? true}
@@ -227,11 +228,11 @@
                    {:event/type :ui/set-active-tab :tab-id :grid}
                    {:event/type :zone-step/press :src :pad}]]
       (is (same? event) (str (:event/type event) " is the same locked or not")))
-    (testing "BLACKOUT's hold, and its release a second later, bring the light back (dark-means-dark R15)"
-      (let [dark (run s0 {:event/type :vibe/press :role :blackout} 1000)
-            back #(-> % (run {:event/type :vibe/press :role :blackout} 2000) (run {:event/type :vibe/release :role :blackout} 3000))]
-        (is (true? (get-in dark [:vibe-runtime :blackout?])))
-        (is (false? (get-in (back (lock dark)) [:vibe-runtime :blackout?])))
+    (testing "E-STOP's hold, and its release a second later, clear it (R15)"
+      (let [dark (run s0 {:event/type :vibe/press :role :estop} 1000)
+            back #(-> % (run {:event/type :vibe/press :role :estop} 2000) (run {:event/type :vibe/release :role :estop} 3000))]
+        (is (true? (get-in dark [:vibe-runtime :estop?])))
+        (is (false? (get-in (back (lock dark)) [:vibe-runtime :estop?])))
         (is (= (norm (lock (back dark))) (norm (back (lock dark)))))))
     (testing "a grid click starts its cue (its run id is random)"
       (is (some? (get-in (run (lock s0) {:event/type :grid/trigger-cell :col 0 :row 0}) [:playback :active-cues [0 0]]))))

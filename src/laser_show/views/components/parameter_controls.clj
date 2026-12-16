@@ -156,7 +156,7 @@
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]
-  (let [value (if (some? current-value) current-value (:default param-spec false))
+  (let [value (true? (if (some? current-value) current-value (:default param-spec false)))
         display-label (param-label param-key param-spec)]
     {:fx/type :h-box
      :spacing 8
@@ -386,13 +386,24 @@
         :on-text-event on-text-event
         :label-width label-width}))))
 
+(defn shown-params
+  "params-map's [key spec] entries a parameter list shows: all but a spec whose
+   :hidden-when names a param that is true in current-params (Scale's Y Scale
+   under Uniform)."
+  [params-map current-params]
+  (remove (fn [[_ spec]]
+            (when-let [k (:hidden-when spec)]
+              (true? (get current-params k))))
+          params-map))
+
 (defn param-controls-list
-  "A control per parameter of params-map, each label default-label-width wide."
+  "A control per parameter of params-map it shows (shown-params), each label
+   default-label-width wide."
   [{:keys [params-map current-params on-change-event on-text-event]}]
   {:fx/type :v-box
    :spacing 6
    :children (vec
-              (for [[param-key param-spec] params-map]
+              (for [[param-key param-spec] (shown-params params-map current-params)]
                 {:fx/type param-control
                  :param-key param-key
                  :param-spec param-spec

@@ -122,7 +122,7 @@
         tc-tip "Timecode drives this show"
         cdj-tip "Follows the CDJs"
         chase-tip (if cdj? cdj-tip tc-tip)
-        dark? (:on? (fx/sub-ctx context subs/blackout-control))]
+        estop? (fx/sub-ctx context subs/estop-on?)]
     {:fx/type :h-box
      :id "now-playing"
      :style-class "tl-toolbar"
@@ -185,9 +185,9 @@
                :style-class "output-held-chip"
                :text "HELD"
                :tooltip {:fx/type :tooltip
-                         :text (if dark?
-                                 "BLACKOUT holds it: hold BLACKOUT 1 s to bring it back."
-                                 "Stopped: ▶ resumes it.")}
+                         :text (if estop?
+                                 "E-STOP holds it, and lets it go when E-STOP clears."
+                                 "Stopped: Space resumes it.")}
                :visible (boolean held?)
                :managed (boolean held?)}
               (icon-button {:id "now-playing-edit" :icon :pen

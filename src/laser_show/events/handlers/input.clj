@@ -330,7 +330,6 @@
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
       (and (= :vibe type) role) (str/upper-case (name role))
       (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
-      (= :stop-all type) "Stop"
       :else (str/replace (name (or type :binding)) "-" " "))))
 
 (def ^:private one-key-types

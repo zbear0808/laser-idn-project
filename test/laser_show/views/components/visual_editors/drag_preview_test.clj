@@ -8,6 +8,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
@@ -61,7 +62,9 @@
   (testing "scale, uniform: both axes, as stored, clamped where the handle passes the centre"
     (let [opts (opts-of scale-canvas/scale-canvas {:width 280 :height 280 :margin 30 :pick-radius 15
                                                    :x-scale 1.0 :y-scale 1.0 :uniform? true
-                                                   :on-scale-change (assoc address :event/type :chain/update-scale-params)})
+                                                   :on-scale-change (assoc address :event/type :chain/update-spatial-params
+                                                                           :point-id :scale
+                                                                           :param-map {:scale {:x :x-scale :y :y-scale}})})
           s (state-with {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0 :uniform? true}})
           handle (first (for [x (range 0 280 2) y (range 0 280 2)
                               :let [p ((:on-press opts) x y MouseButton/PRIMARY (:value opts) {})]
@@ -72,6 +75,18 @@
         (let [{:keys [preview-value dispatch]} (drag opts handle to)
               {:keys [x-scale y-scale]} (:params (stored s dispatch))]
           (is (= preview-value {:x x-scale :y y-scale}) (str to))))))
+  (testing "bend: the amount and squareness it shows are the ones stored, clamped past their ranges"
+    (let [opts (opts-of bend-canvas/bend-canvas {:width 280 :height 280 :pick-radius 15 :amount 0.5 :squareness 0.0
+                                                 :bounds {:amount [-2.0 2.0] :squareness [-1.0 1.0]}
+                                                 :on-bend-change (assoc address :event/type :chain/update-spatial-params
+                                                                        :point-id :bend
+                                                                        :param-map {:bend {:x :squareness :y :amount}})})
+          s (state-with {:effect-id :bend :params {:amount 0.5 :squareness 0.0}})
+          k (/ 140.0 1.3)
+          px (fn [[wx wy]] [(+ 140.0 (* wx k)) (- 140.0 (* wy k))])]
+      (doseq [[from to] [[[0.0 0.5] [0.0 0.9]] [[0.0 0.5] [0.0 -3.0]] [[0.5 0.375] [0.6 0.375]] [[-0.5 0.375] [-1.2 0.0]]]]
+        (let [{:keys [preview-value dispatch]} (drag opts (px from) (px to))]
+          (is (= preview-value (select-keys (:params (stored s dispatch)) [:amount :squareness])) (str from " to " to))))))
   (testing "curve: point 1 dragged past point 2 in one event, a corner keeps its x"
     (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
           opts (opts-of curve-canvas/curve-canvas {:width 280 :height 280 :padding 25 :labels? true :color "#FF5555"

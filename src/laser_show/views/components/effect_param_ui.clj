@@ -1,6 +1,6 @@
 (ns laser-show.views.components.effect-param-ui
   "The effect parameter UI both chain editors use: standard controls, or a custom visual
-   editor (translate, corner pin, rotation, scale, RGB curves, reroute)
+   editor (translate, corner pin, rotation, scale, bend, RGB curves, reroute)
    with a visual/numeric mode toggle, sending events made from the templates it is
    given."
   (:require [laser-show.animation.modulator-registry :as reg]
@@ -114,14 +114,20 @@
                       :rotation-dial (merge canvas modulatable
                                             {:fx/type custom-renderers/rotate-visual-editor
                                              :event-template on-change-event
-                                             :reset-event (assoc address :event/type :chain/reset-params)
+                                             :reset-event (assoc on-change-event :param-key :angle
+                                                                 :value (:default (get params-map :angle)))
                                              :param-spec (get params-map :angle)})
 
                       :scale-2d (assoc canvas
                                        :fx/type custom-renderers/scale-visual-editor
                                        :param-specs (:parameters effect-def)
-                                       :event-template (assoc address :event/type :chain/update-scale-params)
-                                       :reset-event (assoc address :event/type :chain/reset-params))
+                                       :event-template (merge spatial-event-template spatial-event-keys)
+                                       :on-change-event on-change-event)
+
+                      :bend-2d (assoc canvas
+                                      :fx/type custom-renderers/bend-visual-editor
+                                      :param-specs (:parameters effect-def)
+                                      :event-template (merge spatial-event-template spatial-event-keys))
 
                       :hue-slider (merge canvas modulatable
                                          {:fx/type custom-renderers/hue-visual-editor
