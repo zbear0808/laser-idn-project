@@ -10,7 +10,7 @@
   (let [fx-id #uuid "00000000-0000-0000-0000-0000000000f1"
         clip #uuid "00000000-0000-0000-0000-0000000000c1"
         state {:chains {:shows {u {:items [{:id clip :effects [{:id fx-id :effect-id :scale}]}]
-                                   :zone-patterns [{:id fx-id :effect-id :zone-pattern}]}}
+                                   :zone-patterns [{:id fx-id :effect-id :reroute}]}}
                         :cue-chains {}}}]
     (is (= [0 :effects 0] (chain-helpers/resolve-effect-instance-path
                            state {:domain :timeline-items :entity-key [:show u] :owner-id clip :effect-instance-id fx-id})))

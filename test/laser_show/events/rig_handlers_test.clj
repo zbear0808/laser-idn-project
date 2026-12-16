@@ -326,13 +326,13 @@
                       :rig/request-use-show-setup :rig/open-report :rig/choose-lasers]]
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
 
-(deftest repin-patterns-is-one-show-edit-test
+(deftest repin-reroutes-is-one-show-edit-test
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
                                       :stable-id [:host "10.0.0.66" 0]}}
                   :rig {:order [:gone]}}
-        pattern {:id "zp" :effect-id :zone-pattern :enabled? true
-                 :params {:zones [:auto/even :auto.laser/gone]}
-                 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/gone] []]}}]}}
+        pattern {:id "rr" :effect-id :reroute :enabled? true
+                 :params {:table {:auto/even :auto.laser/gone}}
+                 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:table {:auto.laser/gone :auto/center}}}]}}
         s (-> (rig-state)
               (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [pattern]})
               (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
@@ -347,8 +347,8 @@
         undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
         redone (:state (pipeline/event-effects undone {:event/type :edit/redo}))]
     (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1 :shows 0}] (missing s)))
-    (testing "Pin it to… B: the lane and the keyframe, in one undo step, an unsaved show edit and no rig write"
-      (is (= [{:zones [:auto/even :auto.laser/b]} {:steps [[:auto/center] [:auto.laser/b] []]}] (fields repinned)))
+    (testing "Pin it to… B: the table and the keyframe, in one undo step, an unsaved show edit and no rig write"
+      (is (= [{:table {:auto/even :auto.laser/b}} {:table {:auto.laser/b :auto/center}}] (fields repinned)))
       (is (empty? (missing repinned)) "the row goes")
       (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
       (is (true? (get-in repinned [:project :dirty?])))

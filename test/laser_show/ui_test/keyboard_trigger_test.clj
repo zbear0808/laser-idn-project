@@ -7,7 +7,6 @@
             [laser-show.events.helpers :as h]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -118,12 +117,9 @@
     (is (empty? @*key-edges*) "unbound Space reaches Play/Stop without entering the router")))
 
 (deftest bound-space-overrides-play-stop-test
-  (bind! :space {:type :pattern-pad :target :chase})
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(zone-patterns/preset-instance :alternate :cue)])
-  (ui/assert-text! "#pattern-chip-as-set" "● As set")
+  (bind! :space {:type :zone-step})
   (ui/press! (main-robot!) KeyCode/SPACE)
-  (ui/wait-for! #(= :chase (at :pattern-pads :style)))
-  (ui/assert-text! "#pattern-chip-chase" "● Chase")
+  (ui/wait-for! #(= 1 (at :playback :pulses :zone-step :id)))
   (is (events/flush!))
   (is (not (playing?)) "the same Space did not run Play"))
 
@@ -328,17 +324,14 @@
 
 (deftest command-modifier-is-reserved-but-shift-plays-the-bound-key-test
   (let [robot (main-robot!)]
-    (bind! :p {:type :pattern-pad :target :chase})
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                         [(zone-patterns/preset-instance :alternate :cue)])
+    (bind! :p {:type :zone-step})
     (ui/assert-visible! "#preview-panel")
     (ui/press! robot KeyCode/SHORTCUT KeyCode/P)
     (ui/wait-for! #(not (ui/visible? "#preview-panel")))
-    (is (nil? (at :pattern-pads :style)) "Shortcut+P toggled the preview instead of the pattern")
+    (is (nil? (at :playback :pulses :zone-step)) "Shortcut+P toggled the preview instead of stepping")
     (is (empty? @*key-edges*))
     (ui/press! robot KeyCode/SHIFT KeyCode/P)
-    (ui/wait-for! #(= :chase (at :pattern-pads :style)))
-    (ui/assert-text! "#pattern-chip-chase" "● Chase")
+    (ui/wait-for! #(= 1 (at :playback :pulses :zone-step :id)))
     (is (= [[:p :pressed] [:p :released]] @*key-edges*) "Shift+P still plays the P binding")))
 
 (deftest disabling-keyboard-triggers-restores-the-command-test

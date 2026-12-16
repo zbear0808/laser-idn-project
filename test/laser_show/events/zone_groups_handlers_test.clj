@@ -301,17 +301,16 @@
                                            :retarget-to :inherit :state balcony-state}))]
     (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target)))
     (is (not (contains? (get-in state [:chains :cue-chains [1 2]]) :target)))
-    (is (= "Deleted Balcony · references in 2 cues cleared: targets inherit, patterns drop it" (get-in state [:ui :notice :text]))))
+    (is (= "Deleted Balcony · references in 2 cues cleared: targets inherit, steps and Reroutes drop it" (get-in state [:ui :notice :text]))))
   (testing "nil means Nothing too"
     (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :retarget-to nil :state balcony-state}))]
       (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target))))))
 
 (deftest effect-only-group-use-offers-and-applies-clear-test
-  (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
-                :params {:style :steps :zones [:auto/left :group-balcony] :from :group-balcony
-                         :steps [[:group-balcony] [:auto/left] []]}
-                :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:steps [[:group-balcony] []]}}]}}
+  (let [nested {:id "rr" :effect-id :reroute :enabled? true
+                :params {:table {:auto/left :group-balcony :group-balcony :auto/right}}
+                :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:table {:auto/odd :group-balcony}}}]}}
         state (-> base-state
                   (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#FF0000"})
                   (assoc-in [:chains :effect-chains [1 1]] {:active? false :items [{:id "g" :type :group :items [nested]}]}))
@@ -326,18 +325,17 @@
       (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
       (is (= :all (:choice-value dialog)))
       (is (= {:value :inherit :text "Clear references"} (peek (get-in dialog [:choice :options])))))
-    (testing "cleared: the pattern drops the place, its lights and its source"
+    (testing "cleared: the Reroute drops every entry naming it"
       (let [s (removed :inherit)]
-        (is (= {:style :steps :zones [:auto/left] :steps [[] [:auto/left] []]} (:params (pattern-of s))))
-        (is (= [{:position 0.0 :params {:steps [[] []]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
-        (is (= "Deleted Balcony · references in 1 effect cell cleared: targets inherit, patterns drop it"
+        (is (= {:table {}} (:params (pattern-of s))))
+        (is (= [{:position 0.0 :params {:table {}}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
+        (is (= "Deleted Balcony · references in 1 effect cell cleared: targets inherit, steps and Reroutes drop it"
                (get-in s [:ui :notice :text])))
         (is (identical? (get-in state [:chains :cue-chains]) (get-in s [:chains :cue-chains])) "no cue changes")))
     (testing "replaced: the same fields name the other group"
       (let [s (removed :graphics)]
-        (is (= {:style :steps :zones [:auto/left :graphics] :from :graphics :steps [[:graphics] [:auto/left] []]}
-               (:params (pattern-of s))))
-        (is (= [{:position 0.0 :params {:steps [[:graphics] []]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
+        (is (= {:table {:auto/left :graphics :graphics :auto/right}} (:params (pattern-of s))))
+        (is (= [{:position 0.0 :params {:table {:auto/odd :graphics}}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
         (is (= "Deleted Balcony · references in 1 effect cell now name Graphics" (get-in s [:ui :notice :text])))))))
 
 (deftest delete-counts-shows-test

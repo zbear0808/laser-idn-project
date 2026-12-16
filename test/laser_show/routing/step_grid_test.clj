@@ -67,7 +67,6 @@
     (is (= [A B C] (:rows (step-grid/add-row g C))) "added at the bottom")
     (is (= [[A] [B]] (:steps (step-grid/add-row g C))) "unlit")
     (is (= g (step-grid/add-row g A)) "A is a row already")
-    (is (= g (step-grid/add-row g :lane/lasers)) "Every laser can't be a row (S-4)")
     (is (= g (step-grid/add-row g nil)))
     (is (= [A B :graphics] (:rows (step-grid/add-row g :graphics))) "a group can be a row")))
 
@@ -100,7 +99,7 @@
     (is (= [[D B] [B] [D C]] (:steps out)) "every step that lit A lights D")
     (is (= g (step-grid/replace-row g A B)) "B is a row already: refused")
     (is (= g (step-grid/replace-row g D A)) "D isn't a row")
-    (is (= g (step-grid/replace-row g A :lane/lasers)))
+    (is (= g (step-grid/replace-row g A "graphics")) "not a ref")
     (is (= [:graphics B C] (:rows (step-grid/replace-row g A :graphics))) "a group")))
 
 (deftest move-row-keeps-steps-test

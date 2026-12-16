@@ -70,19 +70,12 @@
       (is (= {:kind :master :text "Master (everything)" :checked? true :target nil} (first rows)))
       (is (some #{:group} (kinds rows)))
       (is (not-any? #{:combine :inherit} (kinds rows)))))
-  (testing "a zone pattern's places (zones plan Z5): Every laser first, then All and the groups, ticked by the lane"
-    (let [rows (target-control/menu-model (assoc ctx :scope :pattern :lane [:auto/left :graphics]))]
-      (is (= {:kind :ref :ref :lane/lasers :text "Every laser, left to right" :checked? false :target :lane/lasers} (first rows)))
-      (is (= :all (:ref (second rows))))
-      (is (not-any? #{:combine :inherit} (kinds rows)))
-      (is (:checked? (row rows :group :auto/left)))
-      (is (:checked? (row rows :group :graphics)))
-      (is (not (:checked? (row rows :group :crowd))))))
-  (testing "a steps row's (the steps window's Change ▸ and + Row): All and the groups, ticked by the rows, no Every laser"
-    (let [rows (target-control/menu-model (assoc ctx :scope :steps :lane [:auto/left :graphics]))]
+  (testing "places (the steps window's Change ▸ and + Row, a Reroute's table): All and the groups, ticked by the rows"
+    (let [rows (target-control/menu-model (assoc ctx :scope :places :lane [:auto/left :graphics]))]
       (is (= :all (:ref (first rows))))
       (is (not-any? #{:combine :inherit :action} (kinds rows)))
-      (is (not-any? #(= :lane/lasers (:ref %)) rows))
+      (is (:checked? (row rows :group :auto/left)))
+      (is (not (:checked? (row rows :group :auto/odd))))
       (is (:checked? (row rows :group :graphics)))
       (is (:audience? (row rows :group :crowd)) "the audience still marked"))))
 

@@ -209,7 +209,7 @@
                steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
                              :user-data [col row]
                              :on-mouse-clicked open-steps!
-                             :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
+                             :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
 (defn- cell-learn-items
   [context cell-type action-type col row]
@@ -322,22 +322,12 @@
                       cat)
                 reactions/templates)})
 
-(defn- new-zone-pattern-menu
+(defn- new-reroute-item
   [col row]
-  {:fx/type :menu
-   :id "new-zone-pattern-menu"
-   :text "New zone pattern"
-   :items (conj (mapv (fn [style]
-                        {:fx/type :menu-item
-                         :id (str "new-zone-pattern-" (name style))
-                         :text (zone-patterns/style-names style)
-                         :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
-                      zone-patterns/rule-styles)
-                {:fx/type :separator-menu-item}
-                {:fx/type :menu-item
-                 :id "new-zone-pattern-reroute"
-                 :text "New Reroute cell"
-                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :reroute}})})
+  {:fx/type :menu-item
+   :id "new-reroute-cell"
+   :text "New Reroute cell"
+   :on-action {:event/type :zone-patterns/new-cell :col col :row row}})
 
 (defn- effect-lines
   [context col row]
@@ -346,7 +336,6 @@
       (let [names (fx/sub-ctx context routing-subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
                 (case effect-id
-                  :zone-pattern (zone-pattern-editor/cell-tooltip params names)
                   :reroute (zone-pattern-editor/reroute-cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
@@ -385,7 +374,7 @@
                                            (when-not has-content?
                                              (new-reaction-menu col row))
                                            (when-not has-content?
-                                             (new-zone-pattern-menu col row))
+                                             (new-reroute-item col row))
                                            {:fx/type :separator-menu-item}])
                                  (concat (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item

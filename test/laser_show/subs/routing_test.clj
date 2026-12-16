@@ -12,7 +12,7 @@
    [laser-show.output.driver]
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
-   [laser-show.routing.zone-patterns :as zone-patterns]
+   [laser-show.routing.target-steps :as target-steps]
    [laser-show.state.domains :as domains]
    [laser-show.subs :as subs]
    [laser-show.subs.routing :as routing-subs]
@@ -26,26 +26,25 @@
         counted (fn [k v] (let [f @v] (fn [& args] (swap! runs update k (fnil inc 0)) (apply f args))))
         stored-effect-content chains/stored-effect-content]
     (with-redefs-fn {#'subs/effects-grid-empty? (counted :empty? #'subs/effects-grid-empty?)
-                     #'routing-subs/zone-patterns-in-use? (counted :patterns? #'routing-subs/zone-patterns-in-use?)
+                     #'routing-subs/steps-in-use? (counted :steps? #'routing-subs/steps-in-use?)
                      #'chains/stored-effect-content (fn [items] (swap! walks inc) (stored-effect-content items))}
       #(let [s (-> (starter/apply-starter-effects (domains/build-initial-state))
                    (assoc-in [:chains :effect-chains [1 0]] {:active? true :items [{:id :sc :effect-id :scale :enabled? true
                                                                                     :params {:x-scale 1.0}}]})
                    (assoc-in [:chains :cue-chains [0 0]] {:name "Intro" :items [{:id :c :type :preset :preset-id :circle}]}))
              shown (fn [ctx] [(fx/sub-ctx ctx subs/effects-grid-empty?)
-                              (fx/sub-ctx ctx routing-subs/zone-patterns-in-use?)])
+                              (fx/sub-ctx ctx routing-subs/steps-in-use?)])
              step (fn [ctx f]
                     (reset! runs {})
                     (reset! walks 0)
                     (let [ctx' (fx/swap-context ctx f)]
                       [ctx' {:shown (shown ctx') :runs @runs :walks @walks}]))
              ctx0 (context s)
-             _ (is (= [false false] (shown ctx0)) "an effect stored, no pattern")
+             _ (is (= [false false] (shown ctx0)) "an effect stored, no steps")
              [ctx1 switched] (step ctx0 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :active?] false)))
              [ctx2 tuned] (step ctx1 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.5)))
              [ctx3 renamed] (step ctx2 (fn [s] (assoc-in s [:chains :cue-chains [0 0] :name] "Verse")))
-             [ctx4 patterned] (step ctx3 (fn [s] (assoc-in s [:chains :cue-chains [0 0] :zone-patterns]
-                                                           [(assoc (zone-patterns/preset-instance :alternate :cue) :id :zp)])))
+             [ctx4 stepped] (step ctx3 (fn [s] (assoc-in s [:chains :cue-chains [0 0] :target-steps] {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})))
              [_ emptied] (step ctx4 (fn [s] (update-in s [:chains :effect-chains] dissoc [1 0])))]
          (testing "a cell switched off: no selector runs, no cell is walked"
            (is (= {:shown [false false] :runs {} :walks 0} switched)))
@@ -54,8 +53,8 @@
          (testing "a cue renamed: nothing"
            (is (= {:shown [false false] :runs {} :walks 0} renamed)))
          (testing "what the grids store still counts, on or off (plan 11)"
-           (is (= [false true] (:shown patterned)) "a cue's pattern: the pattern pads show")
-           (is (= [true true] (:shown emptied)) "the Master alone left among the effects; the pads show for the cue's pattern"))))))
+           (is (= [false true] (:shown stepped)) "a cue's steps: the STEP pad shows")
+           (is (= [true true] (:shown emptied)) "the Master alone left among the effects; the STEP pad shows for the cue's steps"))))))
 
 (deftest show-key-target-explain-has-no-column-test
   (let [s0 (-> base-state
@@ -73,29 +72,29 @@
       (assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups [] :scan-rate 25000}})
       (update :zone-groups dissoc :graphics)
       (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]
-                                             :zone-patterns [(zone-patterns/preset-instance :alternate :cue)]})))
+                                             :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}})))
 
-(deftest pattern-fold-keys-on-lane-and-display-routing-test
-  (let [fold-text zone-patterns/fold-text
-        expected (fn [s zones] (fold-text s {:zones zones} (targets/names (rig/target-groups s))))
-        [folds counted] (counted-calls #'zone-patterns/fold-text)
-        pattern [:chains :cue-chains [0 0] :zone-patterns 0 :params]
-        others [[:lane/lasers] [:auto.laser/p1 :graphics]]
+(deftest steps-fold-keys-on-rows-and-display-routing-test
+  (let [fold-text target-steps/fold-text
+        expected (fn [s rows] (fold-text s {:rows rows} (targets/names (rig/target-groups s))))
+        [folds counted] (counted-calls #'target-steps/fold-text)
+        steps-path [:chains :cue-chains [0 0] :target-steps]
+        others [[:auto.laser/p1 :graphics]]
         shown (fn [ctx]
-                (let [lane (fx/sub-val ctx get-in (conj pattern :zones))]
+                (let [lane (fx/sub-val ctx get-in (conj steps-path :rows))]
                   {:lane lane
-                   :texts (mapv #(fx/sub-ctx ctx routing-subs/pattern-fold %) (cons lane others))
+                   :texts (mapv #(fx/sub-ctx ctx routing-subs/steps-fold %) (cons lane others))
                    :folds @folds}))
         all (inc (count others))
         steps (concat
                (for [i (range 1 65)]
-                 [(str "a rate of " (* 0.125 i)) #(assoc-in % (conj pattern :rate) (* 0.125 i)) 0])
+                 [(str "a rate of " (* 0.125 i)) #(assoc-in % (conj steps-path :rate) (* 0.125 i)) 0])
                [["a key learned for Zone step" #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step}) 0]
-                ["the pattern's steps" #(assoc-in % (conj pattern :steps) [[:auto/left] [] [:auto/right]]) 0]
+                ["the steps" #(assoc-in % (conj steps-path :steps) [[:auto/left] [] [:auto/right]]) 0]
                 ["the laser's scan rate" #(assoc-in % [:projectors :p1 :scan-rate] 30000) 0]
                 ["the show clock's status and the grid's selection"
                  #(-> % (assoc-in [:backend :timecode :at-ms] 9) (assoc-in [:grid :selected-cell] [0 0])) 0]
-                ["the lane reversed" #(assoc-in % (conj pattern :zones) [:auto/right :auto/left]) 1]
+                ["the rows reversed" #(assoc-in % (conj steps-path :rows) [:auto/right :auto/left]) 1]
                 ["the laser renamed" #(assoc-in % [:projectors :p1 :name] "Front") all]
                 ["a second laser" #(assoc-in % [:projectors :p2] {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}) all]
                 ["the rig's order" #(assoc-in % [:rig :order] [:p2 :p1]) all]
@@ -104,26 +103,26 @@
                 ["the group renamed" #(assoc-in % [:zone-groups :graphics :name] "Gfx") all]
                 ["the group's colour" #(assoc-in % [:zone-groups :graphics :color] "#123456") 0]
                 ["no laser on" #(-> % (assoc-in [:projectors :p1 :enabled?] false) (assoc-in [:projectors :p2 :enabled?] false)) all]])]
-    (with-redefs [zone-patterns/fold-text counted]
-      (testing "37 §1: 64 rates over the same lane, asked on one context: one fold"
+    (with-redefs [target-steps/fold-text counted]
+      (testing "37 §1: 64 rates over the same rows, asked on one context: one fold"
         (let [ctx (context (fold-state))
-              params (get-in (fold-state) pattern)
-              texts (mapv #(fx/sub-ctx ctx routing-subs/pattern-fold (:zones (assoc params :rate (* 0.125 %)))) (range 1 65))]
+              params (get-in (fold-state) steps-path)
+              texts (mapv #(fx/sub-ctx ctx routing-subs/steps-fold (:rows (assoc params :rate (* 0.125 %)))) (range 1 65))]
           (is (= 1 @folds))
           (is (= #{"This rig (1 laser): Left is its left half, Right its right half."} (set texts)))))
       (reset! folds 0)
-      (testing "successive states: one fold for each lane and each change to what the line reads, the full state's text"
+      (testing "successive states: one fold for each row list and each change to what the line reads, the full state's text"
         (let [walk (edit-steps (fold-state) shown (map second steps))
               [_ _ start] (first walk)
               text-after (fn [what] (some (fn [[[w] [_ _ {:keys [texts]}]]] (when (= w what) (first texts))) (map vector steps (rest walk))))]
-          (is (= all (:folds start)) "one a lane")
+          (is (= all (:folds start)) "one a row list")
           (is (= (mapv #(expected (fold-state) %) (cons [:auto/left :auto/right] others)) (:texts start)))
           (is (= "This rig (1 laser): Left is its left half, Right its right half." (first (:texts start))))
           (doseq [[[what _ cost] [_ _ before] [s _ after]] (map vector steps walk (rest walk))]
             (is (= cost (- (:folds after) (:folds before))) what)
             (is (= (mapv #(expected s %) (cons (:lane after) others)) (:texts after)) what))
-          (is (= "This rig (1 laser): Right is its right half, Left its left half." (text-after "the lane reversed")))
-          (is (= "No laser is on, so this pattern has nowhere to send anything." (text-after "no laser on"))))))))
+          (is (= "This rig (1 laser): Right is its right half, Left its left half." (text-after "the rows reversed")))
+          (is (= "No laser is on, so these steps have nowhere to send anything." (text-after "no laser on"))))))))
 
 (deftest target-groups-order-test
   (let [s (-> base-state
@@ -211,63 +210,27 @@
       (is (nil? (badge-of ctx 6 0)))
       (is (nil? (tip 6 0))))))
 
-(deftest pattern-pad-sub-test
-  (let [key40 {:source :midi :channel 0 :note 40}
-        key41 {:source :midi :channel 0 :note 41}
-        s (-> (domains/build-initial-state)
-              (assoc :pattern-pads {:style :chase :pending {:id 3 :style :off :at-beat 33.0 :bar? false}})
-              (assoc-in [:config :pattern-pads :random :bar?] true)
-              (assoc-in [:config :input :trigger-map key40] {:type :pattern-pad :target :chase})
-              (assoc-in [:config :input :trigger-map key41] {:type :zone-step})
-              (waiting-to-learn {:type :pattern-pad :target :swap}))
-        ctx (context s)
-        pad #(fx/sub-ctx ctx routing-subs/pattern-pad %)]
-    (is (= {:id :chase :name "Chase" :active? true :pending nil :bar? false :learning? false :bindings [key40]}
-           (pad :chase)))
-    (is (= {:id :off :name "Off" :active? false :pending :beat :bar? false :learning? false :bindings []}
-           (pad :off))
-        "a switch to Off waits for the beat")
-    (is (= {:id :as-set :name "As set" :active? false :pending nil :bar? false :learning? false :bindings []}
-           (pad :as-set)))
-    (is (:bar? (pad :random)) "Switch on the bar")
-    (is (:learning? (pad :swap)))
-    (testing "As set is the one in use while the pads set no style"
-      (is (:active? (fx/sub-ctx (context (assoc s :pattern-pads {:style nil :pending nil})) routing-subs/pattern-pad :as-set))))
-    (testing "a switch back to As set waits on As set"
-      (is (= :bar (:pending (fx/sub-ctx (context (assoc s :pattern-pads {:style :chase :pending {:id 4 :style nil :at-beat 36.0 :bar? true}}))
-                                        routing-subs/pattern-pad :as-set)))))
+(deftest step-pad-sub-test
+  (let [key41 {:source :midi :channel 0 :note 41}
+        s (assoc-in (domains/build-initial-state) [:config :input :trigger-map key41] {:type :zone-step})
+        ctx (context s)]
     (testing "STEP: its keys, and learning one"
       (is (= {:bindings [key41] :learning? false} (fx/sub-ctx ctx routing-subs/step-pad)))
-      (is (:learning? (fx/sub-ctx (context (waiting-to-learn s {:type :zone-step})) routing-subs/step-pad))))
-    (testing "booleans and keys only: where the waiting switch lands isn't in it"
-      (let [ctx' (fx/swap-context ctx assoc-in [:pattern-pads :pending :at-beat] 40.0)]
-        (is (= (pad :off) (fx/sub-ctx ctx' routing-subs/pattern-pad :off)))))))
+      (is (:learning? (fx/sub-ctx (context (waiting-to-learn s {:type :zone-step})) routing-subs/step-pad))))))
 
-(deftest zone-patterns-in-use-test
+(deftest steps-in-use-test
   (let [s (domains/build-initial-state)
-        in-use? #(fx/sub-ctx (context %) routing-subs/zone-patterns-in-use?)
-        cue-pattern (assoc-in s [:chains :cue-chains [0 0]] {:items [] :zone-patterns [(zone-patterns/preset-instance :alternate :cue)]})]
+        in-use? #(fx/sub-ctx (context %) routing-subs/steps-in-use?)]
     (is (false? (in-use? s)) "a new show has none")
-    (is (true? (in-use? cue-pattern)) "a cue's")
-    (is (true? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})))
-        "a cell's, off too: it can be switched on")
-    (is (false? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [{:effect-id :scale :params {}}]}))))
+    (is (true? (in-use? (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}}))) "a cue's")
     (is (false? (in-use? (assoc-in s [:chains :cue-chains [0 0]] {:items [] :zone-patterns [{:effect-id :reroute :params {:table {}}}]})))
-        "a cue's Reroute alone: the pads switch no Reroute")
-    (testing "stored, though disabled: the pads show for what can be switched back on (plan 11 §7)"
-      (let [nested (assoc-in s [:chains :effect-chains [1 1]]
-                             {:active? true :items [{:type :group :items [{:type :group :enabled? false
-                                                                           :items [(zone-patterns/preset-instance :chase :cell)
-                                                                                   {:effect-id :scale}]}]}]})
-            gone (update-in nested [:chains :effect-chains] dissoc [1 1])]
-        (is (true? (in-use? nested)) "a pattern in a disabled group")
-        (is (false? (in-use? gone)) "the last one gone: none")))))
+        "a cue's Reroute alone: nothing steps")))
 
 (deftest effect-ref-inputs-ignore-switching-test
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:chains :effect-chains [2 1]] {:active? false
-                                                        :items [{:effect-id :zone-pattern :enabled? true
-                                                                 :params {:zones [:auto/odd :auto.laser/gone]}}]})
+                                                        :items [{:effect-id :reroute :enabled? true
+                                                                 :params {:table {:auto/odd :auto.laser/gone}}}]})
               (assoc-in [:chains :effect-chains [3 1]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]}))
         ctx (context s)
         inputs (fx/sub-ctx ctx routing-subs/effect-ref-inputs)
@@ -336,12 +299,11 @@
         ctx (context with-show)]
     (is (= {:cues 0 :shows 1} (fx/sub-ctx ctx routing-subs/ref-usage :auto/odd)) "the show draws there")
     (is (= {:cues 0 :shows 0} (fx/sub-ctx ctx routing-subs/ref-usage :auto/right)) "no column: column 1's default is not the show's")
-    (is (false? (fx/sub-ctx ctx routing-subs/zone-patterns-in-use?)))
-    (is (true? (fx/sub-ctx (context (assoc-in with-show [:chains :shows id :zone-patterns]
-                                              [(zone-patterns/preset-instance :alternate :cue)]))
-                           routing-subs/zone-patterns-in-use?))
-        "a show's zone pattern shows the pattern pads")
-    (is (false? (fx/sub-ctx (context (assoc-in s [:chains :shows] nil)) routing-subs/zone-patterns-in-use?)) "no shows: fine")))
+    (is (false? (fx/sub-ctx ctx routing-subs/steps-in-use?)))
+    (is (true? (fx/sub-ctx (context (assoc-in with-show [:chains :shows id :target-steps] {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}))
+                           routing-subs/steps-in-use?))
+        "a show's steps show the STEP pad")
+    (is (false? (fx/sub-ctx (context (assoc-in s [:chains :shows] nil)) routing-subs/steps-in-use?)) "no shows: fine")))
 
 (deftest ref-usage-counts-cues-test
   (let [cue (fn [t] {:items [{:type :preset :preset-id :circle :target t}]})

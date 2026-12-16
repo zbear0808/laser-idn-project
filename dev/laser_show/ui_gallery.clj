@@ -85,15 +85,17 @@
   []
   (dispatch! {:event/type :grid/trigger-cell :col 0 :row 0}))
 
-(def ^:private a1-pattern-id #uuid "00000000-0000-0000-0000-00000000a1a1")
+(def ^:private a1-reroute-id #uuid "00000000-0000-0000-0000-00000000a1a1")
 
-(defn- with-a1-pattern-steps-and-an-empty-b3
+(defn- with-a1-reroute-steps-and-an-empty-b3
   [state]
   (-> state
       (update-in [:chains :cue-chains] dissoc [2 1])
       (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
       (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                [(assoc (zone-patterns/preset-instance :alternate :cue) :id a1-pattern-id)])
+                [(-> (zone-patterns/reroute-instance)
+                     (assoc :id a1-reroute-id)
+                     (assoc-in [:params :table] {:auto/left :auto/right}))])
       (update-in [:chains :cue-chains [0 0]] dissoc :target)
       (assoc-in [:chains :cue-chains [0 0] :target-steps] (step-grid/from-target nil))))
 
@@ -175,7 +177,7 @@
      :about "The timeline's Quantize Settings"}
     {:file "dialog-zone-pattern-editor" :shot :dialog :dialog-id :zone-pattern-editor
      :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
-     :about "Zone Pattern editor: A1's pattern"}
+     :about "Reroute window: A1's Reroute"}
     {:file "dialog-step-grid-editor" :shot :dialog :dialog-id :step-grid-editor
      :setup #(dispatch! {:event/type :step-grid/open :cue-key [0 0]})
      :about "Steps window: A1's steps"}
@@ -346,7 +348,7 @@
     (.mkdirs dir)
     (clear-pngs! dir)
     (show-clock/start!)
-    (events/write-state! with-a1-pattern-steps-and-an-empty-b3)
+    (events/write-state! with-a1-reroute-steps-and-an-empty-b3)
     (let [starter (app-state)
           snapshots {:starter starter :populated (do (populate!) (app-state))}
           results (mapv #(take-scene! snapshots dir %) scenes)]

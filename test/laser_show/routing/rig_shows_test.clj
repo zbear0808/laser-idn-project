@@ -129,16 +129,15 @@
 (defn- beyond-the-fixtures
   []
   (let [timeline (rig-shows/open-show "timeline")]
-    [["starter, Left in column 1, scaled, with a zone pattern cell on"
+    [["starter, Left in column 1, scaled, with a Reroute cell on"
       (-> (rig-shows/open-show "starter")
           (assoc-in [:grid :column-targets] {1 :auto/left})
           (update-in [:chains :effect-chains] assoc
                      [1 3] {:active? true
                             :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
                      [2 3] {:active? true
-                            :items [{:id "swap" :effect-id :zone-pattern :enabled? true
-                                     :params {:style :swap :zones [:auto/left :auto/right] :rate 0.25 :offset 0.0
-                                              :clock :global :step-on :clock}}]}))
+                            :items [{:id "swap" :effect-id :reroute :enabled? true
+                                     :params {:table {:auto/left :auto/right :auto/right :auto/left}}}]}))
       [1 0]]
      ["timeline's Beat as a show"
       (assoc-in timeline [:chains :shows show-id] (get-in timeline [:chains :cue-chains [0 0]]))

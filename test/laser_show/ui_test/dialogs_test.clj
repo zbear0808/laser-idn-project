@@ -84,12 +84,12 @@
   (ui/on-fx-thread #(Event/fireEvent stage (WindowEvent. stage WindowEvent/WINDOW_CLOSE_REQUEST)))
   (ui/sync-fx!))
 
-(defn- a1-pattern!
+(defn- a1-reroute-and-steps!
   []
   (events/write-state! #(-> %
                             (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
                             (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                                      [(-> (zone-patterns/preset-instance :chase :cue)
+                                      [(-> (zone-patterns/reroute-instance)
                                            (assoc :id #uuid "00000000-0000-0000-0000-00000000d1a1"))])
                             (update-in [:chains :cue-chains [0 0]] dissoc :target)
                             (assoc-in [:chains :cue-chains [0 0] :target-steps] (step-grid/from-target nil)))))
@@ -117,7 +117,7 @@
     :title "Quantize Settings"}
    {:id :zone-pattern-editor
     :open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
-    :title "Zone Pattern — Cue A1 \"Intro\""}
+    :title "Reroute — Cue A1 \"Intro\""}
    {:id :step-grid-editor
     :open {:event/type :step-grid/open :cue-key [0 0]}
     :title "Steps — Cue A1 \"Intro\""}
@@ -163,7 +163,7 @@
     :title "Export ILDA File"}])
 
 (deftest each-dialog-opens-with-its-expected-title-test
-  (a1-pattern!)
+  (a1-reroute-and-steps!)
   (doseq [{:keys [id open title before close-quits?]} dialogs]
     (testing (str id)
       (when before (before))
@@ -196,8 +196,8 @@
     :edit {:event/type :effect-chain/set-name :col 0 :row 3}
     :value #(get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])}
    {:open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
-    :title "Zone Pattern"
-    :focus "#zone-pattern-close"
+    :title "Reroute"
+    :focus "#reroute-window-close"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
     :value #(cue-name 0 0)}
    {:open {:event/type :step-grid/open :cue-key [0 0]}
@@ -228,7 +228,7 @@
 
 (deftest ^:os-specific undo-shortcut-works-in-every-editor-dialog-test
   (let [robot (ui/robot)]
-    (a1-pattern!)
+    (a1-reroute-and-steps!)
     (doseq [{:keys [open title focus edit value]} editors]
       (testing title
         (events/dispatch! open)

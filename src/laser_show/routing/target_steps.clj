@@ -268,8 +268,7 @@
          " · " (if (seq rs) (str/join " " (map #(targets/ref-name names %) rs)) "no rows")
          " · " (rate-text ts))))
 
-(defn zone-step-learned?
-  "Has the Zone step key a key in state's trigger map?"
+(defn- zone-step-learned?
   [state]
   (boolean (some #(= :zone-step (:type %)) (vals (get-in state [:config :input :trigger-map])))))
 
@@ -301,8 +300,7 @@
           (when (and (some #{:zone-step} [(:step-on ts) (:restart-on ts)]) (not (zone-step-learned? state)))
             [{:level :info :text "These steps step on the Zone step key, which has no key yet"}])))))
 
-(defn laser-count
-  "\"1 laser\", \"3 lasers\"."
+(defn- laser-count
   [n]
   (str n (if (= 1 n) " laser" " lasers")))
 

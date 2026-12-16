@@ -4,7 +4,6 @@
    ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
@@ -176,49 +175,32 @@
         (is (= [] (library/playable-cells state vibe [[0 1]])))
         (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
 
-(defn- pattern-fx
-  [style zones & {:as more}]
-  {:active? false :items [(update (zone-patterns/preset-instance style :cell) :params merge {:zones zones} more)]})
+(defn- reroute-cell
+  [table & {:as more}]
+  {:active? false :items [(merge {:id :rr :effect-id :reroute :enabled? true :params {:table table}} more)]})
 
 (deftest audience-fx-test
   (let [s (sweep-rig)
         fx? (fn [state cell] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] cell) [2 1]
                                                    (library/audience-groups state)))]
-    (is (false? (fx? s (pattern-fx :chase [:lane/lasers]))) "Every laser; p5 is out of All, so out of E")
-    (is (true? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] false) (pattern-fx :chase [:lane/lasers])))
-        "p5 in All: in the lane")
-    (is (true? (fx? s (pattern-fx :alternate [:auto/left :auto.laser/p5]))) "the scanner's own group")
-    (is (true? (fx? s (pattern-fx :chase [:auto/left :crowd]))) "Crowd is listed")
-    (is (false? (fx? s (pattern-fx :alternate [:auto/left :auto/right] :from :crowd)))
-        ":from doesn't count, and neither Left nor Right reaches p5")
-    (is (false? (fx? s (assoc-in (pattern-fx :chase [:auto/left :crowd]) [:items 0 :enabled?] false)))
-        "a disabled pattern moves nothing")
+    (is (false? (fx? s (reroute-cell {:auto/left :all}))) "All; p5 is out of All")
+    (is (true? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] false) (reroute-cell {:auto/left :all})))
+        "p5 in All: All reaches it")
+    (is (true? (fx? s (reroute-cell {:auto/left :auto.laser/p5}))) "the scanner's own group")
+    (is (true? (fx? s (reroute-cell {:auto/left :crowd}))) "Crowd is a to")
+    (is (false? (fx? s (reroute-cell {:crowd :auto/left :auto/right :auto/left})))
+        "a from doesn't count, and neither Left nor Right reaches p5")
+    (is (false? (fx? s (reroute-cell {:auto/left :crowd} :enabled? false)))
+        "a disabled Reroute moves nothing")
     (is (false? (fx? s {:active? true :items [{:effect-id :scale :params {}}]})) "a point effect")
     (is (false? (library/audience-fx? s [7 2] (library/audience-groups s))) "no cell")
     (testing "a vibe never switches one on unless it allows the audience"
       (let [state (-> s
-                      (assoc-in [:chains :effect-chains [2 1]] (pattern-fx :chase [:auto/left :crowd]))
+                      (assoc-in [:chains :effect-chains [2 1]] (reroute-cell {:auto/left :crowd}))
                       (assoc-in [:chains :effect-chains [1 1]] {:active? false :items [{:effect-id :scale :params {}}]}))
             vibe (library/vibe state :vibe-1)]
         (is (= [[1 1]] (library/playable-fx state vibe [[1 1] [2 1] [1 1]])) "in order, each once")
         (is (= [[1 1] [2 1]] (library/playable-fx state (assoc vibe :allow-audience? true) [[1 1] [2 1]])))))))
-
-(deftest cue-pattern-reach-is-audience-test
-  (let [s (sweep-rig)
-        cue (fn [zones] {:items [{:type :preset :preset-id :circle :target :auto/left}]
-                         :zone-patterns [(assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :zones] zones)]})
-        cell? #(library/audience-cell? % [0 1])]
-    (is (false? (cell? (on s :auto/left))) "Left alone reaches no crowd")
-    (is (true? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd]))))
-        "its pattern moves Left's picture to Crowd")
-    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :auto/right])))))
-    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (assoc-in (cue [:auto/left :crowd]) [:zone-patterns 0 :enabled?] false))))
-        "a disabled pattern moves nothing")
-    (testing "a vibe leaves the cue out of its pool unless it allows the audience"
-      (let [state (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd]))
-            vibe (library/vibe state :vibe-1)]
-        (is (= [] (library/playable-cells state vibe [[0 1]])))
-        (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
 
 (deftest cue-steps-reach-is-audience-test
   (let [s (sweep-rig)
@@ -257,8 +239,7 @@
       (is (false? (cell? (left-cue (reroute-fx {:auto/left :crowd} :enabled? false)))) "one that is off moves nothing")
       (is (false? (cell? (left-cue (reroute-fx {:crowd :auto/left})))) "a from is where a picture comes from")
       (is (false? (cell? (left-cue (reroute-fx {:auto/left :group/gone})))) "a ref the rig doesn't know sends nothing")
-      (is (true? (cell? (left-cue (reroute-fx {:auto/left :auto/right}) (zone-patterns/preset-instance :alternate :cue)
-                                  (reroute-fx {:auto/right :crowd}))))
+      (is (true? (cell? (left-cue (reroute-fx {:auto/left :auto/right}) (reroute-fx {:auto/right :crowd}))))
           "a second Reroute on it counts too"))
     (testing "in an effects cell"
       (is (true? (fx? [(reroute-fx {:auto/left :crowd})])))
@@ -554,45 +535,20 @@
       (update-in [:config :vibes :library :vibe-1]
                  #(if flash? (assoc-in % [:flash :fx] [cell]) (update % :fx (fnil conj []) cell)))))
 
-(deftest lint-zone-pattern-rows-test
+(deftest lint-reroute-rows-test
   (let [crowd (vibe-starter/learned-all (sweep-rig))
         s0 (four-lasers)
         rows #(set (rows-about % :vibe-1))]
-    (testing "warn: an audience-capable pattern, in a vibe that doesn't allow the audience"
-      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"
-            s (with-fx crowd [2 1] (pattern-fx :chase [:auto/left :crowd]))]
+    (testing "warn: an audience-capable Reroute, in a vibe that doesn't allow the audience"
+      (let [text "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"
+            s (with-fx crowd [2 1] (reroute-cell {:auto/left :crowd}))]
         (is (contains? (rows s) [:warn text]))
         (is (not (contains? (rows (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)) [:warn text]))
             "unless it allows the audience")
-        (is (contains? (rows (with-fx crowd [2 1] (pattern-fx :chase [:auto/left :crowd]) :flash? true)) [:warn text])
+        (is (contains? (rows (with-fx crowd [2 1] (reroute-cell {:auto/left :crowd}) :flash? true)) [:warn text])
             "in its flash FX too")))
-    (testing "error: two places needed, and fewer known"
-      (is (contains? (rows (with-fx s0 [2 1] (pattern-fx :alternate [:auto/left])))
-                     [:error "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"])))
-    (testing "warn: a group that's gone"
-      (is (contains? (rows (with-fx s0 [2 1] (pattern-fx :chase [:auto/left :auto/right :front])))
-                     [:warn "Shapes: B3 (Zone pattern) lists Front, which no longer exists"])))
-    (testing "warn: a place no laser is in"
-      (is (contains? (rows (with-fx (assoc-in s0 [:zone-groups :graphics] {:name "Graphics"}) [2 1] (pattern-fx :chase [:auto/left :graphics])))
-                     [:warn "Shapes: B3 (Zone pattern): Graphics has no laser, so the picture vanishes on that step"])))
-    (testing "info: it steps on the Zone step key, which has no key"
-      (let [s (with-fx s0 [2 1] (pattern-fx :alternate [:auto/left :auto/right] :step-on :zone-step))
-            text [:info "Shapes: B3 (Zone pattern) steps on the Zone step key, which has no key yet"]]
-        (is (contains? (rows s) text))
-        (is (not (contains? (rows (assoc-in s [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step})) text)))))
     (testing "nothing to say of a good one"
-      (is (= #{} (rows (with-fx s0 [2 1] (pattern-fx :alternate [:auto/left :auto/right]))))))))
-
-(deftest lint-counts-a-pattern-on-hit-test
-  (let [run {:name "Shapes · Run" :active? false
-             :items [(update (zone-patterns/preset-instance :alternate :cell) :params assoc :step-on :hit)]}
-        s (-> (four-lasers)
-              (with-fx [2 1] run)
-              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] []))]
-    (is (= [[:info "Shapes: HIT moves effects only (Run)"]] (rows-about s :vibe-1))
-        "a pattern that steps on HIT is one of HIT's tap reactions: not \"HIT does nothing\"")
-    (is (= [[:warn "Shapes · Run listens to HIT, which has no key yet"]]
-           (filterv #(= :warn (first %)) (rows-about (unbind s :hit) :vibe-1))))))
+      (is (= #{} (rows (with-fx s0 [2 1] (reroute-cell {:auto/left :auto/right}))))))))
 
 (defn- aud-fuzz-state
   [steps]
@@ -683,9 +639,17 @@
       (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
         (is (= s (library/vibe-role-defaults s)) (pr-str s))))))
 
-(defn- reach-case-pattern
-  [scope style zones & {:as more}]
-  (merge (update (zone-patterns/preset-instance style scope) :params merge {:zones zones}) more))
+(defn- steps-case-answers
+  [state rows]
+  (let [cue {:items [{:type :preset :preset-id :circle}]
+             :target-steps {:rows rows :steps (mapv vector rows) :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}}
+        s (-> state
+              (assoc-in [:chains :cue-chains [0 1]] cue)
+              (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) [0 1]))]
+    {:cue? (library/audience-cell? s [0 1])
+     :rows (into (sorted-set)
+                 (comp (map :text) (filter #(re-find #"B1 reaches" %)))
+                 (library/lint s))}))
 
 (defn- reach-case-answers
   [state fx-of]
@@ -705,23 +669,18 @@
 (deftest zone-stage-reach-answers-test
   (let [s (vibe-starter/learned-all (sweep-rig))
         in-all (assoc-in s [:projectors :p5 :exclude-from-all?] false)
-        pattern (fn [style zones & more] (fn [scope] (apply reach-case-pattern scope style zones more)))
         reroute (fn [table & more] (fn [_] (apply reroute-fx table more)))
         none {:cue? false :fx? false :rows #{}}]
-    (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"}}
-           (reach-case-answers s (pattern :alternate [:auto.laser/p1 :crowd])))
-        "a zone pattern listing Crowd")
-    (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :auto.laser/p2]))) "a zone pattern over lasers no crowd scanner is")
-    (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :crowd] :enabled? false))) "a zone pattern that is off")
-    (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :auto.laser/p2] :from :crowd))) "a zone pattern's :from")
-    (is (= none (reach-case-answers s (pattern :chase [:lane/lasers]))) "Every laser, with the scanner out of All")
-    (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its zone pattern (p5), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (p5), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
-           (reach-case-answers in-all (pattern :chase [:lane/lasers])))
-        "Every laser, with the scanner in All")
+    (is (= {:cue? true
+            :rows #{"Shapes: B1 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cells, or take it out"}}
+           (steps-case-answers s [:auto.laser/p1 :crowd]))
+        "steps onto Crowd")
+    (is (= {:cue? false :rows #{}} (steps-case-answers s [:auto.laser/p1 :auto.laser/p2])) "steps over lasers no crowd scanner is")
+    (is (= {:cue? false :rows #{}} (steps-case-answers s [:all])) "steps onto All, with the scanner out of All")
+    (is (= {:cue? true
+            :rows #{"Shapes: B1 reaches the audience through All (p5), so this vibe never plays it. Allow audience cells, or take it out"}}
+           (steps-case-answers in-all [:all]))
+        "steps onto All, with the scanner in All")
     (is (= {:cue? true :fx? true
             :rows #{"Shapes: B1 reaches the audience through its Reroute (Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
                     "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"}}
@@ -734,13 +693,12 @@
                                                   :params {:zones [:crowd] :table {:auto.laser/p1 :crowd}}})))
         "an effect id nobody registered reaches nothing")))
 
-(deftest one-laser-every-laser-reaches-through-its-halves-test
+(deftest one-laser-left-and-right-reach-through-its-halves-test
   (let [s (assoc (vibe-starter/learned-all (vibe-starter/state))
                  :projectors {:p5 {:name "Scan" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning}}})]
-    (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Left), so this vibe never plays it. Allow audience cells, or take it out"
-                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Left), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
-           (reach-case-answers s #(reach-case-pattern % :chase [:lane/lasers]))))))
+    (is (= {:cue? true
+            :rows #{"Shapes: B1 reaches the audience through Left (Scan), so this vibe never plays it. Allow audience cells, or take it out"}}
+           (steps-case-answers s [:auto/left :auto/right])))))
 
 (deftest group-only-laser-is-an-audience-laser-test
   (let [state (-> (vibe-starter/learned-all (vibe-starter/state))

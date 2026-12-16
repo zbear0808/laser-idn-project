@@ -109,17 +109,17 @@
       (is (= [false true] (editor-shows-width steps))
           "and its parameter editor: the canvas, then the numeric rows with the new label")))
 
-  (testing "the pattern window: its full parameter editor's title"
+  (testing "the Reroute window: its full parameter editor's title"
     (let [steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :zone-pattern-editor] {:open? true :cue-key [0 0]})
                      (assoc-in [:chains :cue-chains [0 0]]
                                {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
-                                :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id (random-uuid))]}))
+                                :zone-patterns [(assoc (zone-patterns/reroute-instance) :id (random-uuid))]}))
                  {:fx/type @#'zone-pattern-dialog/content}
-                 :zone-pattern "Moves")]
-      (is (= [#{"PARAMETERS: Zone pattern"} #{"PARAMETERS: Moves"}]
-             (headers steps ["PARAMETERS: Zone pattern" "PARAMETERS: Moves"])))))
+                 :reroute "Moves")]
+      (is (= [#{"PARAMETERS: Reroute"} #{"PARAMETERS: Moves"}]
+             (headers steps ["PARAMETERS: Reroute" "PARAMETERS: Moves"])))))
 
   (testing "the Timeline Editor: the selected clip's effect card, whose header names it (its compact parameter editor has no title)"
     (let [clip (random-uuid)

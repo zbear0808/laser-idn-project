@@ -19,7 +19,6 @@
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.list :as list-view]
-            [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.safety-editor :as safety-editor]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
@@ -154,15 +153,6 @@
                                            {}))
       (assoc-in [:ui :timeline-editor show-id :selection] #{clip})))
 
-(def ^:private modulatable-choice
-  {:fx/type mod-param/modulatable-param-controls-list
-   :params-map {:style {:key :style :label "Style" :type :choice :modulatable? true
-                        :choices [:alternate :chase] :default :alternate}}
-   :current-params {:style :alternate}
-   :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]}
-   :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key [0 0] :effect-path [0]}
-   :modulator-event-base {:domain :effect-chains :entity-key [0 0] :effect-path [0]}})
-
 (defn- address-on
   [root id]
   (::list-view/address (.getUserData ^Node (node-by-id root id))))
@@ -226,15 +216,15 @@
       (is (= none found))
       (is (zero? (count (contexts-in address true))) "the address holds no context")))
 
-  (testing "the Effects editor, a zone pattern selected (its visual editor)"
-    (let [zp (random-uuid)
+  (testing "the Effects editor, a Reroute selected (its visual editor)"
+    (let [rr (random-uuid)
           {:keys [found visuals]}
-          (mounted (harness/selected (effects-editor-state [(assoc (zone-patterns/preset-instance :alternate :cell) :id zp)])
-                             [:effect-chain 0 0] #{zp})
+          (mounted (harness/selected (effects-editor-state [(assoc (zone-patterns/reroute-instance) :id rr)])
+                             [:effect-chain 0 0] #{rr})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx]}]
                      {:found (with-context ctx)
-                      :visuals (given ctx zone-pattern-editor/pattern-visual)}))]
+                      :visuals (given ctx zone-pattern-editor/reroute-visual)}))]
       (is (seq visuals))
       (is (= none found))))
 
@@ -297,15 +287,7 @@
         (is (seq (second kept)) "its canvas keeps what it draws from"))
       (is (= none found))
       (is (zero? (count (contexts-in kept true))) "its canvas keeps no context")))
-
-  (testing "a choice that may follow a modulator"
-    (let [{:keys [found choices]}
-          (mounted (domains/build-initial-state) unbounded modulatable-choice [unrelated]
-                   (fn [{:keys [ctx]}]
-                     {:found (with-context ctx)
-                      :choices (given ctx mod-param/modulator-choice-control)}))]
-      (is (= #{:style} (set (map :param-key choices))))
-      (is (= none found)))))
+)
 
 (deftest unchanged-child-props-still-track-selection-and-groups-test
   (testing "the same list description through a selection and a clipboard change: its sidebar shows both"
@@ -333,14 +315,14 @@
                           (fn [{:keys [root]}]
                             {:selection (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)
                              :paste-disabled? (.isDisable ^Button (.lookup ^Node root "#chain-paste-items"))}))))))
-  (testing "a zone pattern in the shared parameter editor, shown in a window: a new group reaches its places picker"
-    (let [effect (assoc (zone-patterns/preset-instance :chase :cell) :id (random-uuid))
+  (testing "a Reroute in the shared parameter editor, shown in a window: a new group reaches its places picker"
+    (let [effect (assoc (zone-patterns/reroute-instance) :id (random-uuid) :params {:table {:auto/left :auto/right}})
           desc {:fx/type param-editor/effect-parameter-editor
                 :domain :effect-chains
                 :entity-key [0 0]
                 :effect-path [0]
                 :effect effect
-                :effect-def (effects/get-effect :zone-pattern)
+                :effect-def (effects/get-effect :reroute)
                 :dialog-data {}}
           stage (volatile! nil)]
       (try
@@ -353,7 +335,7 @@
                                (vreset! stage (doto (Stage.) (.setScene (Scene. root 900 700)) (.show))))
                              (.applyCss root)
                              (.layout root)
-                             (some->> (node-by-id root "zone-pattern-lane-add") ^MenuButton (.getItems) (mapv #(.getText ^MenuItem %)))))]
+                             (some->> (node-by-id root "reroute-to-0") ^MenuButton (.getItems) (mapv #(.getText ^MenuItem %)))))]
           (is (seq before) "the picker offers the groups")
           (is (not-any? #(str/includes? % "Probe group") before))
           (is (= (inc (count before)) (count after)))

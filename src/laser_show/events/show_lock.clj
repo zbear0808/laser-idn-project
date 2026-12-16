@@ -1,7 +1,7 @@
 (ns laser-show.events.show-lock
   "The show lock, Perform's session switch ([:ui :show-lock?]): while on,
    events that would move or remove what the show is built from (cells, vibes,
-   projectors, groups, targets, patterns, undo, the file) are refused with a
+   projectors, groups, targets, steps, Reroutes, undo, the file) are refused with a
    notice; what a performer plays never is. A safety zone edit goes through
    unless it makes a zone larger (Q-Z1-5 A). Inside it only timing/wrap-blackout."
   (:require [laser-show.animation.safety :as safety]
@@ -38,9 +38,8 @@
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
     :shows/set-sync :shows/request-delete :shows/delete
-    :zone-patterns/set-cue-pattern :zone-patterns/new-cell
-    :zone-patterns/add-cue-reroute :zone-patterns/remove-cue-reroute
-    :pattern-pads/set-pad-bar :pattern-pads/clear-control
+    :zone-patterns/new-cell :zone-patterns/add-cue-reroute :zone-patterns/remove-cue-reroute
+    :zone-step/clear-control
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
@@ -55,7 +54,7 @@
   #{:modulator/toggle :modulator/update-param :modulator/set-type :modulator/update-static-value
     :chain/update-color-param :keyframe/update-color-param})
 
-(defn- pattern-edit?
+(defn- reroute-edit?
   [{:keys [event/type domain entity-key effect-path state] :as event}]
   (boolean
    (and (keyword? type)
@@ -70,7 +69,7 @@
                                            (:effect-id (get-in state (into [:chains :effect-chains entity-key :items] path))))))
           false))))
 
-(def ^:private pattern-edit-refused "Zone pattern edit refused")
+(def ^:private reroute-edit-refused "Reroute edit refused")
 
 (defn- commit-edit-refused?
   [{:keys [event/type column]}]
@@ -142,7 +141,7 @@
       (not (locked? state)) (handler event)
       (h/stale-paste? state event) {}
       (contains? blocked-events type) (refuse (answered state event) type (refused-text type))
-      (pattern-edit? event) (refuse state type pattern-edit-refused)
+      (reroute-edit? event) (refuse state type reroute-edit-refused)
       (commit-edit-refused? event) (refuse state type show-timing-refused)
       (contains? reviewed-edits type) (if-let [from (reviewed-widening event)]
                                         (refuse from type larger-zone-refused)

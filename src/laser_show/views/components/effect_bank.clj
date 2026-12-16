@@ -20,7 +20,7 @@
    {:id :zone :label "Zone"}])
 
 (def ^:private zone-hint
-  "Zone patterns run after each cue's own pattern, cell by cell, row by row, left to right.")
+  "Reroutes run after each cue's own Reroute, cell by cell, row by row, left to right.")
 
 (defn effect-bank
   "The tabbed effect bank. :scope :item or :global picks the effects it offers (the Zone

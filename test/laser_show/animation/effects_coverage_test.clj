@@ -19,20 +19,6 @@
    [:smart-size :uniform?] "UI aspect-lock flag, as Scale's"
    [:decimate :kpps] "the test frame is under every budget"
    [:decimate :fps] "the test frame is under every budget"
-   [:zone-pattern :style] "a routing param: the zone stage reads it"
-   [:zone-pattern :zones] "a routing param: the zone stage reads it"
-   [:zone-pattern :source] "a routing param: the zone stage reads it"
-   [:zone-pattern :from] "a routing param: the zone stage reads it"
-   [:zone-pattern :rate] "a routing param: the zone stage reads it"
-   [:zone-pattern :offset] "a routing param: the zone stage reads it"
-   [:zone-pattern :step-on] "a routing param: the zone stage reads it"
-   [:zone-pattern :clock] "a routing param: the zone stage reads it"
-   [:zone-pattern :restart-on] "a routing param: the zone stage reads it"
-   [:zone-pattern :path] "a routing param: the zone stage reads it"
-   [:zone-pattern :width] "a routing param: the zone stage reads it"
-   [:zone-pattern :seed] "a routing param: the zone stage reads it"
-   [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
-   [:zone-pattern :steps] "a routing param: the zone stage reads it"
    [:reroute :table] "a routing param: the zone stage reads it"})
 
 (def ^:private expected-effect-ids
@@ -41,7 +27,7 @@
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform
     :decimate
-    :zone-pattern :reroute})
+    :reroute})
 
 (def ^:private test-frame
   (t/make-frame

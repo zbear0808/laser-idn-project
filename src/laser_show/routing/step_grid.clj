@@ -80,9 +80,6 @@
       (normalize (assoc params :steps (if (<= n l) (subvec ss 0 n) (into ss (repeat (- n l) []))))))
     params))
 
-(defn- row-ref? [ref]
-  (and (keyword? ref) (not= :lane/lasers ref)))
-
 (defn next-row
   "The row + Row adds: the first of Left, Right, then each of lasers' own
    group (E's ids, in rig order) that isn't a row yet; nil when every one
@@ -95,7 +92,7 @@
   "ref as a new row at the bottom, unlit; refused for a row already there
    and for Every laser, which can't be a row (S-4)."
   [params ref]
-  (if (and (row-ref? ref) (not (some #{ref} (rows params))))
+  (if (and (keyword? ref) (not (some #{ref} (rows params))))
     (normalize (assoc params :rows (conj (rows params) ref)))
     params))
 
@@ -111,7 +108,7 @@
    refused when new is a row already (or Every laser)."
   [params old new]
   (let [rs (rows params)]
-    (if (and (some #{old} rs) (row-ref? new) (not (some #{new} rs)))
+    (if (and (some #{old} rs) (keyword? new) (not (some #{new} rs)))
       (let [swap #(if (= old %) new %)]
         (normalize (assoc params
                           :rows (mapv swap rs)
@@ -206,7 +203,7 @@
   [params {clip-rows :rows clip-steps :steps}]
   (if (and (sequential? clip-steps) (seq clip-steps))
     (let [rs (rows params)
-          added (into rs (comp (filter row-ref?) (remove (set rs))) clip-rows)]
+          added (into rs (comp (filter keyword?) (remove (set rs))) clip-rows)]
       (normalize (assoc params :rows added :steps (vec (take target-steps/max-length clip-steps)))))
     params))
 

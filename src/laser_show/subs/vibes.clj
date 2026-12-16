@@ -301,7 +301,7 @@
     (when (and (= :audience-fx why) cell)
       (let [[col row] cell
             kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context subs/effect-cell-chain col row)))))]
-        (str (u/cell-label col row) (when (contains? kinds :zone-pattern) " (Zone pattern)")
+        (str (u/cell-label col row) (when (contains? kinds :reroute) " (Reroute)")
              " can reach the crowd: tick Allow audience cells in this vibe")))))
 
 (defn vibe-pick-label
@@ -382,20 +382,6 @@
   [context]
   (let [{:keys [id state]} (fx/sub-ctx context edited-reactions-world)]
     (reactions/reactions state id :own? true)))
-
-(defn vibe-tap-hints
-  "Why Tap reactions menus grey a zone reaction: {kind hint} of each with
-   fewer than two places on this rig (vibes.reactions/zone-hint), {} for none."
-  [context]
-  (let [rig {:projectors (fx/sub-val context :projectors)
-             :rig (fx/sub-val context :rig)
-             :zone-groups (fx/sub-val context :zone-groups)}
-        groups (fx/sub-ctx context vibe-audience-groups)]
-    (into {}
-          (keep (fn [{:keys [kind]}]
-                  (when-let [hint (reactions/zone-hint rig groups kind)]
-                    [kind hint])))
-          reactions/templates)))
 
 (defn- checklist-world
   [context]

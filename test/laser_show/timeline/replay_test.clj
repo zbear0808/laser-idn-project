@@ -16,8 +16,7 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
-            [laser-show.vibes.faders :as faders]
-            [laser-show.vibes.reactions :as reactions])
+            [laser-show.vibes.faders :as faders])
   (:import [java.util Random]))
 
 (def ^:private f-file "test-resources/recorded-shows/replay-show.edn")
@@ -273,18 +272,18 @@
             ctx (replay/look-ctx cue-ctx 1.0)]
         (is (= [1.0 1.0 500.0 500.0] ((juxt :accumulated-beats :effective-beats :accumulated-ms :time-ms) ctx)))))))
 
-(defn- zone-hop [] (first (:items (reactions/reaction-cell :zone-hop nil))))
+(defn- reroute [] {:id :rr :effect-id :reroute :enabled? true :params {:table {:all :auto/left}}})
 
 (deftest look-effects-leave-out-the-master-and-the-zone-stage-test
   (let [master (first (:items (faders/master-cell)))
         scale {:id :s :effect-id :scale :enabled? true :params {:x-scale 1.2 :y-scale 1.2}}
-        out (replay/look-effects [master scale (zone-hop) {:id :g :type :group :items [master]}])]
-    (is (= [:scale] (mapv :effect-id out)) "no Master, no zone pattern, no empty group")
+        out (replay/look-effects [master scale (reroute) {:id :g :type :group :items [master]}])]
+    (is (= [:scale] (mapv :effect-id out)) "no Master, no Reroute, no empty group")
     (is (not= :s (:id (first out))) "fresh ids")
-    (is (nil? (replay/look-effects [master (zone-hop)])) "nothing left: nil")))
+    (is (nil? (replay/look-effects [master (reroute)])) "nothing left: nil")))
 
 (deftest index-drops-zone-stage-effects-from-fx-items-test
-  (let [f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f1 (:id %)) (update :effects conj (zone-hop))) items)))]
+  (let [f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f1 (:id %)) (update :effects conj (reroute))) items)))]
     (is (= [:scale] (effect-ids (first (replay/look-at (index-of f) 2.0 #{})))))))
 
 (deftest index-drops-masters-from-fx-items-test

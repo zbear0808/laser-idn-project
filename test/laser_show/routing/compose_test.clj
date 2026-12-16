@@ -8,7 +8,7 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.target-steps :as target-steps]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -582,9 +582,18 @@
       (is (< 50 (count kept)) "enough cases where Decimate keeps the count and the laser is too slow")
       (is (empty? bad) (pr-str (take 3 bad))))))
 
+(defn- every-laser
+  [r]
+  (let [lasers (into [] (comp (filter (comp some? :index val)) (map key)) (sort-by (comp :index val) (:outputs r)))]
+    (if (= 1 (count lasers)) [:auto/left :auto/right] (mapv rig/laser-ref lasers))))
+
 (defn- stage
-  [zone-frames params t r]
-  (:frames (zone-remap/run-pattern zone-frames params (merge (zone-remap/routing-ctx r) {:beats {:cue t :global t}}))))
+  [zone-frames {:keys [zones style] :as params} t r]
+  (let [rows (into [] (mapcat #(if (= :every-laser %) (every-laser r) [%])) zones)
+        ts (target-steps/fill (assoc (dissoc params :zones :style :source) :rows rows) style 8)
+        target (target-steps/target-at ts (long t))]
+    (cond-> (dissoc zone-frames :all)
+      (not= targets/rest-step target) (assoc target (:all zone-frames)))))
 
 (defn- where-drawn
   [zone-frames r n]
@@ -634,11 +643,11 @@
   (testing "Chase across Every laser"
     (doseq [n [1 2 3 4 5]]
       (let [r (routing (rig-state n))
-            steps (mapv #(where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} (double %) r) r n) (range n))]
+            steps (mapv #(where-drawn (stage {:all A} {:style :chase :zones [:every-laser]} (double %) r) r n) (range n))]
         (is (= (if (= 1 n) [{:p1 :L}] (mapv (fn [k] {(pid (inc k)) :whole}) (range n))) (if (= 1 n) [(first steps)] steps))
             (str n " lasers"))
         (when (= 1 n)
-          (is (= {:p1 :R} (where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} 1.0 r) r 1)) "one laser: its halves")))))
+          (is (= {:p1 :R} (where-drawn (stage {:all A} {:style :chase :zones [:every-laser]} 1.0 r) r 1)) "one laser: its halves")))))
   (testing "the middle on :both is in Left and Right whole, so it draws on every step, never split"
     (let [r (routing (rig-state 3 :middle :both))
           abcd (fold-lanes :left-right)]
@@ -654,7 +663,7 @@
   (testing "07 §8.4: three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
     (let [r (routing (rig-state 3))
           X (circle 33) P (into [] (circle 33))
-          frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right) :source :picture} 0.0 r)]
+          frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right)} 0.0 r)]
       (is (= {:auto/left X [:crowd :auto/left] P} frames) "the copy is one frame under Left and Crowd")
       (is (= 68 (compose/plan-points (compose/cue-plan frames r :p1 false))) "p1 draws X and P: 68 points, not 103")
       (is (= [(join X P) 0] (draws [(cue frames)] r :p1)))

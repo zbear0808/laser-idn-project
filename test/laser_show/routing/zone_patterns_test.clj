@@ -1,177 +1,18 @@
 (ns laser-show.routing.zone-patterns-test
-  "The zone patterns' model (zones plan Z5, 07 §4.2, §8.2, §8.6, §8.8): the
-   presets, what a pattern says of itself, how far a pattern reaches, its
-   warnings and fold line, and the pattern pads' live style and its
-   timing."
+  "Reroute's model: a table after an editor's edit, where a cue's Reroute sits
+   and where it can send pictures."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.pulses :as pulses]
-            [laser-show.routing.target-steps :as target-steps]
-            [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-remap :as zone-remap]
-            [laser-show.test-support.rigs :as rigs]))
+            [laser-show.routing.zone-patterns :as zone-patterns]))
 
-(def ^:private names
-  (targets/names [{:id :all :name "All" :kind :all}
-                  {:id :auto/left :name "Left" :kind :auto} {:id :auto/right :name "Right" :kind :auto}
-                  {:id :auto.laser/p1 :name "Laser 1" :kind :laser} {:id :auto.laser/p2 :name "Laser 2" :kind :laser}
-                  {:id :graphics :name "Graphics" :kind :custom}]))
+(deftest stage-index-finds-the-first-reroute-test
+  (is (= 1 (zone-patterns/stage-index [{:effect-id :scale} {:effect-id :reroute} {:effect-id :reroute}])))
+  (is (nil? (zone-patterns/stage-index [{:effect-id :scale}])))
+  (is (nil? (zone-patterns/stage-index nil))))
 
-(deftest presets-are-valid-test
-  (let [params-by-key (into {} (map (juxt :key identity)) zone-patterns/pattern-parameters)]
-    (is (= [:alternate :chase :ping-pong :random :shift :swap] zone-patterns/styles) "the rules: no step grid (target steps P2)")
-    (is (= [:alternate :chase :ping-pong :random :shift :swap] zone-patterns/rule-styles))
-    (doseq [style zone-patterns/styles
-            where [:cue :cell]]
-      (testing (str style " " where)
-        (let [{:keys [effect-id enabled? params]} (zone-patterns/preset-instance style where)]
-          (is (= :zone-pattern effect-id))
-          (is (true? enabled?))
-          (is (= (set (keys params-by-key)) (set (keys params))) "every parameter has a value")
-          (is (= style (:style params)))
-          (is (= (if (= :cue where) :cue :global) (:clock params)) "a cue's counts from its start (Z5-Q6 A), a cell's the show's beats")
-          (doseq [[k v] params
-                  :let [{:keys [type choices min max]} (params-by-key k)]]
-            (case type
-              :choice (is (some #{v} choices) (str k " is one of its choices"))
-              (:float :int) (is (<= min v max) (str k " is in range"))
-              :bool (is (boolean? v) (str k))
-              :ref-list (is (and (vector? v) (every? keyword? v)) (str k))
-              :ref (is (keyword? v) (str k))
-              (is false (str k " has no type")))))))
-    (is (= [[:auto/left :auto/right] [:lane/lasers] [:lane/lasers] [:lane/lasers] [:auto/left :auto/right]
-            [:auto/left :auto/right]]
-           (mapv #(get-in (zone-patterns/preset-instance % :cue) [:params :zones]) zone-patterns/styles))
-        "the default lanes: Alternate, Shift and Swap over Left and Right (zone maps removal Q1)")
-    (is (not-any? #(contains? (:params (zone-patterns/preset-instance % :cue)) :steps) zone-patterns/styles)
-        "no pattern has steps: a cue's steps are its target's (target steps P2)")
-    (testing "every choice a modulator may drive says so, and has a label"
-      (is (= #{:style :source :path} (set (keep #(when (:modulatable? %) (:key %)) zone-patterns/pattern-parameters))))
-      (doseq [p zone-patterns/pattern-parameters :when (= :choice (:type p))]
-        (is (every? #(string? (get (:labels p) %)) (:choices p)) (str (:key p) " names each choice"))))
-    (testing "Step on: the beat or any pulse source"
-      (is (= (into [:clock] pulses/sources) target-steps/step-sources))
-      (is (= target-steps/step-sources (:choices (params-by-key :step-on))))
-      (is (= (into [:own] pulses/sources) (:choices (params-by-key :restart-on))))
-      (is (= "The beat" (get-in params-by-key [:step-on :labels :clock])))
-      (is (= "HIT" (get-in params-by-key [:step-on :labels :hit])))
-      (is (= "No" (get-in params-by-key [:restart-on :labels :own])) "a pattern's Restart on says No, not Its cue's start"))))
-
-(deftest the-tables-defaults-are-the-stages-test
-  (testing "a pattern runs with the defaults a new one is given (resolve-effect-params fills a missing one from the table)"
-    (is (= (set (keys zone-remap/pattern-defaults)) (set (map :key zone-patterns/pattern-parameters))))
-    (doseq [{k :key d :default} zone-patterns/pattern-parameters]
-      (is (= (get zone-remap/pattern-defaults k) d) (str k)))))
-
-(deftest reach-is-the-whole-lane-test
-  (let [state {:projectors (assoc (rigs/lasers 4) :p5 {:name "Crowd" :host "10.0.0.5" :enabled? true :zone-groups [] :tags #{:crowd-scanning}})
-               :zone-groups {:graphics {:name "Graphics"}}}]
-    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4 :auto.laser/p5]
-           (zone-patterns/reach state {:zones [:lane/lasers]}))
-        "Every laser: each one in All, in rig order")
-    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4]
-           (zone-patterns/reach (assoc-in state [:projectors :p5 :exclude-from-all?] true) {:zones [:lane/lasers]}))
-        "one excluded from All isn't one of every laser (Q-Z2-1 B)")
-    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4 :auto.laser/p5]
-           (zone-patterns/reach (assoc-in state [:projectors :p2 :enabled?] false) {:zones [:lane/lasers]}))
-        "one that is off still counts: it can be turned on mid-show")
-    (is (= [:auto/left :auto/right] (zone-patterns/reach state {:style :swap :zones [:auto/left :auto/right] :from :crowd}))
-        "the whole lane, whatever the style; :from doesn't count")
-    (is (= [:auto/left :graphics] (zone-patterns/reach state {:zones [:auto/left :front :graphics :auto/left]})) "unknown and repeated refs go")
-    (is (= [:auto/left :auto/right] (zone-patterns/reach {:projectors (rigs/lasers 1)} {:zones [:lane/lasers]})) "one laser: its halves")))
-
-(deftest warnings-test
-  (let [state {:projectors (rigs/lasers 2)
-               :zone-groups {:graphics {:name "Graphics"}}
-               :config {:input {:trigger-map {}}}}
-        texts (fn [s params] (mapv (juxt :level :text) (zone-patterns/warnings s params names)))]
-    (is (= [] (texts state {:style :alternate :zones [:auto/left :auto/right]})) "nothing to say")
-    (is (= [[:error "This pattern needs two places (it has one: Left)"]] (texts state {:style :alternate :zones [:auto/left]})))
-    (is (= [[:error "This pattern needs two places (it has none)"]] (texts state {:style :chase :zones []})))
-    (is (= [[:warn "This pattern lists Front, which no longer exists"]] (texts state {:style :chase :zones [:auto/left :auto/right :front]})))
-    (is (= [[:warn "This pattern: Graphics has no laser, so the picture vanishes on that step"]]
-           (texts state {:style :chase :zones [:auto/left :graphics]}))
-        "a group no laser is in")
-    (is (= [] (texts (assoc state :projectors {}) {:style :alternate :zones [:auto/left :auto/right]}))
-        "no laser on (a show being made, the lint): no row for each place, the rig says it")
-    (is (= [[:info "This pattern steps on the Zone step key, which has no key yet"]]
-           (texts state {:style :chase :zones [:auto/left :auto/right] :step-on :zone-step})))
-    (is (= [] (texts (assoc-in state [:config :input :trigger-map {:source :midi :channel 0 :note 41}] {:type :zone-step})
-                     {:style :chase :zones [:auto/left :auto/right] :step-on :zone-step}))
-        "learned: nothing to say")
-    (is (= ["B3 (Zone pattern) needs two places (it has none)"]
-           (mapv :text (zone-patterns/warnings state {:style :shift :zones []} names "B3 (Zone pattern)")))
-        "the lint names its own subject")))
-
-(deftest fold-text-test
-  (let [state {:projectors (rigs/lasers 3) :zone-groups {:graphics {:name "Graphics"}}}]
-    (is (= "This rig (3 lasers): Left is Laser 1 and the left half of Laser 2; Right the right half of Laser 2 and Laser 3."
-           (zone-patterns/fold-text state {:zones [:auto/left :auto/right]} names)))
-    (is (= "This rig (3 lasers): Graphics is nothing; Left Laser 1 and the left half of Laser 2."
-           (zone-patterns/fold-text state {:zones [:graphics :auto/left]} names))
-        "a group no laser is in reaches nothing")
-    (is (= "This rig (1 laser): Left is its left half, Right its right half."
-           (zone-patterns/fold-text (assoc state :projectors (rigs/lasers 1)) {:zones [:auto/left :auto/right]} names)))
-    (is (= "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right."
-           (zone-patterns/fold-text state {:zones [:lane/lasers]} names)))
-    (is (= "No laser is on, so this pattern has nowhere to send anything."
-           (zone-patterns/fold-text (assoc state :projectors {}) {:zones [:auto/left :auto/right]} names)))))
-
-(defn- pads-state [& {:as more}]
-  (merge {:pattern-pads {:style nil :pending nil} :timing {:bpm 120.0} :playback {:playing? true}} more))
-
-(defn- clock [beats & {:as more}] (merge {:beats beats :running? true :now-ms 0 :id :p1} more))
-
-(deftest schedule-style-test
-  (testing "within 50 ms of a beat: now"
-    (is (= {:style :chase :pending nil} (:pattern-pads (zone-patterns/schedule-style (pads-state) :chase false (clock 16.04))))))
-  (testing "otherwise the next beat"
-    (is (= {:style nil :pending {:id :p1 :style :chase :at-beat 17.0 :bar? false}}
-           (:pattern-pads (zone-patterns/schedule-style (pads-state) :chase false (clock 16.5))))))
-  (testing "the next bar with Shift"
-    (is (= {:id :p1 :style :off :at-beat 20.0 :bar? true}
-           (get-in (zone-patterns/schedule-style (pads-state) :off true (clock 17.0)) [:pattern-pads :pending]))))
-  (let [waiting (zone-patterns/schedule-style (pads-state) :chase false (clock 16.5))]
-    (testing "a new press replaces the waiting one"
-      (is (= :swap (get-in (zone-patterns/schedule-style waiting :swap false (clock 16.6)) [:pattern-pads :pending :style]))))
-    (testing "pressing the active pad cancels it"
-      (is (= {:style nil :pending nil} (:pattern-pads (zone-patterns/schedule-style waiting nil false (clock 16.6)))) "As set is nil"))
-    (testing "one already due lands first"
-      (is (= {:style :chase :pending nil} (:pattern-pads (zone-patterns/schedule-style waiting :chase false (clock 17.2)))))))
-  (testing "no clock, the transport stopped: at once"
-    (is (= :chase (get-in (zone-patterns/schedule-style (pads-state) :chase false (clock 16.5 :running? false)) [:pattern-pads :style])))
-    (is (= :chase (get-in (zone-patterns/schedule-style (pads-state :playback {:playing? false}) :chase false (clock 16.5)) [:pattern-pads :style]))))
-  (testing "a tempo of 0 or ##NaN reads as domains/default-bpm (ex/bpm): the next beat"
-    (doseq [bad [0.0 ##NaN]]
-      (is (= {:id :p1 :style :chase :at-beat 17.0 :bar? false}
-             (get-in (zone-patterns/schedule-style (pads-state :timing {:bpm bad}) :chase false (clock 16.5)) [:pattern-pads :pending]))
-          (pr-str bad))))
-  (testing "a pad's id is its style; As set's is nil"
-    (is (= [:as-set :off :alternate :chase :ping-pong :random :shift :swap] zone-patterns/pad-ids))
-    (is (= [nil :off :chase] (mapv zone-patterns/pad-style [:as-set :off :chase])))
-    (is (= [:as-set :off :chase] (mapv zone-patterns/style-pad [nil :off :chase])))))
-
-(deftest live-style-is-pending-once-due-test
-  (let [s (pads-state :pattern-pads {:style :chase :pending {:id :p1 :style :off :at-beat 33.0 :bar? false}})]
-    (is (= :chase (zone-patterns/live-style s 32.9)) "not yet")
-    (is (= :off (zone-patterns/live-style s 33.0)) "from its beat")
-    (is (= :off (zone-patterns/live-style s (- 33.0 1e-12))) "a hair before counts")
-    (is (= :off (zone-patterns/live-style s 40.0)) "until it is committed")
-    (is (nil? (zone-patterns/live-style (pads-state) 3.0)) "As set")
-    (is (nil? (zone-patterns/live-style {} 3.0)) "nothing set")
-    (testing "a commit lands it"
-      (is (= {:style :off :pending nil} (:pattern-pads (zone-patterns/commit-style s :off)))))))
-
-(defn- press
-  [n beats]
-  {:count n :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]})
-
-(deftest a-step-on-that-isnt-a-keyword-reads-as-the-beat-test
-  (doseq [bad ["hit" 5 ##NaN {:type :sine}]]
-    (is (= "1 a beat" (target-steps/rate-text {:style :chase :zones [:lane/lasers] :step-on bad :rate 1.0}))
-        (pr-str bad))
-    (is (= 18 (zone-remap/pattern-step {:step-on bad} {:beats {:cue 3.5 :global 18.25} :pulses {"hit" (press 4 0.5)}}))
-        (pr-str bad))))
+(deftest reroute-reach-is-each-moving-to-test
+  (is (= [:auto/odd :auto/even]
+         (zone-patterns/reroute-reach {:table (array-map :auto/left :auto/odd :auto/right :auto/even :all :all)})))
+  (is (= [] (zone-patterns/reroute-reach {:table "text"}))))
 
 (deftest edit-table-reads-the-table-as-it-is-test
   (let [t {:auto/left :auto/odd :auto/right :auto/even}]

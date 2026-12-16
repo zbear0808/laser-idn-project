@@ -389,22 +389,12 @@
     (is (not (contains? (:trigger-runtime (:state (pad state :note-on 1000))) :tap-history))
         "the trigger runtime keeps no taps of its own")))
 
-(deftest pattern-pad-action-presses-test
-  (let [state (pad-state {:type :pattern-pad :target :chase})
-        press (pad state :note-on 1000)]
-    (is (= {:event/type :pattern-pads/press :pad :chase :src :input :input-time 1000}
-           (select-keys (:dispatch press) [:event/type :pad :src :input-time]))
-        "zones plan Z5: a learned key presses the pattern pad, timed by the input")
-    (is (nil? (:dispatch (pad (:state press) :note-off 1090))) "its release does nothing")
-    (is (= (bookkeeping state) (bookkeeping (:state press))) "no bookkeeping, as for a vibe key")
-    (is (= :as-set (get-in (pad (pad-state {:type :pattern-pad :target :as-set}) :note-on 1000) [:dispatch :pad])))))
-
 (deftest zone-step-action-steps-test
   (let [state (pad-state {:type :zone-step})
         press (pad state :note-on 1000)]
-    (is (= {:event/type :pattern-pads/step :src :input :input-time 1000}
+    (is (= {:event/type :zone-step/press :src :input :input-time 1000}
            (select-keys (:dispatch press) [:event/type :src :input-time]))
-        "the Zone step key steps the patterns that step on it")
+        "the Zone step key steps the cues that step on it")
     (is (nil? (:dispatch (pad (:state press) :note-off 1090))))
     (is (= (bookkeeping state) (bookkeeping (:state press))))))
 
@@ -743,7 +733,7 @@
   #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
-    :pattern-pads/press :pattern-pads/step
+    :zone-step/press
     :transport/stop :timing/tap-tempo
     :recording/toggle :recording/capture})
 
@@ -768,7 +758,7 @@
   []
   (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
     (concat
-     (for [type [:trigger-cue :trigger-effect :toggle-show :pattern-pad :zone-step :stop-all
+     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-step :stop-all
                  :tap-tempo :record :capture :no-such-type]
            target targets
            behavior [nil :momentary :follow]]

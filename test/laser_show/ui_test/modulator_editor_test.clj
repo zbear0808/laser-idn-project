@@ -10,7 +10,6 @@
             [laser-show.animation.registries :as registries]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.keyframe :as keyframe]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -123,7 +122,7 @@
                         :attack 0.0 :release 0.5 :curve :exp :hold? false})
   (ui/wait-for! #(= "HIT" (shown "#modulator-amount-source")))
   (is (= [:hit :accent :flash :vibe :any :cue :zone-step] (items "#modulator-amount-source"))
-      "zones plan Z5's Zone step key is one more source")
+      "the Zone step key is one more source")
   (choose! "#modulator-amount-source" :vibe)
   (ui/wait-for! #(= :vibe (:source (amount))))
   (ui/wait-for! #(= "Vibe change" (shown "#modulator-amount-source")))
@@ -386,18 +385,7 @@
         (is (= :exp-grow (:interpolation (first @edits))))
         (testing "Ease In-Out is offered"
           (choose! interp :ease-in-out)
-          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))
-        (testing "a Zone pattern's Style isn't a number: no Value spinner, but Interp"
-          (let [pattern (zone-patterns/preset-instance :alternate :cell)]
-            (open-keyframed! (assoc pattern :id (random-uuid)
-                                    :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 1
-                                                         :keyframes [{:position 0.0 :params (:params pattern)}
-                                                                     {:position 0.5 :params (assoc (:params pattern) :style :alternate)}
-                                                                     {:position 1.0 :params (assoc (:params pattern) :style :chase)}]}))
-            (is (ui/wait-for! #(and (some? (ui/first-node "#zone-pattern-visual"))
-                                    (= "Selected: Keyframe 2 @ 50%" (selection-text)) (some? (ui/first-node interp)))))
-            (is (nil? (ui/first-node (in-actions "#keyframe-value"))))
-            (is (nil? (ui/first-node (in-actions ".spinner"))))))))))
+          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))))))
 
 (defn- context-opts
   []

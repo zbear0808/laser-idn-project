@@ -1207,7 +1207,7 @@
    (merge {:editor-type :timeline
            :tracks [{:id pa-t1 :type :track :name "Track 1"
                      :effects [{:id pa-e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
-                               {:id pa-e9 :effect-id :zone-pattern :enabled? true :params {}}]}
+                               {:id pa-e9 :effect-id :reroute :enabled? true :params {:table {}}}]}
                     {:id pa-f :type :group :name "Folder" :effects [{:id :fe :effect-id :scale :enabled? true :params {}}]
                      :items [{:id :ft :type :track :name "Inside"}]}]
            :items [{:id pa-c1 :type :preset :preset-id :circle :track-id pa-t1 :enabled? true :params {}
@@ -1304,7 +1304,7 @@
         (is (= [[0.0 0.6]] (:points (some #(when (= pa-a3 (:id %)) %) (:items folded)))))))
     (doseq [[why o] [["an existing curve for (e7 :hue)" {:track-id :other :clip-id :other}]
                      ["a clip effect" {:effect-instance-id pa-e1 :param-key :x-scale}]
-                     ["a zone-stage effect" {:effect-instance-id pa-e9 :param-key :rate}]
+                     ["a zone-stage effect" {:effect-instance-id pa-e9 :param-key :table}]
                      ["a key with no number spec" {:owner-id pa-f :effect-instance-id :fe :param-key :uniform?}]
                      ["an effect not on its owner" {:owner-id pa-f}]
                      ["no track id: the caller mints it" {:track-id nil}]

@@ -19,7 +19,6 @@
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.cue-file :as cue-file]
@@ -37,8 +36,6 @@
 (def ^:private mtc-show #uuid "00000000-0000-4000-8000-0000000005f2")
 (def ^:private cdj-show #uuid "00000000-0000-4000-8000-0000000005f3")
 (def ^:private session #uuid "00000000-0000-4000-8000-0000000005d1")
-(def ^:private zone-pattern-id #uuid "00000000-0000-4000-8000-0000000005f4")
-(def ^:private cell-pattern-id #uuid "00000000-0000-4000-8000-0000000005f5")
 (def ^:private cue-reroute-id #uuid "00000000-0000-4000-8000-0000000005f6")
 (def ^:private cell-reroute-id #uuid "00000000-0000-4000-8000-0000000005f7")
 
@@ -53,8 +50,7 @@
   #{[:show-clock] [:routing] [:show-clock-status] [:vibe-step]})
 
 (def ^:private zone-stage-keys
-  #{[:zone-patterns :cue zone-pattern-id] [:zone-patterns :effects cell-pattern-id]
-    [:zone-patterns :cue cue-reroute-id] [:zone-patterns :effects cell-reroute-id]})
+  #{[:zone-patterns :cue cue-reroute-id] [:zone-patterns :effects cell-reroute-id]})
 
 (def ^:private tick-times-ns [0 100000000 1000000000 4000000000])
 
@@ -90,8 +86,7 @@
                                                                             :edge-behavior :clamp :normalize? true
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
-                          :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
-                                          (sweep-reroute cue-reroute-id)]})
+                          :zone-patterns [(sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :cue-chains [3 2]] {:items [(cue-chains/create-preset-instance :circle)]
                                                       :target-steps {:rows [:auto/left :graphics :crowd]
@@ -101,8 +96,7 @@
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
-                         {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
-                                                (sweep-reroute cell-reroute-id)]})
+                         {:active? true :items [(sweep-reroute cell-reroute-id)]})
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
                                               (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
@@ -183,9 +177,6 @@
         (is (every? (fn [kind] (some #(str/includes? % kind) (keys swept)))
                     ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]" "[:automation true]"
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
-                     ":zone-patterns :i :params :rate" ":zone-patterns :i :params :offset"
-                     ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
-                     ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
                      ":zone-patterns :i :params :table :auto/right"
                      ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
                      ":keyframe-modulator :period"
@@ -193,7 +184,7 @@
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values

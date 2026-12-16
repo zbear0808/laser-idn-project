@@ -1,12 +1,10 @@
 (ns laser-show.ui-test.compact-editors-test
-  "The visual editors are compact unless the host gives :size :full (the pattern
-   window), and each shows whole in every host. LASER_SHOW_VISUAL=1 also writes PNGs to
+  "The visual editors are compact in every host, and each shows whole there. LASER_SHOW_VISUAL=1 also writes PNGs to
    test-output/compact-editors/."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
@@ -178,12 +176,10 @@
   ^Node [^Parent root]
   (let [boxes #{"visual-editor" "card"}
         start (or (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (.lookupAll root "Canvas"))
-                  (.lookup root "#set-color-swatch")
-                  (.lookup root "#zone-pattern-visual"))]
+                  (.lookup root "#set-color-swatch"))]
     (loop [^Node n start]
       (cond (nil? n) nil
             (some boxes (.getStyleClass n)) n
-            (= "zone-pattern-visual" (.getId n)) n
             :else (recur (.getParent n))))))
 
 (defn- open-cue-chain-on!
@@ -264,7 +260,6 @@
         :compact? (some? (.lookup root ".visual-editor-compact"))
         :title? (boolean (some #(and % (.startsWith ^String % "PARAMETERS:")) texts))
         :keyframe-header? (contains? texts "KEYFRAME ANIMATION")
-        :rows-spacing (when (instance? VBox editor) (.getSpacing ^VBox editor))
         :tooltip (some-> (canvas-tooltip-owner root) .getTooltip .getText)
         :spare (when (and b viewport) (+ (- (:y1 viewport) (:y1 b)) (room-below sp)))
         :in-view? (boolean (and b viewport (within? b viewport)
@@ -282,17 +277,6 @@
   (ui/sync-fx!)
   (window-root "Effects Chain"))
 
-(defn- open-pattern-window-on!
-  [e]
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                       [(assoc (effect-instance (:id e)) :params
-                               (if (= :zone-pattern (:id e))
-                                 (:params (zone-patterns/preset-instance :chase :cue))
-                                 (effects/get-default-params (:id e))))])
-  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
-  (ui/wait-for! #(some-> (window-root "Zone Pattern") host-editor))
-  (window-root "Zone Pattern"))
-
 (defn- open-projector-on!
   [e]
   (let [fx (effect-instance (:id e))]
@@ -309,13 +293,9 @@
       (column))))
 
 (defn- close-dialogs! []
-  (doseq [d [:cue-chain-editor :effect-chain-editor :zone-pattern-editor :timeline-cue-editor]]
+  (doseq [d [:cue-chain-editor :effect-chain-editor :timeline-cue-editor]]
     (events/dispatch! {:event/type :ui/close-dialog :dialog-id d}))
   (events/flush!))
-
-(defn- host-editor-sized?
-  [e]
-  (not= :zone-pattern (get-in e [:ui-hints :renderer])))
 
 (def ^:private hosts
   [{:host "timeline-card" :size :compact
@@ -330,11 +310,8 @@
     :effects timeline-visual-effects
     :open (fn [e] (open-cue-chain-on! e) (window-root "Cue Chain"))}
    {:host "effect-chain-editor" :size :compact
-    :effects #(concat (timeline-visual-effects) [(effects/get-effect :zone-pattern)])
+    :effects timeline-visual-effects
     :open open-effect-chain-on!}
-   {:host "pattern-window" :size :full
-    :effects #(vector (effects/get-effect :zone-pattern))
-    :open open-pattern-window-on!}
    {:host "projectors-tab" :size :compact
     :effects #(map effects/get-effect [:corner-pin :rgb-curves])
     :open open-projector-on!}])
@@ -350,10 +327,8 @@
         (when (visual?)
           (ui/screenshot! nil (str out-dir "hosts/" host "/" (clojure.core/name id) ".png")))
         (is (:in-view? r) (str name " in " host " doesn't leave " (required-spare-px) " px spare: " r))
-        (if (host-editor-sized? e)
-          (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
-          (is (= (if (= :compact size) 4.0 8.0) (:rows-spacing r)) (str name " in " host ": its rows' spacing")))
-        (when (and (host-editor-sized? e) (= :compact size))
+        (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
+        (when (= :compact size)
           (is (seq (:tooltip r)) (str name " in " host ": its hint, as a tooltip")))
         (when (and (= "projectors-tab" host) (= :corner-pin id))
           (is (= "Drag corners to adjust output geometry" (:tooltip r)) "the tab's own hint"))

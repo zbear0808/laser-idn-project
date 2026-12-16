@@ -228,7 +228,7 @@
             :text (now-text nil length)
             :min-width :use-pref-size
             :user-data {:cue-key cue-key :length length}
-            :style-class ["label" "zone-pattern-now"]}}))
+            :style-class ["label" "zone-now"]}}))
 
 (defn- ref-items
   [menu-rows rows event]
@@ -266,7 +266,7 @@
 (defn- row-labels
   [{:keys [fx/context cue-key grid]}]
   (let [rows (mapv :ref (:rows grid))
-        menu-rows (target-control/menu-model (assoc (target-control/menu-context context) :scope :steps :lane rows))]
+        menu-rows (target-control/menu-model (assoc (target-control/menu-context context) :scope :places :lane rows))]
     {:fx/type :v-box
      :min-width label-w :pref-width label-w :max-width label-w
      :children (-> [{:fx/type :region :min-height numbers-h :pref-height numbers-h :max-height numbers-h}]
@@ -382,7 +382,7 @@
          :alignment :center-left
          :children [(setting cue-key params :rate)
                     {:fx/type :label :id "step-grid-rate-text" :text (target-steps/rate-text params)
-                     :min-width :use-pref-size :style-class ["label" "label-hint" "zone-pattern-hint"]}
+                     :min-width :use-pref-size :style-class ["label" "label-hint" "zone-hint"]}
                     (setting cue-key params :step-on)]}
         {:fx/type :h-box
          :spacing 16
