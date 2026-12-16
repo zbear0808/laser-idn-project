@@ -1,6 +1,6 @@
 # Scanner tuning: contract
 
-**Status:** Ready (owner: all ★, 2026-12-15; ST-1's safety-stage yes is owed before P2)   **Last verified against:** 113fbdec
+**Status:** In progress (P0–P1 built, see 00-plan.md; ST-1's safety-stage yes is owed before P2)   **Last verified against:** 03659721
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-1; alpha-readiness 04 F4
 
 The frozen part of [00-plan.md](00-plan.md): the settings, how they become points, the rules in order, worked frames, the invariants the tests hold, the fit guard's reserve, the pins, the saved file and the manual check. It assumes every ★ in the plan (ST-1 to ST-7). A point is `[x y r g b]`; `d` below is dark (`[x y 0 0 0]`), `W` is white (`[x y 1 1 1]`). Numbers are rounded to 5 places here; the tests compare to 1e-9.

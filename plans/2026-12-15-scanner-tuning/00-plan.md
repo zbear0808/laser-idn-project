@@ -1,15 +1,17 @@
 # Scanner tuning: colour shift, holds at corners and line ends, and jump points, per laser
 
-**Status:** Ready (owner: all ★, 2026-12-15; ST-1's safety-stage yes is owed before P2)   **Last verified against:** 113fbdec
+**Status:** In progress (P0 `f73e2226`, P1 `4b439b7a`, deslop `5df84b6d`; P2 blocked on ST-1's safety-stage yes)   **Last verified against:** 03659721
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-1; alpha-readiness 04 F4 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:32-37`); manual-checks H1 step 3 Z1 (`edge-dwell`, overshoot) and H14 (`plans/2026-11-25-manual-checks.md:53-54`, `:198`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `docs/` or `dev/`. **NEW** marks what doesn't exist yet. The frozen part (the settings, the rules, frame examples, invariants and pins) is [01-contract.md](01-contract.md).
 
 ## Start here
 
-**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. ST-1 adds a stage on the path into `guard-safety`, so the owner's explicit yes is asked for separately; until it comes, build P0 and P1 (pins and the pure stage) and stop before P2. Lane: `scanner-tuning/p0-p1`, worktree `../laser-idn-worktrees/scanner-tuning-p0p1`.
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. ST-1 adds a stage on the path into `guard-safety`, so the owner's explicit yes is asked for separately. Lane: `scanner-tuning/p0-p2`, worktree `../laser-idn-worktrees/scanner-tuning-p0p2`.
 
-**What this plan is:** a per-laser stage that changes point timing so real galvos stop drawing tails and rounded corners. It holds the beam still at sharp corners and at the ends of lines, holds it dark at both ends of a jump, adds dark points along long jumps (more for a longer jump and a faster scan rate), and sends colours a little later than positions (colour shift) so the light meets the mirrors. Every setting is 0 by default, and at 0 a laser draws exactly as today. Nothing is built. **Next is** the owner's answers below, then P0 (a golden of what each laser is sent today; it needs none of them).
+**Done:** P0 `f73e2226`: `sent-frames-golden-test` and `test-resources/sent-frames/golden.edn`, plus `fit-guard-test/guard-at-30000-pts-before-tuning-test`. P1 `4b439b7a` (deslop `5df84b6d`): `animation/scanner_tuning.clj` and `scanner-tuning-test`, which checks A–F and T-1, T-3…T-8. What was built, the test runs and the deviations (beat 12.75 added to P0) are in [as-built-p0-p1.md](as-built-p0-p1.md). **Next is** P2, once the owner says yes to ST-1. It changes `backend/multi_engine.clj` `show-frame` (`:146-171`) and the fit guard's reserve, and its commit carries `Safety-reviewed: scanner-tuning ST-1, owner <date>`.
+
+**What this plan is:** a per-laser stage that changes point timing so real galvos stop drawing tails and rounded corners. It holds the beam still at sharp corners and at the ends of lines, holds it dark at both ends of a jump, adds dark points along long jumps (more for a longer jump and a faster scan rate), and sends colours a little later than positions (colour shift) so the light meets the mirrors. Every setting is 0 by default, and at 0 a laser draws exactly as today. P0 and P1 are built (pins, and the stage on its own); nothing is wired yet.
 
 **Tier 2:** it adds a saved key to the rig file (`[:projectors id :scanner]`) and a stage on the path into the safety zone (`backend/multi_engine.clj`). The zone stays the last stage and no limit's value changes (AGENTS.md § Safety Stage). ST-1's answer is the owner's yes for the new stage; P2's commit carries `Safety-reviewed: scanner-tuning ST-1, owner <date>`.
 
