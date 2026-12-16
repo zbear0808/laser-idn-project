@@ -9,9 +9,8 @@
   20)
 
 (defn preset-param-editor
-  "The selected preset's parameters, never shorter than its rows when it has at most
-   max-grown-rows of them; a longer list (the Abstraction preset's) scrolls in the room
-   the editor has. Its edits name the item by :id and the cue by its :cell, so a
+  "The selected preset's parameters, never shorter than up to max-grown-rows rows (a
+   longer list scrolls). Its edits name the item by :id and the cue by its :cell, so a
    handler finds the item where it is then, and does nothing once it is gone."
   [{:keys [cell preset-instance]}]
   (let [preset-id (:preset-id preset-instance)
