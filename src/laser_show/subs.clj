@@ -395,17 +395,17 @@
   (fx/sub-val context ex/project-folder))
 
 (defn browser
-  "The cue browser's session state, [:ui :browser] (domains ui :browser)."
+  "The file browser's session state, [:ui :browser] (domains ui :browser)."
   [context]
   (fx/sub-val context get-in [:ui :browser]))
 
 (defn browser-open?
-  "Is the cue browser shown?"
+  "Is the file browser shown?"
   [context]
   (boolean (fx/sub-val context get-in [:ui :browser :open?])))
 
 (defn pinned-folders
-  "The folders pinned in the cue browser's Places, in pin order."
+  "The folders pinned in the file browser's Places, in pin order."
   [context]
   (fx/sub-val context ex/pinned-folders))
 
