@@ -6,7 +6,8 @@
 ## Start here
 Tier 1 brief. Two rare walk failures surfaced while gating `buffered-output/engine`. Neither comes from that branch. Next is reproducing each with the seed alone on an idle machine.
 
-## 1. Seed 157: C-13, a push projector closed after a lit frame with no dark tail
+## 1. Seed 157: C-13, a push projector closed after a lit frame with no dark tail (fixed)
+- Fixed on buffered-output/integration: `join-within` clears the interrupt and waits to its own deadline, retrying a join an interrupt ended; `close-session!` and `stop-all!` set the interrupt again after, so `drain!` still ends. Pinned by `streaming-engine-test/stop-all-interrupted-still-joins-each-engine-test` (red before). The TLA+ model lost `JoinInterrupted`; FV3 and FV4's traces got longer (SKILL.md). A 200-seed sweep passed under load (another busy JVM), seeds 157, 178, 78, 79, 86 and 196 included.
 - `OUTPUT_WALK_SEED=157 clj -M:mac-arm:test -n laser-show.backend.output-runtime-walk-test` fails about 1 run in 6 on the branch, under load.
 - The same step list replayed on origin/master 246e9e9a (the two `:c` steps swapped for `:wait`) failed 1 run in 12, with the same C-13 on `:a` and `:b`.
 - Steps include `drain` with `:timeout-ms 0 :interrupt :during`, `fail-open`, and `block-send :b` that ignores close, at `:fps {:a 60 :b 1}`.
