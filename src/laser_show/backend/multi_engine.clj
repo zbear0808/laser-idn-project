@@ -212,9 +212,9 @@
              nil)))))))
 
 (defn lead-ms-of
-  "A fn of no args: projector-id's lead in ms, from the newest snapshot's
-   :engine-inputs, read live so an edit never restarts its stream; the
-   saved value clamped to fields/lead-ms, else its :default."
+  "A fn of no args: projector-id's lead in ms from the newest snapshot, read
+   live; where a rig file's :lead-ms enters the engine, so a missing or bad
+   value, or no snapshot yet, reads as fields/lead-ms's :default."
   [projector-id]
   (fn []
     (or (fields/clamp-lead-ms (get-in (show-time/latest) [:engine-inputs :projectors projector-id :lead-ms]))

@@ -450,6 +450,18 @@
             "a frame sent after the echoed one counts until a reply covers it")
         (is (nil? (lsps/buffer-state session (+ now 1100000000))) "a reply older than 1 s is unknown")))))
 
+(deftest reply-the-driver-cannot-place-is-unknown-test
+  (with-receiver [receiver (rx/start!)]
+    (with-session [session (open! receiver {:listen-replies? true})]
+      (send! session (frame-of 3))
+      (rx/wait-for-packets! receiver 1)
+      (rx/reply! receiver (rx/reply-bytes {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :frame 99}))
+      (is (rx/wait-for! #(= 99 (:frame @(:reply session))) 2000))
+      (is (nil? (lsps/buffer-state session (System/nanoTime))) "an echo not among the frames sent: unknown")
+      (is (= {:scan-rate 30000} (lsps/session-info session)))
+      (swap! (:reply session) update :at-ns - (* 1100 1000000))
+      (is (nil? (lsps/session-info session)) "a reply older than 1 s gives no scan rate"))))
+
 (deftest no-reply-means-push-test
   (with-receiver [receiver (rx/start!)]
     (with-session [session (open! receiver)]

@@ -145,7 +145,7 @@ A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give 
 - **When it asks again.** At once after a send. With the queue full enough, when it will have drained to 1 ms under the target, at least 1 ms later and at most one frame interval. Never more than one send a millisecond.
 - **Unknown.** A result that is `nil`, not a map, or whose numbers aren't finite counts as unknown: the app then paces the projector as it would a push driver (§1.4), one frame a frame interval with no point budget (`ctx`'s `:point-budget` nil), and asks again before each.
 - **Keepalive.** A send still comes at least every `MAX_GAP_MS` = 200 ms (§1.4), with a budget of one `:points-multiple`, so C-5 and the device's own timeouts hold. Filling never shortens a frame, so when the frame is longer than the room left (`capacity − queued`), the keepalive is `[]` instead.
-- **Room.** While the queue is known, the engine never sends more than the room: a frame longer than `capacity − queued` (the safety zone's blanking can make it longer than its budget) isn't sent; the engine waits 1 ms, asks `:buffer-state` again and makes the frame anew. The frame limit is also capped at `capacity`, so a frame that could never fit is cut as any frame past the limit is.
+- **Room.** While the queue is known, the engine never sends more than the room: a frame longer than `capacity − queued` (the safety zone's blanking can make it longer than its budget) isn't sent; the engine waits until the queue will have drained by the overflow at the scan rate (at least 1 ms, at most until the keepalive is due), asks `:buffer-state` again and makes the frame anew. The frame limit is also capped at `capacity`, so a frame that could never fit is cut as any frame past the limit is.
 - **Underruns.** `:underruns` counts each time the queue is found empty after it was not, so an empty queue over several asks is one underrun.
 - **No timeout.** `:buffer-state` and `:session-info` have no timeout, like `:send-frame!`: one that blocks holds the projector's thread (C-5 then says so). Return at once from what the session knows.
 
@@ -489,7 +489,7 @@ Each datagram is a 24-byte header followed by points: exactly `24 + 10 × count`
 | 12 | 2 | index of this packet's first point in the frame |
 | 14 | 2 | points in this packet |
 | 16 | 4 | frame duration, µs: how long the whole frame takes to draw |
-| 20 | 4 | present in, µs, unsigned: from this packet's send to when the frame's first point should play. 0 for a frame sent without a point budget (§1.6a), for an empty frame, for a frame already late, and for close |
+| 20 | 4 | present in, µs, unsigned: from the frame's first packet's send to when the frame's first point should play. 0 for a frame sent without a point budget (§1.6a), for an empty frame, for a frame already late, and for close |
 
 Both counters start at 0 each time the stream starts, so the first packet after a close has sequence 0 and frame number 0. Each stream has a socket of its own, so a new stream usually comes from a new source port (the OS picks it). Each number is taken just before its packet or frame is sent and never used again: a send that fails (the network is down, or Laser Show closed a stuck socket) leaves a gap, as a lost packet does. No packet is resent: a frame sent again gets new numbers. The sender sends in order (the network may not). Every packet of a frame has the same frame number, total, duration and present-in.
 
@@ -630,7 +630,7 @@ A bridge that plays from a queue may tell Laser Show how full it is: one datagra
 | 16 | 4 | scan rate, pts/s |
 | 20 | 4 | the last frame number received (in the low 16 bits) |
 
-Exactly 24 bytes; anything else is ignored. From the latest reply, the driver's queue (`lsps/buffer-state`) is the queued points less what played since at its scan rate, plus the points of every frame sent after the one it names, at most the capacity. A reply older than `REPLY_STALE_MS` = 1000 ms, or one with scan rate 0, leaves the queue unknown (`nil`). `lsps/session-info` gives the latest reply's scan rate. The `:lsps` driver has both, so a bridge that replies gets frames paced by its queue (§1.6a), and one that doesn't (or stops replying for a second) gets them paced as from a push driver.
+Exactly 24 bytes; anything else is ignored. From the latest reply, the driver's queue (`lsps/buffer-state`) is the queued points less what played since at its scan rate, plus the points of every frame sent after the one it names, at most the capacity. A reply older than `REPLY_STALE_MS` = 1000 ms, one with scan rate 0, or one naming a frame no longer among those recently sent, leaves the queue unknown (`nil`). `lsps/session-info` gives a fresh reply's scan rate, and `nil` for a stale one. The `:lsps` driver has both, so a bridge that replies gets frames paced by its queue (§1.6a), and one that doesn't (or stops replying for a second) gets them paced as from a push driver.
 
 ```
 4C 53 50 52 01 00 00 00 00 00 04 B0 00 00 10 00 00 00 75 30 00 00 00 07

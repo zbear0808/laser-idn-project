@@ -6,6 +6,7 @@
    :listen-replies? on, the bridge's replies (§3.7) feed buffer-state. The registry registers driver when it loads."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
@@ -40,6 +41,8 @@
 (def ^:const REPLY_STALE_MS
   "A reply older than this leaves the queue unknown (§3.7)."
   1000)
+
+(def ^:private ^:const REPLY_RETRY_MS 50)
 
 (def ^:private magic (.getBytes "LSPS" "US-ASCII"))
 
@@ -141,7 +144,8 @@
 (defn- reply-loop
   [^DatagramSocket socket ^InetAddress address reply]
   (let [data (byte-array REPLY_BYTES)
-        packet (DatagramPacket. data REPLY_BYTES)]
+        packet (DatagramPacket. data REPLY_BYTES)
+        warned? (volatile! false)]
     (loop []
       (when-not (.isClosed socket)
         (try
@@ -150,7 +154,13 @@
           (when (= address (.getAddress packet))
             (when-let [r (read-reply data (.getLength packet))]
               (reset! reply (assoc r :at-ns (System/nanoTime)))))
-          (catch SocketException _)
+          (catch SocketException e
+            (when-not (.isClosed socket)
+              (when-not @warned?
+                (vreset! warned? true)
+                (log/warn e "LSPS reply reader: socket error, retrying"))
+              (timing/park-until (+ (System/nanoTime) (timing/ms->nanos REPLY_RETRY_MS))
+                                 #(not (.isClosed socket)))))
           (catch Throwable t
             (log/warn t "LSPS reply reader failed to read a reply")))
         (recur)))))
@@ -271,31 +281,38 @@
     nil))
 
 (defn- sent-after
-  ^long [sent echo]
+  [sent echo]
   (let [later (drop-while #(not= echo (first %)) sent)]
-    (reduce + 0 (map second (rest later)))))
+    (when (seq later)
+      (reduce + 0 (map second (rest later))))))
 
-(defn buffer-state
-  "The bridge's queue from its latest reply as a :buffer-state map (§3.7):
-   drained since, plus frames sent after the echoed one; nil without
-   :listen-replies? or a reply newer than REPLY_STALE_MS."
+(defn- fresh-reply
   [session now-ns]
-  (let [{:keys [queued-points capacity-points scan-rate frame at-ns]} @(:reply session)]
+  (let [{:keys [scan-rate at-ns] :as reply} @(:reply session)]
     (when (and at-ns (pos? (long scan-rate))
                (< (- (long now-ns) (long at-ns)) (* REPLY_STALE_MS 1000000)))
+      reply)))
+
+(defn buffer-state
+  "The bridge's queue from its latest reply as a :buffer-state map (§3.7),
+   drained since, plus frames sent after the echoed one; nil without a reply
+   newer than REPLY_STALE_MS whose echoed frame was recently sent."
+  [session now-ns]
+  (when-let [{:keys [queued-points capacity-points scan-rate frame at-ns]} (fresh-reply session now-ns)]
+    (when-let [after (sent-after @(:sent session) frame)]
       (let [drained (quot (* (max 0 (- (long now-ns) (long at-ns))) (long scan-rate)) 1000000000)
-            queued (+ (long queued-points) (sent-after @(:sent session) frame))]
+            queued (+ (long queued-points) (long after))]
         {:queued-points (min (long capacity-points) (max 0 (- queued drained)))
          :capacity-points capacity-points
          :scan-rate scan-rate
          :measured? true}))))
 
 (defn session-info
-  "`{:scan-rate n}` from the bridge's latest reply, or nil."
+  "`{:scan-rate n}` from the bridge's latest reply, or nil when none is newer
+   than REPLY_STALE_MS."
   [session]
-  (when-let [{:keys [scan-rate]} @(:reply session)]
-    (when (pos? (long scan-rate))
-      {:scan-rate scan-rate})))
+  (when-let [{:keys [scan-rate]} (fresh-reply session (System/nanoTime))]
+    {:scan-rate scan-rate}))
 
 (defn- describe
   [config]
