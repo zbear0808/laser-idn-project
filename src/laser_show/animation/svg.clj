@@ -1,11 +1,11 @@
 (ns laser-show.animation.svg
-  "An SVG drawing read into one laser frame (frame-of): the subset of
-   own-content's contract §1, read by the JDK's own XML parser with DTDs and
-   external entities off, its shapes built with java.awt.geom, fitted to
-   ±0.95, flattened into runs, held to point-budget, ordered so each run
-   starts near where the last ended, and drawn as animation.strokes draws
-   text. Pure."
+  "An SVG drawing read into one laser frame (frame-of), the subset of
+   plans/2026-12-15-own-content/01-contract.md §1: the JDK's XML parser with
+   DTDs and external entities off, shapes from java.awt.geom, fitted to ±0.95,
+   flattened, held to point-budget, each run starting near the last's end,
+   drawn by animation.strokes. Pure."
   (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.strokes :as strokes]
             [laser-show.animation.svg-path :as svg-path])
   (:import [java.awt Shape]
@@ -249,8 +249,6 @@
 (def ^:private unread {:rgb white :unread? true})
 
 (defn- colour
-  "A paint or color value's {:rgb} or :none, unread (white) for one it
-   can't read, or :current for currentColor."
   [value]
   (let [v (str/trim (str value))
         lower (str/lower-case v)]
@@ -330,8 +328,6 @@
         (Rectangle2D$Double. x y w h)))))
 
 (defn- shape-of
-  "The element's shape in its own coordinates: a Shape, nil for nothing to
-   draw, or :length-not-read / {:shape :path-error? true}."
   [^Element el]
   (let [with-lengths (fn [attrs f] (if-let [vs (lengths el attrs)] (f vs) :length-not-read))]
     (case (local-name el)
@@ -354,7 +350,7 @@
 
 (defn- finite-bounds? [^Shape s]
   (let [^Rectangle2D b (.getBounds2D s)]
-    (every? #(Double/isFinite (double %)) [(.getX b) (.getY b) (.getWidth b) (.getHeight b)])))
+    (every? #(some? (cue-timing/finite %)) [(.getX b) (.getY b) (.getWidth b) (.getHeight b)])))
 
 (defn- shape-colour [notes {:keys [fill stroke]}]
   (let [chosen (if (= :none stroke) fill stroke)]
@@ -437,39 +433,47 @@
   (let [half (/ fit-width 2.0)]
     (Math/max (- half) (Math/min half v))))
 
+(defn- ends-at? [^doubles buf ^long n ^double x ^double y]
+  (and (pos? n) (== x (aget buf (* 2 (dec n)))) (== y (aget buf (inc (* 2 (dec n)))))))
+
+(defn- push ^doubles [^doubles buf ^long n ^double x ^double y]
+  (let [^doubles b (if (>= (* 2 (inc n)) (alength buf)) (java.util.Arrays/copyOf buf (* 4 (inc n))) buf)]
+    (aset b (* 2 n) x)
+    (aset b (inc (* 2 n)) y)
+    b))
+
+(defn- count-point! [budget]
+  (when (> (long (vswap! budget #(inc (long %)))) (long max-outline-points))
+    (refuse! :too-detailed {})))
+
+(defn- with-run [runs buf n closed? rgb]
+  (if-let [r (when (> (long n) 1) (run-of buf n closed? rgb))] (conj! runs r) runs))
+
 (defn- flatten-shape
   [{:keys [^Shape shape rgb]} ^AffineTransform fit budget]
   (let [it (.getPathIterator shape fit flatness)
         c (double-array 6)]
     (loop [buf (double-array 64) n 0 sx 0.0 sy 0.0 runs (transient [])]
-      (let [finish (fn [closed?] (if (> n 1) (if-let [r (run-of buf n closed? rgb)] (conj! runs r) runs) runs))]
-        (if (.isDone it)
-          (persistent! (finish false))
-          (let [seg (.currentSegment it c)
-                x (clamp-unit (aget c 0)) y (clamp-unit (aget c 1))]
-            (.next it)
-            (condp == seg
-              PathIterator/SEG_MOVETO
-              (let [runs (finish false) b (double-array 64)]
-                (aset b 0 x) (aset b 1 y)
-                (when (> (long (vswap! budget #(inc (long %)))) (long max-outline-points)) (refuse! :too-detailed {}))
-                (recur b 1 x y runs))
+      (if (.isDone it)
+        (persistent! (with-run runs buf n false rgb))
+        (let [seg (.currentSegment it c)
+              x (clamp-unit (aget c 0)) y (clamp-unit (aget c 1))]
+          (.next it)
+          (condp == seg
+            PathIterator/SEG_MOVETO
+            (do (count-point! budget)
+                (recur (push (double-array 64) 0 x y) 1 x y (with-run runs buf n false rgb)))
 
-              PathIterator/SEG_CLOSE
-              (let [closing? (and (pos? n) (or (not= sx (aget buf (* 2 (dec n)))) (not= sy (aget buf (inc (* 2 (dec n)))))))
-                    buf (if (and closing? (>= (* 2 (inc n)) (alength buf))) (java.util.Arrays/copyOf buf (* 4 (inc n))) buf)
-                    n (if closing? (do (aset buf (* 2 n) sx) (aset buf (inc (* 2 n)) sy) (inc n)) n)
-                    runs (if (> n 1) (if-let [r (run-of buf n true rgb)] (conj! runs r) runs) runs)
-                    b (double-array 64)]
-                (aset b 0 sx) (aset b 1 sy)
-                (recur b 1 sx sy runs))
+            PathIterator/SEG_CLOSE
+            (let [closing? (and (pos? n) (not (ends-at? buf n sx sy)))
+                  buf (if closing? (push buf n sx sy) buf)
+                  n (if closing? (inc n) n)]
+              (recur (push (double-array 64) 0 sx sy) 1 sx sy (with-run runs buf n true rgb)))
 
-              (if (and (pos? n) (== x (aget buf (* 2 (dec n)))) (== y (aget buf (inc (* 2 (dec n))))))
-                (recur buf n sx sy runs)
-                (let [buf (if (>= (* 2 (inc n)) (alength buf)) (java.util.Arrays/copyOf buf (* 4 (inc n))) buf)]
-                  (when (> (long (vswap! budget #(inc (long %)))) (long max-outline-points)) (refuse! :too-detailed {}))
-                  (aset buf (* 2 n) x) (aset buf (inc (* 2 n)) y)
-                  (recur buf (inc n) sx sy runs))))))))))
+            (if (ends-at? buf n x y)
+              (recur buf n sx sy runs)
+              (do (count-point! budget)
+                  (recur (push buf n x y) (inc n) sx sy runs)))))))))
 
 (defn- fit-transform ^AffineTransform [shapes]
   (when (seq shapes)
@@ -479,11 +483,11 @@
                                  nil shapes)
           w (.getWidth b) h (.getHeight b)
           s (/ fit-width (Math/max w h))]
-      (when (and (Double/isFinite s) (pos? s))
+      (when (and (some? (cue-timing/finite s)) (pos? s))
         (AffineTransform. s 0.0 0.0 (- s) (- (* s (.getCenterX b))) (* s (.getCenterY b)))))))
 
 (defn- total-points ^long [runs ^double spacing]
-  (reduce (fn [^long t {:keys [xy]}] (+ t (strokes/stroke-count xy spacing))) 0 runs))
+  (strokes/point-count (map :xy runs) spacing))
 
 (defn- fits? [runs spacing]
   (<= (total-points runs spacing) (long point-budget)))
@@ -592,10 +596,9 @@
         note-order))
 
 (defn frame-of
-  "The SVG file's bytes data as {:frame [LaserPoint …] :notes [{:note …} …]}:
-   one frame of at most point-budget points, every point inside ±0.95.
-   Throws ex-info {:reason :compressed, :not-svg, :entities, :too-deep,
-   :too-detailed or :empty} for a file it won't draw (refusal-text)."
+  "The SVG bytes data as {:frame [LaserPoint …] :notes [{:note …} …]}: at most
+   point-budget points, each inside ±0.95. Throws ex-info {:reason} (:compressed
+   :not-svg :entities :too-deep :too-detailed :empty) for one it won't draw."
   [^bytes data]
   (when (and (>= (alength data) 2) (== 0x1f (bit-and 0xff (aget data 0))) (== 0x8b (bit-and 0xff (aget data 1))))
     (refuse! :compressed {}))
