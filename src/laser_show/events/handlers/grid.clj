@@ -14,19 +14,9 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.events.handlers.vibes :as vibes]
+            [laser-show.input.pointer :as pointer]
             [laser-show.vibes.refs :as refs]
             [clojure.tools.logging :as log]))
-
-(defn trigger-mode
-  "How a press plays the cue at [col row]: the show's trigger mode, unless it
-   is :default, then the cue's own (:toggle when it has none): :toggle,
-   :retrigger or :held (it plays while the press is held)."
-  [state col row]
-  (let [global-mode (get-in state [:config :cue :trigger-mode])]
-    (if (= global-mode :default)
-      (get-in state [:chains :cue-chains [col row] :trigger-mode] :toggle)
-      global-mode)))
 
 (defn- untrigger-cue
   [state col row]
@@ -40,7 +30,7 @@
   [{:keys [col row state]}]
   (let [state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
     (if (cue-content? state col row)
-      (let [mode (trigger-mode state col row)]
+      (let [mode (ex/trigger-mode state col row)]
         (log/debug "Grid cell pressed:" {:col col :row row :trigger-mode mode})
         (case mode
           :toggle {:state (or (h/toggle-chase state-with-selected [col row])
@@ -65,7 +55,7 @@
 
 (defn- pad-press
   [state col row]
-  (if (and (= :held (trigger-mode state col row)) (cue-content? state col row))
+  (if (and (= :held (ex/trigger-mode state col row)) (cue-content? state col row))
     (handle-grid-activate-cell
      {:col col :row row
       :state (assoc-in state [:trigger-runtime :activations (pad-key col row)]
@@ -81,21 +71,10 @@
 
 (defn- handle-grid-pointer
   [{:keys [col row state] e :fx/event :as event}]
-  (case (vibes/pointer-action e)
+  (case (pointer/action e)
     :press (pad-press state col row)
     :release (handle-grid-pad-release event)
     {}))
-
-(defn- move-holds
-  [state from to]
-  (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
-    (assoc-in state [:trigger-runtime :activations]
-              (reduce-kv (fn [m k {:keys [type target] :as action}]
-                           (cond-> m
-                             (and (= :trigger-cue type) (#{from to} target))
-                             (assoc k (assoc action :target (when (= from target) to)))))
-                         activations activations))
-    state))
 
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
@@ -108,7 +87,6 @@
                        (update-in [:config :input :trigger-map]
                                   refs/move-trigger-targets [from-col from-row] [to-col to-row] :trigger-cue)
                        (refs/move-cue [from-col from-row] [to-col to-row])
-                       (move-holds [from-col from-row] [to-col to-row])
                        (cond-> (= (get-in state [:playback :active-cell]) [from-col from-row])
                          (assoc-in [:playback :active-cell] [to-col to-row]))
                        (cond-> active?

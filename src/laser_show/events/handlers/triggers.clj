@@ -3,9 +3,9 @@
    → :vibe/*, the Zone step key → :zone-step/press). A press keeps what it played as
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
-   (:trigger/retire); New and Open forget every one."
+   (:trigger/retire; the pads' on the window's blur); New and Open forget every one."
   (:require [laser-show.common.util :as u]
-            [laser-show.events.handlers.grid :as grid]
+            [laser-show.state.extractors :as ex]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -120,7 +120,7 @@
 (defn- as-held
   [state {:keys [type target behavior] :as action}]
   (if (and (= :trigger-cue type) (not= :momentary behavior) (vector? target)
-           (= :held (grid/trigger-mode state (first target) (second target))))
+           (= :held (ex/trigger-mode state (first target) (second target))))
     (assoc action :behavior :momentary)
     action))
 
@@ -182,9 +182,17 @@
         (cond-> {:state (assoc state :trigger-runtime forgotten)}
           (seq events) (assoc :dispatch-n events))))))
 
+(defn- handle-window-focus
+  [{focused? :fx/event :as event}]
+  (if (false? focused?)
+    (update (handle-retire (assoc event :source :pad))
+            :dispatch-n (fnil conj []) {:event/type :vibe/release-all :only :pad})
+    {}))
+
 (defn handle
   [{:keys [event/type] :as event}]
   (case type
     :trigger/input (handle-input event)
     :trigger/retire (handle-retire event)
+    :trigger/window-focus (handle-window-focus event)
     {}))

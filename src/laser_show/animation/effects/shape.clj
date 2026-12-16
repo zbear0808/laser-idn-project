@@ -477,7 +477,10 @@
   [rf result ^doubles box ^doubles seg outside? p q]
   (let [qx (double (q t/X))
         qy (double (q t/Y))]
-    (if (or (nil? p) (and (== qx (double (p t/X))) (== qy (double (p t/Y)))))
+    (if (or (nil? p)
+            (not (Double/isFinite (double (p t/X))))
+            (not (Double/isFinite (double (p t/Y))))
+            (and (== qx (double (p t/X))) (== qy (double (p t/Y)))))
       (rf result (if (= outside? (in-box? box qx qy)) (blank-lit q) q))
       (do (aset seg 0 (double (p t/X)))
           (aset seg 1 (double (p t/Y)))

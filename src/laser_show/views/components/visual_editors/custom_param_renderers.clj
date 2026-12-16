@@ -3,7 +3,8 @@
    rotation, scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
-  (:require [laser-show.animation.effects.curves :as curves]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
@@ -254,13 +255,13 @@
 
 (defn clip-visual-editor
   "Clip's editor: its rectangle's Min and Max corners to drag (the spatial-params
-   :event-template) over :x-min's range, what it keeps filled, and Inside and Outside
-   chips (:on-change-event, :mode). A bound that isn't finite shows its :default."
+   :event-template), each where the effect plays it (finite-in-spec), what it keeps
+   filled, and Inside and Outside chips (:on-change-event, :mode)."
   [{:keys [current-params param-specs event-template on-change-event fx-key size]}]
   {:pre [(some? event-template) (some? on-change-event)]}
   (let [dims (sizing/dims size)
         spec (fn [k] (u/seek #(= k (:key %)) param-specs))
-        value (fn [k] (param-controls/static-value (spec k) (get current-params k)))
+        value (fn [k] (cue-timing/finite-in-spec (param-controls/static-value (spec k) (get current-params k)) (spec k)))
         {lo :min hi :max} (spec :x-min)
         mode (if (= :outside (:mode current-params)) :outside :inside)
         hint "Drag the corners to set the rectangle"

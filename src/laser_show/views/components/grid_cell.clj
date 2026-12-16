@@ -18,7 +18,7 @@
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene Node]
-           [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
+           [javafx.scene.input DragEvent MouseEvent MouseButton TouchEvent TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -76,16 +76,10 @@
           (.consume e))
       (cell-dropped e))))
 
-(defn- with-drag-end
-  [drag-done event]
-  (fn [e]
-    (drag-done e)
-    (events/dispatch! event)))
-
 (defn generic-grid-cell
-  "A grid cell. :on-click, :on-right-click, :on-pointer (mouse and touch presses and
-   releases) and :on-drag-end get only :col and :row (the handler reads what the cell
-   holds); without :drag-config it has no drag handlers; :context-menu-items show only while it is empty."
+  "A grid cell. :on-click, :on-right-click, :on-pointer (presses and releases) and
+   :on-drag-end (its drag ended) get only :col and :row (the handler reads the cell);
+   without :drag-config no drag handlers; :context-menu-items show only while it is empty."
   [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
@@ -166,7 +160,9 @@
                                           :col col
                                           :row row
                                           :has-content? has-content?})
-                      :on-drag-done (dd/make-drag-done-handler)
+                      :on-drag-done (if on-drag-end
+                                      (dd/make-drag-done-handler drag-type on-drag-end)
+                                      (dd/make-drag-done-handler))
                       :on-drag-over (dd/make-drag-over-handler
                                      {:drag-type drag-type})
                       :on-drag-dropped (dd/make-drag-dropped-handler
@@ -180,8 +176,6 @@
                          :on-mouse-released pointer
                          :on-touch-pressed pointer
                          :on-touch-released pointer}))
-               (and drag-config on-drag-end)
-               (update :on-drag-done with-drag-end (assoc on-drag-end :col col :row row))
                (:file-drop? drag-config)
                (update :on-drag-over file-drag-over (file-drops cell-type))
                (:file-drop? drag-config)
@@ -214,6 +208,10 @@
   (when (= MouseButton/PRIMARY (.getButton e))
     (.consume e)))
 
+(defn- keep-touch!
+  [^TouchEvent e]
+  (.consume e))
+
 (defn- target-badge
   [col row {:keys [text inherited? steps?]}]
   {:fx/type :h-box
@@ -232,6 +230,7 @@
                steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
                              :user-data [col row]
                              :on-mouse-pressed keep-press!
+                             :on-touch-pressed keep-touch!
                              :on-mouse-clicked open-steps!
                              :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
