@@ -134,7 +134,7 @@
         (throw t)))))
 
 (defn- send-frame!
-  [session frame]
+  [session frame _ctx]
   (let [^ReentrantLock lock (:lock session)
         ^ByteBuffer buf (:buffer session)
         frame (frame-rules/cut-frame frame MAX_POINTS)

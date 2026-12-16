@@ -101,9 +101,9 @@
            :b-lit-at lit-at
            :driver (assoc (:driver rec)
                           :fields [{:key :port :label "Port" :type :int :min 1 :max 65535}]
-                          :send-frame! (fn [session frame]
+                          :send-frame! (fn [session frame ctx]
                                          (b-check-cut! world id frame)
-                                         (let [result (send-frame! session frame)]
+                                         (let [result (send-frame! session frame ctx)]
                                            (when (some b-lit? frame)
                                              (swap! lit-at assoc (:session (meta session)) (System/nanoTime)))
                                            result))

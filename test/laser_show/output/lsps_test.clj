@@ -23,7 +23,7 @@
    ((:open lsps/driver) (merge {:host "127.0.0.1" :port (:port receiver)} config)
                         (merge ctx ctx-overrides))))
 
-(defn- send! [session frame] ((:send-frame! lsps/driver) session frame))
+(defn- send! [session frame] ((:send-frame! lsps/driver) session frame nil))
 
 (defn- close! [session] ((:close! lsps/driver) session))
 

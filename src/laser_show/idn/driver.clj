@@ -167,7 +167,7 @@
    :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))
-   :send-frame! (fn [session frame] (send-frame! session frame))
+   :send-frame! (fn [session frame _ctx] (send-frame! session frame))
    :close! (fn [session] (close! session))
    :on-error (fn [session throwable] (on-error session throwable))
    :describe (fn [config] (describe config))})
