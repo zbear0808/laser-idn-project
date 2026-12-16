@@ -1,6 +1,7 @@
 (ns laser-show.animation.fonts-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.fonts :as fonts]))
+            [laser-show.animation.fonts :as fonts]
+            [laser-show.animation.fonts.newstroke :as newstroke]))
 
 (deftest every-font-has-printable-ascii-test
   (doseq [id fonts/font-ids]
@@ -46,3 +47,8 @@
   (doseq [bad [nil :comic "simplex" 42 ##NaN]]
     (is (= (fonts/font-of :newstroke) (fonts/font-of bad)) (pr-str bad)))
   (is (= "Simplex" (:name (fonts/font-of :simplex)))))
+
+(deftest newstroke-is-decoded-as-it-loads-test
+  (is (map? newstroke/glyphs) "decoded with its namespace, never inside the show clock's first Text tick")
+  (doseq [id fonts/font-ids]
+    (is (map? (:glyphs (fonts/font-of id))) (name id))))

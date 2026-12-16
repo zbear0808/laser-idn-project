@@ -229,10 +229,10 @@
        "])\n\n"
        newstroke-decoder
        "\n(def glyphs\n"
-       "  \"A delay of each character the font draws to {:advance :strokes}:\n"
-       "   :advance is how far the next character starts to its right, and each\n"
-       "   stroke is a polyline [[x y] …] the beam draws lit.\"\n"
-       "  (delay (into {} (comp (mapcat str/split-lines) (map decode-line)) blocks)))\n"))
+       "  \"Each character the font draws to {:advance :strokes}, decoded as the\n"
+       "   namespace loads, never on the show clock: :advance is how far the next\n"
+       "   character starts, each stroke a lit polyline [[x y] …].\"\n"
+       "  (into {} (comp (mapcat str/split-lines) (map decode-line)) blocks))\n"))
 
 (def ^:private hershey-faces
   [{:ns-name "hershey-simplex" :face "Simplex Roman" :file "futural.jhf" :out "hershey_simplex.clj"}
