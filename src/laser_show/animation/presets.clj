@@ -104,7 +104,8 @@
    :name "ILDA file"
    :category :ilda
    :parameters [{:key :file :label "File" :type :ilda-file :default nil}
-                {:key :playback :label "Playback" :type :choice :choices [:loop :once :bounce] :default :loop}
+                {:key :playback :label "Playback" :type :choice :choices [:loop :once :hold :bounce]
+                 :labels {:loop "Loop" :once "Once" :hold "Once, then hold" :bounce "Bounce"} :default :loop}
                 {:key :timing :label "Timing" :type :choice :choices [:fps :beats]
                  :labels {:fps "Frame rate" :beats "Beats"} :default :fps}
                 (float-param :fps "Frame rate" ilda/default-fps (first ilda/fps-range) (second ilda/fps-range))
