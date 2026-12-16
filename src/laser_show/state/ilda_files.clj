@@ -1,11 +1,9 @@
 (ns laser-show.state.ilda-files
-  "ILDA files (.ild) on disk: one the user imports (read-file), a test
-   pattern the app ships (read-resource), those a show's zip carries
-   (zip-member, read-members), each indexed into the ILDA store (admit!) and at
-   most max-bytes; and the one an export writes whole or not at all (write-file!).
-   An .svg the user imports is drawn into one frame (animation.svg) and
-   admitted as the .ild bytes of that frame, under the SVG's own name
-   (svg-imported)."
+  "ILDA files (.ild) on disk: one the user imports (read-file; an .svg is drawn
+   into a one-frame .ild, svg-imported), a test pattern the app ships
+   (read-resource), those a show's zip carries (zip-member, read-members),
+   each indexed into the ILDA store (admit!) and at most max-bytes; and the
+   one an export writes whole or not at all (write-file!)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]

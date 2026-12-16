@@ -272,10 +272,9 @@
   #"\G[\s,]*([A-Za-z]+)\s*\(([^)]*)\)")
 
 (defn transform
-  "The transform list s (SVG 1.1 §7.6: matrix, translate, scale,
-   rotate(a [cx cy]), skewX, skewY, applied left to right) as one
-   AffineTransform: the identity for nil or blank, nil when s can't be
-   read whole."
+  "The transform list s (SVG 1.1 §7.6: matrix translate scale rotate(a [cx cy])
+   skewX skewY, left to right) as one AffineTransform: the identity for nil or
+   blank, nil when s can't be read whole."
   ^AffineTransform [s]
   (if (or (nil? s) (and (string? s) (.isBlank ^String s)))
     (AffineTransform.)

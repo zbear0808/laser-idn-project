@@ -9,10 +9,9 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn draw
-  "The points of strokes, each scaled by scale, then moved dx in x, lit
-   only where lo <= x <= hi, in colour rgb [r g b]: a stroke's run opens
-   with a blanked point where its first lit one is, and each segment takes
-   max(1, ceil(length / spacing)) steps."
+  "The points of strokes scaled by scale, moved dx in x, lit where lo <= x <= hi,
+   in colour rgb: each run opens with a blanked point where its first lit one
+   is, and each segment takes max(1, ceil(length / spacing)) steps."
   [strokes scale dx lo hi spacing [r g b]]
   (let [strokes (vec strokes)
         n-strokes (count strokes)
