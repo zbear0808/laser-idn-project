@@ -34,7 +34,7 @@
 (def ^:private blank-labels
   {:none "None" :rising "Where MOD rises" :falling "Where MOD falls"})
 
-(def ^:private axes [["x" "X"] ["y" "Y"] ["z" "Z"] ["m" "MOD"]])
+(def ^:private axes [["x" "X"] ["y" "Y"] ["z" "Z"] ["m" "M"]])
 
 (def ^:private cue-45
   {:b1-x-per 2.0 :b1-x-amp 0.731 :b1-x-speed 0.1 :b1-y-per 1.0 :b1-y-amp 0.731 :b1-y-speed 0.44})
@@ -62,7 +62,7 @@
       true
       (into [(number-spec (k "per") (label "Periods") (default "per" 1.0) 0.0 100.0)
              (number-spec (k "phase") (label "Phase") (if (= "y" axis) 0.25 0.0) 0.0 1.0)
-             (number-spec (k "speed") (label "Speed (turns/s)") (default "speed" 0.0) -2.0 2.0)
+             (number-spec (k "speed") (label "Speed/s") (default "speed" 0.0) -2.0 2.0)
              (number-spec (k "amp") (label "Amplitude") (default "amp" 0.0) -1.0 (if mod? 2.0 1.0))
              (number-spec (k "ofs") (label "Offset") 0.0 -1.0 1.0)]))))
 
@@ -84,8 +84,8 @@
               spec))
       (conj {:key :use-z? :label "Z oscillators" :type :bool :default false})
       (into (for [[axis label] [["x" "X"] ["y" "Y"] ["z" "Z"]]
-                  spec [(number-spec (keyword (str "rot-" axis)) (str "Rotation " label " (°)") 0.0 -360.0 360.0)
-                        (number-spec (keyword (str "rot-" axis "-speed")) (str "Rotation " label " speed (°/s)") 0.0 -360.0 360.0)]]
+                  spec [(number-spec (keyword (str "rot-" axis)) (str "Rotation " label " °") 0.0 -360.0 360.0)
+                        (number-spec (keyword (str "rot-" axis "-speed")) (str "Rotation " label " °/s") 0.0 -360.0 360.0)]]
               spec))
       (into (for [[k label] mirror-flags] {:key k :label label :type :bool :default false}))
       (conj {:key :num-points :label "Point Count" :type :int :default 100 :min 4 :max 1000})))
