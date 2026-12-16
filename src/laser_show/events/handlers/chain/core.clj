@@ -64,9 +64,6 @@
       :chain/update-spatial-params
       {:state (params/handle-update-spatial-params state config event)}
       
-      :chain/update-scale-params
-      {:state (params/handle-update-scale-params state config event)}
-      
       :chain/reset-params
       {:state (params/handle-reset-params state config event)}
       

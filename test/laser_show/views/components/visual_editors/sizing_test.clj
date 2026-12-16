@@ -1,7 +1,8 @@
 (ns laser-show.views.components.visual-editors.sizing-test
   "The visual editors' sizes (sizing/dims), and that each editor draws its
    canvas at the size its host gives. Pure: the descriptions only."
-  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
+  (:require [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.animation.effects :as effects]
@@ -67,10 +68,14 @@
                  rotate-canvas/rotate-canvas
                  "Drag dial to adjust rotation • Right-click to reset"]
      "Scale" [(renderers/scale-visual-editor {:current-params {} :param-specs (specs :scale)
-                                              :event-template {:event/type :x} :reset-event {:event/type :r}
+                                              :event-template {:event/type :x} :on-change-event {:event/type :r}
                                               :fx-key :k :size size})
               scale-canvas/scale-canvas
               "Drag handles to scale • Right-click to reset"]
+     "Bend" [(renderers/bend-visual-editor {:current-params {} :param-specs (specs :bend)
+                                            :event-template {:event/type :x} :fx-key :k :size size})
+             bend-canvas/bend-canvas
+             "Drag the middle to bend, a shoulder for squareness • Right-click to reset"]
      "RGB Curves" [(#'renderers/curve-editor-for-channel {:event-template {:event/type :x} :channel :r
                                                           :current-points [[0.0 0.0] [1.0 1.0]] :size size})
                    curve-canvas/curve-canvas
