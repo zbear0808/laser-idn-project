@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "Aqua",
+ :data
+ {:name "Aqua",
+  :items
+  [{:id #uuid "28f7b7a6-e15d-365f-a20e-cc3087047335",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}]}}

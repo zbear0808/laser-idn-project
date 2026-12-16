@@ -45,7 +45,7 @@
            :link/connect :show-clock/read :input/sync-learn :example/load
            :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
            :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write
-           :cue-file/read :cue-file/write :browser/list
+           :cell-file/read :cell-file/write :browser/list
            :djlink/start :djlink/stop
            :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error :output/release-dark-latch
            :project/save :project/load :recent/remember :recent/read :settings/write :debug/save-state

@@ -371,7 +371,7 @@
         new-state (:state result)]
     (testing "document is fresh, with starter cues"
       (is (= 120.0 (get-in new-state [:timing :bpm])))
-      (is (= [[0 3]] (keys (get-in new-state [:chains :effect-chains]))) "and the Master, the only effect cell")
+      (is (= [[0 3]] (keep (fn [[cell fx]] (when (:active? fx) cell)) (get-in new-state [:chains :effect-chains]))) "and the Master, the only effect cell on")
       (is (= "Master" (get-in new-state [:chains :effect-chains [0 3] :name])))
       (is (seq (get-in new-state [:chains :cue-chains])))
       (is (not= (get-in current [:chains :cue-chains [0 0]])

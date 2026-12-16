@@ -1,9 +1,9 @@
-(ns laser-show.views.components.cue-browser
-  "The cue browser left of the cue grid (plans/2026-12-13-cue-browser/00-plan.md P3):
-   This Project, the show's folder, and Places, the folders pinned, as trees of folders,
-   cues, ILDA files and shows (tree-rows); Examples, the shipped examples' cues. A cue or
-   an .ild drags onto a cell, a cell onto a folder on disk is saved there; a folder opens
-   on a click, a show on a double-click."
+(ns laser-show.views.components.file-browser
+  "The file browser left of the cue and effects grids (plans/2026-12-13-cue-browser/00-plan.md
+   P3): This Project, the show's folder, and Places, the folders pinned, as trees of folders,
+   cue and effect files, ILDA files and shows (tree-rows); Examples, the shipped examples' cues
+   and effects. A cue or an .ild drags onto a cue cell, an effect file onto an effects cell, a
+   cell onto a folder on disk is saved there; a folder opens on a click, a show on a double-click."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.css.core :as css]
@@ -47,10 +47,15 @@
   (case kind
     :folder (if expanded? "▾" "▸")
     (:cue :example-cue) "◆"
+    (:effect :example-effect) "✦"
     :ilda "∿"
     :svg "✎"
     :show "▣"
     ""))
+
+(def ^:private drag-type-of
+  {:cue dd/file-drag-type :ilda dd/file-drag-type :svg dd/file-drag-type :example-cue dd/file-drag-type
+   :effect dd/effect-file-drag-type :example-effect dd/effect-file-drag-type})
 
 (defn- on-clicked [{:keys [kind path]}]
   (fn [^MouseEvent e]
@@ -61,15 +66,23 @@
 
 (defn- drag-out [{:keys [kind path cell]}]
   (fn [^MouseEvent e]
-    (dd/start-drag! (.getSource e) dd/file-drag-type
-                    (cond-> {:path path :kind kind} (= :example-cue kind) (assoc :example-cell cell))
+    (dd/start-drag! (.getSource e) (drag-type-of kind)
+                    (cond-> {:path path :kind kind} (#{:example-cue :example-effect} kind) (assoc :example-cell cell))
                     [TransferMode/COPY])
     (.consume e)))
 
+(def ^:private saved-by
+  {:grid-cell :grid/save-cue-file :effects-cell :effects/save-file})
+
+(defn- cell-drag-over [^DragEvent e]
+  (when (some #(dd/has-payload? (.getDragboard e) %) (keys saved-by))
+    (.acceptTransferModes e (into-array TransferMode [TransferMode/MOVE])))
+  (.consume e))
+
 (defn- drop-cell-into [folder]
   (fn [^DragEvent e]
-    (if-let [{:keys [col row]} (dd/read-payload e :grid-cell dd/cell-coords?)]
-      (do (events/dispatch! {:event/type :grid/save-cue-file :col col :row row :folder folder})
+    (if-let [[drag-type {:keys [col row]}] (some (fn [t] (some->> (dd/read-payload e t dd/cell-coords?) (vector t))) (keys saved-by))]
+      (do (events/dispatch! {:event/type (saved-by drag-type) :col col :row row :folder folder})
           (.setDropCompleted e true))
       (.setDropCompleted e false))
     (.consume e)))
@@ -77,10 +90,10 @@
 (defn- row-view
   [{:keys [row]}]
   (let [{:keys [kind path name depth id root?]} row
-        draggable? (contains? #{:cue :ilda :svg :example-cue} kind)
+        draggable? (contains? drag-type-of kind)
         folder? (and (= :folder kind) (not (examples/browser-path? path)))]
     (cond-> {:fx/type :h-box
-             :style-class ["cue-browser-row" (str "cue-browser-" (clojure.core/name kind))]
+             :style-class ["browser-row" (str "browser-" (clojure.core/name kind))]
              :alignment :center-left
              :spacing 6
              :padding {:left (+ 6 (* indent depth)) :right 6 :top 3 :bottom 3}
@@ -91,7 +104,7 @@
                          :text (glyph row)
                          :style (str "-fx-text-fill: " (css/text-muted) ";")}
                         {:fx/type :label
-                         :style-class ["cue-browser-name"]
+                         :style-class ["browser-name"]
                          :text name
                          :style (str "-fx-text-fill: "
                                      (if (= :note kind) (css/text-muted) (css/text-primary))
@@ -100,17 +113,17 @@
       id (assoc :id id)
       draggable? (assoc :on-drag-detected (drag-out row)
                         :on-drag-done (dd/make-drag-done-handler))
-      folder? (assoc :on-drag-over (dd/make-drag-over-handler {:drag-type :grid-cell})
+      folder? (assoc :on-drag-over cell-drag-over
                      :on-drag-dropped (drop-cell-into path)))))
 
 (defn- place-menu [path i]
   {:fx/type :context-menu
    :items [{:fx/type :menu-item
-            :id (str "cue-browser-unpin-" i)
+            :id (str "browser-unpin-" i)
             :text "Unpin"
             :on-action {:event/type :browser/unpin :path path}}
            {:fx/type :menu-item
-            :id (str "cue-browser-show-in-folder-" i)
+            :id (str "browser-show-in-folder-" i)
             :text "Show in File Manager"
             :on-action {:event/type :browser/show-in-folder :path path}}]})
 
@@ -131,26 +144,30 @@
 (defn- rows-of [rows]
   (mapv (fn [row] {:fx/type row-view :fx/key [(:path row) (:cell row) (:name row) (:depth row)] :row row}) rows))
 
-(defn cue-browser
-  "The browser's panel: its header, This Project's tree and Places' trees."
+(defn file-browser
+  "The browser's panel: its header, This Project's tree, Places' trees and Examples'."
   [{:keys [fx/context]}]
   (let [{:keys [expanded listings]} (fx/sub-ctx context subs/browser)
         project (fx/sub-ctx context subs/project-folder)
         places (fx/sub-ctx context subs/pinned-folders)
-        project-rows (tree-rows [{:path project :id "cue-browser-project"
+        project-rows (tree-rows [{:path project :id "browser-project"
                                   :label (if project (str "This Project · " (folder-name project)) "This Project: save the show to give it a folder")}]
                                 expanded listings)
         place-rows (map-indexed (fn [i path]
                                   {:i i :path path
-                                   :rows (tree-rows [{:path path :label (folder-name path) :id (str "cue-browser-place-" i)}]
+                                   :rows (tree-rows [{:path path :label (folder-name path) :id (str "browser-place-" i)}]
                                                     expanded listings)})
                                 places)
         example-rows (tree-rows (mapv (fn [{:keys [id name]}]
-                                        {:path (examples/folder id) :label name :id (str "cue-browser-example-" (clojure.core/name id))})
+                                        {:path (examples/folder id) :label name :id (str "browser-example-" (clojure.core/name id))})
                                       examples/examples)
-                                expanded listings)]
+                                expanded listings)
+        effect-rows (tree-rows (mapv (fn [{:keys [id name]}]
+                                       {:path (examples/effect-folder id) :label name :id (str "browser-effects-" (clojure.core/name id))})
+                                     (examples/effect-banks))
+                               expanded listings)]
     {:fx/type :v-box
-     :id "cue-browser"
+     :id "browser"
      :min-width width
      :pref-width width
      :max-width width
@@ -164,8 +181,8 @@
                              :h-box/hgrow :always
                              :max-width Double/MAX_VALUE
                              :style (str "-fx-text-fill: " (css/text-primary) "; -fx-font-weight: bold;")}
-                            (header-button "cue-browser-refresh" :rotate-right "List the open folders again" {:event/type :browser/refresh})
-                            (header-button "cue-browser-pin" :plus "Pin a folder to Places" {:event/type :browser/pin})]}
+                            (header-button "browser-refresh" :rotate-right "List the open folders again" {:event/type :browser/refresh})
+                            (header-button "browser-pin" :plus "Pin a folder to Places" {:event/type :browser/pin})]}
                 {:fx/type :scroll-pane
                  :v-box/vgrow :always
                  :fit-to-width true
@@ -176,10 +193,10 @@
                                          (conj (section-label "PLACES"))
                                          (cond-> (empty? places)
                                            (conj {:fx/type :label
-                                                  :id "cue-browser-no-places"
+                                                  :id "browser-no-places"
                                                   :wrap-text true
                                                   :padding {:left 6 :right 6}
-                                                  :text "Pin a folder with + to reach its cues from any show."
+                                                  :text "Pin a folder with + to reach its cues and effects from any show."
                                                   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")}))
                                          (into (mapcat (fn [{:keys [i path rows]}]
                                                          (let [[root & more] (rows-of rows)]
@@ -193,14 +210,16 @@
                                                                  more)))
                                                place-rows))
                                          (conj (section-label "EXAMPLES"))
-                                         (into (rows-of example-rows)))}}]}))
+                                         (into (rows-of example-rows))
+                                         (conj (section-label "EXAMPLE EFFECTS"))
+                                         (into (rows-of effect-rows)))}}]}))
 
 (defn toggle-button
-  "The cue grid header's button that shows or hides the browser."
+  "The grid headers' button that shows or hides the browser, on both grids at once."
   [{:keys [fx/context]}]
   (let [open? (fx/sub-ctx context subs/browser-open?)]
     {:fx/type :toggle-button
-     :id "cue-browser-toggle"
+     :id "browser-toggle"
      :text "Browser"
      :focus-traversable false
      :selected (boolean open?)

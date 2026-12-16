@@ -1,0 +1,20 @@
+{:type :effects-cell,
+ :name "Rock",
+ :data
+ {:name "Rock",
+  :items
+  [{:id #uuid "f4c6cc26-93f9-363e-8fa6-04f27540284c",
+    :type :effect,
+    :effect-id :rotation,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:angle
+     {:type :sine,
+      :min 30.0,
+      :max -30.0,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}
