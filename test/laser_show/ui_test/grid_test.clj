@@ -203,6 +203,37 @@
         (is (not (ui/has-style-class? cell "grid-cell-active")))
         (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
 
+(deftest held-cue-plays-while-the-pad-is-held-test
+  (let [robot (ui/robot)
+        A [2 1]
+        cell "#grid-cell-2-1"
+        circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
+        playing? #(contains? (get-in (state/get-raw-state) [:playback :active-cues]) A)]
+    (events/write-state! assoc-in [:chains :cue-chains A] {:items [circle]})
+    (testing "the cue editor's Trigger picker offers While held"
+      (events/dispatch! {:event/type :cue-chain/open-editor :col 2 :row 1})
+      (ui/wait-for! #(some? (ui/query "#cue-trigger-mode")))
+      (ui/select! robot "#cue-trigger-mode" "While held")
+      (ui/wait-for! #(= :held (get-in (state/get-raw-state) [:chains :cue-chains A :trigger-mode])))
+      (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}))
+    (testing "the pad's press plays it, its release stops it, the click after plays nothing"
+      (ui/press-node! robot cell)
+      (ui/wait-for! #(and (playing?) (ui/has-style-class? cell "grid-cell-active")))
+      (ui/release-node! robot cell)
+      (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active")))
+      (is (events/flush!))
+      (is (not (playing?)))
+      (is (= A (get-in (state/get-raw-state) [:grid :selected-cell]))))
+    (testing "a drag from the pad: the drag's end stops it"
+      (ui/press-node! robot cell)
+      (ui/wait-for! playing?)
+      (ui/fire-drag-done! (ui/first-node cell) TransferMode/MOVE)
+      (ui/wait-for! #(not (playing?))))
+    (testing "set back to Toggle: the click toggles it on"
+      (handled! {:event/type :cue-chain/set-trigger-mode :col 2 :row 1 :fx/event {:id :toggle}})
+      (ui/mouse-click! robot cell)
+      (ui/wait-for! playing?))))
+
 (defn- menu-texts [selector] (ui/menu-texts (holder selector)))
 
 (deftest ^:os-specific cell-menus-name-the-platform-shortcut-test
