@@ -29,6 +29,10 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H22 · Diagnostics on each OS](#h22--diagnostics-on-each-os-p2) | An installed build on macOS, Windows and Linux | ☐ |
 | P2 | [H23 · Installing the alpha](#h23--installing-the-alpha-p2) | A release's installers, downloaded through a browser onto a real Windows, macOS and Linux desktop; two builds in a row | ☐ |
 | P1 | [H24 · First light on each OS](#h24--first-light-on-each-os-p1) | An IDN DAC, a laptop with Wi-Fi and Ethernet, macOS and Windows, the packaged app | ☐ |
+| P2 | [H26 · The Abstract preset on a scanner](#h26--the-abstract-preset-on-a-scanner-p2) | An IDN DAC and a projector | ☐ |
+| P2 | [H27 · A keystoned Corner Pin](#h27--a-keystoned-corner-pin-p2) | An IDN DAC, a projector and a screen tilted about 20° | ☐ |
+| P2 | [H28 · An imported logo and NewStroke text](#h28--an-imported-logo-and-newstroke-text-p2) | An IDN DAC and a projector | ☐ |
+| P2 | [H29 · Reveal drawing a shape on](#h29--reveal-drawing-a-shape-on-p2) | An IDN DAC and a projector | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -308,6 +312,44 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 4. **A pulled cable:** unplug a DAC's cable and press Stream: the notice names it within 2 s (FL2).
 
 **If not:** `status/words.clj` for the sentence, `output/discovery.clj` for the broadcast addresses, `idn/hello.clj` for the check.
+
+## H26 · The Abstract preset on a scanner (P2)
+
+**Why:** the Abstract preset (`animation/generators.clj` `abstract-frame`, `plans/2026-12-15-abstract-preset/`) draws Lissajous, rose and harmonograph figures with no corner dwell, and its phases drift every tick. Loopback can't show whether a real scanner draws a dense rose cleanly, or whether the drift looks smooth.
+
+1. At 30 kpps, play the default Abstract, then a figure eight (X 1, Y 2), a 3-petal rose (X 4, Y 4, X2 −2, Y2 −2, Mix 0.5) and a harmonograph (Decay 0.7), each at 256 and then 512 points.
+2. Each draws cleanly, without tails at its tight turns, and the laser's card stays at or above its minimum frame rate.
+3. The drift (Phase speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
+
+**If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (H25 and `plans/2026-12-15-scanner-tuning/`); a step in the drift points at `abstract-frame`'s phase.
+
+## H27 · A keystoned Corner Pin (P2)
+
+**Why:** Corner Pin maps a convex quad by its homography (`animation/warp.clj`, `plans/2026-12-15-projection-geometry/` P2, LE2), so a keystoned picture's lines should stay straight. Only a real screen at an angle shows it.
+
+1. Aim a laser at a screen tilted about 20° up or down.
+2. Add Corner Pin to its calibration chain, show the test pattern, and drag the corners until its outer edges sit on the screen's edges.
+3. The grid's lines and diagonals stay straight, not bowed, and the centre circle sits where the screen's diagonals cross.
+
+**If not:** note how far the centre sits off. A bowed line points at the convexity check that falls back to the bilinear map (`warp.clj`).
+
+## H28 · An imported logo and NewStroke text (P2)
+
+**Why:** an imported SVG becomes a one-frame `.ild` (`animation/svg.clj`, `plans/2026-12-15-own-content/` P1), and Text draws NewStroke by default (P2). Neither adds corner dwell, and loopback can't show whether the jumps stay dark on a real scanner.
+
+1. Import `test-resources/svg/club.svg` and play it. The red ring and the white wordmark show, and the blank jumps between strokes stay dark.
+2. Play a Text cue saying "Café Москва Ελλάδα" in NewStroke at size 0.3. The accents read, and no faint line joins two letters.
+
+**If not:** check the preview first. A clean preview with tails on the laser points at scanner tuning (H25).
+
+## H29 · Reveal drawing a shape on (P2)
+
+**Why:** Reveal (`animation/effects/shape.clj`, `plans/2026-12-15-space-time-modulation/` S1) darkens the hidden part of a path and moves its cut point along it every tick. Only a real laser shows whether the moving cut leaves a bright dot.
+
+1. Play a Circle with Reveal, its End on a Sawtooth with Min 1 and Max 0, so the circle draws itself on.
+2. No bright dot shows at the moving cut, and the hidden part of the path stays dark.
+
+**If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (H25) fixes it.
 
 ## H6 · GPU memory after start/stop (P3)
 
