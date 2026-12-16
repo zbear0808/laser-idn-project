@@ -1,12 +1,12 @@
 # Abstract preset: Lissajous, rose and harmonograph figures from summed sines (BG-5)
 
-**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
+**Status:** In progress (P1 built on `abstract-preset/p1`: d8030cff, 6dc22e7c, aea49966, 3fc82df1; waiting for the integrator)   **Last verified against:** 113fbdec
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-5; param-automation audit-03 M8 (preset params aren't modulatable, `plans/2026-12-04-param-automation/audit-03-scope-ux.md:94`)
 
 ## Start here
 
 **Answered (owner, 2026-12-15):** "let's implement each of these": Q1 (b) and Q2 (a). Lane: `abstract-preset/p1`, worktree `../laser-idn-worktrees/abstract-preset-p1`.
-Tier 1: one registry entry, one timed generator, a bank tab and tests. No saved-file, wire or safety path: an abstract cue is a preset item like Circle's. Next is the owner's answers to Q1–Q2, then P1 on `abstract-preset/p1`. Paths are under `src/laser_show/` unless they start with `test/`; proj-beyond-fb paths are under `beyond58/docs/` there.
+Tier 1: one registry entry, one timed generator, a bank tab and tests. No saved-file, wire or safety path: an abstract cue is a preset item like Circle's. **P1 is built** (d8030cff generator, preset, tests and golden; 6dc22e7c the Abstract tab; aea49966 the open-sweep fixture and README; 3fc82df1 deslop): see [as-built-p1.md](as-built-p1.md). Next is the integrator's gate and merge. Paths are under `src/laser_show/` unless they start with `test/`; proj-beyond-fb paths are under `beyond58/docs/` there.
 
 ## Current behaviour and root cause
 - Ten presets (`animation/presets.clj:24-147`). Each tick the show clock runs a cue's preset with no cache (`render-preset-instance`, `services/frame_service.clj:125-130`): Circle and Spiral redo their trig every tick (`animation/generators.clj:44-62`, `:124-146`). None draws a:b figures, and today's parts can't build one: the per-point modulators are linear ramps (Position, Radial, Point Index, Angle; `animation/modulators.clj:109-115`), and the shape effects move the whole frame (Scale, Translate, Rotation, Corner Pin, Bend; `animation/effects/shape.clj:31-223`).
@@ -39,3 +39,4 @@ Tier 1: one registry entry, one timed generator, a bank tab and tests. No saved-
 - Reply all ★, or name the ids you'd change.
 
 ## As built
+P1: [as-built-p1.md](as-built-p1.md).
