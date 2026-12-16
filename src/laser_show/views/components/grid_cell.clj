@@ -10,14 +10,15 @@
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
-  (:import [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
+  (:import [javafx.scene Node]
+           [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -178,28 +179,37 @@
       node)))
 
 (defn- cue-tooltip
-  [{:keys [warning badge-line pattern-line]}]
-  (some->> [(load-warning/cue-warning-text warning) badge-line pattern-line]
+  [{:keys [warning badge-line steps-line]}]
+  (some->> [(load-warning/cue-warning-text warning) badge-line steps-line]
            (remove str/blank?)
            seq
            (str/join "\n")))
 
+(defn- open-steps!
+  [^MouseEvent e]
+  (when (= MouseButton/PRIMARY (.getButton e))
+    (.consume e)
+    (events/dispatch! {:event/type :step-grid/open :cue-key (.getUserData ^Node (.getSource e))})))
+
 (defn- target-badge
-  [col row {:keys [text inherited? pattern?]}]
+  [col row {:keys [text inherited? steps?]}]
   {:fx/type :h-box
    :id (format "grid-cell-badge-%d-%d" col row)
    :stack-pane/alignment :top-right
    :stack-pane/margin 3
    :max-width :use-pref-size
    :max-height :use-pref-size
-   :mouse-transparent true
+   :pick-on-bounds false
    :alignment :center
    :spacing 2
    :style-class (cond-> ["grid-cell-target-badge"] inherited? (conj "grid-cell-target-badge-inherited"))
    :children (cond-> []
-               text (conj {:fx/type :label :text text :style-class ["label" "grid-cell-target-badge-text"]})
-               pattern? (conj {:fx/type :label :id (format "grid-cell-pattern-%d-%d" col row) :text "⇄"
-                               :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
+               text (conj {:fx/type :label :text text :mouse-transparent true
+                           :style-class ["label" "grid-cell-target-badge-text"]})
+               steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
+                             :user-data [col row]
+                             :on-mouse-clicked open-steps!
+                             :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
 (defn- cell-learn-items
   [context cell-type action-type col row]
@@ -221,8 +231,7 @@
         held? (and (:active? display-data) (fx/sub-ctx context subs/output-held?))
         warning (fx/sub-ctx context subs/cue-warning col row)
         badge (fx/sub-ctx context routing-subs/cell-target-badge col row)
-        pattern (fx/sub-ctx context routing-subs/cue-zone-pattern [col row])
-        pattern? (and pattern (not (false? (:enabled? pattern))))
+        steps-text (fx/sub-ctx context routing-subs/cue-steps-text [col row])
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
                                  :held? held?
@@ -230,9 +239,7 @@
                                  :learning? learning?
                                  :warning warning
                                  :badge-line (when badge (fx/sub-ctx context routing-subs/cell-target-tooltip col row))
-                                 :pattern-line (when pattern?
-                                                 (str "Zone pattern: "
-                                                      (zone-pattern-editor/chip-text pattern (fx/sub-ctx context routing-subs/names-ctx)))))
+                                 :steps-line (when steps-text (str steps-text ". Click ⇄ to edit them")))
         open-editor-event {:event/type :cue-chain/open-editor}
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
@@ -290,7 +297,7 @@
                    :on-drop {:event/type :grid/move-cell}}
      :label-fn cue-chains/label
      :tooltip-fn cue-tooltip
-     :badge (when (or badge pattern?) (target-badge col row (assoc badge :pattern? pattern?)))
+     :badge (when (or badge steps-text) (target-badge col row (assoc badge :steps? (some? steps-text))))
      :context-menu-items (into base-menu-items trigger-menu-items)}))
 
 (def ^:private reaction-groups
@@ -315,32 +322,21 @@
                       cat)
                 reactions/templates)})
 
-(defn- new-zone-pattern-menu
+(defn- new-reroute-item
   [col row]
-  {:fx/type :menu
-   :id "new-zone-pattern-menu"
-   :text "New zone pattern"
-   :items (conj (mapv (fn [style]
-                        {:fx/type :menu-item
-                         :id (str "new-zone-pattern-" (name style))
-                         :text (zone-patterns/style-names style)
-                         :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
-                      zone-patterns/rule-styles)
-                {:fx/type :separator-menu-item}
-                {:fx/type :menu-item
-                 :id "new-zone-pattern-reroute"
-                 :text "New Reroute cell"
-                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :reroute}})})
+  {:fx/type :menu-item
+   :id "new-reroute-cell"
+   :text "New Reroute cell"
+   :on-action {:event/type :reroute/new-cell :col col :row row}})
 
 (defn- effect-lines
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
-    (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
+    (when (some #(contains? reroute/zone-stage-ids (:effect-id %)) effects)
       (let [names (fx/sub-ctx context routing-subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
                 (case effect-id
-                  :zone-pattern (zone-pattern-editor/cell-tooltip params names)
-                  :reroute (zone-pattern-editor/reroute-cell-tooltip params names)
+                  :reroute (reroute-editor/reroute-cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
 
@@ -378,7 +374,7 @@
                                            (when-not has-content?
                                              (new-reaction-menu col row))
                                            (when-not has-content?
-                                             (new-zone-pattern-menu col row))
+                                             (new-reroute-item col row))
                                            {:fx/type :separator-menu-item}])
                                  (concat (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item

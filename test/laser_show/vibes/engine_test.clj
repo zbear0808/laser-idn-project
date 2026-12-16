@@ -5,7 +5,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.handlers :as handlers]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -868,15 +867,15 @@
                           :p5 {:name "P5" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning} :enabled? true
                                :exclude-from-all? true}})
       (assoc-in [:chains :effect-chains [2 3]]
-                {:active? false :items [(assoc-in (zone-patterns/preset-instance :chase :cell) [:params :zones]
-                                                  [:auto.laser/p1 :auto.laser/p5])]})))
+                {:active? false :items [{:id :rr :effect-id :reroute :enabled? true
+                                         :params {:table {:auto.laser/p1 :auto.laser/p5}}}]})))
 
-(deftest audience-pattern-cell-is-not-switched-on-test
+(deftest audience-reroute-cell-is-not-switched-on-test
   (let [s (-> (crowd-rig)
               (with-vibe :vibe-1 {:fx [[0 3] [2 3]]})
               (tap :hit 1000))]
     (is (fx-on? s [0 3]) "the rest of the FX set comes on")
-    (is (not (fx-on? s [2 3])) "the pattern that can reach the crowd doesn't")
+    (is (not (fx-on? s [2 3])) "the Reroute that can reach the crowd doesn't")
     (is (= [[0 3]] (rt s :fx-on)) "and isn't the set's")
     (testing "a vibe change to it, and back"
       (let [s (-> (crowd-rig)
@@ -906,7 +905,7 @@
     (let [s (-> (crowd-rig) (with-vibe :vibe-1 {:fx [[2 3]]}) (tap :hit 1000))]
       (is (= {:why :audience-fx :cell [2 3]} (rt s :problem)))
       (is (some? (rt s :voices :hit)) "HIT played its cue all the same")))
-  (testing "the flash's: its cue plays, the pattern stays off, and no pad says it had nothing to play"
+  (testing "the flash's: its cue plays, the Reroute stays off, and no pad says it had nothing to play"
     (let [s (-> (crowd-rig)
                 (with-vibe :vibe-1 {:flash {:cue [6 0] :fx [[0 3] [2 3]] :solo? true}})
                 (press :flash 1000))]

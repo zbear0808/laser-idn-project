@@ -36,7 +36,6 @@
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
@@ -1047,111 +1046,49 @@
             s (show-clock/tick! ns)]
         (if (>= ns to-ns) [s to-ns] (recur (+ ns 100000000)))))))
 
-(deftest snapshot-carries-zone-steps-test
-  (init! {[0 0] (assoc (cue :circle) :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id :p1)])})
+(defn- drawn-keys [snapshot] (set (mapcat (comp keys :zone-frames) (:cues snapshot))))
+
+(deftest zone-step-press-steps-at-the-next-tick-test
+  (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
+                                                    :rate 1.0 :offset 0.0 :step-on :zone-step :clock :cue :restart-on :own})})
+  (trigger! 0 0)
+  (with-redefs [events/dispatch! (fn [_])]
+    (let [first-tick (show-clock/tick! 0)]
+      (is (= {[0 0] 0} (:target-steps first-tick)) "no press yet: step 0")
+      (events/event-handler {:event/type :zone-step/press :src :pad})
+      (is (= {:id 1} (get-in (state/get-raw-state) [:playback :pulses :zone-step])) "the press is in app state")
+      (let [next-tick (show-clock/tick! 16666667)]
+        (is (= {[0 0] 1} (:target-steps next-tick)) "the next tick steps it")
+        (is (= #{:auto/right} (drawn-keys next-tick)))
+        (is (= 1 (get-in next-tick [:pulses :zone-step :count])) "the clock stamped it as any source")
+        (is (= #{:refs :by-laser :outputs} (set (keys (:routing next-tick)))) "the routing as made, nothing of a map")))))
+
+(deftest target-steps-follow-the-clock-test
+  (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right]
+                                                    :steps [[:auto/left] [] [:auto/right] [:auto/left :auto/right]]
+                                                    :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})})
   (two-lasers!)
   (trigger! 0 0)
   (with-redefs [events/dispatch! (fn [_])]
     (let [first-tick (show-clock/tick! 0)
-          [s _] (ticks-to! 100000000 1.5)]
-      (is (= {:p1 0} (:zone-steps first-tick)) "each pattern's step, for the pattern window's Now")
-      (is (= 1 (get-in s [:zone-steps :p1])) "it follows the cue's beats")
-      (is (= #{:auto/left :auto/right} (into #{} (comp (mapcat :cues) (mapcat (comp keys :zone-frames))) [first-tick s]))
-          "and the cue's picture moves")
-      (is (= #{:refs :by-laser :outputs} (set (keys (:routing s)))) "the routing as made, nothing of a map")))
-  (testing "nothing playing: no steps"
-    (show-time/reset-runtime!)
-    (state/swap-state! assoc-in [:playback :active-cues] {})
-    (is (= {} (:zone-steps (show-clock/tick! 0))))))
-
-(defn- alternate-cue
-  []
-  (assoc (cue :circle) :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cell) :id :p1)]))
-
-(defn- drawn-keys [snapshot] (set (mapcat (comp keys :zone-frames) (:cues snapshot))))
-
-(deftest pending-pattern-switch-is-effective-once-due-test
-  (testing "spec §9: a pad's switch is the patterns' style from the tick whose global beats reach it, before the commit"
-    (init! {[0 0] (alternate-cue)})
-    (two-lasers!)
-    (trigger! 0 0)
-    (state/swap-state! assoc-in [:pattern-pads :pending] {:id :p :style :off :at-beat 1.0 :bar? false})
-    (with-redefs [events/dispatch! (fn [_])]
-      (let [before (show-clock/tick! 0)
-            [just-before n] (ticks-to! 100000000 0.9)
-            [on-the-beat _] (ticks-to! (+ n 100000000) 1.0)]
-        (is (= #{:auto/left} (drawn-keys before)) "As set: Alternate, step 0")
-        (is (= #{:auto/left} (drawn-keys just-before)) "0.9 beats: not yet")
-        (is (= #{:all} (drawn-keys on-the-beat)) "beat 1: Off, the picture where it was drawn")
-        (is (nil? (get-in (state/get-raw-state) [:pattern-pads :style])) "app state is the commit's to change")))))
-
-(deftest pattern-due-is-reported-test
-  (init! {[0 0] (alternate-cue)})
-  (trigger! 0 0)
-  (state/swap-state! assoc-in [:pattern-pads :pending] {:id :p1 :style :chase :at-beat 1.0 :bar? false})
-  (let [sent (atom [])
-        due #(filterv (comp #{:show-clock/pattern-due} :event/type) @sent)]
-    (with-redefs [events/dispatch! #(swap! sent conj %)]
-      (show-clock/tick! 0)
-      (show-clock/tick! 450000000)
-      (is (= [] (due)) "not due yet")
-      (show-clock/tick! 500000000)
-      (is (= [{:event/type :show-clock/pattern-due :id :p1 :style :chase}] (due)) "on the beat")
-      (show-clock/tick! 600000000)
-      (is (= 1 (count (due))) "100 ms on: not again")
-      (show-clock/tick! 760000000)
-      (is (= 2 (count (due))) "260 ms on, still waiting in app state: again"))
-    (testing "handled: the pads' style is it, and nothing more is due"
-      (run! events/event-handler (due))
-      (is (= {:style :chase :pending nil} (select-keys (:pattern-pads (state/get-raw-state)) [:style :pending])))
-      (reset! sent [])
-      (with-redefs [events/dispatch! #(swap! sent conj %)]
-        (show-clock/tick! 900000000))
-      (is (= [] (due))))))
-
-(deftest zone-step-press-steps-at-the-next-tick-test
-  (init! {[0 0] (assoc (cue :circle) :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id :p1 :params
-                                                            (assoc (:params (zone-patterns/preset-instance :alternate :cue)) :step-on :zone-step))])})
-  (trigger! 0 0)
-  (with-redefs [events/dispatch! (fn [_])]
-    (let [first-tick (show-clock/tick! 0)]
-      (is (= {:p1 0} (:zone-steps first-tick)) "no press yet: step 0")
-      (events/event-handler {:event/type :pattern-pads/step :src :pad})
-      (is (= {:id 1} (get-in (state/get-raw-state) [:playback :pulses :zone-step])) "the press is in app state")
-      (let [next-tick (show-clock/tick! 16666667)]
-        (is (= {:p1 1} (:zone-steps next-tick)) "the next tick steps it")
-        (is (= #{:auto/right} (drawn-keys next-tick)))
-        (is (= 1 (get-in next-tick [:pulses :zone-step :count])) "the clock stamped it as any source")))))
-
-(deftest zone-steps-follow-a-grid-test
-  (let [g1 #uuid "00000000-0000-0000-0000-0000000006f1"
-        grid (-> (zone-patterns/preset-instance :steps :cue)
-                 (assoc :id g1)
-                 (assoc-in [:params :steps] [[:auto/left] [] [:auto/right] [:auto/left :auto/right]]))]
-    (init! {[0 0] (assoc (cue :circle) :zone-patterns [grid])})
-    (two-lasers!)
-    (trigger! 0 0)
-    (with-redefs [events/dispatch! (fn [_])]
-      (let [first-tick (show-clock/tick! 0)
-            [half n1] (ticks-to! 100000000 0.5)
-            [one n2] (ticks-to! (+ n1 100000000) 1.0)
-            [one-half n3] (ticks-to! (+ n2 100000000) 1.5)
-            [two n4] (ticks-to! (+ n3 100000000) 2.0)]
-        (testing "the snapshot has the grid's step, 2 a beat from the cue's start (Z6-Q1 A)"
-          (is (= {g1 0} (:zone-steps first-tick)))
-          (is (= [1 2 3 4] (mapv #(get-in % [:zone-steps g1]) [half one one-half two]))
-              "the step goes on: the playhead is step mod 4"))
-        (testing "each step lights its own zones; a rest lights none"
-          (is (= #{:auto/left} (drawn-keys first-tick)))
-          (is (= #{} (drawn-keys half)) "step 1, a rest: nothing drawn")
-          (is (= #{:auto/right} (drawn-keys one)))
-          (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "A and B: one frame under both")
-          (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
-        (testing "a grid edited while it plays shows from the next tick (08 invariant 8)"
-          (let [target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}]
-            (events/event-handler {:event/type :step-grid/open :target target})
-            (events/event-handler {:event/type :step-grid/toggle :target target :row :auto/right :step 0}))
-          (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667))))))))))
+          [half n1] (ticks-to! 100000000 0.5)
+          [one n2] (ticks-to! (+ n1 100000000) 1.0)
+          [one-half n3] (ticks-to! (+ n2 100000000) 1.5)
+          [two n4] (ticks-to! (+ n3 100000000) 2.0)]
+      (testing "the snapshot has the cue's step, 2 a beat from the cue's start"
+        (is (= {[0 0] 0} (:target-steps first-tick)))
+        (is (= [1 2 3 4] (mapv #(get-in % [:target-steps [0 0]]) [half one one-half two]))
+            "the step goes on: the playhead is step mod 4"))
+      (testing "each step lights its own groups; a rest lights none"
+        (is (= #{:auto/left} (drawn-keys first-tick)))
+        (is (= #{} (drawn-keys half)) "step 1, a rest: nothing drawn")
+        (is (= #{:auto/right} (drawn-keys one)))
+        (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "Left and Right: one frame under both")
+        (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
+      (testing "steps edited while they play show from the next tick (08 invariant 8)"
+        (events/event-handler {:event/type :step-grid/open :cue-key [0 0]})
+        (events/event-handler {:event/type :step-grid/toggle :cue-key [0 0] :row :auto/right :step 0})
+        (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667)))))))))
 
 (deftest new-show-rejects-old-chase-reports-test
   (let [c [2 0]
@@ -1618,3 +1555,20 @@
       (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
+
+(deftest tick-carries-each-cues-step-test
+  (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] [] []]
+                                                    :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
+          [1 0] (cue :square)})
+  (is (nil? (:target-steps (show-clock/tick! 0))) "nothing playing: no steps, and no key (nothing new a tick)")
+  (trigger! 0 0)
+  (trigger! 1 0)
+  (is (= {[0 0] 0} (:target-steps (show-clock/tick! 16666667))) "the stepping cue's step by its cell; the other has none")
+  (show-clock/tick! 516666667)
+  (let [s (show-clock/tick! 1016666667)
+        frames (some #(when (= [0 0] (:cell %)) (:zone-frames %)) (:cues s))]
+    (is (= {[0 0] 4} (:target-steps s)) "a second at 120 BPM is 2 beats: step 4, unwrapped")
+    (is (= [:auto/left] (keys frames)) "step 4 of 4 plays step 0's Left"))
+  (let [s (show-clock/tick! 1516666667)]
+    (is (= {[0 0] 6} (:target-steps s)) "a rest has its step too")
+    (is (= {} (some #(when (= [0 0] (:cell %)) (:zone-frames %)) (:cues s))) "and draws nothing")))

@@ -8,8 +8,7 @@
 
 (def source-labels
   "How the editor names what a reaction follows (a :choice param's :labels);
-   a zone pattern's Step on and Restart on take the same words (zones plan
-   Z5)."
+   a cue's steps' Step on and Restart on take the same words."
   {:own "Its cue's start"
    :hit "HIT"
    :accent "ACCENT"

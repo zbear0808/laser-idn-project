@@ -66,6 +66,7 @@
      :canvas-key-selected  "#FFFF00"
      :canvas-point-label   "#E0E0E0"
      :keyframe-playhead    "#FFD700"
+     :step-playhead        "#4C9AFF"
      :keyframe-selected    "#00BFFF"
      :keyframe-marker      "#AAAAAA"
      :keyframe-bar         "#2A2A2A"

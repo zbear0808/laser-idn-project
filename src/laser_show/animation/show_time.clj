@@ -10,7 +10,6 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
-            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -352,12 +351,8 @@
 
 (defn- pending-reports
   [runtime state failed-before]
-  (let [intents (ex/active-cues state)
-        style-pending (get-in state [:pattern-pads :pending])
-        beats (effective-beats (:global runtime))]
+  (let [intents (ex/active-cues state)]
     (concat
-     (when (and style-pending (number? (:at-beat style-pending)) (pad-timing/due? (:at-beat style-pending) beats))
-       [{:event/type :show-clock/pattern-due :id (:id style-pending) :style (:style style-pending)}])
      (for [[run-id run] (:runs runtime)
            :when (and (:ended? run) (= run-id (get-in intents [(:cell run) :run])))]
        {:event/type :show-clock/cue-ended :cell (:cell run) :run run-id

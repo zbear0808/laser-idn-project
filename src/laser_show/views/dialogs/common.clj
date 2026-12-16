@@ -7,6 +7,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.timeline.shows :as shows]
             [laser-show.views.key-triggers :as key-triggers])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
@@ -25,6 +26,17 @@
   [prefix chain-name col row]
   (let [cell-id (default-name col row)]
     (str prefix " - " (if (seq chain-name) (str chain-name " (" cell-id ")") cell-id))))
+
+(defn cue-window-title
+  "\"Steps — Cue A1 \"Beams\"\": what the window edits (\"Steps\", \"Reroute\"), the
+   cue under playback key cue-key and its name; a show's key gives \"… — Show
+   \"Intro\"\"."
+  [what cue-key cue-name]
+  (if (shows/play-key? cue-key)
+    (str what " — Show \"" (shows/title {:name cue-name}) "\"")
+    (let [[col row] cue-key]
+      (str what " — Cue " (u/cell-label col row)
+           (when (seq cue-name) (str " \"" cue-name "\""))))))
 
 (defn close-button
   "The footer's Close button, which closes dialog-id."

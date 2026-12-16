@@ -8,7 +8,7 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.target-steps :as target-steps]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -582,9 +582,19 @@
       (is (< 50 (count kept)) "enough cases where Decimate keeps the count and the laser is too slow")
       (is (empty? bad) (pr-str (take 3 bad))))))
 
+(defn- every-laser
+  [r]
+  (let [lasers (into [] (comp (filter (comp some? :index val)) (map key)) (sort-by (comp :index val) (:outputs r)))]
+    (if (= 1 (count lasers)) [:auto/left :auto/right] (mapv rig/laser-ref lasers))))
+
 (defn- stage
-  [zone-frames params t r]
-  (:frames (zone-remap/run-pattern zone-frames params (merge (zone-remap/routing-ctx r) {:beats {:cue t :global t}}))))
+  [zone-frames {:keys [zones style steps] :as params} t r]
+  (let [rows (into [] (mapcat #(if (= :every-laser %) (every-laser r) [%])) zones)
+        ts (cond-> (assoc (dissoc params :zones :style :source) :rows rows)
+             (nil? steps) (target-steps/fill style 8))
+        target (target-steps/target-at ts (long t))]
+    (cond-> (dissoc zone-frames :all)
+      (not= targets/rest-step target) (assoc target (:all zone-frames)))))
 
 (defn- where-drawn
   [zone-frames r n]
@@ -634,64 +644,31 @@
   (testing "Chase across Every laser"
     (doseq [n [1 2 3 4 5]]
       (let [r (routing (rig-state n))
-            steps (mapv #(where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} (double %) r) r n) (range n))]
+            steps (mapv #(where-drawn (stage {:all A} {:style :chase :zones [:every-laser]} (double %) r) r n) (range n))]
         (is (= (if (= 1 n) [{:p1 :L}] (mapv (fn [k] {(pid (inc k)) :whole}) (range n))) (if (= 1 n) [(first steps)] steps))
             (str n " lasers"))
         (when (= 1 n)
-          (is (= {:p1 :R} (where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} 1.0 r) r 1)) "one laser: its halves")))))
+          (is (= {:p1 :R} (where-drawn (stage {:all A} {:style :chase :zones [:every-laser]} 1.0 r) r 1)) "one laser: its halves")))))
   (testing "the middle on :both is in Left and Right whole, so it draws on every step, never split"
     (let [r (routing (rig-state 3 :middle :both))
           abcd (fold-lanes :left-right)]
       (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r 3)))
       (is (= {:p2 :whole :p3 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r 3)))))
-  (testing "a two-wide Chase: Left and Right light both lasers, each draws the picture once; Right and Crowd, only Right"
+  (testing "two rows a step: Left and Right light both lasers, each draws the picture once; Right and Crowd, only Right"
     (let [r (routing (rig-state 2))
-          abcd (fold-lanes :left-right)]
-      (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 0.0 r) r 2)))
-      (is (= {:p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 1.0 r) r 2)) "Crowd has no laser"))))
+          [a b c :as abcd] (fold-lanes :left-right)
+          two-wide {:zones abcd :steps [[a b] [b c]]}]
+      (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} two-wide 0.0 r) r 2)))
+      (is (= {:p2 :whole} (where-drawn (stage {:all A} two-wide 1.0 r) r 2)) "Crowd has no laser"))))
 
 (deftest copy-is-drawn-once-per-laser-test
   (testing "07 §8.4: three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
     (let [r (routing (rig-state 3))
           X (circle 33) P (into [] (circle 33))
-          frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right) :source :picture} 0.0 r)]
+          frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right)} 0.0 r)]
       (is (= {:auto/left X [:crowd :auto/left] P} frames) "the copy is one frame under Left and Crowd")
       (is (= 68 (compose/plan-points (compose/cue-plan frames r :p1 false))) "p1 draws X and P: 68 points, not 103")
       (is (= [(join X P) 0] (draws [(cue frames)] r :p1)))
       (is (= {:L [X P] :whole [] :R []} (compose/cue-plan frames r :p2 false)) "p2: X and P in its left half")
       (is (nil? (compose/cue-plan frames r :p3 false)) "p3 is Right: neither"))))
 
-(def ^:private grid-pattern
-  {:style :steps :zones [:auto/left :auto/right :crowd]
-   :steps [[:auto/left] [] [:auto/right] [] [:auto/left :auto/right] [] [:crowd] [:auto/left :auto/right :crowd]]
-   :rate 2.0 :offset 0.0 :step-on :clock :clock :global :source :auto :from :all :follow-pads? false})
-
-(deftest step-grid-on-one-laser-test
-  (let [r1 (routing (rig-state 1))
-        r4 (routing (rig-state 4))
-        all-four (zipmap [:p1 :p2 :p3 :p4] (repeat :whole))]
-    (testing "08 §8's table: the cue draws only its All picture"
-      (doseq [[beats frame-keys one four] [[0.0 {:auto/left A} {:p1 :L} {:p1 :whole :p2 :whole}]
-                                           [0.5 {} {} {}]
-                                           [1.0 {:auto/right A} {:p1 :R} {:p3 :whole :p4 :whole}]
-                                           [2.0 {[:auto/left :auto/right] A} {:p1 :both} all-four]
-                                           [3.0 {:crowd A} {} {}]
-                                           [3.5 {[:crowd :auto/left :auto/right] A} {:p1 :both} all-four]
-                                           [4.0 {:auto/left A} {:p1 :L} {:p1 :whole :p2 :whole}]]]
-        (testing (str "beat " beats)
-          (is (= frame-keys (stage {:all A} grid-pattern beats r1)) "the frame keys")
-          (is (= one (where-drawn (stage {:all A} grid-pattern beats r1) r1 1)) "1 laser")
-          (is (= four (where-drawn (stage {:all A} grid-pattern beats r4) r4 4)) "4 lasers"))))
-    (testing "one laser: A in its left half, a rest dark, A and B once in each half (Q-Z2 B)"
-      (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} grid-pattern 0.0 r1))] r1 :p1)))
-      (is (nil? (draws [(cue (stage {:all A} grid-pattern 0.5 r1))] r1 :p1)))
-      (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue (stage {:all A} grid-pattern 2.0 r1))] r1 :p1)))
-      (is (= 68 (compose/plan-points (compose/cue-plan (stage {:all A} grid-pattern 3.5 r1) r1 :p1 false)))
-          "all three rows: the circle once in each half, not three times"))
-    (testing "What's already in the zones: a circle in Left and a wave in Right, each shown on its own steps; Crowd has nothing"
-      (let [gate (assoc grid-pattern :source :zones)
-            drawn #(compose/cue-plan (stage {:auto/left A :auto/right B} gate % r1) r1 :p1 false)]
-        (is (= {:L [A] :whole [] :R []} (drawn 0.0)) "step 0: the circle, the wave hidden")
-        (is (= {:L [] :whole [] :R [B]} (drawn 1.0)) "step 2: the wave")
-        (is (= {:L [A] :whole [] :R [B]} (drawn 2.0)) "step 4: both")
-        (is (nil? (drawn 3.0)) "step 6: dark")))))

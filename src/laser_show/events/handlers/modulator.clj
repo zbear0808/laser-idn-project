@@ -184,9 +184,8 @@
   (if (contains? event :text)
     (phrases/parse-number-text (:text event) (:min event) (:max event) (:is-int? event))
     (let [value (h/first-some (:value event) (:fx/event event))]
-      (cond
-        (cue-timing/finite value) (params/param-value (params/param-spec state config effect-path param-key) value)
-        (keyword? value) (some #{value} (:choices (params/param-spec state config effect-path param-key)))))))
+      (when (cue-timing/finite value)
+        (params/param-value (params/param-spec state config effect-path param-key) value)))))
 
 (defn- handle-update-static-value
   [{:keys [state param-key] :as event}]
