@@ -65,7 +65,7 @@
 
 (def beats-range
   "The beats per loop a clip can have, [lo hi]."
-  [0.25 64.0])
+  [0.25 256.0])
 
 (defn- u8 ^long [^ByteBuffer buf ^long at]
   (bit-and (long (.get buf (int at))) 0xFF))
@@ -360,15 +360,21 @@
 
 (defn frame-index
   "The frame index of n-frames that timing-ctx shows under the clip's params
-   (:timing :fps or :beats, :playback :loop, :once or :bounce); nil once a
-   :once clip ends. A bad :fps or :beats is the default, clamped."
+   (:timing :fps or :beats, :playback :loop, :once, :hold or :bounce); nil
+   before the start of a :once or :hold clip and after a :once clip ends, and
+   the last frame for ever after a :hold clip ends. A bad :fps or :beats is
+   the default, clamped."
   [n-frames params timing-ctx]
   (let [n (long n-frames)
         step (step-at n params timing-ctx)]
     (if (<= n 1)
-      (when (or (not= :once (:playback params)) (zero? step)) 0)
+      (case (:playback params)
+        :once (when (zero? step) 0)
+        :hold (when-not (neg? step) 0)
+        0)
       (case (:playback params)
         :once (when (< -1 step n) step)
+        :hold (when-not (neg? step) (min step (dec n)))
         :bounce (let [cycle (* 2 (dec n))
                       s (Math/floorMod step cycle)]
                   (if (< s n) s (- cycle s)))
