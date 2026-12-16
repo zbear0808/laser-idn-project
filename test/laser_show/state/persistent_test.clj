@@ -1036,6 +1036,18 @@
     (is (seq (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0}))
         "and its clips play")))
 
+(deftest svg-clip-round-trips-test
+  (let [club (:file (ilda-files/read-file "test-resources/svg/rect.svg"))
+        frame (ilda/ilda-frame {:file club} {:time-ms 0.0 :effective-beats 0.0})
+        files (persistent/project-files (ilda-show-state club club))]
+    (is (= {(:sha club) "rect.svg"} (persistent/referenced-ilda files)))
+    (is (:saved? (persistent/write-project! test-project-file files)))
+    (is (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha club))) "an ilda/ member, as any clip's")
+    (ilda-support/empty-store!)
+    (is (= files (:files (persistent/open-project test-project-file))))
+    (is (= 288 (count frame)))
+    (is (= frame (ilda/ilda-frame {:file club} {:time-ms 0.0 :effective-beats 0.0})) "the same frame after open")))
+
 (deftest save-refuses-missing-ilda-bytes-test
   (let [ghost (persistent-ilda-file! "GHOST.ild")
         gone {:sha (apply str (repeat 64 "0")) :name "gone.ild" :frames 3}]

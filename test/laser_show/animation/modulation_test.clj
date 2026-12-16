@@ -206,6 +206,14 @@
     (is (not (mod/config-requires-per-point? {:type :triangle :min 0 :max 1})))
     (is (not (mod/config-requires-per-point? {:type :square :min 0 :max 1})))
     (is (not (mod/config-requires-per-point? {:type :sawtooth :min 0 :max 1})))
+
+    (is (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread 1.0}))
+    (is (mod/config-requires-per-point? {:type :ease-in :min 0 :max 1 :spread -0.5 :across :x}))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread 0.0})))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread ##NaN})))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread "1"})))
+    (is (not (mod/config-requires-per-point? {:type :sine :min 0 :max 1 :spread 1.0 :active? false})))
+    (is (not (mod/config-requires-per-point? {:type :random :min 0 :max 1 :spread 1.0})))
     
     (is (not (mod/config-requires-per-point? 1.5)))
     (is (not (mod/config-requires-per-point? "test")))))
@@ -269,7 +277,7 @@
         wrap {:min -1.0 :max 3.0 :wrap? true}
         point-index mod-eval/compile-point-index
         keyframe (fn [driver pc]
-                   (mod-eval/compile-unified-keyframe-param {:param-key :a :keyframe-mod {:driver driver :keyframes kfs}} pc))]
+                   (mod-eval/compile-unified-keyframe-param {:param-key :a :keyframe-mod {:driver driver :keyframes kfs}} pc nil))]
     (doseq [[what f x idx expected]
             [["point index, no points" (point-index unit 0) 0.0 0 0.0]
              ["point index, one point" (point-index unit 1) 0.0 0 0.0]
@@ -926,7 +934,7 @@
     (is (= 5.0 (mod/evaluate-modulator (mod/bounded (cc 10.0) nil 5.0) ctx)))
     (is (= 5.0 (mod/resolve-param (mod/bounded (assoc (cc 10.0) :active? false :value 8.0) 0.0 5.0) ctx))
         "a switched-off one's value too")
-    (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1) 0.5 0.0 0))
+    (is (= 5.0 ((mod/compile-per-point-modulator (mod/bounded {:type :pos-x :min 0.0 :max 10.0} 0.0 5.0) 1 nil) 0.5 0.0 0))
         "compiled per point: pos-x 7.5 at x 0.5")))
 
 (deftest defaults-are-cached-when-a-modulator-registers-test
@@ -949,7 +957,7 @@
                                           :keyframes [{:position 0.0 :params {:a 0.0}}
                                                       {:position 0.5 :params {:a 1.0}}
                                                       {:position 1.0 :params {:a 0.5}}]}}
-        f (mod-eval/compile-unified-keyframe-param cfg 10)]
+        f (mod-eval/compile-unified-keyframe-param cfg 10 nil)]
     (is (== 1.0 (f 0.0 0.0 0)) "x 0 is position 0.5")
     (is (== 0.75 (f 0.5 0.0 0)) "between the last two")
     (is (Double/isNaN (f ##NaN 0.0 0)) "a NaN position reads between the last keyframe and the first, and stays NaN")))

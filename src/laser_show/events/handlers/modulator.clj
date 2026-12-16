@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.modulator
   "Modulator events: :modulator/toggle, set-type, update-param and
-   update-static-value, each with :domain :entity-key :param-key and naming its
-   effect by instance, reading the param as stored now. A field edit changes
-   its own field only, so two edits of one render both stay; a gone effect,
-   keyframes on, another kind or bad input do nothing ({})."
+   update-static-value, each naming its effect by instance (:domain :entity-key
+   :param-key), and with :mod-field the knob in that setting instead. A field
+   edit changes its own field only, so two edits of one render both stay; a gone
+   effect, keyframes on, another kind or bad input do nothing ({})."
   (:require
    [clojure.string :as str]
    [clojure.tools.logging :as log]
@@ -20,9 +20,24 @@
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.events.handlers.keyframe :as keyframe]))
 
+(declare field-target write-param knob-range)
+
+(defn- handle-toggle-knob
+  [{:keys [param-key param-spec mod-field] on? :fx/event :as event}]
+  (if-let [{knob :value :as target} (field-target event)]
+    (let [new-value (cond
+                      (and on? (mod/knob? knob)) (when-not (reg/active-modulator? knob) (assoc knob :active? true))
+                      on? (mod-defs/build-default-modulator :midi (knob-range target mod-field param-spec))
+                      (map? knob) (reg/get-static-value knob (get (reg/get-defaults (:type (:outer target))) mod-field))
+                      :else nil)]
+      (if (and (some? new-value) (not= knob new-value))
+        (write-param (:state event) target param-key new-value)
+        {}))
+    {}))
+
 (defn- handle-toggle
-  [{:keys [state domain entity-key param-key param-spec] enabled? :fx/event :as event}]
-  (if-let [effect-path (chain-helpers/resolve-effect-instance-path state event)]
+  [{:keys [state domain entity-key param-key param-spec mod-field] enabled? :fx/event :as event}]
+  (if-let [effect-path (when-not mod-field (chain-helpers/resolve-effect-instance-path state event))]
     (let [config (chain-paths/chain-config domain entity-key)
           effect (get-in state (into (:items-path config) effect-path))
           value (get-in effect [:params param-key])
@@ -31,8 +46,7 @@
                       (and enabled? configured?) (assoc value :active? true)
                       enabled? (mod-defs/build-default-modulator :sine param-spec)
                       configured? (assoc value :active? false
-                                         :value (or (:value value)
-                                                    (/ (+ (double (:min value 0.0)) (double (:max value 1.0))) 2.0)))
+                                         :value (reg/get-static-value (assoc value :min (:min value 0.0) :max (:max value 1.0)) nil))
                       :else value)
           keyframes-off? (boolean (and enabled? (get-in effect [:keyframe-modulator :enabled?])))
           param-changed? (not= value new-value)]
@@ -41,7 +55,7 @@
                   keyframes-off? (keyframe/handle-toggle-enabled config effect-path false)
                   param-changed? (params/handle-update-param config {:effect-path effect-path :param-key param-key :value new-value}))}
         {}))
-    {}))
+    (if mod-field (handle-toggle-knob event) {})))
 
 (defn- active-config?
   [v]
@@ -51,8 +65,14 @@
   [v]
   (and (mod/modulator-config? v) (not (reg/active-modulator? v))))
 
+(defn- knob-field?
+  [outer mod-field]
+  (and (mod/modulator-config? outer)
+       (reg/active-modulator? outer)
+       (some #{mod-field} (reg/knob-fields (:type outer)))))
+
 (defn- field-target
-  [{:keys [state domain entity-key param-key] :as event}]
+  [{:keys [state domain entity-key param-key mod-field] :as event}]
   (when-let [effect-path (chain-helpers/resolve-effect-instance-path state event)]
     (let [config (chain-paths/chain-config domain entity-key)
           effect (get-in state (into (:items-path config) effect-path))
@@ -60,22 +80,33 @@
       (when (and (map? params)
                  (contains? params param-key)
                  (not (get-in effect [:keyframe-modulator :enabled?])))
-        {:config config :effect-path effect-path :value (get params param-key)}))))
+        (let [value (get params param-key)]
+          (cond
+            (nil? mod-field) {:config config :effect-path effect-path :value value}
+            (knob-field? value mod-field) {:config config :effect-path effect-path :outer value
+                                           :mod-field mod-field :value (get value mod-field)}))))))
+
+(defn- knob-range
+  [{:keys [outer]} mod-field param-spec]
+  (cond-> (select-keys (u/seek #(= mod-field (:key %)) (reg/get-params (:type outer))) [:min :max])
+    (contains? #{:min :max} mod-field) (merge (select-keys param-spec [:min :max]))))
 
 (defn- same?
   [old new]
   (if (and (number? old) (number? new)) (== old new) (= old new)))
 
 (defn- write-param
-  [state {:keys [config effect-path]} param-key value]
-  {:state (params/handle-update-param state config {:effect-path effect-path :param-key param-key :value value})})
+  [state {:keys [config effect-path outer mod-field]} param-key value]
+  {:state (params/handle-update-param state config {:effect-path effect-path :param-key param-key
+                                                    :value (if mod-field (assoc outer mod-field value) value)})})
 
 (defn- selectable-type?
-  [domain mod-type]
+  [domain mod-type knob?]
   (let [category (:category (reg/get-modulator mod-type))]
     (and (some? category)
          (not= :internal category)
-         (not (and (= :projector-effects domain) (= :pulse category))))))
+         (not (and (= :projector-effects domain) (= :pulse category)))
+         (or (not knob?) (= :external category)))))
 
 (defn- handle-set-type
   [{:keys [state domain param-key param-spec] :as event}]
@@ -86,7 +117,7 @@
         {stored :value :as target} (field-target event)]
     (log/trace "modulator/set-type - param-key:" param-key "new type:" mod-type)
     (if (and (active-config? stored)
-             (selectable-type? domain mod-type)
+             (selectable-type? domain mod-type (some? (:mod-field event)))
              (not= mod-type (:type stored)))
       (let [fields (set (map :key (reg/get-params mod-type)))
             carry (fn [config k]
@@ -110,7 +141,10 @@
   [mod-type key]
   (u/seek #(= key (:key %)) (reg/get-params mod-type)))
 
-(defn- field-value
+(defn field-value
+  "The value event sets a modulator's field-def to: a typed :text parsed to
+   its type (the number clamped to :mod-param-min and :mod-param-max), or
+   :value or :fx/event when it is that type's; nil when it sets nothing."
   [{:keys [type choices]} event]
   (if (or (:mod-text-field? event) (:text-field? event))
     (let [text (:text event)]
