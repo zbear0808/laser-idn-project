@@ -109,17 +109,6 @@
       (is (= 16.0 (:period kf-mod)))
       (is (= :beats (:time-unit kf-mod)) "Other settings should be preserved"))))
 
-(deftest handle-update-setting-refuses-bad-values-test
-  (let [state (make-test-state [sample-effect-with-keyframes])
-        km-of #(get-in % [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
-    (is (= 2.5 (:repeats (km-of (keyframe/handle-update-setting state sample-config [0] :repeats 2.5)))))
-    (is (= 64.0 (:repeats (km-of (keyframe/handle-update-setting state sample-config [0] :repeats 64.0)))))
-    (doseq [[k bad] [[:repeats 0.0] [:repeats -1.0] [:repeats 64.5] [:repeats ##NaN] [:repeats ##Inf] [:repeats "2"]
-                     [:period 0.0] [:time-unit :ms]]]
-      (is (identical? state (keyframe/handle-update-setting state sample-config [0] k bad)) (pr-str k bad)))
-    (is (= :back (:moves (km-of (keyframe/handle-update-setting state sample-config [0] :moves :back))))
-        "a setting default-config doesn't hold is stored as given")))
-
 (deftest handle-select-keyframe-test
   (testing "Selects a keyframe by index"
     (let [state (make-test-state [sample-effect-with-keyframes])

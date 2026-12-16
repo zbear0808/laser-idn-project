@@ -222,11 +222,13 @@
         :enabled? true,
         :params {:amount 0.0, :squareness 0.0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 16.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0,
            :interpolation :linear,
@@ -248,10 +250,7 @@
            :params {:amount 0.0, :squareness 0.2266}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0.0, :squareness 0.25}}],
-         :edge-behavior :clamp,
-         :period 16.0,
-         :driver :time}}],
+           :params {:amount 0.0, :squareness 0.25}}]}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
@@ -499,11 +498,13 @@
         :clamp-after? false,
         :params {:x-scale 0.0, :y-scale 1, :uniform? false},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 12.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0,
            :interpolation :linear,
@@ -523,10 +524,7 @@
            {:x-scale 0.40404036453504105, :y-scale 1, :uniform? false}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}],
-         :edge-behavior :clamp,
-         :period 12.0,
-         :driver :time}}
+           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}]}}
        {:id #uuid "af420740-a5e4-35a7-b2fb-7e48539ae75f",
         :type :effect,
         :effect-id :translate,
@@ -604,11 +602,13 @@
         :clamp-after? false,
         :params {:amount 1},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :pos-x,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 4.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0, :interpolation :linear, :params {:amount 0}}
           {:position 0.2750022788882107,
@@ -623,10 +623,7 @@
           {:position 0.6250038248136845,
            :interpolation :linear,
            :params {:amount 0}}
-          {:position 1, :interpolation :linear, :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 4.0,
-         :driver :pos-x}}
+          {:position 1, :interpolation :linear, :params {:amount 0}}]}}
        {:id #uuid "953df9a6-d8d9-3619-bd68-68b00c655614",
         :type :effect,
         :effect-id :rotation,
@@ -655,11 +652,13 @@
           :clamp-after? false,
           :params {:red 1, :green 1, :blue 1},
           :keyframe-modulator
-          {:repeats 1.0,
-           :loop-mode :loop,
-           :time-unit :beats,
-           :enabled? true,
+          {:enabled? true,
+           :driver :point-index,
+           :edge-behavior :clamp,
            :normalize? true,
+           :period 4.0,
+           :time-unit :beats,
+           :loop-mode :loop,
            :keyframes
            [{:position 0.0,
              :interpolation :linear,
@@ -958,10 +957,7 @@
               :blue 0.9137254901960784}}
             {:position 1.0,
              :interpolation :linear,
-             :params {:red 1.0, :green 1.0, :blue 1.0}}],
-           :edge-behavior :clamp,
-           :period 4.0,
-           :driver :point-index}}
+             :params {:red 1.0, :green 1.0, :blue 1.0}}]}}
          {:id #uuid "e5534399-4080-3a37-b747-ef946f343959",
           :type :effect,
           :effect-id :translate,
@@ -997,11 +993,13 @@
           :clamp-after? false,
           :params {:red 1, :green 1, :blue 1},
           :keyframe-modulator
-          {:repeats 1.0,
-           :loop-mode :loop,
-           :time-unit :beats,
-           :enabled? true,
+          {:enabled? true,
+           :driver :point-index,
+           :edge-behavior :clamp,
            :normalize? true,
+           :period 4.0,
+           :time-unit :beats,
+           :loop-mode :loop,
            :keyframes
            [{:position 0.0,
              :interpolation :linear,
@@ -1295,10 +1293,7 @@
              :params {:red 1.0, :green 0.5019607843137255, :blue 0.0}}
             {:position 1.0,
              :interpolation :linear,
-             :params {:red 1.0, :green 0.0, :blue 0.0}}],
-           :edge-behavior :clamp,
-           :period 4.0,
-           :driver :point-index}}
+             :params {:red 1.0, :green 0.0, :blue 0.0}}]}}
          {:id #uuid "dc25ffc4-8bf8-399d-b1a6-6d819877a386",
           :type :effect,
           :effect-id :translate,
@@ -1337,11 +1332,13 @@
         :clamp-after? false,
         :params {:x-scale 0.0, :y-scale 1, :uniform? false},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0,
            :interpolation :linear,
@@ -1357,10 +1354,7 @@
            :params {:x-scale 1, :y-scale 1, :uniform? false}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:x-scale 0.0, :y-scale 1, :uniform? false}}]}}
        {:id #uuid "0cfd8828-f53d-345e-be26-d3cf3f225715",
         :type :effect,
         :effect-id :rotation,
@@ -1442,11 +1436,13 @@
         :clamp-after? false,
         :params {:amount 0.1},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0,
            :interpolation :linear,
@@ -1462,10 +1458,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "f2447988-e236-3b29-81b6-120781ef368a",
         :type :effect,
         :effect-id :rotation,
@@ -1496,11 +1489,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.12497916249999999,
@@ -1523,10 +1518,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "612812aa-1678-3900-b063-ae08b0db4043",
         :type :effect,
         :effect-id :rotation,
@@ -1557,11 +1549,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.2499791625,
@@ -1584,10 +1578,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "f6f5ffb2-4bba-3ad8-9a76-a5425b2bcb5c",
         :type :effect,
         :effect-id :rotation,
@@ -1618,11 +1609,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.37856249583333335,
@@ -1645,10 +1638,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "eab8ad40-0f16-307d-83ca-cc39b42554da",
         :type :effect,
         :effect-id :rotation,
@@ -1679,11 +1669,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.5017708333333334,
@@ -1706,10 +1698,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "42181e50-4448-35d7-83fe-1c9dc46d07e1",
         :type :effect,
         :effect-id :rotation,
@@ -1740,11 +1729,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.6249791625000001,
@@ -1767,10 +1758,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "ab04b01b-22f2-3551-9895-d056c0e7f546",
         :type :effect,
         :effect-id :rotation,
@@ -1801,11 +1789,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.7499791625,
@@ -1828,10 +1818,7 @@
            :params {:amount 0}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 0}}]}}
        {:id #uuid "c2e4872e-4617-3841-9bb5-74bd0c7137c6",
         :type :effect,
         :effect-id :rotation,
@@ -1862,11 +1849,13 @@
         :clamp-after? false,
         :params {:amount 0},
         :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
+        {:enabled? true,
+         :driver :time,
+         :edge-behavior :clamp,
          :normalize? true,
+         :period 8.0,
+         :time-unit :beats,
+         :loop-mode :loop,
          :keyframes
          [{:position 0.0, :interpolation :linear, :params {:amount 0}}
           {:position 0.8749791625,
@@ -1880,10 +1869,7 @@
            :params {:amount 0.1}}
           {:position 1.0,
            :interpolation :linear,
-           :params {:amount 1.0}}],
-         :edge-behavior :clamp,
-         :period 8.0,
-         :driver :time}}
+           :params {:amount 1.0}}]}}
        {:id #uuid "4dc4c63a-a8cf-3753-8cbf-1a372a8520b2",
         :type :effect,
         :effect-id :translate,
