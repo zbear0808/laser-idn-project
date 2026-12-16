@@ -834,3 +834,9 @@
   (is (ui/wait-for! #(= :macro (:type (:max (amount))))))
   (ui/click! (ui/robot) "#mod-knob-amount-max")
   (is (ui/wait-for! #(number? (:max (amount)))) "off again: a number, the knob's static value"))
+
+(deftest across-shows-when-spread-follows-a-knob-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0
+                        :spread {:type :midi :active? true :channel 1 :cc 5 :min -8.0 :max 8.0}})
+  (is (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount-spread"))) "Spread follows its knob")
+  (is (ui/wait-for! #(= "Points" (shown "#modulator-amount-across"))) "and Across shows, to choose where it spreads"))
