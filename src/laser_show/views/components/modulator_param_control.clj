@@ -494,7 +494,8 @@
      :label-width (:label-width props)}))
 
 (defn modulatable-param-controls-list
-  "param-controls-list with modulators; each label default-label-width wide."
+  "param-controls-list with modulators: a control per parameter it shows
+   (param-controls/shown-params), each label default-label-width wide."
   [{:keys [params-map current-params on-change-event on-text-event on-color-event modulator-event-base]}]
   (let [color-event (or on-color-event
                         (when on-change-event
@@ -502,7 +503,7 @@
     {:fx/type :v-box
      :spacing 6
      :children (vec
-                (for [[param-key param-spec] params-map]
+                (for [[param-key param-spec] (param-controls/shown-params params-map current-params)]
                   (let [change-evt (if (= :color (:type param-spec))
                                      color-event
                                      on-change-event)]

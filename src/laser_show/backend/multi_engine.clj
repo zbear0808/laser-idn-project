@@ -32,7 +32,7 @@
    tick's one read (show-clock/tick!), and wall-ms, the tick's wall clock:
    {:projectors (each laser's safety zone) :projector-effects (each laser's
    calibration chain) :calibrating :brightness :identify {id until-ms}
-   :blackout? :wall-ms}. The maps are state's own (the very
+   :estop? :wall-ms}. The maps are state's own (the very
    :projector-effects the routing's Decimate budgets come from,
    rig/routing-inputs), so a frame's chain, zone and budget are one state's.
    The test pattern's :brightness is clamped as the handler clamps it
@@ -47,7 +47,7 @@
      :calibrating (get-in state [:projector-ui :calibrating-projector-id])
      :brightness (some-> (cue-timing/finite brightness) test-pattern/clamp-brightness)
      :identify (get-in state [:projector-ui :identify])
-     :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
+     :estop? (boolean (get-in state [:vibe-runtime :estop?]))
      :wall-ms wall-ms}))
 
 (defn- report-skips!
@@ -127,7 +127,7 @@
 (defn projector-frame
   "Laser projector-id's frame of snapshot, a tick the show clock published
    (show-time/latest) or one offline-render/cue-ticks made: nil when the
-   tick's :engine-inputs don't have the laser; dark ([]) under BLACKOUT
+   tick's :engine-inputs don't have the laser; dark ([]) under E-STOP
    with a test pattern, or between Identify's flashes; its test pattern
    while it calibrates or is identified; else, while the tick plays, its
    composed frame through its calibration and then its safety zone
@@ -138,7 +138,7 @@
     (when (contains? (:projectors inputs) projector-id)
       (let [pattern (test-pattern-mode inputs projector-id)]
         (cond
-          (and pattern (:blackout? inputs)) (stamp snapshot [])
+          (and pattern (:estop? inputs)) (stamp snapshot [])
           (= :identify-off pattern) (stamp snapshot [])
           pattern (test-pattern-frame inputs projector-id snapshot)
           (:playing? snapshot) (show-frame inputs projector-id snapshot))))))

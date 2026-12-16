@@ -2,7 +2,6 @@
   "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
    indicator and the streaming status."
   (:require [beat-carabiner.core :as bc]
-            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -19,20 +18,11 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(deftest transport-play-stop-flow
+(deftest the-toolbar-has-retrigger-and-no-play-button-test
   (let [robot (ui/robot)]
-    (ui/click! robot "#play-btn")
-    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
-    (ui/assert-visible! "#stop-btn")
-    (ui/click! robot "#stop-btn")
-    (ui/wait-for! #(false? (get-in (state/get-raw-state) [:playback :playing?])))
-    (ui/assert-visible! "#play-btn")))
-
-(deftest retrigger-button-has-its-own-id
-  (let [robot (ui/robot)]
-    (ui/assert-count! "#play-btn" 1)
+    (ui/assert-no-node! "#play-btn")
+    (ui/assert-no-node! "#stop-btn")
     (ui/assert-count! "#retrigger-btn" 1)
-    (is (not (identical? (ui/query "#play-btn") (ui/query "#retrigger-btn"))))
     (ui/click! robot "#retrigger-btn")
     (ui/sync-fx!)
     (is (not (get-in (state/get-raw-state) [:playback :playing?])))))
@@ -53,27 +43,23 @@
     (ui/click! robot "#grid-cell-1-0")
     (ui/wait-for! #(all-have? "grid-cell-active"))
     (is (not (ui/visible? "#output-held-chip")))
-    (is (str/starts-with? (ui/tooltip-text "#stop-btn") "Stop · Space."))
-    (click-then-rest! robot "#stop-btn")
+    (events/dispatch! {:event/type :transport/stop})
     (ui/wait-for! #(false? (playing?)))
-    (testing "Stop is the blackout: the cues stay in play, held, and the toolbar says so"
+    (testing "Stop holds the cues in play, and the toolbar says so"
       (ui/assert-visible! "#output-held-chip")
       (ui/assert-text! "#output-held-chip" "STOPPED · 2 cues held")
       (ui/wait-for! #(all-have? "grid-cell-held"))
-      (is (none-has? "grid-cell-active") "held cells don't look like they play")
-      (is (= "Resume 2 cues · Space" (ui/tooltip-text "#play-btn"))))
+      (is (none-has? "grid-cell-active") "held cells don't look like they play"))
     (testing "Play brings them back"
-      (click-then-rest! robot "#play-btn")
+      (events/dispatch! {:event/type :transport/play})
       (ui/wait-for! #(true? (playing?)))
       (ui/wait-for! #(all-have? "grid-cell-active"))
       (is (none-has? "grid-cell-held"))
-      (ui/wait-for! #(not (ui/visible? "#output-held-chip")))
-      (is (str/starts-with? (ui/tooltip-text "#stop-btn") "Stop · Space.")))
-    (testing "with nothing in play, Play is just Play"
+      (ui/wait-for! #(not (ui/visible? "#output-held-chip"))))
+    (testing "with nothing in play, no chip"
       (ui/click! robot "#grid-cell-0-0")
       (ui/click! robot "#grid-cell-1-0")
       (ui/wait-for! #(false? (playing?)))
-      (ui/wait-for! #(= "Play · Space" (ui/tooltip-text "#play-btn")))
       (is (not (ui/visible? "#output-held-chip"))))))
 
 (deftest bpm-input-commits-valid-value
@@ -324,14 +310,8 @@
       (is (not= "ComboBox#trigger-mode-selector" (focus-desc)) "the combo doesn't take the focus"))
     (space-toggles-play! robot "a pick from the trigger-mode combo")
     (testing "and the other toolbar buttons"
-      (doseq [sel ["#retrigger-btn" "#play-btn" "#stop-btn" "#stream-btn"]]
-        (is (not (ui/on-fx-thread #(.isFocusTraversable ^javafx.scene.Node (ui/query sel)))) sel)
-        (when (= sel "#play-btn")
-          (ui/click! robot "#play-btn")
-          (ui/wait-for! playing?))
-        (when (= sel "#stop-btn")
-          (ui/click! robot "#stop-btn")
-          (ui/wait-for! #(not (playing?))))))))
+      (doseq [sel ["#retrigger-btn" "#stream-btn"]]
+        (is (not (ui/on-fx-thread #(.isFocusTraversable ^javafx.scene.Node (ui/query sel)))) sel)))))
 
 (deftest single-keys-stay-in-the-bpm-field-test
   (let [robot (ui/robot)
@@ -350,12 +330,12 @@
       (is (= items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])) "Delete doesn't clear the cell")
       (is (instance? TextInputControl (focus-owner))))))
 
-(deftest escape-in-the-bpm-field-turns-blackout-on-test
+(deftest escape-in-the-bpm-field-turns-estop-on-test
   (let [robot (ui/robot)]
     (ui/focus! robot "#bpm-input")
     (events/write-state! assoc-in [:playback :playing?] true)
     (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
+    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))))
     (is (= "TextField#bpm-input" (focus-desc)) "the focus stays in the field")))
 
 (deftest a-click-off-the-bpm-field-applies-it-test
@@ -378,13 +358,13 @@
       (is (= "TextField#bpm-input" (focus-desc)))
       (is (= "140" (ui/node-text "#bpm-input"))))))
 
-(deftest blackout-darkens-the-engines-while-the-event-thread-is-busy-test
-  (let [robot (ui/robot)
-        fake (dac/start!)
+(defn- toolbar-dark-while-busy!
+  [robot button flag]
+  (let [fake (dac/start!)
         busy (promise)
         gate (promise)
         lit? #(seq (:samples %))
-        blackout? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
+        on? #(true? (get-in (state/get-raw-state) [:vibe-runtime flag]))]
     (try
       (events/write-state! #(-> %
                                 (assoc :projectors {:a {:name "Fake" :host "127.0.0.1" :port (:port fake) :service-id 1
@@ -397,17 +377,29 @@
       (is (dac/wait-for! #(some lit? (dac/frames fake)) 5000) "the circle reaches the DAC")
       (events/dispatch! {:event/type :dev/write-state :f (fn [s] (deliver busy true) @gate s) :args []})
       (is (deref busy 2000 false) "the event thread is busy")
-      (ui/mouse-click! robot "#blackout-btn")
+      (ui/mouse-click! robot button)
       (let [clicked (System/nanoTime)
             after #(dac/frames fake :since-ns (+ clicked 34000000))]
         (is (true? (dark-latch/engaged?)) "latched on the FX thread, by the press itself")
         (is (dac/wait-for! #(<= 3 (count (after))) 2000))
         (is (not-any? lit? (after)) "dark from two intervals after the press")
-        (is (not (blackout?)) "while the event thread hasn't handled the press")
+        (is (not (on?)) "while the event thread hasn't handled the press")
         (is (not (realized? gate))))
       (deliver gate true)
-      (ui/wait-for! blackout?)
+      (ui/wait-for! on?)
+      (when (= :blackout? flag)
+        (testing "the show clock releases BLACKOUT's latch once it has drawn the dark, and Play lights again"
+          (ui/wait-for! #(not (dark-latch/engaged?)))
+          (let [t (System/nanoTime)]
+            (events/dispatch! {:event/type :transport/play})
+            (is (dac/wait-for! #(some lit? (dac/frames fake :since-ns t)) 5000)))))
       (finally
         (deliver gate true)
         (output-runtime/drain! 2000)
         (dac/stop! fake)))))
+
+(deftest estop-darkens-the-engines-while-the-event-thread-is-busy-test
+  (toolbar-dark-while-busy! (ui/robot) "#estop-btn" :estop?))
+
+(deftest blackout-darkens-the-engines-while-the-event-thread-is-busy-test
+  (toolbar-dark-while-busy! (ui/robot) "#blackout-btn" :blackout?))

@@ -4,8 +4,7 @@
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
    (:trigger/retire); New and Open forget every one."
-  (:require [laser-show.backend.dark-latch :as dark-latch]
-            [laser-show.common.util :as u]
+  (:require [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -84,7 +83,6 @@
                           {:event/type :effects/toggle-cell
                            :col (first target)
                            :row (second target)})
-        :stop-all {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
         :toggle-show (when-let [id (shows/key-show-id target)]
                        {:event/type :shows/toggle-run :show-id id})
@@ -107,7 +105,7 @@
                      (update-runtime state input-event))]
     (if-let [event (and action (action-event action input-event))]
       {:state next-state
-       :dispatch (dark-latch/carry-stamp (assoc event :source-trigger action :source-input input-event) trigger)}
+       :dispatch (assoc event :source-trigger action :source-input input-event)}
       {:state next-state})))
 
 (defn- still-holds?
@@ -115,7 +113,7 @@
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
     (case type
-      :vibe (or (= :blackout role) (engine/holds? state role :input))
+      :vibe (engine/holds? state role :input)
       :trigger-cue (and momentary? (vector? target) (let [[col row] target] (playing? [col row])))
       :trigger-effect (and momentary? (vector? target)
                            (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))

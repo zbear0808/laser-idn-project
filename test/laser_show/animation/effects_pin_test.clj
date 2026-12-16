@@ -139,13 +139,13 @@
 
 (defn p2-record-golden!
   "Write effects_pin.edn from today's effects. Run once, before phase 2
-   changed anything; never again unless an effect is meant to draw
-   otherwise."
+   changed anything; again only when an effect is added or meant to draw
+   otherwise, and then only its lines may change."
   []
   (with-open [w (io/writer p2-golden-file)]
     (binding [*out* w
               *print-namespace-maps* false]
-      (println ";; Every point effect's and preset's frames before frame-copying phase 2,")
+      (println ";; Every point effect's and preset's frames before frame-copying phase 2, or when added,")
       (println ";; {[effect-id parameter-key] [cases hash]} (laser-show.animation.effects-pin-test).")
       (pprint/pprint (p2-group-hashes)))))
 
