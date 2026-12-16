@@ -150,12 +150,20 @@
 
 (deftest stop-during-start-leaves-nothing-streaming-test
   (init-with-projectors! {:a (projector 1 true)})
-  (let [entered (promise)]
-    (with-redefs [se/start! (slowed-start! 150 entered)]
+  (let [entered (promise)
+        go (promise)
+        start! se/start!]
+    (with-redefs [se/start! (fn [engine]
+                              (deliver entered true)
+                              (deref go 3000 nil)
+                              (start! engine))]
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (deref entered 3000 false) "the start is under way")
+      (is (dac/wait-for! #(not= :checking (get-in (state/get-raw-state) [:rig-ui :reach :a :state])) 3000)
+          "the address check's result is in, so its write can't land on Stop's")
       (dispatch! {:event/type :idn/stop-multi-streaming})
       (is (events/flush!) "Stop is handled before the registry is read")
+      (deliver go true)
       (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000))))
   (is (dac/wait-for! every-sender-closed? 1000) "the engine that started got its close pair")
   (is (dac/quiet? *dac* 300) "nothing streams after Stop")
