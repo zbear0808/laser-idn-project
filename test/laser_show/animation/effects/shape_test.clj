@@ -84,3 +84,45 @@
   (let [frame [(lit 0.3 0.4) (dark -0.9 0.1)]]
     (is (every? true? (map identical? frame (bend frame {}))) "the same points, none made")
     (is (every? true? (map identical? frame (bend frame {:amount 0.0 :squareness 0.0}))))))
+
+(defn- pg-corner-pin [frame params]
+  (effects/apply-effect-chain frame {:effects [{:id (random-uuid) :effect-id :corner-pin :enabled? true :params params}]}))
+
+(defn- pg-near? [tolerance expected actual]
+  (and (= (count expected) (count actual))
+       (every? true? (map (fn [e a] (< (Math/abs (- (double e) (double a))) tolerance)) expected actual))))
+
+(def ^:private pg-keystone
+  {:tl-x -0.5 :tl-y 1.0 :tr-x 0.5 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
+
+(deftest corner-pin-keystone-test
+  (testing "§ 7.2: a keystoned wall maps by its homography, so the diagonals cross at (0, 1/3)"
+    (let [ins [[0.0 0.0] [1.0 0.0] [0.5 0.5] [-0.5 -0.5] [-1.0 -1.0]]
+          outs [[0.0 0.3333] [0.6667 0.3333] [0.2857 0.7143] [-0.4 -0.2] [-1.0 -1.0]]
+          out (pg-corner-pin (mapv #(conj % 1.0 0.5 0.0) ins) pg-keystone)]
+      (is (= 5 (count out)))
+      (doseq [[e a] (map vector outs out)]
+        (is (pg-near? 1e-4 e (subvec a 0 2))))
+      (is (every? #(= [1.0 0.5 0.0] (subvec % 2)) out) "colours kept")))
+  (testing "a dart isn't convex: bilinear, as before"
+    (is (pg-near? 1e-12 [-0.3 -0.375]
+                  (subvec (first (pg-corner-pin [[0.0 0.0 1.0 1.0 1.0]] (assoc shape/corner-pin-identity :tr-x -0.2 :tr-y -0.5))) 0 2)))))
+
+(deftest corner-pin-at-rest-passes-points-through-test
+  (let [frame [[0.3 -0.2 1.0 1.0 1.0] [-1.0 1.0 0.0 0.0 0.0] [0.123456789 0.987654321 0.2 0.3 0.4]]]
+    (is (= frame (pg-corner-pin frame {})))
+    (is (= frame (pg-corner-pin frame shape/corner-pin-identity)))
+    (is (= frame (pg-corner-pin frame (update-vals shape/corner-pin-identity long))) "the corners as whole numbers")))
+
+(deftest corner-pin-per-point-corner-test
+  (testing "a per-point corner (Position X) solves each point's quad"
+    (let [frame [[0.0 0.0 1.0 1.0 1.0] [1.0 1.0 1.0 1.0 1.0] [0.5 -0.5 1.0 1.0 1.0]]
+          out (pg-corner-pin frame (assoc pg-keystone :tr-x {:type :pos-x :min 0.0 :max 1.0}))]
+      (doseq [[[x y] o] (map vector frame out)
+              :let [constant (pg-corner-pin [[x y 1.0 1.0 1.0]] (assoc pg-keystone :tr-x (/ (+ x 1.0) 2.0)))]]
+        (is (pg-near? 1e-12 (subvec (first constant) 0 2) (subvec o 0 2)) (pr-str [x y])))))
+  (testing "a per-point corner that is the same everywhere draws as the constant one"
+    (let [frame (mapv (fn [i] [(- (/ i 5.0) 1.0) (- 1.0 (/ i 7.0)) 1.0 1.0 1.0]) (range 11))]
+      (is (every? true? (map #(pg-near? 1e-12 %1 %2)
+                             (pg-corner-pin frame pg-keystone)
+                             (pg-corner-pin frame (assoc pg-keystone :tr-x {:type :pos-x :min 0.5 :max 0.5}))))))))

@@ -1,7 +1,9 @@
 (ns laser-show.animation.effects.shape
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.types :as t]
-            [laser-show.common.util :as u]))
+            [laser-show.animation.warp :as warp]
+            [laser-show.common.util :as u])
+  (:import [laser_show.animation.effects ConstantNumber]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -144,38 +146,8 @@
   :ui-hints {:renderer :rotation-dial}
   :apply-transducer rotation-xf})
 
-(defn- corner-pin-xf
-  [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-tl-x (effects/make-param-resolver :tl-x params time-ms bpm ctx)
-        get-tl-y (effects/make-param-resolver :tl-y params time-ms bpm ctx)
-        get-tr-x (effects/make-param-resolver :tr-x params time-ms bpm ctx)
-        get-tr-y (effects/make-param-resolver :tr-y params time-ms bpm ctx)
-        get-bl-x (effects/make-param-resolver :bl-x params time-ms bpm ctx)
-        get-bl-y (effects/make-param-resolver :bl-y params time-ms bpm ctx)
-        get-br-x (effects/make-param-resolver :br-x params time-ms bpm ctx)
-        get-br-y (effects/make-param-resolver :br-y params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [x (double (pt t/X))
-             y (double (pt t/Y))
-             tl-x (effects/at get-tl-x x y idx) tl-y (effects/at get-tl-y x y idx)
-             tr-x (effects/at get-tr-x x y idx) tr-y (effects/at get-tr-y x y idx)
-             bl-x (effects/at get-bl-x x y idx) bl-y (effects/at get-bl-y x y idx)
-             br-x (effects/at get-br-x x y idx) br-y (effects/at get-br-y x y idx)
-             u (/ (+ x 1.0) 2.0)
-             v (/ (+ y 1.0) 2.0)
-             one-minus-u (- 1.0 u)
-             one-minus-v (- 1.0 v)
-             new-x (+ (* one-minus-u one-minus-v bl-x)
-                      (* u one-minus-v br-x)
-                      (* one-minus-u v tl-x)
-                      (* u v tr-x))
-             new-y (+ (* one-minus-u one-minus-v bl-y)
-                      (* u one-minus-v br-y)
-                      (* one-minus-u v tl-y)
-                      (* u v tr-y))]
-          (t/update-point-xy pt new-x new-y clamp?))))))
+(def ^:private corner-keys
+  [:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y])
 
 (def corner-pin-identity
   "The corner pin's corners when it moves nothing: each at its corner of
@@ -184,6 +156,29 @@
    :tr-x 1.0 :tr-y 1.0
    :bl-x -1.0 :bl-y -1.0
    :br-x 1.0 :br-y -1.0})
+
+(defn- pin-xf
+  [m clamp?]
+  (map (fn [pt]
+         (let [[x y] (warp/quad-xy m (double (pt t/X)) (double (pt t/Y)))]
+           (t/update-point-xy pt (double x) (double y) clamp?)))))
+
+(defn- corner-pin-xf
+  [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        resolvers (mapv #(effects/make-param-resolver % params time-ms bpm ctx) corner-keys)]
+    (if (every? #(instance? ConstantNumber %) resolvers)
+      (let [corners (zipmap corner-keys (map #(.-d ^ConstantNumber %) resolvers))]
+        (if (every? (fn [k] (== (double (corners k)) (double (corner-pin-identity k)))) corner-keys)
+          (if clamp? (map t/clamp-point-xy) identity)
+          (pin-xf (warp/quad-map corners) clamp?)))
+      (effects/map-points
+       (fn [^long idx pt]
+         (let [x (double (pt t/X))
+               y (double (pt t/Y))
+               corners (zipmap corner-keys (map #(effects/at % x y idx) resolvers))
+               [x' y'] (warp/quad-xy (warp/quad-map corners) x y)]
+           (t/update-point-xy pt (double x') (double y') clamp?)))))))
 
 (effects/register-effect!
  {:id :corner-pin
