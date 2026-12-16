@@ -208,3 +208,14 @@
     (is (= simplex-golden (golden-frames :simplex))))
   (testing "and in NewStroke, as recorded when it came"
     (is (= newstroke-golden (golden-frames :newstroke)))))
+
+(deftest a-long-text-is-cut-before-it-is-kept-test
+  (let [^java.util.concurrent.ConcurrentHashMap cache @#'text/cache
+        long-text (apply str "Café " (repeat 5000 "W"))
+        longest-key-text #(->> (.keySet cache) (mapcat (fn [k] (tree-seq coll? seq k))) (filter string?) (map count) (reduce max 0))]
+    (.clear cache)
+    (is (= (str "Café " (apply str (repeat 59 "W"))) (text/shown-text long-text :newstroke)))
+    (is (= (text/box-text long-text) (text/shown-text long-text :newstroke)))
+    (is (seq (still {:text long-text})))
+    (is (seq (text-at (assoc banner :text long-text) 2.0)))
+    (is (<= (longest-key-text) text/max-length) "no cache key holds more than the 64 characters drawn")))
