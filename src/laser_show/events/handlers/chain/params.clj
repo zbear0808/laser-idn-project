@@ -1,7 +1,7 @@
 (ns laser-show.events.handlers.chain.params
-  "The chain events' parameter handlers: curves, spatial, scale, a param's
-   value, text and colour, a place list's and a Reroute table's edits, and
-   an effect's UI mode."
+  "The chain events' parameter handlers: curves, spatial, scale, a Grid
+   Warp's mesh, a param's value, text and colour, a place list's and a
+   Reroute table's edits, and an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.cue-timing :as cue-timing]
@@ -9,6 +9,7 @@
    [laser-show.animation.effects.curves :as curves]
    [laser-show.animation.presets :as presets]
    [laser-show.animation.text :as text]
+   [laser-show.animation.warp :as warp]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.common.text :as phrases]
@@ -86,6 +87,42 @@
     (-> state
         (assoc-in (conj path :x-scale) x-scale)
         (assoc-in (conj path :y-scale) y-scale))))
+
+(defn- mesh-path
+  [state config effect-path param-key]
+  (when (map? (get-in state (u/concatv (:items-path config) effect-path)))
+    (conj (params-path config effect-path) param-key)))
+
+(defn handle-update-mesh-node
+  "Moves node [i j] (column i of row j, from the bottom) of the mesh
+   param-key of the effect at effect-path to x, y, each held to -1..1; the
+   saved mesh is read as warp/read-mesh reads it. Unchanged for a coordinate
+   that isn't finite or a node not in the mesh."
+  [state config {:keys [effect-path param-key node x y]}]
+  (let [path (mesh-path state config effect-path param-key)
+        {:keys [cols rows] :as mesh} (warp/read-mesh (some->> path (get-in state)))
+        [i j] (when (and (vector? node) (= 2 (count node))) node)
+        x (cue-timing/finite x)
+        y (cue-timing/finite y)]
+    (if (and path x y (int? i) (int? j) (< -1 (long i) (long cols)) (< -1 (long j) (long rows)))
+      (assoc-in state path (assoc-in mesh [:points (+ (* (long j) (long cols)) (long i))]
+                                     [(Math/clamp (double x) -1.0 1.0) (Math/clamp (double y) -1.0 1.0)]))
+      state)))
+
+(defn handle-set-mesh-size
+  "Sets the :axis (:cols or :rows) of the mesh param-key of the effect at
+   effect-path to its spinner's :fx/event, rounded and held to
+   2..9, resampled so it warps as before (warp/resample-mesh). Unchanged
+   for the same size, another axis or a size that isn't a finite number."
+  [state config {:keys [effect-path param-key axis] :as event}]
+  (let [path (mesh-path state config effect-path param-key)
+        mesh (warp/read-mesh (some->> path (get-in state)))
+        size (when-let [d (cue-timing/finite (:fx/event event))]
+               (Math/clamp (Math/round (double d)) (long warp/mesh-min-size) (long warp/mesh-max-size)))
+        resized (when (and size (contains? #{:cols :rows} axis)) (assoc mesh axis size))]
+    (if (and path resized (not= resized mesh))
+      (assoc-in state path (warp/resample-mesh mesh (:cols resized) (:rows resized)))
+      state)))
 
 (defn handle-reset-params
   "Sets each param of defaults-map ({param-key default}) on the effect at
