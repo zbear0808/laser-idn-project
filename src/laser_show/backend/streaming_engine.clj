@@ -81,11 +81,6 @@
    lower :fps counts as this."
   (quot 1000 MAX_GAP_MS))
 
-(def ^:const DEFAULT_LEAD_MS
-  "How many ms of points a buffered driver's queue is kept at (§1.6a) when
-   its projector gives no lead."
-  30)
-
 (def ^:const PULL_MIN_GAP_MS
   "The least time between two sends to a buffered driver, and how long it
    waits to ask its :buffer-state again after an unknown answer (§1.6a)."
@@ -100,8 +95,8 @@
 (defn create-driver-engine
   "An unstarted engine sending frame-provider's frames through driver. opts:
    :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms (a buffered driver's, §1.6a)."
-  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms]
+   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms, §1.6a)."
+  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
     {:id (or id (:id driver))
@@ -110,7 +105,7 @@
      :driver-config config
      :session (atom nil)
      :session-info (atom nil)
-     :lead-ms lead-ms
+     :lead-ms-of lead-ms-of
      :frame-provider frame-provider
      :frame-signal frame-signal
      :fps fps
@@ -501,7 +496,7 @@
 
 (defn- pull-loop
   [engine session owner]
-  (let [{:keys [frame-provider fps running? stats driver lead-ms]} engine
+  (let [{:keys [frame-provider fps running? stats driver lead-ms-of]} engine
         [run] owner
         buffer-state (:buffer-state driver)
         interval-ns (timing/fps->interval-nanos fps)
@@ -535,13 +530,13 @@
                     (vreset! last-threw false)
                     (report-ok! engine run))
                   (attempted!)))]
-    (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) lead-ms))
+    (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (not @reopen))
       (let [now (System/nanoTime)
             due-ns (+ (long @last-attempt) keepalive-ns)]
         (try
           (let [state (driver/sanitize-buffer-state (driver/with-loader driver #(buffer-state session now)))
-                step (when (and state @running?) (pull-step state lead-ms info now))]
+                step (when (and state @running?) (pull-step state (lead-ms-of) info now))]
             (when step
               (let [empty? (boolean (:underrun? step))
                     drained? (and empty? (not @was-empty?))]
