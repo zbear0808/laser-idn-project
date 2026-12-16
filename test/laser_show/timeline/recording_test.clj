@@ -548,6 +548,8 @@
     (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps {:rows [:auto/left] :steps [[:auto/left] []]}))
                                     1.0 2.0 0.0 {}))
         "a cue with target steps: a clip has one fixed target (Q8)")
+    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps "x")) 1.0 2.0 0.0 {}))
+        "steps that aren't a map are no steps: the cue copies")
     (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :reroutes [{:effect-id :reroute :enabled? false :params {:table {}}}]))
                                      1.0 2.0 0.0 {})))
     (testing "the press is kept, and the notice counts the cue"

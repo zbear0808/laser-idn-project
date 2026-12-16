@@ -156,7 +156,7 @@
 
 (defn- rewrite-target-steps
   [cue replacements]
-  (if (and (map? (:target-steps cue)) (seq replacements))
+  (if (and (targets/cue-steps cue) (seq replacements))
     (u/update-same cue :target-steps #(rewrite-rows-and-steps % replacements))
     cue))
 
@@ -191,7 +191,7 @@
    too; :all for a cue with neither a target nor steps of its own
    (targets/cue-refs is where it can draw)."
   [cue]
-  (let [own (concat (targets/target-refs (:target cue)) (target-steps-refs (:target-steps cue)))]
+  (let [own (concat (targets/target-refs (:target cue)) (target-steps-refs (targets/cue-steps cue)))]
     (into (if (seq own) (set own) #{:all})
           (remove nil?)
           (concat (mapcat node-refs (:items cue))

@@ -10,6 +10,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.target-steps :as target-steps]
+            [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.history :as history]
             [laser-show.timeline.shows :as shows]))
@@ -25,8 +26,7 @@
 (defn- steps-at
   [state k]
   (when (some? k)
-    (let [ts (get-in state (steps-path k))]
-      (when (map? ts) ts))))
+    (targets/cue-steps (get-in state (shows/cue-path k)))))
 
 (defn- shown?
   [state k]

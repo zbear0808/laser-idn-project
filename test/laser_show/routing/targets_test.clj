@@ -274,3 +274,17 @@
     (let [b (targets/cell-badge names cue :graphics :beams 2)]
       (is (= "#2/L+R" (:text b)) "cell-badge: the item's own, and the union")
       (is (false? (:inherited? b)) "steps are the cue's own: not dim"))))
+
+(deftest steps-that-arent-a-map-are-no-steps-test
+  (doseq [bad ["x" 7 [] [[:auto/left]]]]
+    (is (nil? (targets/cue-steps {:target-steps bad})) (pr-str bad))
+    (let [cue {:items [{:type :preset :id :p :preset-id :circle}] :target :auto/right :target-steps bad}]
+      (is (= #{:auto/right} (targets/cue-refs cue :graphics nil)) (str (pr-str bad) ": the cue's target is its reach"))
+      (is (= {:target :auto/right :from :cue} (:cue (targets/explain-cue cue :graphics nil 2)))
+          (str (pr-str bad) ": the cue plays its target")))
+    (is (= {:target :graphics :from :column :via 2}
+           (:cue (targets/explain-cue {:items [] :target-steps bad} :graphics nil 2)))
+        (str (pr-str bad) " and no target: the column's")))
+  (is (= stepping (targets/cue-steps {:target-steps stepping})) "a map is the cue's steps")
+  (is (nil? (targets/cue-steps {})) "none")
+  (is (nil? (targets/cue-steps "x")) "a cue that isn't a map"))

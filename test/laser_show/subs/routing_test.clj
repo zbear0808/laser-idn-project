@@ -56,6 +56,16 @@
            (is (= [false true] (:shown stepped)) "a cue's steps: the STEP pad shows")
            (is (= [true true] (:shown emptied)) "the Master alone left among the effects; the STEP pad shows for the cue's steps"))))))
 
+(deftest steps-that-arent-a-map-are-no-steps-in-the-subs-test
+  (let [s (assoc-in base-state [:chains :cue-chains [0 0]] {:items [{:id :c :type :preset :preset-id :circle}]
+                                                            :target :auto/right :target-steps "x"})
+        ctx (context s)]
+    (is (nil? (fx/sub-ctx ctx routing-subs/cue-steps [0 0])) "no steps")
+    (is (nil? (fx/sub-ctx ctx routing-subs/cue-steps-text [0 0])) "no steps text")
+    (is (false? (fx/sub-ctx ctx routing-subs/steps-in-use?)) "no STEP pad")
+    (is (= {:target :auto/right :from :cue} (:cue (fx/sub-ctx ctx routing-subs/target-explain [0 0])))
+        "the chip says the cue's target, as it plays")))
+
 (deftest show-key-target-explain-has-no-column-test
   (let [s0 (-> base-state
                (assoc-in [:grid :column-targets 0] :auto/right)

@@ -1062,6 +1062,13 @@
     (is (= [:auto/left :auto/right :group/c :group/d] (mapv zone [0.0 1.0 2.0 3.0])) "a row a beat")
     (is (= [:auto/left :auto/right :group/c] (mapv zone [4.0 5.0 6.0])) "the loop starts it again with the cue")))
 
+(deftest steps-that-arent-a-map-play-the-cues-target-test
+  (let [P (the-circle)]
+    (doseq [bad ["x" 7 [] [[:auto/left]]]]
+      (let [frames (render-with {:items [inheriting-circle] :target :auto/right :target-steps bad} 1.0 1.0)]
+        (is (= {:auto/right P} frames) (str (pr-str bad) ": the cue's own target"))
+        (is (nil? (meta frames)) (str (pr-str bad) ": no step"))))))
+
 (deftest a-cue-without-steps-carries-no-step-test
   (is (nil? (meta (render-with (circle-cue) 1.0 1.0))) "no :target-step, no meta")
   (is (not (contains? (meta (render-with (circle-cue (reroute-fx :p {:all :auto/left})) 1.0 1.0)) :target-step))))
