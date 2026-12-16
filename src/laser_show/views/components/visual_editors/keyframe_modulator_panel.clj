@@ -372,7 +372,7 @@
                                    :edge-behavior edge-behavior
                                    :normalize? normalize?
                                    :moves (:moves keyframe-modulator)
-                                   :repeats (if (kf/repeats? keyframe-modulator) (:repeats keyframe-modulator) 1.0)
+                                   :repeats (if (kf/repeats? keyframe-modulator) (:repeats keyframe-modulator) (:repeats kf/default-config))
                                    :period period
                                    :time-unit time-unit
                                    :enabled? enabled?
