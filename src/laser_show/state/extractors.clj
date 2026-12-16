@@ -88,7 +88,7 @@
   [grid-cols min-rows])
 
 (defn pinned-folders
-  "The folders pinned in the cue browser, [:config :places]: its texts, [] when
+  "The folders pinned in the file browser, [:config :places]: its texts, [] when
    settings.edn held something else."
   [state]
   (let [v (get-in state [:config :places])]
@@ -100,6 +100,13 @@
   (let [file (get-in state [:project :current-file])]
     (when (string? file)
       (.getParent (.getAbsoluteFile (java.io.File. ^String file))))))
+
+(defn browser-example
+  "The entry of kind (:example-cue or :example-effect) at example-cell in the file
+   browser's last listing of the example folder path, or nil."
+  [state path kind example-cell]
+  (some #(when (and (= kind (:kind %)) (= example-cell (:cell %))) %)
+        (get-in state [:ui :browser :listings path :entries])))
 
 (defn- ui [state]
   (:ui state))

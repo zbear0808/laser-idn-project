@@ -37,19 +37,34 @@
   (and (nat-int? col) (nat-int? row)))
 
 (def file-drag-type
-  "The drag type of a file dragged out of the cue browser: {:path :kind}, :kind :cue,
-   :ilda or :svg, or an example's cue, {:path its example's folder :kind :example-cue :example-cell [col row]}."
+  "The drag type of a file a cue cell takes, dragged out of the file browser: {:path :kind},
+   :kind :cue, :ilda or :svg, or an example's cue, {:path its example's folder :kind
+   :example-cue :example-cell [col row]}."
   :browser-file)
 
-(defn file-payload?
-  "Is p a cue browser file drag's payload (file-drag-type)?"
-  [p]
+(def effect-file-drag-type
+  "The drag type of a file an effects cell takes, dragged out of the file browser: {:path
+   :kind :effect}, or an example's, {:path its folder :kind :example-effect :example-cell [col row]}."
+  :browser-effect-file)
+
+(defn- browser-payload?
+  [files example p]
   (and (string? (:path p))
-       (case (:kind p)
-         (:cue :ilda :svg) true
-         :example-cue (let [[col row :as cell] (:example-cell p)]
-                        (and (vector? cell) (= 2 (count cell)) (nat-int? col) (nat-int? row)))
-         false)))
+       (cond
+         (contains? files (:kind p)) true
+         (= example (:kind p)) (let [[col row :as cell] (:example-cell p)]
+                                 (and (vector? cell) (= 2 (count cell)) (nat-int? col) (nat-int? row)))
+         :else false)))
+
+(defn file-payload?
+  "Is p a file drag's payload a cue cell takes (file-drag-type)?"
+  [p]
+  (browser-payload? #{:cue :ilda :svg} :example-cue p))
+
+(defn effect-file-payload?
+  "Is p a file drag's payload an effects cell takes (effect-file-drag-type)?"
+  [p]
+  (browser-payload? #{:effect} :example-effect p))
 
 (defonce ^:private !formats (atom {}))
 

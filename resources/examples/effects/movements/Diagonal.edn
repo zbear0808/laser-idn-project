@@ -1,0 +1,52 @@
+{:type :effects-cell,
+ :name "Diagonal",
+ :data
+ {:name "Diagonal",
+  :items
+  [{:id #uuid "982e5cbc-b07c-329c-90ab-e56399afd440",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x
+     {:type :triangle,
+      :min 2.0,
+      :max -2.0,
+      :period 16.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y 0.0}}
+   {:id #uuid "85891c11-6c42-322e-9d49-45ede39b0aa8",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x 0.0,
+     :y
+     {:type :sawtooth,
+      :min 2.0,
+      :max -2.0,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}
+   {:id #uuid "8be28d33-2126-3311-b536-254e28f01c58",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:amount
+     {:type :triangle,
+      :min 1.0,
+      :max 0.1,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}

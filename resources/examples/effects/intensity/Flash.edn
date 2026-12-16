@@ -1,0 +1,29 @@
+{:type :effects-cell,
+ :name "Flash",
+ :data
+ {:name "Flash",
+  :items
+  [{:id #uuid "8251f949-ce05-32dd-b4ae-31c2f9897653",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}],
+     :edge-behavior :clamp,
+     :period 2.0,
+     :driver :time}}]}}

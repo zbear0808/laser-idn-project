@@ -2,7 +2,7 @@
   "Event handlers for grid cell operations: triggering and selection (toggle,
    retrigger, or while held: a pad's press keeps its activation as a key's, and
    its release or a drag's end ends it), content (clear, move), the clipboard
-   (copy, paste), and cue files (state.cue-file): a cell saved to one, one
+   (copy, paste), and cue files (state.cell-file): a cell saved to one, one
    loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
@@ -156,9 +156,10 @@
 
     (cue-content? state col row)
     {:state state
-     :cue-file/write {:folder folder
-                      :cell (get-in state [:chains :cue-chains [col row]])
-                      :on-result {:event/type :grid/cue-file-saved}}}
+     :cell-file/write {:kind :cue
+                       :folder folder
+                       :cell (get-in state [:chains :cue-chains [col row]])
+                       :on-result {:event/type :browser/file-saved}}}
 
     :else {:state state}))
 
@@ -174,21 +175,13 @@
     (save-cue state col row folder)
     {:state state}))
 
-(defn- handle-grid-cue-file-saved
-  [{:keys [state path name error]}]
-  (if (string? error)
-    (notice/show-notice state error :error)
-    (let [file (.getAbsoluteFile (java.io.File. ^String path))
-          folder (.getParentFile file)]
-      (assoc (notice/show-notice state (str "Saved " name " as " (.getName file) " in " (.getName folder) ".") :info)
-             :dispatch {:event/type :browser/refresh :path (str folder)}))))
-
 (defn- handle-grid-load-cue-file
   [{:keys [col row path state]}]
   (if (and (string? path) (nat-int? col) (nat-int? row))
     {:state state
-     :cue-file/read {:path path
-                     :on-result (h/for-document {:event/type :grid/cue-file-read :col col :row row} state)}}
+     :cell-file/read {:kind :cue
+                      :path path
+                      :on-result (h/for-document {:event/type :grid/cue-file-read :col col :row row} state)}}
     {:state state}))
 
 (defn- handle-grid-cue-file-read
@@ -199,16 +192,11 @@
     (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
     :else {:state state}))
 
-(defn- example-cue
-  [state path example-cell]
-  (some #(when (and (= :example-cue (:kind %)) (= example-cell (:cell %))) (:cue %))
-        (get-in state [:ui :browser :listings path :entries])))
-
 (defn- handle-grid-drop-file
   [{:keys [col row path kind example-cell state] :as event}]
   (case kind
     :cue (handle-grid-load-cue-file event)
-    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (example-cue state path example-cell))]
+    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (:cue (ex/browser-example state path :example-cue example-cell)))]
                    {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cue))}
                    {:state state})
     (:ilda :svg) {:state state
@@ -249,7 +237,6 @@
     :grid/set-column-target (handle-grid-set-column-target event)
     :grid/save-cue-to-project (handle-grid-save-cue-to-project event)
     :grid/save-cue-file (handle-grid-save-cue-file event)
-    :grid/cue-file-saved (handle-grid-cue-file-saved event)
     :grid/cue-file-read (handle-grid-cue-file-read event)
     :grid/drop-file (handle-grid-drop-file event)
     :grid/ilda-dropped (handle-grid-ilda-dropped event)

@@ -212,6 +212,8 @@
    :grid/cue-file-read "Load Cue"
    :grid/drop-file "Load Cue"
    :grid/ilda-dropped "Load ILDA File"
+   :effects/drop-file "Load Effects"
+   :effects/file-read "Load Effects"
    :grid/set-column-target "Change Column Target"
    :chain/set-items "Modify Chain"
    :chain/edit-ref-table "Edit Reroute"

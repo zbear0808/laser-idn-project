@@ -1,0 +1,29 @@
+{:type :effects-cell,
+ :name "Block Heavy",
+ :data
+ {:name "Block Heavy",
+  :items
+  [{:id #uuid "1204189b-2217-3108-9534-00bbfedcbcee",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 9.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 1.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

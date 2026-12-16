@@ -99,11 +99,11 @@
 
 (defn reads-time-per-point?
   "Does per-point config also read the frame's time: a wave that spreads?, or
-   a spatial keyframe animation that moves (keyframes/moves?)?"
+   a spatial keyframe animation that scrolls (keyframes/scrolls?)?"
   [config]
   (or (spreads? config)
       (and (= :unified-keyframe-param (:type config))
-           (kf/moves? (:keyframe-mod config)))))
+           (kf/scrolls? (:keyframe-mod config)))))
 
 (defn config-requires-per-point?
   "Is config a switched-on modulator evaluated at each point: a per-point type,

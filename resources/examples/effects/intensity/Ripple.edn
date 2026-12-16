@@ -1,0 +1,37 @@
+{:type :effects-cell,
+ :name "Ripple",
+ :data
+ {:name "Ripple",
+  :items
+  [{:id #uuid "738a0c69-6068-33d2-904a-1fef8fda91d0",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.996078431372549},
+    :keyframe-modulator
+    {:repeats 3.0,
+     :loop-mode :loop,
+     :time-unit :seconds,
+     :enabled? true,
+     :normalize? false,
+     :scroll 1.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.1484375,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:amount 0.26666666666666666}}
+      {:position 0.900390625,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:amount 0.4980392156912743}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :radial}}]}}

@@ -1,0 +1,115 @@
+;; The example effect banks, in order: written by (laser-show.quickfx-import/import! dir).
+[{:id :color-1,
+  :name "Color 1",
+  :effects
+  [{:file "Red.edn", :cell [0 0]}
+   {:file "Orange.edn", :cell [1 0]}
+   {:file "Yellow.edn", :cell [2 0]}
+   {:file "Lime.edn", :cell [3 0]}
+   {:file "Green.edn", :cell [4 0]}
+   {:file "Teal.edn", :cell [5 0]}
+   {:file "Cyan.edn", :cell [6 0]}
+   {:file "Aqua.edn", :cell [7 0]}
+   {:file "Blue.edn", :cell [0 1]}
+   {:file "Purple.edn", :cell [1 1]}
+   {:file "Magenta.edn", :cell [2 1]}
+   {:file "Pink.edn", :cell [3 1]}
+   {:file "White.edn", :cell [4 1]}
+   {:file "R Y.edn", :cell [5 1]}
+   {:file "Y G.edn", :cell [6 1]}
+   {:file "G B.edn", :cell [7 1]}
+   {:file "B V.edn", :cell [0 2]}
+   {:file "V M.edn", :cell [1 2]}
+   {:file "RC.edn", :cell [2 2]}
+   {:file "GM.edn", :cell [3 2]}
+   {:file "BY.edn", :cell [4 2]}
+   {:file "Red Green.edn", :cell [5 2]}
+   {:file "Green Blue.edn", :cell [6 2]}
+   {:file "Blue Red.edn", :cell [7 2]}]}
+ {:id :color-2,
+  :name "Color 2",
+  :effects
+  [{:file "Red White.edn", :cell [0 0]}
+   {:file "Orange White.edn", :cell [1 0]}
+   {:file "Yellow White.edn", :cell [2 0]}
+   {:file "Lime White.edn", :cell [3 0]}
+   {:file "Green White.edn", :cell [4 0]}
+   {:file "Teal White.edn", :cell [5 0]}
+   {:file "Cyan White.edn", :cell [6 0]}
+   {:file "Azure White.edn", :cell [7 0]}
+   {:file "Blue White.edn", :cell [0 1]}
+   {:file "Violet White.edn", :cell [1 1]}
+   {:file "Magenta White.edn", :cell [2 1]}
+   {:file "Pink White.edn", :cell [3 1]}
+   {:file "Black White.edn", :cell [4 1]}
+   {:file "RGB.edn", :cell [5 1]}
+   {:file "RGB FAST.edn", :cell [6 1]}
+   {:file "Pastel.edn", :cell [7 1]}
+   {:file "Pastel FAST.edn", :cell [0 2]}
+   {:file "RGB Cycle.edn", :cell [1 2]}
+   {:file "RC.edn", :cell [2 2]}
+   {:file "GM.edn", :cell [3 2]}
+   {:file "BY.edn", :cell [4 2]}
+   {:file "Teal Violet.edn", :cell [5 2]}
+   {:file "Orange Violet.edn", :cell [6 2]}
+   {:file "Azure Violet.edn", :cell [7 2]}]}
+ {:id :recolor,
+  :name "Recolor",
+  :effects
+  [{:file "R Red.edn", :cell [0 0]}
+   {:file "R Orange.edn", :cell [1 0]}
+   {:file "R Yellow.edn", :cell [2 0]}
+   {:file "R Lime.edn", :cell [3 0]}
+   {:file "R Green.edn", :cell [4 0]}
+   {:file "R Teal.edn", :cell [5 0]}
+   {:file "R Cyan.edn", :cell [6 0]}
+   {:file "R Aqua.edn", :cell [7 0]}
+   {:file "R Blue.edn", :cell [0 1]}
+   {:file "R Purple.edn", :cell [1 1]}
+   {:file "R Magenta.edn", :cell [2 1]}
+   {:file "R Pink.edn", :cell [3 1]}
+   {:file "Hue Scroll.edn", :cell [4 1]}
+   {:file "Dark.edn", :cell [6 1]}
+   {:file "Orange Teal Azure.edn", :cell [7 1]}
+   {:file "Magenta White Orange.edn", :cell [0 2]}
+   {:file "Teal White Violet.edn", :cell [1 2]}
+   {:file "Yellow Magenta.edn", :cell [2 2]}
+   {:file "Cyan Magenta.edn", :cell [3 2]}
+   {:file "Yellow Cyan.edn", :cell [4 2]}
+   {:file "Cyan Violet.edn", :cell [5 2]}
+   {:file "Blue Violet.edn", :cell [6 2]}
+   {:file "Yellow Azure.edn", :cell [7 2]}]}
+ {:id :intensity,
+  :name "Intensity",
+  :effects
+  [{:file "Pulse.edn", :cell [0 0]}
+   {:file "Flash.edn", :cell [1 0]}
+   {:file "Strobe.edn", :cell [2 0]}
+   {:file "Chop.edn", :cell [4 0]}
+   {:file "Ripple.edn", :cell [5 0]}
+   {:file "Black FX.edn", :cell [0 1]}
+   {:file "Wipe Sm 1.edn", :cell [6 1]}
+   {:file "Wipe Sm 4.edn", :cell [7 1]}
+   {:file "Block Light.edn", :cell [0 2]}
+   {:file "Block Heavy.edn", :cell [1 2]}
+   {:file "Strong Crs 1.edn", :cell [2 2]}
+   {:file "Strong Crs 4.edn", :cell [3 2]}
+   {:file "Rad Waves.edn", :cell [4 2]}]}
+ {:id :movements,
+  :name "Movements",
+  :effects
+  [{:file "L   R.edn", :cell [0 0]}
+   {:file "Up   down.edn", :cell [1 0]}
+   {:file "Rock.edn", :cell [2 0]}
+   {:file "Throb.edn", :cell [3 0]}
+   {:file "Zoom.edn", :cell [4 0]}
+   {:file "Bounce.edn", :cell [5 0]}
+   {:file "Zoom Thru.edn", :cell [7 0]}
+   {:file "Circle.edn", :cell [0 1]}
+   {:file "Jump.edn", :cell [1 1]}
+   {:file "Diagonal.edn", :cell [2 1]}
+   {:file "Beat Bounce.edn", :cell [4 1]}
+   {:file "Hopping.edn", :cell [5 1]}
+   {:file "Shake it low.edn", :cell [0 2]}
+   {:file "Round Back.edn", :cell [3 2]}
+   {:file "Side Fall.edn", :cell [5 2]}]}]
