@@ -9,6 +9,7 @@
             [laser-show.animation.modulators]
             [laser-show.common.util :as u]
             [laser-show.routing.target-steps :as target-steps]
+            [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]))
 
 (defn- envelope [source lo hi & {:as opts}]
@@ -133,7 +134,7 @@
    sources and :restart-on, and a cue's target steps' Step on and Restart on
    (target-steps/sources)."
   [chain]
-  (into (if-let [ts (when (map? chain) (:target-steps chain))] (target-steps/sources ts) #{})
+  (into (if-let [ts (targets/cue-steps chain)] (target-steps/sources ts) #{})
         (mapcat effect-sources)
         (effects-in chain)))
 

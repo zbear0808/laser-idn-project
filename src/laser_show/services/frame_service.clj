@@ -380,7 +380,7 @@
          timing-ctx (if (:loop cue-chain)
                       (assoc timing-ctx :window-beats (model/window-beat (:effective-beats timing-ctx) cue-chain))
                       timing-ctx)
-         ts (:target-steps cue-chain)
+         ts (targets/cue-steps cue-chain)
          target-step (when ts (target-steps/step ts (step-clock timing-ctx global-ctx)))
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target nil
                                         (when ts (target-steps/target-at ts target-step)))

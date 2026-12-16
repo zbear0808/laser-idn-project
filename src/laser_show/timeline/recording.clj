@@ -165,7 +165,7 @@
   "Does show move its pictures with target steps or an enabled Reroute?
    A recorded clip has one fixed target (target steps Q8)."
   [show]
-  (boolean (or (some? (:target-steps show)) (some chains/item-enabled? (:reroutes show)))))
+  (boolean (or (some? (targets/cue-steps show)) (some chains/item-enabled? (:reroutes show)))))
 
 (defn off-tempo
   "The tempo show is locked at when the BPM is off it, else nil."

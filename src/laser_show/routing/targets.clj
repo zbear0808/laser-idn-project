@@ -52,6 +52,15 @@
 (def ^:private rest-resolution
   {:target nil :from :steps :rest? true})
 
+(defn cue-steps
+  "The target steps of cue: its :target-steps when that is a map, else
+   nil (no steps, and the cue plays its :target). Every reader of whether a
+   cue has steps asks here."
+  [cue]
+  (when (map? cue)
+    (let [ts (:target-steps cue)]
+      (when (map? ts) ts))))
+
 (defn steps-rows
   "The rows of target steps ts, top to bottom: its :rows' refs, each once."
   [ts]
@@ -89,7 +98,7 @@
 
 (defn- static-fallback
   [cue col-target show-target col]
-  (if-let [ts (:target-steps cue)]
+  (if-let [ts (cue-steps cue)]
     (cue-fallback nil nil nil col (if-let [t (normalize-target (steps-reach ts))] t rest-step))
     (cue-fallback (:target cue) col-target show-target col)))
 
@@ -232,9 +241,10 @@
                               (refs (inherited res (:id node)) (:items node))
                               (key-refs (:target res))))))
                       nodes))]
-      (let [drawn (set (refs nil (:items cue)))]
-        (if (and (seq drawn) (:target-steps cue))
-          (into drawn (concat (steps-reach (:target-steps cue)) (target-refs (:target cue))))
+      (let [drawn (set (refs nil (:items cue)))
+            ts (cue-steps cue)]
+        (if (and (seq drawn) ts)
+          (into drawn (concat (steps-reach ts) (target-refs (:target cue))))
           drawn)))))
 
 (defn names

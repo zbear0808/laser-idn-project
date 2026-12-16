@@ -156,11 +156,11 @@
 
 (defn- cue-has-steps?
   [context col row]
-  (map? (fx/sub-val context get-in [:chains :cue-chains [col row] :target-steps])))
+  (some? (targets/cue-steps (fx/sub-val context get-in [:chains :cue-chains [col row]]))))
 
 (defn- show-has-steps?
   [context id]
-  (map? (fx/sub-val context get-in [:chains :shows id :target-steps])))
+  (some? (targets/cue-steps (fx/sub-val context get-in [:chains :shows id]))))
 
 (defn steps-in-use?
   "Does a cue or a library show have steps? Perform's STEP pad shows then.
@@ -189,8 +189,7 @@
   "The steps of the cue under playback key k (routing.target-steps), or nil."
   [context k]
   (when (some? k)
-    (let [ts (fx/sub-val context get-in (conj (shows/cue-path k) :target-steps))]
-      (when (map? ts) ts))))
+    (targets/cue-steps (fx/sub-val context get-in (shows/cue-path k)))))
 
 (defn cue-steps-text
   "The steps of the cue under playback key k in one line
