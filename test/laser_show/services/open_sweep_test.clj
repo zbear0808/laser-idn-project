@@ -123,6 +123,9 @@
                                                       :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
                (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
                                                                :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
+               (assoc-in [:chains :cue-chains [6 7]] {:items [(cue-chains/create-preset-instance
+                                                               :abstraction {:params {:b1-m-amp 0.25 :b1-blank :falling :b2-x-mode :multiplier
+                                                                                      :b2-x-ofs 0.01 :rot-x-speed 30.0 :use-z? true :mirror-x? true}})]})
                (assoc-in [:chains :effect-chains [5 5]]
                          {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
                                                  :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}
@@ -227,6 +230,7 @@
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
+                     "[:preset false] :params :b2-x-ofs"
                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
