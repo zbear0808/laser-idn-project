@@ -425,7 +425,7 @@
                    :event-template address
                    :reset-event (assoc address
                                        :event/type :chain/reset-params
-                                       :defaults-map {:mesh (warp/identity-mesh 3 3)})
+                                       :defaults-map {:mesh warp/default-mesh})
                    :fx-key [:projector projector-id effect-path]}
                   
                   effect-def
