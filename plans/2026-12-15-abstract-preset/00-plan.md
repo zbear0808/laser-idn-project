@@ -1,6 +1,6 @@
 # Abstract preset: Lissajous, rose and harmonograph figures from summed sines (BG-5)
 
-**Status:** In progress (P1 built on `abstract-preset/p1`: d8030cff, 6dc22e7c, aea49966, 3fc82df1; waiting for the integrator)   **Last verified against:** 113fbdec
+**Status:** In progress (P1 built on `abstract-preset/p1`: d8030cff, 6dc22e7c, aea49966, 3fc82df1, 8de35cac; waiting for the integrator)   **Last verified against:** 113fbdec
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-5; param-automation audit-03 M8 (preset params aren't modulatable, `plans/2026-12-04-param-automation/audit-03-scope-ux.md:94`)
 
 ## Start here

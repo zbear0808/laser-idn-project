@@ -7,6 +7,7 @@ Branch `abstract-preset/p1`, worktree `../laser-idn-worktrees/abstract-preset-p1
 - `6dc22e7c` feat(preset-bank): the Abstract tab (`views/components/preset_bank.clj`), and `preset-param-editor-test/abstract-preset-edit-test` (NEW).
 - `aea49966` test(open-sweep): an Abstract cue at cell [6 6]; `:phase-speed` and `:x2-freq` in the swept-kinds list. README lists Abstract.
 - `3fc82df1` refactor: deslop (abstract-frame's docstring to 3 lines, as comments-test requires; a test reads the preset's defaults).
+- `8de35cac` refactor(presets): fix round (quality review item 2): one table, `gen/abstract-parameters`, for the preset's params and the generator's ranges.
 
 ## Tests run (focused, mac-arm)
 - `laser-show.animation.abstract-preset-test`: red first (4 tests, 11 failures, 13 errors: no `:abstract` preset), then 4 tests, 136 assertions, green.
