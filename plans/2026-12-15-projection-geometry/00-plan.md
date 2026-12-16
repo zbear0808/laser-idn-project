@@ -1,6 +1,6 @@
 # Projection geometry: lens and scanner correction, a perspective Corner Pin, a grid warp, and zones on one laser
 
-**Status:** In progress (P1 `d7f33e76`, P2 `192d6626`, P3 `de56c3f5`, P4 `bfd8208a` `bf621411` `4ad8419a` on `projection-geometry/p1-p4`; P5–P6 blocked on target-steps P1 and the Q6, Q7 safety yes)   **Last verified against:** 113fbdec
+**Status:** In progress (P1 `d7f33e76`, P2 `192d6626`, P3 `de56c3f5`, P4 `bfd8208a` `bf621411` `4ad8419a`, fix round `fc1a09c7` `7fd5a717` on `projection-geometry/p1-p4`; P5–P6 blocked on target-steps P1 and the Q6, Q7 safety yes)   **Last verified against:** 113fbdec
 **Depends on:** 2026-12-15-target-steps/P1 (P5 only: both edit `vibes/library.clj:63-102` and `subs/routing.clj`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-3; improvement-review 03 #17 and LE2 (`plans/2026-12-03-improvement-review/03-animation-effects.md:255`, `:528`); alpha-readiness 04 F12; zones-needs 04 C-1, 08 P-3 and R-11, 09 Q4; ux-review 05 P-3; ui-consolidation 07 U-11 (Q-U6)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `docs/` or `resources/`. NEW marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
