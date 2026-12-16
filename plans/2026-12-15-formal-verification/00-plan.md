@@ -1,13 +1,13 @@
 # Formal verification: port pstack's skills, and model-check the output lifecycle
 
-**Status:** In progress (Phase 1 built: 16f8bec2..93c815e4 on `formal-verification/p1`, not merged; 2026-12-15: the owner said go; every §11 question takes its ★)   **Last verified against:** 6f7df0f4
+**Status:** In progress (Phase 1 built: 16f8bec2..93c815e4 on `formal-verification/p1`; Phase 2 built: ab9868ae.. on `formal-verification/p2`; neither merged; 2026-12-15: the owner said go; every §11 question takes its ★)   **Last verified against:** 6f7df0f4
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-13-tech-debt-review G1 (00-overview.md:84), 2026-12-13-real-peers F1 (00-plan.md:16)
 
 ## Start here
 
-Phase 1 is built on `formal-verification/p1` (`as-built-p1.md`): `clj -M:tlc`, the two ported skills, `docs/FORMAL_VERIFICATION.md`. This plan ports three of cursor's pstack skills (local copies in `~/scratch/pstack/`, from https://github.com/cursor/plugins/tree/main/pstack) and uses the first one once, to write this repo's first project-local verify skill: a TLA+ model of the output lifecycle (a projector's streaming thread, Stop's `stop-all!` and close, `drain!` on quit), checked by TLC.
+Phase 1 is built on `formal-verification/p1` (`as-built-p1.md`): `clj -M:tlc`, the two ported skills, `docs/FORMAL_VERIFICATION.md`. Phase 2 is built on `formal-verification/p2` (`as-built-p2.md`): `.agents/skills/verify-output-lifecycle/`, whose models break on seven findings in the code (FV1–FV7, each replayed against the real engine), and G1 read as H1, the recording driver's stand-in. This plan ports three of cursor's pstack skills (local copies in `~/scratch/pstack/`, from https://github.com/cursor/plugins/tree/main/pstack) and uses the first one once, to write this repo's first project-local verify skill: a TLA+ model of the output lifecycle (a projector's streaming thread, Stop's `stop-all!` and close, `drain!` on quit), checked by TLC.
 
-Read first: §1 (what the lifecycle does and the two open races in it), §4 (what each phase writes), §7 (the skill's frontmatter, its one command and its report), §11 (the owner's answers). Next is Phase 2.
+Read first: §1 (what the lifecycle does and the two open races in it), §4 (what each phase writes), §7 (the skill's frontmatter, its one command and its report), §11 (the owner's answers). Next: integrate p1 then p2, and a tier-2 plan for each finding in `as-built-p2.md` (FV1, in the dark tail, asks the owner first).
 
 **Owner's answers (2026-12-15):** "let's work on making this", with every ★: Q1 A (the output lifecycle), Q2 A (at least one `[]` last is P1; all 3 is P1b, reported), Q3 A (CI runs the runner's own test and the docs test, not TLC), Q4 A (statechart later, by name only), Q5 A (port the maintain skill now), Q6 A (a finding is reported with its replay and gets a tier-2 plan of its own). The owner added one requirement: **clear documentation on when and why the model has to change** (§4.1, `docs/FORMAL_VERIFICATION.md`), and every skill the work needs.
 
