@@ -286,3 +286,12 @@ Branch `buffered-output/engine`, from 246e9e9a.
   - `:lead-ms` is a fixed engine option for now (Phase 2 makes it live from the snapshot). `create-engine-for-projector` doesn't pass it yet.
   - The §8.3 walk steps are not added. They need the walk driver's FIFO and new checks, so they are left to the `lifecycle` lane. The walk passes at its default seeds.
   - The TLA+ model is not touched (Phase 4).
+- **Fix round (review findings).**
+  - Pull keepalive: budget one `:points-multiple` (`keepalive-budget`); a frame longer than the room left, or with the queue unknown, goes out as `[]` (red: `pull-keepalive-never-overfills-test` sent 20 points into 6 of room).
+  - `:underruns` counts non-empty → empty transitions (red: `pull-underrun-counts-each-drain-once-test` read 3 for one drain).
+  - `:lead-ms` has no `:or`: `create-engine-for-projector` gives it once, the projector's `:lead-ms` read finite, else `DEFAULT_LEAD_MS`, at least 1 ms (Phase 2 makes it live).
+  - `session-defaults` merges `:scan-rate`, `:points-multiple 1` and the smaller frame limit into `:session-info` once at open; `pull-info` and `session-max-points` just read it.
+  - `send-ctx`, `new-loop-state` and `send-provided!` (sanitize → send → stats, the sanitize call unchanged) are shared by both loops; `send-pulled!` is gone.
+  - `multi_engine`: the provider calls `(projector-frame id snapshot request)`; the 2-arity stays (`offline_render` calls it); the provider's 0-arity stays (the push loop calls it).
+  - Docs §1.6a: the keepalive, underruns and no-timeout rules; C-13: a buffered `:close!` must blank queued points.
+  - Walk: projector `:c` on a FIFO recording driver, steps `throw-buffer-state`, `block-buffer-state`, `nan-buffer-state`; `check-off` counts `:c`'s `:buffer-state` asks too ("nothing after drain!"); C-3/C-13 come from `rd/violations`. `edit-lead` is skipped: lead isn't live until Phase 2. The new picks shift every seed's steps.
