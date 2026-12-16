@@ -26,7 +26,7 @@
 | Invariant | Result | Finding | Replayed |
 |---|---|---|---|
 | `DarkBeforeClose` (P1) | BREAKS in 14 steps | FV1 | yes, red |
-| `DarkTailOfThree` (P1b) | BREAKS in 14 steps (the same trace); on its own, 17 steps | FV1, FV2 | yes (FV1's replay) |
+| `DarkTailOfThree` (P1b) | BREAKS in 14 steps (the same trace); on its own, 17 steps | FV1, FV2 | FV1's 14-step trace, yes (FV1's replay); FV2's 17-step trace, model-only here (its own replay came later, `replays/fv2.clj`) |
 | `NoLoopCallAfterClose` (P2a) | BREAKS in 10 steps | FV3 | yes, red |
 | `NoTailCallAfterClose` (P2b) | BREAKS in 14 steps | FV4 | yes, red |
 | `NoStatusAfterClose` (P2c) | BREAKS in 9 steps | FV5 | yes, red |
@@ -35,13 +35,13 @@
 | `NothingRunsAfterDrain` (P3a) | BREAKS in 9 steps | FV7 | yes, both variants |
 | `NoSessionOpenAfterDrain` (P3b) | BREAKS in 10 steps | FV7 | (the same replay) |
 
-Every trace TLC printed was replayed against the real engine and reproduced. No replay needed a model fix; the model fixes below came from reading traces before replaying them.
+Every trace TLC printed was replayed against the real engine and reproduced; FV2's 17-step trace, from a scratch query, was not. No replay needed a model fix; the model fixes below came from reading traces before replaying them.
 
 ## Findings
 
 Each is a bug in the code, reported and not fixed (Q6 A); each wants a tier-2 plan of its own, with its replay as the red-first test (the source is in the appendix). FV1 and FV2 are in the dark tail, which G1 says goes to the owner before a fix is built. Line numbers are at a0d02b10.
 
-Replay command, for all of them (the namespace is the appendix, saved as `fv_replay.clj` under the extra path):
+**Revised by the fix-model round** (`as-built-fix-model.md`): P1's exemptions became C-13's own, which adds FV10; FV8 and FV9 joined; FV7 needs a stall the model leaves out, and P3 holds. The replays moved out of this note to `.agents/skills/verify-output-lifecycle/replays/`, one namespace per finding; the skill gives the command. The command as run in this phase, over the old appendix (now gone):
 
 ```sh
 clojure -Sdeps '{:aliases {:replay {:extra-paths ["/Users/zubair/scratch/fv-p2/replay"] :main-opts ["-m" "fv-replay"]}}}' -M:mac-arm:test:replay p1 loop tail status reopen h1 drain drain-late
@@ -151,7 +151,7 @@ clojure -Sdeps '{:aliases {:replay {:extra-paths ["/Users/zubair/scratch/fv-p2/r
 - 19 (step 7), 100 (steps 7 and 10), 141 (step 2): `drain!` with `:interrupt :during`. The interrupt ends `drain!`'s `stop-all!` join mid-tail (`JoinInterrupted`), `close!` clears `:session`, the tail's `in-time?` turns false within one 5 ms park, and the thread ends. When it ends before `output-close-<id>` reaches `:close!` (a loaded machine delays the new thread), the recorder sees a dead sender and a lit frame among the last three, and reports C-13.
 - 103 (step 8): `drain! 250` 32 ms after a Stop, while the lifecycle thread's `stop-all!` is still joining a 5 fps engine's tail (500 ms): `drain!`'s `shutdownNow` interrupts that join, the same path. Its step 15 (`drain! 250` over a 1,304 ms stuck send at 5 fps, step 14) can also reach FV1 or FV2 under load: a send that returns in the last 550 ms before its stop's deadline.
 
-**Verdict: G1 is H1**, the recorder's stand-in: the doc exempts a stop whose wait was interrupted (C-13), the model agrees (`JoinInterrupted` sets `joinGaveUp`, P1 holds on that path), and the recorder's "the sender thread isn't alive at `:close!`" (`recording_driver.clj:259-261`) misses the exemption whenever the thread ends first. The H1 replay shows it deterministically (the close thread held before `:close!` until the streaming thread ended):
+**Verdict: G1 is most likely H1, not shown**: the four seeds pass alone, and reading their steps is inference. H1 is the recorder's stand-in: the doc exempts a stop whose wait was interrupted (C-13), the model agrees (`JoinInterrupted` sets `joinGaveUp`, P1 holds on that path), and the recorder's "the sender thread isn't alive at `:close!`" (`recording_driver.clj:259-261`) misses the exemption whenever the thread ends first. The H1 replay shows it deterministically (the close thread held before `:close!` until the streaming thread ended):
 
 ```text
    306 ms TailInTime, SendDark, SendDarkReturns: one [] went
@@ -161,7 +161,7 @@ clojure -Sdeps '{:aliases {:replay {:extra-paths ["/Users/zubair/scratch/fv-p2/r
    418 ms violations: [{:clause :c-13, :call :close, :session 0, :thread "output-close-recording", :what "closed after a lit frame with no dark tail"}]
 ```
 
-FV1 is a second, rarer cause of the same message, and a real one, so G1's fix plan should fix the stand-in (the walk can watch each engine's `:session` and note whether the streaming thread was alive when `close!` cleared it; the engine's own "closing its session under it" warning marks the same moment) and keep FV1 as its own plan. Neither 200-seed sweep nor a load run was made (lane rule).
+What tells them apart in a failing walk: H1 logs `streaming_engine.clj:543`'s "is still sending after its join; closing its session under it" warning before the close, and FV1 never does. FV1 is a second, rarer cause of the same message, and a real one, so G1's fix plan should fix the stand-in (the walk can watch each engine's `:session` and note whether the streaming thread was alive when `close!` cleared it; the engine's own "closing its session under it" warning marks the same moment) and keep FV1 as its own plan. Neither 200-seed sweep nor a load run was made (lane rule).
 
 ## The breaks (§7.5)
 
@@ -208,313 +208,6 @@ Every break turned the property its row names red, in fewer steps or on a path t
 - The integrator: the gate for a docs-and-skills diff, and a run of `clj -M:tlc .agents/skills/verify-output-lifecycle` on the merged tree.
 - Not covered by the model: two engines under one stop deadline, a GC-length stall between two instructions, park overshoot past the cutoff, `open!` after `drain!` (the skill's "Left out").
 
-## Appendix: the replay namespace (`fv_replay.clj`)
+## Appendix: the replay namespace
 
-```clojure
-(ns fv-replay
-  (:require [laser-show.backend.multi-engine :as me]
-            [laser-show.backend.output-runtime :as rt]
-            [laser-show.backend.streaming-engine :as se]
-            [laser-show.output.driver :as driver]
-            [laser-show.output.recording-driver :as rd]))
-
-(def lit-frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]])
-
-(defn now-ms [t0] (long (/ (- (System/nanoTime) t0) 1e6)))
-
-(defn wait-until [pred ms]
-  (let [end (+ (System/currentTimeMillis) ms)]
-    (loop []
-      (cond (pred) true
-            (> (System/currentTimeMillis) end) (throw (ex-info "wait-until timed out" {}))
-            :else (do (Thread/sleep 1) (recur))))))
-
-(defn hold [] {:entered (promise) :release (promise) :armed (atom true)})
-
-(defn hold! [h]
-  (when (compare-and-set! (:armed h) true false)
-    (deliver (:entered h) (System/nanoTime))
-    (let [interrupted (atom false)]
-      (loop []
-        (when (= ::again (try (deref (:release h) 20000 nil) nil
-                              (catch InterruptedException _ (reset! interrupted true) ::again)))
-          (recur)))
-      (when @interrupted (.interrupt (Thread/currentThread))))))
-
-(defn release! [h] (deliver (:release h) true))
-
-(defn entered! [h] (deref (:entered h) 20000 nil))
-
-(defn named-thread [nm f]
-  (doto (Thread. ^Runnable f ^String nm) (.setDaemon true) (.start)))
-
-(defn log [t0 & xs] (println (format "%6d ms" (now-ms t0)) (apply str (interpose " " xs))))
-
-(defn closed? [rec] (some #(= :close (first %)) @(:calls rec)))
-
-(defn summary [rec]
-  (mapv (fn [c] (into [(:session (meta c))] c)) (remove #(= :status (first %)) @(:calls rec))))
-
-(defn compact [calls]
-  (->> calls
-       (map (fn [[s call n]] (if (= call :send) [s (if (zero? n) :dark :lit)] [s call])))
-       (partition-by identity)
-       (mapv (fn [run] (if (next run) (conj (first run) (count run)) (first run))))))
-
-(defn report [t0 rec e]
-  (log t0 "calls (session, call, xN):" (pr-str (compact (summary rec))))
-  (log t0 "violations:" (pr-str (rd/violations rec)))
-  (log t0 "running?" (se/running? e)))
-
-(defn engine [rec provider]
-  (se/create-driver-engine (:driver rec) {} provider :id :test/recording :fps 5))
-
-(defn p1-stuck-lit-send []
-  (println "\n== DarkBeforeClose / DarkTailOfThree (14 steps): a lit send stuck across the cutoff")
-  (let [h (hold)
-        armed (atom false)
-        rec (rd/recording-driver {:result (fn [frame] (when (and @armed (seq frame)) (hold! h)) nil)})
-        e (engine rec (constantly lit-frame))
-        t0 (System/nanoTime)
-        close-at (atom nil)]
-    (se/start! e)
-    (wait-until #(<= 2 (count (filter (fn [[c]] (= :send c)) @(:calls rec)))) 5000)
-    (log t0 "1-4. OpenSeesRunning, OpenReturns, OpenRechecks, LoopSeesRunning: streaming")
-    (reset! armed true)
-    (entered! h)
-    (log t0 "5. SendLit: a lit :send-frame! entered and is stuck")
-    (let [stopper (named-thread "output-lifecycle" #(se/stop-all! [e]))]
-      (wait-until #(not (se/running? e)) 2000)
-      (log t0 "6-7. StopSetsDeadline, StopClearsRunning")
-      (let [deadline (long @(:stop-deadline e))
-            cutoff (- deadline (quot (long (* 1e9 (/ 1 5))) 4))
-            release-at (+ cutoff (quot (- deadline cutoff) 2))]
-        (while (< (System/nanoTime) release-at) (Thread/sleep 1))
-        (log t0 "8. PassCutoff: now is" (long (/ (- deadline (System/nanoTime)) 1e6)) "ms before the deadline")
-        (add-watch (:session e) ::close (fn [_ _ old new] (when (and old (nil? new)) (reset! close-at (System/nanoTime)))))
-        (release! h)
-        (log t0 "9. SendReturns")
-        (.join stopper 3000)
-        (log t0 "10-14. LoopEnds, TailEnds, JoinEnds, CloseClearsSession, DriverClose: the session closed"
-             (long (/ (- deadline (long @close-at)) 1e6)) "ms before the deadline (the join didn't give up)")
-        (report t0 rec e)))))
-
-(defn p2-loop-send-after-close []
-  (println "\n== NoLoopCallAfterClose (10 steps): the frame provider holds the loop past :343, the join is interrupted")
-  (let [h (hold)
-        armed (atom false)
-        rec (rd/recording-driver {})
-        e (engine rec (fn [] (when @armed (hold! h)) lit-frame))
-        t0 (System/nanoTime)]
-    (se/start! e)
-    (wait-until #(<= 2 (count @(:calls rec))) 5000)
-    (log t0 "1-3. OpenSeesRunning, OpenReturns, OpenRechecks")
-    (reset! armed true)
-    (entered! h)
-    (log t0 "4. LoopSeesRunning: the loop passed :343 and is in the frame provider")
-    (let [stopper (named-thread "output-lifecycle" #(se/stop-all! [e]))]
-      (wait-until #(not (se/running? e)) 2000)
-      (log t0 "5-6. StopSetsDeadline, StopClearsRunning")
-      (Thread/sleep 20)
-      (.interrupt stopper)
-      (log t0 "7. JoinInterrupted")
-      (wait-until #(closed? rec) 2000)
-      (log t0 "8-9. CloseClearsSession, DriverClose")
-      (release! h)
-      (Thread/sleep 300)
-      (log t0 "10. SendLit: the provider returned")
-      (report t0 rec e))))
-
-(defn p2-tail-send-after-close []
-  (println "\n== NoTailCallAfterClose (14 steps): held between the tail's in-time? and its send, the join is interrupted")
-  (let [h (hold)
-        rec (rd/recording-driver {})
-        e (engine rec (constantly lit-frame))
-        dark-frame! @#'se/dark-frame!
-        t0 (System/nanoTime)]
-    (with-redefs-fn {#'se/dark-frame! (fn [& args] (hold! h) (apply dark-frame! args))}
-      (fn []
-        (se/start! e)
-        (wait-until #(<= 2 (count (filter (fn [[c]] (= :send c)) @(:calls rec)))) 5000)
-        (log t0 "1-6. open, LoopSeesRunning, SendLit, SendReturns")
-        (let [stopper (named-thread "output-lifecycle" #(se/stop-all! [e]))]
-          (entered! h)
-          (log t0 "7-10. StopSetsDeadline, StopClearsRunning, LoopEnds, TailInTime: in-time? was true, dark-frame! not yet run")
-          (.interrupt stopper)
-          (log t0 "11. JoinInterrupted")
-          (wait-until #(closed? rec) 2000)
-          (log t0 "12-13. CloseClearsSession, DriverClose")
-          (release! h)
-          (Thread/sleep 300)
-          (log t0 "14. SendDark")
-          (report t0 rec e))))))
-
-(defn status-thread-hold [h]
-  (let [with-loader driver/with-loader]
-    (fn [d f]
-      (when (= "output-status" (.getName (Thread/currentThread))) (hold! h))
-      (with-loader d f))))
-
-(defn p2-status-after-close []
-  (println "\n== NoStatusAfterClose (9 steps): :open returns, status reads the session, Stop, the thread closes it itself")
-  (let [h-open (hold)
-        h-status (hold)
-        h-stream (hold)
-        rec (rd/recording-driver {:on-open (fn [_ _ _] (hold! h-open)) :status (fn [_] {:level :ok})})
-        e (engine rec (constantly lit-frame))
-        t0 (System/nanoTime)
-        stream-thread (atom nil)]
-    (set-validator! (:stats e) (fn [s]
-                                 (when (and (identical? @stream-thread (Thread/currentThread))
-                                            (:last-attempt-ns s) @(:session e))
-                                   (hold! h-stream))
-                                 true))
-    (with-redefs-fn {#'driver/with-loader (status-thread-hold h-status)}
-      (fn []
-        (se/start! e)
-        (reset! stream-thread @(:thread e))
-        (entered! h-open)
-        (log t0 "1. OpenSeesRunning: :open entered")
-        (release! h-open)
-        (entered! h-stream)
-        (log t0 "2. OpenReturns: :session holds it; the thread is held before open-session!'s second @running?")
-        (let [status (named-thread "output-status" #(se/poll-driver-status! e))]
-          (entered! h-status)
-          (log t0 "4-5. StatusReadsSession, StatusSeesRunning: held before :status")
-          (let [stopper (named-thread "output-lifecycle" #(se/stop-all! [e]))]
-            (wait-until #(not (se/running? e)) 2000)
-            (log t0 "3, 6. StopSetsDeadline, StopClearsRunning (3 commutes with 4-5: neither reads what the other writes)")
-            (release! h-stream)
-            (wait-until #(closed? rec) 2000)
-            (log t0 "7-8. OpenRechecks: @running? false, CAS :session to nil, close-session!; DriverClose")
-            (release! h-status)
-            (.join status 2000)
-            (.join stopper 3000)
-            (log t0 "9. StatusCall")
-            (report t0 rec e)))))))
-
-(defn p2-status-after-reopen []
-  (println "\n== NoCallAfterReopen (9 steps): a {:reopen? true} throw, then :status before drop-session!")
-  (let [h-drop (hold)
-        h-status (hold)
-        armed (atom false)
-        rec (rd/recording-driver {:fail-send? (fn [_] (when @armed (reset! armed false) {:reopen? true}))
-                                  :status (fn [_] {:level :ok})})
-        e (engine rec (constantly lit-frame))
-        drop-session! @#'se/drop-session!
-        t0 (System/nanoTime)]
-    (with-redefs-fn {#'se/drop-session! (fn [& args] (hold! h-drop) (apply drop-session! args))}
-      (fn []
-        (se/start! e)
-        (wait-until #(<= 2 (count (filter (fn [[c]] (= :send c)) @(:calls rec)))) 5000)
-        (log t0 "1-4. OpenSeesRunning, OpenReturns, OpenRechecks, LoopSeesRunning")
-        (reset! armed true)
-        (entered! h-drop)
-        (log t0 "5-6. SendLit, SendThrowsReopen: the loop ended; held before drop-session!")
-        (let [status (named-thread "output-status" #(se/poll-driver-status! e))]
-          (.join status 2000)
-          (log t0 "7-9. StatusReadsSession, StatusSeesRunning, StatusCall")
-          (release! h-drop)
-          (Thread/sleep 100)
-          (se/stop-all! [e])
-          (report t0 rec e))))))
-
-(defn p3-drain-returns-with-engine-running [variant]
-  (println (str "\n== NothingRunsAfterDrain (" (if (= variant :printed) "9 steps, as printed" "the start after drain! returned") ")"))
-  (let [h-start (hold)
-        h-started (hold)
-        h-dissoc (hold)
-        rec (rd/recording-driver {:id :test/rt})
-        start! se/start!
-        stop-all! se/stop-all!
-        t0 (System/nanoTime)
-        engines (atom [])]
-    (driver/register! (:driver rec))
-    (rt/open!)
-    (with-redefs [me/create-engine-for-projector (fn [id _]
-                                                   (let [e (se/create-driver-engine (:driver rec) {} (constantly lit-frame) :id id :fps 5)]
-                                                     (swap! engines conj e)
-                                                     e))
-                  se/start! (fn [e] (hold! h-start) (let [r (start! e)] (when (= variant :printed) (hold! h-started)) r))
-                  se/stop-all! (fn [es]
-                                 (let [r (stop-all! es)]
-                                   (when (and (= variant :printed) (= "drainer" (.getName (Thread/currentThread))))
-                                     (hold! h-dissoc))
-                                   r))]
-      (rt/submit-sync! {:rt {:name "RT" :driver :test/rt :driver-config {} :enabled? true}})
-      (entered! h-start)
-      (log t0 "1-2. SyncSeesOpen, RegisterEngine: registry" (pr-str (keys (rt/registry))) "; the lifecycle thread is held before se/start!")
-      (let [returned (promise)
-            drainer (named-thread "drainer" #(do (rt/drain! 0) (deliver returned (System/nanoTime))))]
-        (log t0 "3-4. DrainCloses, DrainWaitGivesUp: drain! 0 ms (its waits end, 0 ms then CLOSE_MS)")
-        (if (= variant :printed)
-          (do (entered! h-dissoc)
-              (log t0 "5-7. DrainStops, StopEnginesFinds, StopAllCas: stop-all! returned" "(running? false, so nothing stopped); held before the swap!")
-              (release! h-start)
-              (entered! h-started)
-              (log t0 "8. StartEngine: se/start! returned, running?" (pr-str (mapv se/running? @engines)) "; held before ClosedRecheck")
-              (release! h-dissoc)
-              (deref returned 5000 nil)
-              (log t0 "9. StopEnginesDissoc: drain! returned; registry" (pr-str (keys (rt/registry)))
-                   "running?" (pr-str (mapv se/running? @engines)))
-              (Thread/sleep 300)
-              (log t0 "after: sends so far" (count (filter #(= :send (first %)) @(:calls rec))))
-              (release! h-started)
-              (Thread/sleep 100)
-              (log t0 "the lifecycle thread's ClosedRecheck then stop-engines! [id]: registry" (pr-str (keys (rt/registry)))
-                   "running?" (pr-str (mapv se/running? @engines))))
-          (do (deref returned 5000 nil)
-              (log t0 "5-7, 9. drain! returned with registry" (pr-str (keys (rt/registry))))
-              (release! h-start)
-              (wait-until #(some se/running? @engines) 2000)
-              (log t0 "8. StartEngine after drain! returned; running?" (pr-str (mapv se/running? @engines)))))
-        (Thread/sleep 1500)
-        (log t0 "1.5 s later: registry" (pr-str (keys (rt/registry))) "running?" (pr-str (mapv se/running? @engines))
-             "sends so far" (count (filter #(= :send (first %)) @(:calls rec))))
-        (run! #(stop-all! [%]) @engines)
-        (rt/open!)
-        (driver/unregister! :test/rt)
-        (report t0 rec (first @engines))))))
-
-(defn h1-recorder-stand-in []
-  (println "\n== H1 (G1): the join is interrupted mid-tail; the thread ends before output-close-<id> reaches :close!")
-  (let [h-close (hold)
-        rec (rd/recording-driver {})
-        e (engine rec (constantly lit-frame))
-        with-loader driver/with-loader
-        t0 (System/nanoTime)]
-    (with-redefs-fn {#'driver/with-loader (fn [d f]
-                                            (when (.startsWith (.getName (Thread/currentThread)) "output-close-") (hold! h-close))
-                                            (with-loader d f))}
-      (fn []
-        (se/start! e)
-        (wait-until #(<= 2 (count (filter (fn [[c]] (= :send c)) @(:calls rec)))) 5000)
-        (let [thread ^Thread @(:thread e)
-              stopper (named-thread "output-lifecycle" #(se/stop-all! [e]))]
-          (log t0 "LoopSeesRunning, SendLit, SendReturns; StopSetsDeadline, StopClearsRunning, LoopEnds")
-          (wait-until #(some (fn [[c n]] (and (= :send c) (zero? n))) @(:calls rec)) 2000)
-          (log t0 "TailInTime, SendDark, SendDarkReturns: one [] went")
-          (.interrupt stopper)
-          (entered! h-close)
-          (log t0 "JoinInterrupted, CloseClearsSession: output-close-<id> started, held before :close!")
-          (.join thread 2000)
-          (log t0 "TailEnds (in-time? false: :session is nil); the streaming thread ended:" (not (.isAlive thread)))
-          (release! h-close)
-          (Thread/sleep 100)
-          (log t0 "DriverClose")
-          (report t0 rec e))))))
-
-(defn -main [& which]
-  (doseq [w (or (seq which) ["p1" "loop" "tail" "status" "reopen"])]
-    (case w
-      "p1" (p1-stuck-lit-send)
-      "loop" (p2-loop-send-after-close)
-      "tail" (p2-tail-send-after-close)
-      "status" (p2-status-after-close)
-      "reopen" (p2-status-after-reopen)
-      "h1" (h1-recorder-stand-in)
-      "drain" (p3-drain-returns-with-engine-running :printed)
-      "drain-late" (p3-drain-returns-with-engine-running :late)))
-  (shutdown-agents)
-  (System/exit 0))
-```
+Moved to `.agents/skills/verify-output-lifecycle/replays/` (`fv1.clj`, `fv3.clj` to `fv7.clj`, `h1.clj`, with `support.clj` and `run.clj`), where it is kept up and linted; `git show e057b4de:plans/2026-12-15-formal-verification/as-built-p2.md` has it as it ran here.
