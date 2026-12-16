@@ -15,6 +15,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.services.frame-service]
             [laser-show.test-support.walk :as walk])
@@ -38,7 +39,8 @@
 
 (def ^:private adds-lit-points
   {:lens "adds points along long lit lines while it bends them (warp/subdivide)"
-   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide)"})
+   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide)"
+   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide)"})
 
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
@@ -73,6 +75,13 @@
     3 (apply str (repeat 100 "W"))
     (apply str (repeatedly (.nextInt rng 20) #(char (+ 32 (.nextInt rng 95)))))))
 
+(defn- pg-near-identity-mesh
+  [^SplittableRandom rng]
+  (let [mesh (warp/identity-mesh (+ 2 (.nextInt rng 8)) (+ 2 (.nextInt rng 8)))]
+    (if (zero? (.nextInt rng 4))
+      mesh
+      (update mesh :points (fn [nodes] (mapv (fn [[x y]] [(+ (double x) (uniform rng -0.2 0.2)) (+ (double y) (uniform rng -0.2 0.2))]) nodes))))))
+
 (defn- param-value
   [^SplittableRandom rng {:keys [type default min max choices max-length]}]
   (case type
@@ -83,10 +92,11 @@
     :choice (one-of rng choices)
     :curve-points (curve-points rng)
     :number-list (vec (repeatedly (.nextInt rng 5) #(in-range rng -10.0 10.0)))
+    :mesh (pg-near-identity-mesh rng)
     default))
 
 (def ^:private generated-types
-  #{:float :int :bool :boolean :choice :curve-points :number-list})
+  #{:float :int :bool :boolean :choice :curve-points :number-list :mesh})
 
 (defn- random-params [rng defs]
   (into {} (map (juxt :key #(param-value rng %))) defs))

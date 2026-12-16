@@ -41,6 +41,12 @@
 (def ^:private cell-pattern-id #uuid "00000000-0000-4000-8000-0000000005f5")
 (def ^:private cue-reroute-id #uuid "00000000-0000-4000-8000-0000000005f6")
 (def ^:private cell-reroute-id #uuid "00000000-0000-4000-8000-0000000005f7")
+(def ^:private pg-grid-warp-id #uuid "00000000-0000-4000-8000-0000000005f8")
+
+(def ^:private pg-grid-warp
+  {:id pg-grid-warp-id :effect-id :grid-warp :enabled? true
+   :params {:mesh {:cols 3 :rows 3
+                   :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 0.0] [0.2 0.0] [1.0 0.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}}})
 
 (defn- sweep-reroute [id]
   {:id id :effect-id :reroute :enabled? true
@@ -93,6 +99,7 @@
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)
                                           (sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
+               (assoc-in [:chains :projector-effects :p1] {:items [pg-grid-warp]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
@@ -186,8 +193,9 @@
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
-                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
+                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
+                     ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points, a track effect's param and a Grid Warp's mesh")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values

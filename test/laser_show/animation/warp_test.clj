@@ -124,3 +124,49 @@
     (is (warp/convex? pg-square))
     (is (warp/convex? pg-keystone))
     (is (warp/convex? (assoc pg-square :tl-x 1.0 :tr-x -1.0 :bl-x 1.0 :br-x -1.0)) "mirrored")))
+
+(def ^:private pg-moved-centre
+  {:cols 3 :rows 3
+   :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0]
+            [-1.0 0.0] [0.2 0.0] [1.0 0.0]
+            [-1.0 1.0] [0.0 1.0] [1.0 1.0]]})
+
+(deftest mesh-xy-test
+  (testing "§ 7.4: the centre node moved to (0.2, 0)"
+    (doseq [[in out] [[[0 0] [0.2 0]] [[0.5 0] [0.6 0]] [[0.5 0.5] [0.55 0.5]] [[-0.5 0] [-0.4 0]] [[-1 -1] [-1 -1]] [[1 1] [1 1]]]]
+      (is (pg-near? 1e-12 out (apply warp/mesh-xy pg-moved-centre in)) (pr-str in))))
+  (testing "the identity mesh of any size moves nothing"
+    (doseq [[cols rows] [[2 2] [3 3] [4 7] [9 9]]
+            [x y] pg-grid]
+      (is (pg-near? 1e-12 [x y] (warp/mesh-xy (warp/identity-mesh cols rows) x y)))))
+  (testing "a point outside -1..1 uses the nearest edge cell"
+    (is (pg-near? 1e-12 [1.4 0.0] (warp/mesh-xy pg-moved-centre 1.5 0.0)) "the right cell goes 0.8 a cell")
+    (is (pg-near? 1e-12 [-1.6 0.0] (warp/mesh-xy pg-moved-centre -1.5 0.0)) "the left cell goes 1.2 a cell")))
+
+(deftest identity-mesh-test
+  (is (= {:cols 3 :rows 2 :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}
+         (warp/identity-mesh 3 2)))
+  (is (warp/identity-mesh? (warp/identity-mesh 5 4)))
+  (is (not (warp/identity-mesh? pg-moved-centre))))
+
+(deftest read-mesh-refuses-bad-shapes-test
+  (is (= pg-moved-centre (warp/read-mesh pg-moved-centre)))
+  (is (= (warp/identity-mesh 2 9) (warp/read-mesh (warp/identity-mesh 2 9))))
+  (doseq [bad [nil "mesh" {} {:cols 3 :rows 3 :points [[0 0]]} (assoc (warp/identity-mesh 3 3) :cols 12)
+               {:cols 12 :rows 3 :points (:points (warp/identity-mesh 12 3))}
+               {:cols 1 :rows 3 :points (:points (warp/identity-mesh 1 3))}
+               (assoc-in pg-moved-centre [:points 4] [##NaN 0.0])
+               (assoc-in pg-moved-centre [:points 4] [0.2])
+               (assoc-in pg-moved-centre [:points 4] [0.2 "0"])
+               (assoc pg-moved-centre :cols 3.0)]]
+    (is (= (warp/identity-mesh 3 3) (warp/read-mesh bad)) (pr-str bad))))
+
+(deftest resample-mesh-keeps-the-warp-test
+  (let [big (warp/resample-mesh pg-moved-centre 5 5)]
+    (is (= [5 5 25] [(:cols big) (:rows big) (count (:points big))]))
+    (is (pg-near? 1e-12 [0.6 0.0] (nth (:points big) (+ (* 2 5) 3))) "the node at (0.5, 0) is at (0.6, 0)")
+    (doseq [[x y] pg-grid]
+      (is (pg-near? 1e-12 (warp/mesh-xy pg-moved-centre x y) (warp/mesh-xy big x y)) "3 × 3 to 5 × 5 keeps every point")))
+  (let [m (warp/resample-mesh (warp/identity-mesh 3 3) 4 6)]
+    (is (= [4 6] [(:cols m) (:rows m)]))
+    (is (every? true? (map #(pg-near? 1e-12 %1 %2) (:points (warp/identity-mesh 4 6)) (:points m))))))

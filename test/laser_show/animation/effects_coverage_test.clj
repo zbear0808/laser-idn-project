@@ -39,7 +39,7 @@
   #{:scale :smart-size :translate :rotation :corner-pin :bend
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
-    :rgb-curves :axis-transform :lens :scanner-geometry
+    :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp
     :decimate
     :zone-pattern :reroute})
 
@@ -76,6 +76,7 @@
     (:bool :boolean) [(not default)]
     :choice (remove #{default} choices)
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
+    :mesh [(assoc-in default [:points 4] [0.2 0.1])]
     nil))
 
 (deftest all-expected-effects-registered-test
