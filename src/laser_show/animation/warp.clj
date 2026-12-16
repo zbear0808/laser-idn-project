@@ -1,6 +1,7 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry, pure, over -1..1: Lens's fitted radial
-   map, a quad's map (a homography when it is convex), and subdivide, which
+   map, Scanner Geometry's per-axis terms, a quad's map (a homography when
+   it is convex), and subdivide, which
    adds points along long lit lines so that a warp bends them. No registry:
    effects and routing share it."
   (:require [laser-show.animation.types :as t]))
@@ -16,6 +17,16 @@
   (let [f (+ 1.0 (* k (+ (* x x) (* y y))))
         s (/ f (Math/max (+ 1.0 k) (+ 1.0 (* 2.0 k))))]
     [(* x s) (* y s)]))
+
+(defn terms-xy
+  "[x' y'] for Scanner Geometry's terms t {:pincushion-x :pincushion-y :bow-x
+   :bow-y :linearity-x :linearity-y :shear-x :shear-y}, doubles, all read
+   from the input point: x' = x + px·x·y² + bx·y² + lx·x·(1 − x²) + sx·y,
+   and y' likewise with the axes swapped."
+  [{:keys [pincushion-x pincushion-y bow-x bow-y linearity-x linearity-y shear-x shear-y]} ^double x ^double y]
+  (let [xx (* x x) yy (* y y)]
+    [(+ x (* (double pincushion-x) x yy) (* (double bow-x) yy) (* (double linearity-x) x (- 1.0 xx)) (* (double shear-x) y))
+     (+ y (* (double pincushion-y) y xx) (* (double bow-y) xx) (* (double linearity-y) y (- 1.0 yy)) (* (double shear-y) x))]))
 
 (def ^:const max-step
   "The longest gap a warp leaves between two points of a lit line."
