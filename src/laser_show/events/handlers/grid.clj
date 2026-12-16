@@ -86,17 +86,6 @@
     :release (handle-grid-pad-release event)
     {}))
 
-(defn- move-holds
-  [state from to]
-  (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
-    (assoc-in state [:trigger-runtime :activations]
-              (reduce-kv (fn [m k {:keys [type target] :as action}]
-                           (cond-> m
-                             (and (= :trigger-cue type) (#{from to} target))
-                             (assoc k (assoc action :target (when (= from target) to)))))
-                         activations activations))
-    state))
-
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
   (let [cue-chain-data (get-in state [:chains :cue-chains [from-col from-row]])]
@@ -108,7 +97,6 @@
                        (update-in [:config :input :trigger-map]
                                   refs/move-trigger-targets [from-col from-row] [to-col to-row] :trigger-cue)
                        (refs/move-cue [from-col from-row] [to-col to-row])
-                       (move-holds [from-col from-row] [to-col to-row])
                        (cond-> (= (get-in state [:playback :active-cell]) [from-col from-row])
                          (assoc-in [:playback :active-cell] [to-col to-row]))
                        (cond-> active?
