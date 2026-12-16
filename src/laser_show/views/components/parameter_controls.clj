@@ -6,6 +6,7 @@
   (:require [laser-show.views.components.text :as view-text]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.fonts :as fonts]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
@@ -420,19 +421,28 @@
 
 (defn- param-text
   [{:keys [param-key param-spec current-value current-params on-change-event label-width]}]
-  (let [text (text/shown-text current-value (:font current-params))]
+  (let [font (:font current-params)
+        typed (text/box-text current-value)
+        drawn (text/shown-text current-value font)]
     (param-row (param-label param-key param-spec) label-width
-               {:fx/type commit-field/commit-field
-                :id (str "param-" (name param-key) "-text")
-                :text text
-                :pref-width 180
-                :style-class ["text-field" "param-text-field"]
-                :on-commit (fn [typed] (assoc on-change-event :param-key param-key :value typed))})))
+               {:fx/type :v-box
+                :spacing 2
+                :children (cond-> [{:fx/type commit-field/commit-field
+                                    :id (str "param-" (name param-key) "-text")
+                                    :text typed
+                                    :pref-width 180
+                                    :style-class ["text-field" "param-text-field"]
+                                    :on-commit (fn [t] (assoc on-change-event :param-key param-key :value t))}]
+                            (not= typed drawn)
+                            (conj {:fx/type :label
+                                   :id (str "param-" (name param-key) "-drawn")
+                                   :style-class ["label-secondary"]
+                                   :text (str (:name (fonts/font-of font)) " draws “" drawn "”")}))})))
 
 (defn param-control
   "The control for the param-spec's :type: slider, choice, check box, the zone pattern
-   refs, step list, ref table, ILDA file or text (as the item's :font, from
-   :current-params, draws it)."
+   refs, step list, ref table, ILDA file or text (as typed, with what the
+   item's :font, from :current-params, draws of it when that differs)."
   [{:keys [param-spec] :as props}]
   (case (:type param-spec :float)
     :choice {:fx/type param-choice
