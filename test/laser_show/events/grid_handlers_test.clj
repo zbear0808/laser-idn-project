@@ -279,28 +279,24 @@
 
 (deftest save-cue-to-project-test
   (testing "a show with a file: the cue goes to its folder"
-    (is (= {:folder "/shows/Club" :cell circle-cue :on-result {:event/type :grid/cue-file-saved}}
-           (:cue-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0 :state saved-show})))))
+    (is (= {:kind :cue :folder "/shows/Club" :cell circle-cue :on-result {:event/type :browser/file-saved}}
+           (:cell-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0 :state saved-show})))))
   (testing "a show with no file: nothing written, a notice says why"
     (let [result (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0
                                :state (assoc-in saved-show [:project :current-file] nil)})]
-      (is (nil? (:cue-file/write result)))
+      (is (nil? (:cell-file/write result)))
       (is (re-find #"Save the show first" (get-in result [:state :ui :notice :text])))))
   (testing "a timeline cue isn't saved as a cue file: it couldn't load back"
     (let [timeline (assoc-in saved-show [:chains :cue-chains [2 2]]
                              {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
           result (grid/handle {:event/type :grid/save-cue-to-project :col 2 :row 2 :state timeline})]
-      (is (nil? (:cue-file/write result)))
+      (is (nil? (:cell-file/write result)))
       (is (re-find #"Shows tab" (get-in result [:state :ui :notice :text])))))
   (testing "an empty cell saves nothing"
-    (is (nil? (:cue-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 5 :row 2 :state saved-show})))))
+    (is (nil? (:cell-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 5 :row 2 :state saved-show})))))
   (testing "into a folder named by the event"
     (is (= "/elsewhere" (get-in (grid/handle {:event/type :grid/save-cue-file :col 1 :row 1 :folder "/elsewhere" :state saved-show})
-                                [:cue-file/write :folder]))))
-  (testing "saved: a notice names the file and folder"
-    (is (= "Saved Tunnel as Tunnel 2.edn in Club."
-           (get-in (grid/handle {:event/type :grid/cue-file-saved :path "/shows/Club/Tunnel 2.edn" :name "Tunnel" :state saved-show})
-                   [:state :ui :notice :text])))))
+                                [:cell-file/write :folder])))))
 
 (deftest drop-example-cue-copies-it-undoably-test
   (let [cue {:name "Cue 01" :items [{:type :preset :id #uuid "c0000000-0000-4000-8000-00000000000a" :preset-id :star}]}
@@ -320,9 +316,9 @@
 
 (deftest load-cue-file-replaces-undoably-test
   (let [asked (grid/handle {:event/type :grid/drop-file :kind :cue :path "/shows/Club/Tunnel.edn" :col 0 :row 0 :state saved-show})
-        on-result (get-in asked [:cue-file/read :on-result])
+        on-result (get-in asked [:cell-file/read :on-result])
         cell {:items [{:type :preset :id #uuid "c0000000-0000-4000-8000-000000000009" :preset-id :star}]}]
-    (is (= "/shows/Club/Tunnel.edn" (get-in asked [:cue-file/read :path])))
+    (is (= {:kind :cue :path "/shows/Club/Tunnel.edn"} (select-keys (:cell-file/read asked) [:kind :path])))
     (is (= {:event/type :grid/cue-file-read :col 0 :row 0 :document-id doc-id} on-result))
     (testing "read: it replaces the cue there, with new ids, as one undoable edit"
       (let [after (:state (grid/handle (assoc on-result :cell cell :name "Tunnel" :state saved-show)))

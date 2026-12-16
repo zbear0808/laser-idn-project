@@ -1,12 +1,13 @@
-(ns laser-show.state.cue-file-test
+(ns laser-show.state.cell-file-test
   "A cue saved as plain EDN, with the .ild files it plays beside it
-   (plans/2026-12-13-cue-browser/00-plan.md P2)."
+   (plans/2026-12-13-cue-browser/00-plan.md P2), and an effects cell
+   (plans/2026-12-16-quickfx-effects/00-plan.md P2)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda-store :as ilda-store]
-            [laser-show.state.cue-file :as cue-file]
+            [laser-show.state.cell-file :as cell-file]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support])
   (:import [java.io File]
@@ -18,6 +19,10 @@
   {:type :preset :id #uuid "c0000000-0000-4000-8000-000000000001" :preset-id :circle
    :params {:radius 0.5} :effects [] :enabled? true})
 
+(def ^:private red
+  {:type :effect :id #uuid "c0000000-0000-4000-8000-000000000003" :effect-id :set-color :enabled? true
+   :params {:red 1.0 :green 0.0 :blue 0.0}})
+
 (defn- ilda-item [file]
   {:type :preset :id #uuid "c0000000-0000-4000-8000-000000000002" :preset-id :ilda
    :params {:file file} :effects [] :enabled? true})
@@ -26,14 +31,14 @@
   (set (.list dir)))
 
 (defn- in-temp [f]
-  (test-files/with-temp-dir "cue-file-test" f))
+  (test-files/with-temp-dir "cell-file-test" f))
 
 (deftest round-trip-test
   (in-temp
    (fn [^File dir]
      (let [ghost (ilda-support/load-fixture! "GHOST.ild")
            cell {:name "Tunnel" :items [circle (ilda-item ghost)]}
-           {:keys [path name]} (cue-file/write! (str dir) cell)]
+           {:keys [path name]} (cell-file/write! :cue (str dir) cell)]
        (is (= "Tunnel" name))
        (is (= (str (io/file dir "Tunnel.edn")) path))
        (is (= #{"Tunnel.edn" "GHOST.ild"} (names dir)) "the .ild sits beside the cue")
@@ -42,31 +47,31 @@
                 (edn/read-string (slurp path)))))
        (testing "read back, into an empty store: the same cell, and the .ild read"
          (ilda-support/empty-store!)
-         (is (= {:cell cell :name "Tunnel"} (cue-file/read-file path)))
+         (is (= {:cell cell :name "Tunnel"} (cell-file/read-file :cue path)))
          (is (contains? (ilda-store/bytes-of [(:sha ghost)]) (:sha ghost))))))))
 
 (deftest cue-without-a-name-is-named-after-its-cell-test
   (in-temp
    (fn [^File dir]
-     (is (= "circle" (:name (cue-file/write! (str dir) {:items [circle]}))))
+     (is (= "circle" (:name (cell-file/write! :cue (str dir) {:items [circle]}))))
      (is (= #{"circle.edn"} (names dir)))
-     (is (= "/" (:name (cue-file/write! (str dir) {:name "/" :items [circle]}))) "a name with no file name in it")
+     (is (= "/" (:name (cell-file/write! :cue (str dir) {:name "/" :items [circle]}))) "a name with no file name in it")
      (is (contains? (names dir) "Cue.edn")))))
 
 (deftest unique-name-test
-  (is (= "Tunnel.edn" (cue-file/unique-name #{} "Tunnel" ".edn")))
-  (is (= "Tunnel 2.edn" (cue-file/unique-name #{"Tunnel.edn"} "Tunnel" ".edn")))
-  (is (= "Tunnel 3.edn" (cue-file/unique-name #{"Tunnel.edn" "Tunnel 2.edn"} "Tunnel" ".edn")))
-  (is (= "Tunnel.edn" (cue-file/unique-name #{"Tunnel.ild"} "Tunnel" ".edn")) "only the same name and ext clash")
-  (is (= "Tunnel 2.edn" (cue-file/unique-name #{"tunnel.EDN"} "Tunnel" ".edn")) "in any case: macOS and Windows ignore it"))
+  (is (= "Tunnel.edn" (cell-file/unique-name #{} "Tunnel" ".edn")))
+  (is (= "Tunnel 2.edn" (cell-file/unique-name #{"Tunnel.edn"} "Tunnel" ".edn")))
+  (is (= "Tunnel 3.edn" (cell-file/unique-name #{"Tunnel.edn" "Tunnel 2.edn"} "Tunnel" ".edn")))
+  (is (= "Tunnel.edn" (cell-file/unique-name #{"Tunnel.ild"} "Tunnel" ".edn")) "only the same name and ext clash")
+  (is (= "Tunnel 2.edn" (cell-file/unique-name #{"tunnel.EDN"} "Tunnel" ".edn")) "in any case: macOS and Windows ignore it"))
 
 (deftest ^:os-specific saving-never-replaces-a-name-in-another-case-test
   (in-temp
    (fn [^File dir]
      (spit (io/file dir "tunnel.edn") "the user's own")
      (spit (io/file dir "rig.edn") "the rig")
-     (let [a (cue-file/write! (str dir) {:name "Tunnel" :items [circle]})
-           b (cue-file/write! (str dir) {:name "Rig" :items [circle]})]
+     (let [a (cell-file/write! :cue (str dir) {:name "Tunnel" :items [circle]})
+           b (cell-file/write! :cue (str dir) {:name "Rig" :items [circle]})]
        (is (= "the user's own" (slurp (io/file dir "tunnel.edn"))))
        (is (= "the rig" (slurp (io/file dir "rig.edn"))))
        (is (str/ends-with? (:path a) "Tunnel 2.edn"))
@@ -77,15 +82,15 @@
   (let [ghost {:sha "ab" :name "GHOST.ild" :frames 1}
         doc (fn [names] (pr-str {:type :cue-chain :data {:items [(ilda-item ghost)]} :ilda-files names}))]
     (doseq [bad ["../x.ild" "/etc/x.ild" "a/b.ild" "a\\b.ild" ".." ""]]
-      (is (some? (:error (cue-file/cue-of (doc {"ab" bad}) "x.edn"))) (pr-str bad)))
-    (is (= {"ab" "GHOST.ild"} (:ilda-files (cue-file/cue-of (doc {"ab" "GHOST.ild" "cd" "other.ild"}) "x.edn")))
+      (is (some? (:error (cell-file/cue-of (doc {"ab" bad}) "x.edn"))) (pr-str bad)))
+    (is (= {"ab" "GHOST.ild"} (:ilda-files (cell-file/cue-of (doc {"ab" "GHOST.ild" "cd" "other.ild"}) "x.edn")))
         "a file it doesn't play is dropped, never read")))
 
 (deftest ilda-name-without-its-extension-gets-one-test
   (in-temp
    (fn [^File dir]
      (let [ghost (assoc (ilda-support/load-fixture! "GHOST.ild") :name "ghost")]
-       (cue-file/write! (str dir) {:name "Logo" :items [(ilda-item ghost)]})
+       (cell-file/write! :cue (str dir) {:name "Logo" :items [(ilda-item ghost)]})
        (is (contains? (names dir) "ghost.ild"))))))
 
 (deftest saving-never-writes-over-a-file-test
@@ -93,18 +98,18 @@
    (fn [^File dir]
      (let [ghost (ilda-support/load-fixture! "GHOST.ild")
            cell {:name "Logo" :items [(ilda-item ghost)]}]
-       (cue-file/write! (str dir) cell)
+       (cell-file/write! :cue (str dir) cell)
        (testing "the same cue again: a second .edn, the .ild already there is used"
-         (is (str/ends-with? (:path (cue-file/write! (str dir) cell)) "Logo 2.edn"))
+         (is (str/ends-with? (:path (cell-file/write! :cue (str dir) cell)) "Logo 2.edn"))
          (is (= #{"Logo.edn" "Logo 2.edn" "GHOST.ild"} (names dir))))
        (testing "a different file under the .ild's name: the cue's gets the next free name"
          (Files/write (.toPath (io/file dir "GHOST.ild")) (ilda-support/fixture-bytes "EARTH.ILD")
                       ^"[Ljava.nio.file.OpenOption;" (make-array java.nio.file.OpenOption 0))
-         (let [{:keys [path]} (cue-file/write! (str dir) cell)]
+         (let [{:keys [path]} (cell-file/write! :cue (str dir) cell)]
            (is (contains? (names dir) "GHOST 2.ild"))
            (is (= {(:sha ghost) "GHOST 2.ild"} (:ilda-files (edn/read-string (slurp path)))))
            (ilda-support/empty-store!)
-           (is (= cell (:cell (cue-file/read-file path))) "and it reads back from it")))))))
+           (is (= cell (:cell (cell-file/read-file :cue path))) "and it reads back from it")))))))
 
 (deftest missing-ilda-refuses-write-test
   (in-temp
@@ -112,63 +117,97 @@
      (let [ghost (ilda-support/load-fixture! "GHOST.ild")]
        (ilda-support/empty-store!)
        (is (= {:error "Couldn't save Logo: its clips play GHOST.ild, not read in this session; import it again, or delete those clips."}
-              (cue-file/write! (str dir) {:name "Logo" :items [(ilda-item ghost)]})))
+              (cell-file/write! :cue (str dir) {:name "Logo" :items [(ilda-item ghost)]})))
        (is (empty? (names dir)) "nothing written")))))
 
 (deftest refuses-missing-ild-test
   (in-temp
    (fn [^File dir]
      (let [ghost (ilda-support/load-fixture! "GHOST.ild")
-           {:keys [path]} (cue-file/write! (str dir) {:name "Logo" :items [(ilda-item ghost)]})]
+           {:keys [path]} (cell-file/write! :cue (str dir) {:name "Logo" :items [(ilda-item ghost)]})]
        (io/delete-file (io/file dir "GHOST.ild"))
-       (is (re-find #"it plays GHOST.ild, which isn't in" (:error (cue-file/read-file path))))))))
+       (is (re-find #"it plays GHOST.ild, which isn't in" (:error (cell-file/read-file :cue path))))))))
 
 (deftest refuses-bad-sha-test
   (in-temp
    (fn [^File dir]
      (let [ghost (ilda-support/load-fixture! "GHOST.ild")
-           {:keys [path]} (cue-file/write! (str dir) {:name "Logo" :items [(ilda-item ghost)]})]
+           {:keys [path]} (cell-file/write! :cue (str dir) {:name "Logo" :items [(ilda-item ghost)]})]
        (Files/write (.toPath (io/file dir "GHOST.ild")) (ilda-support/fixture-bytes "TEST_12K.ILD")
                     ^"[Ljava.nio.file.OpenOption;" (make-array java.nio.file.OpenOption 0))
-       (is (re-find #"GHOST.ild in .* isn't the file it plays" (:error (cue-file/read-file path))))))))
+       (is (re-find #"GHOST.ild in .* isn't the file it plays" (:error (cell-file/read-file :cue path))))))))
 
 (deftest refuses-timeline-test
   (is (re-find #"holds a timeline"
-               (:error (cue-file/cue-of (pr-str {:type :cue-chain :data {:items [(assoc circle :timeline/start 0.0)]}
+               (:error (cell-file/cue-of (pr-str {:type :cue-chain :data {:items [(assoc circle :timeline/start 0.0)]}
                                                  :ilda-files {}})
                                         "Show.edn")))))
 
 (deftest non-cue-edn-is-no-cue-test
   (doseq [text ["{:projects []}" "[1 2]" "{:type :cue-chain" "not edn at all" "" "#=(+ 1 2)"
                 (pr-str {:type :effects-cell :data {:items []}})]]
-    (is (some? (:error (cue-file/cue-of text "x.edn"))) (pr-str text)))
+    (is (some? (:error (cell-file/cue-of text "x.edn"))) (pr-str text)))
   (testing "a cue that doesn't say where its .ild is"
     (is (re-find #"plays GHOST.ild but doesn't say where it is"
-                 (:error (cue-file/cue-of (pr-str {:type :cue-chain
+                 (:error (cell-file/cue-of (pr-str {:type :cue-chain
                                                    :data {:items [(ilda-item {:sha "ab" :name "GHOST.ild" :frames 1})]}
                                                    :ilda-files {}})
                                           "x.edn")))))
   (testing "without :ilda-files at all"
-    (is (some? (:error (cue-file/cue-of (pr-str {:type :cue-chain :data {:items [circle]}}) "x.edn"))))))
+    (is (some? (:error (cell-file/cue-of (pr-str {:type :cue-chain :data {:items [circle]}}) "x.edn"))))))
 
 (deftest hand-edited-cue-reads-test
   (testing "a file written by hand, as plain EDN, loads"
     (is (= {:cell {:items [circle]} :name "Mine" :ilda-files {}}
-           (cue-file/cue-of (pr-str {:type :cue-chain :name "Mine" :data {:items [circle]} :ilda-files {}}) "Mine.edn")))))
+           (cell-file/cue-of (pr-str {:type :cue-chain :name "Mine" :data {:items [circle]} :ilda-files {}}) "Mine.edn")))))
 
 (deftest list-folder-test
   (in-temp
    (fn [^File dir]
-     (cue-file/write! (str dir) {:name "Tunnel" :items [circle]})
-     (spit (io/file dir "notes.edn") "{:not :a-cue}")
+     (cell-file/write! :cue (str dir) {:name "Tunnel" :items [circle]})
+     (cell-file/write! :effect (str dir) {:name "Red" :items [red]})
      (spit (io/file dir "readme.txt") "hi")
      (spit (io/file dir ".hidden.edn") "{}")
      (spit (io/file dir "Club.zip") "")
      (Files/write (.toPath (io/file dir "logo.ild")) (ilda-support/fixture-bytes "GHOST.ild")
                   ^"[Ljava.nio.file.OpenOption;" (make-array java.nio.file.OpenOption 0))
      (.mkdir (io/file dir "Loops"))
+     (spit (io/file dir "notes.edn") "{:not :a-cue}")
      (is (= [{:name "Loops" :kind :folder} {:name "Club.zip" :kind :show}
-             {:name "logo.ild" :kind :ilda} {:name "Tunnel.edn" :kind :cue}]
-            (mapv #(dissoc % :path) (:entries (cue-file/list-folder (str dir))))))
-     (is (= (str (io/file dir "Loops")) (:path (first (:entries (cue-file/list-folder (str dir)))))))
-     (is (re-find #"isn't there" (:error (cue-file/list-folder (str (io/file dir "gone")))))))))
+             {:name "logo.ild" :kind :ilda} {:name "Red.edn" :kind :effect} {:name "Tunnel.edn" :kind :cue}]
+            (mapv #(dissoc % :path) (:entries (cell-file/list-folder (str dir))))))
+     (is (= (str (io/file dir "Loops")) (:path (first (:entries (cell-file/list-folder (str dir)))))))
+     (is (re-find #"isn't there" (:error (cell-file/list-folder (str (io/file dir "gone")))))))))
+
+(deftest effects-round-trip-test
+  (in-temp
+   (fn [^File dir]
+     (let [cell {:name "Red" :active? true :items [red]}
+           {:keys [path name]} (cell-file/write! :effect (str dir) cell)]
+       (is (= "Red" name))
+       (is (str/ends-with? path "Red.edn"))
+       (testing "plain EDN: the clip a copy of the cell makes, saved off"
+         (is (= {:type :effects-cell :name "Red" :data {:name "Red" :items [red]}} (edn/read-string (slurp path)))))
+       (testing "and it reads back, off"
+         (is (= {:cell (assoc cell :active? false) :name "Red"} (cell-file/read-file :effect path))))
+       (testing "a second save takes the next name"
+         (is (str/ends-with? (:path (cell-file/write! :effect (str dir) cell)) "Red 2.edn")))))))
+
+(deftest effects-name-test
+  (is (= "Red" (cell-file/effects-name {:name "Red" :items [red]})))
+  (is (= "set color" (cell-file/effects-name {:name " " :items [red]})) "unnamed: its first effect")
+  (is (= "set color" (cell-file/effects-name {:items [{:type :group :items [red]}]})) "inside a group too")
+  (is (= "Effects" (cell-file/effects-name {:items []}))))
+
+(deftest effects-refuses-what-isnt-one-test
+  (doseq [[text why] [[(pr-str {:type :cue-chain :data {:items [circle]} :ilda-files {}}) #"holds a cue"]
+                      [(pr-str {:type :effects-cell :data {:items []}}) #"holds no effects"]
+                      ["{:not :a-cell}" #"isn't an effects cell"]
+                      ["#=(+ 1 2)" #"isn't an effects cell"]]]
+    (is (re-find why (:error (cell-file/effects-of text "x.edn"))) text))
+  (in-temp
+   (fn [^File dir]
+     (let [{:keys [path]} (cell-file/write! :cue (str dir) {:name "Tunnel" :items [circle]})]
+       (is (re-find #"holds a cue" (:error (cell-file/read-file :effect path))) "a cue file isn't read as effects")
+       (is (re-find #"holds effects" (:error (cell-file/read-file :cue (:path (cell-file/write! :effect (str dir) {:name "Red" :items [red]})))))
+           "nor an effect file as a cue")))))

@@ -88,7 +88,7 @@
   [grid-cols min-rows])
 
 (defn pinned-folders
-  "The folders pinned in the cue browser, [:config :places]: its texts, [] when
+  "The folders pinned in the file browser, [:config :places]: its texts, [] when
    settings.edn held something else."
   [state]
   (let [v (get-in state [:config :places])]

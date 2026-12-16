@@ -1,6 +1,6 @@
 (ns laser-show.services.open-sweep-test
-  "Every number a saved show or cue file holds, one per path shape, made ##NaN, ##Inf,
-   text or nil, opened as Open (or a cue file's load) opens it and played on the show
+  "Every number a saved show, cue or effect file holds, one per path shape, made ##NaN,
+   ##Inf, text or nil, opened as Open (or a file's load) opens it and played on the show
    clock: no tick nor :input/sync may throw, and nothing that darkens every laser or
    stops the status may fail. A saved field the fixture doesn't hold isn't swept;
    settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
@@ -15,6 +15,7 @@
             [laser-show.app]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
@@ -22,7 +23,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.cue-file :as cue-file]
+            [laser-show.state.cell-file :as cell-file]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files]
@@ -242,7 +243,7 @@
 
 (defn- load-cue-text
   [st text]
-  (let [{:keys [cell error]} (cue-file/cue-of text "Sweep.edn")]
+  (let [{:keys [cell error]} (cell-file/cue-of text "Sweep.edn")]
     (if error
       st
       (:state (grid/handle {:event/type :grid/cue-file-read :col 3 :row 3 :cell cell
@@ -255,7 +256,7 @@
       (let [base (base-state)
             docs (for [at [[0 1] [2 2] [6 5]]
                        :let [cell (get-in base [:chains :cue-chains at])]]
-                   (cue-file/cue-doc cell "Sweep" (update-vals (ilda/files-in cell) :name)))
+                   (cell-file/cue-doc cell "Sweep" (update-vals (ilda/files-in cell) :name)))
             leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
             failures (for [[doc p] leaves b bad-values
                            :let [r (trouble (play (load-cue-text base (pr-str (assoc-in doc p b)))))]
@@ -268,6 +269,32 @@
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))
+
+(defn- load-effects-text
+  [st text]
+  (let [{:keys [cell error]} (cell-file/effects-of text "Sweep.edn")]
+    (if error
+      st
+      (-> (:state (effects-handlers/handle {:event/type :effects/file-read :col 4 :row 4 :cell cell
+                                            :document-id (get-in st [:project :document-id]) :state st}))
+          (assoc-in [:chains :effect-chains [4 4] :active?] true)))))
+
+(deftest every-effect-file-number-made-bad-keeps-the-clock-running-test
+  (try
+    (let [base (base-state)
+          docs (for [at [[5 5] [1 3]]]
+                 (cell-file/effects-doc (get-in base [:chains :effect-chains at]) "Sweep"))
+          leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
+          failures (for [[doc p] leaves b bad-values
+                         :let [r (trouble (play (load-effects-text base (pr-str (assoc-in doc p b)))))]
+                         :when r]
+                     [p b r])]
+      (is (< 10 (count leaves)) "the effect files hold numbers: a spatial keyframe animation, a zone pattern")
+      (is (every? #(some? (get-in (load-effects-text base (pr-str %)) [:chains :effect-chains [4 4]])) docs) "each loads as saved")
+      (is (empty? failures) (str/join "\n" (map pr-str failures))))
+    (finally
+      (output-errors/clear!)
+      (show-time/reset-runtime!))))
 
 (deftest every-swept-show-saves-again-test
   (let [dir (test-files/temp-dir! "sweep-saves")
