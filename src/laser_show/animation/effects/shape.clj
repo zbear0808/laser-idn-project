@@ -233,8 +233,7 @@
 
 (defn- reveal-in
   ^double [params k]
-  (let [{:keys [min max default]} (u/seek #(= k (:key %)) reveal-params)]
-    (cue-timing/finite-in (get params k) (double min) (double max) (double default))))
+  (cue-timing/finite-in-spec (get params k) (u/seek #(= k (:key %)) reveal-params)))
 
 (defn- segment-length
   ^double [p q]

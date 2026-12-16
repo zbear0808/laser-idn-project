@@ -296,8 +296,7 @@
 
 (defn- abstract-number
   ^double [params k]
-  (let [{:keys [min max default]} (abstract-specs k)]
-    (cue-timing/finite-in (get params k) (double min) (double max) (double default))))
+  (cue-timing/finite-in-spec (get params k) (abstract-specs k)))
 
 (defn- abstract-whole
   ^double [params k]
