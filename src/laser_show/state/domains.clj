@@ -208,7 +208,7 @@
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
    :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
-             :doc "The cue browser left of the cue grid (views/components/cue_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cue-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
+             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
@@ -239,7 +239,7 @@
   {:window {:default {:width default-window-width :height default-window-height}
             :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Exit writes the size it has now ([:ui :window-size]) into settings.edn, which the next start opens at (app/start!, persistent/apply-settings). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). This machine's settings.edn, never a show's"}
    :places {:default []
-            :doc "The folders pinned in the cue browser's Places (events/handlers/browser.clj), absolute and normalized, in pin order; read through extractors/pinned-folders. This machine's settings.edn, never a show's, never undone"}
+            :doc "The folders pinned in the file browser's Places (events/handlers/browser.clj), absolute and normalized, in pin order; read through extractors/pinned-folders. This machine's settings.edn, never a show's, never undone"}
    :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}
                                     {:target :auto/left}

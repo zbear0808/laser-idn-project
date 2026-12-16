@@ -1,0 +1,21 @@
+{:type :effects-cell,
+ :name "Up / down",
+ :data
+ {:name "Up / down",
+  :items
+  [{:id #uuid "8251f949-ce05-32dd-b4ae-31c2f9897653",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x 0.0,
+     :y
+     {:type :sine,
+      :min 0.7,
+      :max -0.7,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}

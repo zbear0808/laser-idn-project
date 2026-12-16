@@ -1,0 +1,56 @@
+{:type :effects-cell,
+ :name "Pastel FAST",
+ :data
+ {:name "Pastel FAST",
+  :items
+  [{:id #uuid "433ff3fc-ce55-3b5d-b554-85c2cdf19f95",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.75,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params
+       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255}}
+      {:position 0.12890625,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.25390625,
+       :interpolation :linear,
+       :params
+       {:red 0.5019607843137255, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.37109375,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
+      {:position 0.625,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+      {:position 0.763671875,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
+      {:position 0.875,
+       :interpolation :linear,
+       :params
+       {:red 1.0, :green 0.5019607843137255, :blue 0.7529411764705882}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params
+       {:red 1.0,
+        :green 0.5019607843137255,
+        :blue 0.5019607843157332}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

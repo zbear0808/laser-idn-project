@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "Cyan",
+ :data
+ {:name "Cyan",
+  :items
+  [{:id #uuid "044979a8-e5d6-36fc-b3a3-60e9aeb24622",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 1.0, :blue 1.0}}]}}

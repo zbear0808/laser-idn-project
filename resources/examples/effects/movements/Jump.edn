@@ -1,0 +1,210 @@
+{:type :effects-cell,
+ :name "Jump",
+ :data
+ {:name "Jump",
+  :items
+  [{:id #uuid "1ff226a8-d588-3630-a99a-211b41739ba7",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:y 0.0, :x -0.6},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:y 0.0, :x -0.6}}
+      {:position 0.125,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.4285714285714286}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.2571428571428572}}
+      {:position 0.375,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.08571428571428577}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.08571428571428569}}
+      {:position 0.625,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.25714285714285723}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.4285714285714285}}
+      {:position 0.875, :interpolation :step, :params {:y 0.0, :x 0.6}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.6}}],
+     :edge-behavior :clamp,
+     :period 8.0,
+     :driver :time}}
+   {:id #uuid "850d9323-9b8e-310d-be5f-cc4896e0cf9c",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:x 0.0, :y 0.05714285714285708},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:x 0.0, :y 0.05714285714285708}}
+      {:position 0.125,
+       :interpolation :step,
+       :params {:x 0.0, :y 0.17142857142857146}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:x 0.0, :y 0.2857142857142857}}
+      {:position 0.375, :interpolation :step, :params {:x 0.0, :y 0.4}}
+      {:position 0.5, :interpolation :step, :params {:x 0.0, :y -0.4}}
+      {:position 0.625,
+       :interpolation :step,
+       :params {:x 0.0, :y -0.28571428571428575}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:x 0.0, :y -0.17142857142857146}}
+      {:position 0.875,
+       :interpolation :step,
+       :params {:x 0.0, :y -0.057142857142857155}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:x 0.0, :y 0.05714285714285708}}],
+     :edge-behavior :clamp,
+     :period 8.0,
+     :driver :time}}
+   {:id #uuid "5adf106f-481d-3aa9-963b-f2927b793c52",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:y 0.0, :x 0.05714285714285708},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.05714285714285708}}
+      {:position 0.125,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.17142857142857146}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.2857142857142857}}
+      {:position 0.375, :interpolation :step, :params {:y 0.0, :x 0.4}}
+      {:position 0.5, :interpolation :step, :params {:y 0.0, :x -0.4}}
+      {:position 0.625,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.28571428571428575}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.17142857142857146}}
+      {:position 0.875,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.057142857142857155}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.05714285714285708}}],
+     :edge-behavior :clamp,
+     :period 8.0,
+     :driver :time}}
+   {:id #uuid "55431ced-1770-30be-b3c6-f6dcbe52820c",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:x 0.0, :y 0.13333333333333328},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:x 0.0, :y 0.13333333333333328}}
+      {:position 0.25, :interpolation :step, :params {:x 0.0, :y 0.4}}
+      {:position 0.5, :interpolation :step, :params {:x 0.0, :y -0.4}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:x 0.0, :y -0.13333333333333336}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:x 0.0, :y 0.13333333333333328}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :time}}
+   {:id #uuid "d1f6bb00-0d3c-3afb-9a57-481b99866985",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:y 0.0, :x -0.13333333333333328},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.13333333333333328}}
+      {:position 0.25, :interpolation :step, :params {:y 0.0, :x -0.4}}
+      {:position 0.5, :interpolation :step, :params {:y 0.0, :x 0.4}}
+      {:position 0.75,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.13333333333333336}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.13333333333333328}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :time}}
+   {:id #uuid "77b9893e-c943-3e4d-ad80-b3592e07a0a2",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:x 0.0, :y -0.2},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:x 0.0, :y -0.2}}
+      {:position 0.5, :interpolation :step, :params {:x 0.0, :y 0.2}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:x 0.0, :y -0.2}}],
+     :edge-behavior :clamp,
+     :period 2.0,
+     :driver :time}}
+   {:id #uuid "454f1d2e-091a-3109-80cd-24b013a85e5c",
+    :type :effect,
+    :effect-id :scale,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x-scale 0.75, :y-scale 0.75, :uniform? false, :smart? false}}]}}

@@ -8,13 +8,13 @@
   (:require
    [cljfx.api :as fx]
    [laser-show.subs :as subs]
-   [laser-show.views.components.cue-browser :as cue-browser]
+   [laser-show.views.components.file-browser :as file-browser]
    [laser-show.views.components.grid-tab :as grid-tab]
    [laser-show.views.components.grid-cell :as grid-cell]
    [laser-show.views.components.target-control :as target-control]))
 
 (defn grid-tab
-  "The cue grid tab: the cue browser on its left while open, a column's number sets its
+  "The cue grid tab: the file browser on its left while open, a column's number sets its
    default target."
   [{:keys [fx/context]}]
   (cond-> {:fx/type :border-pane
@@ -26,7 +26,7 @@
                     :header-extra {:fx/type :h-box
                                    :alignment :center-right
                                    :spacing 8
-                                   :children [{:fx/type cue-browser/toggle-button}]}
+                                   :children [{:fx/type file-browser/toggle-button}]}
                     :header-text "Cue Grid"
                     :hint-text "Click: play or stop · Double-click or right-click: edit · Drag: move"}}
-    (fx/sub-ctx context subs/browser-open?) (assoc :left {:fx/type cue-browser/cue-browser})))
+    (fx/sub-ctx context subs/browser-open?) (assoc :left {:fx/type file-browser/file-browser})))

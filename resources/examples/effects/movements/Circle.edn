@@ -1,0 +1,37 @@
+{:type :effects-cell,
+ :name "Circle",
+ :data
+ {:name "Circle",
+  :items
+  [{:id #uuid "a727f379-3f90-3ace-abda-de4bb0bcd38e",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x
+     {:type :sine,
+      :min 0.5,
+      :max -0.5,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y 0.0}}
+   {:id #uuid "f021ff72-36e0-349a-8b5c-407e2b6e83ca",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x 0.0,
+     :y
+     {:type :sine,
+      :min 0.5,
+      :max -0.5,
+      :period 8.0,
+      :phase 0.25,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}

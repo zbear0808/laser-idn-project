@@ -1,0 +1,21 @@
+{:type :effects-cell,
+ :name "L / R",
+ :data
+ {:name "L / R",
+  :items
+  [{:id #uuid "bd7f9aa4-3245-3de9-bb26-4410503b0b65",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x
+     {:type :sine,
+      :min 0.7,
+      :max -0.7,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y 0.0}}]}}

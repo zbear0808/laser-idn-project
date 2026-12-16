@@ -1,0 +1,31 @@
+{:type :effects-cell,
+ :name "Pink White",
+ :data
+ {:name "Pink White",
+  :items
+  [{:id #uuid "1d48432b-98a0-30d8-92bf-7fa0c362a21d",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 0.0, :blue 0.5019607843137255},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

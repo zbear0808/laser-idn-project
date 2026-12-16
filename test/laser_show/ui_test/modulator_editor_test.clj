@@ -803,6 +803,28 @@
   (is (ui/wait-for! #(and (= "Forward" (shown "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
       "moving, its Period and Unit show"))
 
+(deftest repeats-and-scroll-show-for-a-spatial-driver-test
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                       {:active? false
+                        :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
+                                 :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
+                                                      :loop-mode :loop :edge-behavior :clamp :normalize? true
+                                                      :repeats 1.0 :scroll 0.0 :selected-keyframe 0
+                                                      :keyframes [{:position 0.0 :params {:amount 0.0}}
+                                                                  {:position 1.0 :params {:amount 1.0}}]}}]})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (is (ui/wait-for! #(= 1.0 (spinner-value "#keyframe-repeats"))))
+  (is (= 0.0 (spinner-value "#keyframe-scroll")))
+  (is (nil? (ui/first-node "#keyframe-time-unit")) "no Unit while it stays still")
+  (let [setting #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator %])
+        ^Spinner repeats (ui/first-node "#keyframe-repeats")
+        ^Spinner scroll (ui/first-node "#keyframe-scroll")]
+    (ui/on-fx-thread #(.increment repeats))
+    (is (ui/wait-for! #(== 1.25 (setting :repeats))) "a step of Repeats is stored")
+    (ui/on-fx-thread #(.decrement scroll))
+    (is (ui/wait-for! #(== -0.05 (setting :scroll))) "and of Scroll, down past 0")
+    (is (ui/wait-for! #(some? (ui/first-node "#keyframe-time-unit"))) "scrolling, its Unit shows")))
+
 (deftest a-knob-on-max-follows-the-cc-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
   (ui/wait-for! #(some? (ui/first-node "#mod-knob-amount-max")))

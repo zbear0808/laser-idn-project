@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "Magenta",
+ :data
+ {:name "Magenta",
+  :items
+  [{:id #uuid "982e5cbc-b07c-329c-90ab-e56399afd440",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 0.0, :blue 1.0}}]}}

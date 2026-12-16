@@ -1,0 +1,35 @@
+{:type :effects-cell,
+ :name "Black FX",
+ :data
+ {:name "Black FX",
+  :items
+  [{:id #uuid "a727f379-3f90-3ace-abda-de4bb0bcd38e",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.996078431372549},
+    :keyframe-modulator
+    {:repeats 8.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.6000000238418579,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.400390625,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.5, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.599609375,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

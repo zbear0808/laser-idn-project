@@ -48,7 +48,7 @@
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.offline-render :as offline-render]
-            [laser-show.state.cue-file :as cue-file]
+            [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording-capture :as recording-capture])
@@ -618,25 +618,25 @@
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 
-(defn- effect-cue-file-read
-  [{:keys [path on-result]} dispatch]
-  (async/submit! dispatch {:task :cue-file/read
+(defn- effect-cell-file-read
+  [{:keys [kind path on-result]} dispatch]
+  (async/submit! dispatch {:task :cell-file/read
                            :on :pool
-                           :work #(cue-file/read-file path)
+                           :work #(cell-file/read-file kind path)
                            :done #(merge on-result %)
                            :failed #(assoc on-result :error (str "Couldn't read " path ": " (u/error-text %) "."))
                            :level :warn
-                           :message (str "Couldn't read the cue file " path)}))
+                           :message (str "Couldn't read the file " path)}))
 
-(defn- effect-cue-file-write
-  [{:keys [folder cell on-result]} dispatch]
-  (async/submit! dispatch {:task :cue-file/write
+(defn- effect-cell-file-write
+  [{:keys [kind folder cell on-result]} dispatch]
+  (async/submit! dispatch {:task :cell-file/write
                            :on :pool
-                           :work #(cue-file/write! folder cell)
+                           :work #(cell-file/write! kind folder cell)
                            :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't save the cue in " folder ": " (u/error-text %) "."))
+                           :failed #(assoc on-result :error (str "Couldn't save in " folder ": " (u/error-text %) "."))
                            :level :warn
-                           :message (str "Couldn't save a cue in " folder)}))
+                           :message (str "Couldn't save a cell in " folder)}))
 
 (defn- effect-browser-list
   [requests dispatch]
@@ -645,7 +645,7 @@
                              :on :pool
                              :work #(if (examples/browser-path? path)
                                       (examples/list-folder path)
-                                      (cue-file/list-folder path))
+                                      (cell-file/list-folder path))
                              :done #(merge on-result %)
                              :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
                              :level :warn
@@ -860,8 +860,8 @@
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
     :ilda/write effect-ilda-write
-    :cue-file/read effect-cue-file-read
-    :cue-file/write effect-cue-file-write
+    :cell-file/read effect-cell-file-read
+    :cell-file/write effect-cell-file-write
     :browser/list effect-browser-list
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit

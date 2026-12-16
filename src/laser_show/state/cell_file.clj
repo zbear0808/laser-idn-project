@@ -1,12 +1,13 @@
-(ns laser-show.state.cue-file
-  "One cue saved as a plain EDN file (plans/2026-12-13-cue-browser/00-plan.md P2): the
-   clip a copy makes, with the cue's :name, and :ilda-files {sha file-name} naming the
-   .ild files it plays, which sit beside it in its folder. A read runs the clipboard's
-   checks (clipboard/<-system-text, payload) and reads each .ild, which must have the
-   sha the cue names. A save never writes over a file, whatever the case of its name."
+(ns laser-show.state.cell-file
+  "A grid cell saved as a plain EDN file (plans/2026-12-13-cue-browser/00-plan.md P2): a cue,
+   the clip a copy makes with :ilda-files {sha file-name} naming the .ild files beside it
+   it plays (each read must have that sha), or an effects cell, {:type :effects-cell :name
+   :data}, saved and loaded off. A read runs the clipboard's checks (clipboard/<-system-text,
+   payload); a save never writes over a file, whatever the case of its name."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
@@ -26,11 +27,24 @@
 
 (def ^:private fallback-name "Cue")
 
+(def ^:private effects-fallback-name "Effects")
+
 (defn cue-name
   "A cue's name for a file or a list: its cell's label (cue-chains/label), \"Cue\" when blank."
   [cell]
   (let [text (cue-chains/label (assoc (cue-chains/grid-content cell) :name (:name cell)))]
     (if (str/blank? text) fallback-name text)))
+
+(defn effects-name
+  "An effects cell's name for a file or a list: its :name, else its first effect's id as
+   words, \"Effects\" when it has neither."
+  [cell]
+  (let [named (:name cell)
+        first-id (some :effect-id (:leaves (chains/stored-effect-content (:items cell))))]
+    (cond
+      (and (string? named) (not (str/blank? named))) named
+      (keyword? first-id) (str/replace (name first-id) "-" " ")
+      :else effects-fallback-name)))
 
 (defn- file-stem
   [text]
@@ -60,6 +74,11 @@
   [cell name ilda-files]
   {:type :cue-chain :name name :data cell :ilda-files ilda-files})
 
+(defn effects-doc
+  "The map an effect file holds: {:type :effects-cell :name :data cell}, the cell off."
+  [cell name]
+  {:type :effects-cell :name name :data (dissoc cell :active?)})
+
 (defn- bare-file-name? [n]
   (and (string? n)
        (not (str/blank? n))
@@ -81,6 +100,7 @@
     (cond
       (nil? clip) {:error (str file-name " isn't a cue.")}
       (clipboard/timeline-clip? clip) {:error (str file-name " holds a timeline. Timeline shows live in the Shows tab.")}
+      (= :effects-cell (:type clip)) {:error (str file-name " holds effects: drop it on the effects grid.")}
       (nil? cell) {:error (str file-name " holds no cue.")}
       (not (string-map? ilda-names)) {:error (str file-name " doesn't say which .ild files beside it it plays.")}
       :else (if-let [missing (seq (remove (set (keys ilda-names)) (keys played)))]
@@ -89,6 +109,20 @@
               {:cell cell
                :name (if (string? (:name clip)) (:name clip) (cue-name cell))
                :ilda-files (select-keys ilda-names (keys played))}))))
+
+(defn effects-of
+  "{:cell :name} of an effect file's text, the cell off, or {:error text}: the clip an
+   effects cell's copy makes (clipboard/<-system-text). file-name is the file's, for
+   the errors."
+  [text file-name]
+  (let [clip (clipboard/<-system-text text)
+        cell (some-> clip (clipboard/payload :effects-cell))]
+    (cond
+      (nil? clip) {:error (str file-name " isn't an effects cell.")}
+      (= :cue-chain (:type clip)) {:error (str file-name " holds a cue: drop it on the cue grid.")}
+      (nil? cell) {:error (str file-name " holds no effects.")}
+      :else {:cell (assoc cell :active? false)
+             :name (if (string? (:name clip)) (:name clip) (effects-name cell))})))
 
 (defn- names-in [^File folder]
   (set (some->> (.list folder) seq)))
@@ -133,10 +167,7 @@
       (finally
         (Files/deleteIfExists (.toPath tmp))))))
 
-(defn write!
-  "Save cell into folder as <its name>.edn, beside it each ILDA file it plays (one there
-   with the same bytes is used, not copied). {:path :name}, or {:error text}: the store
-   lacks some file's bytes (persistent/save-problem), or the folder can't be written."
+(defn- write-cue!
   [folder cell]
   (let [dir (io/file folder)
         name (cue-name cell)
@@ -162,6 +193,28 @@
           (doseq [^File f @!copied] (Files/deleteIfExists (.toPath f)))
           {:error (str "Couldn't save " name " in " (.getName dir) ": " (u/error-text e) ".")})))))
 
+(defn- write-effects!
+  [folder cell]
+  (let [dir (io/file folder)
+        name (effects-name cell)]
+    (try
+      (.mkdirs dir)
+      (let [placed (write-edn! dir (names-in dir) (file-stem name)
+                               (ser/serialize (effects-doc cell name) :pretty? true))]
+        {:path (str (io/file dir placed)) :name name})
+      (catch Exception e
+        (log/warn e "Couldn't save the effects" name "in" folder)
+        {:error (str "Couldn't save " name " in " (.getName dir) ": " (u/error-text e) ".")}))))
+
+(defn write!
+  "Save cell (:kind :cue, or :effect for an effects cell) into folder as <its name>.edn, a cue's
+   ILDA files beside it (the same bytes there are used). {:path :name}, or {:error text}: the
+   store lacks some file's bytes (persistent/save-problem), or the folder can't be written."
+  [kind folder cell]
+  (case kind
+    :cue (write-cue! folder cell)
+    :effect (write-effects! folder cell)))
+
 (defn- read-ilda
   [^File folder sha file-name]
   (let [file (io/file folder file-name)
@@ -173,30 +226,47 @@
       (not= sha (get-in result [:file :sha])) {:error (str file-name " in " (.getName folder) " isn't the file it plays.")}
       :else nil)))
 
-(defn- cue-text
+(defn- cell-text
   [^File file]
   (when (and (.isFile file) (<= (.length file) (long clipboard/max-system-text-length)))
     (slurp file)))
 
+(defn- read-cue
+  [^File file text]
+  (let [file-name (.getName file)
+        {:keys [error ilda-files] :as cue} (cue-of text file-name)]
+    (or (when error cue)
+        (some (fn [[sha ild]]
+                (when-let [{e :error} (read-ilda (.getParentFile (.getAbsoluteFile file)) sha ild)]
+                  {:error (str "Couldn't load " file-name ": " e)}))
+              ilda-files)
+        (select-keys cue [:cell :name]))))
+
 (defn read-file
-  "The cue in the cue file at path: {:cell :name}, its ILDA files read into the store, or
-   {:error text} saying why not (cue-of, a .ild missing or changed, unreadable or too long)."
-  [path]
+  "The cell in the file at path, of kind :cue or :effect: {:cell :name}, a cue's ILDA
+   files read into the store, or {:error text} saying why not (cue-of or effects-of, a
+   .ild missing or changed, unreadable or too long)."
+  [kind path]
   (let [file (io/file path)
         file-name (.getName file)]
     (try
-      (if-let [text (cue-text file)]
-        (let [{:keys [error ilda-files] :as cue} (cue-of text file-name)]
-          (or (when error cue)
-              (some (fn [[sha ild]]
-                      (when-let [{e :error} (read-ilda (.getParentFile (.getAbsoluteFile file)) sha ild)]
-                        {:error (str "Couldn't load " file-name ": " e)}))
-                    ilda-files)
-              (select-keys cue [:cell :name])))
-        {:error (str file-name " is too long to be a cue, or isn't a file.")})
+      (if-let [text (cell-text file)]
+        (case kind
+          :cue (read-cue file text)
+          :effect (effects-of text file-name))
+        {:error (str file-name " is too long to be a " (if (= :cue kind) "cue" "cell") ", or isn't a file.")})
       (catch Exception e
-        (log/warn e "Couldn't read the cue file" path)
+        (log/warn e "Couldn't read the file" path)
         {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))))
+
+(defn- edn-kind
+  [^File file]
+  (try
+    (when-let [text (cell-text file)]
+      (cond
+        (nil? (:error (cue-of text (.getName file)))) :cue
+        (nil? (:error (effects-of text (.getName file)))) :effect))
+    (catch Exception _ nil)))
 
 (defn- kind-of
   [^File file]
@@ -207,19 +277,12 @@
       (str/ends-with? n ilda-extension) :ilda
       (str/ends-with? n ".svg") :svg
       (str/ends-with? n ".zip") :show
-      (str/ends-with? n extension) :cue)))
-
-(defn- cue-entry?
-  [^File file]
-  (try
-    (when-let [text (cue-text file)]
-      (nil? (:error (cue-of text (.getName file)))))
-    (catch Exception _ false)))
+      (str/ends-with? n extension) (edn-kind file))))
 
 (defn list-folder
-  "{:entries [{:name :kind :path}]} of folder's folders, cue .edns (cue-of), .ilds, .svgs and
-   show .zips, folders first, then by name, hidden and other files left out; {:error text}
-   when it isn't there or can't be read."
+  "{:entries [{:name :kind :path}]} of folder's folders, cue and effect .edns (cue-of,
+   effects-of: :cue, :effect), .ilds, .svgs and show .zips, folders first, then by name,
+   hidden and other files left out; {:error text} when it isn't there or can't be read."
   [folder]
   (let [dir (io/file folder)
         files (when (.isDirectory dir) (.listFiles dir))]
@@ -230,7 +293,6 @@
                            (remove #(str/starts-with? (.getName ^File %) "."))
                            (keep (fn [^File f]
                                    (when-let [kind (kind-of f)]
-                                     (when (or (not= :cue kind) (cue-entry? f))
-                                       {:name (.getName f) :kind kind :path (str f)}))))
+                                     {:name (.getName f) :kind kind :path (str f)})))
                            (sort-by (juxt #(if (= :folder (:kind %)) 0 1) #(str/lower-case (:name %))))
                            vec)})))
