@@ -209,7 +209,7 @@
 
 (def ^:private friday-hardware
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :unit-id unit-l
-                                       :stable-id [:unit unit-l 1] :enabled? true :scan-rate 30000
+                                       :stable-id [:unit unit-l 1] :enabled? true :scan-rate 30000 :lead-ms 80
                                        :zone-groups [:graphics] :exclude-from-all? false :tags #{:graphics}
                                        :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked [[-0.2 -0.2 0.2 0.2]]}}
                 :projector-10-0-0-9-1 {:name "SR Beam" :host "10.0.0.9" :port 7255 :service-id 1
@@ -246,9 +246,9 @@
     (testing "a laser already here keeps its id, address and On, and takes everything else from the show"
       (is (= {:host "10.0.0.57" :port 7300 :service-id 1 :stable-id [:unit unit-l 1]}
              (select-keys laser [:host :port :service-id :stable-id])))
-      (is (= {:name "Laser L" :enabled? false :scan-rate 30000 :zone-groups [:graphics] :tags #{:graphics}
+      (is (= {:name "Laser L" :enabled? false :scan-rate 30000 :lead-ms 80 :zone-groups [:graphics] :tags #{:graphics}
               :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked [[-0.2 -0.2 0.2 0.2]]}}
-             (select-keys laser [:name :enabled? :scan-rate :zone-groups :tags :safety])))
+             (select-keys laser [:name :enabled? :scan-rate :lead-ms :zone-groups :tags :safety])))
       (is (= [:corner-pin] (mapv :effect-id (get-in set-up [:chains :projector-effects :projector-10-0-0-57-1 :items])))
           "and its calibration"))
     (testing "matched by address: the same"
