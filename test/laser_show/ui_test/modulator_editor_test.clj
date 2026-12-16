@@ -853,9 +853,10 @@
   (is (ui/wait-for! #(= {:type :triangle :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
       "Max follows a Triangle over the knob's range")
   (is (ui/wait-for! #(= "△ Triangle" (shown "#modulator-type-amount-max"))))
-  (is (some? (ui/first-node "#modulator-amount-max-period")) "with its own Period")
-  (is (nil? (ui/first-node "#modulator-amount-max-spread")) "and no Spread: a setting's wave doesn't spread")
-  (is (nil? (ui/first-node "#mod-knob-amount-max-phase")) "nor a knob of its own")
+  (is (ui/wait-for! #(some? (ui/first-node "#modulator-amount-max-period"))) "with its own Period")
+  (is (ui/wait-for! #(nil? (ui/first-node "#modulator-amount-max-spread"))) "and no Spread: a setting's wave doesn't spread")
+  (is (ui/wait-for! #(= 1 (count (ui/query-all "#mod-knob-amount-phase"))))
+      "nor a knob of its own: the one Phase ∿ is the outer Sine's (a nested one would take the same id)")
   (let [robot (ui/robot)]
     (ui/fill! robot "#modulator-amount-max-period-field" "4")
     (ui/submit! robot "#modulator-amount-max-period-field"))

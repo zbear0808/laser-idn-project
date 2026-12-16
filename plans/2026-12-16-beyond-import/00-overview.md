@@ -32,3 +32,19 @@ The owner asked (2026-12-16) to build everything in the converter-gaps survey (p
 | C6 | `beyond-import/abstraction` | NEW generator and preset, its bank tab entry, tests | `c6-abstraction.md` | its tests, `registry-property-test`, `effects-pin-test` | the probe's measurement |
 
 Shared lane context: [brief-lanes.md](brief-lanes.md). The integrator merges the lanes into `beyond-import/integration`, reviews the whole diff, runs the gate, lands it (the `integrate` skill), and then the proj-beyond-fb mapping lane writes these features from BEYOND content.
+
+## As built: review fixes
+
+Lane `beyond-import/fixes` (from `beyond-import/integration` 19501116), the findings of `debug-output/review-a.md` and `review-b.md`.
+- **A2, B-N8** 8841b073: modulator-editor-test counts the one `#mod-knob-amount-phase` (a nested knob would take that id), and every UI check after Triangle waits. Red: with the `(not setting?)` gate removed, the count times out.
+- **A3** 4e1cdd76: C5's invariant now says text in a setting wave throws and `make-effect-transducer`'s catch takes it.
+- **B-S1** e79ed378: refs' `update-held` takes the action type; `move-cue` and `remove-cue` call it with `:trigger-cue`; grid's `move-holds` is gone. Red: refs-test (3), grid-trigger-test/a-cleared-held-cue-lets-go-of-its-pad-test (2). grid-trigger-test's `mouse` loses its `:or` (B-N8).
+- **B-N1** baa2e620: a point after a non-finite one starts no segment. Red: shape-test (6). Contact sheets `debug-output/fixes-clip-before.png`, `fixes-clip-after.png`: a finite line the same; a NaN mid-line no longer lights past Keep inside's x ≤ 0.
+- **B-N2** a5906f32: Clip's editor reads each bound with `finite-in-spec`. Red: effect-param-ui-test (corners at −9 and 7).
+- **B-N3, B-N8** 7145e15a: `dd/make-drag-done-handler drag-type on-end` dispatches on-end with the drag payload's cell, the same fn for the same arguments (memoized); `with-drag-end` is gone. Red: NEW grid-cell-test. cljfx keeps one EventHandler and swaps its fn, so the old one was never stale: this is the docstring's promise kept. grid-test's held-pad drag now starts its drag (the release reads the active drag) and releases its press.
+- **B-N4** 0e335e68: `trigger-mode` is `state.extractors/trigger-mode`; `pointer-action` is NEW `input.pointer/action` (vibes, grid, zone-step, latching); the main window sends `:trigger/window-focus`, which retires the `:pad` holds in place and dispatches `:vibe/release-all :only :pad`. grid no longer requires the vibes handler, nor triggers the grid's. Retiring in place, not by a dispatched `:trigger/retire`, keeps triggers-test's performer-events list as it is.
+- **B-N5** 1417d1c8: the ⇄ glyph consumes a touch press. Red: step-grid-test/a-touch-on-the-steps-glyph-plays-no-held-cue-test.
+- **B-N7** f58d6aaf: `modulation/knob-categories`, read by `knob?` and the cue Speed's selector.
+
+Tests, focused, green: refs, grid-trigger, grid-handlers, triggers, vibes, latching, zone-step-handlers, views perform, shape, effect-param-ui, drag-preview, modulation, modulator-param-control, grid-cell, drag-drop-cell, grid-tab, comments, or-defaults; UI dark-controls, compact-editors, modulator-editor, cue-speed, step-grid, grid, testfx, perform. kondo and the reflection check clean.
+Left: B-N6 went with the C2 revert; review B's remaining risks (a real mouse drag's release against DRAG_DONE; a held pad's node removed mid-hold) stay manual. `c4-held.md` still names `:vibe/window-focus` and `vibes/pointer-action` as built then.

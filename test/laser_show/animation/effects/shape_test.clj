@@ -380,6 +380,12 @@
   (is (= (clip l2 {:x-max 0.0}) (clip l2 {:x-max 0.0 :x-min ##Inf})))
   (is (= (clip l2 {:x-max 2.0 :x-min -0.25}) (clip l2 {:x-max 7.0 :x-min -0.25})) "past its range is its end"))
 
+(deftest clip-cuts-no-segment-from-a-point-that-is-not-finite-test
+  (doseq [bad [##NaN ##Inf ##-Inf]
+          [params kept] [[{:x-max 0.0} (dark 0.5 0.0)] [{:x-max 0.0 :mode :outside} (lit 0.5 0.0)]]]
+    (let [out (clip [(lit -0.5 0.0) [bad 0.0 1.0 1.0 1.0] (lit 0.5 0.0)] params)]
+      (is (= kept (last out)) (str "after x " bad ", the point is a dot, kept or dark by where it is " (pr-str params))))))
+
 (deftest clip-keyframes-move-the-rectangle-test
   (let [at-beat #(cue-timing/get-cue-timing-context {:accumulated-beats % :accumulated-ms (* 500.0 %) :phase-offset 0.0} 120.0)
         keyed (fn [mode]

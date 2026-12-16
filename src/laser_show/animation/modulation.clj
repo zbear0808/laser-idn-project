@@ -65,12 +65,17 @@
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
+(def knob-categories
+  "The categories of modulator a cue's Speed may follow (knob?): :external,
+   a MIDI CC, an OSC value or a Fader."
+  #{:external})
+
 (defn knob?
   "Is v a config a cue's Speed can follow: a MIDI CC, an OSC value or a
-   Fader (category :external)?"
+   Fader (knob-categories)?"
   [v]
   (and (modulator-config? v)
-       (= :external (:category (reg/get-modulator (:type v))))))
+       (contains? knob-categories (:category (reg/get-modulator (:type v))))))
 
 (def setting-categories
   "The categories of modulator a modulator's setting may follow (with-knobs):
