@@ -10,7 +10,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
-            [laser-show.routing.zone-patterns :as zone-patterns]))
+            [laser-show.routing.reroute :as reroute]))
 
 (def blocked-events
   "The events the show lock refuses, each a routed event
@@ -38,7 +38,7 @@
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
     :shows/set-sync :shows/request-delete :shows/delete
-    :zone-patterns/new-cell :zone-patterns/add-cue-reroute :zone-patterns/remove-cue-reroute
+    :reroute/new-cell :reroute/add-to-cue :reroute/remove-from-cue
     :zone-step/clear-control
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row
@@ -60,12 +60,12 @@
    (and (keyword? type)
         (contains? chain-edit-namespaces (namespace type))
         (case domain
-          :cue-zone-patterns true
+          :cue-reroutes true
           :effect-chains (let [path (if (contains? instance-addressed type)
                                       (chain-helpers/resolve-effect-instance-path state event)
                                       effect-path)]
                            (and (sequential? path)
-                                (contains? zone-patterns/zone-stage-ids
+                                (contains? reroute/zone-stage-ids
                                            (:effect-id (get-in state (into [:chains :effect-chains entity-key :items] path))))))
           false))))
 

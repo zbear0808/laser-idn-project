@@ -480,7 +480,7 @@
 (defn- circle-cue
   [& reroutes]
   {:items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]
-   :zone-patterns (vec reroutes)})
+   :reroutes (vec reroutes)})
 
 (defn- at-beats
   [beats]
@@ -615,11 +615,11 @@
       (fn []
         (output-errors/clear!)
         (is (= {:auto/right P} (render-with (circle-cue broken good) 1.0 1.0)) "the broken one is skipped, the next one runs")
-        (is (some? (get (output-errors/snapshot) [:zone-patterns :cue :broken])) "reported under its id")
+        (is (some? (get (output-errors/snapshot) [:reroutes :cue :broken])) "reported under its id")
         (is (= {:all P} (render-with (circle-cue broken) 1.0 1.0)) "alone: the frames as they were")
         (testing "a cell's too"
           (is (= {:all P} (render-with (circle-cue) 1.0 1.0 :cells [{:cell [2 1] :effect (assoc broken :id :cell-broken)}])))
-          (is (some? (get (output-errors/snapshot) [:zone-patterns :effects :cell-broken]))))
+          (is (some? (get (output-errors/snapshot) [:reroutes :effects :cell-broken]))))
         (output-errors/clear!)))))
 
 (deftest unregistered-cue-stage-item-is-skipped-quietly-test
@@ -628,7 +628,7 @@
         good (reroute-fx :good {:all :auto/right})]
     (output-errors/clear!)
     (is (= {:auto/right P} (render-with (circle-cue gone good) 1.0 1.0)) "the next one runs")
-    (is (nil? (get (output-errors/snapshot) [:zone-patterns :cue :gone])) "as a cell's is: skipped, not reported")
+    (is (nil? (get (output-errors/snapshot) [:reroutes :cue :gone])) "as a cell's is: skipped, not reported")
     (output-errors/clear!)))
 
 (deftest a-loop-that-doesnt-play-doesnt-wrap-the-windows-test
@@ -658,7 +658,7 @@
 
 (deftest no-reroute-renders-as-before-test
   (let [cue (circle-cue)
-        plain (frame-service/generate-frames-by-zone (dissoc cue :zone-patterns) (at-beats 1.0) {})
+        plain (frame-service/generate-frames-by-zone (dissoc cue :reroutes) (at-beats 1.0) {})
         stage-calls (atom 0)
         reroute-def (effects/get-effect :reroute)]
     (swap! effects/!effect-registry assoc :reroute

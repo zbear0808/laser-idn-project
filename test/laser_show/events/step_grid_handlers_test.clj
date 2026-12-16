@@ -542,7 +542,7 @@
                      {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session}]]
         (is (unchanged? second-press event) (pr-str (dissoc event :cue-key)))))
     (testing "closing a different window leaves the press alone"
-      (is (= g2 (history/gesture-id (:history (pipeline/run-event second-press {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor}))))))
+      (is (= g2 (history/gesture-id (:history (pipeline/run-event second-press {:event/type :ui/close-dialog :dialog-id :reroute-editor}))))))
     (testing "a slider's press after it seals it; the grid press's events then do nothing"
       (let [slider (pipeline/run-event second-press {:event/type :history/begin-transaction :label "Adjust Rate"
                                                      :source-id [:slider :rate] :history/gesture-id g3})]

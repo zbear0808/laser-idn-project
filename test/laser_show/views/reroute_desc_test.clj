@@ -1,4 +1,4 @@
-(ns laser-show.views.zone-patterns-desc-test
+(ns laser-show.views.reroute-desc-test
   "A cue's Reroute as the views describe it for a state (test-support.desc):
    the cue editor's footer has no Pattern chip, and its Reroute chip says what
    it moves."
@@ -20,13 +20,13 @@
                                                   {:fx/type cue-editor/cue-chain-editor-dialog})
                                      "cue-reroute-chip"))
         s0 (desc/starter-state)
-        with (fn [fx] (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns] [fx]))
+        with (fn [fx] (assoc-in s0 [:chains :cue-chains [0 0] :reroutes] [fx]))
         rr {:id #uuid "00000000-0000-0000-0000-0000000000e5" :effect-id :reroute :enabled? true
             :params {:table {:auto/right :auto/even :auto/left :auto/odd}}}]
     (is (= "None" (:text (open s0))))
-    (is (= {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
+    (is (= {:event/type :reroute/add-to-cue :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
     (is (= "Left → Odd, Right → Even" (:text (open (with rr)))))
-    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
+    (is (= {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key [0 0]}}
            (:on-action (open (with rr))))
         "one: a click opens it")
     (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")

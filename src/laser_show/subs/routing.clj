@@ -8,7 +8,7 @@
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
             [laser-show.timeline.shows :as shows]))
@@ -126,12 +126,12 @@
                        (key-column k)))
 
 (defn cue-reroute
-  "The first Reroute among the :zone-patterns of the cue playing under
+  "The first Reroute among the :reroutes of the cue playing under
    playback key k (a grid cell's [col row] or a show's [:show id]), and
    where: {:effect-path [i] :effect fx}, or nil."
   [context k]
-  (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
-    (when-let [i (zone-patterns/stage-index items)]
+  (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :reroutes))]
+    (when-let [i (reroute/stage-index items)]
       {:effect-path [i] :effect (nth items i)})))
 
 (defn- steps-world

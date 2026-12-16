@@ -16,7 +16,7 @@
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.routing.zone-remap :as zone-remap]))
 
 (defn make-test-frame
@@ -610,7 +610,7 @@
     (is (effects/zone-stage-effect? reroute))
     (is (= frame (into [] ((:apply-transducer reroute) 0.0 120.0 {} {:point-count 2}) frame))
         "as a point effect it is identity: nothing reads it there")
-    (is (= zone-patterns/reroute-parameters (:parameters reroute)))
+    (is (= reroute/parameters (:parameters reroute)))
     (is (= zone-remap/run-reroute (:run-zones reroute)) "the stage runs it")
     (is (= {:renderer :reroute} (:ui-hints reroute)))
     (is (= [:reroute] (mapv :id (filter effects/zone-stage-effect? (effects/list-effects)))) "the zone stage's one effect")
@@ -621,7 +621,7 @@
   (let [state {:projectors {:p1 {:name "P1" :host "10.0.0.1"} :p2 {:name "P2" :host "10.0.0.2"}}
                :zone-groups {:crowd {:name "Crowd"}}}
         table {:table {:auto/left :crowd :crowd :auto/right}}]
-    (is (= (zone-patterns/reroute-reach table) ((:reach (effects/get-effect :reroute)) state table)))
+    (is (= (reroute/reach table) ((:reach (effects/get-effect :reroute)) state table)))
     (is (every? (comp fn? :reach) (filter effects/zone-stage-effect? (effects/list-effects)))
         "every zone-stage effect says where it can send pictures")
     (is (not-any? :reach (remove effects/zone-stage-effect? (effects/list-effects))) "a point effect sends none anywhere")))

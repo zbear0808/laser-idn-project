@@ -193,7 +193,7 @@
             "the point effects keep their identity, the literal in them too")
         (is (= :auto.laser/a (get-in cells' [3 :id])))))
     (testing "the owners: a cue's Reroutes are the cue's, an effect cell's its cell's"
-      (let [cues {[2 0] {:items [] :zone-patterns cue-reroutes}
+      (let [cues {[2 0] {:items [] :reroutes cue-reroutes}
                   [5 5] {:target :graphics :items []}}
             cells {[2 0] {:active? false :items cell-items}
                    [0 3] {:active? true :items [{:effect-id :scale :params {}}]}}]
@@ -210,13 +210,13 @@
         (is (= #{[2 0]} (refs/effect-cells-using cells :auto.laser/a)))
         (is (= #{} (refs/effect-cells-using cells :graphics)))))
     (testing "a show: re-pointed in both grids, everything else as it was"
-      (let [state {:chains {:cue-chains {[2 0] {:items [] :zone-patterns cue-reroutes}
+      (let [state {:chains {:cue-chains {[2 0] {:items [] :reroutes cue-reroutes}
                                          [5 5] {:target :graphics :items []}}
                             :effect-chains {[2 0] {:active? false :items cell-items}
                                             [0 3] {:active? true :items [{:effect-id :scale :params {}}]}}}}
             after (refs/replace-refs state {:auto.laser/a :auto.laser/b})]
-        (is (not (names? (get-in after [:chains :cue-chains [2 0] :zone-patterns]) :auto.laser/a)))
-        (is (= {:auto.laser/b :auto/left} (get-in after [:chains :cue-chains [2 0] :zone-patterns 1 :params :table])))
+        (is (not (names? (get-in after [:chains :cue-chains [2 0] :reroutes]) :auto.laser/a)))
+        (is (= {:auto.laser/b :auto/left} (get-in after [:chains :cue-chains [2 0] :reroutes 1 :params :table])))
         (is (identical? (get-in state [:chains :cue-chains [5 5]]) (get-in after [:chains :cue-chains [5 5]])))
         (is (identical? (get-in state [:chains :effect-chains [0 3]]) (get-in after [:chains :effect-chains [0 3]])))
         (is (identical? (get-in state [:chains :cue-chains [2 0] :items]) (get-in after [:chains :cue-chains [2 0] :items])))
@@ -293,12 +293,12 @@
   (testing "its refs are read where they are written"
     (is (= #{:a :b :d} (stage-refs [(reroute {:a :b "text" :c :d [:e]})]))
         "a key or value that isn't a ref is none")
-    (is (= #{:auto/left :auto/odd} (refs/cue-refs {:target :auto/left :zone-patterns [(reroute {:auto/left :auto/odd})]})))
+    (is (= #{:auto/left :auto/odd} (refs/cue-refs {:target :auto/left :reroutes [(reroute {:auto/left :auto/odd})]})))
     (is (= #{[0 0]} (refs/effect-cells-using {[0 0] {:items [(reroute {:auto/left :group/beams})]}} :group/beams)))
-    (let [state {:chains {:cue-chains {[0 0] {:items [] :zone-patterns [(reroute {:group/beams :all})]}}
+    (let [state {:chains {:cue-chains {[0 0] {:items [] :reroutes [(reroute {:group/beams :all})]}}
                           :effect-chains {[1 0] {:items [(reroute {:auto/left :group/beams})]}}}}
           after (refs/replace-refs state {:group/beams nil})]
-      (is (= {} (get-in after [:chains :cue-chains [0 0] :zone-patterns 0 :params :table])) "on a cue")
+      (is (= {} (get-in after [:chains :cue-chains [0 0] :reroutes 0 :params :table])) "on a cue")
       (is (= {} (get-in after [:chains :effect-chains [1 0] :items 0 :params :table])) "in an effect cell"))))
 
 (def ^:private show-a #uuid "00000000-0000-0000-0000-00000000000a")

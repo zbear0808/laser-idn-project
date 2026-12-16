@@ -330,11 +330,11 @@
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
                                       :stable-id [:host "10.0.0.66" 0]}}
                   :rig {:order [:gone]}}
-        pattern {:id "rr" :effect-id :reroute :enabled? true
+        reroute {:id "rr" :effect-id :reroute :enabled? true
                  :params {:table {:auto/even :auto.laser/gone}}
                  :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:table {:auto.laser/gone :auto/center}}}]}}
         s (-> (rig-state)
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [pattern]})
+              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [reroute]})
               (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
               (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
                                                     :hardware hardware :chains {} :pins {:gone :gone}})

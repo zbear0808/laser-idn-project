@@ -9,7 +9,7 @@
    [laser-show.events.handlers.recovery :as recovery]
    [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
-   [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
+   [laser-show.events.handlers.reroute :as reroute-handlers]
    [laser-show.events.handlers.zone-step :as zone-step]
    [laser-show.events.handlers.step-grid :as step-grid-handlers]
    [laser-show.events.handlers.timecode :as timecode]
@@ -52,7 +52,7 @@
       "rig" (rig-handlers/handle event)
       "recovery" (recovery/handle event)
       "zone-groups" (zone-groups/handle event)
-      "zone-patterns" (zone-patterns-handlers/handle event)
+      "reroute" (reroute-handlers/handle event)
       "zone-step" (zone-step/handle event)
       "step-grid" (step-grid-handlers/handle event)
       "target-steps" (step-grid-handlers/handle event)

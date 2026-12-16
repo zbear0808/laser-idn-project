@@ -63,7 +63,7 @@
     laser-show.events.handlers.step-grid step-grid-handlers
     laser-show.events.handlers.timeline timeline-handlers
     laser-show.events.handlers.ui ui-handlers
-    laser-show.events.handlers.zone-patterns zone-patterns-handlers
+    laser-show.events.handlers.reroute reroute-handlers
     laser-show.events.safety-guard guard
     laser-show.idn.driver idn-driver
     laser-show.idn.frame-rules frame-rules
@@ -82,7 +82,7 @@
     laser-show.rekordbox.xml xml
     laser-show.routing.step-grid step-grid
     laser-show.routing.zone-effects ze
-    laser-show.routing.zone-patterns zone-patterns
+    laser-show.routing.reroute reroute
     laser-show.routing.zone-remap zone-remap
     laser-show.services.frame-service frame-service
     laser-show.state.clipboard clipboard
@@ -114,10 +114,10 @@
     laser-show.views.components.visual-editors.keyframe-timeline keyframe-timeline
     laser-show.views.components.visual-editors.scale-canvas scale-canvas
     laser-show.views.components.visual-editors.spatial-canvas spatial-canvas
-    laser-show.views.components.zone-pattern-editor zone-pattern-editor
+    laser-show.views.components.reroute-editor reroute-editor
     laser-show.views.dialogs.cue-chain-editor cue-editor
     laser-show.views.dialogs.effect-chain-editor effect-editor
-    laser-show.views.dialogs.zone-pattern-editor zone-pattern-dialog
+    laser-show.views.dialogs.reroute-editor reroute-dialog
     laser-show.views.harness harness
     laser-show.views.tabs.projectors projectors-tab
     laser-show.views.tabs.zones zones-tab}}

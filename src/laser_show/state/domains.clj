@@ -150,7 +150,7 @@
                                              :active-bank-tab :shape}
                        :timeline-cue-editor {:open? false}
                        :quantize-settings {:open? false}
-                       :zone-pattern-editor {:open? false}
+                       :reroute-editor {:open? false}
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
                                               :name nil

@@ -1,4 +1,4 @@
-(ns laser-show.views.components.zone-pattern-editor
+(ns laser-show.views.components.reroute-editor
   "Reroute in the editors: the Reroute chip in both cue editors' footers, an effects
    cell's Reroute line and a Reroute's editor. What they say comes from pure fns
    (reroute-cell-tooltip)."
@@ -54,7 +54,7 @@
 
 (defn reroute-field
   "\"Reroute:\" and its chip: None or what the cue's Reroute moves; a click opens it, or
-   adds one first (:zone-patterns/add-cue-reroute)."
+   adds one first (:reroute/add-to-cue)."
   [{:keys [fx/context cue-key]}]
   (let [reroute (:effect (fx/sub-ctx context routing-subs/cue-reroute cue-key))
         names (fx/sub-ctx context routing-subs/names-ctx)]
@@ -74,5 +74,5 @@
                                    reroute "The cue's Reroute is off: its pictures stay in the places they're drawn into. Click to edit it."
                                    :else "No Reroute: the cue's pictures stay in the places they're drawn into. Click to add one.")}
                  :on-action (if reroute
-                              {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key}}
-                              {:event/type :zone-patterns/add-cue-reroute :cue-key cue-key})}]}))
+                              {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key cue-key}}
+                              {:event/type :reroute/add-to-cue :cue-key cue-key})}]}))

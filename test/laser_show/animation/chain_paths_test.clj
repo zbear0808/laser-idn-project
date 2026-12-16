@@ -10,8 +10,8 @@
   (testing "05 §7's table"
     (is (= [:chains :shows u :items] (:items-path (chain-paths/chain-config :timeline-items [:show u]))))
     (is (= [:chains :shows u :tracks] (:items-path (chain-paths/chain-config :timeline-tracks [:show u]))))
-    (is (= [:chains :shows u :zone-patterns] (:items-path (chain-paths/chain-config :cue-zone-patterns [:show u]))))
-    (is (= [:chains :cue-chains [2 1] :zone-patterns] (:items-path (chain-paths/chain-config :cue-zone-patterns [2 1])))
+    (is (= [:chains :shows u :reroutes] (:items-path (chain-paths/chain-config :cue-reroutes [:show u]))))
+    (is (= [:chains :cue-chains [2 1] :reroutes] (:items-path (chain-paths/chain-config :cue-reroutes [2 1])))
         "a grid cell's key, as today")
     (is (= [:chains :effect-chains [0 0] :items] (:items-path (chain-paths/chain-config :effect-chains [0 0])))
         "another domain, as today"))
@@ -19,4 +19,4 @@
     (is (= [:chains :shows u] (:metadata-path (chain-paths/chain-config :timeline-items [:show u]))))
     (is (= [:chains :cue-chains [0 0] :items] (:items-path (chain-paths/chain-config :timeline-items [0 0]))))
     (is (= [:chains :cue-chains [0 0] :items] (:items-path (chain-paths/chain-config :cue-chains [0 0]))))
-    (is (= [:show u] (:entity-key (chain-paths/chain-config :cue-zone-patterns [:show u]))))))
+    (is (= [:show u] (:entity-key (chain-paths/chain-config :cue-reroutes [:show u]))))))

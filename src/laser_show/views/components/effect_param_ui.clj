@@ -9,7 +9,7 @@
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.visual-editors.sizing :as sizing]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [clj-font-awesome.core :as fa]))
 
 (defn- effect-address
@@ -146,7 +146,7 @@
                                                :fx/type custom-renderers/set-color-picker-visual-editor
                                                :event-template on-color-change-event)
 
-                      :reroute {:fx/type zone-pattern-editor/reroute-visual
+                      :reroute {:fx/type reroute-editor/reroute-visual
                                 :current-params current-params
                                 :params-map params-map
                                 :on-change-event on-change-event}

@@ -12,7 +12,7 @@
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
             [laser-show.views.keys :as keys]
             [laser-show.routing.targets :as targets])
@@ -98,7 +98,7 @@
                        :inherited (targets/cue-fallback nil nil (fx/sub-ctx context routing-subs/default-target))
                        :on-set {:event/type :timeline/set-cue-target :show-id show-id}
                        :tooltip "Where the show's content goes, unless a clip, a group or a track sets its own"}
-                      {:fx/type zone-pattern-editor/reroute-field
+                      {:fx/type reroute-editor/reroute-field
                        :cue-key play-key}
                       {:fx/type :region
                        :h-box/hgrow :always}

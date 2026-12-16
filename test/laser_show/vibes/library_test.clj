@@ -61,7 +61,7 @@
                                                         :exclude-from-all? true}))))
         (is (false? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :exclude-from-all? true}))) "untagged")))
     (testing "a Reroute to a group only a crowd projector's membership names: the stage moves it, so it counts"
-      (let [rerouted (assoc-in state [:chains :cue-chains [0 1] :zone-patterns] [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :front}}}])]
+      (let [rerouted (assoc-in state [:chains :cue-chains [0 1] :reroutes] [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :front}}}])]
         (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning} :exclude-from-all? true}))))))
     (testing "destination :all, and the crowd-scanning projector is in :all: it does reach the crowd"
       (is (true? (cell? (with-projector state :p3 {:tags #{:crowd-scanning}})))))
@@ -228,7 +228,7 @@
 
 (deftest reroute-to-the-crowd-is-audience-test
   (let [s (vibe-starter/learned-all (sweep-rig))
-        left-cue (fn [& fxs] {:items [{:type :preset :preset-id :circle :target :auto/left}] :zone-patterns (vec fxs)})
+        left-cue (fn [& fxs] {:items [{:type :preset :preset-id :circle :target :auto/left}] :reroutes (vec fxs)})
         cell? (fn [cue] (library/audience-cell? (assoc-in s [:chains :cue-chains [0 1]] cue) [0 1]))
         fx? (fn [items] (library/audience-fx? (assoc-in s [:chains :effect-chains [2 1]] {:active? false :items items}) [2 1]
                                               (library/audience-groups s)))]
@@ -653,7 +653,7 @@
 
 (defn- reach-case-answers
   [state fx-of]
-  (let [cue {:items [{:type :preset :preset-id :circle :target :auto.laser/p1}] :zone-patterns [(fx-of :cue)]}
+  (let [cue {:items [{:type :preset :preset-id :circle :target :auto.laser/p1}] :reroutes [(fx-of :cue)]}
         s (-> state
               (assoc-in [:chains :cue-chains [0 1]] cue)
               (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) [0 1])

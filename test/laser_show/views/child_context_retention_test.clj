@@ -13,7 +13,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.zone]
             [laser-show.animation.registries :as registries]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
@@ -27,7 +27,7 @@
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
             [laser-show.views.components.visual-editors.timeline.device-chain :as device-chain]
             [laser-show.views.components.visual-editors.timeline.header :as header]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
@@ -219,12 +219,12 @@
   (testing "the Effects editor, a Reroute selected (its visual editor)"
     (let [rr (random-uuid)
           {:keys [found visuals]}
-          (mounted (harness/selected (effects-editor-state [(assoc (zone-patterns/reroute-instance) :id rr)])
+          (mounted (harness/selected (effects-editor-state [(assoc (reroute/instance) :id rr)])
                              [:effect-chain 0 0] #{rr})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx]}]
                      {:found (with-context ctx)
-                      :visuals (given ctx zone-pattern-editor/reroute-visual)}))]
+                      :visuals (given ctx reroute-editor/reroute-visual)}))]
       (is (seq visuals))
       (is (= none found))))
 
@@ -316,7 +316,7 @@
                             {:selection (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)
                              :paste-disabled? (.isDisable ^Button (.lookup ^Node root "#chain-paste-items"))}))))))
   (testing "a Reroute in the shared parameter editor, shown in a window: a new group reaches its places picker"
-    (let [effect (assoc (zone-patterns/reroute-instance) :id (random-uuid) :params {:table {:auto/left :auto/right}})
+    (let [effect (assoc (reroute/instance) :id (random-uuid) :params {:table {:auto/left :auto/right}})
           desc {:fx/type param-editor/effect-parameter-editor
                 :domain :effect-chains
                 :entity-key [0 0]

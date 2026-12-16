@@ -105,7 +105,7 @@
     (map? x) (when (not= false (:enabled? x))
                (if (:effect-id x)
                  [x]
-                 (mapcat effects-in [(:items x) (:effects x) (:tracks x) (:zone-patterns x)])))
+                 (mapcat effects-in [(:items x) (:effects x) (:tracks x) (:reroutes x)])))
     (sequential? x) (mapcat effects-in x)
     :else nil))
 
