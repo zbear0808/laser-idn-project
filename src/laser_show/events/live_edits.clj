@@ -10,7 +10,7 @@
 
 (def live-event-types
   "The drag edits a visual editor's pump can make live."
-  #{:chain/update-param :chain/update-scale-params :chain/update-spatial-params :chain/update-curve-point
+  #{:chain/update-param :chain/update-spatial-params :chain/update-curve-point
     :keyframe/move :keyframe/update-param :keyframe/update-spatial-params})
 
 (defn live-event?

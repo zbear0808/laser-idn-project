@@ -9,34 +9,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- scale-xf [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
-        get-y-scale (effects/make-param-resolver :y-scale params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [px (double (pt t/X))
-             py (double (pt t/Y))
-             x-scale (effects/at get-x-scale px py idx)
-             y-scale (effects/at get-y-scale px py idx)]
-         (t/update-point-xy pt
-                            (* px x-scale)
-                             (* py y-scale) clamp?))))))
-
-(def ^:private scale-params
-  [{:key :x-scale :label "X Scale" :type :float :default 1.0 :min -5.0 :max 5.0}
-   {:key :y-scale :label "Y Scale" :type :float :default 1.0 :min -5.0 :max 5.0}
-   {:key :uniform? :label "Uniform Scale" :type :boolean :default false}])
-
-(effects/register-effect!
- {:id :scale
-  :transforms-xy? true
-  :name "Scale"
-  :category :shape
-  :parameters scale-params
-  :ui-hints {:renderer :scale-2d}
-  :apply-transducer scale-xf})
-
 (defn content-center
   "[cx cy], the centre of the bounding box of frame's lit points, or of all
    its points when none is lit; [0.0 0.0] for an empty frame."
@@ -57,47 +29,63 @@
                    (Math/min min-y y) (Math/max max-y y)))
           [(* 0.5 (+ min-x max-x)) (* 0.5 (+ min-y max-y))])))))
 
-(defn- smart-size-xf
-  [time-ms bpm params ctx]
+(defn- scale-around-content-xf
+  [get-x-scale get-y-scale clamp?]
+  (fn [rf]
+    (let [points (volatile! (transient []))]
+      (fn
+        ([] (rf))
+        ([result]
+         (let [frame (persistent! @points)
+               [cx cy] (content-center frame)
+               cx (double cx)
+               cy (double cy)]
+           (vreset! points (transient []))
+           (rf (let [n (count frame)]
+                 (loop [idx 0 acc result]
+                   (if (< idx n)
+                     (let [pt (nth frame idx)
+                           px (double (pt t/X))
+                           py (double (pt t/Y))
+                           x-scale (effects/at get-x-scale px py idx)
+                           y-scale (effects/at get-y-scale px py idx)
+                           acc (rf acc (t/update-point-xy pt
+                                                          (+ cx (* (- px cx) x-scale))
+                                                          (+ cy (* (- py cy) y-scale))
+                                                          clamp?))]
+                       (if (reduced? acc) @acc (recur (inc idx) acc)))
+                     acc))))))
+        ([result point]
+         (vswap! points conj! point)
+         result)))))
+
+(defn- scale-xf [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
-        get-y-scale (effects/make-param-resolver :y-scale params time-ms bpm ctx)]
-    (fn [rf]
-      (let [points (volatile! (transient []))]
-        (fn
-          ([] (rf))
-          ([result]
-           (let [frame (persistent! @points)
-                 [cx cy] (content-center frame)
-                 cx (double cx)
-                 cy (double cy)]
-             (vreset! points (transient []))
-             (rf (let [n (count frame)]
-                   (loop [idx 0 acc result]
-                     (if (< idx n)
-                       (let [pt (nth frame idx)
-                             px (double (pt t/X))
-                             py (double (pt t/Y))
-                             x-scale (effects/at get-x-scale px py idx)
-                             y-scale (effects/at get-y-scale px py idx)
-                             acc (rf acc (t/update-point-xy pt
-                                                            (+ cx (* (- px cx) x-scale))
-                                                            (+ cy (* (- py cy) y-scale))
-                                                            clamp?))]
-                         (if (reduced? acc) @acc (recur (inc idx) acc)))
-                       acc))))))
-          ([result point]
-           (vswap! points conj! point)
-           result))))))
+        get-y-scale (if (true? (:uniform? params))
+                      get-x-scale
+                      (effects/make-param-resolver :y-scale params time-ms bpm ctx))]
+    (if (true? (:smart? params))
+      (scale-around-content-xf get-x-scale get-y-scale clamp?)
+      (effects/map-points
+       (fn [^long idx pt]
+         (let [px (double (pt t/X))
+               py (double (pt t/Y))
+               x-scale (effects/at get-x-scale px py idx)
+               y-scale (effects/at get-y-scale px py idx)]
+           (t/update-point-xy pt (* px x-scale) (* py y-scale) clamp?)))))))
 
 (effects/register-effect!
- {:id :smart-size
+ {:id :scale
   :transforms-xy? true
-  :name "Smart Size"
+  :name "Scale"
   :category :shape
-  :parameters scale-params
+  :parameters [{:key :x-scale :label "X Scale" :type :float :default 1.0 :min -5.0 :max 5.0}
+               {:key :y-scale :label "Y Scale" :type :float :default 1.0 :min -5.0 :max 5.0 :hidden-when :uniform?}
+               {:key :uniform? :label "Uniform Scale" :type :boolean :default false}
+               {:key :smart? :label "Smart Scale" :type :boolean :default false}]
   :ui-hints {:renderer :scale-2d}
-  :apply-transducer smart-size-xf})
+  :apply-transducer scale-xf})
 
 (defn- translate-xf [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
@@ -197,6 +185,18 @@
   :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
+(defn bent-x
+  "Where Bend at squareness puts a point at x (field units): x + (squareness/2)·x·(1 - x²),
+   x = ±1 kept."
+  ^double [^double x ^double squareness]
+  (+ x (* 0.5 squareness x (- 1.0 (* x x)))))
+
+(defn bent-y
+  "Where Bend at amount puts a point at x, y: y + amount·(1 - x²), the middle moved by
+   amount, x = ±1 kept."
+  ^double [^double x ^double y ^double amount]
+  (+ y (* amount (- 1.0 (* x x)))))
+
 (defn- bend-xf
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
@@ -208,10 +208,9 @@
        (fn [^long idx pt]
          (let [x (double (pt t/X))
                y (double (pt t/Y))
-               w (- 1.0 (* x x))
                amount (effects/at get-amount x y idx)
-               spread (* 0.5 (effects/at get-squareness x y idx))]
-           (t/update-point-xy pt (+ x (* spread x w)) (+ y (* amount w)) clamp?)))))))
+               squareness (effects/at get-squareness x y idx)]
+           (t/update-point-xy pt (bent-x x squareness) (bent-y x y amount) clamp?)))))))
 
 (effects/register-effect!
  {:id :bend
@@ -220,6 +219,7 @@
   :category :shape
   :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
                {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
+  :ui-hints {:renderer :bend-2d}
   :apply-transducer bend-xf})
 
 (def ^:private reveal-params
