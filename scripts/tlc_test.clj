@@ -106,7 +106,39 @@
       (is (= ["Few"] (tlc/cfg-invariants cfg)))
       (is (str/includes? cfg "CONSTANTS N = 2"))
       (is (str/includes? cfg "NEXT Next")))
-    (is (= [] (tlc/cfg-invariants (tlc/without-invariants "INIT Init\nNEXT Next\nINVARIANT Few\n" ["Few"]))))))
+    (let [cfg (tlc/without-invariants "INIT Init\nINVARIANT Few\nNEXT Next\n" ["Few"])]
+      (is (= [] (tlc/cfg-invariants cfg)))
+      (is (not (str/includes? cfg "INVARIANT")))
+      (is (str/includes? cfg "NEXT Next")))))
+
+(deftest a-cfg-string-is-not-a-comment
+  (let [cfg (slurp (io/file fixture "out" "Lit.cfg"))]
+    (is (= ["Small" "PreserveMessage"] (tlc/cfg-invariants cfg)))
+    (is (= (str/replace cfg "Small" "") (tlc/without-invariants cfg ["Small"]))))
+  (is (= ["A"] (tlc/cfg-invariants "CONSTANT M = \"INVARIANT B\"\nINVARIANT A \\* B\n(* INVARIANT C (* D *) E *)\n")))
+  (is (= ["A" "B"] (tlc/cfg-invariants "CONSTANT M = \"a \\\" (* b\"\nINVARIANTS A\nB\n"))))
+
+(defn- canned [& names]
+  (let [seen (atom [])]
+    {:seen seen
+     :run (fn [cfg n]
+            (swap! seen conj cfg)
+            (if-let [name (get (vec names) n)]
+              (raw name)
+              (throw (ex-info (str "no canned TLC run " n) {}))))}))
+
+(deftest the-first-run-gets-the-cfg-as-written-and-a-rerun-drops-only-what-broke
+  (let [cfg (slurp (io/file fixture "out" "Lit.cfg"))
+        {:keys [seen run]} (canned "Lit-1" "Lit-2")
+        result (tlc/check-spec "Lit" cfg run)]
+    (is (= [cfg (str/replace cfg "Small" "")] @seen))
+    (is (str/includes? (peek @seen) "Message = \"(*stage*)\" \\* the stage name, kept as written"))
+    (is (= [["Small" false 1] ["PreserveMessage" false 2]]
+           (map (juxt :invariant :holds? (comp dec count :trace)) (:results result))))
+    (is (nil? (:error result)))
+    (is (= 3 (:states result)))))
+
+
 
 (deftest reads-the-step-table
   (is (= {"Check" "the streaming loop sees :running? true"

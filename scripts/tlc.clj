@@ -61,26 +61,74 @@
                          {:file (.getPath f) :sha256 got}))))
      f)))
 
-(def ^:private invariant-section
-  #"(?s)\bINVARIANTS?\b(.*?)(?=\b(?:INIT|NEXT|SPECIFICATION|INVARIANTS?|PROPERT(?:Y|IES)|CONSTANTS?|CONSTRAINTS?|ACTION_CONSTRAINTS?|SYMMETRY|VIEW|CHECK_DEADLOCK|POSTCONDITION|ALIAS)\b|\z)")
+(def ^:private cfg-keywords
+  #{"CONSTANT" "CONSTANTS" "CONSTRAINT" "CONSTRAINTS" "ACTION_CONSTRAINT" "ACTION_CONSTRAINTS"
+    "INIT" "NEXT" "SPECIFICATION" "INVARIANT" "INVARIANTS" "PROPERTY" "PROPERTIES"
+    "SYMMETRY" "VIEW" "CHECK_DEADLOCK" "POSTCONDITION" "ALIAS"})
 
-(defn- strip-cfg-comments [text]
-  (-> text
-      (str/replace #"(?s)\(\*.*?\*\)" " ")
-      (str/replace #"\\\*[^\n]*" "")))
+(defn- block-comment-end [^String text start]
+  (loop [i (+ start 2) depth 1]
+    (cond
+      (>= i (count text)) i
+      (.startsWith text "*)" i) (if (= 1 depth) (+ i 2) (recur (+ i 2) (dec depth)))
+      (.startsWith text "(*" i) (recur (+ i 2) (inc depth))
+      :else (recur (inc i) depth))))
+
+(defn- string-end [^String text start]
+  (loop [i (inc start)]
+    (cond
+      (>= i (count text)) i
+      (= \\ (.charAt text i)) (recur (+ i 2))
+      (= \" (.charAt text i)) (inc i)
+      :else (recur (inc i)))))
+
+(defn- word-char? [c]
+  (or (Character/isLetterOrDigit (char c)) (= \_ c)))
+
+(defn- word-end [^String text start]
+  (loop [i start]
+    (if (and (< i (count text)) (word-char? (.charAt text i))) (recur (inc i)) i)))
+
+(defn- cfg-words [^String text]
+  (loop [i 0 words []]
+    (if (>= i (count text))
+      words
+      (let [c (.charAt text i)]
+        (cond
+          (.startsWith text "\\*" i) (recur (let [j (.indexOf text "\n" (int i))] (if (neg? j) (count text) j)) words)
+          (.startsWith text "(*" i) (recur (block-comment-end text i) words)
+          (= \" c) (recur (string-end text i) words)
+          (word-char? c) (let [j (word-end text i)]
+                           (recur j (conj words {:text (subs text i j) :start i :end j})))
+          :else (recur (inc i) words))))))
+
+(defn- invariant-clauses [text]
+  (->> (cfg-words text)
+       (reduce (fn [clauses w]
+                 (cond
+                   (cfg-keywords (:text w)) (conj clauses {:keyword w :names []})
+                   (seq clauses) (update-in clauses [(dec (count clauses)) :names] conj w)
+                   :else clauses))
+               [])
+       (filter #(#{"INVARIANT" "INVARIANTS"} (get-in % [:keyword :text])))))
 
 (defn cfg-invariants
-  "The invariants a TLC config names, in order."
+  "The invariants a TLC config's INVARIANT and INVARIANTS clauses name, in order, each once."
   [text]
-  (vec (mapcat (fn [[_ names]] (str/split (str/trim names) #"[\s,]+"))
-               (remove #(str/blank? (second %)) (re-seq invariant-section (strip-cfg-comments text))))))
+  (vec (distinct (map :text (mapcat :names (invariant-clauses text))))))
 
 (defn without-invariants
-  "The TLC config text with the named invariants dropped, the rest kept."
+  "The TLC config text with each named invariant cut out of its clause, and a clause left
+  empty cut too: strings, comments and other clauses stay as written."
   [text dropped]
-  (let [kept (remove (set dropped) (cfg-invariants text))
-        others (str/replace (strip-cfg-comments text) invariant-section "")]
-    (str (str/trimr others) "\n" (when (seq kept) (str "INVARIANT " (str/join " " kept) "\n")))))
+  (let [dropped (set dropped)
+        spans (mapcat (fn [{:keys [keyword names]}]
+                        (let [gone (filter #(dropped (:text %)) names)]
+                          (if (and (seq gone) (= (count gone) (count names))) (cons keyword gone) gone)))
+                      (invariant-clauses text))]
+    (reduce (fn [t {:keys [start end]}] (str (subs t 0 start) (subs t end)))
+            text
+            (sort-by :start > spans))))
 
 (defn- parse-long-commas [s]
   (parse-long (str/replace s "," "")))
@@ -180,52 +228,63 @@
     (.delete x)))
 
 (defn- tlc! [^File jar ^File run-dir spec-name cfg-name meta-name]
-  (let [result (sh/sh (java-bin) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
-                                 "-workers" "1" "-deadlock" "-config" cfg-name
-                                 "-metadir" (.getPath (io/file run-dir meta-name))
-                                 (str spec-name ".tla")
-                                 :dir run-dir)]
-    (read-output result)))
+  (sh/sh (java-bin) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
+         "-workers" "1" "-deadlock" "-config" cfg-name
+         "-metadir" (.getPath (io/file run-dir meta-name))
+         (str spec-name ".tla")
+         :dir run-dir))
 
 (defn- copy-specs! [^File from ^File to]
   (doseq [^File f (.listFiles from)
-          :when (str/ends-with? (.getName f) ".tla")]
+          :when (re-find #"\.(?:tla|cfg)$" (.getName f))]
     (io/copy f (io/file to (.getName f)))))
 
 (defn- spec-name [^File tla]
   (str/replace (.getName tla) #"\.tla$" ""))
 
+(defn check-spec
+  "Checks spec against cfg-text, rerun without each invariant that breaks; run-tlc! is (fn
+  [cfg-text n]) giving TLC's {:exit :out :err} for run n: {:spec :version :states :complete?
+  :results [{:invariant :holds? :trace}]}, with :error when TLC stopped on anything but a
+  broken invariant."
+  [spec cfg-text run-tlc!]
+  (loop [cfg cfg-text broken [] runs []]
+    (let [out (read-output (run-tlc! cfg (count runs)))
+          runs (conj runs out)
+          broken (cond-> broken
+                   (:violation out) (conj (assoc (:violation out) :holds? false)))
+          left (remove (set (map :invariant broken)) (cfg-invariants cfg-text))]
+      (if (and (:violation out) (seq left))
+        (recur (without-invariants cfg [(:invariant (:violation out))]) broken runs)
+        (cond-> {:spec spec
+                 :version (:version out)
+                 :complete? (boolean (:passed? out))
+                 :states (when-let [counts (seq (keep :states runs))] (apply max counts))
+                 :results (let [by-name (into {} (map (juxt :invariant identity) broken))]
+                            (vec (for [i (cfg-invariants cfg-text)]
+                                   (or (by-name i) {:invariant i :holds? (boolean (:passed? out))}))))}
+          (:error out) (assoc :error (:error out)))))))
+
 (defn run-spec
-  "TLC on tla-file and its same-named .cfg, in a temp copy of its folder, rerun without each
-  invariant that breaks: {:spec :version :states :complete? :seconds :results [{:invariant
-  :holds? :trace}]}, with :error when TLC stopped on anything but a broken invariant."
+  "check-spec on tla-file and its same-named .cfg, by TLC in a temp copy of its folder, with
+  the :seconds it took."
   [tla-file]
   (let [tla (io/file tla-file)
         dir (.getParentFile (.getAbsoluteFile tla))
         jar (jar-file)
-        cfg-text (slurp (io/file dir (str (spec-name tla) ".cfg")))
+        spec (spec-name tla)
+        cfg-text (slurp (io/file dir (str spec ".cfg")))
         run-dir (.toFile (Files/createTempDirectory "tlc-" (make-array FileAttribute 0)))
         start (System/nanoTime)]
     (try
       (copy-specs! dir run-dir)
-      (loop [broken [] runs []]
-        (spit (io/file run-dir "run.cfg") (without-invariants cfg-text (map :invariant broken)))
-        (let [out (tlc! jar run-dir (spec-name tla) "run.cfg" (str "meta-" (count runs)))
-              runs (conj runs out)
-              broken (cond-> broken
-                       (:violation out) (conj (assoc (:violation out) :holds? false)))
-              left (remove (set (map :invariant broken)) (cfg-invariants cfg-text))]
-          (if (and (:violation out) (seq left))
-            (recur broken runs)
-            (cond-> {:spec (spec-name tla)
-                     :version (:version out)
-                     :complete? (boolean (:passed? out))
-                     :states (when-let [counts (seq (keep :states runs))] (apply max counts))
-                     :seconds (/ (- (System/nanoTime) start) 1e9)
-                     :results (let [by-name (into {} (map (juxt :invariant identity) broken))]
-                                (vec (for [i (cfg-invariants cfg-text)]
-                                       (or (by-name i) {:invariant i :holds? (boolean (:passed? out))}))))}
-              (:error out) (assoc :error (:error out))))))
+      (assoc (check-spec spec cfg-text
+                         (fn [text n]
+                           (let [cfg-name (if (zero? n) (str spec ".cfg") (str "rerun-" n ".cfg"))]
+                             (when (pos? n)
+                               (spit (io/file run-dir cfg-name) text))
+                             (tlc! jar run-dir spec cfg-name (str "meta-" n)))))
+             :seconds (/ (- (System/nanoTime) start) 1e9))
       (finally
         (delete-tree! run-dir)))))
 
