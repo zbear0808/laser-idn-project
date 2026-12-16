@@ -507,13 +507,13 @@
 (defn- clip-xf
   [time-ms bpm params ctx]
   (let [params (effects/resolve-params-global params time-ms bpm ctx)
-        [x-min x-max y-min y-max] (mapv #(param-in clip-params params %) [:x-min :x-max :y-min :y-max])
+        box (double-array (map #(param-in clip-params params %) [:x-min :x-max :y-min :y-max]))
         outside? (= :outside (:mode params))
-        none? (or (> (double x-min) (double x-max)) (> (double y-min) (double y-max)))]
+        none? (or (> (aget box 0) (aget box 1)) (> (aget box 2) (aget box 3)))]
     (cond
       (and none? outside?) identity
       none? (map blank-lit)
-      :else (clip-points (double-array [x-min x-max y-min y-max]) outside?))))
+      :else (clip-points box outside?))))
 
 (effects/register-effect!
  {:id :clip
