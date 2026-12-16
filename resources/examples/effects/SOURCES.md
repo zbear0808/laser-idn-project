@@ -10,7 +10,7 @@ Fidelity, from the reports: **editable**, the effect as BEYOND plays it, in this
 
 ### Color 1
 
-Layer 0 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `4ca89f9043a7381bdc9757c0986a79379a527f4f6fe18bc6bb7c660fe8cc8e77`.
+Layer 0 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `a40493f1ba0c9875300c27a0b002ea5d2d9765d060a1d2b20dcf19c9bd679d38`.
 
 | Cell | Name | Fidelity | File | Why |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Layer 0 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e5
 
 ### Color 2
 
-Layer 1 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `5fa49d7b606e2d094b88ac28580ace663b48c237d7ade658cc4c7e4e86d752f8`.
+Layer 1 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `40db5b31264e7b450066902cf21b028edd6af01c48e0d2c2882b01e08ff8b21e`.
 
 | Cell | Name | Fidelity | File | Why |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ Layer 1 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e5
 
 ### Recolor
 
-Layer 2 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `2b52037d9a783e3686f146d5b366fb7933135678982a61107b24dcc4625fe3c5`.
+Layer 2 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `fadd554ff9bd46c6e00410c8b4572797930b4ae39dfe53792925a3d33222afa7`.
 
 | Cell | Name | Fidelity | File | Why |
 |---|---|---|---|---|
@@ -103,7 +103,7 @@ Layer 2 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e5
 
 ### Intensity
 
-Layer 3 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `58361da29c5a158590d65f517a2970442d030589309ecc19df38b9b8c1401368`.
+Layer 3 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `1f0a62b1c2464a7afd08ccd55fc01f9685d8e82f6ac629e374608bdb24beac77`.
 
 | Cell | Name | Fidelity | File | Why |
 |---|---|---|---|---|
@@ -134,7 +134,7 @@ Layer 3 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e5
 
 ### Movements
 
-Layer 5 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `f10c75353ddd5c5b225e1ec7130f14601e7a52caf6b8a705c84af211de27832f`.
+Layer 5 of `BEYOND Workspace Version 5.8.BeyondWorkspace` (sha256 `2dd854928b7e58475b4f55987357d421bf27be855df8d835a6fa980b38855196`); the converted project's sha256 `19c1a571f5ba9842ff160ff26d08041c824139f7b60971f38f9524a0b1813cab`.
 
 | Cell | Name | Fidelity | File | Why |
 |---|---|---|---|---|

@@ -10,7 +10,7 @@
     :clamp-after? false,
     :params {:red 0.5019607843137255, :green 0.0, :blue 1.0},
     :keyframe-modulator
-    {:repeats 1.0,
+    {:repeats 3.0,
      :loop-mode :loop,
      :time-unit :beats,
      :enabled? true,
@@ -20,27 +20,7 @@
      [{:position 0.0,
        :interpolation :linear,
        :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
-      {:position 0.16666666666666666,
-       :interpolation :linear,
-       :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
-      {:position 0.3333333323333333,
-       :interpolation :linear,
-       :params
-       {:red 0.5019607843147216, :green 0.0, :blue 0.9999999999990039}}
-      {:position 0.3333333333333333,
-       :interpolation :linear,
-       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
       {:position 0.5,
-       :interpolation :linear,
-       :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
-      {:position 0.6666666656666667,
-       :interpolation :linear,
-       :params
-       {:red 0.5019607843147216, :green 0.0, :blue 0.9999999999990039}}
-      {:position 0.6666666666666666,
-       :interpolation :linear,
-       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
-      {:position 0.8333333333333333,
        :interpolation :linear,
        :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
       {:position 1.0,

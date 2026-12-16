@@ -11,130 +11,37 @@
     :params
     {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255},
     :keyframe-modulator
-    {:repeats 1.0,
+    {:repeats 4.0,
      :loop-mode :loop,
      :time-unit :beats,
      :enabled? true,
      :normalize? true,
-     :scroll 0.0,
+     :scroll 0.75,
      :keyframes
      [{:position 0.0,
        :interpolation :linear,
        :params
        {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255}}
-      {:position 0.0322265625,
+      {:position 0.12890625,
        :interpolation :linear,
        :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.0634765625,
+      {:position 0.25390625,
        :interpolation :linear,
        :params
        {:red 0.5019607843137255, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.0927734375,
+      {:position 0.37109375,
        :interpolation :linear,
        :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.125,
-       :interpolation :linear,
-       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
-      {:position 0.15625,
-       :interpolation :linear,
-       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.19091796875,
-       :interpolation :linear,
-       :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.21875,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.7529411764705882}}
-      {:position 0.249999999,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843157332}}
-      {:position 0.25,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255}}
-      {:position 0.2822265625,
-       :interpolation :linear,
-       :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.3134765625,
-       :interpolation :linear,
-       :params
-       {:red 0.5019607843137255, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.3427734375,
-       :interpolation :linear,
-       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.375,
-       :interpolation :linear,
-       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
-      {:position 0.40625,
-       :interpolation :linear,
-       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.44091796875,
-       :interpolation :linear,
-       :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.46875,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.7529411764705882}}
-      {:position 0.499999999,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843157332}}
       {:position 0.5,
        :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255}}
-      {:position 0.5322265625,
-       :interpolation :linear,
-       :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.5634765625,
-       :interpolation :linear,
-       :params
-       {:red 0.5019607843137255, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.5927734375,
-       :interpolation :linear,
-       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
+       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
       {:position 0.625,
        :interpolation :linear,
-       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
-      {:position 0.65625,
-       :interpolation :linear,
        :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.69091796875,
+      {:position 0.763671875,
        :interpolation :linear,
        :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.71875,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.7529411764705882}}
-      {:position 0.749999999,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843157332}}
-      {:position 0.75,
-       :interpolation :linear,
-       :params
-       {:red 1.0, :green 0.5019607843137255, :blue 0.5019607843137255}}
-      {:position 0.7822265625,
-       :interpolation :linear,
-       :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.8134765625,
-       :interpolation :linear,
-       :params
-       {:red 0.5019607843137255, :green 1.0, :blue 0.5019607843137255}}
-      {:position 0.8427734375,
-       :interpolation :linear,
-       :params {:red 0.0, :green 1.0, :blue 0.5019607843137255}}
       {:position 0.875,
-       :interpolation :linear,
-       :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
-      {:position 0.90625,
-       :interpolation :linear,
-       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.94091796875,
-       :interpolation :linear,
-       :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
-      {:position 0.96875,
        :interpolation :linear,
        :params
        {:red 1.0, :green 0.5019607843137255, :blue 0.7529411764705882}}
