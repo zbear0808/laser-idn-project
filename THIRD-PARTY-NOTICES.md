@@ -50,6 +50,14 @@ midi-clj and osc-clj state no licence in their jars or repositories. They come f
 | File | Source | Terms |
 |---|---|---|
 | `resources/ilda/TEST_12K.ILD`, `TEST_30K.ILD` | ILDA's sample and test files (`resources/ilda/SOURCES.md`) | Published by the International Laser Display Association for testing laser systems; no licence stated |
+| `src/laser_show/animation/fonts/hershey_simplex.clj` (the Hershey fonts) | Hershey Simplex Roman, `futural.jhf`, from https://github.com/kamalmostafa/hershey-fonts (`hershey-fonts.notes`; the data first came from http://emergent.unpythonic.net/software/hershey) | May be used by anyone for any purpose, commercial or otherwise, provided the acknowledgements below are distributed with the font data; may be converted into any other format except the one distributed by the U.S. NTIS |
+
+### The Hershey fonts' acknowledgements
+
+The font terms (`hershey-fonts.notes`) require these to be distributed with the font data:
+
+- The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards.
+- The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821 (mit-eddie!ci-dandelion!hurt).
 
 ## Trademarks
 
