@@ -18,7 +18,7 @@
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene Node]
-           [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
+           [javafx.scene.input DragEvent MouseEvent MouseButton TouchEvent TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -209,6 +209,10 @@
   (when (= MouseButton/PRIMARY (.getButton e))
     (.consume e)))
 
+(defn- keep-touch!
+  [^TouchEvent e]
+  (.consume e))
+
 (defn- target-badge
   [col row {:keys [text inherited? steps?]}]
   {:fx/type :h-box
@@ -227,6 +231,7 @@
                steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
                              :user-data [col row]
                              :on-mouse-pressed keep-press!
+                             :on-touch-pressed keep-touch!
                              :on-mouse-clicked open-steps!
                              :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
