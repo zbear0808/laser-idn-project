@@ -235,7 +235,7 @@
   [corners x y]
   (let [c (warp/corner-array corners) h (double-array 8) io (double-array [x y])]
     (warp/solve-homography! c h)
-    (warp/apply-homography! h io)
+    (warp/apply-homography! c h io)
     (vec io)))
 
 (deftest corner-pin-never-mixes-the-maps-in-a-frame-test
@@ -256,3 +256,38 @@
         (doseq [[[x y] o] (map vector frame out)
                 :let [[ex ey] (warp/quad-xy {:kind :bilinear :corners (assoc corners :tr-x (tr-x-at x))} x y)]]
           (is (points/numbers-within? 1e-9 (mapv #(Math/clamp (double %) -1.0 1.0) [ex ey]) (subvec o 0 2)) (pr-str [x y])))))))
+
+(deftest corner-pin-never-draws-a-non-finite-point-test
+  (testing "registry-property-test seed 96, shrunk: at TR the point's quad folds (TL = BL), so its homography divides 0 by 0"
+    (let [ctx {:accumulated-beats 1.3436406640667968 :accumulated-ms 503.8652490250488 :phase-offset -0.40121871741805815
+               :effective-beats 0.9424219466487387 :time-ms 503.8652490250488 :bpm 160.0 :pulses {} :input-values {}}
+          pin {:effect-id :corner-pin :enabled? true :clamp-after? false
+               :params {:tl-x 2.0 :tl-y 2.0 :tr-x -0.8499468296220725 :tr-y 1.127362472206893 :bl-x 2.0
+                        :bl-y {:min -1.2335949008233769 :max 3.7670036342574402 :type :pos-y :active? true}
+                        :br-x 0.3513616506259605 :br-y -0.11418394314426905}}
+          out (effects/apply-effect-chain [[-0.7717303447617292 -0.015432922522071735 1.0 0.4970558580484199 0.0] [1.0 1.0 0.0 0.0 0.0]]
+                                          {:effects [pin]} ctx)]
+      (is (every? #(Double/isFinite %) (mapcat #(subvec % 0 2) out)) (pr-str out))
+      (is (points/numbers-within? 1e-12 [-0.8499468296220725 1.0] (subvec (second out) 0 2))
+          "that point blends instead: TR's own corner, clamped at the chain's end")))
+  (testing "registry-property-test seed 197, shrunk"
+    (let [ctx {:accumulated-beats 53.453237337066554 :accumulated-ms 160359.71201119965 :phase-offset 0.3790595493985487
+               :effective-beats 53.8322968864651 :time-ms 160359.71201119965 :bpm 20.0
+               :pulses {:zone-step {:count 3 :beats 5.619396655309446 :ms 2809.6983276547235 :held? false :since-release nil
+                                    :recent [5.619396655309446 8.83965046272345 10.653875691345316]}}
+               :input-values {[:midi 1 63] 0.9028610367637031}}
+          pin {:effect-id :corner-pin :enabled? true :clamp-after? false
+               :params {:tl-x -2.0
+                        :tl-y {:active? true :min 0.0 :restart-on :zone-step :loop-mode :loop :time-unit :seconds
+                               :phase 0.9957526637671368 :type :sine :max 7.59553891106766 :once-periods 4.0625 :period 8.03125}
+                        :tr-x {:source :hit :min 2.9064234836920377 :max 10.0 :rise 0.525 :fall 0.5900579455038729
+                               :type :energy :active? false :value 6.453211741846019}
+                        :tr-y {:min 0.0 :max 5.132973008322903 :wrap? false :type :point-index :active? true}
+                        :bl-x 1.4106382559106883
+                        :bl-y {:min 4.148677288901119 :max 9.992557815878975 :type :pos-x :active? true}
+                        :br-x 2.0
+                        :br-y {:channel 1 :cc 63 :min 4.5128695154490615 :max -3.5808269153260923 :type :midi :active? true}}}
+          out (effects/apply-effect-chain [[0.5320424733651932 0.4976258949413257 0.28351078473389923 0.76781157920613 1.0]
+                                           [-0.9623367913252687 -1.0 0.0 0.0 0.0]]
+                                          {:effects [pin]} ctx)]
+      (is (every? #(Double/isFinite %) (mapcat #(subvec % 0 2) out)) (pr-str out)))))

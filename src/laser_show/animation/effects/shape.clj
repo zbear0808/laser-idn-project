@@ -162,7 +162,7 @@
   (cond
     (java.util.Arrays/equals c ^doubles identity-corners) (if clamp? (map t/clamp-point-xy) identity)
     (warp/convex-corners? c) (let [h (warp/solve-homography! c (double-array 8))]
-                               (warp/point-xf (fn [io ^long _] (warp/apply-homography! h io)) clamp?))
+                               (warp/point-xf (fn [io ^long _] (warp/apply-homography! c h io)) clamp?))
     :else (warp/point-xf (fn [io ^long _] (warp/apply-bilinear! c io)) clamp?)))
 
 (defn- per-point-pin-xf
@@ -176,7 +176,7 @@
                      (when (zero? idx)
                        (aset homography? 0 (boolean (warp/convex-corners? c))))
                      (if (aget homography? 0)
-                       (warp/apply-homography! (warp/solve-homography! c h) io)
+                       (warp/apply-homography! c (warp/solve-homography! c h) io)
                        (warp/apply-bilinear! c io)))
                    clamp?)))
 

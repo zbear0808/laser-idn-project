@@ -184,3 +184,17 @@
         (is (= (warp/mesh-xy m x y) (vec io)))))
     (doseq [i (range 20)] (warp/mesh-plan (assoc-in (warp/identity-mesh 3 3) [:points 4] [(/ i 100.0) 0.0])))
     (is (not (identical? plan (warp/mesh-plan m))) "16 others asked for since: built again")))
+
+(def ^:private pg-narrow-top
+  {:tl-x -0.2 :tl-y 1.0 :tr-x 0.2 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
+
+(deftest homography-without-a-finite-image-blends-test
+  (doseq [[what corners [x y]] [["TL on BL, at TR: w is 0" {:tl-x 2.0 :tl-y 2.0 :tr-x -0.85 :tr-y 1.13 :bl-x 2.0 :bl-y 2.0 :br-x 0.35 :br-y -0.11} [1.0 1.0]]
+                                ["every corner on one point" (zipmap (keys pg-square) (repeat 0.5)) [0.3 -0.4]]
+                                ["a keystone, on its horizon (w = 1 + 4v is 0)" pg-narrow-top [0.0 -1.5]]
+                                ["a keystone, past its horizon" pg-narrow-top [0.3 -40.0]]]]
+    (testing what
+      (let [c (warp/corner-array corners)
+            io (double-array [x y])]
+        (warp/apply-homography! c (warp/solve-homography! c (double-array 8)) io)
+        (is (points/numbers-within? 1e-12 (pg-bilinear corners x y) (vec io)))))))
