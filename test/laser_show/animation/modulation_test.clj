@@ -1093,3 +1093,14 @@
   (is (== 0.5 (mod/resolve-param (assoc stm-knob-sine :active? false) (stm-cc 0.9)))
       "the midpoint of Min and the knob's static value (1.0)")
   (is (== 0.5 (reg/get-static-value (assoc stm-knob-sine :active? false) 3.0))))
+
+(deftest a-spread-knob-spreads-test
+  (let [knobbed (assoc stm-spread-sine :spread {:type :midi :channel 1 :cc 5 :min 0.0 :max 2.0})]
+    (is (mod/spreads? knobbed) "a knob on Spread spreads, before it is read")
+    (is (mod/config-requires-per-point? knobbed))
+    (is (mod/reads-time-per-point? knobbed))
+    (is (not (mod/spreads? (assoc stm-spread-sine :spread {:type :sine :min 0.0 :max 1.0}))) "a wave there is no knob")
+    (is (not (mod/spreads? (assoc knobbed :active? false))))
+    (let [f (mod/compile-per-point-modulator knobbed 5 (mod/make-base-context (assoc (stm-timing 0.0) :input-values {[:midi 0 5] 0.5})))]
+      (is (stm-close? [1.0 0.5 0.0 0.5 1.0] (mapv (fn [i [x y]] (f x y i)) (range) stm-line))
+          "compiled from the raw config, the knob read once: Spread 1"))))
