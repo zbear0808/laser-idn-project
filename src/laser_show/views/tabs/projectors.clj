@@ -16,6 +16,7 @@
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
@@ -157,15 +158,42 @@
    :max-width 320
    :style-class ["label-warning"]})
 
+(defn- lead-cells
+  [row id lead-ms]
+  {:fx/type :h-box
+   :fx/key :lead
+   :grid-pane/row row
+   :grid-pane/column 1
+   :spacing 8
+   :alignment :center-left
+   :children [{:fx/type commit-field/commit-field
+               :id "projector-lead-field"
+               :text (str lead-ms)
+               :pref-width 80
+               :on-commit (fn [typed]
+                            (let [lead (fields/clamp-lead-ms (parse-long (str/trim typed)))]
+                              (when (and lead (not= lead lead-ms))
+                                {:event/type :projectors/update-settings
+                                 :projector-id id
+                                 :updates {:lead-ms lead}})))}
+              {:fx/type :label
+               :text (str "ms of points queued (" (:min fields/lead-ms) "–" (:max fields/lead-ms) ")")
+               :tooltip {:fx/type :tooltip
+                         :text "How far ahead its driver keeps the queue filled. Shorter follows the beat closer; longer rides out a busy computer."
+                         :wrap-text true
+                         :max-width 320}
+               :style-class ["label-secondary"]}]})
+
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
-  (let [{:keys [id name scan-rate service-id service-name]} projector
+  (let [{:keys [id name scan-rate lead-ms service-id service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context projector-subs/projector-driver id)
         descriptor (fx/sub-ctx context projector-subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
         runs-at (scan-rate/of-projector descriptor scan-rate)
         rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
-        output-row (+ 2 rate-row)]
+        lead-row (+ 2 rate-row)
+        output-row (+ 3 rate-row)]
     {:fx/type :grid-pane
      :id "projector-settings-grid"
      :hgap 8
@@ -222,6 +250,9 @@
                                       (conj (runs-at-note descriptor runs-at)))})
                    (cond-> (scan-rate/too-fast? runs-at)
                      (conj (scan-rate-warning (inc rate-row))))
+                   (cond-> (and installed? (:buffered? descriptor))
+                     (conj (driver-fields/label-cell lead-row "Lead:")
+                           (lead-cells lead-row id lead-ms)))
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
