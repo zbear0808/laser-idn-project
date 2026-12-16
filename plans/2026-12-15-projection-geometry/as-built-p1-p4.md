@@ -85,6 +85,20 @@ The integrator's scorecard failed on P2's Corner Pin, and the output-path review
   - The two per-point rows tear before and are continuous after. The other rows are unchanged.
 - **Left test-only:** `lens-xy`, `convex?`, `quad-map`, `quad-xy` and `mesh-xy` are the tested maths' wrappers over the `!` fns. `clj -M:callgraph dead` lists them as test-only.
 
+## Fix round 2 (non-finite points)
+
+On the merged tree, the integrator's 200-seed `registry-property-test` sweep found Corner Pin drawing `[##NaN ##NaN …]` (seeds 43 and 186). This branch reproduced it at seeds 96 and 197. The cause: a per-point quad that folds (TL on BL) or a point past the homography's horizon. The divisor w is 0 or negative there, and 0/0 gives NaN.
+
+- **The fix:** `warp/apply-homography!` now takes the corners. Where w is under `min-w` (1e-6) or the image isn't finite, it blends bilinearly for that point, as the plan does for a quad that isn't convex. Inside -1..1 a convex quad's w is always positive, so a constant corner pin draws the field as before.
+- **Tests:**
+  - `corner-pin-never-draws-a-non-finite-point-test` holds both shrunk inputs. It was red first: 3 failures.
+  - `homography-without-a-finite-image-blends-test` covers a folded quad, a quad collapsed to one point, and a keystone on and past its horizon.
+- **`effects_pin.edn`:** nine `:corner-pin` lines re-recorded. At the REPL, each of the 225 cases that moved has a point that falls back. The 64 constant or frame-wide cases among them are all in the two odd frames, whose points lie outside the field (1.7, -2.5).
+- **Green:**
+  - `EFFECT_FUZZ_SEEDS=200` on `registry-property-test`: 0 failures.
+  - The focused namespaces and the scorecard. `calibration` and `projector-frame-pin` are unchanged at 10,826 and 148,922.
+  - kondo and the reflection check.
+
 ## What's left
 
 - P5 and P6 (zones), after target-steps P1 lands and the owner answers Q6 and Q7.
