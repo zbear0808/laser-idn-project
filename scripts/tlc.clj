@@ -371,21 +371,37 @@
                           :when (and (seq path) (re-find #"/|\.\w+$" path))]
                       path))})))
 
+(defn- sh-git [& args]
+  (apply sh/sh "git" args))
+
 (defn stale
-  "Covered code changed since the sync commit, by git in the current folder: {:sync :commits
-  :files :gone}, :files against the working tree; {:sync :error} for an unknown commit, nil
-  with no Sync: line."
-  [skill-dir]
-  (let [{:keys [sync covers]} (coverage skill-dir)]
-    (when sync
-      (let [git (fn [& args] (apply sh/sh "git" args))
-            check (git "rev-parse" "--verify" "--quiet" (str sync "^{commit}"))]
-        (if-not (zero? (:exit check))
-          {:sync sync :error (str "the sync commit " sync " isn't a commit here")}
-          {:sync sync
-           :commits (vec (remove str/blank? (str/split-lines (:out (apply git "log" "--oneline" (str sync "..HEAD") "--" covers)))))
-           :files (vec (remove str/blank? (str/split-lines (:out (apply git "diff" "--name-only" sync "--" covers)))))
-           :gone (vec (remove #(.exists (io/file %)) covers))})))))
+  "Covered code changed since the sync commit, by git (fn [& args] giving {:exit :out :err},
+  git in the current folder by default): {:sync :commits :files :gone}, :files against the
+  working tree, untracked files under covered paths too; {:sync :error} for an unknown commit
+  or a git that failed, nil with no Sync: line."
+  ([skill-dir] (stale skill-dir sh-git))
+  ([skill-dir git]
+   (let [{:keys [sync covers]} (coverage skill-dir)]
+     (when sync
+       (let [check (git "rev-parse" "--verify" "--quiet" (str sync "^{commit}"))
+             queries {:commits ["log" "--oneline" (str sync "..HEAD") "--"]
+                      :diff ["diff" "--name-only" sync "--"]
+                      :untracked ["ls-files" "--others" "--exclude-standard" "--"]}
+             answers (when (zero? (:exit check))
+                       (into {} (for [[k args] queries] [k (apply git (concat args covers))])))
+             failed (some (fn [[k args]]
+                            (let [{:keys [exit err]} (answers k)]
+                              (when-not (zero? exit)
+                                (str "git " (str/join " " (take 2 args)) " failed (exit " exit "): " (str/trim err)))))
+                          queries)
+             lines (fn [k] (vec (remove str/blank? (str/split-lines (:out (answers k))))))]
+         (cond
+           (not (zero? (:exit check))) {:sync sync :error (str "the sync commit " sync " isn't a commit here")}
+           failed {:sync sync :error failed}
+           :else {:sync sync
+                  :commits (lines :commits)
+                  :files (vec (distinct (concat (lines :diff) (lines :untracked))))
+                  :gone (vec (remove #(.exists (io/file %)) covers))}))))))
 
 (defn- fmt-states [n]
   (String/format Locale/ROOT "%,d" (object-array [n])))

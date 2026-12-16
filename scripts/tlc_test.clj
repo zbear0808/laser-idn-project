@@ -222,6 +222,22 @@
     (is (str/includes? text "3.  Close  (no row in the step table: a modelling error)"))
     (is (str/includes? text "No Sync: line in the skill"))))
 
+(defn- fake-git [answers]
+  (fn [& args]
+    (merge {:exit 0 :out "" :err ""} (get answers (first args)))))
+
+(deftest stale-lists-an-untracked-file-under-a-covered-path
+  (let [{:keys [files error]} (tlc/stale fixture (fake-git {"ls-files" {:out "src/laser_show/backend/new_covered.clj\n"}
+                                                           "diff" {:out "docs/OUTPUT_DRIVERS.md\n"}}))]
+    (is (nil? error))
+    (is (= ["docs/OUTPUT_DRIVERS.md" "src/laser_show/backend/new_covered.clj"] files))))
+
+(deftest stale-says-when-git-fails
+  (doseq [sub ["log" "diff" "ls-files"]]
+    (let [{:keys [error] :as got} (tlc/stale fixture (fake-git {sub {:exit 128 :err "fatal: not a git repository"}}))]
+      (is (str/includes? (str error) "fatal: not a git repository") sub)
+      (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] got)) sub))))
+
 (deftest the-stale-line-lists-files-commits-and-gone-paths
   (let [text (tlc/report [(run-of "StopRaceFixed")] {} {}
                          {:sync "8bc04d9c" :commits ["abc1234 a stop clears the session first"]
