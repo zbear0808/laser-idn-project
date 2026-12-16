@@ -45,6 +45,7 @@
  [:oklab-hue-shift :keyframes] [3 -1943737902],
  [:oklab-hue-shift nil] [6 1872407574],
  [:preset :abstract] [4 -970144532],
+ [:preset :abstraction] [4 -1981636483],
  [:preset :beam-fan] [4 -1168566384],
  [:preset :circle] [4 1944784745],
  [:preset :horizontal-line] [4 59501821],
