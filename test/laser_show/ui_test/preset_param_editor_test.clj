@@ -95,7 +95,8 @@
     (ui/click! (ui/robot) "#ilda-import")
     (testing "the chosen file is a clip of the cue, and its editor names it"
       (is (ui/wait-for! #(= [:ilda] (mapv :preset-id (items)))))
-      (is (= [{:description "ILDA files (.ild)" :extensions ["*.ild" "*.ILD"]}] (:extension-filters (first @asked))))
+      (is (= [{:description "ILDA or SVG files (.ild, .svg)" :extensions ["*.ild" "*.ILD" "*.svg" "*.SVG"]}]
+             (:extension-filters (first @asked))))
       (is (= {:name "GHOST.ild" :frames 916} (select-keys (:file (:params (first (items)))) [:name :frames])))
       (ui/assert-text! "#ilda-file-label" "GHOST.ild · 916 frames"))
     (testing "the bank has the show's file now, and it adds another clip of it"
@@ -104,6 +105,26 @@
       (is (ui/wait-for! #(= 2 (count (items)))))
       (is (apply = (map (comp :file :params) (items))))
       (is (= 1 (count @asked)) "no chooser for a file the show has"))))
+
+(deftest svg-import-test
+  (let [path (.getAbsolutePath (File. "test-resources/svg/club.svg"))]
+    (with-redefs [events/effects (merge events/effects
+                                        {:fx/show-file-chooser (fn [opts dispatch]
+                                                                 (dispatch (assoc (:on-result opts) :file-path path)))})]
+      (app/start-test!))
+    (ui/sync-fx!)
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#ilda-tab")))
+    (ui/click! (ui/robot) "#ilda-tab")
+    (ui/wait-for! #(some? (ui/first-node "#ilda-import")))
+    (ui/assert-text! "#ilda-import" "Import ILDA or SVG…")
+    (ui/click! (ui/robot) "#ilda-import")
+    (testing "the drawing is a one-frame clip of the cue, named after the SVG"
+      (is (ui/wait-for! #(= [:ilda] (mapv :preset-id (items)))))
+      (ui/assert-text! "#ilda-file-label" "club.svg · 1 frame"))
+    (testing "its notes are a warning"
+      (is (ui/wait-for! #(= :warning (get-in (state/get-raw-state) [:ui :notice :level])))))))
 
 (deftest text-preset-edit-test
   (let [robot (ui/robot)]
