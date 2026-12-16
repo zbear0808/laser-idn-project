@@ -1,8 +1,12 @@
 (ns laser-show.animation.keyframes-test
   (:require
    [clojure.test :refer [deftest is testing]]
+   [laser-show.animation.effects :as effects]
+   [laser-show.animation.effects.color]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulation :as mod]
+   [laser-show.animation.modulator-evaluators :as mod-eval]
+   [laser-show.animation.types :as t]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.state.persistent :as persistent]
    [laser-show.test-support.rig-shows :as rig-shows]))
@@ -349,3 +353,35 @@
         (is (= (kf/calculate-time-position (dissoc looping :restart-on) later)
                (kf/calculate-time-position looping later)))
         (is (= 0.25 (kf/calculate-time-position looping (accent 0.5))))))))
+
+(def ^:private kt-palette
+  [{:position 0.0 :params {:red 0.0}}
+   {:position 0.5 :params {:red 0.25}}
+   {:position 1.0 :params {:red 1.0}}])
+
+(defn- kt-reds
+  [km beats]
+  (let [frame (t/make-frame (mapv (fn [i] (t/make-point (- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0)) (range 5)))
+        out (effects/apply-effect-chain frame
+                                        {:effects [{:id :c :effect-id :set-color :enabled? true
+                                                    :params {:red 1.0 :green 1.0 :blue 1.0}
+                                                    :keyframe-modulator (merge {:enabled? true :keyframes kt-palette} km)}]}
+                                        {:time-ms (* beats 500.0) :bpm 120.0 :accumulated-ms (* beats 500.0)
+                                         :accumulated-beats beats :effective-beats beats})]
+    (mapv #(double (% t/R)) out)))
+
+(defn- kt-close? [a b]
+  (and (= (count a) (count b)) (every? #(< (Math/abs (double %)) 1e-9) (map - a b))))
+
+(deftest defaults-change-nothing-test
+  (doseq [km [{:driver :point-index} {:driver :point-index :repeats 1.0 :scroll 0.0}
+              {:driver :pos-x} {:driver :pos-x :repeats 1.0 :scroll 0.0}]
+          beats [0.0 1.3 7.9]]
+    (is (kt-close? [0.0 0.125 0.25 0.625 1.0] (kt-reds km beats))
+        (str (pr-str km) " at " beats " beats: the palette across the points, clamped, not moving")))
+  (let [f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod {:driver :pos-x :repeats 1.0 :scroll 0.0 :keyframes kt-palette}} 5)]
+    (is (kt-close? [0.0 0.125 0.25 0.625 1.0] (mapv #(f (double %) 0.0 0) [-1.0 -0.5 0.0 0.5 1.0])) "compiled, the same"))
+  (is (< (Math/abs (- 1.0 (:red (kf/eval-keyframe {:driver :pos-x :repeats 1.0 :scroll 0.0 :edge-behavior :clamp :keyframes kt-palette}
+                                                  {:x 1.0 :effective-beats 3.3}))))
+         1e-9)
+      "the last point reads the last keyframe"))
