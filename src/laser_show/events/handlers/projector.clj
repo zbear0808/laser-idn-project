@@ -591,7 +591,7 @@
 (defn- handle-projectors-identify
   [{:keys [projector-id confirmed? state] :as event}]
   (cond
-    (or (ex/blackout? state) (not (guard/outputting? state projector-id))) {:state state}
+    (or (ex/estop? state) (not (guard/outputting? state projector-id))) {:state state}
 
     (and (show-playing? state) (not confirmed?))
     {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
@@ -712,7 +712,7 @@
   [{:keys [projector-id state]}]
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
-      (or (= current projector-id) (ex/blackout? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
+      (or (= current projector-id) (ex/estop? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
       (contains? (:projectors state) projector-id)
       {:state (cond-> (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)
                 (guard/outputting? state projector-id) (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))}

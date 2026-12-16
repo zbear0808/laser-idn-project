@@ -66,7 +66,7 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 {:id a3 :type :automation :name "Set Hue · Hue" :param {:effect e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
  :track-id t2 :timeline/start 0.0 :timeline/duration 32.0}
 
-;; a recorded BLACKOUT: the dark, from its press to its release
+;; a recorded BLACKOUT: the dark, from its press to the next start
 {:id b1 :type :blackout :track-id t-hit :take-id k1 :timeline/start 14.0 :timeline/duration 1.5
  :recorded {:session rec-1 :pass 1}}
 ```

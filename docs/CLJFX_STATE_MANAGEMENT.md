@@ -28,7 +28,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 
 [`events/core.clj`](../src/laser_show/events/core.clj) runs every event, on one thread (`laser-show-events`, the cljfx agent), one at a time:
 
-1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: a BLACKOUT press or Stop streaming engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing.
+1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: an E-STOP or BLACKOUT press, or Stop streaming, engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing. BLACKOUT's is released by the show clock once it has published a tick drawn from the dark state.
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
 3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
 

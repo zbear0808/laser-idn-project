@@ -751,11 +751,11 @@
                       [:state :projector-ui :identify :p1])]
     (is (<= (+ before 3000) until) "3 seconds from the wall clock, not from 1970")))
 
-(deftest blackout-refuses-the-test-pattern-and-identify-test
-  (let [dark (assoc-in outputting-state [:vibe-runtime :blackout?] true)
+(deftest estop-refuses-the-test-pattern-and-identify-test
+  (let [dark (assoc-in outputting-state [:vibe-runtime :estop?] true)
         handle #(projector-handlers/handle (assoc % :state %2))]
     (is (= {:state dark} (handle {:event/type :projectors/identify :projector-id :p1 :time 20000} dark))
-        "Identify changes nothing (dark-means-dark R13)")
+        "Identify changes nothing (R13)")
     (is (nil? (get-in (handle {:event/type :projectors/toggle-calibration :projector-id :p1} dark)
                       [:state :projector-ui :calibrating-projector-id]))
         "the test pattern doesn't turn on")
