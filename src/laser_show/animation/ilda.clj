@@ -359,11 +359,9 @@
     (long (Math/floor (/ (* (double (:time-ms timing-ctx)) (fps-of params)) 1000.0)))))
 
 (defn frame-index
-  "The frame index of n-frames that timing-ctx shows under the clip's params
-   (:timing :fps or :beats, :playback :loop, :once, :hold or :bounce); nil
-   before the start of a :once or :hold clip and after a :once clip ends, and
-   the last frame for ever after a :hold clip ends. A bad :fps or :beats is
-   the default, clamped."
+  "The frame of n-frames timing-ctx shows under params' :timing and :playback
+   (:loop, :once, :hold, :bounce): nil before a :once or :hold clip starts or
+   after :once ends, the last after :hold ends. Bad :fps or :beats: the default."
   [n-frames params timing-ctx]
   (let [n (long n-frames)
         step (step-at n params timing-ctx)]
