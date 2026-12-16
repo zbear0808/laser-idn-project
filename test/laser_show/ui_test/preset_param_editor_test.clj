@@ -9,7 +9,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
-           [javafx.scene.control Labeled]
+           [javafx.scene.control ComboBox Labeled]
            [javafx.scene.input KeyCode]
            [javafx.scene.paint Color]))
 
@@ -145,7 +145,18 @@
         (is (ui/wait-for! #(= "DROP" (:text (params-of id)))))
         (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth))))
         (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))
-            "the grid cell says it")))))
+            "the grid cell says it")))
+    (testing "accents are kept as typed; the box shows what the chosen font draws"
+      (let [id (:id (first (items)))]
+        (ui/type! robot "#param-text-text" "Café")
+        (ui/press! robot KeyCode/ENTER)
+        (is (ui/wait-for! #(= "Café" (:text (params-of id)))))
+        (is (= :newstroke (:font (params-of id))) "a new Text item is in NewStroke")
+        (ui/assert-text! "#param-text-text" "Café")
+        (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-font-choice") :simplex))
+        (is (ui/wait-for! #(= :simplex (:font (params-of id)))))
+        (ui/assert-text! "#param-text-text" "Cafe")
+        (is (= "Café" (:text (params-of id))) "what was typed stays")))))
 
 (deftest ilda-test-pattern-test
   (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))

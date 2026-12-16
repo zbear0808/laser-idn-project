@@ -529,7 +529,7 @@
                         [{:type :preset :id :words :preset-id :text :params {:text "LASER"} :effects []}])
         edit #(preset-edit texts :cue-chain/update-preset-param :words :param-key :text :value %)]
     (is (= "DROP" (:text (params-of (:state (edit "DROP")) :words))))
-    (is (= "cafe" (:text (params-of (:state (edit "café")) :words))) "stored as the font draws it")
+    (is (= "café" (:text (params-of (:state (edit "café")) :words))) "stored as typed: the font folds it only to draw it")
     (is (= 64 (count (:text (params-of (:state (edit (apply str (repeat 100 "W")))) :words)))) "at most 64")
     (is (history/derive-dirty texts (:state (edit "DROP"))))
     (is (= "Edit Preset" (history-handlers/format-event-description :cue-chain/update-preset-param)))
