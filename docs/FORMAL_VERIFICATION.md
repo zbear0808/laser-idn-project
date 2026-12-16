@@ -8,9 +8,10 @@ This page is for someone who has never seen TLA+. It says what a model is here, 
 
 A model is a hand-written description, in TLA+, of the steps where threads meet: which shared value each step reads or writes, and what has to be true before it can run. TLC, TLA+'s model checker, starts from the first state and takes every enabled step in every order, checking each **invariant** (a promise that must hold in every state) as it goes. When one breaks, it prints the path that got there: a **counterexample**, also called a trace.
 
-Each model lives in a verify skill, `.agents/skills/verify-<area>/`: the `.tla` spec, its `.cfg` (which invariants to check, and the bounds), and a SKILL.md with three records:
+Each model lives in a verify skill, `.agents/skills/verify-<area>/`: the `.tla` spec, its `.cfg` (which invariants to check, and the bounds), and a SKILL.md with four records:
 
 - the **step table**: one row per TLA+ action, saying which step in the code it stands for;
+- the **invariant table**: one row per invariant, with its **Recorded** result at the sync commit: `holds`, or `BREAKS in N steps, trace XXXXXXXX` (the trace id is a short hash of the steps' action names, so a different path of the same length reads differently);
 - the **coverage list**: the files the model describes;
 - the **sync commit**: the commit at which someone last confirmed that the model describes that code.
 
@@ -20,7 +21,14 @@ One command runs every spec in a skill and tells each trace in the step table's 
 clj -M:tlc .agents/skills/verify-<area>
 ```
 
-It exits 0 when every invariant held, 1 when one breaks, and 2 on a tool error. The first run downloads TLC (one pinned jar, checked by its sha256) into `~/.cache/laser-show/`.
+It compares each invariant's result with its Recorded cell and says `as recorded` or `CHANGED (recorded: …)` on each row. It exits:
+
+- **0** when every invariant holds, as recorded;
+- **1** when some break, and every result is as recorded: only the known findings;
+- **3** when a result differs from its record (a break that holds, a hold that breaks, another step count or trace), or an invariant has no Recorded cell: read each `CHANGED` row;
+- **2** on a tool error: TLC couldn't parse the spec, crashed or stopped short, git failed, or the jar is wrong. 2 wins over 3, and 3 over 1.
+
+The first run downloads TLC (one pinned jar, checked by its sha256) into `~/.cache/laser-show/`.
 
 ### Why a model drifts
 
@@ -70,7 +78,7 @@ NoSendAfterClose == ~badSend
 $ clj -M:tlc test-resources/tlc-fixture
 TLC 2.19 (tla2tools 1.7.4, sha256 936a2620…), 1 worker
 StopRace: 7 states to the last break, 0.7 s
-  NoSendAfterClose (P1)  BREAKS in 4 steps:
+  NoSendAfterClose (P1)  BREAKS in 4 steps, trace 04ef9d4b: as recorded
      start session = "open", badSend = FALSE, running = TRUE, pc = "check"
      1.  Check  the streaming loop sees :running? true
                 pc = "send"
@@ -81,7 +89,8 @@ StopRace: 7 states to the last break, 0.7 s
      4.  Send   the loop's :send-frame!
                 badSend = TRUE, pc = "check"
 StopRaceFixed: 5 states, 0.7 s
-  NoSendAfterClose (P1)  holds
+  NoSendAfterClose (P1)  holds: as recorded
+Every result as recorded in the invariant table
 Covered code changed since sync 8bc04d9c: none
 ```
 
@@ -111,8 +120,8 @@ Each of these still moves the sync commit forward, once you've read the change a
 
 ## How you find out
 
-- **The runner** prints, under the results, every covered file changed since the skill's sync commit, with the commits that changed them (and an edit not yet committed). A line other than `none` means someone has to read those changes against the step table.
-- **The integrator** runs the verify skill when a branch's diff touches a file in its coverage list, and checks that the branch moved the sync commit in a commit of its own (the `integrate` skill).
+- **The runner** prints, under the results, every covered file changed since the skill's sync commit, with the commits that changed them (and an edit not yet committed, or a new file not yet added). A line other than `none` means someone has to read those changes against the step table. Each result it checks against the invariant table's Recorded column: exit 3 and a `CHANGED` row mean the model's answer moved, which is either the change you meant (a fix that makes a finding hold) or the thing to find out.
+- **The integrator** runs the verify skill when a branch's diff touches a file in its coverage list or the skill's own specs. Exit 0 or 1 with the invariant table unchanged lands; exit 3 means reading every `CHANGED` row against the diff, and a branch that moves a Recorded cell says why in that commit, with the replay behind it; exit 2 stops the land. It also checks that the branch moved the sync commit in a commit of its own (the `integrate` skill).
 - **The docs test** (`laser-show.docs-test`, in CI) fails when a function a step table names is renamed or moved.
 - **The maintain skill** (`maintain-formal-verification-skill`) is the upkeep pass for drift that built up across commits that skipped the model.
 
