@@ -270,6 +270,13 @@
    :replace-paths ["scripts"]
    :main-opts ["-m" "tlc"]}
 
+  ;; The output lifecycle's replays (.agents/skills/verify-output-lifecycle/replays/):
+  ;; each model counterexample run against the real engine and recording driver.
+  ;; Use: clj -M:<platform>:test:fv-replay [fv1 fv10 ...]
+  :fv-replay
+  {:extra-paths [".agents/skills/verify-output-lifecycle"]
+   :main-opts ["-m" "replays.run"]}
+
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,
   ;; on boxed math, or on a file over or under its count in
