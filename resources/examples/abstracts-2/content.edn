@@ -32,7 +32,7 @@
        :blue 1.0,
        :radius 0.5,
        :num-points 128}}],
-    :name "28"},
+    :name "White Ring"},
    [3 4]
    {:items
     [{:id #uuid "16550f46-90c4-3eb0-9c7a-dfa7900c1e9a",
@@ -42,7 +42,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 0.0, :length 2.0, :num-points 6}}],
-    :name "36"}},
+    :name "Yellow Dots"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

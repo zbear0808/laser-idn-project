@@ -210,7 +210,7 @@
        :outer-radius 0.75,
        :inner-radius 0.3750000000000001,
        :num-points 32}}],
-    :name "Cue 10"}},
+    :name "Triangle and Dot"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

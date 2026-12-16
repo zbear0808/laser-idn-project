@@ -17,7 +17,7 @@
        :blue 1.0,
        :radius 0.7699999952314829,
        :num-points 128}}],
-    :name "Cue 16"},
+    :name "Large Ring"},
    [4 3]
    {:items
     [{:id #uuid "bd0773fb-ea55-327b-8b06-4f5e8ca034fb",
@@ -31,7 +31,7 @@
        :blue 1.0,
        :radius 0.9900000023842586,
        :num-points 128}}],
-    :name "Cue 29"},
+    :name "Full Ring"},
    [2 2]
    {:items
     [{:id #uuid "6df89b8d-d2eb-3f6e-a85c-229333e16b00",
@@ -75,7 +75,7 @@
        :blue 1.0,
        :radius 0.25,
        :num-points 128}}],
-    :name "Cue 19"},
+    :name "Three Rings"},
    [0 0]
    {:items
     [{:id #uuid "3702ec7a-a6c6-32a7-8b5c-b96561602385",
@@ -89,7 +89,7 @@
        :blue 1.0,
        :radius 0.75,
        :num-points 128}}],
-    :name "Cue 01"},
+    :name "Big Ring"},
    [1 0]
    {:items
     [{:id #uuid "5c008085-32de-3a29-a952-fa62d7874d6e",
@@ -103,7 +103,7 @@
        :blue 1.0,
        :radius 0.29999998807870726,
        :num-points 128}}],
-    :name "Cue 02"},
+    :name "Small Ring"},
    [7 2]
    {:items
     [{:id #uuid "ac19aa0d-0f89-3f30-a278-38b92500c470",
@@ -219,7 +219,7 @@
          :blue 1.0,
          :radius 0.9600000095370342,
          :num-points 128}}]}],
-    :name "Cue 24"},
+    :name "Rings in a Ring"},
    [7 4]
    {:items
     [{:id #uuid "01f16388-2827-3f46-8997-6a0f596d0802",
@@ -233,7 +233,7 @@
        :blue 0.5019607843137255,
        :radius 0.18000000178819392,
        :num-points 128}}],
-    :name "Cue 40"},
+    :name "Pink Ring"},
    [3 3]
    {:items
     [{:id #uuid "161be8e9-c4bc-3cc3-ab21-c099e46613cf",
@@ -247,7 +247,7 @@
        :blue 0.0,
        :radius 0.1999999970196768,
        :num-points 128}}],
-    :name "Cue 28"},
+    :name "Orange Ring"},
    [5 4]
    {:items
     [{:id #uuid "476774a0-229f-39c7-9753-f5eaf675cd4c",
@@ -420,7 +420,7 @@
          :blue 1.0,
          :radius 0.1,
          :num-points 41}}]}],
-    :name "Cue 38"},
+    :name "Bright Dot"},
    [1 1]
    {:items
     [{:id #uuid "58f78ba3-673d-39c5-ac0e-077d05553ef8",
@@ -434,7 +434,7 @@
        :blue 1.0,
        :radius 0.5,
        :num-points 128}}],
-    :name "Cue 10"},
+    :name "Middle Ring"},
    [6 3]
    {:items
     [{:id #uuid "a0b09fa9-2e0d-3bb1-a173-e78645c43865",
@@ -448,7 +448,7 @@
        :blue 1.0,
        :radius 0.5999999761574145,
        :num-points 128}}],
-    :name "Cue 31"},
+    :name "Broad Ring"},
    [3 4]
    {:items
     [{:id #uuid "8afeedc0-87f9-316f-ba77-804ec417775e",
@@ -533,7 +533,7 @@
        :blue 1.0,
        :radius 0.14999999403935363,
        :num-points 128}}],
-    :name "Cue 36"},
+    :name "Pink and Purple"},
    [3 0]
    {:items
     [{:id #uuid "dd760791-39e9-3bbb-9f04-b2a2d165e130",
@@ -590,7 +590,7 @@
          :blue 1.0,
          :radius 0.75,
          :num-points 128}}]}],
-    :name "Cue 04"},
+    :name "Ring in Ring"},
    [5 3]
    {:items
     [{:id #uuid "a41ad966-9c84-3aab-9a02-383d11fd5653",
@@ -604,7 +604,7 @@
        :blue 1.0,
        :radius 0.9900000023842586,
        :num-points 128}}],
-    :name "Cue 30"},
+    :name "Outer Ring"},
    [4 1]
    {:items
     [{:id #uuid "54049d3e-9b77-3a6e-bda3-c25e37a6da6d",
@@ -618,7 +618,7 @@
        :blue 0.0,
        :radius 0.25,
        :num-points 128}}],
-    :name "Cue 13"},
+    :name "Yellow Ring"},
    [5 2]
    {:items
     [{:id #uuid "e52197f9-b4eb-3b19-a4b0-368d338cf854",
@@ -641,7 +641,7 @@
        :blue 1.0,
        :radius 0.1,
        :num-points 118}}],
-    :name "Cue 22"},
+    :name "Pin Ring"},
    [6 4]
    {:items
     [{:id #uuid "cbe7d0b3-8169-3659-b722-c228f57f6630",
@@ -679,7 +679,7 @@
        :blue 1.0,
        :radius 0.8299999809259315,
        :num-points 128}}],
-    :name "Cue 39"},
+    :name "Medium Ring"},
    [5 1]
    {:items
     [{:id #uuid "a4a19c82-2648-3911-b9f9-05c5d09fb7a9",
@@ -717,7 +717,7 @@
        :blue 1.0,
        :radius 0.13999999642361216,
        :num-points 62}}],
-    :name "Cue 14"},
+    :name "Smallest Ring"},
    [6 1]
    {:items
     [{:id #uuid "611cca07-825c-30c9-a06a-f77d38d68c68",
@@ -731,7 +731,7 @@
        :blue 1.0,
        :radius 0.7699999952314829,
        :num-points 121}}],
-    :name "Cue 15"},
+    :name "Wide Ring"},
    [2 4]
    {:items
     [{:id #uuid "c7aaeee4-7c8b-3c31-ae8c-ac53cfe4f35b",
@@ -756,7 +756,7 @@
        :blue 1.0,
        :radius 0.1999999970196768,
        :num-points 128}}],
-    :name "Cue 35"},
+    :name "Bright Small Ring"},
    [7 0]
    {:items
     [{:id #uuid "341977e6-dcff-323f-a9c7-8aa507a1e2f7",
@@ -776,7 +776,7 @@
        :blue 1.0,
        :radius 0.29999998807870726,
        :num-points 128}}],
-    :name "Cue 08"},
+    :name "Low Ring"},
    [0 2]
    {:items
     [{:id #uuid "1bdf5c95-54ed-3ea3-be37-c574fa15a9ca",
@@ -790,7 +790,7 @@
        :blue 1.0,
        :radius 0.9800000047685171,
        :num-points 128}}],
-    :name "Cue 17"},
+    :name "Edge Ring"},
    [0 4]
    {:items
     [{:id #uuid "70439606-c09b-3879-a22d-fd11a9f207d1",
@@ -815,7 +815,7 @@
        :blue 1.0,
        :radius 0.160000006556711,
        :num-points 128}}],
-    :name "Cue 33"},
+    :name "Bright Little Ring"},
    [2 1]
    {:items
     [{:id #uuid "055cdbd5-e150-367e-847a-ad066a3e2698",
@@ -838,7 +838,7 @@
        :blue 1.0,
        :radius 0.1,
        :num-points 128}}],
-    :name "Cue 11"},
+    :name "Tiny Ring"},
    [5 0]
    {:items
     [{:id #uuid "05bc9971-f2d1-3779-812d-1e190da40c21",
@@ -852,7 +852,7 @@
        :blue 1.0,
        :radius 0.3500000059606464,
        :num-points 128}}],
-    :name "Cue 06"},
+    :name "Plain Ring"},
    [6 2]
    {:items
     [{:id #uuid "c5407fd4-9725-3145-8050-292f2dafcda9",
@@ -881,7 +881,7 @@
        :blue 1.0,
        :radius 0.25,
        :num-points 118}}],
-    :name "Cue 23"},
+    :name "Little Ring"},
    [6 0]
    {:items
     [{:id #uuid "e8c2f77c-ac4f-315a-8e9f-c2c1d28f7c6c",
@@ -895,7 +895,7 @@
        :blue 1.0,
        :radius 0.3500000059606464,
        :num-points 128}}],
-    :name "Cue 07"},
+    :name "Centre Ring"},
    [3 2]
    {:items
     [{:id #uuid "ff95c910-befe-388a-87cb-213b24ae7fa5",
@@ -915,7 +915,7 @@
        :blue 1.0,
        :radius 0.1999999970196768,
        :num-points 128}}],
-    :name "Cue 20"},
+    :name "High Ring"},
    [0 1]
    {:items
     [{:id #uuid "ff481425-4c22-3728-a2c4-e47fbb222979",
@@ -936,7 +936,7 @@
        :blue 1.0,
        :radius 0.75,
        :num-points 128}}],
-    :name "Cue 09"},
+    :name "Bright Ring"},
    [4 0]
    {:items
     [{:id #uuid "faedfe5e-4b67-31e6-a099-f5d1e9eb3caf",
@@ -993,7 +993,7 @@
          :blue 1.0,
          :radius 0.12000000119212928,
          :num-points 128}}]}],
-    :name "Cue 05"}},
+    :name "Small Bullseye"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

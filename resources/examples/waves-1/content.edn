@@ -34,7 +34,7 @@
          :blue 1.0,
          :length 1.0,
          :num-points 201}}]}],
-    :name "Cue 01"},
+    :name "Short Line"},
    [1 0]
    {:items
     [{:id #uuid "c40e444f-ac01-3f52-87be-5b4328030e28",
@@ -48,7 +48,7 @@
        :blue 0.0,
        :length 2.0,
        :num-points 201}}],
-    :name "Cue 02"},
+    :name "Yellow Line"},
    [3 0]
    {:items
     [{:id #uuid "373315c6-8429-3d6d-94bd-ad89e087a8c7",
@@ -62,7 +62,7 @@
        :blue 1.0,
        :radius 1.0,
        :num-points 128}}],
-    :name "Cue 04"},
+    :name "Full Circle"},
    [4 1]
    {:items
     [{:id #uuid "b114d62b-58c7-31c8-918f-6c8a3b89903c",
@@ -81,7 +81,7 @@
       :preset-id :circle,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :radius 1, :num-points 128}}],
-    :name "Cue 13"},
+    :name "Edge Square"},
    [7 0]
    {:items
     [{:id #uuid "1cb4b4d6-c04f-37c2-9c3c-c5620743d900",
@@ -95,7 +95,7 @@
        :blue 0.0,
        :length 1.8800000286111027,
        :num-points 201}}],
-    :name "Cue 08"},
+    :name "Green Line"},
    [2 0]
    {:items
     [{:id #uuid "6c0388bf-522c-3736-b695-5afe8afef9a7",
@@ -105,7 +105,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 0.0, :length 2.0, :num-points 6}}],
-    :name "Cue 03"},
+    :name "Yellow Dots"},
    [3 1]
    {:items
     [{:id #uuid "4ca6ada1-adbe-3930-badf-e979313f5148",
@@ -192,7 +192,7 @@
        :blue 1.0,
        :radius 0.1,
        :num-points 101}}],
-    :name "Cue 12"},
+    :name "Little Ring"},
    [2 1]
    {:items
     [{:id #uuid "199dbe94-9d84-3ff3-93b6-dfd23cd39f7c",
@@ -206,7 +206,7 @@
        :blue 1.0,
        :length 2.0,
        :num-points 201}}],
-    :name "Cue 11"},
+    :name "White Line"},
    [0 1]
    {:items
     [{:id #uuid "8fc85dba-eccf-39d9-9998-69cc4a63d1d6",
@@ -229,7 +229,7 @@
        :blue 0.0,
        :length 2,
        :num-points 201}}],
-    :name "Cue 09"},
+    :name "Wide Green"},
    [4 0]
    {:items
     [{:id #uuid "6f61b333-4b62-3abd-bb29-d0458661c75f",
@@ -243,7 +243,7 @@
        :blue 0.0,
        :length 2.0,
        :num-points 201}}],
-    :name "Cue 05"}},
+    :name "Yellow Bar"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}
