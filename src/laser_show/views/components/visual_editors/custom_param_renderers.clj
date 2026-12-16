@@ -255,9 +255,8 @@
 
 (defn clip-visual-editor
   "Clip's editor: its rectangle's Min and Max corners to drag (the spatial-params
-   :event-template) over :x-min's range, what it keeps filled, and Inside and Outside
-   chips (:on-change-event, :mode). Each bound shows where the effect plays it: its
-   :default when it isn't finite, its range's end when it is past it."
+   :event-template), each where the effect plays it (finite-in-spec), what it keeps
+   filled, and Inside and Outside chips (:on-change-event, :mode)."
   [{:keys [current-params param-specs event-template on-change-event fx-key size]}]
   {:pre [(some? event-template) (some? on-change-event)]}
   (let [dims (sizing/dims size)

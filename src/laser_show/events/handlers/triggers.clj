@@ -3,8 +3,7 @@
    → :vibe/*, the Zone step key → :zone-step/press). A press keeps what it played as
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
-   (:trigger/retire), and the main window's blur (:trigger/window-focus) the
-   pads' (the vibe pads' and the grid's); New and Open forget every one."
+   (:trigger/retire; the pads' on the window's blur); New and Open forget every one."
   (:require [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.shows :as shows]
