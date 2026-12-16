@@ -16,6 +16,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
@@ -87,19 +88,24 @@
            {:stale-ms (show-time/snapshot-age-ms snapshot now-ns now-wall-ms)}))
 
 (defn- stamp
-  [snapshot frame]
-  (with-meta frame (select-keys snapshot [:tick :at-ns])))
+  [snapshot request frame]
+  (with-meta frame (merge (select-keys snapshot [:tick :at-ns])
+                          (select-keys request [:present-at-ns :point-budget]))))
+
+(defn- fill
+  [request frame]
+  (point-budget/fill frame (:point-budget request) (:max-points request)))
 
 (defn- guard-safety
-  [inputs projector-id snapshot f]
+  [inputs projector-id snapshot request f]
   (try
     (let [zone (safety/normalize (get-in inputs [:projectors projector-id :safety]))
-          out (safety/apply-safety zone (f zone))]
+          out (safety/apply-safety zone (fill request (f zone)))]
       (output-errors/ok! [:safety projector-id])
-      (stamp snapshot out))
+      (stamp snapshot request out))
     (catch Throwable e
       (output-errors/report! [:safety projector-id] e)
-      (stamp snapshot []))))
+      (stamp snapshot request []))))
 
 (defn- test-pattern-mode
   [inputs projector-id]
@@ -113,9 +119,9 @@
       :calibrate)))
 
 (defn- test-pattern-frame
-  [inputs projector-id snapshot]
+  [inputs projector-id snapshot request]
   (let [brightness (:brightness inputs)]
-    (guard-safety inputs projector-id snapshot
+    (guard-safety inputs projector-id snapshot request
                   (fn [zone]
                     (frames/concatenate-frames
                      [(apply-projector-effects (test-pattern/content-layer brightness) projector-id
@@ -132,19 +138,24 @@
    while it calibrates or is identified; else, while the tick plays, its
    composed frame through its calibration and then its safety zone
    (guard-safety: [] when that fails), or nil when it composes nothing.
-   What its engine sends, before its driver's sanitizer."
-  [projector-id snapshot]
-  (let [inputs (:engine-inputs snapshot)]
-    (when (contains? (:projectors inputs) projector-id)
-      (let [pattern (test-pattern-mode inputs projector-id)]
-        (cond
-          (and pattern (:estop? inputs)) (stamp snapshot [])
-          (= :identify-off pattern) (stamp snapshot [])
-          pattern (test-pattern-frame inputs projector-id snapshot)
-          (:playing? snapshot) (show-frame inputs projector-id snapshot))))))
+   What its engine sends, before its driver's sanitizer. A buffered
+   driver's request {:point-budget :present-at-ns :max-points} repeats the
+   frame whole up to the budget (point-budget/fill) before the safety zone,
+   and stamps the frame with its :present-at-ns and :point-budget."
+  ([projector-id snapshot]
+   (projector-frame projector-id snapshot nil))
+  ([projector-id snapshot request]
+   (let [inputs (:engine-inputs snapshot)]
+     (when (contains? (:projectors inputs) projector-id)
+       (let [pattern (test-pattern-mode inputs projector-id)]
+         (cond
+           (and pattern (:estop? inputs)) (stamp snapshot request [])
+           (= :identify-off pattern) (stamp snapshot request [])
+           pattern (test-pattern-frame inputs projector-id snapshot request)
+           (:playing? snapshot) (show-frame inputs projector-id snapshot request)))))))
 
 (defn- show-frame
-  [inputs projector-id snapshot]
+  [inputs projector-id snapshot request]
   (let [routing (:routing snapshot)
         {guarded :frame record :fit :keys [regions no-room?]}
         (if-some [composed (:composed snapshot)]
@@ -162,7 +173,7 @@
       (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
             items (chain-of inputs projector-id)
-            out (guard-safety inputs projector-id snapshot
+            out (guard-safety inputs projector-id snapshot request
                               (fn [_] (vreset! calibrated (apply-projector-effects guarded projector-id items
                                                                                    (:projector-ctx snapshot)))))
             record (cond-> record
@@ -177,25 +188,29 @@
 (defn- create-projector-frame-provider
   [projector-id]
   (let [smoothed (volatile! nil)]
-    (fn []
-      (if (dark-latch/engaged?)
-        latched-frame
-        (try
-          (let [snapshot (show-time/latest)
-                _ (when snapshot
-                    (let [now (System/nanoTime)
-                          wall (System/currentTimeMillis)]
-                      (when (show-time/stale? snapshot now wall)
-                        (throw (stalled snapshot now wall)))))
-                frame (projector-frame projector-id snapshot)
-                fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
-                frame (cond-> frame fit (vary-meta assoc :fit fit))]
-            (output-errors/ok! [:provider projector-id])
-            frame)
-          (catch Throwable e
-            (output-errors/report! [:provider projector-id] e)
-            (vreset! smoothed nil)
-            nil))))))
+    (fn provide
+      ([] (provide nil))
+      ([request]
+       (if (dark-latch/engaged?)
+         latched-frame
+         (try
+           (let [snapshot (show-time/latest)
+                 _ (when snapshot
+                     (let [now (System/nanoTime)
+                           wall (System/currentTimeMillis)]
+                       (when (show-time/stale? snapshot now wall)
+                         (throw (stalled snapshot now wall)))))
+                 frame (if request
+                         (projector-frame projector-id snapshot request)
+                         (projector-frame projector-id snapshot))
+                 fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
+                 frame (cond-> frame fit (vary-meta assoc :fit fit))]
+             (output-errors/ok! [:provider projector-id])
+             frame)
+           (catch Throwable e
+             (output-errors/report! [:provider projector-id] e)
+             (vreset! smoothed nil)
+             nil)))))))
 
 (defn create-engine-for-projector
   "An unstarted streaming engine for projector, through its driver at

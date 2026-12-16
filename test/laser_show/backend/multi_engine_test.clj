@@ -1053,3 +1053,27 @@
       (let [resent (provider)]
         (is (near? 0.8 (reach first-frame)))
         (is (= first-frame resent) "a keepalive resend of the same tick, with the pin edited and Identify started since")))))
+
+(deftest budget-fill-runs-before-safety-zone-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:safety {:limit [-0.5 -0.5 0.5 0.5]}})
+                          (assoc-in [:chains :projector-effects :p :items] [double-size-pin])))
+  (let [snap (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])
+        one (me/projector-frame :p snap)
+        out (me/projector-frame :p snap {:point-budget 10 :present-at-ns 42 :max-points 100})]
+    (is (seq one))
+    (is (= (* 5 (count one)) (count out)) "repeated whole until it has the budget's 10 points")
+    (is (= (apply concat (repeat 5 one)) out) "every copy clipped by the zone, as the single frame is")
+    (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))
+    (is (= {:tick 1 :present-at-ns 42 :point-budget 10} (select-keys (meta out) [:tick :present-at-ns :point-budget]))))
+  (testing "a test pattern is filled too, inside the zone"
+    (state/swap-state! #(assoc-in % [:projector-ui :calibrating-projector-id] :p))
+    (let [snap (snapshot [] :playing? false)
+          one (me/projector-frame :p snap)
+          out (me/projector-frame :p snap {:point-budget (* 2 (count one)) :present-at-ns 1 :max-points 100000})]
+      (is (<= (* 2 (count one)) (count out)) "the budget counts points before the zone adds its own")
+      (is (= (apply concat (repeat (quot (count out) (count one)) one)) out))
+      (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))))
+  (testing "no request: as before"
+    (is (= (me/projector-frame :p (snapshot [] :playing? false))
+           (me/projector-frame :p (snapshot [] :playing? false) nil)))))
