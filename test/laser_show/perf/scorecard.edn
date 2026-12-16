@@ -21,11 +21,19 @@
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {:chain-1fx 114202
                   :chain-4fx 505474
+                  ;; Reveal at End 0.5, Spread on two waves, and a knob in a
+                  ;; Sine's Max (space-time-modulation S1-S3): counted on
+                  ;; macOS arm64 only, 2026-12-15, in the commit that adds them
+                  :reveal 212794
+                  :chain-spread 390730
+                  :chain-knob 139762
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
-                  ;; again by phase 2 (Corner Pin's resolvers unboxed)
-                  :calibration 138834
+                  ;; again by phase 2 (Corner Pin's resolvers unboxed), and by
+                  ;; projection-geometry (2026-12-15: Corner Pin at its identity
+                  ;; passes points through, and clamp-point-xy boxes nothing)
+                  :calibration 10826
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
                   :encode 22554

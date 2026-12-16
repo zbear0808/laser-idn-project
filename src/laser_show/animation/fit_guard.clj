@@ -59,9 +59,12 @@
 
 (defn- lit? [p] (not (t/blanked? p)))
 
-(def ^:private ^:const same-place 1e-6)
+(def ^:const same-place
+  "How near two points' x and y are, each, to count as one place: a dwell."
+  1e-6)
 
-(def ^:private ^:const corner-cos
+(def ^:const corner-cos
+  "A turn whose cosine is under this (sharper than 45°) is a corner."
   0.7071)
 
 (defn- same-place? [p q]
@@ -131,7 +134,9 @@
                 (recur (inc i) m (inc runs) m))
             (recur (inc i) m runs start)))))))
 
-(defn- shares
+(defn shares
+  "k split over counts in proportion to each (their total above 0), by
+   largest remainder, a tie to the earlier: a vector of longs adding to k."
   [k counts]
   (let [k (long k)
         total (long (reduce + counts))

@@ -19,13 +19,15 @@
    [:scale :smart?] "around the content's centre: the same at scale 1"
    [:decimate :kpps] "the test frame is under every budget"
    [:decimate :fps] "the test frame is under every budget"
-   [:reroute :table] "a routing param: the zone stage reads it"})
+   [:reroute :table] "a routing param: the zone stage reads it"
+   [:reveal :offset] "moves the window only once Start or End narrows it"
+   [:reveal :along] "splits the window by stroke only once Start or End narrows it"})
 
 (def ^:private expected-effect-ids
-  #{:scale :translate :rotation :corner-pin :bend
+  #{:scale :translate :rotation :corner-pin :bend :reveal
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
-    :rgb-curves :axis-transform
+    :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp
     :decimate
     :reroute})
 
@@ -62,6 +64,7 @@
     (:bool :boolean) [(not default)]
     :choice (remove #{default} choices)
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
+    :mesh [(assoc-in default [:points 4] [0.2 0.1])]
     nil))
 
 (deftest all-expected-effects-registered-test

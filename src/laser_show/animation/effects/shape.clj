@@ -1,7 +1,10 @@
 (ns laser-show.animation.effects.shape
-  (:require [laser-show.animation.effects :as effects]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.types :as t]
-            [laser-show.common.util :as u]))
+            [laser-show.animation.warp :as warp]
+            [laser-show.common.util :as u])
+  (:import [laser_show.animation.effects ConstantNumber]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -132,39 +135,6 @@
   :ui-hints {:renderer :rotation-dial}
   :apply-transducer rotation-xf})
 
-(defn- corner-pin-xf
-  [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-tl-x (effects/make-param-resolver :tl-x params time-ms bpm ctx)
-        get-tl-y (effects/make-param-resolver :tl-y params time-ms bpm ctx)
-        get-tr-x (effects/make-param-resolver :tr-x params time-ms bpm ctx)
-        get-tr-y (effects/make-param-resolver :tr-y params time-ms bpm ctx)
-        get-bl-x (effects/make-param-resolver :bl-x params time-ms bpm ctx)
-        get-bl-y (effects/make-param-resolver :bl-y params time-ms bpm ctx)
-        get-br-x (effects/make-param-resolver :br-x params time-ms bpm ctx)
-        get-br-y (effects/make-param-resolver :br-y params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [x (double (pt t/X))
-             y (double (pt t/Y))
-             tl-x (effects/at get-tl-x x y idx) tl-y (effects/at get-tl-y x y idx)
-             tr-x (effects/at get-tr-x x y idx) tr-y (effects/at get-tr-y x y idx)
-             bl-x (effects/at get-bl-x x y idx) bl-y (effects/at get-bl-y x y idx)
-             br-x (effects/at get-br-x x y idx) br-y (effects/at get-br-y x y idx)
-             u (/ (+ x 1.0) 2.0)
-             v (/ (+ y 1.0) 2.0)
-             one-minus-u (- 1.0 u)
-             one-minus-v (- 1.0 v)
-             new-x (+ (* one-minus-u one-minus-v bl-x)
-                      (* u one-minus-v br-x)
-                      (* one-minus-u v tl-x)
-                      (* u v tr-x))
-             new-y (+ (* one-minus-u one-minus-v bl-y)
-                      (* u one-minus-v br-y)
-                      (* one-minus-u v tl-y)
-                      (* u v tr-y))]
-          (t/update-point-xy pt new-x new-y clamp?))))))
-
 (def corner-pin-identity
   "The corner pin's corners when it moves nothing: each at its corner of
    -1..1, the defaults of its parameters."
@@ -173,19 +143,64 @@
    :bl-x -1.0 :bl-y -1.0
    :br-x 1.0 :br-y -1.0})
 
+(def ^:private ^:const corner-limit
+  2.0)
+
+(def ^:private identity-corners
+  (warp/corner-array corner-pin-identity))
+
+(defn- held-corners
+  ^doubles [resolvers]
+  (let [c (double-array 8)]
+    (dotimes [k 8]
+      (aset c k (cue-timing/finite-in (.-d ^ConstantNumber (nth resolvers k)) (- corner-limit) corner-limit
+                                      (aget ^doubles identity-corners k))))
+    c))
+
+(defn- constant-pin-xf
+  [^doubles c clamp?]
+  (cond
+    (java.util.Arrays/equals c ^doubles identity-corners) (if clamp? (map t/clamp-point-xy) identity)
+    (warp/convex-corners? c) (let [h (warp/solve-homography! c (double-array 8))]
+                               (warp/point-xf (fn [io ^long _] (warp/apply-homography! c h io)) clamp?))
+    :else (warp/point-xf (fn [io ^long _] (warp/apply-bilinear! c io)) clamp?)))
+
+(defn- per-point-pin-xf
+  [resolvers clamp?]
+  (let [c (double-array 8)
+        h (double-array 8)
+        homography? (boolean-array 1)]
+    (warp/point-xf (fn [^doubles io ^long idx]
+                     (let [x (aget io 0) y (aget io 1)]
+                       (dotimes [k 8] (aset c k (effects/at (nth resolvers k) x y idx))))
+                     (when (zero? idx)
+                       (aset homography? 0 (boolean (warp/convex-corners? c))))
+                     (if (aget homography? 0)
+                       (warp/apply-homography! c (warp/solve-homography! c h) io)
+                       (warp/apply-bilinear! c io)))
+                   clamp?)))
+
+(defn- corner-pin-xf
+  [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        resolvers (mapv #(effects/make-param-resolver % params time-ms bpm ctx) warp/corner-keys)]
+    (if (every? #(instance? ConstantNumber %) resolvers)
+      (constant-pin-xf (held-corners resolvers) clamp?)
+      (per-point-pin-xf resolvers clamp?))))
+
 (effects/register-effect!
  {:id :corner-pin
   :transforms-xy? true
   :name "Corner Pin"
   :category #{:shape :calibration}
-  :parameters [{:key :tl-x :label "Top-Left X" :type :float :default (:tl-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :tl-y :label "Top-Left Y" :type :float :default (:tl-y corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :tr-x :label "Top-Right X" :type :float :default (:tr-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :tr-y :label "Top-Right Y" :type :float :default (:tr-y corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :bl-x :label "Bottom-Left X" :type :float :default (:bl-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :bl-y :label "Bottom-Left Y" :type :float :default (:bl-y corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :br-x :label "Bottom-Right X" :type :float :default (:br-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :br-y :label "Bottom-Right Y" :type :float :default (:br-y corner-pin-identity) :min -2.0 :max 2.0}]
+  :parameters [{:key :tl-x :label "Top-Left X" :type :float :default (:tl-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :tl-y :label "Top-Left Y" :type :float :default (:tl-y corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :tr-x :label "Top-Right X" :type :float :default (:tr-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :tr-y :label "Top-Right Y" :type :float :default (:tr-y corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :bl-x :label "Bottom-Left X" :type :float :default (:bl-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :bl-y :label "Bottom-Left Y" :type :float :default (:bl-y corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :br-x :label "Bottom-Right X" :type :float :default (:br-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :br-y :label "Bottom-Right Y" :type :float :default (:br-y corner-pin-identity) :min (- corner-limit) :max corner-limit}]
   :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
@@ -225,3 +240,188 @@
                {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
   :ui-hints {:renderer :bend-2d}
   :apply-transducer bend-xf})
+
+(def ^:private reveal-params
+  [{:key :start :label "Start" :type :float :default 0.0 :min 0.0 :max 1.0}
+   {:key :end :label "End" :type :float :default 1.0 :min 0.0 :max 1.0}
+   {:key :offset :label "Offset" :type :float :default 0.0 :min -1.0 :max 1.0}
+   {:key :along :label "Along" :type :choice :choices [:frame :stroke]
+    :labels {:frame "Whole frame" :stroke "Each stroke"} :default :frame}])
+
+(def ^:private ^:const reveal-eps 1e-9)
+
+(defn- reveal-in
+  ^double [params k]
+  (cue-timing/finite-in-spec (get params k) (u/seek #(= k (:key %)) reveal-params)))
+
+(defn- segment-length
+  ^double [p q]
+  (cue-timing/finite-or (Math/hypot (- (double (q t/X)) (double (p t/X))) (- (double (q t/Y)) (double (p t/Y)))) 0.0))
+
+(defn- along-segment
+  [p q ^double f lit-pt]
+  (let [px (double (p t/X))
+        py (double (p t/Y))
+        x (+ px (* f (- (double (q t/X)) px)))
+        y (+ py (* f (- (double (q t/Y)) py)))]
+    (if lit-pt
+      [x y (lit-pt t/R) (lit-pt t/G) (lit-pt t/B)]
+      [x y 0.0 0.0 0.0])))
+
+(defn- window-pieces
+  ^doubles [^double start ^double end ^double offset]
+  (let [a (u/fmod (+ start offset) 1.0)
+        b (+ a (- end start))]
+    (if (<= b 1.0)
+      (double-array [a b])
+      (double-array [a 1.0 0.0 (- b 1.0)]))))
+
+(defn- scaled-pieces
+  ^doubles [^doubles w ^double base ^double len]
+  (let [out (double-array (alength w))]
+    (dotimes [j (alength w)]
+      (aset out j (+ base (* len (aget w j)))))
+    out))
+
+(defn- in-pieces?
+  [^doubles w ^double u]
+  (loop [j 0]
+    (and (< j (alength w))
+         (or (and (<= (- (aget w j) reveal-eps) u) (< u (- (aget w (inc j)) reveal-eps)))
+             (recur (+ j 2))))))
+
+(defn- at-a-piece-end?
+  [^doubles w ^double u]
+  (loop [j 0]
+    (and (< j (alength w))
+         (or (<= (Math/abs (- u (aget w (inc j)))) reveal-eps)
+             (recur (+ j 2))))))
+
+(defn- overlap!
+  ^long [^doubles w ^double a ^double b ^doubles cut]
+  (loop [j 0 n 0 total 0.0]
+    (if (< j (alength w))
+      (let [lo (Math/max a (aget w j))
+            hi (Math/min b (aget w (inc j)))]
+        (if (> (- hi lo) reveal-eps)
+          (do (aset cut 0 lo)
+              (aset cut 1 hi)
+              (recur (+ j 2) (inc n) (+ total (- hi lo))))
+          (recur (+ j 2) n total)))
+      (do (aset cut 2 total) n))))
+
+(defn- reveal-by-count!
+  [^booleans lit ^booleans shown from to ^doubles window]
+  (let [from (long from)
+        to (long to)
+        m (loop [i from m 0] (if (< i to) (recur (inc i) (if (aget lit i) (inc m) m)) m))]
+    (loop [i from k 0]
+      (when (< i to)
+        (if (aget lit i)
+          (do (aset shown i (boolean (in-pieces? window (/ (+ (double k) 0.5) (double m)))))
+              (recur (inc i) (inc k)))
+          (recur (inc i) k))))))
+
+(defn- reveal-segment!
+  [frame ^objects out ^booleans shown ^doubles s i ^doubles w ^doubles cut]
+  (let [i (long i)
+        a (aget s (dec i))
+        b (aget s i)
+        seg (- b a)
+        n (overlap! w a b cut)
+        cut-a (aget cut 0)
+        cut-b (aget cut 1)]
+    (cond
+      (zero? n) nil
+      (or (> n 1) (>= (aget cut 2) (- seg reveal-eps))) (aset shown i true)
+      :else
+      (let [p (nth frame (dec i))
+            q (nth frame i)]
+        (aset shown i true)
+        (when (< cut-b (- b reveal-eps))
+          (aset out i (along-segment p q (/ (- cut-b a) seg) q)))
+        (when (> cut-a (+ a reveal-eps))
+          (aset out (dec i) (if (aget shown (dec i)) p (along-segment p q (/ (- cut-a a) seg) nil))))))))
+
+(defn- reveal-range!
+  [frame ^objects out ^booleans lit ^booleans shown ^doubles s from to ^doubles window]
+  (let [from (long from)
+        to (long to)
+        base (if (zero? from) 0.0 (aget s (dec from)))
+        len (- (aget s (dec to)) base)]
+    (if (<= len reveal-eps)
+      (reveal-by-count! lit shown from to window)
+      (let [w (scaled-pieces window base len)
+            cut (double-array 3)]
+        (loop [i from]
+          (when (< i to)
+            (when (aget lit i)
+              (let [b (aget s i)]
+                (if (or (zero? i) (<= (- b (aget s (dec i))) reveal-eps))
+                  (aset shown i (boolean (or (in-pieces? w b)
+                                             (and (pos? i) (aget shown (dec i)) (at-a-piece-end? w b)))))
+                  (reveal-segment! frame out shown s i w cut))))
+            (recur (inc i))))))))
+
+(defn- reveal
+  [frame ^doubles window along]
+  (let [n (count frame)
+        out (object-array frame)
+        lit (boolean-array n)
+        shown (boolean-array n)
+        s (double-array n)]
+    (dotimes [i n]
+      (let [pt (nth frame i)
+            on? (not (t/blanked? pt))]
+        (aset lit i on?)
+        (when (pos? i)
+          (aset s i (+ (aget s (dec i)) (if on? (segment-length (nth frame (dec i)) pt) 0.0))))))
+    (if (= :stroke along)
+      (loop [from 0 i 1]
+        (cond
+          (>= i n) (reveal-range! frame out lit shown s from n window)
+          (and (aget lit i) (not (aget lit (dec i)))) (do (reveal-range! frame out lit shown s from i window)
+                                                          (recur i (inc i)))
+          :else (recur from (inc i))))
+      (reveal-range! frame out lit shown s 0 n window))
+    (into []
+          (map-indexed (fn [i pt]
+                         (if (and (aget lit i) (not (aget shown i)))
+                           [(pt t/X) (pt t/Y) 0.0 0.0 0.0]
+                           pt)))
+          out)))
+
+(defn- blank-lit
+  [pt]
+  (if (t/blanked? pt) pt [(pt t/X) (pt t/Y) 0.0 0.0 0.0]))
+
+(defn- reveal-xf
+  [time-ms bpm params ctx]
+  (let [params (effects/resolve-params-global params time-ms bpm ctx)
+        start (reveal-in params :start)
+        end (reveal-in params :end)
+        offset (reveal-in params :offset)
+        along (if (= :stroke (:along params)) :stroke :frame)]
+    (cond
+      (and (<= start 0.0) (>= end 1.0)) identity
+      (<= end start) (map blank-lit)
+      :else
+      (let [window (window-pieces start end offset)]
+        (fn [rf]
+          (let [points (volatile! (transient []))]
+            (fn
+              ([] (rf))
+              ([result]
+               (let [frame (persistent! @points)]
+                 (vreset! points (transient []))
+                 (rf (reduce rf result (if (pos? (count frame)) (reveal frame window along) frame)))))
+              ([result point]
+               (vswap! points conj! point)
+               result))))))))
+
+(effects/register-effect!
+ {:id :reveal
+  :name "Reveal"
+  :category :shape
+  :parameters reveal-params
+  :apply-transducer reveal-xf})

@@ -114,7 +114,7 @@
            [b & more] (seq (tick-beats beats ms))]
       (when (some? b)
         (let [now-ms (* (double b) ms)
-              runtime (:runtime (show-time/step runtime playing nil now-ms))]
+              runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
           (when (contains? wanted b)
             (f b (tick playing runtime inputs now-ms)))
           (recur runtime more))))))

@@ -1,11 +1,13 @@
 (ns laser-show.views.components.visual-editors.custom-param-renderers
-  "The visual editors of effects with their own UI: translate, corner pin, rotation,
-   scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
+  "The visual editors of effects with their own UI: translate, corner pin, grid warp,
+   rotation, scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
   (:require [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.warp :as warp]
+            [laser-show.css.core :as css]
             [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
@@ -247,6 +249,68 @@
                 :children [(readout-row dims (subvec coords 0 2))
                            (readout-row dims (subvec coords 2 4))]}
                reset-button]))))))
+
+(defn- mesh-spinner
+  [id label value size-event axis]
+  {:fx/type :h-box
+   :spacing 4
+   :alignment :center-left
+   :children [{:fx/type :label :text label}
+              {:fx/type :spinner
+               :id id
+               :pref-width 64
+               :style-class ["spinner"]
+               :value-factory {:fx/type :integer-spinner-value-factory
+                               :min warp/mesh-min-size
+                               :max warp/mesh-max-size
+                               :value value}
+               :on-value-changed (assoc size-event :axis axis)}]})
+
+(defn grid-warp-visual-editor
+  "Grid Warp's editor: its :mesh (warp/read-mesh) as a node to drag per point, node
+   [i j] column i of row j from the bottom, with lines between neighbours; spinners
+   for its columns and rows, and Reset."
+  [{:keys [current-params event-template reset-event fx-key size]}]
+  {:pre [(some? event-template) (some? reset-event)]}
+  (let [dims (sizing/dims size)
+        side (:square dims)
+        {:keys [cols rows points]} (warp/read-mesh (:mesh current-params))
+        node-color (css/orange)
+        line-color (css/blue)
+        nodes (vec (for [j (range rows) i (range cols)
+                         :let [[x y] (nth points (+ (* j cols) i))]]
+                     {:id [i j] :x (double x) :y (double y) :color node-color}))
+        lines (into (vec (for [j (range rows) i (range (dec cols))]
+                           {:from [i j] :to [(inc i) j] :color line-color :line-width 1}))
+                    (for [j (range (dec rows)) i (range cols)]
+                      {:from [i j] :to [i (inc j)] :color line-color :line-width 1}))
+        hint "Drag a node to warp the output"
+        size-event (assoc event-template :event/type :chain/set-mesh-size :param-key :mesh)]
+    (assoc
+     (editor-box
+      dims (:box-class dims)
+      [(hint-line dims hint "visual-editor-hint")
+       (with-hint dims hint
+         {:fx/type spatial-canvas/spatial-canvas
+          :fx/key fx-key
+          :width side
+          :height side
+          :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
+          :points nodes
+          :lines lines
+          :readout-key (readout-key event-template fx-key)
+          :on-point-drag (assoc event-template :event/type :chain/update-mesh-node :param-key :mesh)})
+       {:fx/type :h-box
+        :spacing (:spacing dims)
+        :alignment :center-left
+        :children [(mesh-spinner "grid-warp-cols" "Columns" cols size-event :cols)
+                   (mesh-spinner "grid-warp-rows" "Rows" rows size-event :rows)
+                   {:fx/type :button
+                    :id "grid-warp-reset"
+                    :text "Reset"
+                    :style-class ["visual-editor-reset-btn"]
+                    :on-action reset-event}]}])
+     :id "grid-warp-editor")))
 
 (defn rotate-visual-editor
   "Rotation's dial editor; right-click sends :reset-event."

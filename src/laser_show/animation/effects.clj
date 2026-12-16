@@ -197,8 +197,11 @@
 (defn- nan-number? [x]
   (and (number? x) (Double/isNaN (double x))))
 
-(defn- nan-value-step [_ _ v]
+(defn- nan-leaf-step [_ _ v]
   (if (nan-number? v) (reduced true) false))
+
+(defn- nan-value-step [_ _ v]
+  (if (or (nan-number? v) (and (map? v) (reduce-kv nan-leaf-step false v))) (reduced true) false))
 
 (defn- nan-param-step [_ k v]
   (if (or (nan-number? v) (and (map? v) (reduce-kv nan-value-step false v)))
@@ -420,14 +423,19 @@
    constant for a number or a global modulator, a compiled fn for a per-point
    one; the first and last are IFn$DDLD, which at calls unboxed."
   [param-key params time-ms bpm ctx]
-  (let [param-val (get params param-key)
+  (let [raw (get params param-key)
+        param-val (if (and (mod/modulator-config? raw) (mod/knobbed? raw))
+                    (mod/with-knobs raw (mod-context ctx time-ms bpm))
+                    raw)
         point-count (:point-count ctx)]
     (cond
       (not (mod/modulator-config? param-val))
       (constant-resolver param-val)
       
       (mod/config-requires-per-point? param-val)
-      (if-let [compiled-fn (mod/compile-per-point-modulator param-val point-count)]
+      (if-let [compiled-fn (mod/compile-per-point-modulator
+                            param-val point-count
+                            (when (mod/reads-time-per-point? param-val) (base-context ctx time-ms bpm point-count)))]
         compiled-fn
         (let [base-ctx (base-context ctx time-ms bpm point-count)]
           (fn [x y idx]

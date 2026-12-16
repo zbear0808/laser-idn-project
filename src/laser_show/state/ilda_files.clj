@@ -1,12 +1,15 @@
 (ns laser-show.state.ilda-files
-  "ILDA files (.ild) on disk: one the user imports (read-file), a test
-   pattern the app ships (read-resource), those a show's zip carries
-   (zip-member, read-members), each indexed into the ILDA store (admit!) and at
-   most max-bytes; and the one an export writes whole or not at all (write-file!)."
+  "ILDA files (.ild) on disk: one the user imports (read-file; an .svg is drawn
+   into a one-frame .ild, svg-imported), a test pattern the app ships
+   (read-resource), those a show's zip carries (zip-member, read-members),
+   each indexed into the ILDA store (admit!) and at most max-bytes; and the
+   one an export writes whole or not at all (write-file!)."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
+            [laser-show.animation.svg :as svg]
             [laser-show.common.util :as u]
             [laser-show.state.serialization :as ser])
   (:import [java.io BufferedOutputStream File OutputStream]
@@ -79,16 +82,37 @@
   [file-name t]
   {:error (str "Couldn't read " file-name ": " (u/error-text t) ".")})
 
+(defn svg-imported
+  "Admits the SVG file-name, its bytes data, as the .ild of the one frame
+   svg/frame-of draws of it (ILDA format 5, named by the file's stem):
+   read-file's map plus :notes, or {:error text} for one svg refuses."
+  [^String file-name ^bytes data]
+  (try
+    (when (> (alength data) (long svg/max-bytes))
+      (throw (ex-info "SVG too big" {:reason :too-big})))
+    (let [{:keys [frame notes]} (svg/frame-of data)
+          stem (str/replace file-name #"(?i)\.svg$" "")]
+      (assoc (imported file-name (ilda/encode [frame] {:format 5 :name stem})) :notes notes))
+    (catch clojure.lang.ExceptionInfo e
+      {:error (svg/refusal-text file-name (ex-data e))})))
+
+(defn- svg-path? [^String path]
+  (str/ends-with? (str/lower-case path) ".svg"))
+
 (defn read-file
-  "Imports the .ild at path: {:file {:sha :name :frames} :projector
-   :skipped-projectors} (the lowest projector's frames), or {:error text}."
+  "Imports the .ild or .svg (svg-imported) at path: {:file {:sha :name
+   :frames} :projector :skipped-projectors} (the lowest projector's frames),
+   with :notes for an SVG, or {:error text}."
   [^String path]
   (let [file (File. path)
-        file-name (file-name path)]
+        file-name (file-name path)
+        svg? (svg-path? path)]
     (try
-      (if (> (.length file) (long max-bytes))
-        {:error (str file-name " is larger than " (max-text) ", more than an ILDA file this app reads.")}
-        (imported file-name (Files/readAllBytes (.toPath file))))
+      (cond
+        (and svg? (> (.length file) (long svg/max-bytes))) {:error (svg/refusal-text file-name {:reason :too-big})}
+        svg? (svg-imported file-name (Files/readAllBytes (.toPath file)))
+        (> (.length file) (long max-bytes)) {:error (str file-name " is larger than " (max-text) ", more than an ILDA file this app reads.")}
+        :else (imported file-name (Files/readAllBytes (.toPath file))))
       (catch Exception e
         (log/warn e "Couldn't read the ILDA file at" path)
         (read-failure file-name e)))))

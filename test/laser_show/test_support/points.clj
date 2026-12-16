@@ -8,6 +8,13 @@
   [pt]
   (every? #(and (number? %) (Double/isFinite (double %))) pt))
 
+(defn numbers-within?
+  "Are actual's numbers each within tolerance of expected's, as many of
+   each (a point's [x y], or a whole point)?"
+  [tolerance expected actual]
+  (and (= (count expected) (count actual))
+       (every? true? (map (fn [e a] (< (Math/abs (- (double e) (double a))) (double tolerance))) expected actual))))
+
 (defn max-diff
   "The largest difference between a value of a point in a and the same
    value of the same point in b, over renders shaped {pos {zone frame}}:

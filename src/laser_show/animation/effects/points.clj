@@ -18,10 +18,6 @@
 (def ^:private fps-param
   {:key :fps :label "Target fps" :type :int :default 30 :min 5 :max 120})
 
-(defn- in-range
-  ^double [v param]
-  (cue-timing/finite-in v (double (:min param)) (double (:max param)) (double (:default param))))
-
 (defn- decimate
   [frame kpps fps]
   (let [n (count frame)
@@ -33,8 +29,8 @@
 (defn- decimate-xf
   [time-ms bpm params ctx]
   (let [{:keys [kpps fps]} (effects/resolve-params-global params time-ms bpm ctx)
-        kpps (in-range kpps kpps-param)
-        fps (in-range fps fps-param)]
+        kpps (cue-timing/finite-in-spec kpps kpps-param)
+        fps (cue-timing/finite-in-spec fps fps-param)]
     (fn [rf]
       (let [points (volatile! (transient []))]
         (fn
@@ -54,8 +50,8 @@
   [items]
   (reduce (fn [best {:keys [params keyframe-modulator]}]
             (let [params (if (:enabled? keyframe-modulator) {} params)
-                  kpps (in-range (:kpps params) kpps-param)
-                  fps (in-range (:fps params) fps-param)
+                  kpps (cue-timing/finite-in-spec (:kpps params) kpps-param)
+                  fps (cue-timing/finite-in-spec (:fps params) fps-param)
                   budget (fit-guard/budget (* 1000.0 kpps) fps)]
               (if (or (nil? best) (< budget (long (:budget best))))
                 {:budget budget :kpps kpps :fps fps}

@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.cue-browser-test
-  "The cue browser left of the cue grid: This Project, Places, a cue or .ild dragged
-   onto a cell, a cell dragged into a folder (plans/2026-12-13-cue-browser/00-plan.md P3)."
+  "The cue browser left of the cue grid: This Project, Places, a cue, .ild or .svg
+   dragged onto a cell, a cell dragged into a folder (plans/2026-12-13-cue-browser/00-plan.md P3)."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -80,6 +80,23 @@
                        (dd/drag-content :browser-file {:path path :kind :ilda}) 20 20 :mode TransferMode/COPY)
         (ui/wait-for! #(cell-content? 1 2))
         (is (= :ilda (get-in (state/get-raw-state) [:chains :cue-chains [1 2] :items 0 :preset-id])))))))
+
+(deftest ^:os-specific drag-svg-onto-cell-test
+  (with-project
+    (fn [^File dir]
+      (let [path (str (io/file dir "club.svg"))]
+        (io/copy (io/file "test-resources/svg/rect.svg") (io/file path))
+        (open-browser!)
+        (ui/click-node! (ui/robot) (row-named (str "This Project · " (.getName dir))))
+        (ui/wait-for! #(some? (row-named "club.svg")))
+        (is (= {:accepted? true :completed? true}
+               (ui/fire-drop! (ui/first-node "#grid-cell-1-2")
+                              (dd/drag-content :browser-file {:path path :kind :svg}) 20 20
+                              :mode TransferMode/COPY :gesture-source (row-named "club.svg"))))
+        (ui/wait-for! #(cell-content? 1 2))
+        (is (= [:ilda {:name "club.svg" :frames 1}]
+               (let [item (get-in (state/get-raw-state) [:chains :cue-chains [1 2] :items 0])]
+                 [(:preset-id item) (select-keys (get-in item [:params :file]) [:name :frames])])))))))
 
 (deftest ^:os-specific drag-cell-into-folder-test
   (with-project
