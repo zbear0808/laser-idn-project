@@ -74,7 +74,7 @@
     (ui/click! robot "#add-projector-confirm-button")
     (ui/wait-for! #(some? (added-lsps)))
     (let [[id p] (added-lsps)]
-      (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
+      (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}
               :stable-id [:manual :lsps id] :enabled? false}
              (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
           "added off, like a scanned one")
@@ -156,7 +156,7 @@
       (ui/wait-for! #(some? (ui/query "#driver-field-max-packet-bytes")))
       (is (= 1 (count (set (map left-x ["#add-projector-driver-combo" "#add-projector-name-field"
                                         "#driver-field-host" "#driver-field-port" "#driver-field-max-packet-bytes"])))))
-      (is (= #{"Type:" "Name:" "Host:" "Port:" "Max packet size (bytes):"} (set (keys (grid-labels)))))
+      (is (= #{"Type:" "Name:" "Host:" "Port:" "Max packet size (bytes):" "Read bridge replies:"} (set (keys (grid-labels)))))
       (is (= 1 (count (set (vals (grid-labels))))) "and their labels in one column"))
     (testing "a choice is as wide as the column, as the text fields and the Type combo are"
       (driver/register! choice-descriptor)
