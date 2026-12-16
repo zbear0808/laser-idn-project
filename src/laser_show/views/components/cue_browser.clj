@@ -48,6 +48,7 @@
     :folder (if expanded? "▾" "▸")
     (:cue :example-cue) "◆"
     :ilda "∿"
+    :svg "✎"
     :show "▣"
     ""))
 
@@ -76,7 +77,7 @@
 (defn- row-view
   [{:keys [row]}]
   (let [{:keys [kind path name depth id root?]} row
-        draggable? (contains? #{:cue :ilda :example-cue} kind)
+        draggable? (contains? #{:cue :ilda :svg :example-cue} kind)
         folder? (and (= :folder kind) (not (examples/browser-path? path)))]
     (cond-> {:fx/type :h-box
              :style-class ["cue-browser-row" (str "cue-browser-" (clojure.core/name kind))]

@@ -205,6 +205,7 @@
       (.isDirectory file) :folder
       (not (.isFile file)) nil
       (str/ends-with? n ilda-extension) :ilda
+      (str/ends-with? n ".svg") :svg
       (str/ends-with? n ".zip") :show
       (str/ends-with? n extension) :cue)))
 
@@ -216,7 +217,7 @@
     (catch Exception _ false)))
 
 (defn list-folder
-  "{:entries [{:name :kind :path}]} of folder's folders, cue .edns (cue-of), .ilds and
+  "{:entries [{:name :kind :path}]} of folder's folders, cue .edns (cue-of), .ilds, .svgs and
    show .zips, folders first, then by name, hidden and other files left out; {:error text}
    when it isn't there or can't be read."
   [folder]
