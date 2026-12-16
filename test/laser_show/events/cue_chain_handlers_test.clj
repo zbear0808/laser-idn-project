@@ -540,10 +540,34 @@
                         [{:type :preset :id :words :preset-id :text :params {:text "LASER"} :effects []}])
         edit #(preset-edit texts :cue-chain/update-preset-param :words :param-key :text :value %)]
     (is (= "DROP" (:text (params-of (:state (edit "DROP")) :words))))
-    (is (= "cafe" (:text (params-of (:state (edit "café")) :words))) "stored as the font draws it")
+    (is (= "café" (:text (params-of (:state (edit "café")) :words))) "stored as typed: the font folds it only to draw it")
     (is (= 64 (count (:text (params-of (:state (edit (apply str (repeat 100 "W")))) :words)))) "at most 64")
     (is (history/derive-dirty texts (:state (edit "DROP"))))
     (is (= "Edit Preset" (history-handlers/format-event-description :cue-chain/update-preset-param)))
     (doseq [bad [42 nil :x]]
       (is (= {} (edit bad)) (pr-str bad)))
     (is (= {} (edit "LASER")) "the same text: nothing")))
+
+(defn- stm-speed-of [result] (get-in result [:state :chains :cue-chains [0 0] :speed] ::none))
+
+(defn- stm-set-speed [event & [state]]
+  (cue-chain/handle (merge {:event/type :cue-chain/set-speed :col 0 :row 0 :state (or state sample-state-with-item)} event)))
+
+(deftest set-speed-clamps-and-reads-finite-test
+  (doseq [[event expected] [[{:value 1.5} 1.5] [{:value 9} 4.0] [{:value 0.1} 0.25] [{:value -3.0} 0.25]
+                            [{:text "2"} 2.0] [{:text " 0.5 "} 0.5] [{:fx/event 3.0} 3.0]]]
+    (is (== expected (stm-speed-of (stm-set-speed event))) (pr-str event)))
+  (doseq [bad [{:value ##NaN} {:value ##Inf} {:text "fast"} {:value "2"} {:value {:type :sine}} {}]]
+    (is (= {} (stm-set-speed bad)) (pr-str bad)))
+  (is (= ::none (stm-speed-of (stm-set-speed {:value 1.0} (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :speed] 2.0))))
+      "1: no Speed, as a cue without one")
+  (is (= {} (stm-set-speed {:value 2.0 :col 5})) "a cell with no cue: nothing")
+  (testing "a knob"
+    (let [on (stm-speed-of (stm-set-speed {:knob-toggle? true :fx/event true}))]
+      (is (= {:type :midi :active? true :min 0.25 :max 4.0} (select-keys on [:type :active? :min :max])))
+      (let [knobbed (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :speed] on)]
+        (is (= 22 (:cc (stm-speed-of (stm-set-speed {:mod-param-key :cc :fx/event 22} knobbed)))))
+        (is (= :macro (:type (stm-speed-of (stm-set-speed {:mod-type :macro} knobbed)))))
+        (is (= {} (stm-set-speed {:mod-type :sine} knobbed)) "only a MIDI CC, OSC or Fader")
+        (is (== 2.125 (stm-speed-of (stm-set-speed {:knob-toggle? true :fx/event false} knobbed)))
+            "off: its static value, the middle of 0.25..4")))))

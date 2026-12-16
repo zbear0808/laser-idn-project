@@ -35,7 +35,8 @@
     :rig/set-up-from-show :rig/import-new-lasers :rig/request-use-show-setup :rig/use-show-setup
     :rig/adopt-group :rig/repin :rig/request-forget :rig/forget-projector
     :grid/set-column-target :zone-groups/set-default-target
-    :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
+    :cue-chain/set-target :cue-chain/set-item-target :cue-chain/set-speed
+    :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
     :shows/set-sync :shows/request-delete :shows/delete
     :reroute/new-cell :reroute/add-to-cue :reroute/remove-from-cue

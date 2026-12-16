@@ -341,6 +341,18 @@
           (is (= {} (output-errors/snapshot))))))
     (finally (output-errors/clear!))))
 
+(deftest nan-inside-a-knob-is-reported-test
+  (output-errors/clear!)
+  (try
+    (log-test/with-log
+      (effects/apply-effect-chain [[0.0 0.0 1.0 1.0 1.0]]
+                                  {:effects [{:id :k :effect-id :intensity :enabled? true
+                                              :params {:amount {:type :sine :min 0.0 :period 1.0
+                                                                :max {:type :midi :channel 1 :cc 21 :min ##NaN :max 1.0}}}}]})
+      (is (= #{[:effect-params :k]} (set (keys (output-errors/snapshot))))
+          "a NaN in the knob on a modulator's Max is the parameter's, reported as one"))
+    (finally (output-errors/clear!))))
+
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
     (let [frame (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])

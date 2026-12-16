@@ -280,6 +280,7 @@
   (let [valid (assoc (grid-press-events)
                      :cue-chain/set-item-target {:state (assoc-in (starter) [:chains :cue-chains [0 0] :items 0 :id] a1-item)
                                                  :col 0 :row 0 :item-id a1-item :target :auto/right}
+                     :cue-chain/set-speed {:state (starter) :col 0 :row 0 :value 2.0}
                      :file/open-example {:state (starter) :example :sheets-1})]
     (doseq [type show-lock/blocked-events]
       (let [event (get valid type {:state (starter) :file-path "x.zip"})

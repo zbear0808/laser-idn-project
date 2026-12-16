@@ -436,6 +436,10 @@
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
+   [:reveal (chain [(effect 901 :reveal {:end 0.5})])]
+   [:chain-spread (chain [(effect 902 :intensity {:amount {:type :sine :min 0.0 :max 1.0 :period 1.0 :spread 1.0}})
+                          (effect 903 :translate {:x 0.0 :y {:type :sine :min -0.2 :max 0.2 :period 2.0 :spread 1.0}})])]
+   [:chain-knob (chain [(effect 904 :scale {:x-scale {:type :sine :min 0.5 :period 1.0 :max (drive 1.0 1.5)} :y-scale 1.0})])]
    [:calibration (chain projector-handlers/DEFAULT_PROJECTOR_EFFECTS)]
    [:encode (encode)]
    [:tick (tick)]

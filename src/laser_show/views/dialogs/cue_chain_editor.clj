@@ -15,6 +15,7 @@
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.load-warning :as load-warning]
+            [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
@@ -316,6 +317,13 @@
                              :col col
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
+                            {:fx/type mod-param/knob-number-control
+                             :owner :cue
+                             :field :speed
+                             :label "Speed"
+                             :value (:speed cue-chain)
+                             :param-spec {:min 0.25 :max 4.0 :default 1.0}
+                             :event {:event/type :cue-chain/set-speed :col col :row row}}
                             (assoc (common/controls-button col row :cue)
                                    :id "cue-chain-triggers"
                                    :tooltip {:fx/type :tooltip
