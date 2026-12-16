@@ -1,0 +1,29 @@
+{:type :effects-cell,
+ :name "Wipe Sm 4",
+ :data
+ {:name "Wipe Sm 4",
+  :items
+  [{:id #uuid "f8301e15-4931-3a83-9a98-3e66c09d28cb",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.25, :interpolation :linear, :params {:amount 0.0}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:amount 0.996078431372549}}
+      {:position 0.75, :interpolation :linear, :params {:amount 0.0}}
+      {:position 1.0, :interpolation :linear, :params {:amount 0.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

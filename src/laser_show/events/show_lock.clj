@@ -17,7 +17,7 @@
    (show-lock-test/blocked-events-name-real-events-test)."
   #{:grid/move-cell :grid/clear-cell :grid/paste-cell :grid/cue-file-read
     :grid/drop-file :grid/ilda-dropped
-    :effects/move-cell :effects/clear-cell :effects/paste-cell
+    :effects/move-cell :effects/clear-cell :effects/paste-cell :effects/drop-file :effects/file-read
     :edit/clear-cell :edit/paste
     :edit/undo :edit/redo
     :file/new-project :file/open :file/open-recent :file/open-example :file/example-loaded :file/open-result :file/project-loaded :file/save :file/save-as

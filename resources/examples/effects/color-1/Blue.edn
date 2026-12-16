@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "Blue",
+ :data
+ {:name "Blue",
+  :items
+  [{:id #uuid "a727f379-3f90-3ace-abda-de4bb0bcd38e",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.0, :green 0.0, :blue 1.0}}]}}

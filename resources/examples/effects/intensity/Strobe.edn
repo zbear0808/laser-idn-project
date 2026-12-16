@@ -1,0 +1,41 @@
+{:type :effects-cell,
+ :name "Strobe",
+ :data
+ {:name "Strobe",
+  :items
+  [{:id #uuid "f4c6cc26-93f9-363e-8fa6-04f27540284c",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.228515625,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.326171875,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.568359375,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.66796875,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.900390625,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}],
+     :edge-behavior :clamp,
+     :period 1.086956502021148,
+     :driver :time}}]}}

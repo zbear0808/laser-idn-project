@@ -1,8 +1,8 @@
 (ns laser-show.events.handlers.browser
-  "The cue browser's events (plans/2026-12-13-cue-browser/00-plan.md P3): open or close
+  "The file browser's events (plans/2026-12-13-cue-browser/00-plan.md P3): open or close
    it, open folders in its tree and list them (:browser/list), pin and unpin Places
-   ([:config :places], kept in settings.edn), and open a show from it. None changes the
-   show; a cue dragged in or out is a :grid/* event."
+   ([:config :places], kept in settings.edn), open a show from it, and say where a cell
+   was saved. None changes the show; a cell dragged in or out is a :grid/* or :effects/* event."
   (:require [laser-show.common.notice :as notice]
             [laser-show.state.extractors :as ex]))
 
@@ -53,7 +53,7 @@
 (defn- handle-pin
   [{:keys [state]}]
   {:state state
-   :fx/show-file-chooser {:title "Pin a folder to the cue browser"
+   :fx/show-file-chooser {:title "Pin a folder to the browser"
                           :mode :directory
                           :initial-directory (System/getProperty "user.home")
                           :on-result {:event/type :browser/pinned}}})
@@ -81,6 +81,15 @@
                        (handle-expand {:state state :path path}))
     :else {:state state}))
 
+(defn- handle-file-saved
+  [{:keys [state path name error]}]
+  (if (string? error)
+    (notice/show-notice state error :error)
+    (let [file (.getAbsoluteFile (java.io.File. ^String path))
+          folder (.getParentFile file)]
+      (assoc (notice/show-notice state (str "Saved " name " as " (.getName file) " in " (.getName folder) ".") :info)
+             :dispatch {:event/type :browser/refresh :path (str folder)}))))
+
 (defn- handle-show-in-folder
   [{:keys [state path]}]
   (if (string? path)
@@ -100,5 +109,6 @@
     :browser/unpin (handle-unpin event)
     :browser/open (handle-open event)
     :browser/show-in-folder (handle-show-in-folder event)
+    :browser/file-saved (handle-file-saved event)
     :browser/open-folder-failed (notice/show-notice (:state event) (str "Couldn't open " (:path event) " in the file manager.") :info)
     {}))

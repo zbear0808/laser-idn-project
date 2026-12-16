@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Lime",
+ :data
+ {:name "R>Lime",
+  :items
+  [{:id #uuid "9c8098b7-504f-3574-b3fa-2379310ce4c9",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees 90.0}}]}}

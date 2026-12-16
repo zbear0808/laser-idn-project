@@ -1,5 +1,5 @@
 (ns laser-show.events.browser-handlers-test
-  "The cue browser's events (plans/2026-12-13-cue-browser/00-plan.md P3)."
+  "The file browser's events (plans/2026-12-13-cue-browser/00-plan.md P3)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.browser :as browser]
             [laser-show.state.domains :as domains]
@@ -74,3 +74,10 @@
   (is (= {:event/type :file/open-recent :file-path "/shows/Club.zip"}
          (:dispatch (handle base {:event/type :browser/open :path "/shows/Club.zip" :kind :show}))))
   (is (contains? (get-in (handle base {:event/type :browser/open :path "/a" :kind :folder}) [:state :ui :browser :expanded]) "/a")))
+
+(deftest file-saved-names-the-file-and-lists-its-folder-test
+  (let [r (handle base {:event/type :browser/file-saved :path "/shows/Club/Tunnel 2.edn" :name "Tunnel"})]
+    (is (= "Saved Tunnel as Tunnel 2.edn in Club." (get-in r [:state :ui :notice :text])))
+    (is (= {:event/type :browser/refresh :path "/shows/Club"} (:dispatch r))))
+  (is (= "Couldn't save Red in Club: disk full."
+         (get-in (handle base {:event/type :browser/file-saved :error "Couldn't save Red in Club: disk full."}) [:state :ui :notice :text]))))

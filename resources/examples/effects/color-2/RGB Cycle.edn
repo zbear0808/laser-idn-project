@@ -1,0 +1,68 @@
+{:type :effects-cell,
+ :name "RGB Cycle",
+ :data
+ {:name "RGB Cycle",
+  :items
+  [{:id #uuid "1204189b-2217-3108-9534-00bbfedcbcee",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 0.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :seconds,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.0}}
+      {:position 0.08203125,
+       :interpolation :linear,
+       :params
+       {:red 1.0,
+        :green 0.5019607843137255,
+        :blue 0.25098039215686274}}
+      {:position 0.16796875,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.25,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
+      {:position 0.326171875,
+       :interpolation :linear,
+       :params
+       {:red 0.00392156862745098,
+        :green 0.996078431372549,
+        :blue 0.45098039215686275}}
+      {:position 0.41796875,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 1.0}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+      {:position 0.576171875,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.0, :blue 1.0}}
+      {:position 0.658203125,
+       :interpolation :linear,
+       :params
+       {:red 0.3607843137254902, :green 0.0, :blue 0.7254901960784313}}
+      {:position 0.740234375,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+      {:position 0.83203125,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 1.0}}
+      {:position 0.923828125,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 6.589728762662617E-12}}],
+     :edge-behavior :clamp,
+     :period 9.99999985098839,
+     :driver :time}}]}}
