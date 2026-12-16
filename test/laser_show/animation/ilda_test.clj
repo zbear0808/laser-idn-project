@@ -257,8 +257,9 @@
     (is (apply = (drop 4 held)) "on the last frame")))
 
 (deftest ilda-preset-choices-test
-  (let [playback (some #(when (= :playback (:key %)) %) (:parameters (presets/presets-by-id :ilda)))
-        beats (some #(when (= :beats (:key %)) %) (:parameters (presets/presets-by-id :ilda)))]
+  (let [param (fn [k] (some #(when (= k (:key %)) %) (:parameters (presets/presets-by-id :ilda))))
+        playback (param :playback)
+        beats (param :beats)]
     (is (= [:loop :once :hold :bounce] (:choices playback)))
     (is (= {:loop "Loop" :once "Once" :hold "Once, then hold" :bounce "Bounce"} (:labels playback)))
     (is (= [0.25 256.0] [(:min beats) (:max beats)]))))
