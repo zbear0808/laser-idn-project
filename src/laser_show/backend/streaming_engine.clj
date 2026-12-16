@@ -81,14 +81,9 @@
    lower :fps counts as this."
   (quot 1000 MAX_GAP_MS))
 
-(def ^:const DEFAULT_LEAD_MS
-  "How many ms of points a buffered driver's queue is kept at (§1.6a) when
-   its projector gives no lead."
-  30)
-
 (def ^:const PULL_MIN_GAP_MS
-  "The least time between two sends to a buffered driver, and how long it
-   waits to ask its :buffer-state again after an unknown answer (§1.6a)."
+  "The least time between two sends to a buffered driver whose queue is
+   known (§1.6a)."
   1)
 
 (defn- max-gap-ns
@@ -100,8 +95,8 @@
 (defn create-driver-engine
   "An unstarted engine sending frame-provider's frames through driver. opts:
    :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms (a buffered driver's, §1.6a)."
-  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms]
+   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms, §1.6a)."
+  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
     {:id (or id (:id driver))
@@ -110,7 +105,7 @@
      :driver-config config
      :session (atom nil)
      :session-info (atom nil)
-     :lead-ms lead-ms
+     :lead-ms-of lead-ms-of
      :frame-provider frame-provider
      :frame-signal frame-signal
      :fps fps
@@ -354,7 +349,7 @@
         frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
         produced (System/nanoTime)
         frame (prepare frame)]
-    (when @(:running? engine)
+    (when (and frame @(:running? engine))
       (let [send-start (System/nanoTime)
             [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick))
             sent (System/nanoTime)]
@@ -501,7 +496,7 @@
 
 (defn- pull-loop
   [engine session owner]
-  (let [{:keys [frame-provider fps running? stats driver lead-ms]} engine
+  (let [{:keys [frame-provider fps running? stats driver lead-ms-of]} engine
         [run] owner
         buffer-state (:buffer-state driver)
         interval-ns (timing/fps->interval-nanos fps)
@@ -519,29 +514,44 @@
         attempted! (fn [] (let [now (System/nanoTime)]
                             (vreset! last-attempt now)
                             (swap! stats assoc :last-attempt-ns now)))
-        send! (fn [budget present-at-ns room]
+        send! (fn [budget present-at-ns state keepalive?]
                 (let [produce-start (System/nanoTime)
                       present-at-ns (max (long present-at-ns) produce-start)
+                      static (:max-points info)
+                      max-points (cond
+                                   (nil? state) static
+                                   static (min (long static) (long (:capacity-points state)))
+                                   :else (:capacity-points state))
+                      room (when state (- (long (:capacity-points state)) (long (:queued-points state))))
+                      over (volatile! 0)
                       frame (frame-provider {:point-budget budget :present-at-ns present-at-ns
-                                             :max-points (:max-points info)})
+                                             :max-points max-points})
                       sent (send-provided! engine session owner frame produce-start
                                            (assoc send-opts
+                                                  :max-points max-points
                                                   :prepare (fn [f]
-                                                             (await-gap!)
-                                                             (if (and room (> (count f) (long room))) (t/empty-frame) f))
+                                                             (cond
+                                                               (not (and room (> (count f) (long room)))) (do (await-gap!) f)
+                                                               keepalive? (do (await-gap!) (t/empty-frame))
+                                                               :else (do (vreset! over (- (count f) (long room))) nil)))
                                                   :ctx-of (fn [t] (send-ctx t produce-start present-at-ns budget))))]
                   (when sent
                     (vreset! last-sent sent)
                     (vreset! last-threw false)
                     (report-ok! engine run))
-                  (attempted!)))]
-    (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) lead-ms))
+                  (if (pos? (long @over))
+                    (let [rate (double (or (:scan-rate state) (:scan-rate info)))
+                          drain-ns (long (/ (* 1e9 (double @over)) rate))
+                          due-ns (+ (long @last-attempt) keepalive-ns)]
+                      (timing/park-until (min due-ns (+ (System/nanoTime) (max gap-ns drain-ns))) keep-running?))
+                    (attempted!))))]
+    (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (not @reopen))
       (let [now (System/nanoTime)
             due-ns (+ (long @last-attempt) keepalive-ns)]
         (try
           (let [state (driver/sanitize-buffer-state (driver/with-loader driver #(buffer-state session now)))
-                step (when (and state @running?) (pull-step state lead-ms info now))]
+                step (when (and state @running?) (pull-step state (lead-ms-of) info now))]
             (when step
               (let [empty? (boolean (:underrun? step))
                     drained? (and empty? (not @was-empty?))]
@@ -549,9 +559,13 @@
                 (swap! stats #(cond-> (assoc % :queued-points (:queued-points state) :lead-us (:lead-us step))
                                 drained? (update :underruns inc)))))
             (cond
-              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) nil)
-              (>= now due-ns) (send! (when step keepalive-budget) now
-                                     (if state (- (long (:capacity-points state)) (long (:queued-points state))) 0))
+              (nil? state)
+              (let [push-due (+ (long @last-attempt) interval-ns)]
+                (if (and (>= now push-due) @running?)
+                  (send! nil now nil false)
+                  (timing/park-until push-due keep-running?)))
+              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) state (>= now due-ns))
+              (>= now due-ns) (send! (when step keepalive-budget) now state true)
               :else (timing/park-until (min due-ns (long (if step (:wake-at-ns step) (+ now gap-ns))))
                                        keep-running?)))
           (catch Throwable e
@@ -571,10 +585,21 @@
 
 (defn- join-within
   [^Thread thread ms]
-  (try
-    (.join thread (long ms))
-    (catch InterruptedException _
-      (.interrupt (Thread/currentThread)))))
+  (let [deadline (+ (System/nanoTime) (timing/ms->nanos ms))]
+    (loop [interrupted? (boolean (Thread/interrupted))]
+      (let [left (timing/nanos->ms (- deadline (System/nanoTime)))]
+        (if (and (.isAlive thread) (pos? left))
+          (recur (boolean (try
+                            (.join thread left)
+                            interrupted?
+                            (catch InterruptedException _
+                              true))))
+          interrupted?)))))
+
+(defn- restore-interrupt!
+  [interrupted?]
+  (when interrupted?
+    (.interrupt (Thread/currentThread))))
 
 (defn- close-session!
   [engine session]
@@ -588,7 +613,7 @@
                                            (log/error e "Output driver" (:driver-id engine)
                                                       "failed to close" (:id engine))))))]
     (.start thread)
-    (join-within thread CLOSE_MS)
+    (restore-interrupt! (join-within thread CLOSE_MS))
     (when (.isAlive thread)
       (log/warn "Output driver" (:driver-id engine) "is still closing" (:id engine)
                 "after" CLOSE_MS "ms; leaving it behind"))))
@@ -705,19 +730,26 @@
 (defn stop-all!
   "Stop engines together: clear each running? flag, end each run, join each
    thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside
-   it), then close its session. An interrupt ends the waits, never the closes."
+   it), then close its session. An interrupt shortens no wait and stays set."
   [engines]
-  (let [deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
+  (let [interrupted? (volatile! (Thread/interrupted))
+        deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
         _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
         stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
     (run! revoke-run! stopping)
-    (doseq [engine stopping]
-      (when-let [^Thread thread @(:thread engine)]
-        (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime)))))
-        (when (.isAlive thread)
-          (log/warn "Streaming engine" (:id engine)
-                    "is still sending after its join; closing its session under it (C-4)")))
-      (close! engine))
+    (try
+      (doseq [engine stopping]
+        (when-let [^Thread thread @(:thread engine)]
+          (when (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime)))))
+            (vreset! interrupted? true))
+          (when (.isAlive thread)
+            (log/warn "Streaming engine" (:id engine)
+                      "is still sending after its join; closing its session under it (C-4)")))
+        (when (Thread/interrupted)
+          (vreset! interrupted? true))
+        (close! engine))
+      (finally
+        (restore-interrupt! @interrupted?)))
     stopping))
 
 (defn running?

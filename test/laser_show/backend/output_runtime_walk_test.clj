@@ -312,6 +312,7 @@
       (< r 94) {:step :throw-buffer-state :kind (pick [:plain :reopen :busy])}
       (< r 96) {:step :block-buffer-state :ms (ms)}
       (< r 98) {:step :nan-buffer-state}
+      (< r 99) {:step :edit-lead :value (+ 5 (.nextInt rng 246))}
       :else {:step :wait})))
 
 (defn- dispatch! [event]
@@ -340,6 +341,14 @@
     :throw-buffer-state (swap! (:faults world) assoc [:c :buffer-throw] kind)
     :block-buffer-state (swap! (:faults world) assoc [:c :buffer-block] ms)
     :nan-buffer-state (swap! (:faults world) assoc [:c :buffer-nan] true)
+    :edit-lead (let [settled? #(not (:pending? (output-runtime/status)))
+                     before (when (settled?) (:engine (get (output-runtime/registry) :c)))]
+                 (dispatch! {:event/type :projectors/update-settings :projector-id :c
+                             :updates {:lead-ms (:value s)}})
+                 (dac/wait-for! settled? 2000)
+                 (let [after (:engine (get (output-runtime/registry) :c))]
+                   (when (and before after (not (identical? before after)))
+                     (problem! world "inv: a lead edit restarted :c's engine"))))
     :drain (let [t0 (System/nanoTime)
                  {:keys [thrown interrupted?] :as result} (devices-kit/on-interrupted-thread #(output-runtime/drain! timeout-ms) interrupt 15000)]
              (let [took (/ (- (System/nanoTime) t0) 1e6)

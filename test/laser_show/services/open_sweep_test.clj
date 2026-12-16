@@ -13,6 +13,7 @@
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.effects :as effects-handlers]
@@ -80,6 +81,7 @@
   (let [rig (rigs/rig-state 3 :groups {1 [:graphics] 3 [:crowd]})
         st (-> (domains/build-initial-state)
                (merge (select-keys rig [:projectors]))
+               (assoc-in [:projectors :p1 :lead-ms] 40)
                (update :zone-groups merge (:zone-groups rig))
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
@@ -185,6 +187,10 @@
                      (str (.getSimpleName (class e)) " at "
                           (first (filter #(str/includes? (str %) "laser_show") (.getStackTrace e)))))))
             tick-times-ns)
+      (some (fn [id]
+              (let [lead ((me/lead-ms-of id))]
+                (when-not (and (int? lead) (<= 5 lead 250)) (str id "'s lead is " (pr-str lead)))))
+            (keys (:projectors st)))
       (not-empty (filterv (some-fn darkening-keys zone-stage-keys) (keys (output-errors/snapshot))))))
 
 (defn- trouble-or-a-dark-cue

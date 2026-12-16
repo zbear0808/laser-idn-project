@@ -59,12 +59,13 @@
 
 (defn- datagram
   ^bytes [[flags sq frame total index n duration-us] points]
-  (let [buf (ByteBuffer/allocate (+ 20 (* 10 (count points))))]
+  (let [buf (ByteBuffer/allocate (+ 24 (* 10 (count points))))]
     (.put buf (.getBytes "LSPS" "US-ASCII"))
     (.put buf (byte 1))
     (.put buf (unchecked-byte flags))
     (doseq [v [sq frame total index n]] (.putShort buf (unchecked-short v)))
     (.putInt buf (unchecked-int duration-us))
+    (.putInt buf 0)
     (doseq [p points v p] (.putShort buf (unchecked-short v)))
     (.array buf)))
 
@@ -77,12 +78,12 @@
           :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE :max stream/MAX_SCAN_RATE
                                      :default stream/DEFAULT_SCAN_RATE}
                          :max-points-per-frame 65535}
-          :discover? false :buffered? false :addon nil}
+          :discover? false :buffered? true :addon nil}
          (get (driver/descriptors) :lsps)))
-  (is (= [:lsps {:host "h" :port 7266 :max-packet-bytes 1400}]
+  (is (= [:lsps {:host "h" :port 7266 :max-packet-bytes 1400 :listen-replies? false}]
          (driver/projector-config {:driver :lsps :driver-config {:host "h" :port 7266}}))
       "01 §5.2's row: the field defaults filled in")
-  (is (= {:port 7266 :max-packet-bytes 1400} (driver/field-defaults (:fields lsps/driver))))
+  (is (= {:port 7266 :max-packet-bytes 1400 :listen-replies? false} (driver/field-defaults (:fields lsps/driver))))
   (is (= "127.0.0.1:7266" ((:describe lsps/driver) {:host "127.0.0.1" :port 7266})))
   (is (= "bridge.local:7266" ((:describe lsps/driver) {:host "bridge.local"})) "the default port"))
 
@@ -94,12 +95,12 @@
       (is (= {:transfers 1 :duration-us 80}
              (send! session [[0 0 0 0 0] [0.5 -0.5 1 0 0] [1 1 0 0 1]])))
       (rx/wait-for-packets! receiver 1)
-      (is (= [(hex->ints (str "4C 53 50 53 01 01 00 29 00 07 00 03 00 00 00 03 00 00 00 50"
+      (is (= [(hex->ints (str "4C 53 50 53 01 01 00 29 00 07 00 03 00 00 00 03 00 00 00 50 00 00 00 00"
                               "0000 0000 0000 0000 0000"
                               "4000 C000 FFFF 0000 0000"
                               "7FFF 7FFF 0000 0000 FFFF"))]
              (rx/raw receiver))
-          "01 §3 example 1, byte for byte: one 50-byte packet"))))
+          "§3.3 example 1, byte for byte: one 54-byte packet, pushed, so present in 0 µs"))))
 
 (deftest large-frame-splits-test
   (with-receiver [receiver (rx/start!)]
@@ -107,18 +108,18 @@
       (let [frame (hand-frame 600)]
         (is (= {:transfers 5 :duration-us 23960} (send! session frame)))
         (let [packets (rx/wait-for-packets! receiver 5)]
-          (is (= [[0x00 0 138] [0x00 138 138] [0x00 276 138] [0x00 414 138] [0x01 552 48]]
+          (is (= [[0x00 0 137] [0x00 137 137] [0x00 274 137] [0x00 411 137] [0x01 548 52]]
                  (mapv (juxt :flags :index :count) packets))
               "01 §3 example 2")
           (is (every? #(= [600 23960 0] ((juxt :total :duration-us :frame) %)) packets))
           (is (= [0 1 2 3 4] (map :sequence packets)))
-          (is (= [1400 1400 1400 1400 500] (map :size packets)))
-          (is (= (mapv hex->ints ["4C 53 50 53 01 00 00 00 00 00 02 58 00 00 00 8A 00 00 5D 98"
-                                  "4C 53 50 53 01 00 00 01 00 00 02 58 00 8A 00 8A 00 00 5D 98"
-                                  "4C 53 50 53 01 00 00 02 00 00 02 58 01 14 00 8A 00 00 5D 98"
-                                  "4C 53 50 53 01 00 00 03 00 00 02 58 01 9E 00 8A 00 00 5D 98"
-                                  "4C 53 50 53 01 01 00 04 00 00 02 58 02 28 00 30 00 00 5D 98"])
-                 (mapv #(subvec % 0 20) (rx/raw receiver)))
+          (is (= [1394 1394 1394 1394 544] (map :size packets)))
+          (is (= (mapv hex->ints ["4C 53 50 53 01 00 00 00 00 00 02 58 00 00 00 89 00 00 5D 98 00 00 00 00"
+                                  "4C 53 50 53 01 00 00 01 00 00 02 58 00 89 00 89 00 00 5D 98 00 00 00 00"
+                                  "4C 53 50 53 01 00 00 02 00 00 02 58 01 12 00 89 00 00 5D 98 00 00 00 00"
+                                  "4C 53 50 53 01 00 00 03 00 00 02 58 01 9B 00 89 00 00 5D 98 00 00 00 00"
+                                  "4C 53 50 53 01 01 00 04 00 00 02 58 02 24 00 34 00 00 5D 98 00 00 00 00"])
+                 (mapv #(subvec % 0 24) (rx/raw receiver)))
               "§3.3 example 2's headers, byte for byte")
           (is (= (hex->ints (str "0000 0000 0000 0000 0000"
                                  "4000 C000 FFFF 0000 0000"
@@ -126,7 +127,7 @@
                                  "8001 8001 8000 8000 8000"
                                  "2000 E000 3333 0000 0000"
                                  "7FFF 8001 FFFF 0000 0000"))
-                 (subvec (first (rx/raw receiver)) 20 80))
+                 (subvec (first (rx/raw receiver)) 24 84))
               "§3.2's points: round half away from zero, clamped")
           (is (= [] (rx/violations packets 1400)))
           (is (= [{:frame 0 :total 600 :duration-us 23960 :points (hand-wire 600)}]
@@ -139,10 +140,10 @@
       (is (= {:transfers 1 :duration-us 16666} (send! session [])))
       (let [[p :as packets] (rx/wait-for-packets! receiver 1)]
         (is (= 1 (count packets)))
-        (is (= {:flags 0x01 :total 0 :index 0 :count 0 :duration-us 16666 :size 20 :points [] :frame 0}
+        (is (= {:flags 0x01 :total 0 :index 0 :count 0 :duration-us 16666 :size 24 :points [] :frame 0}
                (select-keys p [:flags :total :index :count :duration-us :size :points :frame]))
             "01 §3 example 3: go dark, lasting a frame interval at 60 fps")
-        (is (= [(hex->ints "4C 53 50 53 01 01 00 00 00 00 00 00 00 00 00 00 00 00 41 1A")] (rx/raw receiver))
+        (is (= [(hex->ints "4C 53 50 53 01 01 00 00 00 00 00 00 00 00 00 00 00 00 41 1A 00 00 00 00")] (rx/raw receiver))
             "§3.3 example 3, byte for byte"))))
   (with-receiver [receiver (rx/start!)]
     (with-session [session (open! receiver {} {:fps 30})]
@@ -152,7 +153,7 @@
   (with-receiver [receiver (rx/start!)]
     (close! (open! receiver))
     (rx/wait-for-packets! receiver 1)
-    (is (= [(hex->ints "4C 53 50 53 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00")] (rx/raw receiver))
+    (is (= [(hex->ints "4C 53 50 53 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00")] (rx/raw receiver))
         "§3.3 example 4, byte for byte: a stream that sent nothing else")))
 
 (deftest stop-sends-close-test
@@ -165,7 +166,7 @@
             p (last packets)]
         (is (= 3 (count packets)))
         (is (= {:flags 0x02 :close? true :last? false :sequence 2 :frame 0 :total 0 :index 0 :count 0
-                :duration-us 0 :size 20}
+                :duration-us 0 :size 24}
                (select-keys p [:flags :close? :last? :sequence :frame :total :index :count :duration-us :size]))
             "01 §3 example 4, numbered after the frames")
         (is (= [] (rx/violations packets 1400))))
@@ -271,7 +272,7 @@
         (dotimes [_ 64]
           (let [mpb (+ 120 (.nextInt rng (if (.nextBoolean rng) 200 9000)))
                 n (let [k (.nextInt rng 2000)] (if (= 1 k) 2 k))
-                per-packet (quot (- mpb 20) 10)
+                per-packet (quot (- mpb 24) 10)
                 before (count @(:received receiver))
                 session (open! receiver {:max-packet-bytes mpb})
                 {:keys [transfers]} (send! session (frame-of n))
@@ -299,16 +300,16 @@
     (let [session ((:open lsps/driver) {:host " 127.0.0.1 "} ctx)]
       (try
         (is (= 7266 (:port session)))
-        (is (= 138 (:points-per-packet session)))
+        (is (= 137 (:points-per-packet session)))
         (is (= "127.0.0.1" (.getHostAddress ^java.net.InetAddress (:address session))))
         (finally
           (close! session))))))
 
 (deftest decode-reads-example-1-test
   (is (= {:flags 0x01 :last? true :close? false :sequence 41 :frame 7 :total 3 :index 0 :count 3
-          :duration-us 80 :size 50 :points [[0 0 0 0 0] [16384 -16384 65535 0 0] [32767 32767 0 0 65535]]}
+          :duration-us 80 :present-in-us 0 :size 54 :points [[0 0 0 0 0] [16384 -16384 65535 0 0] [32767 32767 0 0 65535]]}
          (rx/decode (byte-array (map unchecked-byte
-                                     (hex->ints (str "4C 53 50 53 01 01 00 29 00 07 00 03 00 00 00 03 00 00 00 50"
+                                     (hex->ints (str "4C 53 50 53 01 01 00 29 00 07 00 03 00 00 00 03 00 00 00 50 00 00 00 00"
                                                      "0000 0000 0000 0000 0000"
                                                      "4000 C000 FFFF 0000 0000"
                                                      "7FFF 7FFF 0000 0000 FFFF")))))))
@@ -317,9 +318,9 @@
 (deftest decode-rejects-what-it-cannot-read-test
   (let [example (datagram [1 0 0 2 0 2 40] [[0 0 0 0 0] [100 100 1 1 1]])
         rule (comp :rule :violation rx/decode byte-array)]
-    (is (= {:size 0 :violation {:rule :short :detail "0 bytes, shorter than the 20-byte header"}}
+    (is (= {:size 0 :violation {:rule :short :detail "0 bytes, shorter than the 24-byte header"}}
            (rx/decode (byte-array 0))))
-    (is (= :short (rule (take 19 example))))
+    (is (= :short (rule (take 23 example))))
     (is (= :length (rule (take 30 example))) "a datagram cut inside its points")
     (is (= :length (rule (concat example [0 0]))) "bytes past the header's count")
     (is (= :length (rule (concat example (repeat 10 0)))) "a whole point more than the count")
@@ -333,7 +334,7 @@
           (when (and (< 5 (alength b)) (.nextBoolean rng))
             (System/arraycopy (byte-array (map unchecked-byte [0x4C 0x53 0x50 0x53 1])) 0 b 0 5))
           (let [p (rx/decode b)]
-            (is (or (:violation p) (= (alength b) (+ 20 (* 10 (count (:points p))))))
+            (is (or (:violation p) (= (alength b) (+ 24 (* 10 (count (:points p))))))
                 (str "garbage never throws: " (vec b)))))))))
 
 (deftest violations-name-each-rule-test
@@ -371,7 +372,7 @@
     (is (= #{:flags} (rules [(pkt [5 0 0 0 0 0 1] [])])) "an unknown flag bit")
     (is (= #{:flags} (rules [(pkt [3 0 0 0 0 0 0] [])])) "LAST and CLOSE together")
     (is (= #{:point} (rules [(pkt [1 0 0 2 0 2 40] [[0 0 0 0 0] [-32768 0 1 1 1]])])) "L-4: −32768 is out of range")
-    (is (= #{:size} (rules [(pkt [1 0 0 11 0 11 400] (repeat 11 [0 0 0 0 0]))] 120)) "L-3: 130 bytes over 120")
+    (is (= #{:size} (rules [(pkt [1 0 0 11 0 11 400] (repeat 11 [0 0 0 0 0]))] 120)) "L-3: 134 bytes over 120")
     (is (= #{:short} (rules [(rx/decode (byte-array 3))])) "what decode found")
     (is (= [{:rule :frame-number :frame 2 :packet 1 :detail "frame 2, expected 1"}]
            (rx/violations [(pkt [1 0 0 0 0 0 1] []) (pkt [1 1 2 0 0 0 1] [])] 1400))
@@ -403,3 +404,72 @@
     (#'rx/receive-loop socket received)
     (is (= [[1 2 3]] (mapv (comp vec :bytes) @received))
         "a SocketException on an open socket doesn't end the loop; only a closed socket does")))
+
+(deftest header-carries-present-in-us-test
+  (with-receiver [receiver (rx/start!)]
+    (with-session [session (open! receiver)]
+      (let [now (System/nanoTime)]
+        ((:send-frame! lsps/driver) session (frame-of 3) {:point-budget 900 :present-at-ns (+ now 40000000)
+                                                          :rendered-at-ns now :tick nil})
+        ((:send-frame! lsps/driver) session (frame-of 300) {:point-budget 300 :present-at-ns (- now 5000000)
+                                                            :rendered-at-ns now :tick nil})
+        ((:send-frame! lsps/driver) session (frame-of 3) {:point-budget nil :present-at-ns now
+                                                          :rendered-at-ns now :tick nil})
+        ((:send-frame! lsps/driver) session [] {:point-budget 900 :present-at-ns (+ now 40000000)
+                                                :rendered-at-ns now :tick nil}))
+      (close! session)
+      (let [packets (rx/wait-for-packets! receiver 7)
+            [first-frame & more] (map :present-in-us packets)]
+        (is (<= 30000 first-frame 40000) "a budgeted frame says when its first point plays")
+        (is (= [0 0 0 0 0 0] more) "late, pushed, empty and close say 0")
+        (is (= [] (rx/violations packets 1400)))))))
+
+(deftest reply-example-bytes-test
+  (is (= (hex->ints "4C 53 50 52 01 00 00 00 00 00 04 B0 00 00 10 00 00 00 75 30 00 00 00 07")
+         (mapv #(bit-and (long %) 0xFF)
+               (rx/reply-bytes {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :frame 7})))
+      "§3.7's reply example, byte for byte"))
+
+(deftest reply-drives-buffer-state-test
+  (with-receiver [receiver (rx/start!)]
+    (with-session [session (open! receiver {:listen-replies? true})]
+      (send! session (frame-of 3))
+      (rx/wait-for-packets! receiver 1)
+      (is (nil? (lsps/buffer-state session (System/nanoTime))) "no reply yet")
+      (rx/reply! receiver (.getBytes "LSPX 24 bytes of garbage" "US-ASCII"))
+      (rx/reply! receiver (rx/reply-bytes {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :frame 0}))
+      (is (rx/wait-for! #(lsps/buffer-state session (System/nanoTime)) 2000))
+      (let [now (System/nanoTime)
+            {:keys [queued-points] :as state} (lsps/buffer-state session now)]
+        (is (= {:capacity-points 4096 :scan-rate 30000 :measured? true}
+               (dissoc state :queued-points)))
+        (is (<= 0 queued-points 1200) "drained at the reported rate since the reply")
+        (is (= {:scan-rate 30000} (lsps/session-info session)))
+        (send! session (frame-of 500))
+        (is (<= 500 (:queued-points (lsps/buffer-state session now)) 1700)
+            "a frame sent after the echoed one counts until a reply covers it")
+        (is (nil? (lsps/buffer-state session (+ now 1100000000))) "a reply older than 1 s is unknown")))))
+
+(deftest reply-the-driver-cannot-place-is-unknown-test
+  (with-receiver [receiver (rx/start!)]
+    (with-session [session (open! receiver {:listen-replies? true})]
+      (send! session (frame-of 3))
+      (rx/wait-for-packets! receiver 1)
+      (rx/reply! receiver (rx/reply-bytes {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :frame 99}))
+      (is (rx/wait-for! #(= 99 (:frame @(:reply session))) 2000))
+      (is (nil? (lsps/buffer-state session (System/nanoTime))) "an echo not among the frames sent: unknown")
+      (is (= {:scan-rate 30000} (lsps/session-info session)))
+      (swap! (:reply session) update :at-ns - (* 1100 1000000))
+      (is (nil? (lsps/session-info session)) "a reply older than 1 s gives no scan rate"))))
+
+(deftest no-reply-means-push-test
+  (with-receiver [receiver (rx/start!)]
+    (with-session [session (open! receiver)]
+      (send! session (frame-of 3))
+      (rx/wait-for-packets! receiver 1)
+      (rx/reply! receiver (rx/reply-bytes {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :frame 0}))
+      (rx/wait-for! (constantly false) 50)
+      (is (nil? (lsps/buffer-state session (System/nanoTime))) ":listen-replies? off reads no reply")
+      (is (nil? (lsps/session-info session)))
+      (is (nil? (:reply-thread session)))))
+  (is (= {:port 7266 :max-packet-bytes 1400 :listen-replies? false} (driver/field-defaults (:fields lsps/driver)))))
