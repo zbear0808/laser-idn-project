@@ -4,7 +4,6 @@
    / ⌘Y undo and redo. Greyed out while the show lock is on; the playhead and Now line
    come from the show clock's newest tick, never app state."
   (:require [cljfx.api :as fx]
-            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
@@ -14,16 +13,6 @@
   (:import [javafx.stage WindowEvent]))
 
 (def ^:private dialog-id :step-grid-editor)
-
-(defn window-title
-  "\"Steps — Cue A1 \"Beams\"\": the cue under playback key cue-key and its name; a
-   show's steps give \"Steps — Show \"Intro\"\"."
-  [cue-key chain-name]
-  (if (shows/play-key? cue-key)
-    (str "Steps — Show \"" (shows/title {:name chain-name}) "\"")
-    (let [[col row] cue-key]
-      (str "Steps — Cue " (u/cell-label col row)
-           (when (seq chain-name) (str " \"" chain-name "\""))))))
 
 (defn- guard-text
   [{:keys [locked?]}]
@@ -108,7 +97,7 @@
         chain-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
      :dialog-id dialog-id
-     :title (if (some? cue-key) (window-title cue-key chain-name) "Steps")
+     :title (if (some? cue-key) (common/cue-window-title "Steps" cue-key chain-name) "Steps")
      :min-width 720
      :min-height 460
      :on-close-request (close-request editor-id)

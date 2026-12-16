@@ -3,23 +3,12 @@
    the shared effect parameter editor on the cue's :cue-reroutes; Remove takes it
    away."
   (:require [cljfx.api :as fx]
-            [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.dialogs.common :as common]))
-
-(defn window-title
-  "\"Reroute — Cue A1 \"Beams\"\": the cell and the cue's name; a show's key gives
-   \"Reroute — Show \"Intro\"\"."
-  [cue-key cue-name]
-  (if (shows/play-key? cue-key)
-    (str "Reroute — Show \"" (shows/title {:name cue-name}) "\"")
-    (let [[col row] cue-key]
-      (str "Reroute — Cue " (u/cell-label col row)
-           (when (seq cue-name) (str " \"" cue-name "\""))))))
 
 (defn- content
   [{:keys [fx/context]}]
@@ -80,7 +69,7 @@
         cue-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
      :dialog-id :reroute-editor
-     :title (window-title cue-key cue-name)
+     :title (common/cue-window-title "Reroute" cue-key cue-name)
      :min-width 640
      :min-height 480
      :content {:fx/type content}}))
