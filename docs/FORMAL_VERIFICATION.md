@@ -1,0 +1,166 @@
+# Formal verification: the models, and when they change
+
+Tests check the cases someone thought to write. Some promises in this app depend on the order in which several threads take their steps: a projector's streaming thread, Stop, the close, quitting. A test over real threads tries a few random orders per run; a race that shows up once in a hundred runs passes alone and stays unnamed. A **model checker** tries every order of a small description of those steps, and either prints the shortest order that breaks a promise or says no order does.
+
+This page is for someone who has never seen TLA+. It says what a model is here, why it goes out of date, exactly which code changes mean it has to change, and how you find out.
+
+## What a model is here
+
+A model is a hand-written description, in TLA+, of the steps where threads meet: which shared value each step reads or writes, and what has to be true before it can run. TLC, TLA+'s model checker, starts from the first state and takes every enabled step in every order, checking each **invariant** (a promise that must hold in every state) as it goes. When one breaks, it prints the path that got there: a **counterexample**, also called a trace.
+
+Each model lives in a verify skill, `.agents/skills/verify-<area>/`: the `.tla` spec, its `.cfg` (which invariants to check, and the bounds), and a SKILL.md with four records:
+
+- the **step table**: one row per TLA+ action, saying which step in the code it stands for;
+- the **invariant table**: one row per invariant, with its **Recorded** result at the sync commit: `holds`, or `BREAKS in N steps, trace XXXXXXXX` (the trace id is a short hash of the steps' action names, so a different path of the same length reads differently);
+- the **coverage list**: the files the model describes;
+- the **sync commit**: the commit at which someone last confirmed that the model describes that code.
+
+One command runs every spec in a skill and tells each trace in the step table's words:
+
+```sh
+clj -M:tlc .agents/skills/verify-<area>
+```
+
+It compares each invariant's result with its Recorded cell and says `as recorded` or `CHANGED (recorded: …)` on each row. It exits:
+
+- **0** when every invariant holds, as recorded;
+- **1** when some break, and every result is as recorded: only the known findings;
+- **3** when a result differs from its record (a break that holds, a hold that breaks, another step count or trace), or an invariant has no Recorded cell: read each `CHANGED` row;
+- **2** on a tool error: TLC couldn't parse the spec, crashed or stopped short, git failed, or the jar is wrong. 2 wins over 3, and 3 over 1.
+
+The first run downloads TLC (one pinned jar, checked by its sha256) into `~/.cache/laser-show/`.
+
+### Why a model drifts
+
+TLC never reads `src/`. It checks the description, not the code. When the code changes and the model doesn't, the check keeps passing while it describes code that no longer exists. That pass is the dangerous case, because it looks like a proof. So the model has to change with the code, by hand, whenever the change alters something the model describes.
+
+### A small example
+
+Two threads share a session. The streaming thread checks that it's still running, then sends. Stop clears `running`, and then a close closes the session. In TLA+, each step is an action; `pc` says where the streaming thread is, and `badSend` records a send to a closed session:
+
+```text
+---- MODULE StopRace ----
+VARIABLES running, session, pc, badSend
+
+Init == /\ running = TRUE
+        /\ session = "open"
+        /\ pc = "check"
+        /\ badSend = FALSE
+
+Check == /\ pc = "check"
+         /\ running
+         /\ pc' = "send"
+         /\ UNCHANGED <<running, session, badSend>>
+
+Send == /\ pc = "send"
+        /\ badSend' = (badSend \/ session = "closed")
+        /\ pc' = "check"
+        /\ UNCHANGED <<running, session>>
+
+Stop == /\ running
+        /\ running' = FALSE
+        /\ UNCHANGED <<session, pc, badSend>>
+
+Close == /\ ~running
+         /\ session = "open"
+         /\ session' = "closed"
+         /\ UNCHANGED <<running, pc, badSend>>
+
+Next == Check \/ Send \/ Stop \/ Close
+
+NoSendAfterClose == ~badSend
+====
+```
+
+`/\` is "and", `\/` is "or", `~` is "not", and a primed name (`running'`) is that variable's value after the step. `Next` says a step is any one of the four actions; `NoSendAfterClose` is the invariant. The runner tells TLC's trace in the words of the step table:
+
+```text
+$ clj -M:tlc test-resources/tlc-fixture
+TLC 2.19 (tla2tools 1.7.4, sha256 936a2620…), 1 worker
+StopRace: 7 states to the last break, 0.7 s
+  NoSendAfterClose (P1)  BREAKS in 4 steps, trace 04ef9d4b: as recorded
+     start session = "open", badSend = FALSE, running = TRUE, pc = "check"
+     1.  Check  the streaming loop sees :running? true
+                pc = "send"
+     2.  Stop   Stop clears :running?
+                running = FALSE
+     3.  Close  the session is closed
+                session = "closed"
+     4.  Send   the loop's :send-frame!
+                badSend = TRUE, pc = "check"
+StopRaceFixed: 5 states, 0.7 s
+  NoSendAfterClose (P1)  holds: as recorded
+Every result as recorded in the invariant table
+Covered code changed since sync 8bc04d9c: none
+```
+
+Read it as a story: the loop saw it was running, Stop cleared the flag, the close closed the session, and the loop then sent on the closed session. The check passed between steps 1 and 4, but nothing checked again. `StopRaceFixed.tla` adds one guard to `Close` (`/\ pc = "check"`: close only when the loop isn't mid-send), and every order holds. Both specs, and the SKILL.md the runner reads, are in `test-resources/tlc-fixture/`.
+
+## When the model has to change
+
+Change the model in the same branch as a change to covered code that alters any of these:
+
+1. **The order of two steps** in the step table. Swapping "clear the session" and "close it" is a different model.
+2. **What one step does in one go.** A step split in two, two steps merged into one, or a lock added or removed. TLC treats each action as indivisible; if the code can be interrupted in the middle, the model must be too.
+3. **Shared state another thread reads or writes:** a new atom or field, a new thread, or a new driver call.
+4. **A guard:** a `closed?`, `running?` or session check added, removed or moved. In the example, the fix was one guard.
+5. **A wait, timeout or deadline** added or removed, or a change to what happens when it runs out. Its value in milliseconds is not a trigger: the model treats time as "before" or "after", not as a number.
+6. **The promise itself.** An invariant is the model's copy of a promise in a doc (for the output lifecycle, a C-n clause of `docs/OUTPUT_DRIVERS.md` §1.7). When the promise's wording changes, the invariant changes with it.
+7. **A case the bounds can't reach.** A model checks a bounded world (one engine, one stop). A change that makes two engines share something, or lets a stop happen twice, needs the bounds widened.
+
+## What doesn't need a model change
+
+- Frame content, colour, and the safety stage's maths.
+- A constant's value (a timeout's milliseconds, `DARK_FRAMES`' count when the model doesn't count it).
+- Logging, status words and error messages.
+- A rename: update the step table only. The docs test fails until you do, since every backticked namespaced name in a SKILL.md must resolve.
+- A refactor that keeps every step and its order.
+
+Each of these still moves the sync commit forward, once you've read the change and confirmed the model describes the code at the new commit.
+
+## How you find out
+
+- **The runner** prints, under the results, every covered file changed since the skill's sync commit, with the commits that changed them (and an edit not yet committed, or a new file not yet added). A line other than `none` means someone has to read those changes against the step table. Each result it checks against the invariant table's Recorded column: exit 3 and a `CHANGED` row mean the model's answer moved, which is either the change you meant (a fix that makes a finding hold) or the thing to find out.
+- **The integrator** runs the verify skill when a branch's diff touches a file in its coverage list or the skill's own specs. Exit 0 or 1 with the invariant table unchanged lands; exit 3 means reading every `CHANGED` row against the diff, and a branch that moves a Recorded cell says why in that commit, with the replay behind it; exit 2 stops the land. It also checks that the branch moved the sync commit in a commit of its own (the `integrate` skill).
+- **The docs test** (`laser-show.docs-test`, in CI) fails when a function a step table names is renamed or moved.
+- **The maintain skill** (`maintain-formal-verification-skill`) is the upkeep pass for drift that built up across commits that skipped the model.
+
+CI doesn't run TLC: a model's result depends only on its spec, so rerunning it on every push proves nothing about the code.
+
+## When TLC goes red
+
+A broken invariant after a change means one of two things: the model is wrong (it lets a step happen that the code can't take), or the code is wrong. To tell which, replay the trace against the real code, one step per action, in the order TLC printed. For the output lifecycle that means the recording driver (`laser-show.output.recording-driver/recording-driver`), whose hooks hold a thread where the trace says.
+
+- A step the code can't take: the model is wrong. Fix the model and say what was wrong.
+- Every step happens: it's a bug in the code. Report it with the trace in the code's words, and plan the fix on its own (a safety-stage fix needs the owner, AGENTS.md § Safety Stage).
+
+Never weaken an invariant, or remove a step, to make TLC pass. A model that has never been seen to fail proves nothing: after you change it, break the code the way the invariant guards against, change the model to match, and check that TLC goes red.
+
+## Models in this repo
+
+Each verify skill adds its own section here: what it models, its invariants in plain words, and a worked example of each trigger above from its own code.
+
+### The output lifecycle (`verify-output-lifecycle`)
+
+`.agents/skills/verify-output-lifecycle/` models how a projector's output starts, stops and closes, across the threads that share it: the projector's streaming thread (`output-streaming-<id>`), Stop on the lifecycle thread (`stop-all!`, then `close!`), the `output-close-<id>` thread that calls the driver's `:close!`, the `output-status` poll, and quitting (`drain!`). `OutputEngine.tla` is one engine and one Stop; `OutputRuntime.tla` is the runtime starting that engine while `drain!` closes it. The code is `src/laser_show/backend/streaming_engine.clj` and `src/laser_show/backend/output_runtime.clj`; the promises are C-3, C-4, C-8, C-9 and C-13 of `docs/OUTPUT_DRIVERS.md` §1.7. The skill's step table says which line each step is, its invariant table records what TLC finds today (each break with its trace id), and `replays/` there holds a replay of each finding against the real engine.
+
+Its promises, in plain words:
+
+- **P1, dark before close.** When Stop closes a projector after waiting for its streaming thread to end, the last frame the driver got was `[]`. C-13's own exemptions owe nothing: a stop that gave up waiting (its wait ran out or was interrupted), a `{:reopen? true}` error, a session that got no frame, and a tail send that throws. Over UDP a lost close otherwise leaves the DAC drawing its last, lit, picture after Stop. The skill checks P1 once whole and once on each of the four paths that break it today, so a fix to one shows as its own row.
+- **P1b.** The same, with all of the last three frames `[]`: what the recording driver checks. It is reported, not promised.
+- **P2, nothing after the close.** No `:send-frame!`, `:ready?`, `:on-error` or `:status` starts on a session after its `:close!` began, nothing but its `:close!` follows a `{:reopen? true}` throw, and `:close!` runs once. Otherwise a lit frame reaches a closed DAC, or an add-on uses a handle it has freed.
+- **P3, nothing left after quitting.** From the moment `drain!` returns, no engine is running and no session is left open. Otherwise a projector streams after Quit, and nothing in the app can stop it.
+
+What TLC finds today, each a finding in the code with its replay: P1 breaks on four paths, a lit send or frame that returns past the tail's cutoff (FV1), a device-paced driver whose `:ready?` says no through the tail (FV8), a loop `:ready?` that throws after Stop's CAS (FV9), and a loop send that throws after it (FV10, which the recording driver exempts and C-13's text doesn't); P1b breaks on those and on a tail `[]` stuck across the cutoff (FV2, no harm under the owner's reading); a lit frame after `:close!` (FV3), a tail `[]` after it (FV4), `:status` after it (FV5), and `:status` after a reopen throw (FV6). `:close!` runs once (P2e), and P3 holds: `drain!` returning while an engine runs (FV7) needs the lifecycle thread stalled through both of `drain!`'s waits, which the model's time rule leaves out (the skill says which stall can do it).
+
+**Does my change touch it?** If your diff to `streaming_engine.clj` or `output_runtime.clj` changes any line a step-table row names, or adds a read or write of `:running?`, `:session`, `:stop-deadline`, `!registry`, `!runtime` or `!queue`, or a driver call, read the triggers below against it. Each example is a change made to this code (at a0d02b10, uncommitted, then restored), with the model change it forced and what TLC then said against today's model:
+
+1. **Order.** `close!` clears `:session` with `reset-vals!` and only then starts the close. Swap them (call `close-session!` on `@(:session engine)`, then `reset!` it to nil) and the model's one step `CloseClearsSession` becomes two in the other order. TLC: `CloseAtMostOnce` (P2e), which held, breaks in 9 steps: between the two halves, `open-session!`'s own `compare-and-set!` of `:session` still finds the session and closes it a second time.
+2. **One step in one go.** `poll-driver-status!` reads `:session`, then `@running?`, then calls `:status`: three steps, and a close can come between them (FV5). A fix that does all three under one lock `close!` also takes makes them one action, and `NoStatusAfterClose` should then hold. The other way round, splitting `stop-all!`'s deadline and CAS across a call that can block would let time pass between them, which the model now forbids.
+3. **Shared state.** A new flag that `close!` sets and the loop reads before `:send-frame!` (one way to fix FV3) is a new variable, written by `CloseClearsSession`. Its read is an action of its own before `SendLit`, not part of it: the code reads the flag and then calls the driver, and a close can come between the two, so the model must let it. Only code that makes the read and the call's start one atomic step (it can't without a lock held across the call, which C-4 forbids) earns one action. A new driver call (a `:flush!` before `:close!`) is a new action, and P2 must say whether it may follow the close.
+4. **A guard.** Dropping `@running?` from `poll-driver-status!` removes `StatusSeesRunning`'s guard: `NoStatusAfterClose` breaks in 9 steps on a new path (trace 2a1cc238, not 4ff474b8), a poll that starts after Stop cleared `:running?`. Removing `register!`'s `(when-not (closed?) …)` drops `RegisterEngine`'s guard, and P3a still holds: `drain!` waits for the lifecycle thread, whose own `(when (closed?) (stop-engines! [id]))` then stops the engine. That guard matters only under FV7's stall, which the time rule leaves out: a guard whose removal no run can see is a reason to look at the bounds and the time rule, not to delete it.
+5. **A wait.** `stop-all!` joins the streaming thread before it closes. Drop the join and the `Join*` actions go: `DarkBeforeClose` breaks in 9 steps instead of 12 (an ordinary Stop closes under a lit send), `NoLoopCallAfterClose` in 9 instead of 10 and `NoTailCallAfterClose` in 13 instead of 14. Drop `stop-lifecycle!`'s `shutdownNow` and second wait, and `drain!` gives up for good the first time: `NothingRunsAfterDrain` (P3a), which holds, breaks in 9 steps. Changing `STOP_JOIN_MS` from 1000 to 2000 ms changes nothing in the model: time there is only "before the cutoff", "after it" and "after the deadline". Deleting the dark tail's call is the same kind of change from the other side: `LoopEnds` goes straight to the thread's end, `DarkAfterLateFrame` breaks in 12 steps on a plain Stop, and the tail's own breaks (`NoTailCallAfterClose`, `DarkAfterPacedTail`) hold, since there is no tail.
+6. **The promise.** C-13 says a stop sends `[]` "up to 3 times"; the owner read that as "at least one `[]` last, whenever the app didn't give up waiting" (`DarkBeforeClose`), with "all 3" reported beside it (`DarkTailOfThree`). Its exemptions are its own words: "after a tail send that throws" is a tail send, so a loop send that throws after Stop's CAS is no exemption, and `DarkAfterSendThrew` breaks (FV10), though the code and the recording driver skip the tail there. Whether C-13 widens to "after a send that throws" or the code sends the tail after such a throw is the owner's call; until then the model holds C-13's text. If C-13 comes to promise all three, P1b becomes the promise and the skill's tables change with it.
+7. **The bounds.** The model has one engine and one Stop. `stop-all!` stops several engines under one deadline and joins them in turn, so a later engine has less time for its tail; and a second Stop (`drain!`'s after a user's) resets `:stop-deadline` before its CAS, moving the cutoff of a tail that hasn't read it yet. A change that depends on either, or on `open!` after `drain!` starting engines again, needs the model widened first.
+
+A change that only touches frame content, the safety stage, stats, logging, status words, `output-errors` or the thumbnail's run tokens leaves the model alone: move the sync commit, in a commit of its own, once you've read it.

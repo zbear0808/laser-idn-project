@@ -150,6 +150,8 @@ What the app guarantees, and what your driver must do:
 - **C-12.** A frame never has more points than its driver's `:max-points-per-frame` (§1.2). One cut to fit is the frame's start, ending on dark copies of its last kept point (as many as the safety zone's `edge-dwell`, 1 today), or on its last kept point when that is dark already, so the beam is held still, dark, before it jumps back to the frame's first point: taking only the first n points can end a frame lit, and the jump back can then cross what the safety zone blocked. A driver that cuts a frame itself cuts it with `api/cut-frame`, as LSPS does at 65,535 points. IDN's frames are cut to what fits one message with its configuration (Stream §2.1).
 - **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval.
 
+A change to the order of the lifecycle's steps behind these rules (§1.4) changes its TLA+ model as well: [When the model has to change](FORMAL_VERIFICATION.md#when-the-model-has-to-change).
+
 ### 1.8 Errors that say more: `:reopen?` and `:busy?`
 
 An exception's `ex-data` can tell the app what kind of failure it is. Use `ex-info`:
