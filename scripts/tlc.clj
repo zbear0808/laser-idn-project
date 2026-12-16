@@ -85,17 +85,18 @@
 (defn- parse-long-commas [s]
   (parse-long (str/replace s "," "")))
 
+(defn- joined-lines [lines]
+  (reduce (fn [acc ^String l]
+            (if (and (seq acc) (re-find #"^\s" l))
+              (conj (pop acc) (str (peek acc) " " (str/trim l)))
+              (conj acc l)))
+          [] lines))
+
 (defn- state-vars [lines]
-  (let [joined (reduce (fn [acc ^String l]
-                         (if (and (seq acc) (re-find #"^\s" l))
-                           (conj (pop acc) (str (peek acc) " " (str/trim l)))
-                           (conj acc l)))
-                       [] lines)]
-    (into (array-map)
-          (for [l joined
-                :let [[_ k v] (re-matches #"(?s)(?:/\\ )?(\S+) = (.*)" l)]
-                :when k]
-            [k v]))))
+  (let [pairs (for [l (joined-lines lines)]
+                (when-let [[_ k v] (re-matches #"(?s)(?:/\\ )?(\S+) = (.*)" l)] [k v]))]
+    (when (and (seq pairs) (every? some? pairs))
+      (into (array-map) pairs))))
 
 (defn- blocks [lines]
   (->> lines
@@ -103,43 +104,73 @@
        (remove #(str/blank? (first %)))))
 
 (defn- trace-steps [lines]
-  (vec (for [[header & body] (blocks lines)
-             :let [[_ action line] (re-matches #"State \d+: <(Initial predicate|\S+)(?: line (\d+).*)?>" header)]
-             :when action]
-         {:action action
-          :line (some-> line parse-long)
-          :vars (state-vars body)})))
+  (let [steps (for [[header & body] (blocks lines)]
+                (let [[_ n action line] (re-matches #"State (\d+): <(Initial predicate|\S+)(?: line (\d+).*)?>" header)]
+                  {:n (some-> n parse-long) :action action :line (some-> line parse-long) :vars (state-vars body)
+                   :header header}))]
+    (or (some (fn [[i {:keys [n action vars header]}]]
+                (cond
+                  (nil? n) (str "the state header \"" header "\" isn't TLC's")
+                  (not= n (inc i)) (str "the trace jumps to state " n " after " i)
+                  (not= (zero? i) (= "Initial predicate" action)) (str "state " n " is " action)
+                  (nil? vars) (str "state " n " has no variables TLC's way")))
+              (map-indexed vector steps))
+        (when (empty? steps) "the trace has no states")
+        (mapv #(dissoc % :n :header) steps))))
 
-(defn- error-lines [lines]
+(defn- tlc-lines [lines]
   (let [from-error (drop-while #(not (re-find #"^(?:Error:|\*\*\*)" %)) lines)]
     (->> (if (seq from-error) from-error (take-last 20 lines))
          (remove #(re-find #"^(?:Finished in|Starting\.\.\.)" %))
          (remove str/blank?)
-         (take 20)
-         vec)))
+         (take 20))))
+
+(defn- tool-error [why {:keys [exit out err]}]
+  (vec (concat (when why [why])
+               (tlc-lines (str/split-lines out))
+               (take-last 10 (remove str/blank? (str/split-lines err)))
+               [(str "TLC exited " exit)])))
+
+(def ^:private violation-safety-exit 12)
+
+(defn- read-violation [lines]
+  (let [[before [header & after]] (split-with #(not (re-find #"^Error: Invariant \S+ is violated" %)) lines)
+        [_ invariant initial?] (re-matches #"Error: Invariant (\S+) is violated(?:( by the initial state:)|\.)" header)
+        ends? #(re-find #"^(?:[\d,]+ states generated|Finished in)" %)]
+    (cond
+      (nil? invariant) {:why (str "TLC's violation line \"" header "\" isn't one it prints")}
+      initial? (let [[state rest-lines] (split-with (complement str/blank?) after)
+                     vars (state-vars state)]
+                 (if (and vars (some ends? rest-lines))
+                   {:invariant invariant :trace [{:action "Initial predicate" :line nil :vars vars}]}
+                   {:why "the initial state's trace is cut short"}))
+      :else (let [[_ & trace-on] (drop-while #(not= "Error: The behavior up to this point is:" %) after)
+                  [trace tail] (split-with (complement ends?) trace-on)
+                  steps (when (seq tail) (trace-steps trace))]
+              (cond
+                (empty? tail) {:why "the trace is cut short: no line ends it"}
+                (string? steps) {:why (str "the trace is malformed: " steps)}
+                :else {:invariant invariant :trace steps})))))
 
 (defn read-output
-  "TLC 2.19's text output as {:version :states} (the distinct states found, else the initial
-  states counted), plus :violation {:invariant :trace
-  [{:action :line :vars}]} when an invariant broke, :passed? when none did, or :error."
-  [text]
-  (let [lines (str/split-lines text)
+  "TLC 2.19's result from its exit status and output, {:exit :out :err}: {:version :states}
+  (the distinct states found, else the initial states counted), plus :violation {:invariant
+  :trace [{:action :line :vars}]} for a whole trace and exit 12, :passed? for exit 0 and the
+  completion banner, else :error, the lines that say why."
+  [{:keys [exit out] :as result}]
+  (let [lines (str/split-lines out)
         version (some #(second (re-find #"^TLC2 Version (\S+)" %)) lines)
         states (or (some #(some-> (re-find #"([\d,]+) distinct states? found" %) second parse-long-commas) lines)
                    (some #(some-> (re-find #"initial states: ([\d,]+) distinct" %) second parse-long-commas) lines))
-        [_ invariant initial?] (some #(re-find #"^Error: Invariant (\S+) is violated( by the initial state)?" %) lines)
-        after (fn [re] (rest (drop-while #(not (re-find re %)) lines)))
-        passed? (some #(str/starts-with? % "Model checking completed. No error has been found.") lines)]
+        violated? (some #(re-find #"^Error: Invariant \S+ is violated" %) lines)
+        violation (when (and violated? (= violation-safety-exit exit)) (read-violation lines))
+        passed? (and (= 0 exit) (not violated?)
+                     (some #(str/starts-with? % "Model checking completed. No error has been found.") lines))]
     (merge {:version version :states states}
            (cond
-             initial? {:violation {:invariant invariant
-                                   :trace [{:action "Initial predicate" :line nil
-                                            :vars (state-vars (take-while (complement str/blank?)
-                                                                          (after #"^Error: Invariant \S+ is violated by")))}]}}
-             invariant {:violation {:invariant invariant
-                                    :trace (trace-steps (after #"^Error: The behavior up to this point is"))}}
+             (:invariant violation) {:violation violation}
              passed? {:passed? true}
-             :else {:error (error-lines lines)}))))
+             :else {:error (tool-error (:why violation) result)}))))
 
 (defn- java-bin []
   (str (System/getProperty "java.home") File/separator "bin" File/separator "java"))
@@ -149,12 +180,12 @@
     (.delete x)))
 
 (defn- tlc! [^File jar ^File run-dir spec-name cfg-name meta-name]
-  (let [{:keys [out err]} (sh/sh (java-bin) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
+  (let [result (sh/sh (java-bin) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
                                  "-workers" "1" "-deadlock" "-config" cfg-name
                                  "-metadir" (.getPath (io/file run-dir meta-name))
                                  (str spec-name ".tla")
                                  :dir run-dir)]
-    (read-output (str out err))))
+    (read-output result)))
 
 (defn- copy-specs! [^File from ^File to]
   (doseq [^File f (.listFiles from)
