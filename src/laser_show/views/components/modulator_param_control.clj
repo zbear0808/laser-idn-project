@@ -46,10 +46,15 @@
                 (sort-by (juxt :category :name)))
     (= :projector-effects domain) (remove #(= :pulse (:category %)))))
 
+(defn- id-part
+  [{:keys [param-key mod-field]}]
+  (str (some-> param-key name) (when mod-field (str "-" (name mod-field)))))
+
 (defn- modulator-type-selector
   [{:keys [fx/context current-type on-select-event]}]
   (let [descriptors (fx/sub-ctx context subs/modulator-descriptors)
-        all-types (vec (modulator-choices descriptors (:domain on-select-event)))
+        all-types (cond->> (vec (modulator-choices descriptors (:domain on-select-event)))
+                    (:mod-field on-select-event) (filterv #(= :external (:category %))))
         current-info (get descriptors current-type)]
     {:fx/type fx/ext-recreate-on-key-changed
      :key all-types
@@ -59,14 +64,14 @@
             :value (or current-info (first all-types))
             :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
             :desc (text/cells {:fx/type :combo-box
-                               :id (str "modulator-type-" (some-> (:param-key on-select-event) name))
+                               :id (str "modulator-type-" (id-part on-select-event))
                                :pref-width 140
                                :items all-types}
                               (fn [item] (modulator-cell-desc item)))}}))
 
 (defn- param-id
   [on-change-event key]
-  (str "modulator-" (some-> (:param-key on-change-event) name) "-" (name key)))
+  (str "modulator-" (id-part on-change-event) "-" (name key)))
 
 (defn- field-row
   [label & controls]
@@ -80,38 +85,56 @@
                      :style "-fx-text-fill: #909090;"}]
                    controls)})
 
+(defn- knob-toggle
+  [knob-event on?]
+  {:fx/type applied-value/applied-control
+   :property :selected
+   :address [knob-event :knob]
+   :value on?
+   :on-change (fn [v] (assoc knob-event :fx/event v))
+   :desc {:fx/type :toggle-button
+          :id (str "mod-knob-" (id-part knob-event))
+          :text "∿"
+          :focus-traversable false
+          :style-class [(if on? "modulator-toggle-active" "modulator-toggle")]
+          :tooltip {:fx/type :tooltip :text (if on? "Stop following a knob" "Follow a MIDI CC, OSC or Fader")}}})
+
 (defn- modulator-param-slider
-  [{:keys [param-def current-value on-change-event on-text-event]}]
+  [{:keys [param-def current-value on-change-event on-text-event knob-event]}]
   (let [{:keys [key label min max type]} param-def
         is-int? (= :int type)
         value (param-controls/static-value param-def current-value)
         base-text-event (or on-text-event on-change-event)
         text-event (assoc base-text-event :mod-text-field? true)]
-    (field-row label
-               {:fx/type applied-value/applied-control
-                :property :value
-                :address [on-change-event key]
-                :value (double value)
-                :desc (cond-> {:fx/type gesture/slider
-                               :id (param-id on-change-event key)
-                               :min min
-                               :max max
-                               :pref-width 80
-                               :gesture {:label (str "Adjust " (or label (name key)))
-                                         :source-id (param-controls/slider-source-id :modulator-slider key on-change-event)
-                                         :on-value-changed (assoc on-change-event :mod-param-key key)}}
-                        is-int? (merge param-controls/int-slider))}
-               {:fx/type param-controls/number-field
-                :id (str (param-id on-change-event key) "-field")
-                :text (if is-int?
-                        (param-controls/int-text value)
-                        (format "%.2f" (double value)))
-                :pref-width 50
-                :style "-fx-font-size: 10; -fx-padding: 2 4;"
-                :event (assoc text-event
-                              :mod-param-key key
-                              :mod-param-min min
-                              :mod-param-max max)})))
+    (apply field-row label
+           (filterv some?
+            [(when knob-event (knob-toggle knob-event false))
+             {:fx/type applied-value/applied-control
+              :property :value
+              :address [on-change-event key]
+              :value (double value)
+              :desc (cond-> {:fx/type gesture/slider
+                             :id (param-id on-change-event key)
+                             :min min
+                             :max max
+                             :pref-width 80
+                             :gesture {:label (str "Adjust " (or label (name key)))
+                                       :source-id (param-controls/slider-source-id :modulator-slider
+                                                                             (if-let [field (:mod-field on-change-event)] [field key] key)
+                                                                             on-change-event)
+                                       :on-value-changed (assoc on-change-event :mod-param-key key)}}
+                      is-int? (merge param-controls/int-slider))}
+             {:fx/type param-controls/number-field
+              :id (str (param-id on-change-event key) "-field")
+              :text (if is-int?
+                      (param-controls/int-text value)
+                      (format "%.2f" (double value)))
+              :pref-width 50
+              :style "-fx-font-size: 10; -fx-padding: 2 4;"
+              :event (assoc text-event
+                            :mod-param-key key
+                            :mod-param-min min
+                            :mod-param-max max)}]))))
 
 (defn- modulator-param-choice
   [{:keys [param-def current-value on-change-event]}]
@@ -181,6 +204,25 @@
                 :desc {:fx/type :check-box
                        :id (param-id on-change-event key)}})))
 
+(declare modulator-params-editor)
+
+(defn- modulator-knob-row
+  [{:keys [param-def knob knob-event on-param-change-event]}]
+  (let [{:keys [key label]} param-def
+        knob-range (select-keys param-def [:min :max])]
+    {:fx/type :v-box
+     :spacing 4
+     :children [(field-row label
+                           (knob-toggle knob-event true)
+                           {:fx/type modulator-type-selector
+                            :current-type (:type knob)
+                            :on-select-event (assoc on-param-change-event :event/type :modulator/set-type
+                                                    :mod-field key :param-spec knob-range)})
+                {:fx/type modulator-params-editor
+                 :modulator-config knob
+                 :on-param-change-event (assoc on-param-change-event :mod-field key)
+                 :param-spec knob-range}]}))
+
 (defn- modulator-params-editor
   [{:keys [fx/context modulator-config on-param-change-event on-retrigger-event param-spec]}]
   (let [descriptor (get (fx/sub-ctx context subs/modulator-descriptors) (:type modulator-config))
@@ -219,30 +261,44 @@
                                 {:fx/type :label
                                  :text "Reset modulator phase"
                                  :style "-fx-text-fill: #707070; -fx-font-size: 9;"}]}])
-                 (for [param-def params]
+                 (for [param-def params
+                       :let [current (get modulator-config (:key param-def))
+                             knob-event (when (and (:knob? param-def) (nil? (:mod-field on-param-change-event)))
+                                          (assoc on-param-change-event :event/type :modulator/toggle
+                                                 :mod-field (:key param-def) :param-spec param-spec))]]
                    (assoc
-                    (case (:type param-def)
-                      :choice {:fx/type modulator-param-choice
-                               :param-def param-def
-                               :current-value (get modulator-config (:key param-def))
-                               :on-change-event on-param-change-event}
-                      :text {:fx/type modulator-param-text
-                             :param-def param-def
-                             :current-value (get modulator-config (:key param-def))
-                             :on-change-event on-param-change-event}
-                      :number-list {:fx/type modulator-param-number-list
-                                    :param-def param-def
-                                    :current-value (get modulator-config (:key param-def))
-                                    :on-change-event on-param-change-event}
-                      :boolean {:fx/type modulator-param-boolean
+                    (cond
+                      (and knob-event (map? current))
+                      {:fx/type modulator-knob-row
+                       :param-def param-def
+                       :knob current
+                       :knob-event knob-event
+                       :on-param-change-event on-param-change-event}
+
+                      :else
+                      (case (:type param-def)
+                       :choice {:fx/type modulator-param-choice
                                 :param-def param-def
                                 :current-value (get modulator-config (:key param-def))
                                 :on-change-event on-param-change-event}
-                      {:fx/type modulator-param-slider
-                       :param-def param-def
-                       :current-value (get modulator-config (:key param-def))
-                       :on-change-event on-param-change-event
-                       :on-text-event on-param-change-event})
+                       :text {:fx/type modulator-param-text
+                              :param-def param-def
+                              :current-value (get modulator-config (:key param-def))
+                              :on-change-event on-param-change-event}
+                       :number-list {:fx/type modulator-param-number-list
+                                     :param-def param-def
+                                     :current-value (get modulator-config (:key param-def))
+                                     :on-change-event on-param-change-event}
+                       :boolean {:fx/type modulator-param-boolean
+                                 :param-def param-def
+                                 :current-value (get modulator-config (:key param-def))
+                                 :on-change-event on-param-change-event}
+                       {:fx/type modulator-param-slider
+                        :param-def param-def
+                        :current-value current
+                        :on-change-event on-param-change-event
+                        :on-text-event on-param-change-event
+                        :knob-event knob-event}))
                     :fx/key (:key param-def)))))}))
 
 (defn- timeline-automation

@@ -127,6 +127,50 @@
              (reg/get-defaults (:type config))
              config))
 
+(defn knob?
+  "Is v a config a modulator's setting can follow: a MIDI CC, an OSC value
+   or a Fader (category :external)?"
+  [v]
+  (and (modulator-config? v)
+       (= :external (:category (reg/get-modulator (:type v))))))
+
+(defn knobbed?
+  "Does config hold something other than a number in a setting that may
+   follow a knob (modulator-registry/knob-fields)?"
+  [config]
+  (let [ks (reg/knob-fields (:type config))
+        n (count ks)]
+    (loop [i 0]
+      (if (< i n)
+        (let [v (get config (nth ks i))]
+          (if (or (nil? v) (number? v)) (recur (inc i)) true))
+        false))))
+
+(declare resolve-param)
+
+(defn- knob-value
+  [v type k context]
+  (let [default (get (reg/get-defaults type) k)]
+    (if (and (knob? v) (not-any? map? (vals v)))
+      (let [r (resolve-param v context)]
+        (if (and (number? r) (Double/isFinite (double r))) r default))
+      default)))
+
+(defn with-knobs
+  "config with each setting that follows a knob (a MIDI CC, OSC or Fader
+   config, one level deep) at the knob's value in context; anything else
+   there that isn't a number, or a knob that reads NaN, at the setting's
+   registry default. config itself (identical?) when none needs it."
+  [config context]
+  (if (knobbed? config)
+    (let [type (:type config)]
+      (reduce (fn [c k]
+                (let [v (get c k)]
+                  (if (or (nil? v) (number? v)) c (assoc c k (knob-value v type k context)))))
+              config
+              (reg/knob-fields type)))
+    config))
+
 (defn- restarted
   [full-config context]
   (let [source (:restart-on full-config)]
@@ -142,14 +186,15 @@
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [full-config (with-defaults config)]
+     (let [full-config (with-knobs (with-defaults config) context)]
        (eval-fn full-config (restarted full-config context)))
      (get config :value (get config :min 0.0)))
    config))
 
 (defn resolve-param
-  "param's value: a modulator evaluated when :active?, else its :value or
-   midpoint, inside its bounded range; any other value as it is."
+  "param's value: a modulator evaluated when :active?, else its static value
+   (modulator-registry/get-static-value), inside its bounded range; any other
+   value as it is."
   [param context]
   (cond
     (not (modulator-config? param))
@@ -159,12 +204,7 @@
     (evaluate-modulator param context)
 
     :else
-    (let [{:keys [min max value]} param]
-      (in-bounds (or value
-                     (when (and min max)
-                       (/ (+ (double min) (double max)) 2.0))
-                     0.0)
-                 param))))
+    (in-bounds (reg/get-static-value param 0.0) param)))
 
 (defn resolve-params
   [params context]
@@ -178,7 +218,7 @@
    from :restart-on's newest press. nil when its type has no compiler."
   [config point-count context]
   (when-let [compiler (reg/get-compiler (:type config))]
-    (let [full-config (with-defaults config)
+    (let [full-config (with-knobs (with-defaults config) context)
           f (compiler full-config point-count (when context (restarted full-config context)))]
       (if-let [[lo hi] (::bounds config)]
         (if (instance? IFn$DDLD f)

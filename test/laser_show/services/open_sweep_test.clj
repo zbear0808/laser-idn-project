@@ -85,7 +85,8 @@
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
                                                        :enabled? true
                                                        :params {:start 0.1 :offset 0.25 :along :stroke
-                                                                :end {:type :sawtooth :min 0.0 :max 1.0 :period 4.0}}}]})
+                                                                :end {:type :sawtooth :min 0.0 :period 4.0
+                                                                      :max {:type :midi :channel 1 :cc 9 :min 0.0 :max 1.0}}}}]})
                                   (cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
                                                        :enabled? true :params {:x 0.0 :y 0.0}

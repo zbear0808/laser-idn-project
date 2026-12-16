@@ -814,3 +814,23 @@
   (is (ui/wait-for! #(= :forward (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :moves]))))
   (is (ui/wait-for! #(and (= "Forward" (shown "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
       "moving, its Period and Unit show"))
+
+(deftest a-knob-on-max-follows-the-cc-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
+  (ui/wait-for! #(some? (ui/first-node "#mod-knob-amount-max")))
+  (is (nil? (ui/first-node "#mod-knob-amount-period")) "Period takes no knob")
+  (ui/click! (ui/robot) "#mod-knob-amount-max")
+  (is (ui/wait-for! #(= {:type :midi :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
+      "Max follows a MIDI CC over Amount's range, 0 to 3")
+  (is (ui/wait-for! #(= "🎹 MIDI CC" (shown "#modulator-type-amount-max"))))
+  (is (every? #(= :external (:category %)) (items "#modulator-type-amount-max")) "a knob is a MIDI CC, OSC or Fader")
+  (is (= "∿ Sine" (shown "#modulator-type-amount")) "the wave stays a Sine")
+  (let [robot (ui/robot)]
+    (ui/fill! robot "#modulator-amount-max-cc-field" "21")
+    (ui/submit! robot "#modulator-amount-max-cc-field"))
+  (is (ui/wait-for! #(= 21 (:cc (:max (amount))))) "the knob's CC, typed")
+  (is (= 0.0 (:min (amount))) "and the wave's own Min stays")
+  (choose! "#modulator-type-amount-max" (first (filter #(= :macro (:id %)) (items "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(= :macro (:type (:max (amount))))))
+  (ui/click! (ui/robot) "#mod-knob-amount-max")
+  (is (ui/wait-for! #(number? (:max (amount)))) "off again: a number, the knob's static value"))
