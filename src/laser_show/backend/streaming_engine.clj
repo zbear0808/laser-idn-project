@@ -98,10 +98,9 @@
        (timing/ms->nanos MAX_GAP_MS)))
 
 (defn create-driver-engine
-  "An engine (unstarted) sending frame-provider's frames through driver with
-   config. opts: :id, :fps (at least MIN_FPS), :scan-rate (clamped, default
-   stream/DEFAULT_SCAN_RATE), :frame-signal (send on the show clock's ticks),
-   :lead-ms (a buffered driver's queue depth, DEFAULT_LEAD_MS)."
+  "An unstarted engine sending frame-provider's frames through driver. opts:
+   :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
+   :frame-signal (the show clock's ticks), :lead-ms (DEFAULT_LEAD_MS, §1.6a)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms]
                                    :or {fps DEFAULT_FPS lead-ms DEFAULT_LEAD_MS}}]
   (let [fps (max fps MIN_FPS)]
@@ -446,12 +445,9 @@
     (end-loop! engine session owner interval-ns loop-state)))
 
 (defn pull-step
-  "What a buffered engine does next (docs/OUTPUT_DRIVERS.md §1.6a), from
-   buffer-state (sanitized), lead-ms, info {:scan-rate :max-points
-   :points-multiple :interval-ns} and now-ns: {:budget n :present-at-ns t
-   :wake-at-ns t :underrun? b :lead-us us}. The scan rate is
-   buffer-state's, else info's. A budget of 0 sends nothing until
-   :wake-at-ns; a positive one sends now and asks again at once. Pure."
+  "A buffered engine's next step (docs/OUTPUT_DRIVERS.md §1.6a): {:budget :present-at-ns
+   :wake-at-ns :underrun? :lead-us} from buffer-state, lead-ms, info {:scan-rate :max-points
+   :points-multiple :interval-ns} and now-ns; the scan rate is buffer-state's, else info's."
   [buffer-state lead-ms info now-ns]
   (let [{:keys [queued-points capacity-points]} buffer-state
         {:keys [max-points points-multiple interval-ns]} info
@@ -739,10 +735,9 @@
   @(:driver-status engine))
 
 (defn get-stats
-  "Current streaming stats: the counts, :send-fps, :draw-fps,
-   :scan-limited?, :frame-duration-us, :tick-to-send-us, :frames-skipped,
-   :last-attempt-ns, :opening-since-ns, :fit (the last frame's record), and a
-   buffered driver's :queued-points, :lead-us and :underruns."
+  "Current streaming stats: the counts, :send-fps, :draw-fps, :scan-limited?, :frame-duration-us,
+   :tick-to-send-us, :frames-skipped, :last-attempt-ns, :opening-since-ns, :fit (the last frame's
+   record), and a buffered driver's :queued-points, :lead-us and :underruns."
   [engine]
   @(:stats engine))
 

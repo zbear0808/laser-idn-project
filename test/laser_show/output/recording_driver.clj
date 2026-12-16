@@ -173,12 +173,9 @@
   (update-vals (:sessions @(:contract rec)) #(select-keys % [:closes])))
 
 (defn recording-driver
-  "{:driver d :calls :frames :threads :blocked}: d records each call, numbers sessions in
-   metadata and checks the contract (violations). opts script failures and blocks (:block-send-ms
-   ms ends, throwing, at its session's close; {:ms :ignores-close? true} doesn't), :unchecked {clause why}.
-   :fifo {:capacity n :scan-rate r} gives it a :buffer-state over a fake queue drained at r
-   (:sent-ctx keeps each send's ctx, :overfills each send past capacity); :buffer-state f, a
-   (fn [answer i] answer') over its answers; :session-info, what its :session-info returns."
+  "{:driver d :calls :frames :threads :blocked}: d records each call, numbers sessions in metadata and checks the contract
+   (violations). opts script failures and blocks (:block-send-ms ends, throwing, at its session's close unless
+   :ignores-close?), :unchecked {clause why}, :fifo {:capacity :scan-rate} (tweaked by :buffer-state), :session-info."
   ([] (recording-driver {}))
   ([{:keys [id ready fail-open? block-open-ms on-open fail-send? block-send-ms fail-ready?
             block-close-ms result status capabilities unchecked fifo session-info]

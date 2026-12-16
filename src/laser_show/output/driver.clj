@@ -407,10 +407,9 @@
       (when (<= (long lowest) n) n))))
 
 (defn sanitize-buffer-state
-  "A driver's :buffer-state result (docs/OUTPUT_DRIVERS.md §1.6a) as
-   {:queued-points :capacity-points :scan-rate :measured?}, the counts whole:
-   nil (unknown) unless :queued-points ≥ 0 and :capacity-points > 0 are
-   finite; a bad :scan-rate or :measured? is left out."
+  "A driver's :buffer-state result (§1.6a) as {:queued-points :capacity-points :scan-rate
+   :measured?}, counts whole: nil (unknown) unless :queued-points ≥ 0 and :capacity-points > 0
+   are finite; a bad :scan-rate or :measured? is left out."
   [x]
   (when (map? x)
     (let [queued (whole (:queued-points x) 0)

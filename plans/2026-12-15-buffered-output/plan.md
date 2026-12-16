@@ -1,12 +1,12 @@
 # Buffered output: a pull engine for FIFO DACs
 
-**Status:** Ready (2026-12-15)   **Last verified against:** 416d1619
+**Status:** In progress: Phases 0-1 built on `buffered-output/engine` (2026-12-16)   **Last verified against:** 416d1619
 **Depends on:** none   **Supersedes:** none   **Related findings:** brief-plans.md (reviewer reports, 2026-12-15)
 
 The two add-on plans (FB4/FB3, ILW) follow the contract in §7.1. This plan owns it.
 
 ## Start here
-Nothing is built yet. Before any code, the owner answers §11. Then Phase 0 commits the contract doc changes and the pins (§8.1). Read the brief (`brief-plans.md`), then §1 and §7.1.
+Phases 0 and 1 are built (see "As built (Phases 0-1)" at the end). Next: Phase 2 (lane `lead`: `:lead-ms` in the projector doc, read live by the engine) and Phase 3 (lane `lsps`), in parallel, then Phase 4 (lane `lifecycle`: the walk steps §8.3 and the TLA+ model §8.4, which the new `:buffer-state`/`:session-info` calls now make due).
 
 ## 1. Current behaviour (file:line)
 
@@ -268,3 +268,21 @@ Reply all ★, or name the ids you'd change.
 ## Owner answers
 
 2026-12-15: all ★ (the owner). Every Q in this plan takes its ★ option.
+
+## As built (Phases 0-1)
+
+Branch `buffered-output/engine`, from 246e9e9a.
+
+- **Phase 0.** `docs/OUTPUT_DRIVERS.md`: §1.2 rows for `:buffer-state`, `:session-info` and the 3-arg `:send-frame!` with its `ctx`; §1.4 a "each frame, buffered" row; new §1.6a with the §7.2 table; C-1, C-3, C-7, C-13 amended; new C-14; §1.13's example takes `_ctx`. The LSPS sections (§3.2, §3.3, §3.7) are left to the `lsps` lane. Pin `streaming-engine-test/push-driver-unchanged-by-pull-test` was green before any engine change; `sent-frames-golden-test` stays green.
+- **Phase 1.**
+  - `animation/point_budget.clj` `fill` (red: the ns didn't exist).
+  - `output/driver.clj`: the two optional keys, the exclusion rule, `:buffered?`, `sanitize-buffer-state`, `sanitize-session-info` (red: no such var).
+  - `backend/multi_engine.clj`: `projector-frame` has a 3-arity with the request; `guard-safety` fills inside, before `apply-safety`; `stamp` adds `:present-at-ns :point-budget` (red: arity error). Commit carries the Q4 `Safety-reviewed:` trailer. The budget counts points before the zone: a zone that adds blanking points makes the frame longer than the budget, never shorter.
+  - `backend/streaming_engine.clj`: `pull-step` (public, pure), `pull-loop`, chosen in `run-engine`; the push loop's catch and end are shared as `recover!` and `end-loop!`, its behaviour unchanged. `:session-info` is asked on the streaming thread after `:open` (a throw is logged and ignored), and `session-max-points` takes the smaller limit in both loops. Constants `DEFAULT_LEAD_MS` 30 and `PULL_MIN_GAP_MS` 1. After a pull-path error, the loop waits one frame interval before asking again. `:present-at-ns` is clamped to the send's render time. The push `ctx` uses the render start as both times.
+  - Every `:send-frame!` takes 3 args (IDN, LSPS arity only, the test add-ons, every test driver, the walk's `walk-driver` arity only).
+  - `recording_driver.clj`: `:fifo`, a `:buffer-state` tweak fn, `:session-info`, `:sent-ctx`, `:overfills`, `fifo-queued`; its C-3/C-7/C-8 checks cover the new calls.
+- **Deviations.**
+  - The pull tests are in a new `test/laser_show/backend/streaming_engine_pull_test.clj`, not `streaming-engine-test` (already 1,000 lines). They were written next to the loop, not before it. Their first run was red: the first send's present-at came before its render. `pull-driver-fills-to-lead-test` runs at a 100 ms lead and checks the median queue within 300 points of target, not ±1 ms: under load 60-80 the 1 ms band failed.
+  - `:lead-ms` is a fixed engine option for now (Phase 2 makes it live from the snapshot). `create-engine-for-projector` doesn't pass it yet.
+  - The §8.3 walk steps are not added. They need the walk driver's FIFO and new checks, so they are left to the `lifecycle` lane. The walk passes at its default seeds.
+  - The TLA+ model is not touched (Phase 4).
