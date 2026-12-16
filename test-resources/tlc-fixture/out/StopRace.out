@@ -1,0 +1,43 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 68 and seed 486283430639238893 with 1 worker on 8 cores with 3641MB heap and 64MB offheap memory [pid: 1] (Mac OS X 27.2.1 aarch64, Homebrew 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/tlc-run/StopRace.tla
+Semantic processing of module StopRace
+Starting... (2026-12-15 15:45:50)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-15 15:45:50.
+Error: Invariant NoSendAfterClose is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ session = "open"
+/\ badSend = FALSE
+/\ running = TRUE
+/\ pc = "check"
+
+State 2: <Check line 9, col 10 to line 12, col 51 of module StopRace>
+/\ session = "open"
+/\ badSend = FALSE
+/\ running = TRUE
+/\ pc = "send"
+
+State 3: <Stop line 19, col 9 to line 21, col 45 of module StopRace>
+/\ session = "open"
+/\ badSend = FALSE
+/\ running = FALSE
+/\ pc = "send"
+
+State 4: <Close line 23, col 10 to line 26, col 46 of module StopRace>
+/\ session = "closed"
+/\ badSend = FALSE
+/\ running = FALSE
+/\ pc = "send"
+
+State 5: <Send line 14, col 9 to line 17, col 41 of module StopRace>
+/\ session = "closed"
+/\ badSend = TRUE
+/\ running = FALSE
+/\ pc = "check"
+
+9 states generated, 7 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-12-15 15:45:50)
