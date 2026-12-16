@@ -142,7 +142,7 @@
    effects-dir, beside its Master; every other effects cell goes. Returns the paths."
   []
   (let [index (edn/read-string (slurp (io/file effects-dir "index.edn")))
-        state (persistent/default-show-state (domains/build-initial-state))
+        state (persistent/default-show-state (domains/build-initial-state) (persistent/read-default-show))
         master (get-in state [:chains :effect-chains [0 3]])
         cells (assoc (into {} (map (fn [[at [bank name]]] [at (example-cell index bank name)])) default-effects)
                      [0 3] master)]

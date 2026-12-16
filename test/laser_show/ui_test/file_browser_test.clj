@@ -118,14 +118,14 @@
   (open-browser!)
   (ui/wait-for! #(ui/visible? "#browser-example-waves-1"))
   (ui/click-node! (ui/robot) (ui/first-node "#browser-example-waves-1"))
-  (ui/wait-for! #(some? (row-named "Short Line")))
-  (let [source (row-named "Short Line")]
+  (ui/wait-for! #(some? (row-named "Top and Bottom")))
+  (let [source (row-named "Top and Bottom")]
     (is (= {:accepted? true :completed? true}
            (ui/fire-drop! (ui/first-node "#grid-cell-2-3")
                           (dd/drag-content :browser-file {:path "examples/waves-1/" :kind :example-cue :example-cell [0 0]}) 20 20
                           :mode TransferMode/COPY :gesture-source source)))
     (ui/wait-for! #(cell-content? 2 3))
-    (is (= "Short Line" (get-in (state/get-raw-state) [:chains :cue-chains [2 3] :name])))))
+    (is (= "Top and Bottom" (get-in (state/get-raw-state) [:chains :cue-chains [2 3] :name])))))
 
 (def ^:private fb-red
   {:name "Red" :active? true
