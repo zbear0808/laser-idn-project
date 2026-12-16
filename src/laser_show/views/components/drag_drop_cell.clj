@@ -211,11 +211,21 @@
   (end-drag! (.getSource e))
   (.consume e))
 
+(def ^:private drag-done-sending
+  (memoize
+   (fn [drag-type on-end]
+     (fn [^DragEvent e]
+       (when-let [{:keys [col row]} (some-> (origin-drag (.getSource e) drag-type) :encoded
+                                            (parse-drag-payload drag-type cell-coords?))]
+         (events/dispatch! (assoc on-end :col col :row row)))
+       (drag-done e)))))
+
 (defn make-drag-done-handler
-  "The drag-done handler of the node a drag starts from: it ends that node's drag
-   however it ended. The same fn each time."
-  []
-  drag-done)
+  "The drag-done handler of the node a drag starts from, ending its drag; given
+   a cell's drag-type and on-end, it first dispatches on-end with the dragged
+   cell's :col and :row. The same fn for the same arguments."
+  ([] drag-done)
+  ([drag-type on-end] (drag-done-sending drag-type on-end)))
 
 (defn make-drag-over-handler
   "A drag-over handler that accepts only drags of drag-type."

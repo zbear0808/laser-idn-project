@@ -1,9 +1,10 @@
 (ns laser-show.views.components.visual-editors.custom-param-renderers
-  "The visual editors of effects with their own UI: translate, corner pin, grid warp,
+  "The visual editors of effects with their own UI: translate, corner pin, clip, grid warp,
    rotation, scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
-  (:require [laser-show.animation.effects.curves :as curves]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
@@ -87,6 +88,8 @@
 (defn- tr-text [points] (corner-text :tr "TR" points))
 (defn- bl-text [points] (corner-text :bl "BL" points))
 (defn- br-text [points] (corner-text :br "BR" points))
+(defn- clip-min-text [points] (corner-text :min "Min" points))
+(defn- clip-max-text [points] (corner-text :max "Max" points))
 
 (defn- angle-text [angle] (format "Angle: %.1f°" (double angle)))
 
@@ -249,6 +252,56 @@
                 :children [(readout-row dims (subvec coords 0 2))
                            (readout-row dims (subvec coords 2 4))]}
                reset-button]))))))
+
+(defn clip-visual-editor
+  "Clip's editor: its rectangle's Min and Max corners to drag (the spatial-params
+   :event-template), each where the effect plays it (finite-in-spec), what it keeps
+   filled, and Inside and Outside chips (:on-change-event, :mode)."
+  [{:keys [current-params param-specs event-template on-change-event fx-key size]}]
+  {:pre [(some? event-template) (some? on-change-event)]}
+  (let [dims (sizing/dims size)
+        spec (fn [k] (u/seek #(= k (:key %)) param-specs))
+        value (fn [k] (cue-timing/finite-in-spec (param-controls/static-value (spec k) (get current-params k)) (spec k)))
+        {lo :min hi :max} (spec :x-min)
+        mode (if (= :outside (:mode current-params)) :outside :inside)
+        hint "Drag the corners to set the rectangle"
+        points [{:id :min :x (value :x-min) :y (value :y-min) :color (css/blue) :label "Min"}
+                {:id :max :x (value :x-max) :y (value :y-max) :color (css/green) :label "Max"}]
+        readout (fn [text-fn]
+                  {:fx/type ci/live-readout
+                   :readout-key (readout-key event-template fx-key)
+                   :value points
+                   :text-fn text-fn
+                   :style-class ["text-monospace"]})
+        readouts [(readout #'clip-min-text) (readout #'clip-max-text)]
+        chip (fn [k text]
+               {:fx/type :button
+                :id (str "clip-mode-" (name k))
+                :text text
+                :style-class [(if (= k mode) "chip-selected" "chip")]
+                :on-action (assoc on-change-event :param-key :mode :value k)})
+        chips (if (:short-labels? dims)
+                [(chip :inside "Inside") (chip :outside "Outside")]
+                [(chip :inside "Keep inside") (chip :outside "Keep outside")])]
+    (editor-box
+     dims (:box-class dims)
+     (into [(hint-line dims hint "visual-editor-hint")]
+           (canvas-and-readouts
+            dims
+            (with-hint dims hint
+              {:fx/type spatial-canvas/spatial-canvas
+               :fx/key fx-key
+               :width (:square dims)
+               :height (:square dims)
+               :bounds {:x-min lo :x-max hi :y-min lo :y-max hi}
+               :points points
+               :readout-key (readout-key event-template fx-key)
+               :rect {:corners [:min :max] :keep mode}
+               :on-point-drag (assoc event-template :param-map {:min {:x :x-min :y :y-min}
+                                                                :max {:x :x-max :y :y-max}})})
+            (if (:readouts-beside? dims)
+              (conj readouts (readout-row dims chips))
+              [(readout-row dims readouts) (readout-row dims chips)]))))))
 
 (defn- mesh-spinner
   [id label value size-event axis]

@@ -65,22 +65,41 @@
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
+(def knob-categories
+  "The categories of modulator a cue's Speed may follow (knob?): :external,
+   a MIDI CC, an OSC value or a Fader."
+  #{:external})
+
 (defn knob?
-  "Is v a config a modulator's setting can follow: a MIDI CC, an OSC value
-   or a Fader (category :external)?"
+  "Is v a config a cue's Speed can follow: a MIDI CC, an OSC value or a
+   Fader (knob-categories)?"
   [v]
   (and (modulator-config? v)
-       (= :external (:category (reg/get-modulator (:type v))))))
+       (contains? knob-categories (:category (reg/get-modulator (:type v))))))
+
+(def setting-categories
+  "The categories of modulator a modulator's setting may follow (with-knobs):
+   :external, a knob, and :wave, a time wave."
+  #{:external :wave})
+
+(defn setting-source?
+  "Is v a config a modulator's setting can follow: a knob or a time wave
+   (setting-categories) that isn't spread along the shape (its :spread
+   missing or 0)?"
+  [v]
+  (and (modulator-config? v)
+       (contains? setting-categories (:category (reg/get-modulator (:type v))))
+       (zero? (cue-timing/finite-or (:spread v) 0.0))))
 
 (defn spreads?
-  "Is config a switched-on wave whose :spread is a knob (knob?) or a finite
-   number other than 0, so its phase shifts along the shape
-   (modulator-evaluators/spread-compilers)?"
+  "Is config a switched-on wave whose :spread follows a knob or a wave
+   (setting-source?) or is a finite number other than 0, so its phase shifts
+   along the shape (modulator-evaluators/spread-compilers)?"
   [config]
   (and (map? config)
        (contains? mod-eval/spread-compilers (:type config))
        (let [v (:spread config)]
-         (or (knob? v) (not (zero? (cue-timing/finite-or v 0.0)))))
+         (or (setting-source? v) (not (zero? (cue-timing/finite-or v 0.0)))))
        (reg/active-modulator? config)))
 
 (defn reads-time-per-point?
@@ -138,7 +157,7 @@
 
 (defn knobbed?
   "Does config hold something other than a number in a setting that may
-   follow a knob (modulator-registry/knob-fields)?"
+   follow a knob or a wave (modulator-registry/knob-fields)?"
   [config]
   (let [ks (reg/knob-fields (:type config))
         n (count ks)]
@@ -153,14 +172,14 @@
 (defn- knob-value
   [v type k context]
   (let [default (get (reg/get-defaults type) k)]
-    (if (and (knob? v) (not-any? map? (vals v)))
+    (if (and (setting-source? v) (not-any? map? (vals v)))
       (if-let [r (cue-timing/finite (resolve-param v context))] r default)
       default)))
 
 (defn with-knobs
-  "config with each knob setting at its knob's value in context (one level
-   deep); anything else there but a number, or a knob reading NaN, at the
-   setting's registry default. config itself (identical?) when none needs it."
+  "config with each knob or time wave (setting-source?) in a setting at its
+   value in context, one level deep; anything else but a number there, or a
+   NaN, at the setting's default. config itself (identical?) if none needs it."
   [config context]
   (if (knobbed? config)
     (let [type (:type config)]

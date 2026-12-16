@@ -76,6 +76,11 @@
                                             :event-template {:event/type :x} :fx-key :k :size size})
              bend-canvas/bend-canvas
              "Drag the middle to bend, a shoulder for squareness • Right-click to reset"]
+     "Clip" [(renderers/clip-visual-editor {:current-params {} :param-specs (specs :clip)
+                                            :event-template {:event/type :x} :on-change-event {:event/type :r}
+                                            :fx-key :k :size size})
+             spatial-canvas/spatial-canvas
+             "Drag the corners to set the rectangle"]
      "RGB Curves" [(#'renderers/curve-editor-for-channel {:event-template {:event/type :x} :channel :r
                                                           :current-points [[0.0 0.0] [1.0 1.0]] :size size})
                    curve-canvas/curve-canvas

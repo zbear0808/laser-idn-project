@@ -52,10 +52,10 @@
   (str (some-> param-key name) (when mod-field (str "-" (name mod-field)))))
 
 (defn- modulator-type-selector
-  [{:keys [fx/context current-type on-select-event]}]
+  [{:keys [fx/context current-type on-select-event categories]}]
   (let [descriptors (fx/sub-ctx context subs/modulator-descriptors)
         all-types (cond->> (vec (modulator-choices descriptors (:domain on-select-event)))
-                    (:mod-field on-select-event) (filterv #(= :external (:category %))))
+                    categories (filterv #(contains? categories (:category %))))
         current-info (get descriptors current-type)]
     {:fx/type fx/ext-recreate-on-key-changed
      :key all-types
@@ -87,7 +87,7 @@
                    controls)})
 
 (defn- knob-toggle
-  [knob-event on?]
+  [knob-event on? categories]
   {:fx/type applied-value/applied-control
    :property :selected
    :address [knob-event :knob]
@@ -98,7 +98,10 @@
           :text "∿"
           :focus-traversable false
           :style-class [(if on? "modulator-toggle-active" "modulator-toggle")]
-          :tooltip {:fx/type :tooltip :text (if on? "Stop following a knob" "Follow a MIDI CC, OSC or Fader")}}})
+          :tooltip {:fx/type :tooltip
+                    :text (cond on? "Stop following"
+                                (contains? categories :wave) "Follow a MIDI CC, OSC, Fader or a wave"
+                                :else "Follow a MIDI CC, OSC or Fader")}}})
 
 (defn- modulator-param-slider
   [{:keys [param-def current-value on-change-event on-text-event knob-event]}]
@@ -109,7 +112,7 @@
         text-event (assoc base-text-event :mod-text-field? true)]
     (apply field-row label
            (filterv some?
-            [(when knob-event (knob-toggle knob-event false))
+            [(when knob-event (knob-toggle knob-event false mod/setting-categories))
              {:fx/type applied-value/applied-control
               :property :value
               :address [on-change-event key]
@@ -214,9 +217,10 @@
     {:fx/type :v-box
      :spacing 4
      :children [(field-row label
-                           (knob-toggle knob-event true)
+                           (knob-toggle knob-event true mod/setting-categories)
                            {:fx/type modulator-type-selector
                             :current-type (:type knob)
+                            :categories mod/setting-categories
                             :on-select-event (assoc on-param-change-event :event/type :modulator/set-type
                                                     :mod-field key :param-spec knob-range)})
                 {:fx/type modulator-params-editor
@@ -231,11 +235,13 @@
                       (= :projector-effects (:domain on-param-change-event))
                       (remove #(= :restart-on (:key %))))
         spreads? (mod/spreads? modulator-config)
+        setting? (some? (:mod-field on-param-change-event))
         params (into []
                      (keep (fn [param-def]
                              (case (:key param-def)
                                (:min :max) (merge param-def (u/filter-vals (select-keys param-spec [:min :max]) some?))
-                               :across (when spreads? param-def)
+                               :spread (when-not setting? param-def)
+                               :across (when (and spreads? (not setting?)) param-def)
                                param-def)))
                      base-params)]
     {:fx/type :v-box
@@ -261,7 +267,7 @@
                                  :style "-fx-text-fill: #707070; -fx-font-size: 9;"}]}])
                  (for [param-def params
                        :let [current (get modulator-config (:key param-def))
-                             knob-event (when (and (:knob? param-def) (nil? (:mod-field on-param-change-event)))
+                             knob-event (when (and (:knob? param-def) (not setting?))
                                           (assoc on-param-change-event :event/type :modulator/toggle
                                                  :mod-field (:key param-def) :param-spec param-spec))]]
                    (assoc
@@ -514,10 +520,11 @@
                           :spacing 4
                           :alignment :center-left
                           :children [{:fx/type :label :text label :min-width :use-pref-size}
-                                     (knob-toggle knob-event knob?)
+                                     (knob-toggle knob-event knob? mod/knob-categories)
                                      (if knob?
                                        {:fx/type modulator-type-selector
                                         :current-type (:type value)
+                                        :categories mod/knob-categories
                                         :on-select-event knob-base}
                                        {:fx/type param-controls/number-field
                                         :id (id-part knob-base)
