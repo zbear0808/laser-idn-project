@@ -612,7 +612,10 @@
                                                         :fifo {:name "Fifo" :driver :test/fifo-dac :driver-config {}
                                                                :stable-id [:manual :test/fifo-dac :fifo] :zone-groups []
                                                                :exclude-from-all? false :enabled? false :scan-rate 30000
-                                                               :lead-ms 30}})
+                                                               :lead-ms 30}
+                                                        :laser {:name "Laser" :driver :idn :host "127.0.0.1" :port 7255
+                                                                :stable-id [:manual :idn :laser] :zone-groups []
+                                                                :exclude-from-all? false :enabled? false :scan-rate 30000}})
                                   (assoc-in [:projector-ui :active-projector] :fifo)))
         (ui/click! robot "#projectors-tab")
         (ui/assert-text! "#projector-lead-field" "30")
@@ -629,7 +632,11 @@
           (ui/submit! robot "#projector-lead-field")
           (ui/assert-text! "#projector-lead-field" "40")
           (is (= 40 (lead))))
-        (testing "a driver without a queue has no lead"
+        (testing "LSPS reads its bridge's queue, so it has a lead"
           (events/dispatch! {:event/type :projectors/select-projector :projector-id :bridge})
           (ui/wait-for! #(some? (ui/query "#driver-field-max-packet-bytes")))
+          (is (some? (ui/query "#projector-lead-field"))))
+        (testing "a driver without a queue has no lead"
+          (events/dispatch! {:event/type :projectors/select-projector :projector-id :laser})
+          (ui/wait-for! #(some? (ui/query "#projector-host-field")))
           (is (nil? (ui/query "#projector-lead-field"))))))))

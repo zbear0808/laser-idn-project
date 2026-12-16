@@ -129,8 +129,7 @@
     (is (every? #(<= (second %) 220) (sends rec)) "frames cut to the session's limit")))
 
 (deftest pull-driver-keepalive-within-max-gap-test
-  (doseq [[why tweak] [["a queue that never drains" (fn [answer _] (assoc answer :queued-points 4096))]
-                       ["an answer that isn't finite" (fn [answer _] (assoc answer :queued-points ##NaN))]]]
+  (doseq [[why tweak] [["a queue that never drains" (fn [answer _] (assoc answer :queued-points 4096))]]]
     (testing why
       (let [sent-at (atom [])
             rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000} :buffer-state tweak})
@@ -204,3 +203,22 @@
           after-close (drop-while #(not= :close (if (vector? %) (first %) %)) calls)]
       (is (seq after-close))
       (is (not-any? #(and (vector? %) (= :send (first %))) after-close) (pr-str (take-last 5 calls))))))
+
+(deftest pull-unknown-buffer-state-paces-like-push-test
+  (doseq [[why tweak] [["no answer" (constantly nil)]
+                       ["an answer that isn't finite" (fn [answer _] (assoc answer :queued-points ##NaN))]]]
+    (testing why
+      (let [sent-at (atom [])
+            requests (atom [])
+            provider (fill-provider requests)
+            rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000} :buffer-state tweak})
+            engine (start-pull! rec (fn [request] (swap! sent-at conj (System/nanoTime)) (provider request)))]
+        (try
+          (Thread/sleep 400)
+          (finally
+            (test-engines/stop! engine)))
+        (let [gaps (map #(/ (- %2 %1) 1e6) @sent-at (rest @sent-at))]
+          (is (<= 18 (count @sent-at) 26) (pr-str (count @sent-at)))
+          (is (every? #(<= 12.0 % 30.0) gaps) (pr-str gaps))
+          (is (every? #(nil? (:point-budget %)) @requests) "sized as the push loop: no budget")
+          (is (every? #(= 20 (second %)) (drop-last se/DARK_FRAMES (sends rec))) "the frame as made, never filled"))))))

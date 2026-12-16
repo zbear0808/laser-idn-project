@@ -314,4 +314,6 @@
    :open open
    :send-frame! send-frame!
    :close! close!
+   :buffer-state buffer-state
+   :session-info session-info
    :describe describe})
