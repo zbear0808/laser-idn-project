@@ -16,6 +16,9 @@ Branch `own-content/p0-p2`, from `beyond-gaps/plans` (`03659721`). Plan: [`00-pl
 | P2 | `f6e65f93` | NEW `scripts/stroke_fonts.clj`; NEW `fonts/newstroke.clj`, `hershey_script.clj`, `hershey_duplex.clj`, `hershey_simplex.clj` regenerated; NEW `animation/fonts.clj`; `licenses/CC0-1.0.txt`; the notices' NewStroke row |
 | P2 | `966b92ce` | the Font choice on Text; `text/typed-text`; `fold-text` per font at draw time; the text box and the cell label show what the font draws |
 | — | `3c0e105a` | deslop: one buffer helper for flattening, `strokes/point-count` for the budget, `cue-timing/finite` checks, docstring lengths |
+| fix | `6d705db9` | the Text box shows and edits the typed text (`text/box-text`); `#param-text-drawn` says what the font draws when that differs (content review should-fix 1) |
+| fix | `eea56846` | NewStroke's glyphs are a map decoded as the namespace loads, not a delay the first Text tick forced (nit 2) |
+| fix | `6f8238be` | `shown-text` and the still-frame cache take `box-text` first, so a long `:text` is cut to 64 code points before folding or caching (nit 3) |
 
 ## Tests run (focused only, as the brief says)
 
@@ -24,6 +27,8 @@ All green at `3c0e105a`, on this Mac with other agents' JVMs busy (so no timing 
 - UI, headless: `preset-param-editor-test` (all, with NEW `svg-import-test` and the changed `ilda-import-test`, `text-preset-edit-test`), `cue-browser-test` (all, with NEW `^:os-specific drag-svg-onto-cell-test`), `timeline-editor-test/text-clip-edit-test` and `ilda-timeline-import-test`.
 - kondo (`src test scripts`, and `dev`) at `--fail-level warning`: 0 errors, 0 warnings. The reflection check passed, at the baseline.
 - `svg-test/budget-property-test` ran its default seed only; `SVG_FUZZ_SEEDS=200` is the integrator's.
+
+The review round's red runs: `preset-param-editor-test/text-edited-in-simplex-keeps-what-it-cant-draw-test` saved "Cafe !" (an edit in Simplex lost "Москва"); `fonts-test/newstroke-is-decoded-as-it-loads-test` found a delay; `text-test/a-long-text-is-cut-before-it-is-kept-test` found a 5,005-character cache key. All green after, with `preset-param-editor-test` (7 tests), `text-clip-edit-test`, `text-test`, `fonts-test`, `effects-pin-test`, `cue-chains-test`, `open-sweep-test`, `registry-property-test`, `comments-test`, `or-defaults-test`, kondo and the reflection check. The decode costs 11–19 ms a run on this Mac (Apple silicon, other agents' JVMs busy: not a timing claim), now paid as `text.clj` loads.
 
 Red runs before the fixes: `import-opens-a-chooser-for-ild-and-svg-files-test` and `svg-notes-make-a-warning-test` (old title and filter, no notice); `list-folder-test` (no `Ring.SVG` row) and `svg-drop-loads-a-clip-test` (no dispatch for `:svg`); `text-keeps-what-was-typed-test` (the fold ran at edit time) and `text-test` (no `fold-text/3`, no `typed-text`).
 
@@ -41,7 +46,7 @@ Red runs before the fixes: `import-opens-a-chooser-for-ild-and-svg-files-test` a
 - **`:empty`'s sentence** is "club.svg draws nothing this app can read: 1 text element and 1 image aren't drawn." (plan §7's form), or ends at "read." when nothing was counted.
 - **NewStroke has 2,567 glyphs** (the plan's probe said 2,529); 27 code points in `charlist.txt` (tiny superscript letters around U+1D9x) name glyphs neither library has and are left out, where `fontconv.awk` would draw its DEL box. The converter keeps the archive's own geometry rules (transform prefixes, anchors, `+w`, `+p`, ligatures) but drops a stroke's repeated points per stroke rather than across strokes.
 - **The encoding** is two characters a point, x + 60 and 85 − y, with " R" between strokes: NewStroke's glyphs reach past what Hershey's ±R offsets can hold.
-- **The text box shows what the chosen font draws** (as §4 says), so "Москва" in Simplex shows an empty box while `:text` keeps "Москва"; picking NewStroke shows it again.
+- **The text box shows the typed text** (review fix `6d705db9`, replacing §4's "shows what the chosen font draws", which let an edit save the folded text): a label under it, `#param-text-drawn`, reads "Simplex draws “Cafe ”" when the font draws less.
 - `hershey_simplex.clj` is now the script's output: the same glyph data byte for byte, with a shorter docstring.
 
 ## Sources (for `scripts/stroke_fonts.clj`)
