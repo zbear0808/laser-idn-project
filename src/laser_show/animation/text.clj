@@ -140,14 +140,19 @@
   [raw]
   (if (string? raw) (typed-text raw max-length) default-text))
 
+(defn- cut [raw]
+  (if (and (string? raw) (> (.length ^String raw) (long max-length)))
+    (box-text raw)
+    raw))
+
 (defn shown-text
   "What a Text item with :text raw in the font font draws and its label says:
    its box-text, cut before anything else, folded to that font (fold-text).
    With box-text, the one reader of a Text item's :text."
   [raw font]
   (let [font (fonts/font-id font)
-        typed (box-text raw)]
-    (cached [:text typed font] #(fold-text typed max-length font))))
+        t (cut raw)]
+    (cached [:text t font] #(fold-text (box-text t) max-length font))))
 
 (defn- text-of [params]
   (shown-text (:text params) (:font params)))
@@ -183,5 +188,7 @@
   [params timing-ctx]
   (if (= :scroll (:motion params))
     (scroll-frame (text-of params) params timing-ctx)
-    (let [params (assoc params :text (box-text (:text params)))]
+    (let [raw (:text params)
+          t (cut raw)
+          params (if (identical? raw t) params (assoc params :text t))]
       (cached [:still params] #(still-frame (text-of params) params)))))
