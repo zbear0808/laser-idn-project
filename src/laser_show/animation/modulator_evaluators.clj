@@ -219,9 +219,9 @@
 
 (defn- eval-unified-keyframe-param
   [{:keys [keyframe-mod param-key]} context]
-  (let [{:keys [keyframes driver]} keyframe-mod]
+  (let [{:keys [keyframes]} keyframe-mod]
     (if (seq keyframes)
-      (let [position (kf/moving-position keyframe-mod context (kf/calculate-spatial-position driver context keyframe-mod))
+      (let [position (kf/spatial-position keyframe-mod context)
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (kf/calculate-interp-factor before after position)
@@ -279,10 +279,17 @@
           i
           (recur (inc i)))))))
 
+(defn- repeated-place
+  [^IFn$DDLD at-place repeats]
+  (let [r (double repeats)]
+    (fn ^double [^double x ^double y ^long idx]
+      (kf/repeated-position r (.invokePrim at-place x y idx)))))
+
 (defn compile-unified-keyframe-param
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
-   animation's :param-key over point-count points, its keyframes sorted once;
-   one that moves scrolls by its time in context, the frame's."
+   animation's :param-key over point-count points, its keyframes sorted once,
+   each place repeated by its :repeats; one that moves scrolls by its time in
+   context, the frame's."
   [config point-count context]
   (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
@@ -297,9 +304,13 @@
       (let [sorted-keyframes (vec (sort-by :position keyframes))
             n (count sorted-keyframes)
 
-            pos-fn (if-let [kind (get kf/driver-places driver)]
-                     (place/place-fn kind normalize? point-count')
-                     (constant-fn 0.0))
+            at-place (if-let [kind (get kf/driver-places driver)]
+                       (place/place-fn kind normalize? point-count')
+                       (constant-fn 0.0))
+
+            pos-fn (if (kf/repeats? keyframe-mod)
+                     (repeated-place at-place (:repeats keyframe-mod))
+                     at-place)
 
             positions (double-array (map :position sorted-keyframes))
 
