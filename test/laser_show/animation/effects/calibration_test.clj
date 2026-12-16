@@ -4,6 +4,7 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp]
             [laser-show.events.handlers.projector :as projector-handlers]))
 
 (def ^:private raised-red
@@ -198,3 +199,19 @@
   (doseq [params [{} {:pincushion-x 0.0 :bow-y 0.0} {:linearity-x ##NaN}]]
     (testing (pr-str params)
       (is (= pg-frame (pg-chain pg-frame :scanner-geometry params))))))
+
+(deftest grid-warp-identity-passes-points-through-test
+  (doseq [params [{} {:mesh (warp/identity-mesh 3 3)} {:mesh (warp/identity-mesh 7 2)} {:mesh {:cols 3 :rows 3 :points [[0 0]]}}]]
+    (testing (pr-str params)
+      (is (= pg-frame (pg-chain pg-frame :grid-warp params))))))
+
+(deftest grid-warp-moves-points-by-its-mesh-test
+  (let [mesh {:cols 3 :rows 3
+              :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 0.0] [0.2 0.0] [1.0 0.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}]
+    (testing "§ 7.4, one point each"
+      (doseq [[in out] [[[0.0 0.0] [0.2 0.0]] [[0.5 0.5] [0.55 0.5]] [[-0.5 0.0] [-0.4 0.0]]]]
+        (is (pg-close? 1e-12 out (subvec (first (pg-chain [(conj in 1.0 1.0 1.0)] :grid-warp {:mesh mesh})) 0 2)))))
+    (testing "a long lit line is subdivided, so it bends at the moved node"
+      (let [out (pg-chain [[-1.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 1.0 1.0]] :grid-warp {:mesh mesh})]
+        (is (< 20 (count out)))
+        (is (some #(pg-close? 1e-12 [0.2 0.0] (subvec % 0 2)) out))))))

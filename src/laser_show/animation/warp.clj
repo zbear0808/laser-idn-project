@@ -1,7 +1,7 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry, pure, over -1..1: Lens's fitted radial
-   map, Scanner Geometry's per-axis terms, a quad's map (a homography when
-   it is convex), and subdivide, which
+   map, Scanner Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a
+   homography when it is convex), and subdivide, which
    adds points along long lit lines so that a warp bends them. No registry:
    effects and routing share it."
   (:require [laser-show.animation.types :as t]))
@@ -136,3 +136,75 @@
       [(/ (+ (* (double a) u) (* (double b) v) (double c)) w)
        (/ (+ (* (double d) u) (* (double e) v) (double f)) w)])
     (bilinear-xy (:corners m) x y)))
+
+(def ^:const mesh-min-size
+  "The fewest columns, or rows, a Grid Warp mesh has."
+  2)
+
+(def ^:const mesh-max-size
+  "The most columns, or rows, a Grid Warp mesh has."
+  9)
+
+(defn identity-mesh
+  "The mesh of cols × rows nodes that moves nothing: {:cols :rows :points},
+   the nodes [x y] evenly over -1..1, row by row from the bottom, x fastest."
+  [cols rows]
+  (let [cols (long cols) rows (long rows)
+        at (fn [i n] (- (/ (* 2.0 (double i)) (double (dec (long n)))) 1.0))]
+    {:cols cols
+     :rows rows
+     :points (vec (for [j (range rows) i (range cols)] [(at i cols) (at j rows)]))}))
+
+(defn- finite-number? [v]
+  (and (number? v) (Double/isFinite (double v))))
+
+(defn- mesh-size? [n]
+  (and (int? n) (<= mesh-min-size (long n) mesh-max-size)))
+
+(defn read-mesh
+  "v when it is a mesh, {:cols :rows :points} with cols and rows 2..9 and
+   cols × rows finite [x y] nodes; else the 3 × 3 identity-mesh."
+  [v]
+  (let [{:keys [cols rows points]} (when (map? v) v)]
+    (if (and (mesh-size? cols) (mesh-size? rows)
+             (vector? points) (= (* (long cols) (long rows)) (count points))
+             (every? (fn [p] (and (sequential? p) (= 2 (count p)) (every? finite-number? p))) points))
+      v
+      (identity-mesh 3 3))))
+
+(defn identity-mesh?
+  "Does mesh, as read-mesh reads it, move nothing?"
+  [mesh]
+  (let [{:keys [cols rows points]} mesh]
+    (every? true? (map (fn [[x y] [ix iy]] (and (== (double x) (double ix)) (== (double y) (double iy))))
+                       points (:points (identity-mesh cols rows))))))
+
+(defn- cell
+  [^double v ^long n]
+  (let [f (* (/ (+ v 1.0) 2.0) (double (dec n)))
+        i (Math/clamp (long (Math/floor f)) 0 (- n 2))]
+    [i (- f (double i))]))
+
+(defn mesh-xy
+  "[x' y'] where mesh, as read-mesh reads it, takes the point x, y: bilinear
+   in its cell of the regular grid of nodes; a point outside -1..1 goes by
+   the nearest edge cell."
+  [mesh ^double x ^double y]
+  (let [{:keys [cols rows points]} mesh
+        cols (long cols)
+        [i s] (cell x cols)
+        [j t] (cell y (long rows))
+        i (long i) j (long j) s (double s) t (double t)
+        node (fn [di dj] (nth points (+ (* (+ j (long dj)) cols) i (long di))))
+        [ax ay] (node 0 0) [bx by] (node 1 0) [cx cy] (node 0 1) [dx dy] (node 1 1)
+        blend (fn ^double [a b c d]
+                (+ (* (- 1.0 s) (- 1.0 t) (double a)) (* s (- 1.0 t) (double b))
+                   (* (- 1.0 s) t (double c)) (* s t (double d))))]
+    [(blend ax bx cx dx) (blend ay by cy dy)]))
+
+(defn resample-mesh
+  "A cols × rows mesh that warps as mesh does: mesh-xy at each node of the
+   new size's identity-mesh."
+  [mesh cols rows]
+  (update (identity-mesh cols rows) :points
+          (fn [nodes] (mapv (fn [[x y]] (mesh-xy mesh x y)) nodes))))

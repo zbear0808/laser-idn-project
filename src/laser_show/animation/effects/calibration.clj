@@ -1,7 +1,8 @@
 (ns laser-show.animation.effects.calibration
   "Calibration effects: static per-projector corrections for differences
    between lasers (RGB curves on normalized 0..1 points, axis transforms)
-   and for the lens and the scanners (Lens, Scanner Geometry)."
+   and for the lens, the scanners and the wall (Lens, Scanner Geometry,
+   Grid Warp)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
@@ -143,3 +144,20 @@
   :parameters (mapv (fn [[k label]] {:key k :label label :type :float :default 0.0 :min (- term-limit) :max term-limit})
                     scanner-terms)
   :apply-transducer scanner-geometry-xf})
+
+(defn- grid-warp-xf
+  [_time-ms _bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        mesh (warp/read-mesh (:mesh params))]
+    (if (warp/identity-mesh? mesh)
+      (at-rest clamp?)
+      (warped clamp? (fn [x y] (warp/mesh-xy mesh x y))))))
+
+(effects/register-effect!
+ {:id :grid-warp
+  :transforms-xy? true
+  :name "Grid Warp"
+  :category :calibration
+  :ui-hints {:renderer :grid-warp-2d}
+  :parameters [{:key :mesh :label "Mesh" :type :mesh :default (warp/identity-mesh 3 3) :modulatable? false}]
+  :apply-transducer grid-warp-xf})
