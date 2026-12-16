@@ -12,6 +12,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
@@ -417,6 +418,15 @@
                                        :defaults-map shape/corner-pin-identity)
                    :fx-key [:projector projector-id effect-path]
                    :hint-text "Drag corners to adjust output geometry"}
+
+                  (= :grid-warp-2d renderer-type)
+                  {:fx/type custom-renderers/grid-warp-visual-editor
+                   :current-params params
+                   :event-template address
+                   :reset-event (assoc address
+                                       :event/type :chain/reset-params
+                                       :defaults-map {:mesh (warp/identity-mesh 3 3)})
+                   :fx-key [:projector projector-id effect-path]}
                   
                   effect-def
                   {:fx/type standard-effect-params-editor

@@ -298,7 +298,7 @@
 
 (deftest update-mesh-node-reads-finite-test
   (let [s (pg-grid-warp-state (warp/identity-mesh 3 3))
-        move #(pg-mesh-of (pipeline/run-event s (pg-mesh-event :chain/update-mesh-node :node %1 :x %2 :y %3)))]
+        move #(pg-mesh-of (pipeline/run-event s (pg-mesh-event :chain/update-mesh-node :point-id %1 :x %2 :y %3)))]
     (testing "node [i j] is column i of row j, from the bottom: [1 1] is the centre"
       (is (= (assoc-in (warp/identity-mesh 3 3) [:points 4] [0.2 0.0]) (move [1 1] 0.2 0.0)))
       (is (= (assoc-in (warp/identity-mesh 3 3) [:points 5] [0.9 0.1]) (move [2 1] 0.9 0.1))))
@@ -311,10 +311,10 @@
   (testing "a bad saved mesh is read as the identity, then moved"
     (is (= (assoc-in (warp/identity-mesh 3 3) [:points 4] [0.2 0.0])
            (pg-mesh-of (pipeline/run-event (pg-grid-warp-state {:cols 3 :rows 3 :points [[0 0]]})
-                                           (pg-mesh-event :chain/update-mesh-node :node [1 1] :x 0.2 :y 0.0))))))
+                                           (pg-mesh-event :chain/update-mesh-node :point-id [1 1] :x 0.2 :y 0.0))))))
   (testing "one undo step, and undo brings the node back"
     (let [s (pg-grid-warp-state (warp/identity-mesh 3 3))
-          after (pipeline/run-event s (pg-mesh-event :chain/update-mesh-node :node [1 1] :x 0.2 :y 0.0))]
+          after (pipeline/run-event s (pg-mesh-event :chain/update-mesh-node :point-id [1 1] :x 0.2 :y 0.0))]
       (is (= 1 (count (get-in after [:history :undo-stack]))))
       (is (= (warp/identity-mesh 3 3) (pg-mesh-of (pipeline/run-event after {:event/type :edit/undo})))))))
 
