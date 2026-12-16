@@ -183,8 +183,8 @@
       (let [footer (ui/on-fx-thread #(.lookup (scene-root editor) ".dialog-footer"))
             labeled (filterv #(instance? Labeled %) (all-nodes footer))
             texts (set (map text-of labeled))]
-        (is (every? texts ["Target:" "Pattern:" "None" "Trigger:" "New Show from Cue" "Close"])
-            "the timeline editor's short labels, and the Pattern chip (zones plan Z5)")
+        (is (every? texts ["Target:" "Reroute:" "None" "Trigger:" "New Show from Cue" "Close"])
+            "the timeline editor's short labels, and the Reroute chip")
         (ui/wait-for! #(every? (fn [l] (= (text-of l) (ui/shown-text l))) labeled))
         (doseq [l labeled]
           (is (= (text-of l) (ui/shown-text l))))))))
