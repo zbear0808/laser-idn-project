@@ -148,3 +148,24 @@
         (test-engines/stop! engine)))
     (is (= (repeat se/DARK_FRAMES [:send 0]) (take-last se/DARK_FRAMES (sends rec))))
     (is (= [:close] (peek @(:calls rec))))))
+
+(deftest pull-keepalive-never-overfills-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000}
+                                  :buffer-state (fn [answer _] (assoc answer :queued-points 4090))})
+        engine (start-pull! rec (fill-provider (atom [])))]
+    (try
+      (is (wait/until #(<= 3 (count (sends rec))) {:timeout-ms 1000}))
+      (finally
+        (test-engines/stop! engine)))
+    (is (every? #(zero? (second %)) (sends rec)) "6 points of room: a 20-point keepalive goes out dark and empty")))
+
+(deftest pull-underrun-counts-each-drain-once-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000}
+                                  :buffer-state (fn [answer i] (if (<= 20 i 22) (assoc answer :queued-points 0) answer))})
+        engine (start-pull! rec (fill-provider (atom [])))]
+    (try
+      (is (wait/until #(pos? (:underruns (se/get-stats engine))) {:timeout-ms 2000}))
+      (Thread/sleep 200)
+      (finally
+        (test-engines/stop! engine)))
+    (is (= 1 (:underruns (se/get-stats engine))) "empty for 3 asks in a row is one underrun")))

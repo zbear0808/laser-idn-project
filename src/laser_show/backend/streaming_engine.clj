@@ -83,7 +83,7 @@
 
 (def ^:const DEFAULT_LEAD_MS
   "How many ms of points a buffered driver's queue is kept at (§1.6a) when
-   the engine is made without :lead-ms."
+   its projector gives no lead."
   30)
 
 (def ^:const PULL_MIN_GAP_MS
@@ -100,9 +100,9 @@
 (defn create-driver-engine
   "An unstarted engine sending frame-provider's frames through driver. opts:
    :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms (DEFAULT_LEAD_MS, §1.6a)."
+   :frame-signal (the show clock's ticks), :lead-ms (a buffered driver's, §1.6a)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms]
-                                   :or {fps DEFAULT_FPS lead-ms DEFAULT_LEAD_MS}}]
+                                   :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
     {:id (or id (:id driver))
      :driver-id (:id driver)
@@ -244,10 +244,14 @@
   [e]
   (boolean (:reopen? (ex-data e))))
 
+(defn- send-ctx
+  [tick rendered-at-ns present-at-ns point-budget]
+  {:tick tick :rendered-at-ns rendered-at-ns :present-at-ns present-at-ns :point-budget point-budget})
+
 (defn- instant-ctx
   []
   (let [now (System/nanoTime)]
-    {:tick nil :rendered-at-ns now :present-at-ns now :point-budget nil}))
+    (send-ctx nil now now nil)))
 
 (defn- send-frame!
   [engine frame session owner source ctx]
@@ -331,9 +335,33 @@
 
 (defn- session-max-points
   [engine]
-  (let [static (:max-points engine)
-        info (:max-points-per-frame @(:session-info engine))]
-    (if (and static info) (min (long static) (long info)) (or static info))))
+  (:max-points-per-frame @(:session-info engine)))
+
+(defn- new-loop-state
+  [engine gap-ns]
+  (let [running? (:running? engine)
+        last-sent (volatile! nil)]
+    {:last-sent last-sent
+     :last-threw (volatile! false)
+     :reopen (volatile! false)
+     :await-gap! (fn []
+                   (when-let [prev @last-sent]
+                     (timing/park-until (+ (long prev) (long gap-ns)) (fn [] @running?))))}))
+
+(defn- send-provided!
+  [engine session owner frame produce-start {:keys [max-points prepare ctx-of target-us tick-to-send-us]}]
+  (let [{frame-tick :tick at-ns :at-ns fit :fit} (meta frame)
+        frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
+        produced (System/nanoTime)
+        frame (prepare frame)
+        send-start (System/nanoTime)
+        [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick))
+        sent (System/nanoTime)]
+    (profiler/record-idn-streaming! (/ (+ (- produced (long produce-start)) (- sent send-start)) 1000.0))
+    (swap! (:stats engine) #(assoc (update-stats % sent duration-us packet-count target-us
+                                                 (tick-to-send-us frame-tick at-ns sent))
+                                   :fit fit))
+    sent))
 
 (defn- recover!
   [engine session owner e {:keys [last-sent last-threw reopen await-gap!]}]
@@ -375,25 +403,21 @@
 (defn- streaming-loop
   [engine session owner]
   (let [{:keys [frame-provider frame-signal fps running? stats driver]} engine
-        max-points (session-max-points engine)
         [run] owner
         device-paced? (some? (:ready? driver))
         interval-ns (timing/fps->interval-nanos fps)
-        min-gap-ns (quot interval-ns 2)
         keepalive-ns (max-gap-ns interval-ns)
-        target-us (timing/nanos->micros interval-ns)
         keep-running? (fn [] @running?)
         clock-paced? (fn [] (boolean (and frame-signal ((:running? frame-signal)))))
         deadline (volatile! (System/nanoTime))
-        last-sent (volatile! nil)
-        last-threw (volatile! false)
         last-attempt (volatile! nil)
         seen (volatile! -1)
-        reopen (volatile! false)
-        await-gap! (fn []
-                     (when-let [prev @last-sent]
-                       (timing/park-until (+ (long prev) min-gap-ns) keep-running?)))
-        loop-state {:last-sent last-sent :last-threw last-threw :reopen reopen :await-gap! await-gap!}]
+        {:keys [last-sent last-threw reopen await-gap!] :as loop-state} (new-loop-state engine (quot interval-ns 2))
+        send-opts {:max-points (session-max-points engine)
+                   :target-us (timing/nanos->micros interval-ns)
+                   :tick-to-send-us (fn [frame-tick at-ns sent]
+                                      (when (and frame-tick at-ns (> (long frame-tick) (long @seen)))
+                                        (/ (- (long sent) (long at-ns)) 1000.0)))}]
     
     (log/info (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
     
@@ -413,23 +437,14 @@
                 (swap! stats update :frames-skipped inc)
                 (let [produce-start (System/nanoTime)
                       frame (frame-provider)
-                      {frame-tick :tick at-ns :at-ns fit :fit} (meta frame)
+                      frame-tick (:tick (meta frame))
                       _ (when frame-tick (vreset! tick frame-tick))
-                      new-tick? (and frame-tick (> (long frame-tick) (long @seen)))
-                      frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
-                      produced (System/nanoTime)
-                      _ (when-not paced? (await-gap!))
-                      send-start (System/nanoTime)
-                      [packet-count duration-us] (send-frame! engine frame session owner :normal
-                                                              {:tick frame-tick :rendered-at-ns produce-start
-                                                               :present-at-ns produce-start :point-budget nil})
-                      sent (System/nanoTime)]
+                      sent (send-provided! engine session owner frame produce-start
+                                           (assoc send-opts
+                                                  :prepare (fn [f] (when-not paced? (await-gap!)) f)
+                                                  :ctx-of (fn [t] (send-ctx t produce-start produce-start nil))))]
                   (vreset! last-sent sent)
                   (vreset! last-threw false)
-                  (profiler/record-idn-streaming! (/ (+ (- produced produce-start) (- sent send-start)) 1000.0))
-                  (swap! stats #(assoc (update-stats % sent duration-us packet-count target-us
-                                                     (when (and new-tick? at-ns) (/ (- sent (long at-ns)) 1000.0)))
-                                       :fit fit))
                   (report-ok! engine run)))
               
               (catch Throwable e
@@ -477,56 +492,46 @@
 (defn- pull-info
   [engine interval-ns]
   (let [info @(:session-info engine)]
-    {:scan-rate (:scan-rate info (:scan-rate engine))
-     :max-points (session-max-points engine)
-     :points-multiple (:points-multiple info 1)
+    {:scan-rate (:scan-rate info)
+     :max-points (:max-points-per-frame info)
+     :points-multiple (:points-multiple info)
      :interval-ns interval-ns}))
-
-(defn- send-pulled!
-  [engine session owner info budget present-at-ns]
-  (let [{:keys [frame-provider stats]} engine
-        max-points (:max-points info)
-        produce-start (System/nanoTime)
-        present-at-ns (max (long present-at-ns) produce-start)
-        frame (frame-provider {:point-budget budget :present-at-ns present-at-ns :max-points max-points})
-        {frame-tick :tick fit :fit} (meta frame)
-        frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
-        [packet-count duration-us] (send-frame! engine frame session owner :normal
-                                                {:tick frame-tick :rendered-at-ns produce-start
-                                                 :present-at-ns present-at-ns :point-budget budget})
-        sent (System/nanoTime)]
-    (swap! stats #(assoc (update-stats % sent duration-us packet-count
-                                       (timing/nanos->micros (:interval-ns info)))
-                         :fit fit))
-    sent))
 
 (defn- pull-loop
   [engine session owner]
-  (let [{:keys [fps running? stats driver lead-ms]} engine
+  (let [{:keys [frame-provider fps running? stats driver lead-ms]} engine
         [run] owner
         buffer-state (:buffer-state driver)
         interval-ns (timing/fps->interval-nanos fps)
         keepalive-ns (max-gap-ns interval-ns)
         gap-ns (timing/ms->nanos PULL_MIN_GAP_MS)
         info (pull-info engine interval-ns)
+        keepalive-budget (:points-multiple info)
         keep-running? (fn [] @running?)
-        last-sent (volatile! nil)
-        last-threw (volatile! false)
         last-attempt (volatile! (System/nanoTime))
-        reopen (volatile! false)
-        await-gap! (fn []
-                     (when-let [prev @last-sent]
-                       (timing/park-until (+ (long prev) gap-ns) keep-running?)))
-        loop-state {:last-sent last-sent :last-threw last-threw :reopen reopen :await-gap! await-gap!}
+        was-empty? (volatile! true)
+        {:keys [last-sent last-threw reopen await-gap!] :as loop-state} (new-loop-state engine gap-ns)
+        send-opts {:max-points (:max-points info)
+                   :target-us (timing/nanos->micros interval-ns)
+                   :tick-to-send-us (constantly nil)}
         attempted! (fn [] (let [now (System/nanoTime)]
                             (vreset! last-attempt now)
                             (swap! stats assoc :last-attempt-ns now)))
-        send! (fn [budget present-at-ns]
-                (await-gap!)
-                (vreset! last-sent (send-pulled! engine session owner info budget present-at-ns))
-                (vreset! last-threw false)
-                (report-ok! engine run)
-                (attempted!))]
+        send! (fn [budget present-at-ns room]
+                (let [produce-start (System/nanoTime)
+                      present-at-ns (max (long present-at-ns) produce-start)
+                      frame (frame-provider {:point-budget budget :present-at-ns present-at-ns
+                                             :max-points (:max-points info)})
+                      sent (send-provided! engine session owner frame produce-start
+                                           (assoc send-opts
+                                                  :prepare (fn [f]
+                                                             (await-gap!)
+                                                             (if (and room (> (count f) (long room))) (t/empty-frame) f))
+                                                  :ctx-of (fn [t] (send-ctx t produce-start present-at-ns budget))))]
+                  (vreset! last-sent sent)
+                  (vreset! last-threw false)
+                  (report-ok! engine run)
+                  (attempted!)))]
     (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) lead-ms))
     (while (and @running? (not @reopen))
       (let [now (System/nanoTime)
@@ -535,11 +540,15 @@
           (let [state (driver/sanitize-buffer-state (driver/with-loader driver #(buffer-state session now)))
                 step (when state (pull-step state lead-ms info now))]
             (when step
-              (swap! stats #(cond-> (assoc % :queued-points (:queued-points state) :lead-us (:lead-us step))
-                              (and (:underrun? step) @last-sent) (update :underruns inc))))
+              (let [empty? (boolean (:underrun? step))
+                    drained? (and empty? (not @was-empty?))]
+                (vreset! was-empty? empty?)
+                (swap! stats #(cond-> (assoc % :queued-points (:queued-points state) :lead-us (:lead-us step))
+                                drained? (update :underruns inc)))))
             (cond
-              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step))
-              (>= now due-ns) (send! (when step (:points-multiple info)) now)
+              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) nil)
+              (>= now due-ns) (send! (when step keepalive-budget) now
+                                     (if state (- (long (:capacity-points state)) (long (:queued-points state))) 0))
               :else (timing/park-until (min due-ns (long (if step (:wake-at-ns step) (+ now gap-ns))))
                                        keep-running?)))
           (catch Throwable e
@@ -590,6 +599,14 @@
         (log/warn e "Output driver" (:id driver) "threw from :session-info; ignoring it")
         nil))))
 
+(defn- session-defaults
+  [engine info]
+  (let [static (:max-points engine)
+        limit (:max-points-per-frame info)]
+    (merge {:scan-rate (:scan-rate engine) :points-multiple 1}
+           info
+           {:max-points-per-frame (if (and static limit) (min (long static) (long limit)) (or static limit))})))
+
 (defn- open-session!
   [engine run wait-ms]
   (let [{:keys [driver driver-config running? stats]} engine
@@ -615,7 +632,7 @@
             (do (timing/park-until (+ now (timing/ms->nanos REOPEN_MS)) keep-running?)
                 (recur))
             (do (reset! (:session engine) session)
-                (reset! (:session-info engine) (session-info driver session))
+                (reset! (:session-info engine) (session-defaults engine (session-info driver session)))
                 (swap! stats assoc :last-attempt-ns now)
                 (if @running?
                   session
