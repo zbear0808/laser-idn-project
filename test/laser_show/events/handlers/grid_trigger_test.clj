@@ -271,10 +271,11 @@
             (is (nil? (cue-pulse (run s {:event/type :grid/trigger-cell :col 7 :row 3}))))))))))
 
 (defn- mouse
-  [type & {:keys [button popup?] :or {button MouseButton/PRIMARY}}]
-  (MouseEvent. type 10.0 10.0 10.0 10.0 button 1 false false false false
-               (= MouseButton/PRIMARY button) false (= MouseButton/SECONDARY button)
-               false (boolean popup?) true nil))
+  ([type] (mouse type MouseButton/PRIMARY false))
+  ([type button popup?]
+   (MouseEvent. type 10.0 10.0 10.0 10.0 button 1 false false false false
+                (= MouseButton/PRIMARY button) false (= MouseButton/SECONDARY button)
+                false popup? true nil)))
 
 (defn- touch
   [kind]
@@ -320,8 +321,8 @@
     (testing "a drag from the pad ends with its drag-done, not a release"
       (is (= {} (get-in (after pressed {:event/type :grid/pad-release :col 2 :row 1}) [:playback :active-cues]))))
     (testing "a right-click, a Ctrl-click's press, a click or a drag: nothing"
-      (doseq [e [(mouse MouseEvent/MOUSE_PRESSED :button MouseButton/SECONDARY)
-                 (mouse MouseEvent/MOUSE_PRESSED :popup? true)
+      (doseq [e [(mouse MouseEvent/MOUSE_PRESSED MouseButton/SECONDARY false)
+                 (mouse MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY true)
                  (mouse MouseEvent/MOUSE_CLICKED)
                  (mouse MouseEvent/MOUSE_DRAGGED)]]
         (is (= s0 (after s0 (pad A e))) (str (.getEventType ^MouseEvent e)))))
@@ -363,3 +364,15 @@
         "the hold follows the cue")
     (is (= {} (get-in (after moved {:event/type :grid/pad-release :col 2 :row 1}) [:playback :active-cues]))
         "the drag's end stops it where it went")))
+
+(deftest a-cleared-held-cue-lets-go-of-its-pad-test
+  (let [cleared (-> (show {A {:items [P] :trigger-mode :held}})
+                    (after (pad A down))
+                    (after {:event/type :grid/clear-cell :col 2 :row 1}))
+        refilled (-> cleared
+                     (assoc-in [:chains :cue-chains A] {:items [P]})
+                     (after {:event/type :grid/activate-cell :col 2 :row 1}))]
+    (is (= {{:source :pad :id A} {:type :trigger-cue :target nil :behavior :momentary}} (activations cleared))
+        "the hold names no cue, and the pad's release still ends it")
+    (is (some? (get-in (after refilled (pad A up)) [:playback :active-cues A]))
+        "a cue put there since isn't the one it held: the release stops nothing")))
