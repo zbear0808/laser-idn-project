@@ -82,8 +82,8 @@
   (quot 1000 MAX_GAP_MS))
 
 (def ^:const PULL_MIN_GAP_MS
-  "The least time between two sends to a buffered driver, and how long it
-   waits to ask its :buffer-state again after an unknown answer (§1.6a)."
+  "The least time between two sends to a buffered driver whose queue is
+   known (§1.6a)."
   1)
 
 (defn- max-gap-ns
@@ -544,9 +544,14 @@
                 (swap! stats #(cond-> (assoc % :queued-points (:queued-points state) :lead-us (:lead-us step))
                                 drained? (update :underruns inc)))))
             (cond
+              (nil? state)
+              (let [push-due (+ (long @last-attempt) interval-ns)]
+                (if (and (>= now push-due) @running?)
+                  (send! nil now nil)
+                  (timing/park-until push-due keep-running?)))
               (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) nil)
               (>= now due-ns) (send! (when step keepalive-budget) now
-                                     (if state (- (long (:capacity-points state)) (long (:queued-points state))) 0))
+                                     (- (long (:capacity-points state)) (long (:queued-points state))))
               :else (timing/park-until (min due-ns (long (if step (:wake-at-ns step) (+ now gap-ns))))
                                        keep-running?)))
           (catch Throwable e
