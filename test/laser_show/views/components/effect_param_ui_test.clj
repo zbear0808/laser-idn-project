@@ -202,6 +202,11 @@
         (is (= {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0 :mode :outside} (:params (stored-effect after))))
         (is (= ["chip-selected"] (:style-class (clip-chip after "clip-mode-outside"))))
         (is (= ["chip"] (:style-class (clip-chip after "clip-mode-inside")))))))
+  (testing "a bound past its range shows where the effect plays it, at its end"
+    (is (= [{:id :min :x -2.0 :y -1.0} {:id :max :x 2.0 :y 1.0}]
+           (mapv #(select-keys % [:id :x :y])
+                 (:value (canvas-opts (with-effect {:effect-id :clip :params {:x-min -9.0 :x-max 7.0}})
+                                      spatial-canvas/spatial-canvas))))))
   (testing "with keyframes on, a drag and the chips set the selected keyframe's"
     (let [s (with-effect {:effect-id :clip :params {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
                           :keyframe-modulator (assoc keyframed :keyframes [{:position 0.0 :params {:x-max 1.0 :y-max 1.0}}
