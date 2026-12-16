@@ -73,7 +73,7 @@
 (defn- good-point? [p]
   (and (vector? p)
        (== 5 (count p))
-       (every? #(and (number? %) (Double/isFinite (double %))) p)))
+       (every? #(some? (cue-timing/finite %)) p)))
 
 (defn- runs-of
   [f]
