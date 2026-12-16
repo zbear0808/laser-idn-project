@@ -1,6 +1,6 @@
 # Buffered output: a pull engine for FIFO DACs
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 416d1619
+**Status:** Ready (2026-12-15)   **Last verified against:** 416d1619
 **Depends on:** none   **Supersedes:** none   **Related findings:** brief-plans.md (reviewer reports, 2026-12-15)
 
 The two add-on plans (FB4/FB3, ILW) follow the contract in §7.1. This plan owns it.
@@ -264,3 +264,7 @@ The add-on repos' plans merge after `engine` lands on master (they need the 3-ar
   It blocks Phase 3.
 
 Reply all ★, or name the ids you'd change.
+
+## Owner answers
+
+2026-12-15: all ★ (the owner). Every Q in this plan takes its ★ option.
