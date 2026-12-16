@@ -1,13 +1,10 @@
 (ns laser-show.animation.warp-test
-  "The projection maths: Lens's fitted radial map, and subdivide adding
+  "The projection maths: Lens's fitted radial map, a quad's homography
+   (bilinear when it isn't convex), Grid Warp's mesh, and subdivide adding
    points along long lit lines."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.warp :as warp]))
-
-(defn- pg-near?
-  [tolerance expected actual]
-  (and (= (count expected) (count actual))
-       (every? true? (map (fn [e a] (< (Math/abs (- (double e) (double a))) tolerance)) expected actual))))
+            [laser-show.animation.warp :as warp]
+            [laser-show.test-support.points :as points]))
 
 (deftest lens-fits-the-field-test
   (doseq [[k cases] [[0.15 [[[1 0] [0.8846 0]] [[1 1] [1 1]] [[0.5 0] [0.399 0]] [[0.5 0.5] [0.4135 0.4135]] [[0 0] [0 0]]]]
@@ -15,7 +12,7 @@
                      [0.1 [[[1 0] [0.9167 0]] [[1 1] [1 1]] [[0.5 0] [0.4271 0]] [[0.5 0.5] [0.4375 0.4375]] [[0 0] [0 0]]]]]
           [[x y] expected] cases]
     (testing (str "k " k " at " [x y])
-      (is (pg-near? 1e-4 expected (warp/lens-xy k x y))))))
+      (is (points/numbers-within? 1e-4 expected (warp/lens-xy k x y))))))
 
 (deftest lens-stays-in-the-field-and-in-order-test
   (doseq [k [0.15 -0.15]]
@@ -30,7 +27,7 @@
   (testing "§ 7.1: a lit point 0.25 from the one before gets two points between, in its colour"
     (let [out (into [] (warp/subdivide 0.1) [[0.0 0.0 0.0 0.0 0.0] [0.25 0.0 1.0 1.0 1.0]])]
       (is (= 4 (count out)))
-      (is (every? true? (map (partial pg-near? 1e-4)
+      (is (every? true? (map (partial points/numbers-within? 1e-4)
                              [[0 0 0 0 0] [0.0833 0 1 1 1] [0.1667 0 1 1 1] [0.25 0 1 1 1]]
                              out)))))
   (testing "a blanked point gets nothing before it"
@@ -77,7 +74,7 @@
   (let [m (warp/quad-map pg-square)]
     (is (= :homography (:kind m)))
     (doseq [[x y] pg-grid]
-      (is (pg-near? 1e-12 [x y] (warp/quad-xy m x y)) (pr-str [x y])))))
+      (is (points/numbers-within? 1e-12 [x y] (warp/quad-xy m x y)) (pr-str [x y])))))
 
 (deftest homography-keeps-lines-straight-test
   (let [m (warp/quad-map pg-keystone)]
@@ -85,11 +82,11 @@
     (testing "§ 7.2"
       (doseq [[in out] [[[0 0] [0 0.3333]] [[1 0] [0.6667 0.3333]] [[0.5 0.5] [0.2857 0.7143]]
                         [[-0.5 -0.5] [-0.4 -0.2]] [[-1 -1] [-1 -1]] [[1 1] [0.5 1]] [[-1 1] [-0.5 1]] [[1 -1] [1 -1]]]]
-        (is (pg-near? 1e-4 out (apply warp/quad-xy m in)) (pr-str in))))
+        (is (points/numbers-within? 1e-4 out (apply warp/quad-xy m in)) (pr-str in))))
     (testing "along x = y the slope from BL is 4/3 at every point"
       (doseq [t [-0.75 -0.25 0.0 0.5 0.9 1.0]]
         (let [[x y] (warp/quad-xy m t t)]
-          (is (pg-near? 1e-9 [(/ 4.0 3.0)] [(/ (+ y 1.0) (+ x 1.0))]) (str t)))))
+          (is (points/numbers-within? 1e-9 [(/ 4.0 3.0)] [(/ (+ y 1.0) (+ x 1.0))]) (str t)))))
     (testing "three points on any straight line stay on one"
       (doseq [[[ax ay] [bx by]] [[[-1 -0.3] [1 0.8]] [[-0.9 0.9] [0.7 -1]] [[0.2 -1] [0.2 1]]]
               :let [p (fn [f] (warp/quad-xy m (+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))))
@@ -101,10 +98,10 @@
                    {:tl-x -0.6 :tl-y 1.0 :tr-x 1.0 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 0.6 :br-y -1.0}
                    {:tl-x -0.5 :tl-y 0.5 :tr-x 0.5 :tr-y 0.9 :bl-x -0.5 :bl-y -0.5 :br-x 0.5 :br-y -0.1}]]
     (let [m (warp/quad-map corners)]
-      (is (pg-near? 1e-15 [0.0 0.0] (subvec (:h m) 6)) "g = h = 0")
+      (is (points/numbers-within? 1e-15 [0.0 0.0] (subvec (:h m) 6)) "g = h = 0")
       (doseq [[x y] pg-grid]
-        (is (pg-near? 1e-12 (pg-bilinear corners x y) (warp/quad-xy m x y))))))
-  (is (pg-near? 1e-12 [0.7 0.25] (warp/quad-xy (warp/quad-map (reduce #(update %1 %2 + 0.2) pg-square [:tl-x :tr-x :bl-x :br-x])) 0.5 0.25))
+        (is (points/numbers-within? 1e-12 (pg-bilinear corners x y) (warp/quad-xy m x y))))))
+  (is (points/numbers-within? 1e-12 [0.7 0.25] (warp/quad-xy (warp/quad-map (reduce #(update %1 %2 + 0.2) pg-square [:tl-x :tr-x :bl-x :br-x])) 0.5 0.25))
       "§ 7.2: every corner moved 0.2 in x"))
 
 (deftest non-convex-quad-maps-bilinearly-test
@@ -119,7 +116,7 @@
         (doseq [[x y] pg-grid
                 :let [expected (pg-bilinear corners x y)]
                 :when (every? #(Double/isFinite %) expected)]
-          (is (pg-near? 1e-12 expected (warp/quad-xy m x y)))))))
+          (is (points/numbers-within? 1e-12 expected (warp/quad-xy m x y)))))))
   (testing "convex quads, either way round"
     (is (warp/convex? pg-square))
     (is (warp/convex? pg-keystone))
@@ -134,14 +131,14 @@
 (deftest mesh-xy-test
   (testing "§ 7.4: the centre node moved to (0.2, 0)"
     (doseq [[in out] [[[0 0] [0.2 0]] [[0.5 0] [0.6 0]] [[0.5 0.5] [0.55 0.5]] [[-0.5 0] [-0.4 0]] [[-1 -1] [-1 -1]] [[1 1] [1 1]]]]
-      (is (pg-near? 1e-12 out (apply warp/mesh-xy pg-moved-centre in)) (pr-str in))))
+      (is (points/numbers-within? 1e-12 out (apply warp/mesh-xy pg-moved-centre in)) (pr-str in))))
   (testing "the identity mesh of any size moves nothing"
     (doseq [[cols rows] [[2 2] [3 3] [4 7] [9 9]]
             [x y] pg-grid]
-      (is (pg-near? 1e-12 [x y] (warp/mesh-xy (warp/identity-mesh cols rows) x y)))))
+      (is (points/numbers-within? 1e-12 [x y] (warp/mesh-xy (warp/identity-mesh cols rows) x y)))))
   (testing "a point outside -1..1 uses the nearest edge cell"
-    (is (pg-near? 1e-12 [1.4 0.0] (warp/mesh-xy pg-moved-centre 1.5 0.0)) "the right cell goes 0.8 a cell")
-    (is (pg-near? 1e-12 [-1.6 0.0] (warp/mesh-xy pg-moved-centre -1.5 0.0)) "the left cell goes 1.2 a cell")))
+    (is (points/numbers-within? 1e-12 [1.4 0.0] (warp/mesh-xy pg-moved-centre 1.5 0.0)) "the right cell goes 0.8 a cell")
+    (is (points/numbers-within? 1e-12 [-1.6 0.0] (warp/mesh-xy pg-moved-centre -1.5 0.0)) "the left cell goes 1.2 a cell")))
 
 (deftest identity-mesh-test
   (is (= {:cols 3 :rows 2 :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}
@@ -164,9 +161,9 @@
 (deftest resample-mesh-keeps-the-warp-test
   (let [big (warp/resample-mesh pg-moved-centre 5 5)]
     (is (= [5 5 25] [(:cols big) (:rows big) (count (:points big))]))
-    (is (pg-near? 1e-12 [0.6 0.0] (nth (:points big) (+ (* 2 5) 3))) "the node at (0.5, 0) is at (0.6, 0)")
+    (is (points/numbers-within? 1e-12 [0.6 0.0] (nth (:points big) (+ (* 2 5) 3))) "the node at (0.5, 0) is at (0.6, 0)")
     (doseq [[x y] pg-grid]
-      (is (pg-near? 1e-12 (warp/mesh-xy pg-moved-centre x y) (warp/mesh-xy big x y)) "3 × 3 to 5 × 5 keeps every point")))
+      (is (points/numbers-within? 1e-12 (warp/mesh-xy pg-moved-centre x y) (warp/mesh-xy big x y)) "3 × 3 to 5 × 5 keeps every point")))
   (let [m (warp/resample-mesh (warp/identity-mesh 3 3) 4 6)]
     (is (= [4 6] [(:cols m) (:rows m)]))
-    (is (every? true? (map #(pg-near? 1e-12 %1 %2) (:points (warp/identity-mesh 4 6)) (:points m))))))
+    (is (every? true? (map #(points/numbers-within? 1e-12 %1 %2) (:points (warp/identity-mesh 4 6)) (:points m))))))

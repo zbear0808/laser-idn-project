@@ -1,10 +1,11 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry, pure, over -1..1: Lens's fitted radial
    map, Scanner Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a
-   homography when it is convex), and subdivide, which
-   adds points along long lit lines so that a warp bends them. No registry:
-   effects and routing share it."
-  (:require [laser-show.animation.types :as t]))
+   homography when it is convex), and subdivide, which adds points along
+   long lit lines so that a warp bends them. No registry: effects and
+   routing share it."
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.types :as t]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -19,10 +20,9 @@
     [(* x s) (* y s)]))
 
 (defn terms-xy
-  "[x' y'] for Scanner Geometry's terms t {:pincushion-x :pincushion-y :bow-x
-   :bow-y :linearity-x :linearity-y :shear-x :shear-y}, doubles, all read
-   from the input point: x' = x + px·x·y² + bx·y² + lx·x·(1 − x²) + sx·y,
-   and y' likewise with the axes swapped."
+  "[x' y'] for Scanner Geometry's terms t (:pincushion-x … :shear-y, doubles),
+   all read from the input point: x' = x + px·x·y² + bx·y² + lx·x·(1 − x²)
+   + sx·y, and y' with the axes swapped."
   [{:keys [pincushion-x pincushion-y bow-x bow-y linearity-x linearity-y shear-x shear-y]} ^double x ^double y]
   (let [xx (* x x) yy (* y y)]
     [(+ x (* (double pincushion-x) x yy) (* (double bow-x) yy) (* (double linearity-x) x (- 1.0 xx)) (* (double shear-x) y))
@@ -40,10 +40,9 @@
   (and (Double/isFinite (t/channel pt t/X)) (Double/isFinite (t/channel pt t/Y))))
 
 (defn subdivide
-  "A transducer over points: before each lit point more than step from the
-   point before it, evenly spaced points from that one, in the lit point's
-   colour, so no gap is wider than step. A blanked point, the first, and a
-   point either side of a non-finite one get none. It holds one point."
+  "A transducer adding evenly spaced points, in its colour, before each lit point
+   more than step from the one before; a blanked point, the first, and one
+   beside a non-finite point get none. It holds one point."
   [step]
   (let [step (double step)]
     (fn [rf]
@@ -66,16 +65,20 @@
                      :else (rf acc pt))))
                (rf result pt)))))))))
 
+(defn- finite-number? [v]
+  (some? (cue-timing/finite v)))
+
 (defn- corner-loop
   [{:keys [bl-x bl-y br-x br-y tr-x tr-y tl-x tl-y]}]
   [[bl-x bl-y] [br-x br-y] [tr-x tr-y] [tl-x tl-y]])
 
 (defn convex?
-  "Do corners {:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y}, finite
-   numbers each, make a strictly convex quad, either way round?"
+  "Do corners {:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y} make a
+   strictly convex quad, either way round? A corner that isn't two finite
+   numbers makes none."
   [corners]
   (let [ps (corner-loop corners)]
-    (and (every? (fn [[x y]] (and (number? x) (number? y) (Double/isFinite (double x)) (Double/isFinite (double y)))) ps)
+    (and (every? #(every? finite-number? %) ps)
          (let [turns (mapv (fn [i]
                              (let [[ax ay] (nth ps i)
                                    [bx by] (nth ps (mod (inc (long i)) 4))
@@ -101,10 +104,9 @@
      g h]))
 
 (defn quad-map
-  "The map that takes the field's corners to corners {:tl-x … :br-y}: for a
-   convex quad its homography, {:kind :homography :h [a b c d e f g h]} over
-   u = (x + 1)/2, v = (y + 1)/2, which keeps lines straight; else
-   {:kind :bilinear :corners corners}, the corners blended."
+  "The field's corners to corners {:tl-x … :br-y}: when convex, the homography
+   {:kind :homography :h [a b c d e f g h]} over u = (x + 1)/2, v = (y + 1)/2,
+   which keeps lines straight; else {:kind :bilinear :corners corners}."
   [corners]
   (if (convex? corners)
     {:kind :homography :h (homography corners)}
@@ -155,22 +157,24 @@
      :rows rows
      :points (vec (for [j (range rows) i (range cols)] [(at i cols) (at j rows)]))}))
 
-(defn- finite-number? [v]
-  (and (number? v) (Double/isFinite (double v))))
+(def default-mesh
+  "The 3 × 3 identity-mesh: Grid Warp's default, and what read-mesh makes
+   of a value that isn't a mesh."
+  (identity-mesh 3 3))
 
 (defn- mesh-size? [n]
   (and (int? n) (<= mesh-min-size (long n) mesh-max-size)))
 
 (defn read-mesh
   "v when it is a mesh, {:cols :rows :points} with cols and rows 2..9 and
-   cols × rows finite [x y] nodes; else the 3 × 3 identity-mesh."
+   cols × rows finite [x y] nodes; else default-mesh."
   [v]
   (let [{:keys [cols rows points]} (when (map? v) v)]
     (if (and (mesh-size? cols) (mesh-size? rows)
              (vector? points) (= (* (long cols) (long rows)) (count points))
              (every? (fn [p] (and (sequential? p) (= 2 (count p)) (every? finite-number? p))) points))
       v
-      (identity-mesh 3 3))))
+      default-mesh)))
 
 (defn identity-mesh?
   "Does mesh, as read-mesh reads it, move nothing?"

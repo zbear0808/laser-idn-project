@@ -94,10 +94,9 @@
     (conj (params-path config effect-path) param-key)))
 
 (defn handle-update-mesh-node
-  "Moves node point-id, [i j] (column i of row j, from the bottom), of the
-   mesh param-key of the effect at effect-path to x, y, each held to -1..1; the
-   saved mesh is read as warp/read-mesh reads it. Unchanged for a coordinate
-   that isn't finite or a node not in the mesh."
+  "Moves node point-id [i j] (column i of row j from the bottom) of the mesh
+   param-key, as warp/read-mesh reads it, to x, y held to -1..1; unchanged for a
+   coordinate that isn't finite or a node not in it."
   [state config {:keys [effect-path param-key point-id x y]}]
   (let [path (mesh-path state config effect-path param-key)
         {:keys [cols rows] :as mesh} (warp/read-mesh (some->> path (get-in state)))
@@ -110,10 +109,9 @@
       state)))
 
 (defn handle-set-mesh-size
-  "Sets the :axis (:cols or :rows) of the mesh param-key of the effect at
-   effect-path to its spinner's :fx/event, rounded and held to
-   2..9, resampled so it warps as before (warp/resample-mesh). Unchanged
-   for the same size, another axis or a size that isn't a finite number."
+  "Sets the mesh param-key's :axis (:cols or :rows) to the spinner's :fx/event,
+   rounded and held to 2..9, resampled to warp as before; unchanged for the same
+   size, another axis or a size that isn't finite."
   [state config {:keys [effect-path param-key axis] :as event}]
   (let [path (mesh-path state config effect-path param-key)
         mesh (warp/read-mesh (some->> path (get-in state)))

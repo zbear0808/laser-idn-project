@@ -5,7 +5,8 @@
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
-            [laser-show.events.handlers.projector :as projector-handlers]))
+            [laser-show.events.handlers.projector :as projector-handlers]
+            [laser-show.test-support.points :as points]))
 
 (def ^:private raised-red
   {:effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
@@ -128,11 +129,6 @@
   [frame effect-id params]
   (effects/apply-effect-chain frame {:effects [{:id (random-uuid) :effect-id effect-id :enabled? true :params params}]}))
 
-(defn- pg-close?
-  [tolerance expected actual]
-  (and (= (count expected) (count actual))
-       (every? true? (map (fn [e a] (< (Math/abs (- (double e) (double a))) tolerance)) expected actual))))
-
 (def ^:private pg-frame
   [[0.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0] [0.5 0.5 0.0 0.0 0.0] [-0.5 0.0 0.2 0.4 0.6]])
 
@@ -147,10 +143,10 @@
     (let [out (pg-chain [[1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 1.0 1.0 1.0]] :lens {:amount 0.15})
           xs (map first out)]
       (is (< 20 (count out)))
-      (is (pg-close? 1e-9 [1.0 -1.0] (subvec (first out) 0 2)))
-      (is (pg-close? 1e-9 [1.0 1.0] (subvec (peek out) 0 2)))
+      (is (points/numbers-within? 1e-9 [1.0 -1.0] (subvec (first out) 0 2)))
+      (is (points/numbers-within? 1e-9 [1.0 1.0] (subvec (peek out) 0 2)))
       (is (< (apply min xs) 0.9) "the middle pulled in: a pincushion pre-warp")
-      (is (pg-close? 1e-3 [0.8846] [(apply min xs)]) "the edge's midpoint, where § 7.1 puts (1, 0)"))))
+      (is (points/numbers-within? 1e-3 [0.8846] [(apply min xs)]) "the edge's midpoint, where § 7.1 puts (1, 0)"))))
 
 (deftest lens-keeps-colours-and-blanks-test
   (let [out (pg-chain pg-frame :lens {:amount -0.15})
@@ -160,7 +156,7 @@
     (testing "a blanked point stays blanked, and only lit points are added"
       (is (= 2 (count (filter #(= [0.0 0.0 0.0] %) colours)))))
     (testing "(1, 1) moved as § 7.1 says, the centre kept"
-      (is (pg-close? 1e-4 [0.8235 0.8235] (subvec (last (filter #(= [0.0 1.0 0.0] (subvec % 2)) out)) 0 2)))
+      (is (points/numbers-within? 1e-4 [0.8235 0.8235] (subvec (last (filter #(= [0.0 1.0 0.0] (subvec % 2)) out)) 0 2)))
       (is (= [0.0 0.0 0.0 0.0 0.0] (first out))))))
 
 (deftest lens-holds-a-loaded-amount-to-its-range-test
@@ -182,7 +178,7 @@
     (testing (str params " at " [x y])
       (let [out (pg-chain [[x y 1.0 0.5 0.0]] :scanner-geometry params)]
         (is (= 1 (count out)))
-        (is (pg-close? 1e-9 expected (subvec (first out) 0 2)))
+        (is (points/numbers-within? 1e-9 expected (subvec (first out) 0 2)))
         (is (= [1.0 0.5 0.0] (subvec (first out) 2))))))
   (testing "a point pushed past ±1 is clamped"
     (is (= [1.0 1.0] (subvec (first (pg-chain [[1.0 1.0 1.0 1.0 1.0]] :scanner-geometry {:shear-x 0.3})) 0 2))))
@@ -192,8 +188,8 @@
   (testing "a long lit line is subdivided while it bends, and bows"
     (let [out (pg-chain [[-1.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 1.0 1.0]] :scanner-geometry {:bow-y 0.1})]
       (is (< 20 (count out)))
-      (is (pg-close? 1e-9 [0.0] [(apply min (map second out))]) "the middle stays")
-      (is (pg-close? 1e-9 [0.1 0.1] [(second (first out)) (second (peek out))]) "the ends rise"))))
+      (is (points/numbers-within? 1e-9 [0.0] [(apply min (map second out))]) "the middle stays")
+      (is (points/numbers-within? 1e-9 [0.1 0.1] [(second (first out)) (second (peek out))]) "the ends rise"))))
 
 (deftest scanner-geometry-at-rest-passes-points-through-test
   (doseq [params [{} {:pincushion-x 0.0 :bow-y 0.0} {:linearity-x ##NaN}]]
@@ -210,8 +206,8 @@
               :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 0.0] [0.2 0.0] [1.0 0.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}]
     (testing "§ 7.4, one point each"
       (doseq [[in out] [[[0.0 0.0] [0.2 0.0]] [[0.5 0.5] [0.55 0.5]] [[-0.5 0.0] [-0.4 0.0]]]]
-        (is (pg-close? 1e-12 out (subvec (first (pg-chain [(conj in 1.0 1.0 1.0)] :grid-warp {:mesh mesh})) 0 2)))))
+        (is (points/numbers-within? 1e-12 out (subvec (first (pg-chain [(conj in 1.0 1.0 1.0)] :grid-warp {:mesh mesh})) 0 2)))))
     (testing "a long lit line is subdivided, so it bends at the moved node"
       (let [out (pg-chain [[-1.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 1.0 1.0]] :grid-warp {:mesh mesh})]
         (is (< 20 (count out)))
-        (is (some #(pg-close? 1e-12 [0.2 0.0] (subvec % 0 2)) out))))))
+        (is (some #(points/numbers-within? 1e-12 [0.2 0.0] (subvec % 0 2)) out))))))

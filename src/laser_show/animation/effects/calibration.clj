@@ -159,5 +159,5 @@
   :name "Grid Warp"
   :category :calibration
   :ui-hints {:renderer :grid-warp-2d}
-  :parameters [{:key :mesh :label "Mesh" :type :mesh :default (warp/identity-mesh 3 3) :modulatable? false}]
+  :parameters [{:key :mesh :label "Mesh" :type :mesh :default warp/default-mesh :modulatable? false}]
   :apply-transducer grid-warp-xf})
