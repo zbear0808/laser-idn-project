@@ -28,21 +28,21 @@
   "The most points an imported frame has."
   1000)
 
-(def fit-width
+(def ^:const fit-width
   "The longer side of an imported drawing, in -1..1 units: the width Text
    fits its text to."
   1.9)
 
-(def spacing
+(def ^:const spacing
   "The furthest apart two lit points of an import start out: Text's default
    Detail."
   0.02)
 
-(def flatness
+(def ^:const flatness
   "How far, in output units, a flattened curve may stray from the curve."
   0.001)
 
-(def ^:private widest-spacing 0.2)
+(def ^:private ^:const widest-spacing 0.2)
 
 (def ^:private epsilons [0.002 0.004 0.008 0.016 0.032])
 
@@ -54,7 +54,7 @@
 
 (def ^:private max-use-depth 8)
 
-(def ^:private dark-limit 0.2)
+(def ^:private ^:const dark-limit 0.2)
 
 (def ^:private svg-ns "http://www.w3.org/2000/svg")
 
@@ -135,7 +135,7 @@
 
 (def ^:private simple-selector #"^(\*|[A-Za-z][\w-]*)?(?:\.([\w-]+))?$")
 
-(defn- selector [s]
+(defn- css-selector [s]
   (let [s (str/trim s)]
     (if-let [[_ id] (re-matches #"^#([\w-]+)$" s)]
       {:id id :spec [1 0 0]}
@@ -164,7 +164,7 @@
           (let [open (str/index-of css "{" i)
                 close (when open (str/index-of css "}" open))]
             (if (and open close)
-              (let [sels (mapv selector (str/split (subs css i open) #","))
+              (let [sels (mapv css-selector (str/split (subs css i open) #","))
                     decls (declarations (subs css (inc (long open)) close))]
                 (recur (inc (long close))
                        (if (every? some? sels)
@@ -361,7 +361,7 @@
     (when-not (= :none chosen)
       (when (:unread? chosen) (note! notes :colour-not-read))
       (let [rgb (:rgb chosen)]
-        (if (< (double (apply max rgb)) (double dark-limit))
+        (if (< (double (apply max rgb)) dark-limit)
           (do (note! notes :dark-drawn-white) white)
           rgb)))))
 
@@ -434,12 +434,12 @@
           {:xy xy :closed? closed? :rgb rgb :length len})))))
 
 (defn- clamp-unit ^double [^double v]
-  (let [half (/ (double fit-width) 2.0)]
+  (let [half (/ fit-width 2.0)]
     (Math/max (- half) (Math/min half v))))
 
 (defn- flatten-shape
   [{:keys [^Shape shape rgb]} ^AffineTransform fit budget]
-  (let [it (.getPathIterator shape fit (double flatness))
+  (let [it (.getPathIterator shape fit flatness)
         c (double-array 6)]
     (loop [buf (double-array 64) n 0 sx 0.0 sy 0.0 runs (transient [])]
       (let [finish (fn [closed?] (if (> n 1) (if-let [r (run-of buf n closed? rgb)] (conj! runs r) runs) runs))]
@@ -478,7 +478,7 @@
                                      (if acc (.createUnion acc r) r)))
                                  nil shapes)
           w (.getWidth b) h (.getHeight b)
-          s (/ (double fit-width) (Math/max w h))]
+          s (/ fit-width (Math/max w h))]
       (when (and (Double/isFinite s) (pos? s))
         (AffineTransform. s 0.0 0.0 (- s) (- (* s (.getCenterX b))) (* s (.getCenterY b)))))))
 
@@ -491,7 +491,7 @@
 (defn- smallest-spacing [runs]
   (cond
     (fits? runs spacing) spacing
-    (fits? runs widest-spacing) (loop [lo (double spacing) hi (double widest-spacing) k 0]
+    (fits? runs widest-spacing) (loop [lo spacing hi widest-spacing k 0]
                                   (if (< k 40)
                                     (let [mid (/ (+ lo hi) 2.0)]
                                       (if (fits? runs mid) (recur lo mid (inc k)) (recur mid hi (inc k))))
@@ -533,7 +533,7 @@
 
 (defn- budgeted
   [runs notes]
-  (or (some (fn [[eps rs]] (when-let [s (smallest-spacing rs)] {:runs rs :spacing s}))
+  (or (some (fn [[_ rs]] (when-let [s (smallest-spacing rs)] {:runs rs :spacing s}))
             (cons [0.0 runs] (map (fn [eps] [eps (simplified runs eps)]) epsilons)))
       (let [rs (simplified runs (peek epsilons))
             counts (mapv #(strokes/stroke-count (:xy %) widest-spacing) rs)
@@ -570,7 +570,7 @@
       out
       (let [here (end-xy (peek out))
             [best-i best-run]
-            (reduce (fn [[bi br bd :as best] i]
+            (reduce (fn [[bi _ bd :as best] i]
                       (let [r (left i)
                             ds (dist here (start-xy r))
                             de (if (:closed? r) Double/POSITIVE_INFINITY (dist here (end-xy r)))
