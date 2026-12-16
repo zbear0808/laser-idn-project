@@ -1,8 +1,9 @@
 (ns tlc
   "The TLC runner every verify skill uses: clj -M:tlc <skill dir> checks each spec with a
-  same-named .cfg, tells each trace in the step table's words, and lists covered files changed
-  since the sync commit; exit 0 all held, 1 one broke, 2 a tool error. clj -M:tlc --jar prints
-  the pinned jar. The record it reads: the create-formal-verification-skill skill."
+  same-named .cfg, tells each trace in the step table's words, compares each result with its
+  Recorded cell and lists covered files changed since the sync commit; exit 0 all held, 1
+  known breaks only, 3 a result not as recorded, 2 a tool error. clj -M:tlc --jar prints the
+  jar. The record it reads, and the codes: the create-formal-verification-skill skill."
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as sh]
             [clojure.string :as str])
@@ -67,11 +68,9 @@
         (Files/deleteIfExists part)))))
 
 (defn jar-file
-  "The pinned tla2tools jar in dir (~/.cache/laser-show/ with no argument). When missing,
-  fetch! (fn [path], an HTTP GET of jar-url by default) writes it to a temp file of its own
-  beside it, published by an atomic move only once its sha256 matches. A cached jar's sha256
-  is checked every time: one that doesn't match is deleted and this throws, before any Java
-  starts."
+  "The pinned tla2tools jar in dir (~/.cache/laser-show/ by default); when missing, fetch! (an
+  HTTP GET by default) writes a temp file beside it, moved in atomically once its sha256
+  matches. A cached jar whose sha256 doesn't match is deleted and this throws."
   ([] (jar-file (cache-dir) http-fetch!))
   ([dir fetch!]
    (let [f (io/file dir (str "tla2tools-" jar-version ".jar"))]
@@ -204,7 +203,7 @@
 (def ^:private violation-safety-exit 12)
 
 (defn- read-violation [lines]
-  (let [[before [header & after]] (split-with #(not (re-find #"^Error: Invariant \S+ is violated" %)) lines)
+  (let [[_ [header & after]] (split-with #(not (re-find #"^Error: Invariant \S+ is violated" %)) lines)
         [_ invariant initial?] (re-matches #"Error: Invariant (\S+) is violated(?:( by the initial state:)|\.)" header)
         ends? #(re-find #"^(?:[\d,]+ states generated|Finished in)" %)]
     (cond
@@ -223,9 +222,8 @@
                 :else {:invariant invariant :trace steps})))))
 
 (defn read-output
-  "TLC 2.19's result from its exit status and output, {:exit :out :err}: {:version :states}
-  (the distinct states found, else the initial states counted), plus :violation {:invariant
-  :trace [{:action :line :vars}]} for a whole trace and exit 12, :passed? for exit 0 and the
+  "TLC 2.19's {:exit :out :err} as {:version :states}, plus :violation {:invariant :trace
+  [{:action :line :vars}]} for exit 12 and a whole trace, :passed? for exit 0 and TLC's
   completion banner, else :error, the lines that say why."
   [{:keys [exit out] :as result}]
   (let [lines (str/split-lines out)
@@ -267,10 +265,9 @@
   (str/replace (.getName tla) #"\.tla$" ""))
 
 (defn check-spec
-  "Checks spec against cfg-text, rerun without each invariant that breaks; run-tlc! is (fn
-  [cfg-text n]) giving TLC's {:exit :out :err} for run n: {:spec :version :states :complete?
-  :results [{:invariant :holds? :trace}]}, :holds? nil when unchecked, with :error when TLC
-  stopped on anything but a broken invariant the config names and no earlier run reported."
+  "spec checked by (run-tlc! cfg-text n), TLC's {:exit :out :err}, rerun without each
+  invariant that breaks: {:spec :version :states :complete? :results [{:invariant :holds?
+  :trace}]}, :error when TLC stopped on anything but an unchecked configured invariant."
   [spec cfg-text run-tlc!]
   (let [configured (cfg-invariants cfg-text)]
     (loop [cfg cfg-text broken [] runs []]
@@ -351,10 +348,9 @@
                    [a (unticked step)]))))))
 
 (defn invariant-rows
-  "The invariant table in skill-dir/SKILL.md (header | Invariant | Property |, with a Recorded
-  column among the rest) as {invariant {:property :recorded}}, backticks dropped from the
-  first two cells; :recorded nil with no Recorded column. A first cell Spec.Invariant is that
-  spec's row; a bare name serves every spec."
+  "The invariant table in skill-dir/SKILL.md (header | Invariant | Property | Recorded |) as
+  {invariant {:property :recorded}}, :recorded nil with no Recorded column; a first cell
+  Spec.Invariant is that spec's row, a bare name every spec's."
   [skill-dir]
   (when-let [text (skill-text skill-dir)]
     (let [header-re #"^\s*\|\s*Invariant\s*\|\s*Property\s*\|"
@@ -389,10 +385,9 @@
   (apply sh/sh "git" args))
 
 (defn stale
-  "Covered code changed since the sync commit, by git (fn [& args] giving {:exit :out :err},
-  git in the current folder by default): {:sync :commits :files :gone}, :files against the
-  working tree, untracked files under covered paths too; {:sync :error} for an unknown commit
-  or a git that failed, nil with no Sync: line."
+  "Covered code changed since the sync commit, by git (fn [& args], git here by default):
+  {:sync :commits :files :gone}, :files the working tree's, untracked ones too; {:sync :error}
+  for an unknown commit or a failed git; nil with no Sync: line."
   ([skill-dir] (stale skill-dir sh-git))
   ([skill-dir git]
    (let [{:keys [sync covers]} (coverage skill-dir)]

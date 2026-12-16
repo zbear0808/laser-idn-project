@@ -20,13 +20,13 @@ A check can be both updated and bug: the update makes the model describe the cod
 
 ## Edit scope
 
-Edit only the verification: the `.tla` and `.cfg` files, the step table, invariant table and coverage list, and the verify skill itself, plus its section of `docs/FORMAL_VERIFICATION.md`. Never edit product code during a run unless the owner asks, and never the safety stage (AGENTS.md § Safety Stage). When a property fails on the current code, don't weaken the property or the model to make it pass: report the failure.
+Edit only the verification: the `.tla` and `.cfg` files, the step table, invariant table (its Recorded column included) and coverage list, and the verify skill itself, plus its section of `docs/FORMAL_VERIFICATION.md`. Never edit product code during a run unless the owner asks, and never the safety stage (AGENTS.md § Safety Stage). When a property fails on the current code, don't weaken the property or the model to make it pass: report the failure.
 
 ## Pass
 
 1. **Find the checks.** The verify skills are `.agents/skills/verify-*/`, and any other skill that runs `clj -M:tlc`. Read each one, or the one the owner named. For each check, collect the invariant, the code it covers, the bounds and assumptions, and the sync commit. If no verify skill exists, stop and point at the `create-formal-verification-skill` skill. If a skill has no `Sync:` line, use the last commit that changed its spec files (`git log -1 --format=%h -- <skill dir>`), and say that you did.
 
-2. **Run it as it is.** Run `clj -M:tlc <skill dir>` once before you change anything, and record the result. A pass here doesn't say the code is correct: it says the old description still holds. A failure here can be drift or a bug: don't decide which until step 5. The report's last lines list the covered files changed since the sync commit, with the commits.
+2. **Run it as it is.** Run `clj -M:tlc <skill dir>` once before you change anything, and record the result. Exit 0 or 1 says every result matches the invariant table's Recorded column (1: the known findings still break); exit 3 says a row is `CHANGED` (its result, step count or trace id differs from the record, or a record is missing); exit 2 is a tool error, which you fix or report as blocked before anything else. A pass or "as recorded" here doesn't say the code is correct: it says the old description still holds. A change here can be drift or a bug: don't decide which until step 5. The report's last lines list the covered files changed since the sync commit, with the commits (and untracked files under a covered path).
 
 3. **Read every change to covered code.** Read each commit the runner listed, its message and its diff (`git diff <sync>..HEAD -- <covered paths>`). Also look for code that moved: a covered fn renamed, split or moved to another file is still covered code (the docs test fails on a name a step table backticks; `clj -M:callgraph callers '<ns/fn>'` finds who calls it now). And look for new code that touches the state a check guards, such as a new fn that writes the same atom field (`rg` for the field's keyword under `src/`). For each change, decide which of these it is:
    - **No effect.** The change alters nothing the model describes: formatting, logging, status words, a constant's value, code paths the model leaves out. Check this against the model and its step table, not against the commit message.
@@ -40,7 +40,14 @@ Edit only the verification: the `.tla` and `.cfg` files, the step table, invaria
    - **Pass:** the check may now pass on a description that has lost the ability to fail. In a scratch worktree (`../laser-idn-worktrees/<slug>-breaks`, never committed), or uncommitted in your own worktree once the model update is committed, break the new code the way the invariant guards against, such as removing a new guard or reordering a new step, change the model to match, and confirm TLC goes red. Then drop the break and the worktree (or `git restore` both).
    - **Fail:** replay the counterexample against the real code, one step per action, in TLC's order. For the output lifecycle, use the recording driver (`laser-show.output.recording-driver/recording-driver`) and its hooks, from a one-shot probe under `~/scratch/`. If a step can't happen in the code, the model is wrong: fix it, and say what was wrong. If every step can happen, it's a bug: name the commit that introduced it (`git log -S` or a bisect over the listed commits), tell the counterexample as steps in the code's words, and state the harm in one sentence. A replay that reproduces is the finding's evidence: put it in the report and the as-built note, not in product code or `test/`.
 
-6. **Update the verify skill.** Update the coverage list, the step table, the bounds, the assumptions, and the sync commit: set it to the commit you checked. Don't move the sync commit for a blocked check, and say so in the report. Then follow the verify skill once as the next agent would, so you know its steps still run, and run `laser-show.docs-test` (`clj -M:<platform>:test -n laser-show.docs-test`): the step table's backticked names must resolve.
+6. **Update the verify skill.** Update the coverage list, the step table, the bounds, the assumptions, the Recorded cells, and the sync commit: set it to the commit you checked.
+
+   **Moving a Recorded cell.** A Recorded cell is the result at the sync commit: `holds` or `BREAKS in N steps, trace XXXXXXXX`, copied from the report (the `create-formal-verification-skill` skill has the grammar). Change one only with the replay that explains the change, never to make the run exit 0 or 1 again:
+   - a break that now holds: the commit whose fix closes it, and the break shown again by undoing that fix in a scratch change (step 5's pass check);
+   - a hold that now breaks: the replay of its trace against the real code, a bug or a model fix (step 5's fail check);
+   - the same result with another step count or trace id: the replay of the new trace, or the model change that moved the shortest path (TLC prints only the shortest trace, so a new path can hide behind an old count).
+
+   Write the reason in the commit that moves the cell, and in the report. A row a `.cfg` no longer checks goes with the invariant's removal, which is a promise changed on purpose (step 3). Don't move the sync commit for a blocked check, and say so in the report. Then follow the verify skill once as the next agent would, so you know its steps still run, and run `laser-show.docs-test` (`clj -M:<platform>:test -n laser-show.docs-test`): the step table's backticked names must resolve.
 
 ## Report
 
@@ -48,7 +55,7 @@ Tell the owner, for each check:
 
 - the outcome, and the commits you read;
 - what changed in the model and why, with a short reason for each change: which trigger the code change was, or the promise changed on purpose (with the evidence);
-- the rerun result, and the break you used to show the updated check can still fail;
+- the rerun result and its exit code, each Recorded cell you moved with the replay behind it, and the break you used to show the updated check can still fail;
 - each bug, in plain words: the counterexample as steps in the code's words, the harm, and the commit that introduced it; each becomes a tier-2 plan of its own, and one in the safety stage goes to the owner;
 - what the model still doesn't cover, including new code it should cover and doesn't.
 
