@@ -21,7 +21,7 @@
 | outer `:spread` a plain Triangle; resolver over 5 points | per point, the Triangle read once that frame |
 | no config in any setting | `with-knobs` returns the config itself (`identical?`), so `effects_pin.edn` doesn't change |
 
-**Invariants:** one setting wave evaluates once per frame per param, not per point; a saved show without one plays as before; a bad one reads the default and never throws.
+**Invariants:** one setting wave evaluates once per frame per param, not per point; a saved show without one plays as before; a bad number in one reads the default; text in its other fields (`:period "4"`, `:once-periods`, `:changes-per-beat`, `:duty-cycle`) throws out of `with-knobs`, as it does in an outer wave, and the per-effect catch (`make-effect-transducer`, `animation/effects.clj:293`) takes it: that effect is skipped and reported, and the rest of its chain draws.
 
 **Tests.** `spread-test/a-wave-sets-a-sines-max-test`, `…/setting-waves-resolve-once-a-frame-test`, `…/a-deeper-or-per-point-knob-reads-the-default-test` (Sine leaves its bad list); `modulator-handlers-test/a-field-takes-a-knob-or-a-wave-test`; `registry-property-test` (random knobs may be waves); `open-sweep-test` (its Reveal's Start becomes a Sine whose Max is a wave); `modulator-editor-test/a-wave-on-max-follows-the-beat-test`; `modulator-param-control-test`. Contact sheets before and after.
 
