@@ -180,7 +180,7 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `integrate`: merge the lanes, run the gate (every suite locally, CI's Linux and Windows jobs on the branch), land on master, then check CI and clean up.
 - `create-formal-verification-skill`: only when asked; pick where a race or ordering bug costs most, model it in TLA+, check it with TLC (`clj -M:tlc`), and leave a `verify-<area>` skill with its step table, coverage list and sync commit.
 - `maintain-formal-verification-skill`: bring a verify skill's model back in line after covered code changed without it (the runner lists those commits), and tell drift in the model from a bug in the code.
-- `verify-output-lifecycle`: `clj -M:tlc .agents/skills/verify-output-lifecycle` model-checks the streaming thread, Stop's join and close, the status poll and `drain!` against C-3, C-4, C-8 and C-13 and "nothing runs after drain!"; run it before changing `backend/streaming_engine.clj` or `backend/output_runtime.clj`, and compare with its table of today's findings.
+- `verify-output-lifecycle`: `clj -M:tlc .agents/skills/verify-output-lifecycle` model-checks the streaming thread, Stop's join and close, the status poll and `drain!` against C-3, C-4, C-8 and C-13 and "nothing runs after drain!"; run it before changing `backend/streaming_engine.clj` or `backend/output_runtime.clj`, exit 1 with every row `as recorded` is today's known findings, 3 means a result CHANGED from its Recorded cell; `clj -M:<platform>:test:fv-replay` replays each finding against the real engine.
 - `/doc-audit`: run the docs test, then check what it can't (this file's directory table, harness files that disagree, plan status headers).
 
 ## Key Documentation

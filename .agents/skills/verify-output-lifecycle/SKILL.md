@@ -136,7 +136,7 @@ Left out, and the fix that would need each:
 A trace is a list of steps in the table's words, in the order TLC found them; each step names a line you can open. Replay it against the real engine before you call it either. Every recorded finding has its replay in `replays/`, one namespace per finding (`replays/fv1.clj` to `replays/fv10.clj`, `replays/h1.clj` for G1), sharing `replays/support.clj`; `replays/run.clj` runs them by name. From the repo root, with your platform's alias for `mac-arm`:
 
 ```sh
-clojure -Sdeps '{:aliases {:replay {:extra-paths [".agents/skills/verify-output-lifecycle"] :main-opts ["-m" "replays.run"]}}}' -M:mac-arm:test:replay fv1 fv10
+clj -M:mac-arm:test:fv-replay fv1 fv10
 ```
 
 With no names it runs all of them (fv1, fv2, fv3, fv3-timeout, fv4, fv5, fv6, fv6-send, fv7, fv7-late, fv8, fv9, fv10, h1; about 20 s). Each prints its steps with the time and the recording driver's verdict (`laser-show.output.recording-driver/violations` and the calls); fv7 prints the registry and `running?` instead, and fv10 C-13's text beside the recorder's. They aren't tests: each is red until its finding's fix lands, so they live here, not in `test/`. A fix plan copies one into a test as its red-first test.
