@@ -133,6 +133,32 @@
                               (text-number :point-spacing "Detail")]))
    :timed-generator text/text-frame})
 
+(defn- abstract-param [k label]
+  (let [[lo hi default] (gen/abstract-ranges k)]
+    (if (integer? default)
+      (int-param k label default lo hi)
+      (float-param k label default lo hi))))
+
+(def preset-abstract
+  {:id :abstract
+   :name "Abstract"
+   :category :abstract
+   :parameters (into (color-params "Color" [1.0 1.0 1.0])
+                     (map #(apply abstract-param %))
+                     [[:x-freq "X Frequency"]
+                      [:y-freq "Y Frequency"]
+                      [:phase "Phase"]
+                      [:phase-speed "Phase Speed"]
+                      [:x2-freq "X2 Frequency"]
+                      [:y2-freq "Y2 Frequency"]
+                      [:mix "Mix"]
+                      [:phase-2 "Phase 2"]
+                      [:phase-2-speed "Phase 2 Speed"]
+                      [:decay "Decay"]
+                      [:size "Size"]
+                      [:num-points "Point Count"]])
+   :timed-generator gen/abstract-frame})
+
 (def all-presets
   "Vector of all available presets."
   [preset-circle
@@ -144,7 +170,8 @@
    preset-beam-fan
    preset-horizontal-line
    preset-ilda
-   preset-text])
+   preset-text
+   preset-abstract])
 
 (def presets-by-id
   "Map of preset ID to preset definition."
