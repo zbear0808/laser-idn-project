@@ -14,12 +14,15 @@ Branch `projection-geometry/p1-p4`, from `beyond-gaps/plans` (`03659721`). Plan:
 | P4 | `bf621411` | feat(chain): Grid Warp's mesh events, move a node and set the size |
 | P4 | `4ad8419a` | feat(projectors): Grid Warp's editor on the spatial canvas |
 | — | `a15abada` | refactor: deslop projection-geometry/p1-p4 |
+| Fix | `fc1a09c7` | perf(warp): the warps move a double[2] per point; Grid Warp's plan cached per mesh |
+| Fix | `7fd5a717` | fix(effects): Corner Pin holds a loaded corner and keeps one map a frame |
 
 ## What's where
 
 - `laser-show.animation.warp` (NEW, `src/laser_show/animation/warp.clj`): `lens-xy`, `terms-xy`, `max-step` and `subdivide`, `convex?`, `quad-map` and `quad-xy`, `mesh-min-size`, `mesh-max-size`, `identity-mesh`, `default-mesh`, `read-mesh`, `identity-mesh?`, `mesh-xy`, `resample-mesh`.
 - `animation/effects/calibration.clj`: `:lens` (one float, ±0.15), `:scanner-geometry` (eight floats, ±0.3 each), `:grid-warp` (one `:mesh`, `:modulatable? false`, renderer `:grid-warp-2d`). Each is at rest (Bend's rest path) when it moves nothing, else `subdivide` at 0.1 then its warp; each holds a loaded value to its range, and reads NaN as rest.
-- `animation/effects/shape.clj`: `corner-pin-xf` solves `quad-map` once a frame when every corner's resolver is a `ConstantNumber`, passes points through at `corner-pin-identity`, and solves per point for a per-point corner.
+- `animation/effects/shape.clj`: `corner-pin-xf` holds each constant corner to -2..2 (`finite-in`, the identity's value for NaN), passes points through at `corner-pin-identity`, and solves the homography once a frame for a convex quad. With a per-point corner, the frame's first point decides the map and each point solves its own quad in plain doubles.
+- `warp/point-xf` runs a primitive `move!` (`lens!`, `terms!`, `mesh!`, `apply-homography!`, `apply-bilinear!`) on one `double[2]`; `warp/mesh-plan` caches Grid Warp's plan for the last 16 mesh values.
 - `events/handlers/chain/params.clj`, `chain/core.clj`: `:chain/update-mesh-node`, `:chain/set-mesh-size`.
 - `views/components/visual_editors/custom_param_renderers.clj`: `grid-warp-visual-editor` (`#grid-warp-editor`, `#grid-warp-cols`, `#grid-warp-rows`, `#grid-warp-reset`); `views/tabs/projectors.clj` shows it.
 - README's calibration list: Lens, Scanner Geometry, Grid Warp.
@@ -56,8 +59,34 @@ Made with `debug-output/pg_sheet.clj` (gitignored, so gone with the worktree): t
 - **LE2 isn't in `plans/2026-11-25-manual-checks.md`:** scanner-tuning owns that file, so it's a request to that lane in the reply.
 - `test-support.points/numbers-within?` (NEW) is shared by the three animation test namespaces.
 
+## Fix round (scorecard and output-path review)
+
+The integrator's scorecard failed on P2's Corner Pin, and the output-path review (`beyond-gaps-integration/plans/2026-12-15-beyond-gaps/review-output-path.md`) found three things. All are fixed in `fc1a09c7` and `7fd5a717`.
+
+- **Scorecard** (`clj -M:mac-arm:test -n laser-show.perf.scorecard-test`, macOS arm64): before is `39b988e2`, after is `7fd5a717`.
+
+  | Metric | Before | After | Baseline |
+  |---|---|---|---|
+  | `calibration` | 172,514 | 10,826 | 138,834, lowered to 10,826 |
+  | `projector-frame-pin` | 264,898 | 148,922 | 147,642 (+0.9 %) |
+
+  At its identity, Corner Pin now passes points through: `clamp-point-xy` boxed four doubles with the variadic `<=`, and the old bilinear made a new point. A moved pin allocates only the new point per point. `tick-ilda` reads +6.5 % both before and after this round, so it isn't this lane's.
+- **One map a frame:** with a per-point corner, the first point's quad decides between the homography and the blend for the whole frame. The old frames tore where their quads crossed convexity. `effects_pin.edn`: nine `:corner-pin` lines re-recorded. At the REPL, the 354 cases that moved (out of 687) are exactly the ones whose frame mixed the maps at `39b988e2`. Test: `corner-pin-never-mixes-the-maps-in-a-frame-test`.
+- **Loaded corners:** a constant corner goes through `finite-in` -2..2, with the identity's value as the default. Test: `corner-pin-holds-a-loaded-corner-test`.
+- **Grid Warp:** `mesh-plan` keeps the plan for each mesh value, so a frame neither re-reads the mesh nor compares it to a fresh identity mesh. Points move through a `double[2]`, with no vectors per point. Test: `mesh-plan-is-kept-per-mesh-test`.
+- **Red first:** the new shape tests were run against the old `shape.clj` loaded over the new `warp.clj`: 7 and 4 assertions failed. The mesh-plan test failed to compile at `39b988e2`.
+- **Green:**
+  - `clj -M:mac-arm:test` on warp, shape, calibration, effects-pin, effects-coverage, registry-property, effects, multi-engine, open-sweep, chain-params-handlers, comments, or-defaults and docs: 187 tests, 2,919 assertions, 0 failures.
+  - The scorecard: 0 failures.
+  - kondo `src test scripts`: 0 errors and 0 warnings. The reflection check passed.
+- **Contact sheets:**
+  - Before: `debug-output/fix-round-before.png`. After: `debug-output/fix-round-after.png`.
+  - The rows: keystone, Corner Pin with TR by x (forward and reversed), Lens, Scanner Geometry and Grid Warp.
+  - The two per-point rows tear before and are continuous after. The other rows are unchanged.
+- **Left test-only:** `lens-xy`, `convex?`, `quad-map`, `quad-xy` and `mesh-xy` are the tested maths' wrappers over the `!` fns. `clj -M:callgraph dead` lists them as test-only.
+
 ## What's left
 
 - P5 and P6 (zones), after target-steps P1 lands and the owner answers Q6 and Q7.
 - LE2 in the manual checks (above).
-- The integrator: the scorecard before and after P2, and the full suites.
+- The integrator: the full suites on the merged tree.

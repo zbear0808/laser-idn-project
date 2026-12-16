@@ -1,32 +1,75 @@
 (ns laser-show.animation.warp
-  "The maths of projection geometry, pure, over -1..1: Lens's fitted radial
-   map, Scanner Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a
-   homography when it is convex), and subdivide, which adds points along
-   long lit lines so that a warp bends them. No registry: effects and
-   routing share it."
+  "The maths of projection geometry over -1..1: Lens's radial map, Scanner
+   Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a homography
+   when convex), and subdivide, which adds points along long lit lines. The
+   ! fns move an io double[2] in place, point-xf runs one per point, and
+   mesh-plan caches a mesh's plan. No registry: effects and routing share it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.common.util :as u])
+  (:import [clojure.lang IFn$OLO]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn lens-xy
-  "[x' y'] = [x y] · f(r²) / max(f(1), f(2)), f(s) = 1 + k·s: a pincushion
+(defn point-xf
+  "A transducer moving each point by (move! io idx), io a double[2] holding
+   its x, y in and out and idx its index; clamp? as t/update-point-xy. Per
+   point it allocates only the new point."
+  [move! clamp?]
+  (fn [rf]
+    (let [io (double-array 2)
+          i (long-array 1)]
+      (fn
+        ([] (rf))
+        ([result] (rf result))
+        ([result pt]
+         (let [idx (aget i 0)]
+           (aset i 0 (unchecked-inc idx))
+           (aset io 0 (double (pt t/X)))
+           (aset io 1 (double (pt t/Y)))
+           (.invokePrim ^IFn$OLO move! io idx)
+           (rf result (t/update-point-xy pt (aget io 0) (aget io 1) clamp?))))))))
+
+(defn- xy-of
+  [move! x y]
+  (let [io (double-array 2)]
+    (aset io 0 (double x))
+    (aset io 1 (double y))
+    (move! io)
+    [(aget io 0) (aget io 1)]))
+
+(defn lens!
+  "Moves io's x, y by f(r²) / max(f(1), f(2)), f(s) = 1 + k·s: a pincushion
    pre-warp for k > 0 (the corners stay), a barrel one for k < 0 (the edge
    midpoints stay). The divisor keeps the field inside -1..1."
-  [^double k ^double x ^double y]
-  (let [f (+ 1.0 (* k (+ (* x x) (* y y))))
+  [^double k ^doubles io]
+  (let [x (aget io 0) y (aget io 1)
+        f (+ 1.0 (* k (+ (* x x) (* y y))))
         s (/ f (Math/max (+ 1.0 k) (+ 1.0 (* 2.0 k))))]
-    [(* x s) (* y s)]))
+    (aset io 0 (* x s))
+    (aset io 1 (* y s))
+    io))
 
-(defn terms-xy
-  "[x' y'] for Scanner Geometry's terms t (:pincushion-x … :shear-y, doubles),
-   all read from the input point: x' = x + px·x·y² + bx·y² + lx·x·(1 − x²)
-   + sx·y, and y' with the axes swapped."
-  [{:keys [pincushion-x pincushion-y bow-x bow-y linearity-x linearity-y shear-x shear-y]} ^double x ^double y]
-  (let [xx (* x x) yy (* y y)]
-    [(+ x (* (double pincushion-x) x yy) (* (double bow-x) yy) (* (double linearity-x) x (- 1.0 xx)) (* (double shear-x) y))
-     (+ y (* (double pincushion-y) y xx) (* (double bow-y) xx) (* (double linearity-y) y (- 1.0 yy)) (* (double shear-y) x))]))
+(defn lens-xy
+  "[x' y'], lens! of k at x, y."
+  [k x y]
+  (xy-of #(lens! (double k) %) x y))
+
+(def scanner-terms
+  "Scanner Geometry's terms, in the order terms! reads them."
+  [:pincushion-x :pincushion-y :bow-x :bow-y :linearity-x :linearity-y :shear-x :shear-y])
+
+(defn terms!
+  "Moves io's x, y by Scanner Geometry's terms t, a double[8] in scanner-terms'
+   order, all read from the input point: x' = x + px·x·y² + bx·y² +
+   lx·x·(1 − x²) + sx·y, and y' with the axes swapped."
+  [^doubles t ^doubles io]
+  (let [x (aget io 0) y (aget io 1)
+        xx (* x x) yy (* y y)]
+    (aset io 0 (+ x (* (aget t 0) x yy) (* (aget t 2) yy) (* (aget t 4) x (- 1.0 xx)) (* (aget t 6) y)))
+    (aset io 1 (+ y (* (aget t 1) y xx) (* (aget t 3) xx) (* (aget t 5) y (- 1.0 yy)) (* (aget t 7) x)))
+    io))
 
 (def ^:const max-step
   "The longest gap a warp leaves between two points of a lit line."
@@ -65,79 +108,110 @@
                      :else (rf acc pt))))
                (rf result pt)))))))))
 
-(defn- finite-number? [v]
-  (some? (cue-timing/finite v)))
+(def corner-keys
+  "A quad's corners, in the order a corner array holds them."
+  [:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y])
 
-(defn- corner-loop
-  [{:keys [bl-x bl-y br-x br-y tr-x tr-y tl-x tl-y]}]
-  [[bl-x bl-y] [br-x br-y] [tr-x tr-y] [tl-x tl-y]])
+(defn corner-array
+  "corners {:tl-x … :br-y} as a double[8] in corner-keys' order, NaN for a
+   corner that isn't a finite number."
+  ^doubles [corners]
+  (let [c (double-array 8)]
+    (dotimes [k 8]
+      (aset c k (cue-timing/finite-or (get corners (nth corner-keys k)) Double/NaN)))
+    c))
+
+(defmacro ^:private turn
+  [ax ay bx by cx cy]
+  `(- (* (- ~bx ~ax) (- ~cy ~by)) (* (- ~by ~ay) (- ~cx ~bx))))
+
+(defn convex-corners?
+  "Do the corners of c, a corner-array, make a strictly convex quad, either
+   way round? A corner that isn't finite makes none."
+  [^doubles c]
+  (let [dx (aget c 0) dy (aget c 1) cx (aget c 2) cy (aget c 3)
+        ax (aget c 4) ay (aget c 5) bx (aget c 6) by (aget c 7)]
+    (and (loop [k 0] (or (= k 8) (and (Double/isFinite (aget c k)) (recur (inc k)))))
+         (let [t0 (turn ax ay bx by cx cy)
+               t1 (turn bx by cx cy dx dy)
+               t2 (turn cx cy dx dy ax ay)
+               t3 (turn dx dy ax ay bx by)]
+           (or (and (> t0 0.0) (> t1 0.0) (> t2 0.0) (> t3 0.0))
+               (and (< t0 0.0) (< t1 0.0) (< t2 0.0) (< t3 0.0)))))))
 
 (defn convex?
   "Do corners {:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y} make a
    strictly convex quad, either way round? A corner that isn't two finite
    numbers makes none."
   [corners]
-  (let [ps (corner-loop corners)]
-    (and (every? #(every? finite-number? %) ps)
-         (let [turns (mapv (fn [i]
-                             (let [[ax ay] (nth ps i)
-                                   [bx by] (nth ps (mod (inc (long i)) 4))
-                                   [cx cy] (nth ps (mod (+ (long i) 2) 4))]
-                               (- (* (- (double bx) (double ax)) (- (double cy) (double by)))
-                                  (* (- (double by) (double ay)) (- (double cx) (double bx))))))
-                           (range 4))]
-           (or (every? #(pos? (double %)) turns) (every? #(neg? (double %)) turns))))))
+  (convex-corners? (corner-array corners)))
 
-(defn- homography
-  [corners]
-  (let [[[x0 y0] [x1 y1] [x2 y2] [x3 y3]] (corner-loop corners)
-        x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)
-        x2 (double x2) y2 (double y2) x3 (double x3) y3 (double y3)
+(defn solve-homography!
+  "Writes into h, a double[8] [a b c d e f g h], the homography taking the
+   unit square (u = (x + 1)/2, v = (y + 1)/2) to the corners of c, a
+   corner-array; returns h."
+  [^doubles c ^doubles h]
+  (let [x0 (aget c 4) y0 (aget c 5) x1 (aget c 6) y1 (aget c 7)
+        x2 (aget c 2) y2 (aget c 3) x3 (aget c 0) y3 (aget c 1)
         dx1 (- x1 x2) dy1 (- y1 y2)
         dx2 (- x3 x2) dy2 (- y3 y2)
         dx3 (- (+ (- x0 x1) x2) x3) dy3 (- (+ (- y0 y1) y2) y3)
         den (- (* dx1 dy2) (* dx2 dy1))
         g (/ (- (* dx3 dy2) (* dx2 dy3)) den)
-        h (/ (- (* dx1 dy3) (* dx3 dy1)) den)]
-    [(+ (- x1 x0) (* g x1)) (+ (- x3 x0) (* h x3)) x0
-     (+ (- y1 y0) (* g y1)) (+ (- y3 y0) (* h y3)) y0
-     g h]))
+        hh (/ (- (* dx1 dy3) (* dx3 dy1)) den)]
+    (aset h 0 (+ (- x1 x0) (* g x1)))
+    (aset h 1 (+ (- x3 x0) (* hh x3)))
+    (aset h 2 x0)
+    (aset h 3 (+ (- y1 y0) (* g y1)))
+    (aset h 4 (+ (- y3 y0) (* hh y3)))
+    (aset h 5 y0)
+    (aset h 6 g)
+    (aset h 7 hh)
+    h))
+
+(defn apply-homography!
+  "Moves io's x, y by h, solve-homography!'s."
+  [^doubles h ^doubles io]
+  (let [u (/ (+ (aget io 0) 1.0) 2.0)
+        v (/ (+ (aget io 1) 1.0) 2.0)
+        w (+ (* (aget h 6) u) (* (aget h 7) v) 1.0)]
+    (aset io 0 (/ (+ (* (aget h 0) u) (* (aget h 1) v) (aget h 2)) w))
+    (aset io 1 (/ (+ (* (aget h 3) u) (* (aget h 4) v) (aget h 5)) w))
+    io))
+
+(defn apply-bilinear!
+  "Moves io's x, y by the blend of c's corners, c a corner-array."
+  [^doubles c ^doubles io]
+  (let [u (/ (+ (aget io 0) 1.0) 2.0)
+        v (/ (+ (aget io 1) 1.0) 2.0)
+        one-minus-u (- 1.0 u)
+        one-minus-v (- 1.0 v)]
+    (aset io 0 (+ (* one-minus-u one-minus-v (aget c 4))
+                  (* u one-minus-v (aget c 6))
+                  (* one-minus-u v (aget c 0))
+                  (* u v (aget c 2))))
+    (aset io 1 (+ (* one-minus-u one-minus-v (aget c 5))
+                  (* u one-minus-v (aget c 7))
+                  (* one-minus-u v (aget c 1))
+                  (* u v (aget c 3))))
+    io))
 
 (defn quad-map
   "The field's corners to corners {:tl-x … :br-y}: when convex, the homography
    {:kind :homography :h [a b c d e f g h]} over u = (x + 1)/2, v = (y + 1)/2,
    which keeps lines straight; else {:kind :bilinear :corners corners}."
   [corners]
-  (if (convex? corners)
-    {:kind :homography :h (homography corners)}
-    {:kind :bilinear :corners corners}))
-
-(defn- bilinear-xy
-  [{:keys [tl-x tl-y tr-x tr-y bl-x bl-y br-x br-y]} ^double x ^double y]
-  (let [u (/ (+ x 1.0) 2.0)
-        v (/ (+ y 1.0) 2.0)
-        one-minus-u (- 1.0 u)
-        one-minus-v (- 1.0 v)]
-    [(+ (* one-minus-u one-minus-v (double bl-x))
-        (* u one-minus-v (double br-x))
-        (* one-minus-u v (double tl-x))
-        (* u v (double tr-x)))
-     (+ (* one-minus-u one-minus-v (double bl-y))
-        (* u one-minus-v (double br-y))
-        (* one-minus-u v (double tl-y))
-        (* u v (double tr-y)))]))
+  (let [c (corner-array corners)]
+    (if (convex-corners? c)
+      {:kind :homography :h (vec (solve-homography! c (double-array 8)))}
+      {:kind :bilinear :corners corners})))
 
 (defn quad-xy
   "[x' y'], where quad-map's m takes the point x, y."
-  [m ^double x ^double y]
+  [m x y]
   (if (= :homography (:kind m))
-    (let [[a b c d e f g h] (:h m)
-          u (/ (+ x 1.0) 2.0)
-          v (/ (+ y 1.0) 2.0)
-          w (+ (* (double g) u) (* (double h) v) 1.0)]
-      [(/ (+ (* (double a) u) (* (double b) v) (double c)) w)
-       (/ (+ (* (double d) u) (* (double e) v) (double f)) w)])
-    (bilinear-xy (:corners m) x y)))
+    (let [h (double-array (:h m))] (xy-of #(apply-homography! h %) x y))
+    (let [c (corner-array (:corners m))] (xy-of #(apply-bilinear! c %) x y))))
 
 (def ^:const mesh-min-size
   "The fewest columns, or rows, a Grid Warp mesh has."
@@ -162,6 +236,9 @@
    of a value that isn't a mesh."
   (identity-mesh 3 3))
 
+(defn- finite-number? [v]
+  (some? (cue-timing/finite v)))
+
 (defn- mesh-size? [n]
   (and (int? n) (<= mesh-min-size (long n) mesh-max-size)))
 
@@ -183,32 +260,62 @@
     (every? true? (map (fn [[x y] [ix iy]] (and (== (double x) (double ix)) (== (double y) (double iy))))
                        points (:points (identity-mesh cols rows))))))
 
-(defn- cell
-  [^double v ^long n]
-  (let [f (* (/ (+ v 1.0) 2.0) (double (dec n)))
-        i (Math/clamp (long (Math/floor f)) 0 (- n 2))]
-    [i (- f (double i))]))
+(defn- plan-of
+  [mesh]
+  (let [{:keys [cols rows points]} mesh]
+    {:cols (long cols)
+     :rows (long rows)
+     :xs (double-array (map #(double (first %)) points))
+     :ys (double-array (map #(double (second %)) points))}))
+
+(defmacro ^:private blend
+  [vs k cols s t]
+  `(let [vs# ~(with-meta vs {:tag 'doubles}) k# ~k cols# ~cols s# ~s t# ~t]
+     (+ (* (- 1.0 s#) (- 1.0 t#) (aget vs# k#)) (* s# (- 1.0 t#) (aget vs# (inc k#)))
+        (* (- 1.0 s#) t# (aget vs# (+ k# cols#))) (* s# t# (aget vs# (+ k# cols# 1))))))
+
+(defn mesh!
+  "Moves io's x, y by a mesh-plan: bilinear in its cell of the regular grid of
+   nodes; a point outside -1..1 goes by the nearest edge cell."
+  [plan ^doubles io]
+  (let [cols (long (:cols plan)) rows (long (:rows plan))
+        fx (* (/ (+ (aget io 0) 1.0) 2.0) (double (dec cols)))
+        fy (* (/ (+ (aget io 1) 1.0) 2.0) (double (dec rows)))
+        i (Math/clamp (long (Math/floor fx)) 0 (- cols 2))
+        j (Math/clamp (long (Math/floor fy)) 0 (- rows 2))
+        s (- fx (double i))
+        t (- fy (double j))
+        k (+ (* j cols) i)]
+    (aset io 0 (blend (:xs plan) k cols s t))
+    (aset io 1 (blend (:ys plan) k cols s t))
+    io))
 
 (defn mesh-xy
-  "[x' y'] where mesh, as read-mesh reads it, takes the point x, y: bilinear
-   in its cell of the regular grid of nodes; a point outside -1..1 goes by
-   the nearest edge cell."
-  [mesh ^double x ^double y]
-  (let [{:keys [cols rows points]} mesh
-        cols (long cols)
-        [i s] (cell x cols)
-        [j t] (cell y (long rows))
-        i (long i) j (long j) s (double s) t (double t)
-        node (fn [di dj] (nth points (+ (* (+ j (long dj)) cols) i (long di))))
-        [ax ay] (node 0 0) [bx by] (node 1 0) [cx cy] (node 0 1) [dx dy] (node 1 1)
-        blend (fn ^double [a b c d]
-                (+ (* (- 1.0 s) (- 1.0 t) (double a)) (* s (- 1.0 t) (double b))
-                   (* (- 1.0 s) t (double c)) (* s t (double d))))]
-    [(blend ax bx cx dx) (blend ay by cy dy)]))
+  "[x' y'] where mesh, as read-mesh reads it, takes the point x, y (mesh!)."
+  [mesh x y]
+  (let [plan (plan-of mesh)] (xy-of #(mesh! plan %) x y)))
+
+(def ^:private ^:const plan-cache-size 16)
+
+(defonce ^:private !mesh-plans
+  (atom []))
+
+(defn mesh-plan
+  "The plan mesh! warps by for v as read-mesh reads it, nil for an identity
+   mesh (Grid Warp at rest): kept for the last 16 values asked for, so a
+   frame builds none for a mesh it has seen."
+  [v]
+  (if-let [[_ plan] (u/seek #(= v (first %)) @!mesh-plans)]
+    plan
+    (let [mesh (read-mesh v)
+          plan (when-not (identity-mesh? mesh) (plan-of mesh))]
+      (swap! !mesh-plans #(into [[v plan]] (take (dec plan-cache-size)) %))
+      plan)))
 
 (defn resample-mesh
   "A cols × rows mesh that warps as mesh does: mesh-xy at each node of the
    new size's identity-mesh."
   [mesh cols rows]
-  (update (identity-mesh cols rows) :points
-          (fn [nodes] (mapv (fn [[x y]] (mesh-xy mesh x y)) nodes))))
+  (let [plan (plan-of mesh)]
+    (update (identity-mesh cols rows) :points
+            (fn [nodes] (mapv (fn [[x y]] (xy-of #(mesh! plan %) x y)) nodes)))))
