@@ -1,13 +1,15 @@
 # Formal verification: port pstack's skills, and model-check the output lifecycle
 
-**Status:** In progress (Phase 1 built: 16f8bec2..93c815e4 on `formal-verification/p1`; Phase 2 built: ab9868ae.. on `formal-verification/p2`; neither merged; 2026-12-15: the owner said go; every §11 question takes its ★)   **Last verified against:** 6f7df0f4
+**Status:** In progress (Phases 1, 2 and the review fix round landed on master 2026-12-15, CI run 49696211433 green; left: the findings' fix plans)   **Last verified against:** d32ea18b
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-13-tech-debt-review G1 (00-overview.md:84), 2026-12-13-real-peers F1 (00-plan.md:16)
 
 ## Start here
 
-Phase 1 is built on `formal-verification/p1` (`as-built-p1.md`): `clj -M:tlc`, the two ported skills, `docs/FORMAL_VERIFICATION.md`. Phase 2 is built on `formal-verification/p2` (`as-built-p2.md`): `.agents/skills/verify-output-lifecycle/`, whose models break on seven findings in the code (FV1–FV7, each replayed against the real engine), and G1 read as H1, the recording driver's stand-in. This plan ports three of cursor's pstack skills (local copies in `~/scratch/pstack/`, from https://github.com/cursor/plugins/tree/main/pstack) and uses the first one once, to write this repo's first project-local verify skill: a TLA+ model of the output lifecycle (a projector's streaming thread, Stop's `stop-all!` and close, `drain!` on quit), checked by TLC.
+Built and landed: `clj -M:tlc` (`scripts/tlc.clj`), `create-formal-verification-skill`, `maintain-formal-verification-skill`, `docs/FORMAL_VERIFICATION.md`, and `.agents/skills/verify-output-lifecycle/` with its replays (`clj -M:<platform>:test:fv-replay`). As built: `as-built-p1.md`, `as-built-p2.md`, `as-built-fix-runner.md`, `as-built-fix-model.md`; reviews: `review-model.md`, `review-quality.md`.
 
-Read first: §1 (what the lifecycle does and the two open races in it), §4 (what each phase writes), §7 (the skill's frontmatter, its one command and its report), §11 (the owner's answers). Next: integrate p1 then p2, and a tier-2 plan for each finding in `as-built-p2.md` (FV1, in the dark tail, asks the owner first).
+The model breaks on these orderings in the code, each replayed against the real engine: FV1, FV8, FV9, FV10 (no `[]` before the close), FV3, FV4 (a call after `:close!`), FV5, FV6 (`:status` after a close or a reopen throw). FV2 is the recorder's stricter rule, allowed by Q2. FV7 (`drain!` returns while an engine runs) needs the lifecycle thread descheduled across both of `drain!`'s waits and is outside the model. G1 is most likely H1 (the recorder's stand-in for "the app gave up"), not shown.
+
+Next is the owner's two answers, then one tier-2 fix plan for the findings: (a) FV10 and FV9: widen C-13's text to "a send that throws", or send the tail after such a throw; (b) FV1, FV8, FV9 change the dark tail, so they need the owner's yes (AGENTS.md § Safety Stage). When that plan exists, delete this one (planning guide rule 11).
 
 **Owner's answers (2026-12-15):** "let's work on making this", with every ★: Q1 A (the output lifecycle), Q2 A (at least one `[]` last is P1; all 3 is P1b, reported), Q3 A (CI runs the runner's own test and the docs test, not TLC), Q4 A (statechart later, by name only), Q5 A (port the maintain skill now), Q6 A (a finding is reported with its replay and gets a tier-2 plan of its own). The owner added one requirement: **clear documentation on when and why the model has to change** (§4.1, `docs/FORMAL_VERIFICATION.md`), and every skill the work needs.
 
