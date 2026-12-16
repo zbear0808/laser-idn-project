@@ -16,8 +16,13 @@
   (doseq [^java.io.File f (reverse (file-seq (io/file dir)))]
     (.delete f)))
 
+(def ^:private exits (read-string (slurp (io/file fixture "out" "exits.edn"))))
+
+(defn- raw [name]
+  {:exit (exits name) :out (slurp (io/file fixture "out" (str name ".out"))) :err ""})
+
 (defn- output [name]
-  (tlc/read-output (slurp (io/file fixture "out" (str name ".out")))))
+  (tlc/read-output (raw name)))
 
 (deftest reads-a-violation-trace
   (let [{:keys [version states violation passed? error]} (output "StopRace")]
@@ -56,9 +61,41 @@
 
 (deftest reads-a-crash-with-no-error-line
   (is (= ["Exception in thread \"main\" util.Assert$TLCRuntimeException: that directory already exists."
-          "\tat util.Assert.check(Assert.java:91)"]
-         (:error (tlc/read-output (str "Exception in thread \"main\" util.Assert$TLCRuntimeException: that directory already exists.\n"
-                                       "\tat util.Assert.check(Assert.java:91)\n"))))))
+          "\tat util.Assert.check(Assert.java:91)"
+          "TLC exited 1"]
+         (:error (tlc/read-output {:exit 1
+                                   :out ""
+                                   :err (str "Exception in thread \"main\" util.Assert$TLCRuntimeException: that directory already exists.\n"
+                                             "\tat util.Assert.check(Assert.java:91)\n")})))))
+
+(defn- edited [name from to]
+  (update (raw name) :out #(str/replace % from to)))
+
+(deftest a-pass-needs-a-clean-exit
+  (let [{:keys [passed? error]} (tlc/read-output (assoc (raw "StopRaceFixed") :exit 137 :err "Killed\n"))]
+    (is (not passed?))
+    (is (= ["Killed" "TLC exited 137"] (take-last 2 error)))))
+
+(deftest a-pass-needs-the-completion-banner
+  (is (:error (tlc/read-output (edited "StopRaceFixed" "Model checking completed. No error has been found." "")))))
+
+(deftest a-violation-needs-tlc-s-violation-exit
+  (let [{:keys [violation error]} (tlc/read-output (assoc (raw "StopRace") :exit 137))]
+    (is (nil? violation))
+    (is (= "TLC exited 137" (peek error)))))
+
+(deftest a-truncated-trace-is-an-error
+  (let [out (:out (raw "StopRace"))
+        cut (subs out 0 (str/index-of out "State 4:"))]
+    (is (nil? (:violation (tlc/read-output {:exit 12 :out cut :err ""}))))
+    (is (some #(str/includes? % "trace") (:error (tlc/read-output {:exit 12 :out cut :err ""}))))
+    (is (:error (tlc/read-output {:exit 12 :out (subs out 0 (str/index-of out "/\\ pc = \"check\"")) :err ""})))
+    (is (:error (tlc/read-output (edited "Par" "Finished in" "Unfinished"))))))
+
+(deftest a-malformed-state-header-is-an-error
+  (is (:error (tlc/read-output (edited "StopRace" "State 3: <Stop" "State 3 <Stop"))))
+  (is (:error (tlc/read-output (edited "StopRace" "State 4: <Close" "State 5: <Close"))))
+  (is (:error (tlc/read-output (edited "StopRace" "State 1: <Initial predicate>" "State 1: <Check line 1, col 1 to line 1, col 2 of module StopRace>")))))
 
 (deftest reads-the-cfg-invariants
   (is (= ["NoSendAfterClose"] (tlc/cfg-invariants (slurp (io/file fixture "StopRace.cfg")))))
