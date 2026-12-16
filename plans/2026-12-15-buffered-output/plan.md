@@ -298,3 +298,15 @@ Branch `buffered-output/engine`, from 246e9e9a.
 - **Fix round 2 (200-seed walk).**
   - Seed 112 (C-3 on `:c`, a send after `:close!`): a `:buffer-state` blocked past Stop's join returned after the close, and the pull loop sent on. `pull-step` now runs only while running, and `send-provided!` skips the send (returning nil, so `last-sent` keeps the last real send for the dark tail) once the engine stops during `prepare`; both loops guard the same window (red: `pull-no-send-after-close-from-blocked-buffer-state-test`).
   - Seed 157 (C-13 on `:a`/`:b`, push projectors, "closed after a lit frame with no dark tail"): not this branch. Replaying its exact steps (without `:c`'s) on origin/master 246e9e9a fails the same way 1 run in 12; it fails 1 in 6 here. Tracked as a pre-existing race on the dark-tail path after `drain! 0` with an interrupt, not fixed in this lane.
+
+## As built (Phase 2, lane lead)
+
+Branch `buffered-output/lead`, from 4a0afb5c.
+
+- `output/fields.clj`: `lead-ms` spec (`:min 5 :max 250 :default 30`) and `clamp-lead-ms` (rounded, clamped; nil when not finite). It replaces `streaming-engine/DEFAULT_LEAD_MS`, deleted.
+- `events/handlers/projector.clj`: both constructors give `:lead-ms 30`; `:projectors/update-settings` clamps `:lead-ms` and drops a value that isn't finite (red: `lead-ms-clamps-test` and the shape tests, 10 failures).
+- `backend/streaming_engine.clj`: the option is `:lead-ms-of`, a fn of no args asked before each `pull-step` (red: `pull-lead-edit-is-live-test` and every pull test, NPE on the missing lead). `backend/multi_engine.clj` `lead-ms-of` reads `(show-time/latest)`'s `:engine-inputs :projectors id :lead-ms`, clamped, else 30. `fingerprint` unchanged, so an edit never restarts the stream.
+- `views/tabs/projectors.clj`: a Lead row (`#projector-lead-field`, a commit field) under the scan rate, only when the driver is installed and its descriptor is `:buffered?`; IDN's Output row moved one row down (red: `lead-field-only-for-buffered-driver-test`).
+- Walk: `{:step :edit-lead :value 5..250}` on `:c` at 1 % (the old `:wait` share); it checks `:c`'s registry engine is the same one after the edit settles. The new pick shifts every seed's steps. Ran with `OUTPUT_WALK_SEEDS=3` only; the 200-seed sweep is the integrator's.
+- Tests: `:lead-ms` added to the rig-file (`friday-hardware`) and show/rig.edn round trip (`nova-laser`) fixtures; the open sweep sets `:p1 :lead-ms 40` and fails a tick whose `lead-ms-of` isn't a whole 5–250.
+- Deviations: `multi-engine-test/lead-ms-of-reads-the-newest-snapshot-test` was written after `lead-ms-of` (the engine's red covered the change). No contact sheet: no frame changes (only the pull engine's target).
