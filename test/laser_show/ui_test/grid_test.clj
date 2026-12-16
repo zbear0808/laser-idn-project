@@ -203,6 +203,21 @@
         (is (not (ui/has-style-class? cell "grid-cell-active")))
         (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
 
+(def ^:private !native-starts
+  (atom 0))
+
+(defn- start!
+  ([node] (start! node :ok))
+  ([node how]
+   (with-redefs-fn {#'dd/open-dragboard!
+                    (fn [_ modes]
+                      (swap! !native-starts inc)
+                      (case how
+                        :ok (ui/test-dragboard {} modes)
+                        :refuse (ui/test-dragboard {} modes :put? false)
+                        :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
+     #(ui/fire-drag-detected! node))))
+
 (deftest held-cue-plays-while-the-pad-is-held-test
   (let [robot (ui/robot)
         A [2 1]
@@ -227,8 +242,10 @@
     (testing "a drag from the pad: the drag's end stops it"
       (ui/press-node! robot cell)
       (ui/wait-for! playing?)
+      (start! (ui/first-node cell))
       (ui/fire-drag-done! (ui/first-node cell) TransferMode/MOVE)
-      (ui/wait-for! #(not (playing?))))
+      (ui/wait-for! #(not (playing?)))
+      (ui/release-node! robot cell))
     (testing "set back to Toggle: the click toggles it on"
       (handled! {:event/type :cue-chain/set-trigger-mode :col 2 :row 1 :fx/event {:id :toggle}})
       (ui/mouse-click! robot cell)
@@ -556,21 +573,6 @@
 (defn- native
   [drag-type v]
   (doto (ClipboardContent.) (.put (format-of drag-type) v)))
-
-(def ^:private !native-starts
-  (atom 0))
-
-(defn- start!
-  ([node] (start! node :ok))
-  ([node how]
-   (with-redefs-fn {#'dd/open-dragboard!
-                    (fn [_ modes]
-                      (swap! !native-starts inc)
-                      (case how
-                        :ok (ui/test-dragboard {} modes)
-                        :refuse (ui/test-dragboard {} modes :put? false)
-                        :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
-     #(ui/fire-drag-detected! node))))
 
 (defn- main-scene ^Scene [] (.getScene (ui/main-window)))
 
