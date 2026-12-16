@@ -57,7 +57,8 @@
 (defn- start-pull!
   ([rec provider] (start-pull! rec provider 30))
   ([rec provider lead-ms]
-   (se/start! (se/create-driver-engine (:driver rec) {} provider :id :rec :lead-ms lead-ms))))
+   (se/start! (se/create-driver-engine (:driver rec) {} provider :id :rec
+                                       :lead-ms-of (if (fn? lead-ms) lead-ms (constantly lead-ms))))))
 
 (defn- sends [rec] (filterv #(= :send (first %)) @(:calls rec)))
 
@@ -79,6 +80,21 @@
         "held at the 3,000-point target (100 ms), a frame over at most")
     (is (<= (apply max @samples) (+ 3000 20)) "never more than one frame over it")
     (is (zero? (:underruns (se/get-stats engine))))))
+
+(deftest pull-lead-edit-is-live-test
+  (let [rec (rd/recording-driver {:fifo {:capacity 8192 :scan-rate 30000}})
+        lead (atom 20)
+        engine (start-pull! rec (fill-provider (atom [])) #(deref lead))
+        queued #(rd/fifo-queued rec 0 (System/nanoTime))]
+    (try
+      (is (wait/until #(seq (sends rec)) {:timeout-ms 1000}))
+      (Thread/sleep 100)
+      (is (< (queued) 1000) "held near 600 points (20 ms)")
+      (reset! lead 100)
+      (is (wait/until #(< 2500 (queued)) {:timeout-ms 1000}) "the next asks fill to 3,000 points (100 ms)")
+      (finally
+        (test-engines/stop! engine)))
+    (is (= 1 (count (filter (comp #{:open} first) @(:calls rec)))) "on the same session: no restart")))
 
 (deftest pull-driver-gets-present-at-test
   (let [rec (rd/recording-driver {:fifo {:capacity 4096 :scan-rate 30000}})
