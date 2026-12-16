@@ -73,6 +73,7 @@
                  model/normalize-timeline-cue)]
     (cond-> (assoc show :name (shows/title show))
       (and (nil? (targets/normalize-target (:target show)))
+           (nil? (targets/cue-steps show))
            (some? (targets/normalize-target column-target)))
       (assoc :target column-target))))
 
