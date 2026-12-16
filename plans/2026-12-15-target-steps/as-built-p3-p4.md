@@ -143,9 +143,33 @@ The sheets are in `debug-output/ts-p3-before/`, `ts-p3-after/` and `ts-p4-after/
 
 - `test/laser_show/perf/scorecard.edn:118`: the `:zone-params` comment's history ("with an Alternate zone pattern resolved beside it"), true of the number recorded.
 - Tests that assert the P2 Pattern chip is absent (`#pattern-chip-cue`): `views.reroute-desc-test/footer-has-no-pattern-chip-test`, `ui-test.step-grid-test`, `timeline-editor-test` and `main-window-test`. They pin P2; delete them if they're noise.
-- Outside the grep: `AGENTS.md`'s directory table still says routing holds "maps and patterns". `/doc-audit` can take it.
+- Outside the grep: `AGENTS.md`'s directory table said routing holds "maps and patterns"; the integration fixes below changed it.
 - `zone_remap.clj` keeps its name: it is the zone stage, which Reroute runs.
 
 ## Questions for the owner
 
 1. **Audience on an undefined group:** does the new "definition" case in `audience-indicators-follow-routing-edits-test` stand? Steps or a Reroute onto a group the show doesn't define, whose members include a crowd laser, count as audience on every state. They light it, as a plain target does.
+
+## Integration fixes (from review-runtime, review-events-ui and review-quality)
+
+- **Bounded reads:** `target-steps/rate` and `offset` read with `cue-timing/finite-in` to −8..8 and −64..64, the bounds `settings` declares, so a saved `1e300` or `1e19` never throws in `step-index`. Pinned by `target-steps-test`, `open-sweep-test` (its target-steps case now also fails on a cue the render darkened, `[:render cell]`) and `offline-render-test`.
+- **One reader of steps:** `targets/cue-steps` (the cue's `:target-steps` when it is a map, else nil), used by the frame service, `static-fallback`, `cue-refs`, recording's `stage-effect-on?`, `reactions/listens-to`, `refs`, the subs and the step-grid handlers. A `:target-steps` that isn't a map is no steps anywhere: the cue plays its `:target`.
+- `step-grid/rows` is `targets/steps-rows`: a saved `:rows 7` doesn't throw.
+- **New Show from Cue** gives a cue with steps no column target beside them (invariant 1).
+- **UI tests:** the ⇄ test and the Rate "text that sets nothing" check flush the events before their bare `is`. With `open-steps!`'s `.consume` deleted, the ⇄ test now fails.
+- The ⇄ consumes only the left click it acts on (`step-grid-desc-test/the-steps-badge-takes-only-its-left-click-test`).
+- **`lit-set`** reads no `:width`, `:path` or `:seed`. Chase is one place on a loop, Ping-pong one place bouncing, Random seed 0. `fill`'s steps for every style are byte-identical before and after (a probe over 0 to 6 rows and 1, 5, 8, 17 and 64 steps). The two tests that pinned a width are gone (`lit-set-test`'s and `step-grid-test/from-style-test`'s two-wide Chase).
+- **Docstrings:**
+  - `resolve-item`: a rest's target is nil.
+  - `add-row` and `replace-row`: what they refuse.
+  - `step-t` and `step`, plus § 7's row and the test's message: a press count is the show clock's running count of that source, not the presses since the cue started. Review-runtime #2, the wording option; the owner can still ask for a count from the cue's start.
+  - `AGENTS.md`'s routing row.
+  - `as-built-p2.md`'s `:places` scope.
+- **One title:** `views.dialogs.common/cue-window-title [what cue-key cue-name]` serves the Steps and Reroute windows, as master's one fn did. `views.dialogs.reroute-editor-test` held only the two copies' tests, so it moved into `common-test` and was deleted.
+- **Not done (not in this brief):**
+  - the `target-at` cache's 16-cue thrash;
+  - moving `pad_timing` to `timeline/`;
+  - the scorecard comment;
+  - the zone-stage seam;
+  - `beat-lines`' raw reads;
+  - the CSS rule and history-label nits.
