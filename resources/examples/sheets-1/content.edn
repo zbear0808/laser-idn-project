@@ -93,7 +93,7 @@
        :blue 1.0,
        :length 0.5999999761574145,
        :num-points 174}}],
-    :name "Cue 16"},
+    :name "Turning Dash"},
    [4 3]
    {:items
     [{:id #uuid "023cefc3-6a39-3617-82df-a0f4f8c81383",
@@ -112,7 +112,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 0.0, :length 2, :num-points 6}}],
-    :name "Cue 29"},
+    :name "Yellow Dots"},
    [2 2]
    {:items
     [{:id #uuid "6161c79a-2fb2-3c5d-85eb-6d66989bf2cc",
@@ -135,7 +135,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 19"},
+    :name "Middle Line"},
    [0 0]
    {:items
     [{:id #uuid "e0dbd058-438d-3bb6-8875-cb0890617e68",
@@ -181,7 +181,7 @@
          :blue 1.0,
          :length 1.5,
          :num-points 201}}]}],
-    :name "Cue 01"},
+    :name "Sweeping Line"},
    [1 0]
    {:items
     [{:id #uuid "7bf87d08-28d7-374a-9f05-1caf78fe50dd",
@@ -195,7 +195,7 @@
        :blue 1.0,
        :length 1.4600000095370342,
        :num-points 6}}],
-    :name "Cue 02"},
+    :name "Dotted Line"},
    [2 3]
    {:items
     [{:id #uuid "33f27653-bd14-3443-85bb-4e989c9948c2",
@@ -216,7 +216,7 @@
        :blue 1.0,
        :length 1.4600000095370342,
        :num-points 256}}],
-    :name "Cue 27"},
+    :name "Half Line"},
    [7 2]
    {:items
     [{:id #uuid "8a39b196-4ddf-3ca3-9d93-bfb96a45c537",
@@ -236,7 +236,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 24"},
+    :name "Vertical Line"},
    [7 4]
    {:items
     [{:id #uuid "92e2246f-a0e3-328a-a09e-93f529ce1af5",
@@ -263,7 +263,7 @@
        :blue 1.0,
        :length 1.0,
        :num-points 171}}],
-    :name "Cue 40"},
+    :name "Cross"},
    [3 3]
    {:items
     [{:id #uuid "750309d2-810d-3a51-82ea-14054d238305",
@@ -301,7 +301,7 @@
        :blue 1.0,
        :length 0.3999999940393536,
        :num-points 124}}],
-    :name "Cue 28"},
+    :name "Spinning Dash"},
    [5 4]
    {:items
     [{:id #uuid "c434b396-9a3d-36fa-a938-80d31c18a566",
@@ -348,7 +348,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 201}}],
-    :name "Cue 38"},
+    :name "Diagonal"},
    [1 1]
    {:items
     [{:id #uuid "ff353aa0-e1d8-3130-bf42-9609d7b32ea2",
@@ -367,7 +367,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 201}}],
-    :name "Cue 10"},
+    :name "Wide Line"},
    [6 3]
    {:items
     [{:id #uuid "e881caaf-958d-310f-be04-4b98d5151b07",
@@ -392,7 +392,7 @@
        :blue 1.0,
        :length 0.3999999940393536,
        :num-points 151}}],
-    :name "Cue 31"},
+    :name "Short Dash"},
    [3 4]
    {:items
     [{:id #uuid "1a4314f6-77e3-3187-bcb2-b9e5d0105344",
@@ -425,7 +425,7 @@
        :blue 1.0,
        :length 0.5,
        :num-points 201}}],
-    :name "Cue 36"},
+    :name "Floor Dash"},
    [7 3]
    {:items
     [{:id #uuid "230c9449-f26f-3c9d-abaf-6288f40be300",
@@ -450,7 +450,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 201}}],
-    :name "Cue 32"},
+    :name "Long Dash"},
    [4 2]
    {:items
     [{:id #uuid "a3eec0fc-5ae4-3d65-ac18-aa9135f6f4e3",
@@ -911,7 +911,7 @@
        :blue 1.0,
        :length 0.7599999976157414,
        :num-points 201}}],
-    :name "Cue 21"},
+    :name "Colour Bars"},
    [3 0]
    {:items
     [{:id #uuid "81afad35-883b-3810-ac47-534aeb90c70e",
@@ -966,7 +966,7 @@
        :blue 1.0,
        :length 1.199999952314829,
        :num-points 201}}],
-    :name "Cue 04"},
+    :name "Rocking Line"},
    [5 3]
    {:items
     [{:id #uuid "cc4ff471-e8b4-3756-981d-7c1e81e2ddee",
@@ -987,7 +987,7 @@
        :blue 1.0,
        :length 1.0,
        :num-points 201}}],
-    :name "Cue 30"},
+    :name "Double Half Line"},
    [4 1]
    {:items
     [{:id #uuid "c2291ad0-e0a5-3332-ab42-e679efa27ff9",
@@ -1015,7 +1015,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 0.0, :green 1.0, :blue 1.0, :length 2, :num-points 251}}],
-    :name "Cue 13"},
+    :name "Cyan Dash"},
    [5 2]
    {:items
     [{:id #uuid "55e43e27-0e0e-32a5-bcb6-aad2bc7f83c8",
@@ -1760,7 +1760,7 @@
          :blue 1.0,
          :length 1.780000052453688,
          :num-points 201}}]}],
-    :name "Cue 22"},
+    :name "Ember Lines"},
    [1 4]
    {:items
     [{:id #uuid "76c51f2d-172f-3ca8-81a1-06bc1ac6eca7",
@@ -1797,7 +1797,7 @@
        :blue 1.0,
        :length 0.3999999940393536,
        :num-points 201}}],
-    :name "Cue 34"},
+    :name "Upright Dash"},
    [1 3]
    {:items
     [{:id #uuid "f097eaea-df05-31c6-802f-7a34644ee191",
@@ -1813,7 +1813,7 @@
        :outer-radius 0.5,
        :inner-radius 0.43301270189221935,
        :num-points 17}}],
-    :name "Cue 26"},
+    :name "Hexagon"},
    [6 4]
    {:items
     [{:id #uuid "a8c27a6a-27f3-378b-9187-53bda736a268",
@@ -1833,7 +1833,7 @@
        :blue 1.0,
        :length 0.5999999761574145,
        :num-points 151}}],
-    :name "Cue 39"},
+    :name "Upright Line"},
    [0 3]
    {:items
     [{:id #uuid "f819ae60-9eed-3de4-bbd0-1960eea57fe7",
@@ -1847,7 +1847,7 @@
        :blue 1.0,
        :length 1.0,
        :num-points 201}}],
-    :name "Cue 25"},
+    :name "Centre Line"},
    [5 1]
    {:items
     [{:id #uuid "3bf348b6-e497-357a-954b-76d15d8435f8",
@@ -1861,7 +1861,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 14"},
+    :name "Still Line"},
    [6 1]
    {:items
     [{:id #uuid "112c1860-f243-3cb9-b544-63f2ace6de56",
@@ -1901,7 +1901,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 15"},
+    :name "Half Sweep"},
    [2 4]
    {:items
     [{:id #uuid "abe7ae08-1763-3d28-a599-7097bf79bf6d",
@@ -1966,7 +1966,7 @@
        :blue 1.0,
        :length 1.0,
        :num-points 201}}],
-    :name "Cue 35"},
+    :name "Flip"},
    [7 0]
    {:items
     [{:id #uuid "1b8723ce-f1c2-379a-9adb-29fabebcdbc8",
@@ -1980,7 +1980,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 256}}],
-    :name "Cue 08"},
+    :name "Long Line"},
    [0 2]
    {:items
     [{:id #uuid "3dfc45aa-25fc-3766-906c-fb64aefb53af",
@@ -2034,7 +2034,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 17"},
+    :name "Growing Line"},
    [2 0]
    {:items
     [{:id #uuid "d5f89245-6654-3365-bd19-e7d4345017be",
@@ -2059,7 +2059,7 @@
        :blue 1.0,
        :length 2.0,
        :num-points 201}}],
-    :name "Cue 03"},
+    :name "Green and White"},
    [0 4]
    {:items
     [{:id #uuid "2bf5699f-37af-35c8-9627-e78d1c9b4c93",
@@ -3441,7 +3441,7 @@
        :blue 1.0,
        :length 0.5,
        :num-points 201}}],
-    :name "Cue 33"},
+    :name "Falling Dashes"},
    [3 1]
    {:items
     [{:id #uuid "a2608188-191d-3576-8cae-fce5b412241a",
@@ -3455,7 +3455,7 @@
        :blue 1.0,
        :length 1.9600000095370342,
        :num-points 161}}],
-    :name "Cue 12"},
+    :name "Plain Line"},
    [2 1]
    {:items
     [{:id #uuid "34acb870-638b-3bac-846a-e90996edc14b",
@@ -3543,7 +3543,7 @@
        :blue 1.0,
        :length 0.320000013113422,
        :num-points 61}}],
-    :name "Cue 11"},
+    :name "Top Rainbow"},
    [4 4]
    {:items
     [{:id #uuid "a30271f6-3f3f-37f3-9738-db195dc88d55",
@@ -3557,7 +3557,7 @@
        :blue 1.0,
        :length 2.0,
        :num-points 256}}],
-    :name "Cue 37"},
+    :name "Full Line"},
    [5 0]
    {:items
     [{:id #uuid "14ceb2a4-92a5-3efd-b171-b429040e9bcf",
@@ -3611,7 +3611,7 @@
          :blue 1.0,
          :length 1.000030518509476,
          :num-points 3}}]}],
-    :name "Cue 06"},
+    :name "Green Divider"},
    [6 2]
    {:items
     [{:id #uuid "9a2a44fe-12ab-3666-99a6-622b69912874",
@@ -3625,7 +3625,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 23"},
+    :name "Level Line"},
    [6 0]
    {:items
     [{:id #uuid "1e1ef6ca-8e2c-3414-8af6-e1b1cc97d1a3",
@@ -3646,7 +3646,7 @@
        :blue 1.0,
        :length 2.0,
        :num-points 201}}],
-    :name "Cue 07"},
+    :name "Double Line"},
    [1 2]
    {:items
     [{:id #uuid "c32756ff-e2a6-307c-9d8a-5b53e740b571",
@@ -3695,7 +3695,7 @@
        :blue 1.0,
        :length 1.98,
        :num-points 201}}],
-    :name "Cue 18"},
+    :name "Bend"},
    [3 2]
    {:items
     [{:id #uuid "016da343-7c75-3d02-83de-f4a15536abce",
@@ -3724,7 +3724,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 20"},
+    :name "Low Line"},
    [0 1]
    {:items
     [{:id #uuid "b51e6d25-cce3-363b-bb7d-0c3c151dfc64",
@@ -3738,7 +3738,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 09"},
+    :name "Flat Line"},
    [4 0]
    {:items
     [{:id #uuid "5ed2c13f-f285-3ffe-928b-85599cde90e4",
@@ -3793,7 +3793,7 @@
        :blue 1.0,
        :length 1.3200000429166538,
        :num-points 201}}],
-    :name "Cue 05"}},
+    :name "Green Sweep"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

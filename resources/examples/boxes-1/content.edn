@@ -40,7 +40,7 @@
        :outer-radius 0.75,
        :inner-radius 0.3750000000000001,
        :num-points 32}}],
-    :name "Cue 01"},
+    :name "Spinning Triangle"},
    [1 0]
    {:items
     [{:id #uuid "9f76e352-9425-33e9-9ce3-0dd1e7ff06da",
@@ -105,7 +105,7 @@
        :blue 1.0,
        :size 0.4242640518526747,
        :num-points 38}}],
-    :name "Cue 02"},
+    :name "Twirling Square"},
    [7 2]
    {:items
     [{:id #uuid "c75e482f-026e-3d4a-b18b-9904bbdc1aea",
@@ -154,7 +154,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 24"},
+    :name "Wobbling Square"},
    [1 1]
    {:items
     [{:id #uuid "8ebe9d07-2730-354f-b67c-0b2ffa98b382",
@@ -168,7 +168,7 @@
        :blue 1.0,
        :length 1.9800000047685171,
        :num-points 201}}],
-    :name "Cue 10"},
+    :name "Line"},
    [3 0]
    {:items
     [{:id #uuid "8ef63dfc-cc53-36b8-8ee6-9214250eb2e8",
@@ -205,7 +205,7 @@
        :outer-radius 0.9000000238425855,
        :inner-radius 0.45000001192129285,
        :num-points 32}}],
-    :name "Cue 04"},
+    :name "Tumbling Triangle"},
    [0 3]
    {:items
     [{:id #uuid "10ce663f-0a78-3c04-ac7c-5937f6cb705f",
@@ -377,7 +377,7 @@
          :outer-radius 0.2,
          :inner-radius 0.10000000000000003,
          :num-points 14}}]}],
-    :name "Cue 25"},
+    :name "Rainbow Row"},
    [7 0]
    {:items
     [{:id #uuid "fd663882-29ed-3d29-855e-820fb3554d11",
@@ -402,7 +402,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 08"},
+    :name "Square"},
    [0 2]
    {:items
     [{:id #uuid "5cca16e4-3bcb-3579-9176-39f54f726c11",
@@ -474,7 +474,7 @@
        :outer-radius 0.25,
        :inner-radius 0.12500000000000003,
        :num-points 32}}],
-    :name "Cue 17"},
+    :name "RGB Triangles"},
    [2 0]
    {:items
     [{:id #uuid "f8306102-89e8-3d64-9095-e28971c5e840",
@@ -509,7 +509,7 @@
        :blue 1.0,
        :size 0.9899495105204206,
        :num-points 51}}],
-    :name "Cue 03"},
+    :name "Turning Square"},
    [0 4]
    {:items
     [{:id #uuid "53c856cc-557e-32c6-9bab-a2607b5f7819",
@@ -583,7 +583,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 33"},
+    :name "Square and Triangle"},
    [5 0]
    {:items
     [{:id #uuid "4eab51ab-7fac-3131-bb39-d5af3ad8641b",
@@ -608,7 +608,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Cue 06"},
+    :name "Big Square"},
    [6 0]
    {:items
     [{:id #uuid "1c048d27-9eb0-3c94-a4da-ad34bb602703",
@@ -633,7 +633,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 0.0, :size 1, :num-points 51}}],
-    :name "Cue 07"},
+    :name "Yellow Square"},
    [0 1]
    {:items
     [{:id #uuid "710db3b7-1b32-3fe9-9037-91af9286843d",
@@ -680,7 +680,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
-    :name "Cue 09"},
+    :name "Bright Square"},
    [4 0]
    {:items
     [{:id #uuid "e688102e-788d-3fb3-beb9-5168ee20196a",
@@ -717,7 +717,7 @@
        :outer-radius 0.29999998807870726,
        :inner-radius 0.14999999403935366,
        :num-points 32}}],
-    :name "Cue 05"}},
+    :name "Little Triangle"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

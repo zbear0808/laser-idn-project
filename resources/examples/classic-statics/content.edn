@@ -256,7 +256,7 @@
        :blue 1.0,
        :size 0.4242640518526747,
        :num-points 51}}],
-    :name "4  Boxes"},
+    :name "4 Boxes"},
    [7 4]
    {:items
     [{:id #uuid "990e8467-070a-3314-b04a-e521769c15c9",
@@ -368,7 +368,7 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
-    :name "Diagonal"},
+    :name "Falling Diagonal"},
    [6 6]
    {:items
     [{:id #uuid "62b5a5d3-5ba7-34c1-95e1-c0b8daafa21d",
@@ -1078,7 +1078,7 @@
        :blue 1.0,
        :length 1.8200000429166538,
        :num-points 256}}],
-    :name "Squiggle"},
+    :name "Small Squiggle"},
    [5 1]
    {:items
     [{:id #uuid "c19ad8bf-3cf1-3193-a369-415624ec839a",
@@ -1233,7 +1233,7 @@
       :preset-id :square,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
-    :name "Rectangle"},
+    :name "Tall Rectangle"},
    [0 2]
    {:items
     [{:id #uuid "f2b0733c-2dc2-33d7-9dbd-502445ed110b",
