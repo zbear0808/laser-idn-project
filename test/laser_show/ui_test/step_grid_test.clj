@@ -16,7 +16,7 @@
   (:import [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control ButtonBase Menu]
-           [javafx.scene.input KeyCode KeyEvent MouseEvent]
+           [javafx.scene.input KeyCode KeyEvent MouseEvent TouchEvent TouchPoint TouchPoint$State]
            [javafx.stage Stage Window WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -136,6 +136,22 @@
   (ui/wait-for! #(some? (body)))
   (events/flush!)
   (is (nil? (get-in (state/get-raw-state) [:playback :active-cues a1])) "the click opened the steps, it played nothing"))
+
+(defn- touch-press!
+  [selector]
+  (let [point (TouchPoint. 1 TouchPoint$State/PRESSED 5.0 5.0 5.0 5.0 nil nil)]
+    (ui/on-fx-thread #(Event/fireEvent (ui/query selector) (TouchEvent. TouchEvent/TOUCH_PRESSED point [point] 1 false false false false)))
+    (ui/sync-fx!)))
+
+(deftest a-touch-on-the-steps-glyph-plays-no-held-cue-test
+  (grid-on-a1!)
+  (events/write-state! assoc-in [:chains :cue-chains a1 :trigger-mode] :held)
+  (ui/wait-for! #(some? (ui/query "#grid-cell-steps-0-0")))
+  (touch-press! "#grid-cell-steps-0-0")
+  (is (events/flush!))
+  (is (nil? (get-in (state/get-raw-state) [:playback :active-cues a1])) "the ⇄ keeps its touch: the pad under it plays nothing")
+  (touch-press! "#grid-cell-0-0")
+  (is (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues a1]))) "the pad's own touch plays it"))
 
 (deftest click-toggles-a-cell-test
   (grid-on-a1!)

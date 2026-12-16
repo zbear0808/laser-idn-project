@@ -18,7 +18,7 @@
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene Node]
-           [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
+           [javafx.scene.input DragEvent MouseEvent MouseButton TouchEvent TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -77,10 +77,10 @@
       (cell-dropped e))))
 
 (defn generic-grid-cell
-  "A grid cell. :on-click and :on-right-click get only :col and :row (the handler reads
-   what the cell holds); without :drag-config it has no drag handlers;
-   :context-menu-items show only while it is empty."
-  [{:keys [col row cell-type display-data on-click on-right-click
+  "A grid cell. :on-click, :on-right-click, :on-pointer (presses and releases) and
+   :on-drag-end (its drag ended) get only :col and :row (the handler reads the cell);
+   without :drag-config no drag handlers; :context-menu-items show only while it is empty."
+  [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
         [width height] (or size [80 60])
@@ -160,7 +160,9 @@
                                           :col col
                                           :row row
                                           :has-content? has-content?})
-                      :on-drag-done (dd/make-drag-done-handler)
+                      :on-drag-done (if on-drag-end
+                                      (dd/make-drag-done-handler drag-type on-drag-end)
+                                      (dd/make-drag-done-handler))
                       :on-drag-over (dd/make-drag-over-handler
                                      {:drag-type drag-type})
                       :on-drag-dropped (dd/make-drag-dropped-handler
@@ -168,6 +170,12 @@
                                          :col col
                                          :row row
                                          :on-drop on-drop}))
+               on-pointer
+               (merge (let [pointer (assoc on-pointer :col col :row row)]
+                        {:on-mouse-pressed pointer
+                         :on-mouse-released pointer
+                         :on-touch-pressed pointer
+                         :on-touch-released pointer}))
                (:file-drop? drag-config)
                (update :on-drag-over file-drag-over (file-drops cell-type))
                (:file-drop? drag-config)
@@ -195,6 +203,15 @@
     (.consume e)
     (events/dispatch! {:event/type :step-grid/open :cue-key (.getUserData ^Node (.getSource e))})))
 
+(defn- keep-press!
+  [^MouseEvent e]
+  (when (= MouseButton/PRIMARY (.getButton e))
+    (.consume e)))
+
+(defn- keep-touch!
+  [^TouchEvent e]
+  (.consume e))
+
 (defn- target-badge
   [col row {:keys [text inherited? steps?]}]
   {:fx/type :h-box
@@ -212,6 +229,8 @@
                            :style-class ["label" "grid-cell-target-badge-text"]})
                steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
                              :user-data [col row]
+                             :on-mouse-pressed keep-press!
+                             :on-touch-pressed keep-touch!
                              :on-mouse-clicked open-steps!
                              :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
@@ -225,8 +244,9 @@
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
 (defn grid-cell
-  "A cue cell: a click plays it (or selects it when empty), a double-click opens its cue
-   chain editor, a right-click its menu; it drags and drops its content."
+  "A cue cell: a click plays it (or selects it when empty), a While-held cue from the
+   press to its release; a double-click opens its cue chain editor, a right-click its
+   menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         has-content? (:has-content? display-data)
@@ -295,6 +315,8 @@
      :cell-type :grid
      :display-data cell-display-data
      :on-click {:event/type :grid/trigger-cell}
+     :on-pointer {:event/type :grid/pointer}
+     :on-drag-end {:event/type :grid/pad-release}
      :on-right-click open-editor-event
      :drag-config {:drag-type :grid-cell
                    :file-drop? true

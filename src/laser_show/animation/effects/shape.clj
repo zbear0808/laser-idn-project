@@ -250,9 +250,9 @@
 
 (def ^:private ^:const reveal-eps 1e-9)
 
-(defn- reveal-in
-  ^double [params k]
-  (cue-timing/finite-in-spec (get params k) (u/seek #(= k (:key %)) reveal-params)))
+(defn- param-in
+  ^double [specs params k]
+  (cue-timing/finite-in-spec (get params k) (u/seek #(= k (:key %)) specs)))
 
 (defn- segment-length
   ^double [p q]
@@ -398,9 +398,9 @@
 (defn- reveal-xf
   [time-ms bpm params ctx]
   (let [params (effects/resolve-params-global params time-ms bpm ctx)
-        start (reveal-in params :start)
-        end (reveal-in params :end)
-        offset (reveal-in params :offset)
+        start (param-in reveal-params params :start)
+        end (param-in reveal-params params :end)
+        offset (param-in reveal-params params :offset)
         along (if (= :stroke (:along params)) :stroke :frame)]
     (cond
       (and (<= start 0.0) (>= end 1.0)) identity
@@ -425,3 +425,103 @@
   :category :shape
   :parameters reveal-params
   :apply-transducer reveal-xf})
+
+(def ^:private clip-params
+  [{:key :x-min :label "X Min" :type :float :default -1.0 :min -2.0 :max 2.0}
+   {:key :x-max :label "X Max" :type :float :default 1.0 :min -2.0 :max 2.0}
+   {:key :y-min :label "Y Min" :type :float :default -1.0 :min -2.0 :max 2.0}
+   {:key :y-max :label "Y Max" :type :float :default 1.0 :min -2.0 :max 2.0}
+   {:key :mode :label "Mode" :type :choice :choices [:inside :outside]
+    :labels {:inside "Keep inside" :outside "Keep outside"} :default :inside}])
+
+(def ^:private ^:const clip-eps 1e-9)
+
+(defn- in-box?
+  [^doubles box ^double x ^double y]
+  (and (<= (aget box 0) x) (<= x (aget box 1)) (<= (aget box 2) y) (<= y (aget box 3))))
+
+(defn- clip-edge!
+  [^doubles seg ^double p ^double q]
+  (if (zero? p)
+    (>= q 0.0)
+    (let [r (/ q p)]
+      (if (neg? p)
+        (if (> r (aget seg 5)) false (do (when (> r (aget seg 4)) (aset seg 4 r)) true))
+        (if (< r (aget seg 4)) false (do (when (< r (aget seg 5)) (aset seg 5 r)) true))))))
+
+(defn- box-span!
+  [^doubles box ^doubles seg]
+  (let [px (aget seg 0)
+        py (aget seg 1)
+        dx (- (aget seg 2) px)
+        dy (- (aget seg 3) py)]
+    (aset seg 4 0.0)
+    (aset seg 5 1.0)
+    (and (clip-edge! seg (- dx) (- px (aget box 0)))
+         (clip-edge! seg dx (- (aget box 1) px))
+         (clip-edge! seg (- dy) (- py (aget box 2)))
+         (clip-edge! seg dy (- (aget box 3) py)))))
+
+(defn- emit-cut
+  [rf result ^doubles seg p q lit-from lit-to tail]
+  (let [t0 (aget seg 4)
+        t1 (aget seg 5)
+        r (if (> t0 clip-eps) (rf result (along-segment p q t0 lit-from)) result)]
+    (cond
+      (reduced? r) r
+      (< t1 (- 1.0 clip-eps)) (let [r (rf r (along-segment p q t1 lit-to))]
+                                (if (reduced? r) r (rf r tail)))
+      :else (rf r (if lit-to q (blank-lit q))))))
+
+(defn- clip-lit
+  [rf result ^doubles box ^doubles seg outside? p q]
+  (let [qx (double (q t/X))
+        qy (double (q t/Y))]
+    (if (or (nil? p)
+            (not (Double/isFinite (double (p t/X))))
+            (not (Double/isFinite (double (p t/Y))))
+            (and (== qx (double (p t/X))) (== qy (double (p t/Y)))))
+      (rf result (if (= outside? (in-box? box qx qy)) (blank-lit q) q))
+      (do (aset seg 0 (double (p t/X)))
+          (aset seg 1 (double (p t/Y)))
+          (aset seg 2 qx)
+          (aset seg 3 qy)
+          (cond
+            (not (and (box-span! box seg) (> (- (aget seg 5) (aget seg 4)) clip-eps)))
+            (rf result (if outside? q (blank-lit q)))
+            outside? (emit-cut rf result seg p q q nil q)
+            :else (emit-cut rf result seg p q nil q (blank-lit q)))))))
+
+(defn- clip-points
+  [^doubles box outside?]
+  (fn [rf]
+    (let [seg (double-array 6)
+          prev (object-array 1)]
+      (fn
+        ([] (rf))
+        ([result] (rf result))
+        ([result q]
+         (let [p (aget prev 0)]
+           (aset prev 0 q)
+           (if (t/blanked? q)
+             (rf result q)
+             (clip-lit rf result box seg outside? p q))))))))
+
+(defn- clip-xf
+  [time-ms bpm params ctx]
+  (let [params (effects/resolve-params-global params time-ms bpm ctx)
+        box (double-array (map #(param-in clip-params params %) [:x-min :x-max :y-min :y-max]))
+        outside? (= :outside (:mode params))
+        none? (or (> (aget box 0) (aget box 1)) (> (aget box 2) (aget box 3)))]
+    (cond
+      (and none? outside?) identity
+      none? (map blank-lit)
+      :else (clip-points box outside?))))
+
+(effects/register-effect!
+ {:id :clip
+  :name "Clip"
+  :category :shape
+  :parameters clip-params
+  :ui-hints {:renderer :clip-2d}
+  :apply-transducer clip-xf})

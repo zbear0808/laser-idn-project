@@ -833,7 +833,7 @@
   (is (ui/wait-for! #(= {:type :midi :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
       "Max follows a MIDI CC over Amount's range, 0 to 3")
   (is (ui/wait-for! #(= "🎹 MIDI CC" (shown "#modulator-type-amount-max"))))
-  (is (every? #(= :external (:category %)) (items "#modulator-type-amount-max")) "a knob is a MIDI CC, OSC or Fader")
+  (is (every? #(#{:external :wave} (:category %)) (items "#modulator-type-amount-max")) "a knob, a MIDI CC, OSC or Fader, or a time wave")
   (is (= "∿ Sine" (shown "#modulator-type-amount")) "the wave stays a Sine")
   (let [robot (ui/robot)]
     (ui/fill! robot "#modulator-amount-max-cc-field" "21")
@@ -844,6 +844,24 @@
   (is (ui/wait-for! #(= :macro (:type (:max (amount))))))
   (ui/click! (ui/robot) "#mod-knob-amount-max")
   (is (ui/wait-for! #(number? (:max (amount)))) "off again: a number, the knob's static value"))
+
+(deftest a-wave-on-max-follows-the-beat-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max {:type :midi :active? true :channel 1 :cc 21 :min 0.0 :max 3.0} :period 1.0})
+  (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount-max")))
+  (is (= #{:external :wave} (set (map :category (items "#modulator-type-amount-max")))) "a knob or a time wave")
+  (choose! "#modulator-type-amount-max" (first (filter #(= :triangle (:id %)) (items "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(= {:type :triangle :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
+      "Max follows a Triangle over the knob's range")
+  (is (ui/wait-for! #(= "△ Triangle" (shown "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(some? (ui/first-node "#modulator-amount-max-period"))) "with its own Period")
+  (is (ui/wait-for! #(nil? (ui/first-node "#modulator-amount-max-spread"))) "and no Spread: a setting's wave doesn't spread")
+  (is (ui/wait-for! #(= 1 (count (ui/query-all "#mod-knob-amount-phase"))))
+      "nor a knob of its own: the one Phase ∿ is the outer Sine's (a nested one would take the same id)")
+  (let [robot (ui/robot)]
+    (ui/fill! robot "#modulator-amount-max-period-field" "4")
+    (ui/submit! robot "#modulator-amount-max-period-field"))
+  (is (ui/wait-for! #(== 4.0 (:period (:max (amount))))) "its Period, typed")
+  (is (== 1.0 (:period (amount))) "the outer wave's Period stays"))
 
 (deftest across-shows-when-spread-follows-a-knob-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0

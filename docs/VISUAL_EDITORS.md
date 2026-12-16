@@ -1,7 +1,7 @@
 # Visual editors
 
-The drawn parameter editors (translate, corner pin, rotation, scale, bend, RGB
-curves, hue, hue shift, set colour, the keyframe timeline) are canvases
+The drawn parameter editors (translate, corner pin, rotation, scale, bend, clip,
+RGB curves, hue, hue shift, set colour, the keyframe timeline) are canvases
 built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
 and sized by `laser-show.views.components.visual-editors.sizing/dims`.
 This is the contract both keep, with that of the clock widgets, which redraw from the
