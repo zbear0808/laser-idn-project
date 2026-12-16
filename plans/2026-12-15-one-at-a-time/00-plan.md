@@ -1,11 +1,13 @@
 # One at a time: a grid column that plays one cue
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
-**Depends on:** 2026-12-13-grid-addressing/P1, 2026-12-15-estop-and-blackout/S2   **Supersedes:** none   **Related findings:** beyond-gaps BG-7; ux-review 04 LV-11 (`plans/2026-12-03-ux-review/04-live-operation.md:185-189`), its feature 3 sketch (`:263-264`) and Q6 (`:327`)
+**Status:** Ready (owner: all ★, 2026-12-15; waits for grid-addressing P1 on master)   **Last verified against:** 113fbdec
+**Depends on:** 2026-12-13-grid-addressing/P1   **Supersedes:** none   **Related findings:** beyond-gaps BG-7; ux-review 04 LV-11 (`plans/2026-12-03-ux-review/04-live-operation.md:185-189`), its feature 3 sketch (`:263-264`) and Q6 (`:327`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen rows and EDN are in [01-contract.md](01-contract.md).
 
 ## Start here
+
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. estop-and-blackout landed on master at `dce04a40` (its plan is done and deleted; its copy is at `a6764777`), so only grid-addressing P1 is left before P0–P2 start.
 
 - **The gap (BG-7).** Every grid cue adds a layer. To change the look from A to B you stop A, then start B: two clicks, with a dark gap between them, or a doubled frame if B goes first. With three cues up you also have to find which one to stop (LV-11).
 - **What BEYOND has** (5.8's main window captions, proj-beyond-fb `_temp/calib/dfm58/TMAINFORM.dfm`): click modes *One cue* and *Multi cue* beside Toggle, Restart, Flash, Transition and Flash-Solo; an Auto-stop menu (when a cue is triggered on the same page, on any page, or never; "2 per Grid" to "8 per Grid"); "One Cue in the entire workspace" and "One cue Per projection zone". *Transition* is a crossfade with a time (a shipped MIDI profile sets it to 0.1–10 s: proj-beyond-fb `beyond58/docs/midi-profile-samples.md:86`). This plan takes the idea, not that design.

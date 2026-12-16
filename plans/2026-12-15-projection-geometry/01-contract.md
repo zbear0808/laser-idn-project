@@ -1,6 +1,6 @@
 # Contract: projection geometry
 
-**Status:** Proposed (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready (owner: all ★, 2026-12-15; Q6 and Q7 safety yes owed before P5–P6)   **Last verified against:** 113fbdec
 
 This is the contract half of [`00-plan.md`](00-plan.md) (tier 2). It gives the saved shapes, the pins that hold what's kept, and the safety rule for zones. Paths are under `src/laser_show/` unless they start with `test/` or `resources/`.
 
