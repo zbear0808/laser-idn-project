@@ -316,6 +316,11 @@
       (finally
         (delete-tree! dir)))))
 
+(deftest java-bin-picks-java-exe-on-windows
+  (is (= (str (io/file "C:\\jdk" "bin" "java.exe")) (tlc/java-bin "C:\\jdk" "Windows Server 2022")))
+  (is (= (str (io/file "/opt/jdk" "bin" "java")) (tlc/java-bin "/opt/jdk" "Linux")))
+  (is (= (str (io/file "/opt/jdk" "bin" "java")) (tlc/java-bin "/opt/jdk" "Mac OS X"))))
+
 (deftest an-operational-failure-is-a-tool-error
   (let [code (atom nil)
         out (with-out-str

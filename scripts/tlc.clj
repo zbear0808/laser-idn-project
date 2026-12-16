@@ -242,15 +242,17 @@
              passed? {:passed? true}
              :else {:error (tool-error (:why violation) result)}))))
 
-(defn- java-bin []
-  (str (System/getProperty "java.home") File/separator "bin" File/separator "java"))
+(defn java-bin
+  "The java launcher under java-home: bin/java, or bin\\java.exe when os-name is Windows."
+  [java-home os-name]
+  (str (io/file java-home "bin" (if (str/starts-with? (str/lower-case os-name) "windows") "java.exe" "java"))))
 
 (defn- delete-tree! [^File f]
   (doseq [^File x (reverse (file-seq f))]
     (.delete x)))
 
 (defn- tlc! [^File jar ^File run-dir spec-name cfg-name meta-name]
-  (sh/sh (java-bin) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
+  (sh/sh (java-bin (System/getProperty "java.home") (System/getProperty "os.name")) "-XX:+UseParallelGC" "-cp" (.getPath jar) "tlc2.TLC"
          "-workers" "1" "-deadlock" "-config" cfg-name
          "-metadir" (.getPath (io/file run-dir meta-name))
          (str spec-name ".tla")
