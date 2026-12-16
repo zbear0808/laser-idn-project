@@ -1,10 +1,11 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
-   radial), that driver's settings (period, unit, loop and restart, or edge and
-   normalize), and the keyframe timeline."
+   radial), that driver's settings (period, unit, loop and restart, or edge,
+   normalize, repeats and moves), and the keyframe timeline."
   (:require
    [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
    [laser-show.common.util :as u]
@@ -40,10 +41,6 @@
     :clamp "Clamp"
     :wrap "Wrap"
     "Clamp"))
-
-(defn- spatial-driver?
-  [driver]
-  (contains? #{:point-index :pos-x :pos-y :radial} driver))
 
 (def ^:private interpolation-modes
   [:linear :exp-decay :exp-grow :ease-in-out :step])
@@ -171,25 +168,29 @@
   [on-settings-event k]
   (fn [v] (when (some? v) (assoc on-settings-event :setting-key k :fx/event v))))
 
-(defn- period-control
-  [on-settings-event period]
+(defn- setting-spinner
+  [on-settings-event k label id value lo hi step]
   {:fx/type :h-box
    :alignment :center-left
    :spacing 5
    :children [{:fx/type :label
-               :text "Period:"}
+               :text label}
               {:fx/type applied-value/applied-control
                :property :value
-               :address [on-settings-event :period]
-               :value (double period)
-               :on-change (setting-change on-settings-event :period)
+               :address [on-settings-event k]
+               :value (double value)
+               :on-change (setting-change on-settings-event k)
                :desc {:fx/type :spinner
-                      :id "keyframe-period"
+                      :id id
                       :pref-width 80
                       :value-factory {:fx/type :double-spinner-value-factory
-                                      :min 0.25
-                                      :max 64.0
-                                      :amount-to-step-by 0.25}}}]})
+                                      :min lo
+                                      :max hi
+                                      :amount-to-step-by step}}}]})
+
+(defn- period-control
+  [on-settings-event period]
+  (setting-spinner on-settings-event :period "Period:" "keyframe-period" period 0.25 64.0 0.25))
 
 (defn- time-unit-control
   [on-settings-event time-unit]
@@ -214,12 +215,16 @@
                                  [on-settings-event :restart-on] restart-on (setting :restart-on))])
      :disable (not enabled?))))
 
+(defn- repeats-control
+  [on-settings-event repeats]
+  (setting-spinner on-settings-event :repeats "Repeats:" "keyframe-repeats" repeats 0.01 64.0 0.25))
+
 (def ^:private moves-labels
   {:still "Still" :forward "Forward" :back "Back"})
 
 (defn- spatial-driver-settings-row
-  [{:keys [driver edge-behavior normalize? moves period time-unit on-edge-behavior-change on-normalize-change
-           on-settings-event enabled? dims]}]
+  [{:keys [driver edge-behavior normalize? moves repeats period time-unit on-edge-behavior-change
+           on-normalize-change on-settings-event enabled? dims]}]
   (let [moving? (contains? #{:forward :back} moves)]
     (assoc
      (settings-row
@@ -234,6 +239,7 @@
                    :normalize? normalize?
                    :enabled? enabled?
                    :on-normalize-change on-normalize-change})
+                (repeats-control on-settings-event repeats)
                 (labelled-choice "Moves:" "keyframe-moves" 100 [:still :forward :back] moves-labels
                                  [on-settings-event :moves] (if moving? moves :still)
                                  (setting-change on-settings-event :moves))
@@ -319,7 +325,7 @@
   [{:keys [effect-def keyframe-modulator effect-keys param-key current-phase size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
-        spatial? (spatial-driver? driver)
+        spatial? (kf/spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
         selected-idx (:selected-keyframe keyframe-modulator 0)
         keyframes (:keyframes keyframe-modulator [])
@@ -366,6 +372,7 @@
                                    :edge-behavior edge-behavior
                                    :normalize? normalize?
                                    :moves (:moves keyframe-modulator)
+                                   :repeats (if (kf/repeats? keyframe-modulator) (:repeats keyframe-modulator) (:repeats kf/default-config))
                                    :period period
                                    :time-unit time-unit
                                    :enabled? enabled?
