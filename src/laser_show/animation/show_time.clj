@@ -5,6 +5,7 @@
    ([:playback]), renders and publishes; engines wait on frame-signal. What
    the clock learns goes back to app state as events (step's :reports)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.modulation :as mod]
             [laser-show.animation.pulses :as pulses]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
@@ -198,25 +199,48 @@
     (when-not (model/loop-of (get-in state [:chains :shows show-id]))
       key)))
 
+(defn cue-speed
+  "How fast a grid cue's own clock runs against the global one: its :speed,
+   a number read in 0.25..4, or a knob (modulation/knob?) at input-values,
+   read the same; 1.0 when it has none or it isn't a number or a knob."
+  ^double [chain input-values]
+  (let [v (:speed chain)]
+    (cond
+      (number? v) (cue-timing/finite-in v 0.25 4.0 1.0)
+      (and (mod/knob? v) (not-any? map? (vals v)))
+      (cue-timing/finite-in (mod/resolve-param v (mod/make-context {:input-values input-values})) 0.25 4.0 1.0)
+      :else 1.0)))
+
+(defn- sped
+  [out run speed]
+  (let [before (:accumulated-ms run)
+        after (:accumulated-ms out)]
+    (if (and (number? before) (number? after))
+      (assoc out :accumulated-ms (+ (double before) (* (double speed) (- (double after) (double before)))))
+      out)))
+
 (defn- advance-run
-  [run state bpm resync-rate now-ms past-end]
-  (let [chain (shows/cue-at state (:cell run))]
-    (cue-timing/update-cue-timing run now-ms (playback/cue-bpm chain bpm) resync-rate
-                                  (get chain :loop model/empty-loop)
-                                  (when (and (:timeline? run) chain)
-                                    (if (= past-end (:cell run))
-                                      {:length nil}
-                                      (playback/timeline-cfg chain))))))
+  [run state bpm resync-rate now-ms past-end input-values]
+  (let [chain (shows/cue-at state (:cell run))
+        speed (if (:timeline? run) 1.0 (cue-speed chain input-values))
+        cue-bpm (playback/cue-bpm chain bpm)
+        out (cue-timing/update-cue-timing run now-ms (if (== 1.0 speed) cue-bpm (* speed (double cue-bpm))) resync-rate
+                                          (get chain :loop model/empty-loop)
+                                          (when (and (:timeline? run) chain)
+                                            (if (= past-end (:cell run))
+                                              {:length nil}
+                                              (playback/timeline-cfg chain))))]
+    (if (== 1.0 speed) out (sped out run speed))))
 
 (defn- advance
-  [runtime state bpm now-ms]
+  [runtime state bpm now-ms input-values]
   (let [resync-rate (ex/resync-rate state)
         failed (volatile! nil)
         past-end (recorded-key state)
         runs (update-vals (:runs runtime)
                           (fn [run]
                             (try
-                              (advance-run run state bpm resync-rate now-ms past-end)
+                              (advance-run run state bpm resync-rate now-ms past-end input-values)
                               (catch Throwable e
                                 (vswap! failed assoc (:cell run) (output-errors/message e))
                                 (assoc run :last-frame-time now-ms)))))
@@ -452,14 +476,14 @@
 
 (defn step
   "{:runtime r :reports [event …]}: show time one tick on at now-ms, from app
-   state and inputs' :timecode, :djlink, :faders and :live. Pure: it reads no
-   clock and makes no random id; a run or follower that throws stays put."
+   state and inputs' :timecode :djlink :faders :live :input-values. Pure: no
+   clock read, no random id; a run or follower that throws stays put."
   [runtime state inputs now-ms]
   (let [bpm (ex/bpm state)
         rt (-> runtime
                (apply-requests (get-in state [:playback :requests]))
                (reconcile-runs state now-ms)
-               (advance state bpm now-ms)
+               (advance state bpm now-ms (:input-values inputs))
                (stamp-pulses state)
                (chase state inputs bpm now-ms)
                (update :tick inc))

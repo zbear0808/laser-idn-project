@@ -63,6 +63,11 @@
       default
       (Math/clamp d lo hi))))
 
+(defn finite-in-spec
+  "x read as finite-in reads it, by a param spec's :min, :max and :default."
+  ^double [x {:keys [min max default]}]
+  (finite-in x (double min) (double max) (double default)))
+
 (defn positive
   "x as a double when it is a finite number above 0, else nil."
   [x]

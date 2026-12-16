@@ -166,7 +166,7 @@
       (is (= (assoc triangle :max 0.1) (edited triangle (field :max 0.1))) "Max below Min, as an Envelope's dip"))
     (testing "Max, then Square from the same render: the Square's defaults with the stored Min and Max"
       (is (= (with-param {:type :square :active? true :min 0.2 :max 0.9 :period 1.0 :time-unit :beats :loop-mode :loop
-                          :once-periods 1.0 :duty-cycle 0.5 :phase 0.0 :restart-on :own})
+                          :once-periods 1.0 :duty-cycle 0.5 :phase 0.0 :spread 0.0 :across :points :restart-on :own})
              (handled state [max-09 square]))))
     (testing "the type it has already: nothing, so its fields stay"
       (is (= ::nothing (edited triangle (field-edit :modulator/set-type :param-spec sample-param-spec :mod-type :triangle)))))
@@ -552,3 +552,61 @@
     (testing "a :float field keeps its decimals"
       (is (= 0.3 (:glide (slid step :glide 0.3))))
       (is (= 0.35 (:glide (typed step :glide "0.35" 0.0 4.0)))))))
+
+(def ^:private stm-sine {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
+
+(def ^:private stm-cc-knob {:type :midi :active? true :channel 1 :cc 21 :min 0.0 :max 2.0})
+
+(deftest toggle-a-field-knob-test
+  (let [on (edited stm-sine (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event true))]
+    (is (= {:type :midi :active? true :min 0.0 :max 2.0}
+           (select-keys (:max on) [:type :active? :min :max]))
+        "Max follows a MIDI CC over the parameter's range")
+    (is (= (dissoc stm-sine :max) (dissoc on :max)) "the rest of the wave stays"))
+  (testing "Phase's knob is over Phase's own range, Spread's over Spread's"
+    (is (= [0.0 1.0] ((juxt :min :max) (:phase (edited stm-sine (field-edit :modulator/toggle :param-spec sample-param-spec
+                                                                                      :mod-field :phase :fx/event true))))))
+    (is (= [-8.0 8.0] ((juxt :min :max) (:spread (edited stm-sine (field-edit :modulator/toggle :param-spec sample-param-spec
+                                                                                        :mod-field :spread :fx/event true)))))))
+  (testing "on again, nothing to do"
+    (is (= ::nothing (edited (assoc stm-sine :max stm-cc-knob)
+                             (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event true))))))
+
+(deftest a-field-knob-takes-only-external-types-test
+  (let [knobbed (assoc stm-sine :max stm-cc-knob)
+        set-type (fn [t] (field-edit :modulator/set-type :param-spec {:min 0.0 :max 2.0} :mod-field :max :mod-type t))]
+    (is (= :osc (:type (:max (edited knobbed (set-type :osc))))))
+    (is (= [0.0 2.0] ((juxt :min :max) (:max (edited knobbed (set-type :macro))))) "its range carried")
+    (doseq [t [:sine :point-index :envelope :unified-keyframe-param]]
+      (is (= ::nothing (edited knobbed (set-type t))) (str t " isn't a knob")))))
+
+(deftest update-a-field-knobs-cc-test
+  (let [knobbed (assoc stm-sine :max stm-cc-knob)]
+    (is (= (assoc-in knobbed [:max :cc] 22)
+           (edited knobbed (field-edit :modulator/update-param :mod-field :max :mod-param-key :cc :fx/event 22))))
+    (is (= (assoc-in knobbed [:max :max] 1.5)
+           (edited knobbed (field-edit :modulator/update-param :mod-field :max :mod-param-key :max :fx/event 1.5)))
+        "the knob's own Max, not the wave's")
+    (is (= ::nothing (edited knobbed (field-edit :modulator/update-param :mod-field :min :mod-param-key :cc :fx/event 22)))
+        "a field with no knob in it")))
+
+(deftest toggle-off-keeps-the-knobs-value-test
+  (is (= (assoc stm-sine :max 1.0)
+         (edited (assoc stm-sine :max stm-cc-knob)
+                 (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event false)))
+      "back to a number: the knob's midpoint")
+  (is (= (assoc stm-sine :max 0.4)
+         (edited (assoc stm-sine :max (assoc stm-cc-knob :active? false :value 0.4))
+                 (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event false))))
+  (testing "the wave itself off: its midpoint reads the knob's static value, and doesn't throw"
+    (is (= (assoc stm-sine :max stm-cc-knob :active? false :value 0.5)
+           (edited (assoc stm-sine :max stm-cc-knob)
+                   (field-edit :modulator/toggle :param-spec sample-param-spec :fx/event false))))))
+
+(deftest a-plain-field-refuses-a-knob-test
+  (doseq [[config field] [[stm-sine :period] [stm-sine :duty-cycle] [stm-cc-knob :max] [stm-cc-knob :min]
+                          [{:type :random :active? true :min 0.0 :max 1.0} :spread]]]
+    (is (= ::nothing (edited config (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field field :fx/event true)))
+        (pr-str (:type config) field)))
+  (is (= ::nothing (edited 0.5 (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event true)))
+      "nor a parameter that isn't modulated"))
