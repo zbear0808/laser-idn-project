@@ -88,6 +88,12 @@ jobs:
       if: ${{ !cancelled() }}
       run: clojure -X:callgraph callgraph-test/run
 
+    # scripts/tlc.clj's own test, on TLC's canned output in
+    # test-resources/tlc-fixture: no download, no TLC run.
+    - name: tlc test
+      if: ${{ !cancelled() }}
+      run: clojure -X:tlc tlc-test/run
+
     # build.clj's own test: the installers' version, the release JVM flags,
     # the jpackage arguments and the JavaFX libs the jar leaves out.
     - name: build test
