@@ -1,6 +1,6 @@
 # Space-time modulation: waves that travel along a shape, Reveal, knobs on a modulator's settings, a delay per laser
 
-**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
+**Status:** In progress (S1 f206ddb9, S2 347ec31a on space-time-modulation/s1-s4)   **Last verified against:** 03659721
 **Depends on:** 2026-12-15-target-steps/P1 (phase S5 only)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md:225-231`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
@@ -25,7 +25,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 
 **Tier 2:** new keys in a saved show's cues (effect params, modulator configs, an item key, a cue key) and a new effect id. No wire, driver, add-on or safety-stage change. No migration (AGENTS.md § No Users Yet). If file-format-versions has landed when a phase starts, follow its rule for added keys.
 
-**Next is** the owner's answers to §11. Then S1, which can run beside S2. Read §1, then §7.
+**Progress (lane space-time-modulation/s1-s4):** S1 Reveal f206ddb9; S2 Spread, Across and Moves 347ec31a. As built: [`as-built-s1-s4.md`](as-built-s1-s4.md).
+
+**Next is** S3 (knobs), then S4 (Speed). S5 waits for target-steps P1 on master. Read §1, then §7.
 
 ## 1. Current behaviour (file:line at 113fbdec)
 
