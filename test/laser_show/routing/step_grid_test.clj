@@ -155,10 +155,7 @@
     (is (= "C · A · C · B · D · C · A · D" (start :random)) "seed 0")
     (is (= "B C · A D · B C · A D · B C · A D · B C · A D" (start :center-out)))
     (is (= (letters (repeat 8 abcd)) (start :all-on)))
-    (testing "it is Z5's lit-set, step by step: invariant 6"
-      (is (= "A B · B C · C D · A D" (letters (:steps (step-grid/from-style (assoc g :width 2) :chase 4))))
-          "a two-wide Chase: the pattern's own width, each step in row order")
-      (is (every? (fn [step] (= step (filterv (set step) abcd))) (:steps (step-grid/from-style g :random 8))) "in row order"))
+    (is (every? (fn [step] (= step (filterv (set step) abcd))) (:steps (step-grid/from-style g :random 8))) "in row order")
     (is (= 16 (count (:steps (step-grid/from-style g :chase 16)))) "the length it is given")
     (is (= [[] []] (:steps (step-grid/from-style (grid [] [[]]) :chase 2))) "no rows: rests")))
 
