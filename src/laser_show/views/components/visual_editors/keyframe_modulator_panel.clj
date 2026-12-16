@@ -1,7 +1,7 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
    radial), that driver's settings (period, unit, loop and restart, or edge,
-   repeats, scroll and normalize), and the keyframe timeline."
+   repeats, scroll, normalize and moves), and the keyframe timeline."
   (:require
    [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
