@@ -287,9 +287,8 @@
 
 (defn compile-unified-keyframe-param
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
-   animation's :param-key over point-count points, its keyframes sorted once,
-   each place repeated by its :repeats; one that moves scrolls by its time in
-   context, the frame's."
+   animation's :param-key over point-count points, its keyframes sorted once
+   and its places repeated; one that moves scrolls by the context's time."
   [config point-count context]
   (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
