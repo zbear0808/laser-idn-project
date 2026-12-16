@@ -184,7 +184,7 @@
     (let [built-in? (nil? (driver/lookup :idn))
           _ (when built-in?
               (driver/register! {:id :idn :name "IDN" :transport :network :fields []
-                                 :open (fn [_ _]) :send-frame! (fn [_ _]) :close! (fn [_])}))
+                                 :open (fn [_ _]) :send-frame! (fn [_ _ _]) :close! (fn [_])}))
           idn (driver/lookup :idn)]
       (try
         (let [dir (temp-dir!)]
@@ -358,12 +358,12 @@
                       (.join thread 10000)
                       (deref result 0 :timed-out)))]
     (testing "without the add-on's loader, the jar's other namespaces can't be found"
-      (is (instance? Throwable (on-thread "addon-test-plain" #((:send-frame! d) session frame))))
+      (is (instance? Throwable (on-thread "addon-test-plain" #((:send-frame! d) session frame nil))))
       (is (not (loaded? built "sample.helper"))))
     (testing "through driver/with-loader, another thread sends, and the frames are the driver's"
       (reset! frames [])
       (reset! calls [])
-      (is (= :sent (on-thread "addon-test-streaming" #(driver/with-loader d (fn [] ((:send-frame! d) session frame))))))
+      (is (= :sent (on-thread "addon-test-streaming" #(driver/with-loader d (fn [] ((:send-frame! d) session frame nil))))))
       (is (= [frame] @frames))
       (is (= [{:thread "addon-test-streaming" :loader (::driver/loader d) :description "2 points"}] @calls))
       (is (loaded? built "sample.helper") "required on that thread, from the jar"))))

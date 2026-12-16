@@ -161,7 +161,7 @@
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}
             {:key :fast :label "Fast" :type :boolean}]
-   :open (fn [_ _] {}) :send-frame! (fn [_ _]) :close! (fn [_])})
+   :open (fn [_ _] {}) :send-frame! (fn [_ _ _]) :close! (fn [_])})
 
 (deftest driver-fields-test
   (driver/register! choice-descriptor)
