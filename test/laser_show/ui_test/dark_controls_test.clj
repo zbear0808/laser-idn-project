@@ -141,7 +141,7 @@
     (ui/wait-for! dark-controls-estop?)
     (ui/press-node! robot "#estop-btn")
     (ui/wait-for! #(some? (get-in (state/get-raw-state) [:vibe-runtime :held :estop])))
-    (events/dispatch! {:event/type :vibe/window-focus :fx/event false})
+    (events/dispatch! {:event/type :trigger/window-focus :fx/event false})
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:vibe-runtime :held :estop])))
     (is (ui/holds-for! 1100 dark-controls-estop?))
     (ui/release-node! robot "#estop-btn")

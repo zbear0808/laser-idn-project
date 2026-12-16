@@ -851,7 +851,7 @@
 (deftest a-blurred-window-lets-go-of-a-held-pad-test
   (let [pressed (played (held-world {{:source :keyboard :id :h} b1})
                         (pad-event MouseEvent/MOUSE_PRESSED) (keyboard :h :pressed))
-        blurred (played pressed {:event/type :vibe/window-focus :fx/event false})
+        blurred (played pressed {:event/type :trigger/window-focus :fx/event false})
         later (played blurred {:event/type :grid/activate-cell :col 0 :row 0} (pad-event MouseEvent/MOUSE_RELEASED))]
     (is (some? (playing pressed [0 0])))
     (is (= #{{:source :pad :id [0 0]} {:source :keyboard :id :h}} (set (keys (activations pressed)))))
