@@ -1,5 +1,6 @@
 (ns laser-show.animation.effects.shape
-  (:require [laser-show.animation.effects :as effects]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
@@ -146,9 +147,6 @@
   :ui-hints {:renderer :rotation-dial}
   :apply-transducer rotation-xf})
 
-(def ^:private corner-keys
-  [:tl-x :tl-y :tr-x :tr-y :bl-x :bl-y :br-x :br-y])
-
 (def corner-pin-identity
   "The corner pin's corners when it moves nothing: each at its corner of
    -1..1, the defaults of its parameters."
@@ -157,42 +155,64 @@
    :bl-x -1.0 :bl-y -1.0
    :br-x 1.0 :br-y -1.0})
 
-(defn- pin-xf
-  [m clamp?]
-  (map (fn [pt]
-         (let [[x y] (warp/quad-xy m (double (pt t/X)) (double (pt t/Y)))]
-           (t/update-point-xy pt (double x) (double y) clamp?)))))
+(def ^:private ^:const corner-limit
+  2.0)
+
+(def ^:private identity-corners
+  (warp/corner-array corner-pin-identity))
+
+(defn- held-corners
+  ^doubles [resolvers]
+  (let [c (double-array 8)]
+    (dotimes [k 8]
+      (aset c k (cue-timing/finite-in (.-d ^ConstantNumber (nth resolvers k)) (- corner-limit) corner-limit
+                                      (aget ^doubles identity-corners k))))
+    c))
+
+(defn- constant-pin-xf
+  [^doubles c clamp?]
+  (cond
+    (java.util.Arrays/equals c ^doubles identity-corners) (if clamp? (map t/clamp-point-xy) identity)
+    (warp/convex-corners? c) (let [h (warp/solve-homography! c (double-array 8))]
+                               (warp/point-xf (fn [io ^long _] (warp/apply-homography! h io)) clamp?))
+    :else (warp/point-xf (fn [io ^long _] (warp/apply-bilinear! c io)) clamp?)))
+
+(defn- per-point-pin-xf
+  [resolvers clamp?]
+  (let [c (double-array 8)
+        h (double-array 8)
+        homography? (boolean-array 1)]
+    (warp/point-xf (fn [^doubles io ^long idx]
+                     (let [x (aget io 0) y (aget io 1)]
+                       (dotimes [k 8] (aset c k (effects/at (nth resolvers k) x y idx))))
+                     (when (zero? idx)
+                       (aset homography? 0 (boolean (warp/convex-corners? c))))
+                     (if (aget homography? 0)
+                       (warp/apply-homography! (warp/solve-homography! c h) io)
+                       (warp/apply-bilinear! c io)))
+                   clamp?)))
 
 (defn- corner-pin-xf
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        resolvers (mapv #(effects/make-param-resolver % params time-ms bpm ctx) corner-keys)]
+        resolvers (mapv #(effects/make-param-resolver % params time-ms bpm ctx) warp/corner-keys)]
     (if (every? #(instance? ConstantNumber %) resolvers)
-      (let [corners (zipmap corner-keys (map #(.-d ^ConstantNumber %) resolvers))]
-        (if (every? (fn [k] (== (double (corners k)) (double (corner-pin-identity k)))) corner-keys)
-          (if clamp? (map t/clamp-point-xy) identity)
-          (pin-xf (warp/quad-map corners) clamp?)))
-      (effects/map-points
-       (fn [^long idx pt]
-         (let [x (double (pt t/X))
-               y (double (pt t/Y))
-               corners (zipmap corner-keys (map #(effects/at % x y idx) resolvers))
-               [x' y'] (warp/quad-xy (warp/quad-map corners) x y)]
-           (t/update-point-xy pt (double x') (double y') clamp?)))))))
+      (constant-pin-xf (held-corners resolvers) clamp?)
+      (per-point-pin-xf resolvers clamp?))))
 
 (effects/register-effect!
  {:id :corner-pin
   :transforms-xy? true
   :name "Corner Pin"
   :category #{:shape :calibration}
-  :parameters [{:key :tl-x :label "Top-Left X" :type :float :default (:tl-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :tl-y :label "Top-Left Y" :type :float :default (:tl-y corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :tr-x :label "Top-Right X" :type :float :default (:tr-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :tr-y :label "Top-Right Y" :type :float :default (:tr-y corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :bl-x :label "Bottom-Left X" :type :float :default (:bl-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :bl-y :label "Bottom-Left Y" :type :float :default (:bl-y corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :br-x :label "Bottom-Right X" :type :float :default (:br-x corner-pin-identity) :min -2.0 :max 2.0}
-               {:key :br-y :label "Bottom-Right Y" :type :float :default (:br-y corner-pin-identity) :min -2.0 :max 2.0}]
+  :parameters [{:key :tl-x :label "Top-Left X" :type :float :default (:tl-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :tl-y :label "Top-Left Y" :type :float :default (:tl-y corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :tr-x :label "Top-Right X" :type :float :default (:tr-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :tr-y :label "Top-Right Y" :type :float :default (:tr-y corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :bl-x :label "Bottom-Left X" :type :float :default (:bl-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :bl-y :label "Bottom-Left Y" :type :float :default (:bl-y corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :br-x :label "Bottom-Right X" :type :float :default (:br-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
+               {:key :br-y :label "Bottom-Right Y" :type :float :default (:br-y corner-pin-identity) :min (- corner-limit) :max corner-limit}]
   :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
