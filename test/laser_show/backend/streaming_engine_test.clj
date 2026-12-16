@@ -979,3 +979,30 @@
     (is (= 7 (count (calls-of :status @(:calls rec)))) "asked each time")
     (is (= 1 (count @warnings)) (str "any throwable, an Error too, logged once: " (pr-str @warnings)))
     (is (nil? (get (output-errors/snapshot) [:engine :polled])) "and not an error of the engine")))
+
+(deftest push-driver-unchanged-by-pull-test
+  (testing "a push driver: the provider is called with no request, each tick's frame goes out
+            once and in order, as the provider made it, and the driver is asked nothing else"
+    (let [provider-args (atom #{})
+          rec (rd/recording-driver)
+          provider (fn [& args] (swap! provider-args conj (count args)) (tick-provider))]
+      (show-time/reset-runtime!)
+      (show-time/set-clock-running! true)
+      (let [engine (start-driver-engine! rec provider :frame-signal show-time/frame-signal)]
+        (try
+          (let [t0 (System/nanoTime)
+                published (vec (for [k (range 10)]
+                                 (do (park-until! (+ t0 (* k 16666667)))
+                                     (let [tick (publish!)]
+                                       (dac/wait-for! #(some #{(mod tick 1000)} (sent-ticks rec)) 1000)
+                                       tick))))]
+            (is (= (mapv #(mod % 1000) published) (vec (dedupe (sent-ticks rec))))
+                "every tick, in order")
+            (is (every? #(= (tick-frame (tick-of %)) %) (filter seq @(:frames rec))))
+            (is (zero? (:frames-skipped (se/get-stats engine)))))
+          (finally
+            (test-engines/stop! engine)
+            (show-time/set-clock-running! false)
+            (show-time/reset-runtime!))))
+      (is (= #{0} @provider-args) "provider called with no request")
+      (is (= #{:open :send :close} (set (map first @(:calls rec))))))))

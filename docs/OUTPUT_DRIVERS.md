@@ -47,9 +47,11 @@ A driver is a plain Clojure map. It is not a protocol and not a Java interface. 
 | `:fields` | yes | A vector of field specs (§1.3). The app builds the driver's settings from them. `[]` is allowed |
 | `:capabilities` | no | `{:scan-rate {:min :max :default} :max-points-per-frame n-or-nil}`. The projector's scan-rate setting is clamped into `:scan-rate`'s `:min`–`:max` when it is edited. It streams, and `:open`'s `ctx` gets, its stored rate lowered to a finite `:max`; a rate stored under `:min` (a rig file's) is used as it is. The app's own 1,000–100,000 pts/s wins over either bound. `:max-points-per-frame` is the most points your device takes in one frame: the app cuts a longer frame to it before `:send-frame!`, ending dark (C-12). `nil`, or anything but a positive number, is no limit; a number is rounded down, and 1 counts as 2 |
 | `:open` | yes | `(fn [config ctx] session)`. Opens the device and returns your session, any value you like but not `nil`. `config` is the projector's driver settings (§1.3). `ctx` is `{:id projector-id :scan-rate pts-per-s :fps 60 :cancelled? f}`; `(f)` turns true once the projector is stopping (§1.4). It runs on the projector's own streaming thread, so it may block (DNS, USB, a native SDK). Throw if the device can't be opened: the exception's message becomes the projector's status (an `ex-info`'s message as it is, any other exception's after its class name), and the app tries again every second. `ex-data` with `:busy?` says another program has the device (§1.8) |
-| `:send-frame!` | yes | `(fn [session frame] result)`. Sends one frame. `result` is `nil` or `{:transfers n :duration-us d}` (§1.5). Throw with `ex-data` `{:reopen? true}` when the session is dead and must be opened again (§1.8) |
+| `:send-frame!` | yes | `(fn [session frame ctx] result)`. Sends one frame. `ctx` is `{:tick n :rendered-at-ns t :present-at-ns t :point-budget n}`: the show clock's tick the frame was drawn for (or `nil`), when it was drawn, when its first point should play, and the points the app asked for. A push driver gets `:point-budget nil` and `:present-at-ns` = `:rendered-at-ns`; a buffered one (§1.6a) gets the budget its queue asked for. `result` is `nil` or `{:transfers n :duration-us d}` (§1.5). Throw with `ex-data` `{:reopen? true}` when the session is dead and must be opened again (§1.8) |
 | `:close!` | yes | `(fn [session] _)`. Leaves the beam dark and releases everything |
-| `:ready?` | no | `(fn [session] bool)`, for device-paced DACs (§1.6). It may throw `{:reopen? true}` too |
+| `:ready?` | no | `(fn [session] bool)`, for device-paced DACs (§1.6). It may throw `{:reopen? true}` too. A driver can't have both `:ready?` and `:buffer-state` |
+| `:buffer-state` | no | `(fn [session now-ns] {:queued-points n :capacity-points n :scan-rate pts-per-s :measured? bool})`, for FIFO DACs (§1.6a): how many points the device still has queued. It returns at once from what the session knows, and may throw `{:reopen? true}` |
+| `:session-info` | no | `(fn [session] {:scan-rate pts-per-s :max-points-per-frame n :points-multiple n})`: what the opened device really runs at, asked once right after `:open` returns. Any key may be missing |
 | `:on-error` | no | `(fn [session throwable] _)`. Called after a failed frame, before the blanking frame. IDN uses it to forget its cached address |
 | `:discover` | no | `(fn [{:keys [timeout-ms broadcast-address broadcast-addresses]}] [device …])`. Lists the devices it can reach, for **Scan** (§1.12) |
 | `:describe` | no | `(fn [config] "127.0.0.1:7266")`, for the logs (the UI builds its line from `:summary?` fields, §1.3) |
@@ -90,7 +92,8 @@ The `config` your `:open` gets is the projector's stored settings over the field
 |---|---|---|
 | start | the output lifecycle thread | starts the projector's streaming thread. It never calls into your driver |
 | open | the projector's own streaming thread, `output-streaming-<id>` (`idn-streaming-<id>` for IDN) | the thread's first job: `:open`. If it throws (or returns `nil`), the projector's status shows the error and the thread tries again `REOPEN_MS` = 1000 ms later, for as long as the projector runs. Nothing is sent without a session |
-| each frame | the same | waits for the show clock's next tick (or a deadline, or the keepalive below) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) and cuts it to `:max-points-per-frame` (C-12) → `:send-frame!` → statistics |
+| each frame | the same | a push driver waits for the show clock's next tick (or a deadline, or the keepalive below) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) and cuts it to `:max-points-per-frame` (C-12) → `:send-frame!` → statistics |
+| each frame, buffered | the same | `:buffer-state` (§1.6a) → when the queue is under the lead, builds a frame of at least the missing points (zones, projector effects, the frame repeated whole up to the budget, the safety zone) → cleans and cuts it → `:send-frame!` with that budget and when it will play → statistics |
 | error | the same | reports the error, calls `:on-error`, then `:send-frame!` with `[]` |
 | reopen | the same | an error whose `ex-data` has `:reopen?` (§1.8): reports it, calls `:close!` on `output-close-<id>` (as stop does), then `:open` again `REOPEN_MS` later. No `:on-error` and no `[]` for the dead session |
 | status | the output status thread, `output-status` | every `STATUS_INTERVAL_MS` = 250 ms, `:status` for each running projector that has a session (§1.9) |
@@ -132,23 +135,47 @@ At 60 fps (16.7 ms a frame):
 | D | no `:ready?` | — | frames go out on the clock |
 | E | `:ready?` throws | — | handled like a failed send (§1.4, error) |
 
+### 1.6a Buffered drivers (`:buffer-state`)
+
+A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give its driver a `:buffer-state`, and the app pulls instead of pushing: it keeps the queue about `:lead-ms` of points deep (the projector's Lead, 30 ms by default), and sends only what is missing.
+
+- **Target.** `⌈scan-rate × lead-ms / 1000⌉` points. The scan rate is `:buffer-state`'s, else `:session-info`'s, else the projector's.
+- **Budget.** While the queue is under the target, the next frame asks for `target − queued` points, rounded up to a multiple of `:points-multiple`, then down when that passes the room left (`capacity − queued`) or the frame limit (the smaller of `:max-points-per-frame` in `:capabilities` and in `:session-info`). The frame provider repeats the whole frame until it has at least that many points, never more than the limit, before the safety zone; an empty frame stays empty.
+- **When it plays.** `ctx`'s `:present-at-ns` is now plus the queue's time: `queued / scan-rate`.
+- **When it asks again.** At once after a send. With the queue full enough, when it will have drained to 1 ms under the target, at least 1 ms later and at most one frame interval. Never more than one send a millisecond.
+- **Unknown.** A result that is `nil`, not a map, or whose numbers aren't finite counts as unknown: the app asks again 1 ms later.
+- **Keepalive.** A send still comes at least every `MAX_GAP_MS` = 200 ms (§1.4), with a budget of one `:points-multiple` (or none), so C-5 and the device's own timeouts hold.
+
+At 30,000 pts/s, a lead of 30 ms (a target of 900 points) and a capacity of 4,096:
+
+| queued | budget | `:present-at-ns` | next ask |
+|---|---|---|---|
+| 900 | 0 (no send) | — | in 1 ms |
+| 300 | 600 | now + 10 ms | at once |
+| 0 (underrun) | 900, `:underruns` + 1 | now | at once |
+| 4,000 | 0 | — | in one frame interval (104 ms would be later) |
+| 300, `:points-multiple` 383 | 766 | now + 10 ms | at once |
+
+The statistics add `:queued-points`, `:lead-us` (the queue's time at the last ask) and `:underruns`.
+
 ### 1.7 Guarantees and rules
 
 What the app guarantees, and what your driver must do:
 
-- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step: a vector of `[x y r g b]` points of finite numbers (not always doubles: a long gets through), either empty or at least two points with a dark first point. Values are **not** guaranteed to be in range, so clamp them. The point encoder (§2) does.
+- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step (a buffered driver's frame is repeated to its budget before the safety zone, §1.6a): a vector of `[x y r g b]` points of finite numbers (not always doubles: a long gets through), either empty or at least two points with a dark first point. Values are **not** guaranteed to be in range, so clamp them. The point encoder (§2) does.
 - **C-2.** `[]` means "dark now". Blank the beam as soon as you can.
-- **C-3.** `:send-frame!` and `:ready?` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
+- **C-3.** `:send-frame!`, `:ready?`, `:buffer-state` and `:session-info` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
 - **C-4.** `:close!` is called at most once per session. It must work even while a `:send-frame!` is still stuck on the streaming thread (the app gave up waiting for it), for example by closing the socket or handle, which ends the stuck call.
 - **C-5.** If a running projector's last attempt to send is more than `STUCK_MS` = 1000 ms old, or its `:open` has run for more than `STUCK_MS`, its status says "The output driver is not responding". The other projectors keep streaming.
 - **C-6.** Drivers get no access to the app's state or events. `laser-show.output.api` has none.
-- **C-7.** The app calls `:open`, `:ready?`, `:send-frame!`, `:on-error` and `:describe` on the projector's streaming thread, `:close!` on its `output-close-<id>` thread, and `:status` on the `output-status` thread. Never on the output lifecycle thread.
+- **C-7.** The app calls `:open`, `:session-info`, `:ready?`, `:buffer-state`, `:send-frame!`, `:on-error` and `:describe` on the projector's streaming thread, `:close!` on its `output-close-<id>` thread, and `:status` on the `output-status` thread. Never on the output lifecycle thread.
 - **C-8.** After a `{:reopen? true}` error, that session gets nothing but its `:close!` (once, C-4); the next one comes from a new `:open`.
 - **C-9.** `:status` is only called while the projector runs and has a session. It may run while `:send-frame!` or `:ready?` is running on the streaming thread, so read the session's state in a thread-safe way (atoms). What it returns is cleaned before the app keeps it, and a `:status` that throws is ignored.
 - **C-10.** `(:cancelled? ctx)` is false while the projector runs and true once it is stopping, and it never turns false again.
 - **C-11.** Threads of your own (§1.10) never make light: only frames from `:send-frame!` may be lit.
 - **C-12.** A frame never has more points than its driver's `:max-points-per-frame` (§1.2). One cut to fit is the frame's start, ending on dark copies of its last kept point (as many as the safety zone's `edge-dwell`, 1 today), or on its last kept point when that is dark already, so the beam is held still, dark, before it jumps back to the frame's first point: taking only the first n points can end a frame lit, and the jump back can then cross what the safety zone blocked. A driver that cuts a frame itself cuts it with `api/cut-frame`, as LSPS does at 65,535 points. IDN's frames are cut to what fits one message with its configuration (Stream §2.1).
-- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval.
+- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval; a buffered driver's tail asks nothing first.
+- **C-14.** A driver with `:buffer-state` gets frames only when its queue is below the target (§1.6a), and at the keepalive. Every frame still went through calibration → budget fill → safety zone → cleaning → cut (C-1, C-12), in that order.
 
 A change to the order of the lifecycle's steps behind these rules (§1.4) changes its TLA+ model as well: [When the model has to change](FORMAL_VERIFICATION.md#when-the-model-has-to-change).
 
@@ -300,7 +327,7 @@ An illustrative driver for a made-up USB DAC (`acme.nova.sdk` stands for your de
    :scan-rate scan-rate
    :buf (ByteBuffer/allocateDirect (* max-points (api/bytes-per-point layout)))})
 
-(defn- send-frame! [{:keys [device scan-rate ^ByteBuffer buf]} frame]
+(defn- send-frame! [{:keys [device scan-rate ^ByteBuffer buf]} frame _ctx]
   (if (empty? frame)
     (do (sdk/blank! device) nil)         ; nil: the app fills in the defaults
     (let [frame (api/cut-frame frame max-points) ; the app already cut it to :max-points-per-frame
