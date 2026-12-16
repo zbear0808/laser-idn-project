@@ -167,3 +167,20 @@
   (let [m (warp/resample-mesh (warp/identity-mesh 3 3) 4 6)]
     (is (= [4 6] [(:cols m) (:rows m)]))
     (is (every? true? (map #(points/numbers-within? 1e-12 %1 %2) (:points (warp/identity-mesh 4 6)) (:points m))))))
+
+(deftest mesh-plan-is-kept-per-mesh-test
+  (let [m (assoc-in (warp/identity-mesh 4 4) [:points 5] [-0.2 -0.3])
+        plan (warp/mesh-plan m)]
+    (is (some? plan))
+    (is (identical? plan (warp/mesh-plan m)) "asked again: the same plan, not built again")
+    (is (identical? plan (warp/mesh-plan (assoc-in (warp/identity-mesh 4 4) [:points 5] [-0.2 -0.3]))) "an equal mesh: the same plan")
+    (testing "an identity or bad mesh has none: Grid Warp is at rest"
+      (is (nil? (warp/mesh-plan (warp/identity-mesh 5 2))))
+      (is (nil? (warp/mesh-plan {:cols 3 :rows 3 :points [[0 0]]}))))
+    (testing "the plan warps as mesh-xy does"
+      (doseq [[x y] pg-grid
+              :let [io (double-array [x y])]]
+        (warp/mesh! plan io)
+        (is (= (warp/mesh-xy m x y) (vec io)))))
+    (doseq [i (range 20)] (warp/mesh-plan (assoc-in (warp/identity-mesh 3 3) [:points 4] [(/ i 100.0) 0.0])))
+    (is (not (identical? plan (warp/mesh-plan m))) "16 others asked for since: built again")))

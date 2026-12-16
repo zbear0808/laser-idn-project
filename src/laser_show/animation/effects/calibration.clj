@@ -93,11 +93,8 @@
   (if clamp? (map t/clamp-point-xy) identity))
 
 (defn- warped
-  [clamp? warp-xy]
-  (comp (warp/subdivide warp/max-step)
-        (map (fn [pt]
-               (let [[x y] (warp-xy (double (pt t/X)) (double (pt t/Y)))]
-                 (t/update-point-xy pt (double x) (double y) clamp?))))))
+  [clamp? move!]
+  (comp (warp/subdivide warp/max-step) (warp/point-xf move! clamp?)))
 
 (def ^:private ^:const lens-limit
   0.15)
@@ -108,7 +105,7 @@
         k (cue-timing/finite-in (:amount (effects/resolve-params-global params time-ms bpm ctx)) (- lens-limit) lens-limit 0.0)]
     (if (zero? k)
       (at-rest clamp?)
-      (warped clamp? (fn [x y] (warp/lens-xy k x y))))))
+      (warped clamp? (fn [io ^long _] (warp/lens! k io))))))
 
 (effects/register-effect!
  {:id :lens
@@ -121,37 +118,36 @@
 (def ^:private ^:const term-limit
   0.3)
 
-(def ^:private scanner-terms
-  [[:pincushion-x "Pincushion X"] [:pincushion-y "Pincushion Y"]
-   [:bow-x "Bow X"] [:bow-y "Bow Y"]
-   [:linearity-x "Linearity X"] [:linearity-y "Linearity Y"]
-   [:shear-x "Shear X"] [:shear-y "Shear Y"]])
+(def ^:private term-labels
+  {:pincushion-x "Pincushion X" :pincushion-y "Pincushion Y"
+   :bow-x "Bow X" :bow-y "Bow Y"
+   :linearity-x "Linearity X" :linearity-y "Linearity Y"
+   :shear-x "Shear X" :shear-y "Shear Y"})
 
 (defn- scanner-geometry-xf
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolved (effects/resolve-params-global params time-ms bpm ctx)
-        terms (into {} (map (fn [[k]] [k (cue-timing/finite-in (get resolved k) (- term-limit) term-limit 0.0)])) scanner-terms)]
-    (if (every? zero? (vals terms))
+        terms (double-array (map #(cue-timing/finite-in (get resolved %) (- term-limit) term-limit 0.0) warp/scanner-terms))]
+    (if (every? zero? terms)
       (at-rest clamp?)
-      (warped clamp? (fn [x y] (warp/terms-xy terms x y))))))
+      (warped clamp? (fn [io ^long _] (warp/terms! terms io))))))
 
 (effects/register-effect!
  {:id :scanner-geometry
   :transforms-xy? true
   :name "Scanner Geometry"
   :category :calibration
-  :parameters (mapv (fn [[k label]] {:key k :label label :type :float :default 0.0 :min (- term-limit) :max term-limit})
-                    scanner-terms)
+  :parameters (mapv (fn [k] {:key k :label (term-labels k) :type :float :default 0.0 :min (- term-limit) :max term-limit})
+                    warp/scanner-terms)
   :apply-transducer scanner-geometry-xf})
 
 (defn- grid-warp-xf
   [_time-ms _bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        mesh (warp/read-mesh (:mesh params))]
-    (if (warp/identity-mesh? mesh)
-      (at-rest clamp?)
-      (warped clamp? (fn [x y] (warp/mesh-xy mesh x y))))))
+  (let [clamp? (effects/clamp-after? ctx)]
+    (if-let [plan (warp/mesh-plan (:mesh params))]
+      (warped clamp? (fn [io ^long _] (warp/mesh! plan io)))
+      (at-rest clamp?))))
 
 (effects/register-effect!
  {:id :grid-warp
