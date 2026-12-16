@@ -12,6 +12,7 @@
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.text :as phrases]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.views.components.applied-value :as applied-value]
@@ -234,9 +235,7 @@
         params (into []
                      (keep (fn [param-def]
                              (case (:key param-def)
-                               (:min :max) (assoc param-def
-                                                  :min (or (:min param-spec) -10.0)
-                                                  :max (or (:max param-spec) 10.0))
+                               (:min :max) (merge param-def (u/filter-vals (select-keys param-spec [:min :max]) some?))
                                :across (when spreads? param-def)
                                param-def)))
                      base-params)]

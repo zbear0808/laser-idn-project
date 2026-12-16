@@ -43,7 +43,7 @@
 
 - **Draw-on needs Min 1, Max 0.** This app's Sawtooth ramps down (`time/oscillate`), so "End on a Sawtooth" un-draws; the sheets use Min 1, Max 0. The plan's Start-here sentence and C-1's example are left as written.
 - **Moves isn't filled on open.** Adding `:moves` to `kf/default-config` makes `kf/filled` write `:moves :still` into every saved animation, so `resources/default-show/` would have to be re-exported. Instead a missing or bad `:moves` plays Still (`kf/moves?`), and the panel shows Still. C-3's "filled to :still on open" doesn't hold: it reads as Still.
-- **One position definition for Spread only.** `position-fn` serves the spread compile and interpret; the existing per-point compilers and the keyframe `pos-fn` keep their own (same formulas; `spread-across-each-place-test` pins `position-fn` against each per-point modulator).
+- **One place definition** (quality review): NEW `laser-show.animation.place/place-fn [kind normalize? point-count]` is the only formula for a point's place. Spread's Across (always normalized), the per-point compilers (`place-compiler`, `compile-point-index`), the compiled keyframe drivers and `kf/calculate-spatial-position` (through `kf/driver-places`) all read it; `mod-eval/position-fn` is gone. Pinned by `place-test/place-by-kind-test` (an input → output table) and `every-reader-reads-the-one-place-test`; `effects_pin.edn` unchanged.
 - **New knob ids.** The UI test uses Intensity's Amount, so its id is `#mod-knob-amount-max`, not `#mod-knob-x-scale-max`.
 - **No scorecard metrics.** The brief forbids a lane running the scorecard, and a metric without a baseline fails it, so `:reveal`, `:chain-spread` and `:chain-knob` are left to the integrator (reply, Requests).
 - **Files outside the lane table:** `events/handlers/history.clj` and `events/show_lock.clj` (one line each, as §6 asks), with their tests' valid-event tables (`history_handlers_test.clj`, `show_lock_test.clj`); `modulator_handlers_test.clj`'s Square defaults gain `:spread 0.0 :across :points`.
@@ -54,6 +54,13 @@
 - #1, offline render: above. Red: two assertions failed (the knob played at its Min); green after.
 - #2, Across shows when Spread follows a knob: the editor reads `mod/spreads?` (`modulator-editor-test/across-shows-when-spread-follows-a-knob-test`; red: timed out on a hidden Across).
 - #3, `spreads?` treats a knob in `:spread` as spreading, so `config-requires-per-point?` and `reads-time-per-point?` hold for a raw config too (`modulation-test/a-spread-knob-spreads-test`; red: three assertions).
+
+## Quality review fixes (review-quality.md)
+
+- Place formulas: above.
+- The modulator editor's Min/Max rows take the parameter's range over their registry row's (-10..10), with no `(or … -10.0)` literal.
+- `modulation_test.clj` was 1,095 lines: the Spread and knob tests moved to NEW `laser-show.animation.spread-test`; the position check went to `place-test`.
+- Tests: place, spread, modulation, keyframes, effects-pin, registry-property, effects, effects-coverage, comments, or-defaults and docs green (169 tests); `modulator-editor-test` green; reflection check passed. These are refactors under the pin, so there was no red run; `place-test` is new with `place.clj`.
 
 ## param-automation P8
 
