@@ -6,7 +6,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zone-patterns]))
+            [laser-show.routing.reroute :as reroute]))
 
 (defn- replaced
   [smap id]
@@ -59,7 +59,7 @@
                           (cond
                             (not (map? item)) nil
                             (chains/group? item) (walk (conj at :items) (:items item))
-                            (contains? zone-patterns/zone-stage-ids (:effect-id item))
+                            (contains? reroute/zone-stage-ids (:effect-id item))
                             (concat
                              (when (map? (:params item)) [[(conj at :params) (:params item)]])
                              (let [kfs (get-in item [:keyframe-modulator :keyframes])]
@@ -196,7 +196,7 @@
           (remove nil?)
           (concat (mapcat node-refs (:items cue))
                   (mapcat node-refs (:tracks cue))
-                  (stage-refs (:zone-patterns cue))))))
+                  (stage-refs (:reroutes cue))))))
 
 (defn cues-using
   "The sorted set of grid cells [col row] whose cue names ref, from
@@ -251,7 +251,7 @@
       (rewrite-target-key :target smap)
       (u/update-same :items #(rewrite-nodes % smap))
       (u/update-same :tracks #(rewrite-nodes % smap))
-      (u/update-same :zone-patterns #(map-stage-refs % smap))
+      (u/update-same :reroutes #(map-stage-refs % smap))
       (rewrite-target-steps smap)))
 
 (defn- update-in-same [m path f]

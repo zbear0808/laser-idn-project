@@ -1,6 +1,6 @@
-(ns laser-show.views.dialogs.zone-pattern-editor
+(ns laser-show.views.dialogs.reroute-editor
   "A cue's Reroute window (\"Reroute — Cue A1 \"Beams\"\"), dialog data {:cue-key k}:
-   the shared effect parameter editor on the cue's :cue-zone-patterns; Remove takes it
+   the shared effect parameter editor on the cue's :cue-reroutes; Remove takes it
    away."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
@@ -23,10 +23,10 @@
 
 (defn- content
   [{:keys [fx/context]}]
-  (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-pattern-editor)
+  (let [dialog-data (fx/sub-ctx context subs/dialog-data :reroute-editor)
         cue-key (:cue-key dialog-data)
         {:keys [effect-path] reroute :effect} (fx/sub-ctx context routing-subs/cue-reroute cue-key)
-        close {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor}]
+        close {:event/type :ui/close-dialog :dialog-id :reroute-editor}]
     {:fx/type :v-box
      :spacing 0
      :style-class "dialog-content"
@@ -36,7 +36,7 @@
      [(if reroute
         {:fx/type param-editor/effect-parameter-editor
          :v-box/vgrow :always
-         :domain :cue-zone-patterns
+         :domain :cue-reroutes
          :entity-key cue-key
          :effect-path effect-path
          :effect reroute
@@ -63,7 +63,7 @@
                    :style-class "button-secondary"
                    :tooltip {:fx/type :tooltip :text "Take the Reroute off this cue: its pictures stay in the places they're drawn into"}
                    :on-action (fn [_]
-                                (events/dispatch! {:event/type :zone-patterns/remove-cue-reroute :cue-key cue-key})
+                                (events/dispatch! {:event/type :reroute/remove-from-cue :cue-key cue-key})
                                 (events/dispatch! close))}
                   {:fx/type :button
                    :id "reroute-window-close"
@@ -72,14 +72,14 @@
                    :style-class "button-primary"
                    :on-action close}]}]}))
 
-(defn zone-pattern-editor-dialog
+(defn reroute-editor-dialog
   "A cue's Reroute window."
   [{:keys [fx/context]}]
-  (let [dialog-data (fx/sub-ctx context subs/dialog-data :zone-pattern-editor)
+  (let [dialog-data (fx/sub-ctx context subs/dialog-data :reroute-editor)
         cue-key (:cue-key dialog-data)
         cue-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
-     :dialog-id :zone-pattern-editor
+     :dialog-id :reroute-editor
      :title (window-title cue-key cue-name)
      :min-width 640
      :min-height 480

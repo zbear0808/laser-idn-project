@@ -243,10 +243,10 @@
   (into (into []
               (comp (filter chains/item-enabled?)
                     (filter #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))))
-                    (map (fn [fx] {:key [:zone-patterns :cue (:id fx)] :effect fx :timing timing-ctx})))
-              (:zone-patterns cue-chain))
+                    (map (fn [fx] {:key [:reroutes :cue (:id fx)] :effect fx :timing timing-ctx})))
+              (:reroutes cue-chain))
         (map (fn [{:keys [effect]}]
-               {:key [:zone-patterns :effects (:id effect)] :effect effect :timing global-ctx}))
+               {:key [:reroutes :effects (:id effect)] :effect effect :timing global-ctx}))
         zone-effects))
 
 (defn- run-zone-stage

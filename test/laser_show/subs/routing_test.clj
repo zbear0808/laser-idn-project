@@ -223,7 +223,7 @@
         in-use? #(fx/sub-ctx (context %) routing-subs/steps-in-use?)]
     (is (false? (in-use? s)) "a new show has none")
     (is (true? (in-use? (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}}))) "a cue's")
-    (is (false? (in-use? (assoc-in s [:chains :cue-chains [0 0]] {:items [] :zone-patterns [{:effect-id :reroute :params {:table {}}}]})))
+    (is (false? (in-use? (assoc-in s [:chains :cue-chains [0 0]] {:items [] :reroutes [{:effect-id :reroute :params {:table {}}}]})))
         "a cue's Reroute alone: nothing steps")))
 
 (deftest effect-ref-inputs-ignore-switching-test

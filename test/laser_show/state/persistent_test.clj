@@ -167,7 +167,7 @@
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
                   (assoc-in [:config :default-target] :auto/center)
-                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [reroute])
+                  (assoc-in [:chains :cue-chains [0 0] :reroutes] [reroute])
                   (assoc-in [:chains :cue-chains [1 0]] {:items [] :target-steps steps})
                   (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-reroute]}))
         _ (is (save! saved test-project-file))
@@ -664,7 +664,7 @@
                   (history/mark-clean))
         pin-a :auto.laser/projector-10-0-0-5-1
         pin-b :auto.laser/projector-10-0-0-57-1
-        zip (fn [n] (doto (java.io.File/createTempFile (str "pattern-pins-" n) ".zip") (.deleteOnExit)))
+        zip (fn [n] (doto (java.io.File/createTempFile (str "place-pins-" n) ".zip") (.deleteOnExit)))
         [zip-1 zip-2] [(zip 1) (zip 2)]
         places (fn [s] {:cue (get-in s [:chains :cue-chains [2 0] :target-steps])
                         :cell (get-in s [:chains :effect-chains [2 0] :items])})

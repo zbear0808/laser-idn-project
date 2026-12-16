@@ -160,7 +160,7 @@
 (def ^:private sp-cues
   [(assoc sp-shape-cue :name "Hit")
    (assoc sp-shape-cue :name "")
-   (assoc sp-shape-cue :name "Zoned" :zone-patterns [{:effect-id :reroute :enabled? true :params {:table {}}}])])
+   (assoc sp-shape-cue :name "Zoned" :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}])])
 
 (defn- sp-voice [rng voice run]
   {:kind :voice-start :voice voice :role (if (= :bed voice) :vibe voice) :run run

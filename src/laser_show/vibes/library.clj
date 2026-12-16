@@ -80,7 +80,7 @@
 
 (defn- cue-reroutes
   [cue]
-  (remove #(false? (:enabled? %)) (:zone-patterns cue)))
+  (remove #(false? (:enabled? %)) (:reroutes cue)))
 
 (defn- stage-reach
   [state {:keys [effect-id params]}]

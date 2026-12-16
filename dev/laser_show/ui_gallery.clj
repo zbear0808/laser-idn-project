@@ -12,7 +12,7 @@
             [laser-show.events.core :as events]
             [laser-show.probe :as probe]
             [laser-show.routing.step-grid :as step-grid]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.views.root :as root])
   (:import [java.awt Color Graphics2D]
@@ -92,8 +92,8 @@
   (-> state
       (update-in [:chains :cue-chains] dissoc [2 1])
       (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
-      (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                [(-> (zone-patterns/reroute-instance)
+      (assoc-in [:chains :cue-chains [0 0] :reroutes]
+                [(-> (reroute/instance)
                      (assoc :id a1-reroute-id)
                      (assoc-in [:params :table] {:auto/left :auto/right}))])
       (update-in [:chains :cue-chains [0 0]] dissoc :target)
@@ -175,8 +175,8 @@
     {:file "dialog-quantize-settings" :shot :dialog :dialog-id :quantize-settings
      :setup #(dispatch! {:event/type :timeline/open-quantize-settings})
      :about "The timeline's Quantize Settings"}
-    {:file "dialog-zone-pattern-editor" :shot :dialog :dialog-id :zone-pattern-editor
-     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+    {:file "dialog-reroute-editor" :shot :dialog :dialog-id :reroute-editor
+     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key [0 0]}})
      :about "Reroute window: A1's Reroute"}
     {:file "dialog-step-grid-editor" :shot :dialog :dialog-id :step-grid-editor
      :setup #(dispatch! {:event/type :step-grid/open :cue-key [0 0]})

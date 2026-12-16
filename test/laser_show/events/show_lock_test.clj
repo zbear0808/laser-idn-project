@@ -92,7 +92,7 @@
    {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :auto/left}
    {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
    {:event/type :timeline/set-cue-target :show-id timeline-u :target :auto/left}
-   {:event/type :zone-patterns/new-cell :col 5 :row 2}
+   {:event/type :reroute/new-cell :col 5 :row 2}
    {:event/type :zone-step/clear-control}
    {:event/type :step-grid/toggle :cue-key b1 :row :auto/left :step 1}
    {:event/type :step-grid/set-setting :cue-key b1 :param-key :rate :value 4.0}
@@ -667,21 +667,21 @@
   (let [rr {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [rr]})
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [rr])
+               (assoc-in [:chains :cue-chains [0 0] :reroutes] [rr])
                (history/mark-clean))]
     (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
                     :param-key :table :value {:auto/left :auto/odd}}
-                   {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+                   {:event/type :chain/update-param :domain :cue-reroutes :entity-key [0 0] :effect-path [0]
                     :param-key :table :value {}}
-                   {:event/type :zone-patterns/add-cue-reroute :cue-key [1 0]}
-                   {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}
-                   {:event/type :zone-patterns/new-cell :col 5 :row 2}]]
+                   {:event/type :reroute/add-to-cue :cue-key [1 0]}
+                   {:event/type :reroute/remove-from-cue :cue-key [0 0]}
+                   {:event/type :reroute/new-cell :col 5 :row 2}]]
       (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
         (let [s (run (lock s0) event)]
           (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
           (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
-    (doseq [event [{:event/type :chain/set-items :domain :cue-zone-patterns :entity-key [0 0] :items []}
+    (doseq [event [{:event/type :chain/set-items :domain :cue-reroutes :entity-key [0 0] :items []}
                    {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
                     :param-key :table :value {:auto/right :auto/left}}]]
       (testing (str (:event/type event) " on a Reroute: its own notice")
@@ -731,27 +731,27 @@
             "what was painted before the lock is one undo step")))))
 
 (deftest lock-classifies-reordered-modulator-target-test
-  (let [pattern-id #uuid "0000000a-0000-0000-0000-000000000001"
+  (let [reroute-id #uuid "0000000a-0000-0000-0000-000000000001"
         point-id #uuid "0000000a-0000-0000-0000-000000000002"
         wave {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
-        pattern {:id pattern-id :effect-id :reroute :enabled? true
+        reroute {:id reroute-id :effect-id :reroute :enabled? true
                  :params {:table {} :offset (assoc wave :min -4.0 :max 4.0)}}
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount wave}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
+               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [reroute point]})
                (history/mark-clean))
         edit (fn [type id param rendered-at & {:as more}]
                (merge {:event/type type :domain :effect-chains :entity-key [4 2] :effect-instance-id id
                        :param-key param :effect-path [rendered-at]}
                       more))
-        pattern-edits [(edit :modulator/update-param pattern-id :offset 1 :mod-param-key :max :fx/event 8.0)
-                       (edit :modulator/set-type pattern-id :offset 1 :mod-type :square :param-spec {:min -64.0 :max 64.0})
-                       (edit :modulator/toggle pattern-id :offset 1 :param-spec {:min -64.0 :max 64.0} :fx/event false)]
+        reroute-edits [(edit :modulator/update-param reroute-id :offset 1 :mod-param-key :max :fx/event 8.0)
+                       (edit :modulator/set-type reroute-id :offset 1 :mod-type :square :param-spec {:min -64.0 :max 64.0})
+                       (edit :modulator/toggle reroute-id :offset 1 :param-spec {:min -64.0 :max 64.0} :fx/event false)]
         point-edits [(edit :modulator/update-param point-id :amount 0 :mod-param-key :max :fx/event 0.9)
                      (edit :modulator/set-type point-id :amount 0 :mod-type :square :param-spec {:min 0.0 :max 3.0})
                      (edit :modulator/toggle point-id :amount 0 :param-spec {:min 0.0 :max 3.0} :fx/event false)]]
-    (doseq [event pattern-edits]
-      (testing (str "the pattern's " (:event/type event) ", now where the point effect was rendered")
+    (doseq [event reroute-edits]
+      (testing (str "the Reroute's " (:event/type event) ", now where the point effect was rendered")
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
         (let [effects (handle (lock s0) event)
               s (:state effects)]
@@ -759,23 +759,23 @@
           (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice])))
           (is (= #{:state :dispatch-later} (set (keys effects)))))))
     (doseq [event point-edits]
-      (testing (str "the point effect's " (:event/type event) ", now where the pattern was rendered")
+      (testing (str "the point effect's " (:event/type event) ", now where the Reroute was rendered")
         (let [s (run (lock s0) event)]
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
           (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
           (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
-          (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0]))
-              "on the point effect, where it is now: the pattern is untouched"))))))
+          (is (= reroute (get-in s [:chains :effect-chains [4 2] :items 0]))
+              "on the point effect, where it is now: the Reroute is untouched"))))))
 
 (deftest lock-classifies-reordered-colour-target-test
   (let [colour-id #uuid "0000000a-0000-0000-0000-0000000000c1"
         white {:red 1.0 :green 1.0 :blue 1.0}
-        pattern {:id #uuid "0000000a-0000-0000-0000-0000000000c2" :effect-id :reroute :enabled? true :params {:table {}}}
+        reroute {:id #uuid "0000000a-0000-0000-0000-0000000000c2" :effect-id :reroute :enabled? true :params {:table {}}}
         set-color {:id colour-id :effect-id :set-color :enabled? true :params white
                    :keyframe-modulator {:enabled? false :selected-keyframe 1
                                         :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern set-color]})
+               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [reroute set-color]})
                (history/mark-clean))
         base {:domain :effect-chains :entity-key [4 2] :effect-instance-id colour-id :effect-path [0] :color [0.0 0.5 1.0]}
         colour-of #(select-keys (get-in % [:chains :effect-chains [4 2] :items 1 :params]) [:red :green :blue])
@@ -783,47 +783,47 @@
                                [:red :green :blue])]
     (doseq [[event read] [[(assoc base :event/type :chain/update-color-param) colour-of]
                           [(assoc base :event/type :keyframe/update-color-param :keyframe-idx 1) frame-of]]]
-      (testing (str (:event/type event) ", the Set Color's, now where the pattern was rendered")
+      (testing (str (:event/type event) ", the Set Color's, now where the Reroute was rendered")
         (let [s (run (lock s0) event)]
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
           (is (= {:red 0.0 :green 0.5 :blue 1.0} (read s)) "on the Set Color, where it is now")
-          (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0])) "the pattern is untouched"))))))
+          (is (= reroute (get-in s [:chains :effect-chains [4 2] :items 0])) "the Reroute is untouched"))))))
 
 (deftest lock-classifies-reordered-parameter-target-test
-  (let [pattern-id #uuid "0000000a-0000-0000-0000-0000000000e1"
+  (let [reroute-id #uuid "0000000a-0000-0000-0000-0000000000e1"
         point-id #uuid "0000000a-0000-0000-0000-0000000000e2"
-        pattern {:id pattern-id :effect-id :reroute :enabled? true :params {:table {} :rate 1.0}}
+        reroute {:id reroute-id :effect-id :reroute :enabled? true :params {:table {} :rate 1.0}}
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount 1.0}}
         s0 (-> (starter)
-               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [pattern point]})
+               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [reroute point]})
                (history/mark-clean))
         edit (fn [type id rendered-at & {:as more}]
                (merge {:event/type type :domain :effect-chains :entity-key [4 2] :effect-instance-id id
                        :effect-path [rendered-at]}
                       more))
-        pattern-edits [(edit :chain/update-param pattern-id 1 :param-key :rate :value 2.0)
-                       (edit :chain/update-param-from-text pattern-id 1 :param-key :rate :min -8.0 :max 8.0 :is-int? false
+        reroute-edits [(edit :chain/update-param reroute-id 1 :param-key :rate :value 2.0)
+                       (edit :chain/update-param-from-text reroute-id 1 :param-key :rate :min -8.0 :max 8.0 :is-int? false
                              :text "2")
-                       (edit :keyframe/toggle-enabled pattern-id 1 :enabled? true)]
+                       (edit :keyframe/toggle-enabled reroute-id 1 :enabled? true)]
         point-edits [(edit :chain/update-param point-id 0 :param-key :amount :value 0.5)
                      (edit :chain/update-param-from-text point-id 0 :param-key :amount :min 0.0 :max 3.0 :is-int? false
                            :text "0.5")
                      (edit :keyframe/toggle-enabled point-id 0 :enabled? true)]]
-    (doseq [event pattern-edits]
-      (testing (str "the pattern's " (:event/type event) ", now where the point effect was rendered")
+    (doseq [event reroute-edits]
+      (testing (str "the Reroute's " (:event/type event) ", now where the point effect was rendered")
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
         (let [s (run (lock s0) event)]
           (is (= (lock s0) (without-notices s)) "locked, only the notice")
           (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
     (doseq [event point-edits]
-      (testing (str "the point effect's " (:event/type event) ", now where the pattern was rendered")
+      (testing (str "the point effect's " (:event/type event) ", now where the Reroute was rendered")
         (let [s (run (lock s0) event)]
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
           (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
           (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
-          (is (= pattern (get-in s [:chains :effect-chains [4 2] :items 0]))
-              "on the point effect, where it is now: the pattern is untouched"))))
-    (testing "a cue item's effect's edit goes through, as before: a cue's items aren't patterns"
+          (is (= reroute (get-in s [:chains :effect-chains [4 2] :items 0]))
+              "on the point effect, where it is now: the Reroute is untouched"))))
+    (testing "a cue item's effect's edit goes through, as before: a cue's items aren't Reroutes"
       (let [p #uuid "0000000a-0000-0000-0000-0000000000e3"
             s1 (-> (starter)
                    (assoc-in [:chains :cue-chains [0 0] :items 0 :id] p)

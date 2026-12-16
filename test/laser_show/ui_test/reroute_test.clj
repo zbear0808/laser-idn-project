@@ -1,4 +1,4 @@
-(ns laser-show.ui-test.zone-patterns-test
+(ns laser-show.ui-test.reroute-test
   "Reroute: the Zone tab and an empty effects cell's menu, a Reroute cell's table, the
    cue's Reroute chip and window, Undo in the window and the show lock there; texts are
    asserted through the fns that make them."
@@ -12,7 +12,7 @@
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor])
+            [laser-show.views.components.reroute-editor :as reroute-editor])
   (:import [javafx.scene Node]
            [javafx.scene.control Labeled MenuItem ScrollPane]
            [javafx.scene.layout Region]))
@@ -110,7 +110,7 @@
     (is (= "Edit Reroute" (history/undo-label (:history (state/get-raw-state)))) "each edit an undo step")
     (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
     (testing "the cell's tooltip says what it moves"
-      (ui/wait-for! #(= (zone-pattern-editor/reroute-cell-tooltip {:table {:auto/center :auto/even}} (zone-names))
+      (ui/wait-for! #(= (reroute-editor/reroute-cell-tooltip {:table {:auto/center :auto/even}} (zone-names))
                         (cell-tooltip 3 1)))
       (is (= "Reroute: Center → Even" (cell-tooltip 3 1))))))
 
@@ -142,7 +142,7 @@
 
 (def ^:private reroute-title "Reroute — Cue A1 \"Beams\"")
 
-(defn- cue-reroute [] (some #(when (= :reroute (:effect-id %)) %) (:zone-patterns (cue 0 0))))
+(defn- cue-reroute [] (some #(when (= :reroute (:effect-id %)) %) (:reroutes (cue 0 0))))
 
 (defn- reroute-chip-text []
   (ui/on-fx-thread #(some-> ^Labeled (first (ui/query-all "#cue-reroute-chip")) .getText)))
@@ -170,18 +170,18 @@
       (ui/wait-for! #(= {:auto/left :auto/odd} (get-in (cue-reroute) [:params :table])))
       (ui/wait-for! #(= "Left → Odd" (reroute-chip-text))))
     (testing "a second click opens the one it has"
-      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :reroute-editor})
       (ui/wait-for! #(not (ui/window-showing? reroute-title)))
       (ui/click! robot "#cue-reroute-chip")
       (ui/wait-for! #(ui/window-showing? reroute-title))
-      (is (= 1 (count (filter #(= :reroute (:effect-id %)) (:zone-patterns (cue 0 0)))))))
+      (is (= 1 (count (filter #(= :reroute (:effect-id %)) (:reroutes (cue 0 0)))))))
     (testing "Remove in its window takes the Reroute away"
-      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :reroute-editor})
       (ui/click! robot "#cue-reroute-chip")
       (ui/wait-for! #(ui/window-showing? reroute-title))
       (ui/click! robot "#reroute-window-remove")
       (ui/wait-for! #(nil? (cue-reroute)))
-      (is (nil? (:zone-patterns (cue 0 0))) "the last one: the key goes")
+      (is (nil? (:reroutes (cue 0 0))) "the last one: the key goes")
       (ui/wait-for! #(not (ui/window-showing? reroute-title)))
       (ui/wait-for! #(= "None" (reroute-chip-text))))))
 
@@ -206,7 +206,7 @@
         push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode codes)) (ui/sync-fx!))]
     (lasers! 3)
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-    (events/dispatch! {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key [0 0]})
     (ui/wait-for! #(ui/window-showing? reroute-title))
     (ui/wait-for! #(some? (ui/query "#reroute-add-row")))
     (ui/scroll-into-view! "#reroute-add-row")
@@ -226,7 +226,7 @@
         undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
     (lasers! 3)
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-    (events/dispatch! {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key [0 0]})
     (ui/wait-for! #(ui/window-showing? reroute-title))
     (ui/wait-for! #(some? (ui/query "#reroute-add-row")))
     (show-lock/lock! true)

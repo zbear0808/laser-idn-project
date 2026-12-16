@@ -10,12 +10,12 @@
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene Node]
            [javafx.scene.input DragEvent MouseEvent MouseButton TransferMode]))
@@ -327,16 +327,16 @@
   {:fx/type :menu-item
    :id "new-reroute-cell"
    :text "New Reroute cell"
-   :on-action {:event/type :zone-patterns/new-cell :col col :row row}})
+   :on-action {:event/type :reroute/new-cell :col col :row row}})
 
 (defn- effect-lines
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
-    (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
+    (when (some #(contains? reroute/zone-stage-ids (:effect-id %)) effects)
       (let [names (fx/sub-ctx context routing-subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
                 (case effect-id
-                  :reroute (zone-pattern-editor/reroute-cell-tooltip params names)
+                  :reroute (reroute-editor/reroute-cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
 

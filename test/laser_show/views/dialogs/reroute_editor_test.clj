@@ -1,17 +1,17 @@
-(ns laser-show.views.dialogs.zone-pattern-editor-test
+(ns laser-show.views.dialogs.reroute-editor-test
   "The Reroute window's and the steps window's titles, for a grid cue
    and for a show (plans/2026-11-25-timeline-shows/05@f4086ea1 §4.11)."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
+            [laser-show.views.dialogs.reroute-editor :as reroute-dialog]))
 
 (def u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
 (deftest window-title-test
-  (is (= "Reroute — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title [0 0] "Beams")))
-  (is (= "Reroute — Cue B3" (zone-pattern-dialog/window-title [2 1] nil)))
-  (is (= "Reroute — Show \"Intro\"" (zone-pattern-dialog/window-title [:show u] "Intro")))
-  (is (= "Reroute — Show \"Untitled\"" (zone-pattern-dialog/window-title [:show u] nil))))
+  (is (= "Reroute — Cue A1 \"Beams\"" (reroute-dialog/window-title [0 0] "Beams")))
+  (is (= "Reroute — Cue B3" (reroute-dialog/window-title [2 1] nil)))
+  (is (= "Reroute — Show \"Intro\"" (reroute-dialog/window-title [:show u] "Intro")))
+  (is (= "Reroute — Show \"Untitled\"" (reroute-dialog/window-title [:show u] nil))))
 
 (deftest step-grid-window-title-test
   (is (= "Steps — Cue A1 \"Beams\"" (step-grid-editor/window-title [0 0] "Beams")))

@@ -6,14 +6,14 @@
 (defn chain-config
   "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain
    at entity-key: :effect-chains, :cue-chains, :projector-effects, or inside a
-   cue (:timeline-items, :timeline-tracks, :cue-zone-patterns, by playback key)."
+   cue (:timeline-items, :timeline-tracks, :cue-reroutes, by playback key)."
   [domain entity-key]
   (let [base-path (case domain
-                    (:timeline-items :timeline-tracks :cue-zone-patterns) (shows/cue-path entity-key)
+                    (:timeline-items :timeline-tracks :cue-reroutes) (shows/cue-path entity-key)
                     [:chains domain entity-key])]
     {:items-path (conj base-path (case domain
                                    :timeline-tracks :tracks
-                                   :cue-zone-patterns :zone-patterns
+                                   :cue-reroutes :reroutes
                                    :items))
      :metadata-path base-path
      :ui-path (case domain
@@ -22,7 +22,7 @@
                 :projector-effects [:ui :projector-effect-ui-state entity-key]
                 :timeline-items [:ui :dialogs :timeline-cue-editor :effect-ui :items]
                 :timeline-tracks [:ui :dialogs :timeline-cue-editor :effect-ui :tracks]
-                :cue-zone-patterns [:ui :dialogs :zone-pattern-editor])
+                :cue-reroutes [:ui :dialogs :reroute-editor])
      :domain domain
      :entity-key entity-key}))
 

@@ -513,7 +513,7 @@
                       :history (select-keys (:history s) [:undo-stack :redo-stack])
                       :dirty? (get-in s [:project :dirty?])})
         reaction {:event/type :effects/new-reaction :col 2 :row 1 :kind :step-colour}
-        reroute {:event/type :zone-patterns/new-cell :col 2 :row 1}
+        reroute {:event/type :reroute/new-cell :col 2 :row 1}
         seeded #(history/mark-clean (assoc-in (clean-state) [:chains :effect-chains [2 1]] %))]
     (testing "both New menus, chosen while [2 1] was empty, find a disabled tree there: nothing happens"
       (let [s0 (seeded tree)]

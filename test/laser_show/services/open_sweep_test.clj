@@ -50,7 +50,7 @@
   #{[:show-clock] [:routing] [:show-clock-status] [:vibe-step]})
 
 (def ^:private zone-stage-keys
-  #{[:zone-patterns :cue cue-reroute-id] [:zone-patterns :effects cell-reroute-id]})
+  #{[:reroutes :cue cue-reroute-id] [:reroutes :effects cell-reroute-id]})
 
 (def ^:private tick-times-ns [0 100000000 1000000000 4000000000])
 
@@ -86,7 +86,7 @@
                                                                             :edge-behavior :clamp :normalize? true
                                                                             :keyframes [{:position 0.0 :params {:x 0.0}}
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
-                          :zone-patterns [(sweep-reroute cue-reroute-id)]})
+                          :reroutes [(sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :cue-chains [3 2]] {:items [(cue-chains/create-preset-instance :circle)]
                                                       :target-steps {:rows [:auto/left :graphics :crowd]
@@ -177,7 +177,7 @@
         (is (every? (fn [kind] (some #(str/includes? % kind) (keys swept)))
                     ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]" "[:automation true]"
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
-                     ":zone-patterns :i :params :table :auto/right"
+                     ":reroutes :i :params :table :auto/right"
                      ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
                      ":keyframe-modulator :period"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"

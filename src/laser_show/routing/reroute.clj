@@ -1,11 +1,11 @@
-(ns laser-show.routing.zone-patterns
+(ns laser-show.routing.reroute
   "Reroute, the model; zone-remap is its stage. Pure. One effect, :reroute,
-   a fixed {from to} table of refs, on a cue's :zone-patterns or an effects
+   a fixed {from to} table of refs, on a cue's :reroutes or an effects
    cell."
   (:require [laser-show.common.util :as u]
             [laser-show.routing.zone-remap :as zone-remap]))
 
-(def reroute-parameters
+(def parameters
   "The :reroute effect's parameters: its {from to} table of refs, which no
    modulator or keyframe animation changes."
   [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
@@ -27,20 +27,20 @@
              table)
       table)))
 
-(defn reroute-instance
+(defn instance
   "A new Reroute, as an effect instance (no :id yet): an empty table."
   []
   {:effect-id :reroute
    :enabled? true
-   :params (u/map-into :key :default reroute-parameters)})
+   :params (u/map-into :key :default parameters)})
 
 (defn stage-index
-  "Where a cue's first Reroute is among items (its :zone-patterns): the
+  "Where a cue's first Reroute is among items (its :reroutes): the
    index the Reroute chip and window edit, or nil."
   [items]
   (u/index-where #(= :reroute (:effect-id %)) items))
 
-(defn reroute-reach
+(defn reach
   "Every ref a Reroute can send content to: the to of each entry of its
    :table that moves a picture, over every ref."
   [params]

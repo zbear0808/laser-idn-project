@@ -432,7 +432,7 @@
                                                   [4 1] {:active? false :items [{:effect-id :reroute
                                                                                  :params {:table {:auto.laser/projector-10-0-0-57-1 :all}}}]}})
               (assoc-in [:chains :cue-chains [6 0]] {:items [{:id "i60" :type :preset :preset-id :circle :target :auto/left}]
-                                                     :zone-patterns [{:effect-id :reroute :params {:table {:group-upstage :auto/left}}}]}))
+                                                     :reroutes [{:effect-id :reroute :params {:table {:group-upstage :auto/left}}}]}))
         report (rig-file/match-report s hardware friday-calibration)]
     (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 0}
             {:group-id :graphics :name "Graphics" :cues 2 :effect-cells 0 :shows 0 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}
