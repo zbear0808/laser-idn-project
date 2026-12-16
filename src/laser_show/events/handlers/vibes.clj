@@ -60,7 +60,8 @@
 (defn- handle-window-focus
   [{focused? :fx/event}]
   (if (= false focused?)
-    {:dispatch {:event/type :vibe/release-all :only :pad}}
+    {:dispatch-n [{:event/type :vibe/release-all :only :pad}
+                  {:event/type :trigger/retire :source :pad}]}
     {}))
 
 (defn- handle-clear-control
