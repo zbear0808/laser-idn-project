@@ -161,6 +161,11 @@
             tick-times-ns)
       (not-empty (filterv (some-fn darkening-keys zone-stage-keys) (keys (output-errors/snapshot))))))
 
+(defn- trouble-or-a-dark-cue
+  [st]
+  (or (trouble st)
+      (not-empty (filterv #(= :render (first %)) (keys (output-errors/snapshot))))))
+
 (deftest every-saved-number-made-bad-keeps-the-clock-running-test
   (with-redefs [mtc/decoder (constantly {:synced? true :heard-ns 0 :anchor-ns 0 :anchor-seconds 3602.0 :fps 25 :direction :forward})
                 djlink/positions (constantly {1 {:ms 2000 :at-ns 0 :pitch 1.0 :playing? true :precise? true}})]
@@ -201,8 +206,11 @@
                       [b r]))
             "an ILDA clip's file made bad costs only its own cue")
         (is (empty? (for [b [nil "x" 7 {:rows 7 :steps "x"} {:rows [:auto/left] :steps [7 [8] nil]} {:rate {:type :sine}}
-                             {:rows [:auto/left] :steps [[:auto/left]] :step-on "hit" :clock 3 :restart-on 9}]
-                          :let [r (trouble (play (persistent/apply-loaded-project
+                             {:rows [:auto/left] :steps [[:auto/left]] :step-on "hit" :clock 3 :restart-on 9}
+                             {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1e300}
+                             {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate -1e300}
+                             {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :offset 1e19}]
+                          :let [r (trouble-or-a-dark-cue (play (persistent/apply-loaded-project
                                                   base (assoc-in files ["content.edn" :chains :cue-chains [3 2] :target-steps] b)
                                                   "/tmp/x.zip")))]
                           :when r]

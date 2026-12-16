@@ -31,6 +31,11 @@
    sources (and the Zone step key, :zone-step)."
   (into [:clock] pulses/sources))
 
+(def ^:private rate-min -8.0)
+(def ^:private rate-max 8.0)
+(def ^:private offset-min -64.0)
+(def ^:private offset-max 64.0)
+
 (def ^:private source-words
   (dissoc modulators/source-labels :own))
 
@@ -38,10 +43,10 @@
   "The steps' settings the window's toolbar sets, as param specs: Rate and
    Offset numbers in their ranges, Step on, Count from and Restart on
    choices."
-  [{:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate defaults)}
+  [{:key :rate :label "Rate" :type :float :min rate-min :max rate-max :default (:rate defaults)}
    {:key :step-on :label "Step on" :type :choice :choices step-sources
     :labels (assoc source-words :clock "The beat") :default (:step-on defaults)}
-   {:key :offset :label "Offset" :type :float :min -64.0 :max 64.0 :default (:offset defaults)}
+   {:key :offset :label "Offset" :type :float :min offset-min :max offset-max :default (:offset defaults)}
    {:key :clock :label "Count from" :type :choice :choices [:cue :global]
     :labels {:cue "the cue's start" :global "the show's beats"} :default (:clock defaults)}
    {:key :restart-on :label "Restart on" :type :choice :choices (into [:own] pulses/sources)
@@ -79,14 +84,16 @@
     (if (keyword? s) s (:step-on defaults))))
 
 (defn rate
-  "The steps' :rate as a double, defaults' when it isn't a finite number."
+  "The steps' :rate as a double clamped to Rate's range (settings),
+   defaults' when it isn't a finite number."
   ^double [ts]
-  (cue-timing/finite-or (:rate ts) (:rate defaults)))
+  (cue-timing/finite-in (:rate ts) rate-min rate-max (:rate defaults)))
 
 (defn offset
-  "The steps' :offset as a double, defaults' when it isn't a finite number."
+  "The steps' :offset as a double clamped to Offset's range (settings),
+   defaults' when it isn't a finite number."
   ^double [ts]
-  (cue-timing/finite-or (:offset ts) (:offset defaults)))
+  (cue-timing/finite-in (:offset ts) offset-min offset-max (:offset defaults)))
 
 (defn step-index
   "The step at t: ⌊offset + rate·t + 1e-9⌋ (vibe Phase 8: the allowance
