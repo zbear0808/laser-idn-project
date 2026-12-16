@@ -162,8 +162,9 @@
         keyframes))
 
 (defn- create-spatial-keyframe-params
-  [keyframe-mod effect-def]
-  (let [ks (extract-keyframe-param-keys keyframe-mod)
+  [keyframe-mod effect-def context]
+  (let [phase (kf/scroll-phase keyframe-mod context)
+        ks (extract-keyframe-param-keys keyframe-mod)
         specs (u/map-into :key (:parameters effect-def))
         raw (sort-by :position (get keyframe-mod :keyframes []))
         keyframes (as-the-editor-shows raw ks specs)
@@ -174,7 +175,7 @@
                         animates? (and (every? #(number? (get-in % [:params k])) keyframes)
                                        (or (nil? spec) (and (numeric-param? spec) (first-of raw k number?))))]
                     (cond
-                      animates? [k {:type :unified-keyframe-param :keyframe-mod shown :param-key k :active? true}]
+                      animates? [k {:type :unified-keyframe-param :keyframe-mod shown :param-key k :phase phase :active? true}]
                       (numeric-param? spec) nil
                       :else (when-let [[v] (first-of keyframes k any?)] [k v])))))
           ks)))
@@ -278,7 +279,7 @@
                 spatial-driver? (and keyframe-enabled?
                                      (mod/keyframe-modulator-requires-per-point? effect-instance))
                 user-params (cond
-                              spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
+                              spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def (mod-context frame-ctx time-ms bpm))
                               keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
                               :else (:params effect-instance))
                 user-params (automated user-params effect-instance effect-def (:timing-ctx frame-ctx))
