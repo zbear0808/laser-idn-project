@@ -14,7 +14,8 @@
    {:id :wave :label "Wave"}
    {:id :beam :label "Beam"}
    {:id :ilda :label "ILDA"}
-   {:id :text :label "Text"}])
+   {:id :text :label "Text"}
+   {:id :abstract :label "Abstract"}])
 
 (def ^:private presets-by-category
   (group-by :category (remove #(= :ilda (:category %)) presets/all-presets)))
