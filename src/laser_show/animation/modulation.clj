@@ -4,6 +4,7 @@
    context, each kept in its parameter's range once bound to it. The
    evaluators are in modulator-evaluators, the types in modulators."
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulator-evaluators :as mod-eval]
    [laser-show.animation.modulator-registry :as reg]
@@ -70,8 +71,7 @@
   [config]
   (and (map? config)
        (contains? mod-eval/spread-compilers (:type config))
-       (let [v (:spread config)]
-         (and (number? v) (Double/isFinite (double v)) (not (zero? (double v)))))
+       (not (zero? (cue-timing/finite-or (:spread config) 0.0)))
        (reg/active-modulator? config)))
 
 (defn reads-time-per-point?
@@ -152,15 +152,13 @@
   [v type k context]
   (let [default (get (reg/get-defaults type) k)]
     (if (and (knob? v) (not-any? map? (vals v)))
-      (let [r (resolve-param v context)]
-        (if (and (number? r) (Double/isFinite (double r))) r default))
+      (if-let [r (cue-timing/finite (resolve-param v context))] r default)
       default)))
 
 (defn with-knobs
-  "config with each setting that follows a knob (a MIDI CC, OSC or Fader
-   config, one level deep) at the knob's value in context; anything else
-   there that isn't a number, or a knob that reads NaN, at the setting's
-   registry default. config itself (identical?) when none needs it."
+  "config with each knob setting at its knob's value in context (one level
+   deep); anything else there but a number, or a knob reading NaN, at the
+   setting's registry default. config itself (identical?) when none needs it."
   [config context]
   (if (knobbed? config)
     (let [type (:type config)]
@@ -211,11 +209,9 @@
   (update-vals params #(resolve-param % context)))
 
 (defn compile-per-point-modulator
-  "(fn [^double x ^double y ^long idx] value) compiled from a per-point
-   modulator config for point-count points, with its registry defaults and in
-   its bounded range; context is the frame's base context (make-base-context),
-   which only one that reads-time-per-point? needs (nil for the rest), timed
-   from :restart-on's newest press. nil when its type has no compiler."
+  "(fn [^double x ^double y ^long idx] value) of per-point config over
+   point-count points, defaults filled, knobs read, bounded; context is the
+   frame's base context, nil unless it reads-time-per-point?. nil: no compiler."
   [config point-count context]
   (when-let [compiler (reg/get-compiler (:type config))]
     (let [full-config (with-knobs (with-defaults config) context)

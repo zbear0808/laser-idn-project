@@ -476,9 +476,8 @@
 
 (defn step
   "{:runtime r :reports [event …]}: show time one tick on at now-ms, from app
-   state and inputs' :timecode, :djlink, :faders, :live and :input-values (a
-   cue's Speed knob). Pure: it reads no clock and makes no random id; a run or
-   follower that throws stays put."
+   state and inputs' :timecode :djlink :faders :live :input-values. Pure: no
+   clock read, no random id; a run or follower that throws stays put."
   [runtime state inputs now-ms]
   (let [bpm (ex/bpm state)
         rt (-> runtime

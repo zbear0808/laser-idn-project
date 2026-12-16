@@ -1,11 +1,9 @@
 (ns laser-show.events.handlers.modulator
   "Modulator events: :modulator/toggle, set-type, update-param and
-   update-static-value, each with :domain :entity-key :param-key and naming its
-   effect by instance, reading the param as stored now. A field edit changes
-   its own field only, so two edits of one render both stay; a gone effect,
-   keyframes on, another kind or bad input do nothing ({}). With :mod-field,
-   toggle, set-type and update-param edit the knob (a MIDI CC, OSC or Fader)
-   in that setting of the param's modulator instead."
+   update-static-value, each naming its effect by instance (:domain :entity-key
+   :param-key), and with :mod-field the knob in that setting instead. A field
+   edit changes its own field only, so two edits of one render both stay; a gone
+   effect, keyframes on, another kind or bad input do nothing ({})."
   (:require
    [clojure.string :as str]
    [clojure.tools.logging :as log]
@@ -90,9 +88,8 @@
 
 (defn- knob-range
   [{:keys [outer]} mod-field param-spec]
-  (if (contains? #{:min :max} mod-field)
-    {:min (or (:min param-spec) -10.0) :max (or (:max param-spec) 10.0)}
-    (select-keys (u/seek #(= mod-field (:key %)) (reg/get-params (:type outer))) [:min :max])))
+  (cond-> (select-keys (u/seek #(= mod-field (:key %)) (reg/get-params (:type outer))) [:min :max])
+    (contains? #{:min :max} mod-field) (merge (select-keys param-spec [:min :max]))))
 
 (defn- same?
   [old new]

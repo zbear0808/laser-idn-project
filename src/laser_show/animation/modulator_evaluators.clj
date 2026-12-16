@@ -4,6 +4,7 @@
    each (fn [config point-count context] (fn [x y idx] value)); modulators
    registers them, modulation evaluates them."
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.keyframes :as kf]
@@ -78,10 +79,9 @@
 (def ^:private ^:const two-pi (* 2.0 Math/PI))
 
 (defn position-fn
-  "(fn ^double [x y idx]), a point's 0..1 place by across over point-count
-   points: :points idx / max(1, n - 1), :x and :y (v + 1) / 2, :radius its
-   distance over √2 (at most 1), :angle atan2 turned to 0..1; anything else
-   reads as :points."
+  "(fn ^double [x y idx]), a point's 0..1 place by across: :points idx / max(1,
+   n - 1) of point-count, :x and :y (v + 1) / 2, :radius distance / √2 (at most
+   1), :angle atan2 turned to 0..1; anything else reads as :points."
   [across point-count]
   (case across
     :x (fn ^double [^double x ^double _y ^long _idx] (/ (+ x 1.0) 2.0))
@@ -127,10 +127,7 @@
 
 (defn- spread-of
   ^double [config]
-  (let [v (:spread config)]
-    (if (number? v)
-      (let [d (double v)] (if (Double/isFinite d) d 0.0))
-      0.0)))
+  (cue-timing/finite-or (:spread config) 0.0))
 
 (defn- point-offset
   ^double [config {:keys [x y point-index point-count]}]
