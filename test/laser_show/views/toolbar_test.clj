@@ -87,15 +87,11 @@
     (is (= "Open a stream to every laser that is on." (desc/tooltip off "stream-btn")))
     (is (= "Stop streaming" (:text (desc/by-id on "stream-btn"))) "not the transport's Stop")
     (is (= (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
+                "E-STOP (Esc) goes dark at once and keeps the streams open.")
            (desc/tooltip on "stream-btn")))))
 
-(deftest transport-tooltips-say-which-stop-test
-  (let [s0 (desc/starter-state)
-        tip #(desc/tooltip (desc/main-window %1 :grid) %2)]
-    (is (= "Play · Space" (tip s0 "play-btn")))
-    (is (= "Stop · Space. The cues wait for ▶; a cue you start next plays on its own. Test patterns go off."
-           (tip (assoc-in s0 [:playback :playing?] true) "stop-btn")))
-    (is (= "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back."
-           (tip (assoc-in s0 [:vibe-runtime :blackout?] true) "play-btn"))
-        "during BLACKOUT ▶ waits, and says what brings the light back")))
+(deftest the-toolbar-has-no-play-button-test
+  (let [tree (desc/main-window (desc/starter-state) :grid)]
+    (is (nil? (desc/by-id tree "play-btn")))
+    (is (nil? (desc/by-id tree "stop-btn")))
+    (is (= {:event/type :transport/retrigger} (:on-action (desc/by-id tree "retrigger-btn"))))))

@@ -1,7 +1,7 @@
 (ns laser-show.vibes.watchdog
   "The stuck-key guard: a role held :max-hold-secs or longer is let go of as if released.
    HIT, ACCENT and FLASH are timed by their pulses' age on the show clock, which never times
-   a press held across a clock restart and drops tick gaps over 1 s; VIBE and BLACKOUT by
+   a press held across a clock restart and drops tick gaps over 1 s; VIBE and E-STOP by
    their hold's :at on the wall clock. Pure: the show clock asks due each tick; engine/release asks stuck?
    before it lets go."
   (:require [laser-show.animation.cue-timing :as cue-timing]
@@ -29,18 +29,18 @@
 
 (defn due
   "nil, or a :vibe/release :reason :watchdog report (with :pulse id) per HIT,
-   ACCENT and FLASH press held limit-ms in pulses, and one for a VIBE or a
-   BLACKOUT held that long by now-ms. Allocates nothing while no key is down."
+   ACCENT and FLASH press held limit-ms in pulses, and one for a VIBE or an
+   E-STOP held that long by now-ms. Allocates nothing while no key is down."
   [state now-ms pulses]
-  (let [{:keys [vibe blackout]} (-> state :vibe-runtime :held)]
-    (when (or vibe blackout (any-pulse-held? state))
+  (let [{:keys [vibe estop]} (-> state :vibe-runtime :held)]
+    (when (or vibe estop (any-pulse-held? state))
       (let [limit (limit-ms state)]
         (not-empty
          (into (cond-> []
                  (and vibe (expired? (double now-ms) limit (:at vibe)))
                  (conj {:event/type :vibe/release :role :vibe :reason :watchdog})
-                 (and blackout (expired? (double now-ms) limit (:at blackout)))
-                 (conj {:event/type :vibe/release :role :blackout :reason :watchdog}))
+                 (and estop (expired? (double now-ms) limit (:at estop)))
+                 (conj {:event/type :vibe/release :role :estop :reason :watchdog}))
                (for [role pulse-roles
                      :let [{:keys [id held?]} (-> state :playback :pulses (get role))
                            {seen-held? :held? :keys [ms]} (get pulses role)]

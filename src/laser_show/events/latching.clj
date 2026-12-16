@@ -1,46 +1,77 @@
 (ns laser-show.events.latching
-  "The kill latch's dispatch side: latching wraps the app's dispatch, which
-   views and events/dispatch! both go through, on the dispatching thread. A
-   BLACKOUT press or Stop streaming engages backend.dark-latch before it is
-   queued; a release or Stream goes on stamped :dark-latch/gen."
+  "The kill latch's dispatch side: latching wraps the app's dispatch (views and events/dispatch!), on
+   the dispatching thread. An E-STOP or BLACKOUT press, or Stop streaming, engages backend.dark-latch
+   before it is queued; an E-STOP release or Stream goes on stamped :dark-latch/gen. A BLACKOUT press
+   goes on with :dark-latch/blackout, the generation it engaged: wrap-latch-gen writes it to the last
+   state of its chain, and the show clock releases it once it has published a tick of that state."
   (:require [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.events.handlers.vibes :as vibes]
             [laser-show.state.core :as state]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.library :as library]))
 
-(defn engages?
-  "Does event, as dispatched, engage the latch? BLACKOUT on, a BLACKOUT press
-   (a pad's pointer, or an input bound to BLACKOUT in state now), and Stop
-   streaming. Pure."
-  [state {:keys [event/type role] :as event}]
+(defn- pressed-role
+  [{:keys [event/type role] :as event}]
   (case type
-    (:vibe/blackout-on :idn/stop-multi-streaming) true
-    :vibe/press (= :blackout role)
-    :vibe/pointer (and (= :blackout role) (= :press (vibes/pointer-action (:fx/event event))))
+    :vibe/press role
+    :vibe/pointer (when (= :press (vibes/pointer-action (:fx/event event))) role)
+    nil))
+
+(defn engages
+  "What event, as dispatched, engages the latch for, from state now: :estop (E-STOP on, its button's
+   press), :blackout (a BLACKOUT press: a pad's or the toolbar's pointer, or an input bound to
+   BLACKOUT), :stream (Stop streaming), or nil. Pure."
+  [state {:keys [event/type] :as event}]
+  (case type
+    :vibe/estop-on :estop
+    :idn/stop-multi-streaming :stream
+    (:vibe/press :vibe/pointer) (#{:estop :blackout} (pressed-role event))
     :trigger/input (let [input (:input-event event)]
-                     (and (bindings/pressed? input)
-                          (library/binds-role? (bindings/configured-action state input) :blackout)))
-    false))
+                     (when (and (bindings/pressed? input)
+                                (library/binds-role? (bindings/configured-action state input) :blackout))
+                       :blackout))
+    nil))
 
 (defn stamps?
   "Is event one that may release the latch, so stamped with the generation
-   at its dispatch? A BLACKOUT release (a pad's pointer, or any input's
-   release), and Stream. Pure."
+   at its dispatch? An E-STOP release (its button's pointer) and Stream. Pure."
   [{:keys [event/type role] :as event}]
   (case type
-    :vibe/release (= :blackout role)
-    :vibe/pointer (and (= :blackout role) (= :release (vibes/pointer-action (:fx/event event))))
-    :trigger/input (bindings/released? (:input-event event))
+    :vibe/release (= :estop role)
+    :vibe/pointer (and (= :estop role) (= :release (vibes/pointer-action (:fx/event event))))
     :idn/start-multi-streaming true
     false))
 
 (defn latching
   "dispatch with the latch first, on the calling thread: an event that stamps?
-   goes on with :dark-latch/gen; one that engages? engages it, then goes on."
+   goes on with :dark-latch/gen; one that engages engages it, then goes on,
+   a BLACKOUT press with :dark-latch/blackout."
   [dispatch]
   (fn [event]
-    (cond
-      (stamps? event) (dispatch (assoc event :dark-latch/gen (dark-latch/generation)))
-      (engages? (state/get-raw-state) event) (do (dark-latch/engage!) (dispatch event))
-      :else (dispatch event))))
+    (if (stamps? event)
+      (dispatch (assoc event :dark-latch/gen (dark-latch/generation)))
+      (case (engages (state/get-raw-state) event)
+        nil (dispatch event)
+        :blackout (dispatch (assoc event :dark-latch/blackout (dark-latch/engage!)))
+        (do (dark-latch/engage!) (dispatch event))))))
+
+(defn- carry-blackout
+  [result gen]
+  (cond-> result
+    (:dispatch result) (assoc-in [:dispatch :dark-latch/blackout] gen)
+    (seq (:dispatch-n result)) (update :dispatch-n #(conj (pop (vec %)) (assoc (peek (vec %)) :dark-latch/blackout gen)))))
+
+(defn wrap-latch-gen
+  "handler whose result, for an event with :dark-latch/blackout, passes the generation on to what it
+   dispatches, or else holds it at [:vibe-runtime :latch-gen] for the show clock to release once E-STOP
+   is off: the chain's last state has it, whatever its handlers did. Outermost in the pipeline."
+  [handler]
+  (fn [{:keys [state] :as event}]
+    (let [result (handler event)
+          gen (:dark-latch/blackout event)
+          s (if (contains? result :state) (:state result) state)]
+      (cond
+        (not (int? gen)) result
+        (or (:dispatch result) (seq (:dispatch-n result))) (carry-blackout result gen)
+        (some? s) (assoc result :state (assoc-in s [:vibe-runtime :latch-gen] gen))
+        :else result))))
