@@ -5,7 +5,7 @@
    goes on with :dark-latch/blackout, the generation it engaged: wrap-latch-gen writes it to the last
    state of its chain, and the show clock releases it once it has published a tick of that state."
   (:require [laser-show.backend.dark-latch :as dark-latch]
-            [laser-show.events.handlers.vibes :as vibes]
+            [laser-show.input.pointer :as pointer]
             [laser-show.state.core :as state]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.library :as library]))
@@ -14,7 +14,7 @@
   [{:keys [event/type role] :as event}]
   (case type
     :vibe/press role
-    :vibe/pointer (when (= :press (vibes/pointer-action (:fx/event event))) role)
+    :vibe/pointer (when (= :press (pointer/action (:fx/event event))) role)
     nil))
 
 (defn engages
@@ -38,7 +38,7 @@
   [{:keys [event/type role] :as event}]
   (case type
     :vibe/release (= :estop role)
-    :vibe/pointer (and (= :estop role) (= :release (vibes/pointer-action (:fx/event event))))
+    :vibe/pointer (and (= :estop role) (= :release (pointer/action (:fx/event event))))
     :idn/start-multi-streaming true
     false))
 

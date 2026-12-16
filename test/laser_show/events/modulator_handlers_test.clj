@@ -563,13 +563,27 @@
     (is (= ::nothing (edited (assoc stm-sine :max stm-cc-knob)
                              (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event true))))))
 
-(deftest a-field-knob-takes-only-external-types-test
+(deftest a-field-takes-a-knob-or-a-wave-test
   (let [knobbed (assoc stm-sine :max stm-cc-knob)
         set-type (fn [t] (field-edit :modulator/set-type :param-spec {:min 0.0 :max 2.0} :mod-field :max :mod-type t))]
     (is (= :osc (:type (:max (edited knobbed (set-type :osc))))))
     (is (= [0.0 2.0] ((juxt :min :max) (:max (edited knobbed (set-type :macro))))) "its range carried")
-    (doseq [t [:sine :point-index :envelope :unified-keyframe-param]]
-      (is (= ::nothing (edited knobbed (set-type t))) (str t " isn't a knob")))))
+    (testing "a time wave, its range carried"
+      (let [waved (edited knobbed (set-type :triangle))]
+        (is (= {:type :triangle :active? true :min 0.0 :max 2.0 :period 1.0 :time-unit :beats}
+               (select-keys (:max waved) [:type :active? :min :max :period :time-unit])))
+        (is (= (dissoc knobbed :max) (dissoc waved :max)) "the outer wave stays")
+        (is (= (assoc-in waved [:max :period] 4.0)
+               (edited waved (field-edit :modulator/update-param :mod-field :max :mod-param-key :period :fx/event 4.0)))
+            "its own Period")
+        (is (= ::nothing (edited waved (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event true)))
+            "on already: nothing to do")
+        (is (= (assoc stm-sine :max 1.0)
+               (edited waved (field-edit :modulator/toggle :param-spec sample-param-spec :mod-field :max :fx/event false)))
+            "off: its midpoint")
+        (is (= :random (:type (:max (edited waved (set-type :random))))))))
+    (doseq [t [:point-index :envelope :unified-keyframe-param]]
+      (is (= ::nothing (edited knobbed (set-type t))) (str t " can't drive a setting")))))
 
 (deftest update-a-field-knobs-cc-test
   (let [knobbed (assoc stm-sine :max stm-cc-knob)]

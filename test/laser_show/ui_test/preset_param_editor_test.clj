@@ -9,7 +9,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
-           [javafx.scene.control ComboBox Labeled TextField]
+           [javafx.scene Node]
+           [javafx.scene.control ComboBox Labeled ScrollPane TextField]
            [javafx.scene.input KeyCode]
            [javafx.scene.paint Color]))
 
@@ -99,6 +100,12 @@
              (:extension-filters (first @asked))))
       (is (= {:name "GHOST.ild" :frames 916} (select-keys (:file (:params (first (items)))) [:name :frames])))
       (ui/assert-text! "#ilda-file-label" "GHOST.ild · 916 frames"))
+    (testing "Playback offers Once, then hold, and the clip plays it"
+      (let [^ComboBox combo (ui/query "#param-playback-choice")]
+        (is (= [:loop :once :hold :bounce] (vec (.getItems combo))))
+        (ui/on-fx-thread #(.setValue combo :hold))
+        (is (ui/wait-for! #(= :hold (:playback (:params (first (items)))))))
+        (is (ui/wait-for! #(= "Once, then hold" (.getText (.getButtonCell combo)))))))
     (testing "the bank has the show's file now, and it adds another clip of it"
       (ui/wait-for! #(some? (ui/bank-button "GHOST.ild")))
       (ui/on-fx-thread #(.fire (ui/bank-button "GHOST.ild")))
@@ -176,6 +183,36 @@
         (ui/fill! robot "#param-phase-speed-field" "-0.5")
         (ui/submit! robot "#param-phase-speed-field")
         (is (ui/wait-for! #(= -0.5 (:phase-speed (params-of id)))))))))
+
+(deftest abstraction-preset-edit-test
+  (let [robot (ui/robot)]
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#abstract-tab")))
+    (ui/click! robot "#abstract-tab")
+    (ui/wait-for! #(some? (ui/bank-button "Abstraction")))
+    (ui/on-fx-thread #(.fire (ui/bank-button "Abstraction")))
+    (testing "the Abstract tab adds an Abstraction item that draws cue 45"
+      (is (ui/wait-for! #(= [:abstraction] (mapv :preset-id (items)))))
+      (is (= 0.731 (:b1-x-amp (params-of (:id (first (items))))))))
+    (testing "its long list scrolls in the editor, which keeps its opening height"
+      (ui/wait-for! #(some? (ui/first-node "#param-num-points-field")))
+      (let [editor (ui/stage-titled "Cue Chain Editor")
+            pane ^ScrollPane (ui/on-fx-thread #(some (fn [n] (when (instance? ScrollPane n) n))
+                                                     (iterate (fn [^Node n] (.getParent n)) (ui/query "#param-num-points-field"))))]
+        (is (ui/wait-for! #(>= 800.0 (ui/on-fx-thread (fn [] (.getHeight editor))))))
+        (is (< (ui/on-fx-thread #(.getHeight (.getViewportBounds pane)))
+               (ui/on-fx-thread #(.getHeight (.getLayoutBounds (.getContent pane))))))))
+    (let [id (:id (first (items)))]
+      (testing "a typed period count is stored as a number"
+        (ui/wait-for! #(some? (ui/first-node "#param-b1-x-per-field")))
+        (ui/fill! robot "#param-b1-x-per-field" "19.8")
+        (ui/submit! robot "#param-b1-x-per-field")
+        (is (ui/wait-for! #(= 19.8 (:b1-x-per (params-of id))))))
+      (testing "a bank's mode is a choice"
+        (ui/wait-for! #(some? (ui/first-node "#param-b2-x-mode-choice")))
+        (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-b2-x-mode-choice") :multiplier))
+        (is (ui/wait-for! #(= :multiplier (:b2-x-mode (params-of id)))))))))
 
 (deftest text-edited-in-simplex-keeps-what-it-cant-draw-test
   (let [robot (ui/robot)

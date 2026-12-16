@@ -1,7 +1,7 @@
 (ns laser-show.animation.spread-test
   "A wave's Spread and Across (its phase shifted along the shape, compiled as
-   interpreted) and knobs on a modulator's settings (space-time-modulation S2
-   and S3)."
+   interpreted) and knobs and time waves on a modulator's settings
+   (space-time-modulation S2 and S3, beyond-import C5)."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
@@ -123,7 +123,11 @@
 
 (deftest a-deeper-or-per-point-knob-reads-the-default-test
   (doseq [bad [{:type :point-index :min 0.0 :max 2.0}
-               {:type :sine :min 0.0 :max 2.0 :period 1.0}
+               {:type :sine :min 0.0 :max 2.0 :period 1.0 :spread 1.0}
+               {:type :sine :min 0.0 :max 2.0 :period 1.0 :spread {:type :midi :channel 1 :cc 22 :min 0.0 :max 1.0}}
+               {:type :sine :min 0.0 :max {:type :midi :channel 1 :cc 22 :min 0.0 :max 1.0} :period 1.0}
+               {:type :envelope :source :hit :min 0.0 :max 2.0}
+               {:type :sawtooth :min 0.0 :max 2.0 :period ##NaN}
                {:type :midi :channel 1 :cc 21 :min 0.0 :max {:type :midi :channel 1 :cc 22 :min 0.0 :max 1.0}}
                {:type :nonesuch}
                {:no :type}]]
@@ -143,8 +147,50 @@
     (is (mod/spreads? knobbed) "a knob on Spread spreads, before it is read")
     (is (mod/config-requires-per-point? knobbed))
     (is (mod/reads-time-per-point? knobbed))
-    (is (not (mod/spreads? (assoc stm-spread-sine :spread {:type :sine :min 0.0 :max 1.0}))) "a wave there is no knob")
+    (is (mod/spreads? (assoc stm-spread-sine :spread {:type :sine :min 0.0 :max 1.0})) "a wave there spreads it too")
+    (is (not (mod/spreads? (assoc stm-spread-sine :spread {:type :sine :min 0.0 :max 1.0 :spread 1.0})))
+        "but not one that spreads itself")
     (is (not (mod/spreads? (assoc knobbed :active? false))))
     (let [f (mod/compile-per-point-modulator knobbed 5 (mod/make-base-context (assoc (stm-timing 0.0) :input-values {[:midi 0 5] 0.5})))]
       (is (stm-close? [1.0 0.5 0.0 0.5 1.0] (mapv (fn [i [x y]] (f x y i)) (range) stm-line))
           "compiled from the raw config, the knob read once: Spread 1"))))
+
+(def ^:private stm-wave-sine
+  {:type :sine :min 0.0 :period 1.0 :max {:type :sawtooth :min 1.0 :max 2.0 :period 4.0}})
+
+(deftest a-wave-sets-a-sines-max-test
+  (is (approx= 2.0 (mod/evaluate-modulator stm-wave-sine (mod/make-context (stm-timing 0.0))) 1e-12)
+      "beat 0: the sawtooth at its Max, where it ramps down from, and the sine at its peak")
+  (is (approx= 1.5 (mod/evaluate-modulator stm-wave-sine (mod/make-context (stm-timing 2.0))) 1e-12)
+      "beat 2: half way up the sawtooth, at the sine's peak again")
+  (is (approx= 0.71875 (mod/evaluate-modulator stm-wave-sine (mod/make-context (stm-timing 2.25))) 1e-9)
+      "a quarter period on, half of its Max, 1.4375 by then")
+  (testing "in its own unit and phase"
+    (let [config (assoc stm-wave-sine :max {:type :square :min 0.5 :max 2.0 :period 1.0 :time-unit :seconds :duty-cycle 0.5})]
+      (is (approx= 2.0 (mod/evaluate-modulator config (mod/make-context (stm-timing 0.0))) 1e-12))
+      (is (approx= 0.5 (mod/evaluate-modulator config (mod/make-context (stm-timing 1.0))) 1e-12) "500 ms on: the square's low half")))
+  (testing "a wave on Min and on Max, as the converter writes a Y Oscillator whose amplitude moves"
+    (let [y-osc {:type :sine :period 0.5 :spread 2.0 :across :x
+                 :min {:type :sine :min -0.1 :max -0.5 :period 4.0}
+                 :max {:type :sine :min 0.1 :max 0.5 :period 4.0}}]
+      (is (stm-close? [0.5 -0.5 0.5] (stm-values y-osc [[-1.0 0.0] [-0.5 0.0] [0.0 0.0]] 0.0)) "amplitude 0.5 at beat 0")
+      (is (stm-close? [0.1 -0.1 0.1] (stm-values y-osc [[-1.0 0.0] [-0.5 0.0] [0.0 0.0]] 2.0)) "0.1 two beats on")))
+  (testing "a wave on Spread spreads it"
+    (is (mod/spreads? (assoc stm-spread-sine :spread {:type :triangle :min 1.0 :max 1.0 :period 1.0})))
+    (is (stm-close? [1.0 0.5 0.0 0.5 1.0]
+                    (stm-values (assoc stm-spread-sine :spread {:type :triangle :min 1.0 :max 1.0 :period 1.0}) stm-line 0.0))))
+  (testing "off, its static value is its midpoint"
+    (is (== 0.75 (mod/resolve-param (assoc stm-wave-sine :active? false) (mod/make-context (stm-timing 0.0)))))
+    (is (== 1.0 (:max (mod/with-knobs (assoc stm-wave-sine :max (assoc (:max stm-wave-sine) :active? false :value 1.0))
+                                      (mod/make-context (stm-timing 2.0))))))))
+
+(deftest setting-waves-resolve-once-a-frame-test
+  (let [config (assoc stm-spread-sine :max {:type :triangle :min 0.5 :max 1.0 :period 2.0})
+        evaluated (atom [])
+        evaluate mod/evaluate-modulator]
+    (with-redefs [mod/evaluate-modulator (fn [c ctx] (swap! evaluated conj (:type c)) (evaluate c ctx))]
+      (let [r (stm-resolver config 5 0.0)
+            made @evaluated]
+        (dotimes [i 5] (r 0.0 0.0 i))
+        (is (= [:triangle] made) "the Triangle evaluated once, as the frame's resolver is made")
+        (is (= made @evaluated) "and never per point")))))
