@@ -10,8 +10,8 @@
             [laser-show.animation.fonts.newstroke :as newstroke]))
 
 (def fonts
-  "Each font id to {:name :cap-height :glyphs}: :glyphs a map of character
-   to glyph, or a delay of one (glyphs forces it)."
+  "Each font id to {:name :cap-height :glyphs}, :glyphs a map of character
+   to glyph."
   {:newstroke {:name "NewStroke" :cap-height newstroke/cap-height :glyphs newstroke/glyphs}
    :simplex {:name "Simplex" :cap-height simplex/cap-height :glyphs simplex/glyphs}
    :script {:name "Script" :cap-height script/cap-height :glyphs script/glyphs}
@@ -39,7 +39,7 @@
 (defn glyphs
   "The glyph map of the font with id (font-of)."
   [id]
-  (force (:glyphs (font-of id))))
+  (:glyphs (font-of id)))
 
 (defn cap-height
   "The cap height of the font with id (font-of), in its units."
