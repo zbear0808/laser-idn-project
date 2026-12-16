@@ -5,6 +5,7 @@
    evaluators are in modulator-evaluators, the types in modulators."
   (:require
    [laser-show.animation.keyframes :as kf]
+   [laser-show.animation.modulator-evaluators :as mod-eval]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.modulators]
    [laser-show.animation.pulses :as pulses]
@@ -63,13 +64,30 @@
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
+(defn spreads?
+  "Is config a switched-on wave whose :spread is a finite number other than
+   0, so its phase shifts along the shape (modulator-evaluators/spread-compilers)?"
+  [config]
+  (and (map? config)
+       (contains? mod-eval/spread-compilers (:type config))
+       (let [v (:spread config)]
+         (and (number? v) (Double/isFinite (double v)) (not (zero? (double v)))))
+       (reg/active-modulator? config)))
+
+(defn reads-time-per-point?
+  "Does per-point config also read the frame's time: a wave that spreads?, or
+   a spatial keyframe animation that moves (keyframes/moves?)?"
+  [config]
+  (or (spreads? config)
+      (and (= :unified-keyframe-param (:type config))
+           (kf/moves? (:keyframe-mod config)))))
+
 (defn config-requires-per-point?
-  "Check if a modulator config requires per-point context.
-   Returns true if the modulator type is registered with :per-point? true AND :active? is true.
-   Inactive modulators don't need per-point processing - they return a static value."
+  "Is config a switched-on modulator evaluated at each point: a per-point type,
+   or a wave that spreads?. One switched off returns a static value."
   [config]
   (and (modulator-config? config)
-       (reg/per-point? (:type config))
+       (or (reg/per-point? (:type config)) (spreads? config))
        (reg/active-modulator? config)))
 
 (defn keyframe-modulator-requires-per-point?
@@ -109,6 +127,14 @@
              (reg/get-defaults (:type config))
              config))
 
+(defn- restarted
+  [full-config context]
+  (let [source (:restart-on full-config)]
+    (if (or (nil? source) (= :own source))
+      context
+      (pulses/rebase context source (and (not= :decay (:type full-config))
+                                         (not= :once (:loop-mode full-config)))))))
+
 (defn evaluate-modulator
   "config's value in context, a missing key at its registry default, timed
    from :restart-on's newest press, inside its bounded range; :value or :min
@@ -116,13 +142,8 @@
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [full-config (with-defaults config)
-           source (:restart-on full-config)]
-       (eval-fn full-config
-                (if (or (nil? source) (= :own source))
-                  context
-                  (pulses/rebase context source (and (not= :decay (:type full-config))
-                                                     (not= :once (:loop-mode full-config)))))))
+     (let [full-config (with-defaults config)]
+       (eval-fn full-config (restarted full-config context)))
      (get config :value (get config :min 0.0)))
    config))
 
@@ -152,10 +173,13 @@
 (defn compile-per-point-modulator
   "(fn [^double x ^double y ^long idx] value) compiled from a per-point
    modulator config for point-count points, with its registry defaults and in
-   its bounded range; nil when its type has no compiler."
-  [config point-count]
+   its bounded range; context is the frame's base context (make-base-context),
+   which only one that reads-time-per-point? needs (nil for the rest), timed
+   from :restart-on's newest press. nil when its type has no compiler."
+  [config point-count context]
   (when-let [compiler (reg/get-compiler (:type config))]
-    (let [f (compiler (with-defaults config) point-count)]
+    (let [full-config (with-defaults config)
+          f (compiler full-config point-count (when context (restarted full-config context)))]
       (if-let [[lo hi] (::bounds config)]
         (if (instance? IFn$DDLD f)
           (let [lo? (some? lo) hi? (some? hi)

@@ -166,7 +166,7 @@
       (is (= (assoc triangle :max 0.1) (edited triangle (field :max 0.1))) "Max below Min, as an Envelope's dip"))
     (testing "Max, then Square from the same render: the Square's defaults with the stored Min and Max"
       (is (= (with-param {:type :square :active? true :min 0.2 :max 0.9 :period 1.0 :time-unit :beats :loop-mode :loop
-                          :once-periods 1.0 :duty-cycle 0.5 :phase 0.0 :restart-on :own})
+                          :once-periods 1.0 :duty-cycle 0.5 :phase 0.0 :spread 0.0 :across :points :restart-on :own})
              (handled state [max-09 square]))))
     (testing "the type it has already: nothing, so its fields stay"
       (is (= ::nothing (edited triangle (field-edit :modulator/set-type :param-spec sample-param-spec :mod-type :triangle)))))
