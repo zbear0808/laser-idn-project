@@ -8,7 +8,6 @@
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
             [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
@@ -394,89 +393,11 @@
                             :on-retrigger-event retrigger-event
                             :param-spec param-spec})])}))
 
-(defn- choice-value
-  [{:keys [choices default]} v]
-  (let [s (reg/get-static-value v default)
-        n (count choices)]
-    (cond
-      (keyword? s) s
-      (and (cue-timing/finite s) (pos? n)) (nth (vec choices) (long (Math/clamp (Math/floor (+ (double s) 1e-9)) 0.0 (double (dec n)))))
-      :else default)))
-
-(defn- index-spec
-  [{:keys [choices] :as param-spec} v]
-  (let [choices (vec choices)
-        i (max 0 (.indexOf ^java.util.List choices (choice-value param-spec v)))]
-    (assoc param-spec :type :float :min 0.0 :max (double (max 0 (dec (count choices)))) :default (double i))))
-
-(defn- index-labels
-  [param-spec]
-  (str/join " · " (map-indexed (fn [i c] (str i " " (param-controls/choice-text param-spec c))) (:choices param-spec))))
-
-(defn modulator-choice-control
-  "A :modulatable? :choice: a combo box while static; with ∿ a modulator's value picks a
-   choice by index (animation.effects/choice-at), its Min and Max indices labelled \"0
-   Alternate · 1 Chase …\"."
-  [{:keys [param-key param-spec current-value on-change-event modulator-event-base label-width]}]
-  (let [modulated? (reg/active-modulator? current-value)
-        inactive? (and (reg/modulated? current-value) (not modulated?))
-        spec (index-spec param-spec current-value)
-        event (fn [type & {:as more}] (merge modulator-event-base {:event/type type :param-key param-key} more))
-        text #(param-controls/choice-text param-spec %)]
-    {:fx/type :v-box
-     :spacing 4
-     :children (filterv some?
-                        [{:fx/type :h-box
-                          :spacing 8
-                          :alignment :center-left
-                          :children [{:fx/type :label
-                                      :text (param-controls/param-label param-key param-spec)
-                                      :pref-width label-width
-                                      :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
-                                     (modulate-toggle {:text "∿"
-                                                       :focus-traversable false
-                                                       :style-class [(if modulated? "modulator-toggle-active" "modulator-toggle")]
-                                                       :tooltip {:fx/type :tooltip :text (if modulated? "Stop modulating" "Follow a modulator")}}
-                                                      modulator-event-base param-key modulated?
-                                                      (assoc (field-event modulator-event-base :modulator/toggle param-key)
-                                                             :param-spec spec))
-                                     (if modulated?
-                                       {:fx/type modulator-type-selector
-                                        :current-type (:type current-value)
-                                        :on-select-event (assoc (field-event modulator-event-base :modulator/set-type param-key)
-                                                                :param-spec spec)}
-                                       (let [choose (if inactive?
-                                                      (field-event modulator-event-base :modulator/update-static-value param-key)
-                                                      (assoc on-change-event :param-key param-key))]
-                                         {:fx/type applied-value/applied-control
-                                          :property :value
-                                          :address [choose :choice]
-                                          :value (choice-value param-spec current-value)
-                                          :on-change (fn [c] (when (some? c) (assoc choose :fx/event c)))
-                                          :desc (text/cells {:fx/type :combo-box
-                                                             :id (str "choice-" (name param-key))
-                                                             :items (vec (:choices param-spec))
-                                                             :pref-width 150}
-                                                            (fn [item] {:text (text item)}))}))]}
-                         (when modulated?
-                           {:fx/type :label
-                            :text (index-labels param-spec)
-                            :wrap-text true
-                            :padding {:left 12}
-                            :style-class ["label" "label-hint" "choice-index-labels"]})
-                         (when modulated?
-                           {:fx/type modulator-params-editor
-                            :modulator-config current-value
-                            :on-param-change-event (field-event modulator-event-base :modulator/update-param param-key)
-                            :on-retrigger-event (event :modulator/retrigger)
-                            :param-spec spec})])}))
-
 (defn modulatable-param-control
   "param-control with modulators: modulator-param-control for :float and :int,
-   modulator-choice-control for a :modulatable? :choice, else param-control."
+   else param-control."
   [{:keys [param-spec] :as props}]
-  (case (if (and (= :choice (:type param-spec)) (:modulatable? param-spec)) :modulatable-choice (:type param-spec :float))
-    :modulatable-choice (assoc (dissoc props :fx/context) :fx/type modulator-choice-control)
+  (case (:type param-spec :float)
     (:float :int) {:fx/type modulator-param-control
                    :param-key (:param-key props)
                    :param-spec param-spec
