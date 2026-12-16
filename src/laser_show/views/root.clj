@@ -209,7 +209,7 @@
                      :showing true
                      :full-screen-exit-key-combination KeyCombination/NO_MATCH
                      :full-screen-exit-hint "Press F11 to leave fullscreen"
-                     :on-focused-changed {:event/type :vibe/window-focus}
+                     :on-focused-changed {:event/type :trigger/window-focus}
                      :on-close-request (fn [^WindowEvent e]
                                          (.consume e)
                                          (events/dispatch! {:event/type :file/exit}))
