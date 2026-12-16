@@ -77,13 +77,13 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 - **A modulator's value has one input.** A resolver is either a constant for the frame (time read once) or a compiled function of the point (no time). The compile contract `(fn [config point-count])` has no context to read time from, and the wave evaluators have no position term. So "phase = time − spread × place" can't be written.
 - **A modulator's settings are leaves.** `with-defaults` and the evaluators take every setting as a number. Nothing resolves a setting from an input.
 - **Effects run before routing.** A picture is shared by every laser its key reaches. A per-laser difference would need either a per-laser render or a stage after compose.
-- **Write-on needs the path's length.** A per-point resolver sees one point at a time. Revealing by length needs the whole frame first, which only a buffering effect has (Smart Size does this, `animation/effects/shape.clj:57-89`).
+- **Write-on needs the path's length.** A per-point resolver sees one point at a time. Revealing by length needs the whole frame first, which only a buffering effect has (Scale's Smart Scale does this, `scale-around-content-xf`, `animation/effects/shape.clj:36-60` at `d2b65acf`).
 
 ## 3. Reuse / extend
 
 | Existing thing (file:line) | How it's reused |
 |---|---|
-| Smart Size's buffering transducer (`effects/shape.clj:57-89`) | Reveal's shape: collect the frame, measure, emit |
+| Smart Scale's buffering transducer (`scale-around-content-xf`, `effects/shape.clj:36-60` at `d2b65acf`) | Reveal's shape: collect the frame, measure, emit |
 | Decimate's `in-range` read (`effects/points.clj:23-25`, `cue-timing/finite-in`) | Reveal reads Start, End and Offset finite and in range |
 | `resolve-params-global` (`effects.clj:353-361`) | Reveal resolves its params once a frame |
 | `calculate-wave-phase`, `calculate-sawtooth-phase`, `calculate-square-phase`, `ease-progress` (`modulator_evaluators.clj:18-73`) | The base phase of a spread wave, unchanged, once a frame |
