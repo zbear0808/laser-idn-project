@@ -588,9 +588,10 @@
     (if (= 1 (count lasers)) [:auto/left :auto/right] (mapv rig/laser-ref lasers))))
 
 (defn- stage
-  [zone-frames {:keys [zones style] :as params} t r]
+  [zone-frames {:keys [zones style steps] :as params} t r]
   (let [rows (into [] (mapcat #(if (= :every-laser %) (every-laser r) [%])) zones)
-        ts (target-steps/fill (assoc (dissoc params :zones :style :source) :rows rows) style 8)
+        ts (cond-> (assoc (dissoc params :zones :style :source) :rows rows)
+             (nil? steps) (target-steps/fill style 8))
         target (target-steps/target-at ts (long t))]
     (cond-> (dissoc zone-frames :all)
       (not= targets/rest-step target) (assoc target (:all zone-frames)))))
@@ -653,11 +654,12 @@
           abcd (fold-lanes :left-right)]
       (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r 3)))
       (is (= {:p2 :whole :p3 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r 3)))))
-  (testing "a two-wide Chase: Left and Right light both lasers, each draws the picture once; Right and Crowd, only Right"
+  (testing "two rows a step: Left and Right light both lasers, each draws the picture once; Right and Crowd, only Right"
     (let [r (routing (rig-state 2))
-          abcd (fold-lanes :left-right)]
-      (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 0.0 r) r 2)))
-      (is (= {:p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 1.0 r) r 2)) "Crowd has no laser"))))
+          [a b c :as abcd] (fold-lanes :left-right)
+          two-wide {:zones abcd :steps [[a b] [b c]]}]
+      (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} two-wide 0.0 r) r 2)))
+      (is (= {:p2 :whole} (where-drawn (stage {:all A} two-wide 1.0 r) r 2)) "Crowd has no laser"))))
 
 (deftest copy-is-drawn-once-per-laser-test
   (testing "07 §8.4: three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
