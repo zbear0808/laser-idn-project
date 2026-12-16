@@ -42,7 +42,7 @@
       :strokes (if (empty? body) [] (mapv decode-stroke (str/split body #" R")))}]))
 
 (def glyphs
-  "A delay of each character the font draws to {:advance :strokes}:
-   :advance is how far the next character starts to its right, and each
-   stroke is a polyline [[x y] …] the beam draws lit."
-  (delay (into {} (comp (mapcat str/split-lines) (map decode-line)) blocks)))
+  "Each character the font draws to {:advance :strokes}, decoded as the
+   namespace loads, never on the show clock: :advance is how far the next
+   character starts, each stroke a lit polyline [[x y] …]."
+  (into {} (comp (mapcat str/split-lines) (map decode-line)) blocks))

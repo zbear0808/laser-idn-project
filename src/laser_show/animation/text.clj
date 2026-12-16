@@ -134,13 +134,20 @@
 (defn- rgb [params]
   (mapv #(cue-timing/finite-in (params %) 0.0 1.0 1.0) [:red :green :blue]))
 
+(defn box-text
+  "What a Text item with :text raw keeps and its text box shows and edits:
+   raw as typed (typed-text), or default-text when raw isn't a string."
+  [raw]
+  (if (string? raw) (typed-text raw max-length) default-text))
+
 (defn shown-text
-  "What a Text item with :text raw in the font font draws, its label says and
-   its text box shows: raw folded to that font (fold-text), or default-text
-   when raw isn't a string. The one reader of a Text item's :text."
+  "What a Text item with :text raw in the font font draws and its label says:
+   its box-text, cut before anything else, folded to that font (fold-text).
+   With box-text, the one reader of a Text item's :text."
   [raw font]
-  (let [font (fonts/font-id font)]
-    (cached [:text raw font] #(or (fold-text raw max-length font) default-text))))
+  (let [font (fonts/font-id font)
+        typed (box-text raw)]
+    (cached [:text typed font] #(fold-text typed max-length font))))
 
 (defn- text-of [params]
   (shown-text (:text params) (:font params)))
@@ -176,4 +183,5 @@
   [params timing-ctx]
   (if (= :scroll (:motion params))
     (scroll-frame (text-of params) params timing-ctx)
-    (cached [:still params] #(still-frame (text-of params) params))))
+    (let [params (assoc params :text (box-text (:text params)))]
+      (cached [:still params] #(still-frame (text-of params) params)))))

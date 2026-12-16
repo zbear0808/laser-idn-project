@@ -9,7 +9,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
-           [javafx.scene.control ComboBox Labeled]
+           [javafx.scene.control ComboBox Labeled TextField]
            [javafx.scene.input KeyCode]
            [javafx.scene.paint Color]))
 
@@ -155,7 +155,8 @@
         (ui/assert-text! "#param-text-text" "Café")
         (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-font-choice") :simplex))
         (is (ui/wait-for! #(= :simplex (:font (params-of id)))))
-        (ui/assert-text! "#param-text-text" "Cafe")
+        (ui/assert-text! "#param-text-text" "Café")
+        (ui/assert-text! "#param-text-drawn" "Simplex draws “Cafe”")
         (is (= "Café" (:text (params-of id))) "what was typed stays")))))
 
 (deftest abstract-preset-edit-test
@@ -175,6 +176,25 @@
         (ui/fill! robot "#param-phase-speed-field" "-0.5")
         (ui/submit! robot "#param-phase-speed-field")
         (is (ui/wait-for! #(= -0.5 (:phase-speed (params-of id)))))))))
+
+(deftest text-edited-in-simplex-keeps-what-it-cant-draw-test
+  (let [robot (ui/robot)
+        id (random-uuid)]
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]]
+                                    {:items [{:type :preset :id id :preset-id :text :enabled? true :effects []
+                                              :params {:text "Café Москва" :font :simplex}}]}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#param-text-text")))
+    (ui/click-node! robot (ui/query "#param-text-text"))
+    (ui/on-fx-thread #(.end ^TextField (ui/query "#param-text-text")))
+    (.write robot "!")
+    (ui/press! robot KeyCode/ENTER)
+    (is (ui/wait-for! #(= "Café Москва!" (:text (params-of id)))) "an edit in Simplex keeps the accent and the Cyrillic")
+    (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-font-choice") :newstroke))
+    (is (ui/wait-for! #(= :newstroke (:font (params-of id)))))
+    (is (= "Café Москва!" (:text (params-of id))))
+    (ui/assert-text! "#param-text-text" "Café Москва!")
+    (is (nil? (ui/query "#param-text-drawn")) "NewStroke draws it all: no note")))
 
 (deftest ilda-test-pattern-test
   (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
