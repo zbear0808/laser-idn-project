@@ -202,7 +202,10 @@
     (is (= [[A C] [B] [B] [] [] [:graphics]] (:steps out)) "each step: rows only, once each, in row order; anything else a rest")
     (is (= out (step-grid/normalize out)) "normal is normal")
     (is (= [] (:steps (step-grid/normalize {:rows [A]}))) "no steps")
-    (is (= [[] []] (:steps (step-grid/normalize {:rows [] :steps [[A] [B]]}))) "no rows: rests")))
+    (is (= [[] []] (:steps (step-grid/normalize {:rows [] :steps [[A] [B]]}))) "no rows: rests")
+    (doseq [bad [7 :auto/left "AB" {:a 1}]]
+      (is (= [] (step-grid/rows {:rows bad})) (str ":rows " (pr-str bad) ": no rows, as the render reads them"))
+      (is (= {:rows [] :steps [[] []]} (step-grid/normalize {:rows bad :steps [[A] [B]]})) (pr-str bad)))))
 
 (deftest fit-cursor-keeps-the-cursor-inside-the-grid-test
   (let [params {:rows [:a :b :c] :steps [[] [] [] []]}]
