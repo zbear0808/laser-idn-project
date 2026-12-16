@@ -365,7 +365,7 @@
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           frames {:a (with-meta thinned {:fit (assoc record :regions 0)})
                   :b [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}]
-      (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
+      (with-redefs-fn {#'me/projector-frame (fn [id _ _] (get frames id))}
         (fn []
           (dispatch! {:event/type :idn/start-multi-streaming})
           (is (dac/wait-for! #(:load (status :a)) 3000) (pr-str (status :a)))
@@ -397,7 +397,7 @@
                                                                      :params {:kpps 25 :fps 30}}]})
           frames {:a (with-meta decimated {:fit (assoc (fit-guard/recount record (count decimated)) :regions 0)})
                   :b (with-meta thinned {:fit (assoc record :regions 0)})}]
-      (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
+      (with-redefs-fn {#'me/projector-frame (fn [id _ _] (get frames id))}
         (fn []
           (dispatch! {:event/type :idn/start-multi-streaming})
           (is (dac/wait-for! #(and (:load (status :a)) (:load (status :b))) 3000) (pr-str (status :a)))
@@ -439,7 +439,7 @@
         release (promise)
         send-frame! @#'se/send-frame!]
     (with-redefs-fn {#'me/projector-frame
-                     (fn [id _snapshot]
+                     (fn [id _snapshot _request]
                        (swap! threads update id (fnil conj #{}) (.getName (Thread/currentThread)))
                        (when (= :slow id)
                          (deliver slow-entered true)
@@ -521,7 +521,7 @@
 (deftest ^:timing slow-projector-rate-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
   (swap! lifecycle-broken-on-purpose conj :config)
-  (with-redefs-fn {#'me/projector-frame (fn [id _snapshot] (when (= :slow id) (Thread/sleep 250)) nil)}
+  (with-redefs-fn {#'me/projector-frame (fn [id _snapshot _request] (when (= :slow id) (Thread/sleep 250)) nil)}
     (fn []
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (wait-for-senders! 2))
