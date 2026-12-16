@@ -589,9 +589,9 @@
      :spacing 4
      :children (filterv some?
                         [{:fx/type :h-box
-                          :spacing 6
+                          :spacing 4
                           :alignment :center-left
-                          :children [{:fx/type :label :text label}
+                          :children [{:fx/type :label :text label :min-width :use-pref-size}
                                      (knob-toggle knob-event knob?)
                                      (if knob?
                                        {:fx/type modulator-type-selector
@@ -600,7 +600,8 @@
                                        {:fx/type param-controls/number-field
                                         :id (id-part knob-base)
                                         :text (format "%.2f" number)
-                                        :pref-width 50
+                                        :pref-width 40
+                                        :style "-fx-padding: 2 4;"
                                         :event event})]}
                          (when knob?
                            {:fx/type modulator-params-editor
