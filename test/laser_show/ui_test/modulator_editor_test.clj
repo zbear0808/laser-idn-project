@@ -3,7 +3,7 @@
    typed numbers, the keyframe Value and Interp controls, two field edits from one
    render both staying, each slider drag one undo step, ∿ queued behind a reorder, :int
    fields, the types as published, a wave's Spread and Across, and a spatial
-   animation's Moves."
+   animation's Moves and Repeats."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -802,6 +802,28 @@
   (is (ui/wait-for! #(= :forward (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :moves]))))
   (is (ui/wait-for! #(and (= "Forward" (shown "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
       "moving, its Period and Unit show"))
+
+(deftest repeats-shows-for-a-spatial-driver-test
+  (let [km-of #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])
+        spinner #(ui/first-node "#keyframe-repeats")
+        step! (fn [up?] (let [^Spinner s (spinner)] (ui/on-fx-thread #(if up? (.increment s) (.decrement s)))))]
+    (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                         {:active? false
+                          :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
+                                   :keyframe-modulator {:enabled? true :driver :pos-x :period 2.0 :time-unit :beats
+                                                        :loop-mode :loop :edge-behavior :clamp :normalize? true
+                                                        :repeats 2.5 :selected-keyframe 0
+                                                        :keyframes [{:position 0.0 :params {:amount 0.0}}
+                                                                    {:position 1.0 :params {:amount 1.0}}]}}]})
+    (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+    (is (ui/wait-for! #(some? (spinner))) "a spatial driver shows Repeats, held still")
+    (is (ui/wait-for! #(== 2.5 (ui/on-fx-thread (fn [] (.getValue ^Spinner (spinner)))))) "at the saved value")
+    (step! true)
+    (is (ui/wait-for! #(== 2.75 (:repeats (km-of)))) "a step up, stored")
+    (is (= :pos-x (:driver (km-of))))
+    (events/dispatch! {:event/type :keyframe/set-driver :domain :effect-chains :entity-key [0 0] :effect-path [0]
+                       :driver :time})
+    (is (ui/wait-for! #(nil? (spinner))) "a time driver has no Repeats")))
 
 (deftest a-knob-on-max-follows-the-cc-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
