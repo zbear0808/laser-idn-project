@@ -455,7 +455,7 @@
                             (.isFile (io/file skill-dir (str (spec-name f) ".cfg"))))]
              f)))
 
-(defn- run [skill-dir]
+(defn- run-skill [skill-dir]
   (let [specs (specs-in skill-dir)]
     (if (empty? specs)
       (do (println (str "No spec with a .cfg of the same name in " skill-dir)) 2)
@@ -464,18 +464,32 @@
         (print (report runs (labels skill-dir) (properties skill-dir) stale-result))
         (exit-code runs stale-result)))))
 
+(defn main-code
+  "What clj -M:tlc args prints, and the exit code it ends with."
+  [args]
+  (try
+    (case (first args)
+      nil (do (println "Use: clj -M:tlc <skill dir> | --jar") 2)
+      "--jar" (do (println (.getPath ^File (jar-file))) 0)
+      (run-skill (first args)))
+    (catch clojure.lang.ExceptionInfo e
+      (println (ex-message e))
+      2)
+    (catch InterruptedException e
+      (.interrupt (Thread/currentThread))
+      (println (str "Interrupted: " (ex-message e)))
+      2)
+    (catch Exception e
+      (println (str "Tool error: "
+                    (str/join "; caused by " (for [^Throwable t (take-while some? (iterate ex-cause e))]
+                                                (str (.getSimpleName (class t)) ": " (ex-message t))))))
+      2)))
+
 (defn -main
   "clj -M:tlc <skill dir> runs every spec there and prints the report;
   clj -M:tlc --jar prints the pinned jar's path."
   [& args]
-  (let [code (try
-               (case (first args)
-                 nil (do (println "Use: clj -M:tlc <skill dir> | --jar") 2)
-                 "--jar" (do (println (.getPath ^File (jar-file))) 0)
-                 (run (first args)))
-               (catch clojure.lang.ExceptionInfo e
-                 (println (ex-message e))
-                 2))]
+  (let [code (main-code args)]
     (flush)
     (shutdown-agents)
     (System/exit code)))

@@ -246,6 +246,20 @@
   (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] {:sync "deadbeef" :error "no such commit"})))
   (is (= 2 (tlc/exit-code [] nil))))
 
+(deftest an-operational-failure-is-a-tool-error
+  (let [code (atom nil)
+        out (with-out-str
+              (with-redefs [tlc/run-spec (fn [_] (throw (java.nio.file.FileSystemException. "/tmp/x: Not a directory")))]
+                (reset! code (tlc/main-code [fixture]))))]
+    (is (= 2 @code))
+    (is (str/includes? out "FileSystemException: /tmp/x: Not a directory")))
+  (let [printed (with-out-str
+                  (with-redefs [tlc/run-spec (fn [_] (throw (InterruptedException. "stopped")))]
+                    (print (tlc/main-code [fixture]))))
+        interrupted? (Thread/interrupted)]
+    (is (= "2" (peek (str/split-lines printed))))
+    (is interrupted?)))
+
 (deftest refuses-a-jar-with-the-wrong-sha
   (let [dir (temp-dir "tlc-jar-test-")
         jar (io/file dir (str "tla2tools-" tlc/jar-version ".jar"))]
