@@ -127,17 +127,17 @@
   ^double [^long w ^double u ^double s]
   (let [a (Math/abs u)
         q (- a (Math/floor a))]
-    (cond
-      (== w 0) (Math/sin (* two-pi u))
-      (== w 1) (- (* 2.0 s) 1.0)
-      (== w 2) (- (* 2.0 q) 1.0)
-      (== w 3) (if (< q 0.5) (- (* 4.0 q) 1.0) (- 3.0 (* 4.0 q)))
-      (== w 4) (cond
-                 (<= q 0.25) 1.0
-                 (<= q 0.5) (- (* 8.0 (- 0.5 q)) 1.0)
-                 (<= q 0.75) -1.0
-                 :else (- (* 8.0 (- q 0.75)) 1.0))
-      :else (if (< q 0.5) -1.0 1.0))))
+    (case w
+      0 (Math/sin (* two-pi u))
+      1 (- (* 2.0 s) 1.0)
+      2 (- (* 2.0 q) 1.0)
+      3 (if (< q 0.5) (- (* 4.0 q) 1.0) (- 3.0 (* 4.0 q)))
+      4 (if (<= q 0.25)
+          1.0
+          (if (<= q 0.5)
+            (- (* 8.0 (- 0.5 q)) 1.0)
+            (if (<= q 0.75) -1.0 (- (* 8.0 (- q 0.75)) 1.0))))
+      (if (< q 0.5) -1.0 1.0))))
 
 (defn- generators
   ^doubles [params ^double seconds]
@@ -192,11 +192,12 @@
           (let [base (* stride (+ (* b 4) a))
                 mode (long (aget g (+ base 5)))
                 v (aget acc a)]
-            (cond
-              (== mode 1) (aset acc a (+ v (* (value g base s) k)))
-              (== mode 2) (aset acc a (* v (aget g (+ base 6))))
-              (== mode 3) (aset acc a (* v (+ (* 32767.0 (aget g (+ base 4))) (unit-wave g base s)) k))
-              (== mode 4) (aset acc a (* v k)))))
+            (aset acc a (case mode
+                          1 (+ v (* (value g base s) k))
+                          2 (* v (aget g (+ base 6)))
+                          3 (* v (+ (* 32767.0 (aget g (+ base 4))) (unit-wave g base s)) k)
+                          4 (* v k)
+                          v))))
         (recur (inc b) dark?))
       dark?)))
 
