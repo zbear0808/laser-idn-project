@@ -102,7 +102,7 @@ The laser show uses a frame-based animation system with the following core types
 
 What you can build a cue from:
 
-- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); and Text.
+- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); and Text (NewStroke, with accents, Greek and Cyrillic, or the Hershey Simplex, Script and Duplex faces).
 - **ILDA export:** **Export .ild…** on a grid cell's menu, or on a show's row in the Shows tab, writes the cue or show to an `.ild` file.
 - **Effects** ([`src/laser_show/animation/effects/`](src/laser_show/animation/effects/)):
   - Shape: Translate, Rotation, Scale, Smart Size, Bend, Corner Pin, Decimate.

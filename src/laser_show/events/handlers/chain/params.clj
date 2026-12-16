@@ -106,7 +106,7 @@
 
 (defn handle-update-param
   "Sets :param-key of the effect at :effect-path from :value or :fx/event,
-   as param-value holds it (an :int's 25.6 is 26, a Text item's text folded);
+   as param-value holds it (an :int's 25.6 is 26, a Text item's text as typed);
    a value it refuses changes nothing."
   [state config {:keys [effect-path param-key] :as event}]
   (let [spec (param-spec state config effect-path param-key)
@@ -176,12 +176,12 @@
 
 (defn param-value
   "value as spec's param holds it: an :int's finite number rounded to a
-   long, a Text item's text folded as the font draws it (nil for a non-string),
-   else as it is."
+   long, a Text item's text as typed (text/typed-text: nil for a non-string;
+   it is folded to its font only when drawn), else as it is."
   [spec value]
   (cond
     (and (= :int (:type spec)) (cue-timing/finite value)) (Math/round (double value))
-    (text-spec? spec) (text/fold-text value (:max-length spec))
+    (text-spec? spec) (text/typed-text value (:max-length spec))
     :else value))
 
 (defn numeric-spec?

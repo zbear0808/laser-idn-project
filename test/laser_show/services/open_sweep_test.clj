@@ -94,7 +94,7 @@
                                           (sweep-reroute cue-reroute-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
-                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
+                                                               :text {:params {:text "SWEEP" :font :simplex :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)
                                                 (sweep-reroute cell-reroute-id)]})
@@ -210,6 +210,13 @@
                           :when r]
                       [b r]))
             "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
+        (is (empty? (for [b [nil 7 ##NaN "simplex" :comic {:font :simplex} ["A"]]
+                          :let [r (trouble (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :font] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "a Text item's font made bad costs nothing: it draws in NewStroke")
         (is (empty? (let [items (get-in files ["content.edn" :chains :shows recorded-show :items])
                           i (first (keep-indexed (fn [i item] (when (some :automation (:effects item)) i)) items))]
                       (for [b [5 "x" [:x-scale] {:x-scale true} ##NaN]
