@@ -169,16 +169,6 @@
     (aset h 7 hh)
     h))
 
-(defn apply-homography!
-  "Moves io's x, y by h, solve-homography!'s."
-  [^doubles h ^doubles io]
-  (let [u (/ (+ (aget io 0) 1.0) 2.0)
-        v (/ (+ (aget io 1) 1.0) 2.0)
-        w (+ (* (aget h 6) u) (* (aget h 7) v) 1.0)]
-    (aset io 0 (/ (+ (* (aget h 0) u) (* (aget h 1) v) (aget h 2)) w))
-    (aset io 1 (/ (+ (* (aget h 3) u) (* (aget h 4) v) (aget h 5)) w))
-    io))
-
 (defn apply-bilinear!
   "Moves io's x, y by the blend of c's corners, c a corner-array."
   [^doubles c ^doubles io]
@@ -196,22 +186,40 @@
                   (* u v (aget c 3))))
     io))
 
+(def ^:private ^:const min-w
+  1e-6)
+
+(defn apply-homography!
+  "Moves io's x, y by h, solve-homography!'s for the corner-array c. Where
+   the homography has no finite image (c folds, or w, its divisor, is under
+   min-w: the point is at or past its horizon), by apply-bilinear! of c."
+  [^doubles c ^doubles h ^doubles io]
+  (let [u (/ (+ (aget io 0) 1.0) 2.0)
+        v (/ (+ (aget io 1) 1.0) 2.0)
+        w (+ (* (aget h 6) u) (* (aget h 7) v) 1.0)
+        x (/ (+ (* (aget h 0) u) (* (aget h 1) v) (aget h 2)) w)
+        y (/ (+ (* (aget h 3) u) (* (aget h 4) v) (aget h 5)) w)]
+    (if (and (> w min-w) (Double/isFinite x) (Double/isFinite y))
+      (do (aset io 0 x) (aset io 1 y) io)
+      (apply-bilinear! c io))))
+
 (defn quad-map
   "The field's corners to corners {:tl-x … :br-y}: when convex, the homography
-   {:kind :homography :h [a b c d e f g h]} over u = (x + 1)/2, v = (y + 1)/2,
-   which keeps lines straight; else {:kind :bilinear :corners corners}."
+   {:kind :homography :h [a b c d e f g h] :corners corners} over u = (x + 1)/2,
+   v = (y + 1)/2, which keeps lines straight; else {:kind :bilinear :corners}."
   [corners]
   (let [c (corner-array corners)]
     (if (convex-corners? c)
-      {:kind :homography :h (vec (solve-homography! c (double-array 8)))}
+      {:kind :homography :h (vec (solve-homography! c (double-array 8))) :corners corners}
       {:kind :bilinear :corners corners})))
 
 (defn quad-xy
   "[x' y'], where quad-map's m takes the point x, y."
   [m x y]
-  (if (= :homography (:kind m))
-    (let [h (double-array (:h m))] (xy-of #(apply-homography! h %) x y))
-    (let [c (corner-array (:corners m))] (xy-of #(apply-bilinear! c %) x y))))
+  (let [c (corner-array (:corners m))]
+    (if (= :homography (:kind m))
+      (let [h (double-array (:h m))] (xy-of #(apply-homography! c h %) x y))
+      (xy-of #(apply-bilinear! c %) x y))))
 
 (def ^:const mesh-min-size
   "The fewest columns, or rows, a Grid Warp mesh has."
