@@ -9,8 +9,10 @@
             [clojure.string :as str]
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.text :as phrases]
+            [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.views.components.applied-value :as applied-value]
@@ -229,14 +231,11 @@
         base-params (cond->> (:params descriptor [])
                       (= :projector-effects (:domain on-param-change-event))
                       (remove #(= :restart-on (:key %))))
-        spread (:spread modulator-config)
-        spreads? (and (number? spread) (not (zero? (double spread))))
+        spreads? (mod/spreads? modulator-config)
         params (into []
                      (keep (fn [param-def]
                              (case (:key param-def)
-                               (:min :max) (assoc param-def
-                                                  :min (or (:min param-spec) -10.0)
-                                                  :max (or (:max param-spec) 10.0))
+                               (:min :max) (merge param-def (u/filter-vals (select-keys param-spec [:min :max]) some?))
                                :across (when spreads? param-def)
                                param-def)))
                      base-params)]

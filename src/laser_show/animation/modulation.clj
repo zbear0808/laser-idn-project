@@ -65,13 +65,22 @@
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
+(defn knob?
+  "Is v a config a modulator's setting can follow: a MIDI CC, an OSC value
+   or a Fader (category :external)?"
+  [v]
+  (and (modulator-config? v)
+       (= :external (:category (reg/get-modulator (:type v))))))
+
 (defn spreads?
-  "Is config a switched-on wave whose :spread is a finite number other than
-   0, so its phase shifts along the shape (modulator-evaluators/spread-compilers)?"
+  "Is config a switched-on wave whose :spread is a knob (knob?) or a finite
+   number other than 0, so its phase shifts along the shape
+   (modulator-evaluators/spread-compilers)?"
   [config]
   (and (map? config)
        (contains? mod-eval/spread-compilers (:type config))
-       (not (zero? (cue-timing/finite-or (:spread config) 0.0)))
+       (let [v (:spread config)]
+         (or (knob? v) (not (zero? (cue-timing/finite-or v 0.0)))))
        (reg/active-modulator? config)))
 
 (defn reads-time-per-point?
@@ -126,13 +135,6 @@
   (reduce-kv (fn [m k v] (if (nil? v) m (assoc m k v)))
              (reg/get-defaults (:type config))
              config))
-
-(defn knob?
-  "Is v a config a modulator's setting can follow: a MIDI CC, an OSC value
-   or a Fader (category :external)?"
-  [v]
-  (and (modulator-config? v)
-       (= :external (:category (reg/get-modulator (:type v))))))
 
 (defn knobbed?
   "Does config hold something other than a number in a setting that may

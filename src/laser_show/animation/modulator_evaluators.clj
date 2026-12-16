@@ -8,11 +8,12 @@
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.keyframes :as kf]
+   [laser-show.animation.place :as place]
    [laser-show.animation.pulses :as pulses]
    [laser-show.common.util :as u]
    [laser-show.input.store :as store])
   (:import
-   [clojure.lang IFn$DD IFn$DDLD IFn$DDLLD]))
+   [clojure.lang IFn$DD IFn$DDLD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -74,26 +75,6 @@
         :else final-phase'))
     (u/fmod (calculate-loop-mode-phase period phase time-unit context) 1.0)))
 
-(def ^:private ^:const sqrt-2 (Math/sqrt 2.0))
-
-(def ^:private ^:const two-pi (* 2.0 Math/PI))
-
-(defn position-fn
-  "(fn ^double [x y idx]), a point's 0..1 place by across: :points idx / max(1,
-   n - 1) of point-count, :x and :y (v + 1) / 2, :radius distance / √2 (at most
-   1), :angle atan2 turned to 0..1; anything else reads as :points."
-  [across point-count]
-  (case across
-    :x (fn ^double [^double x ^double _y ^long _idx] (/ (+ x 1.0) 2.0))
-    :y (fn ^double [^double _x ^double y ^long _idx] (/ (+ y 1.0) 2.0))
-    :radius (fn ^double [^double x ^double y ^long _idx]
-              (clojure.core/min 1.0 (/ (Math/sqrt (+ (* x x) (* y y))) sqrt-2)))
-    :angle (fn ^double [^double x ^double y ^long _idx]
-             (let [a (Math/atan2 y x)]
-               (/ (if (neg? a) (+ a two-pi) a) two-pi)))
-    (let [denom (clojure.core/max 1.0 (double (dec (long point-count))))]
-      (fn ^double [^double _x ^double _y ^long idx] (/ (double idx) denom)))))
-
 (def ^:private ease-curves
   {:ease-in :exp-grow :ease-out :exp-decay :ease-in-out :ease-in-out})
 
@@ -134,7 +115,7 @@
   (let [spread (spread-of config)]
     (if (or (zero? spread) (nil? x) (nil? y) (nil? point-index) (nil? point-count))
       0.0
-      (* spread (.invokePrim ^IFn$DDLD (position-fn (:across config) point-count)
+      (* spread (.invokePrim ^IFn$DDLD (place/place-fn (:across config) true point-count)
                              (double x) (double y) (long point-index))))))
 
 (defn- wave-evaluator
@@ -148,7 +129,7 @@
   (fn [config point-count context]
     (let [base (base-phase type config context)
           spread (spread-of config)
-          ^IFn$DDLD place (position-fn (:across config) point-count)
+          ^IFn$DDLD place (place/place-fn (:across config) true point-count)
           ^IFn$DD shape (wave-shape type config)]
       (fn ^double [^double x ^double y ^long idx]
         (.invokePrim shape (shifted type base (* spread (.invokePrim place x y idx))))))))
@@ -256,65 +237,37 @@
   [^double v]
   (fn ^double [^double _x ^double _y ^long _idx] v))
 
-(defn- compile-pos-x
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)]
-    (fn ^double [^double x ^double _y ^long _idx]
-      (let [t (/ (+ x 1.0) 2.0)]
-        (+ min-v (* t range-v))))))
+(defn- place-compiler
+  [kind]
+  (fn [config point-count]
+    (let [min-v (double (:min config))
+          range-v (- (double (:max config)) min-v)
+          ^IFn$DDLD f (place/place-fn kind (:normalize? config) point-count)]
+      (fn ^double [^double x ^double y ^long idx]
+        (+ min-v (* (.invokePrim f x y idx) range-v))))))
 
-(defn- compile-pos-y
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)]
-    (fn ^double [^double _x ^double y ^long _idx]
-      (let [t (/ (+ y 1.0) 2.0)]
-        (+ min-v (* t range-v))))))
+(def ^:private compile-pos-x (place-compiler :x))
 
-(defn- compile-radial
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)
-        normalize? (:normalize? config)
-        max-dist (if normalize? (Math/sqrt 2.0) 1.0)]
-    (fn ^double [^double x ^double y ^long _idx]
-      (let [dist (Math/sqrt (+ (* x x) (* y y)))
-            t (clojure.core/min 1.0 (/ dist max-dist))]
-        (+ min-v (* t range-v))))))
+(def ^:private compile-pos-y (place-compiler :y))
+
+(def ^:private compile-radial (place-compiler :radius))
+
+(def ^:private compile-angle (place-compiler :angle))
 
 (defn compile-point-index
   "(fn [^double x ^double y ^long idx] value) of a point index modulator
    (:min :max :wrap?) over point-count points."
   [config point-count]
   (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)
+        range-v (- (double (:max config)) min-v)
         wrap? (boolean (:wrap? config))
-        denom (clojure.core/max 1.0 (double (dec (long point-count))))]
+        ^IFn$DDLD f (place/place-fn :points nil point-count)]
     (if (pos? (long point-count))
-      (fn ^double [^double _x ^double _y ^long idx]
-        (let [t (/ (double idx) denom)
+      (fn ^double [^double x ^double y ^long idx]
+        (let [t (.invokePrim f x y idx)
               t' (if wrap? (u/fmod t 1.0) t)]
           (+ min-v (* t' range-v))))
       (constant-fn min-v))))
-
-(defn- compile-angle
-  [config _point-count]
-  (let [min-v (double (:min config))
-        max-v (double (:max config))
-        range-v (- max-v min-v)
-        two-pi (* 2.0 Math/PI)]
-    (fn ^double [^double x ^double y ^long _idx]
-      (let [raw-angle (Math/atan2 y x)
-            normalized (if (neg? raw-angle)
-                         (+ raw-angle two-pi)
-                         raw-angle)
-            t (/ normalized two-pi)]
-        (+ min-v (* t range-v))))))
 
 (defn- index-after
   ^long [^doubles positions ^double position]
@@ -344,31 +297,9 @@
       (let [sorted-keyframes (vec (sort-by :position keyframes))
             n (count sorted-keyframes)
 
-            pos-fn (case driver
-                     :point-index
-                     (let [pc (double point-count')
-                           pc-minus-1 (- pc 1.0)
-                           denom (clojure.core/max 1.0 pc-minus-1)]
-                       (fn ^double [^double _x ^double _y ^long idx ^long _pc]
-                         (if (<= pc 1.0)
-                           0.0
-                           (/ (double idx) denom))))
-
-                     :pos-x
-                     (fn ^double [^double x ^double _y ^long _idx ^long _pc]
-                       (/ (+ x 1.0) 2.0))
-
-                     :pos-y
-                     (fn ^double [^double _x ^double y ^long _idx ^long _pc]
-                       (/ (+ y 1.0) 2.0))
-
-                     :radial
-                     (let [max-dist (double (if normalize? sqrt-2 1.0))]
-                       (fn ^double [^double x ^double y ^long _idx ^long _pc]
-                         (let [dist (Math/sqrt (+ (* x x) (* y y)))]
-                           (clojure.core/min 1.0 (/ dist max-dist)))))
-
-                     (fn ^double [^double _x ^double _y ^long _idx ^long _pc] 0.0))
+            pos-fn (if-let [kind (get kf/driver-places driver)]
+                     (place/place-fn kind normalize? point-count')
+                     (constant-fn 0.0))
 
             positions (double-array (map :position sorted-keyframes))
 
@@ -379,7 +310,7 @@
             interp-modes (mapv :interpolation sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
-          (let [p (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')
+          (let [p (.invokePrim ^IFn$DDLD pos-fn x y idx)
                 position (if moving? (u/fmod (+ p shift) 1.0) p)
                 first-pos (aget positions 0)
                 last-pos (aget positions (dec n))]
