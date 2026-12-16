@@ -16,3 +16,15 @@
              (or (not (number? lo)) (<= lo x))
              (or (not (number? hi)) (<= x hi)))
     x))
+
+(def lead-ms
+  "A buffered projector's lead (docs/OUTPUT_DRIVERS.md §1.6a): how many ms
+   of points its driver's queue is kept at, a whole number 5–250."
+  {:key :lead-ms :label "Lead" :type :int :min 5 :max 250 :default 30})
+
+(defn clamp-lead-ms
+  "x rounded and clamped to lead-ms's range, or nil when x isn't a finite
+   number."
+  [x]
+  (when (and (number? x) (Double/isFinite (double x)))
+    (-> (Math/round (double x)) (max (:min lead-ms)) (min (:max lead-ms)))))
