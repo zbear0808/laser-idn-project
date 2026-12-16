@@ -167,7 +167,9 @@
           "Stop" "Stop clears :running?"
           "Close" "the session is closed"}
          (tlc/labels fixture)))
-  (is (= {"NoSendAfterClose" "P1"} (tlc/properties fixture)))
+  (is (= {"StopRace.NoSendAfterClose" {:property "P1" :recorded "BREAKS in 4 steps, trace 04ef9d4b"}
+          "StopRaceFixed.NoSendAfterClose" {:property "P1" :recorded "holds"}}
+         (tlc/invariant-rows fixture)))
   (is (nil? (tlc/labels "test-resources/no-such-skill"))))
 
 (deftest reads-a-row-that-names-several-actions
@@ -198,11 +200,11 @@
 
 (deftest the-report-tells-the-trace-in-the-step-tables-words
   (let [text (tlc/report [(run-of "StopRace") (run-of "StopRaceFixed")]
-                         (tlc/labels fixture) (tlc/properties fixture)
+                         (tlc/labels fixture) (tlc/invariant-rows fixture)
                          {:sync "8bc04d9c" :commits [] :files [] :gone []})]
     (is (= ["TLC 2.19 (tla2tools 1.7.4, sha256 936a2620…), 1 worker"
             "StopRace: 7 states to the last break, 0.3 s"
-            "  NoSendAfterClose (P1)  BREAKS in 4 steps:"
+            "  NoSendAfterClose (P1)  BREAKS in 4 steps, trace 04ef9d4b: as recorded"
             "     start session = \"open\", badSend = FALSE, running = TRUE, pc = \"check\""
             "     1.  Check  the streaming loop sees :running? true"
             "                pc = \"send\""
@@ -213,7 +215,8 @@
             "     4.  Send   the loop's :send-frame!"
             "                badSend = TRUE, pc = \"check\""
             "StopRaceFixed: 5 states, 0.3 s"
-            "  NoSendAfterClose (P1)  holds"
+            "  NoSendAfterClose (P1)  holds: as recorded"
+            "Every result as recorded in the invariant table"
             "Covered code changed since sync 8bc04d9c: none"]
            (str/split-lines text)))))
 
@@ -236,7 +239,7 @@
   (doseq [sub ["log" "diff" "ls-files"]]
     (let [{:keys [error] :as got} (tlc/stale fixture (fake-git {sub {:exit 128 :err "fatal: not a git repository"}}))]
       (is (str/includes? (str error) "fatal: not a git repository") sub)
-      (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] got)) sub))))
+      (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] {} got)) sub))))
 
 (deftest the-stale-line-lists-files-commits-and-gone-paths
   (let [text (tlc/report [(run-of "StopRaceFixed")] {} {}
@@ -249,18 +252,69 @@
         text (tlc/report [{:spec "Par" :version "2.19" :states nil :complete? false :seconds 0.25
                            :results [{:invariant "Zero" :holds? false :trace (:trace violation)}]}]
                          {} {} nil)]
-    (is (str/includes? text "Par: states not counted, 0.3 s\n  Zero  BREAKS in the initial state:\n     start rec = "))))
+    (is (str/includes? text "Par: states not counted, 0.3 s\n  Zero  BREAKS in 0 steps, trace e3b0c442 (in the initial state): CHANGED (no row in the invariant table)\n     start rec = "))))
 
 (deftest a-gone-covered-path-is-stale-alone
   (is (str/includes? (tlc/report [(run-of "StopRaceFixed")] {} {} {:sync "8bc04d9c" :commits [] :files [] :gone ["src/gone.clj"]})
                      "Covered code changed since sync 8bc04d9c:\n  gone: src/gone.clj")))
 
+(deftest the-trace-id-hashes-the-steps-action-names
+  (is (= "04ef9d4b" (tlc/trace-id (get-in (output "StopRace") [:violation :trace]))))
+  (is (= "e3b0c442" (tlc/trace-id (get-in (output "Par") [:violation :trace]))))
+  (is (= "BREAKS in 4 steps, trace 04ef9d4b" (tlc/record (first (:results (run-of "StopRace"))))))
+  (is (= "holds" (tlc/record (first (:results (run-of "StopRaceFixed"))))))
+  (is (nil? (tlc/record {:invariant "Other" :holds? nil}))))
+
+(def ^:private fixture-runs [(run-of "StopRace") (run-of "StopRaceFixed")])
+
+(defn- rows-with [k recorded]
+  (assoc-in (tlc/invariant-rows fixture) [k :recorded] recorded))
+
 (deftest exit-codes
-  (is (= 0 (tlc/exit-code [(run-of "StopRaceFixed")] nil)))
-  (is (= 1 (tlc/exit-code [(run-of "StopRace") (run-of "StopRaceFixed")] nil)))
-  (is (= 2 (tlc/exit-code [(assoc (run-of "StopRace") :error ["***Parse Error***"])] nil)))
-  (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] {:sync "deadbeef" :error "no such commit"})))
-  (is (= 2 (tlc/exit-code [] nil))))
+  (let [rows (tlc/invariant-rows fixture)]
+    (is (= 0 (tlc/exit-code [(run-of "StopRaceFixed")] (dissoc rows "StopRace.NoSendAfterClose") nil)))
+    (is (= 1 (tlc/exit-code fixture-runs rows nil)))
+    (is (= 2 (tlc/exit-code [(assoc (run-of "StopRace") :error ["***Parse Error***"])] rows nil)))
+    (is (= 2 (tlc/exit-code [(run-of "StopRaceFixed")] rows {:sync "deadbeef" :error "no such commit"})))
+    (is (= 2 (tlc/exit-code [] rows nil)))
+    (testing "a result that differs from its record is 3"
+      (is (= 3 (tlc/exit-code fixture-runs (rows-with "StopRace.NoSendAfterClose" "holds") nil)))
+      (is (= 3 (tlc/exit-code fixture-runs (rows-with "StopRace.NoSendAfterClose" "BREAKS in 4 steps, trace deadbeef") nil)))
+      (is (= 3 (tlc/exit-code fixture-runs (rows-with "StopRaceFixed.NoSendAfterClose" "BREAKS in 4 steps, trace 04ef9d4b") nil))))
+    (testing "an invariant with no row or no Recorded cell is 3"
+      (is (= 3 (tlc/exit-code fixture-runs (dissoc rows "StopRaceFixed.NoSendAfterClose") nil)))
+      (is (= 3 (tlc/exit-code fixture-runs (rows-with "StopRace.NoSendAfterClose" nil) nil)))
+      (is (= 3 (tlc/exit-code fixture-runs {} nil))))
+    (testing "a row no .cfg checks is 3"
+      (is (= 3 (tlc/exit-code [(run-of "StopRaceFixed")] rows nil))))
+    (testing "2 wins over 3"
+      (is (= 2 (tlc/exit-code (conj fixture-runs (assoc (run-of "StopRace") :error ["***Parse Error***"])) {} nil))))))
+
+(deftest a-changed-result-says-what-was-recorded
+  (let [text (tlc/report fixture-runs {} (rows-with "StopRace.NoSendAfterClose" "BREAKS in 4 steps, trace deadbeef") nil)]
+    (is (str/includes? text "  NoSendAfterClose (P1)  BREAKS in 4 steps, trace 04ef9d4b: CHANGED (recorded: BREAKS in 4 steps, trace deadbeef)\n"))
+    (is (str/includes? text "  NoSendAfterClose (P1)  holds: as recorded\n"))
+    (is (str/includes? text "\n1 result CHANGED from the invariant table's Recorded column: read it against the diff\n")))
+  (let [text (tlc/report [(run-of "StopRaceFixed")] {} (rows-with "StopRaceFixed.NoSendAfterClose" nil) nil)]
+    (is (str/includes? text "  NoSendAfterClose (P1)  holds: CHANGED (no Recorded cell)\n"))
+    (is (str/includes? text "  StopRace.NoSendAfterClose: a row in the invariant table no .cfg checks: CHANGED\n"))
+    (is (str/includes? text "\n2 results CHANGED from the invariant table's Recorded column: read each against the diff\n")))
+  (is (str/includes? (tlc/report fixture-runs {} (rows-with "StopRace.NoSendAfterClose" "BREAKS in four steps") nil)
+                     "CHANGED (recorded: BREAKS in four steps, which isn't a record: holds, or BREAKS in N steps, trace XXXXXXXX)")))
+
+(deftest an-unqualified-row-serves-every-spec
+  (let [rows {"NoSendAfterClose" {:property "P1" :recorded "holds"}}]
+    (is (= 0 (tlc/exit-code [(run-of "StopRaceFixed")] rows nil)))
+    (is (= 3 (tlc/exit-code fixture-runs rows nil)))))
+
+(deftest reads-a-table-with-no-recorded-column
+  (let [dir (temp-dir "tlc-rows-test-")]
+    (try
+      (io/make-parents (io/file dir "SKILL.md"))
+      (spit (io/file dir "SKILL.md") "| Invariant | Property | Says |\n|---|---|---|\n| `A` | P1 | a |\n")
+      (is (= {"A" {:property "P1" :recorded nil}} (tlc/invariant-rows dir)))
+      (finally
+        (delete-tree! dir)))))
 
 (deftest an-operational-failure-is-a-tool-error
   (let [code (atom nil)

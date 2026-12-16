@@ -11,6 +11,7 @@
            [java.net.http HttpClient HttpClient$Redirect HttpRequest HttpResponse HttpResponse$BodyHandlers]
            [java.nio.file AtomicMoveNotSupportedException CopyOption Files OpenOption Path StandardCopyOption StandardOpenOption]
            [java.nio.file.attribute FileAttribute]
+           [java.nio.charset StandardCharsets]
            [java.security MessageDigest]
            [java.util HexFormat Locale]))
 
@@ -29,9 +30,11 @@
 (defn- cache-dir []
   (io/file (System/getProperty "user.home") ".cache" "laser-show"))
 
+(defn- hex-sha256 [^bytes b]
+  (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") b)))
+
 (defn- sha256 [^File f]
-  (.formatHex (HexFormat/of)
-              (.digest (MessageDigest/getInstance "SHA-256") (Files/readAllBytes (.toPath f)))))
+  (hex-sha256 (Files/readAllBytes (.toPath f))))
 
 (defn- http-fetch! [^Path to]
   (let [client (-> (HttpClient/newBuilder) (.followRedirects HttpClient$Redirect/NORMAL) .build)
@@ -345,13 +348,22 @@
                        :when (seq a)]
                    [a (unticked step)]))))))
 
-(defn properties
-  "The invariant table in skill-dir/SKILL.md (header | Invariant | Property |) as
-  {invariant property}, backticks dropped."
+(defn invariant-rows
+  "The invariant table in skill-dir/SKILL.md (header | Invariant | Property |, with a Recorded
+  column among the rest) as {invariant {:property :recorded}}, backticks dropped from the
+  first two cells; :recorded nil with no Recorded column. A first cell Spec.Invariant is that
+  spec's row; a bare name serves every spec."
   [skill-dir]
   (when-let [text (skill-text skill-dir)]
-    (into {} (for [[invariant property] (table-rows text #"^\s*\|\s*Invariant\s*\|\s*Property\s*\|")]
-               [(unticked invariant) (unticked property)]))))
+    (let [header-re #"^\s*\|\s*Invariant\s*\|\s*Property\s*\|"
+          header (some #(when (re-find header-re %) %) (str/split-lines text))
+          recorded-at (when header
+                        (first (keep-indexed #(when (= "Recorded" (str/trim %2)) %1)
+                                             (str/split (subs (str/trim header) 1) #"\|"))))]
+      (into {} (for [row (table-rows text header-re)]
+                 [(unticked (first row))
+                  {:property (unticked (get row 1 ""))
+                   :recorded (when recorded-at (not-empty (get row recorded-at)))}])))))
 
 (defn coverage
   "The Sync: commit and the Covers: paths in skill-dir/SKILL.md, as {:sync :covers}: each
@@ -429,23 +441,68 @@
                          (when (seq c) [(str indent c)])))))
              (range) steps trace))))
 
-(defn- result-name [invariant props]
-  (if-let [p (get props invariant)] (str invariant " (" p ")") invariant))
+(defn trace-id
+  "The first 8 hex digits of the SHA-256 of the trace's action names for steps 1..N, joined
+  by a space."
+  [trace]
+  (subs (hex-sha256 (.getBytes ^String (str/join " " (map :action (rest trace))) StandardCharsets/UTF_8)) 0 8))
 
-(defn- spec-lines [{:keys [spec states complete? seconds results error]} step-labels props]
-  (let [width (+ 2 (apply max 0 (map #(count (result-name (:invariant %) props)) results)))]
+(defn record
+  "An invariant's result as the Recorded column writes it: holds, or BREAKS in N steps, trace
+  XXXXXXXX; nil when it went unchecked."
+  [{:keys [holds? trace]}]
+  (cond
+    holds? "holds"
+    trace (str "BREAKS in " (dec (count trace)) " steps, trace " (trace-id trace))))
+
+(defn- row-key [rows spec invariant]
+  (some #(when (contains? rows %) %) [(str spec "." invariant) invariant]))
+
+(defn- verdict [rows spec result]
+  (when-let [got (record result)]
+    (let [k (row-key rows spec (:invariant result))
+          recorded (:recorded (get rows k))]
+      (cond
+        (nil? k) {:changed? true :text "CHANGED (no row in the invariant table)"}
+        (nil? recorded) {:changed? true :text "CHANGED (no Recorded cell)"}
+        (= got recorded) {:changed? false :text "as recorded"}
+        (re-matches #"holds|BREAKS in \d+ steps, trace [0-9a-f]{8}" recorded)
+        {:changed? true :text (str "CHANGED (recorded: " recorded ")")}
+        :else {:changed? true
+               :text (str "CHANGED (recorded: " recorded ", which isn't a record: holds, or BREAKS in N steps, trace XXXXXXXX)")}))))
+
+(defn- orphan-rows [runs rows]
+  (let [used (set (for [{:keys [spec results]} runs
+                        {:keys [invariant]} results]
+                    (row-key rows spec invariant)))]
+    (sort (remove used (keys rows)))))
+
+(defn- changed-count [runs rows]
+  (+ (count (for [{:keys [spec results]} runs
+                  r results
+                  :when (:changed? (verdict rows spec r))]
+              r))
+     (count (orphan-rows runs rows))))
+
+(defn- result-name [invariant property]
+  (if (seq property) (str invariant " (" property ")") invariant))
+
+(defn- spec-lines [{:keys [spec states complete? seconds results error]} step-labels rows]
+  (let [named (fn [{:keys [invariant]}]
+                (result-name invariant (:property (get rows (row-key rows spec invariant)))))
+        width (+ 2 (apply max 0 (map (comp count named) results)))]
     (concat
      [(str spec ": " (if states (str (fmt-states states) " states") "states not counted")
-           (when (and states (not complete?)) " to the last break") ", " (String/format Locale/ROOT "%.1f s" (object-array [seconds])))]
-     (mapcat (fn [{:keys [invariant holds? trace]}]
-               (cond
-                 holds? [(str "  " (pad (result-name invariant props) width) "holds")]
-                 trace (cons (str "  " (pad (result-name invariant props) width)
-                                  (if (= 1 (count trace))
-                                    "BREAKS in the initial state:"
-                                    (str "BREAKS in " (dec (count trace)) " steps:")))
-                             (trace-lines trace step-labels))
-                 :else [(str "  " (pad (result-name invariant props) width) "not checked")]))
+           (when (and states (not complete?)) (if error " before TLC stopped" " to the last break"))
+           ", " (String/format Locale/ROOT "%.1f s" (object-array [seconds])))]
+     (mapcat (fn [{:keys [trace] :as result}]
+               (let [got (record result)
+                     head (str "  " (pad (named result) width))]
+                 (if got
+                   (cons (str head got (when (= 1 (count trace)) " (in the initial state)")
+                              ": " (:text (verdict rows spec result)))
+                         (when trace (trace-lines trace step-labels)))
+                   [(str head "not checked")])))
              results)
      (when error
        (cons "  TLC stopped on an error:" (map #(str "    " %) error))))))
@@ -462,24 +519,35 @@
                   (map #(str "  gone: " %) (:gone stale-result)))))
 
 (defn exit-code
-  "0 when every invariant of every spec held, 2 when a spec stopped on an
-  error or the sync commit is unknown (some invariant went unchecked), 1 when
-  an invariant broke."
-  [runs stale-result]
+  "2 when a spec stopped on an error or git failed (some invariant went unchecked), else 3
+  when a result differs from its Recorded cell, has none, or a row has no result, else 1
+  when an invariant broke, else 0."
+  [runs rows stale-result]
   (cond
     (or (empty? runs) (some :error runs) (:error stale-result)) 2
-    (some #(not (:holds? %)) (mapcat :results runs)) 1
+    (pos? (changed-count runs rows)) 3
+    (some #(false? (:holds? %)) (mapcat :results runs)) 1
     :else 0))
 
+(defn- record-lines [runs rows]
+  (let [n (changed-count runs rows)]
+    (concat
+     (map #(str "  " % ": a row in the invariant table no .cfg checks: CHANGED") (orphan-rows runs rows))
+     [(case n
+        0 "Every result as recorded in the invariant table"
+        1 "1 result CHANGED from the invariant table's Recorded column: read it against the diff"
+        (str n " results CHANGED from the invariant table's Recorded column: read each against the diff"))])))
+
 (defn report
-  "The text clj -M:tlc prints for runs (run-spec's results), the step table's
-  labels, the invariant table's properties and stale's result."
-  [runs step-labels props stale-result]
+  "The text clj -M:tlc prints for runs (run-spec's results), the step table's labels, the
+  invariant table's rows and stale's result."
+  [runs step-labels rows stale-result]
   (str/join "\n"
             (concat
              [(str "TLC " (some :version runs) " (tla2tools " jar-version ", sha256 " (subs jar-sha256 0 8) "…), 1 worker")]
              (when-not step-labels ["No step table in the skill: traces show TLA+ names only"])
-             (mapcat #(spec-lines % step-labels props) runs)
+             (mapcat #(spec-lines % step-labels rows) runs)
+             (record-lines runs rows)
              (stale-lines stale-result)
              [""])))
 
@@ -496,8 +564,8 @@
       (do (println (str "No spec with a .cfg of the same name in " skill-dir)) 2)
       (let [runs (mapv run-spec specs)
             stale-result (stale skill-dir)]
-        (print (report runs (labels skill-dir) (properties skill-dir) stale-result))
-        (exit-code runs stale-result)))))
+        (print (report runs (labels skill-dir) (invariant-rows skill-dir) stale-result))
+        (exit-code runs (invariant-rows skill-dir) stale-result)))))
 
 (defn main-code
   "What clj -M:tlc args prints, and the exit code it ends with."
