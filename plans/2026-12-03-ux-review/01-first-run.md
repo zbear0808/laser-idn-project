@@ -41,7 +41,7 @@ If the startup scan finds Sam's laser, he can get a first beam in five clicks, a
 - Discovery, output and rendering: `output/discovery.clj`, `idn/driver.clj`, `idn/hello.clj`, `services/show_clock.clj`, `frame_service.clj`
 - Safety and routing: `animation/safety.clj`, `routing/rig.clj`
 - Docs: QUICKSTART.md, README.md, `docs/` (its file list)
-- Prior work: `plans/2026-11-21-live-performance-ux/` (README, 00-pain-points, r01, r04 §6), `2026-11-19-zones-needs/08-rig-setup-ux-future.md`, `2026-11-07-improvement-review/01-views-ui.md`
+- Prior work: `plans/2026-11-21-live-performance-ux/@5257d6b5` (README, 00-pain-points, r01, r04 §6), `2026-11-19-zones-needs/08-rig-setup-ux-future.md`, `2026-11-07-improvement-review/01-views-ui.md`
 
 ## 3. Findings
 

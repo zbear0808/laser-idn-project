@@ -63,7 +63,7 @@ At 1280 × 800 the grid cells shrink from about 104 px to 88 px and "horizontal 
 **BL-1 · The cue grid stops at 32 cues: no pages, no banks, no way to grow it** (Critical · seen + code · new)
 - **Meets:** an 8 × 4 grid at both sizes (`populated/grid.png`, `small-1280x800/grid.png`). A new project fills row A with the starter shapes, so 24 cells are free. There's no place for a 33rd cue.
 - **Code:** the grid draws `subs/grid-size` (`views/components/grid_tab.clj:108-128`, `subs.clj:84-85`, `state/extractors.clj:127-128`). That is `[:grid :size]`, default `[8 4]` (`state/domains.clj:27-28,155`), and nothing writes it. Its only readers are `vibes/reactions.clj:179`, `events/handlers/vibes.clj:251` and the undo restore (`state/history.clj:386`). Nothing reads `[:config :grid]` (`state/domains.clj:289`).
-- **Why it matters:** the library is the week's whole job. Shows can hold more looks, but they play only from the Shows tab, never from a cell, a key or a vibe. BEYOND has up to 250 pages of cues, filtered by category (`plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md:14-17`).
+- **Why it matters:** the library is the week's whole job. Shows can hold more looks, but they play only from the Shows tab, never from a cell, a key or a vibe. BEYOND has up to 250 pages of cues, filtered by category (`plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md@5257d6b5:14-17`).
 
 **BL-2 · Double-clicking a cue to edit it plays or stops it first** (High · code, traced, not run · new)
 - **Meets:** the hint reads "Click: play or stop · Double-click or right-click: edit" (`views/tabs/grid.clj:34`; the Effects tab's at `views/tabs/effects.clj:25`). A double-click arrives as a click with a second click after it.
@@ -181,7 +181,7 @@ At 1280 × 800 the grid cells shrink from about 104 px to 88 px and "horizontal 
 **BL-19 · No look templates: the shipped effect presets are never loaded** (Low · code · 03 #20 open)
 - `resources/effect-presets/` holds nine presets (Strobe, Rainbow by points, Shrink/grow…), and nothing in `src/` reads them.
 - **Why it matters:** Rae starts every effect from its defaults and rebuilds the same rainbow by hand, cue after cue.
-- Before they're offered, check the Strobe: it flashes 8 times a beat (`resources/effect-presets/strobe.edn:6-10`). That's 16 Hz at 120 BPM, far over the limit of 3 flashes a second that the research cites (`plans/2026-11-21-live-performance-ux/README.md:147`).
+- Before they're offered, check the Strobe: it flashes 8 times a beat (`resources/effect-presets/strobe.edn:6-10`). That's 16 Hz at 120 BPM, far over the limit of 3 flashes a second that the research cites (`plans/2026-11-21-live-performance-ux/README.md@5257d6b5:147`).
 
 ## 4. What works well (keep these)
 
@@ -214,7 +214,7 @@ At 1280 × 800 the grid cells shrink from about 104 px to 88 px and "horizontal 
   - **Search:** a search field dims every cell whose name doesn't match.
 - **Size:** L. **Tier 2:** cells are saved by `[col row]`, and so are the trigger map's actions and the vibes' pools. Pages change those keys, and a cue colour adds a saved key (`state/persistent.clj`). A swap also rewrites the trigger map (`vibes/refs.clj:292-303`).
 - **Related:**
-  - design B's library: "the 8 × 4 grid as thumbnails, with search, tags" (`plans/2026-11-21-live-performance-ux/designs/B-now-next.md:35`)
+  - design B's library: "the 8 × 4 grid as thumbnails, with search, tags" (`plans/2026-11-21-live-performance-ux/designs/B-now-next.md@5257d6b5:35`)
   - design C's Set Grid (`C-set-grid.md:38`)
   - BEYOND's pages and categories (`research/01-laser-and-lighting-software.md:14-17`)
 
