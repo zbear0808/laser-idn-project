@@ -426,7 +426,7 @@
     (testing "error: the flash cue can't be played"
       (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 6 0)) :error "Shapes: FLASH cue A7 can't be played (empty)")))
     (testing "error: the BACKGROUND cue can't be played, named as its tab is"
-      (is (has-row? (-> (with-vibe s0 :vibe-1 {:bed (tg/ck 0 2)}) (update-in [:chains :cue-chains] dissoc (tg/cid 0 2)))
+      (is (has-row? (-> (with-vibe s0 :vibe-1 {:bed (tg/ck 0 2)}) (tg/with-cue [0 2] {:items []}) (update-in [:chains :cue-chains] dissoc (tg/cid 0 2)))
                     :error "Shapes: BACKGROUND cue C1 can't be played (empty)")))
     (testing "warn: neither a flash cue nor flash effects"
       (is (has-row? (with-vibe s0 :vibe-1 {:flash {:cue nil :fx [] :solo? true}}) :warn "Shapes: FLASH does nothing in this vibe"))
