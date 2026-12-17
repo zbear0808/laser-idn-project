@@ -289,7 +289,7 @@
   (let [ctx (context (vibe-state))
         lint (fx/sub-ctx ctx vibe-subs/vibe-lint)]
     (is (= [] lint) "the starter show, one control learned: nothing to fix")
-    (let [one-cue (context (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [[5 0]]))
+    (let [one-cue (context (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [(tg/ck 5 0)]))
           rows (fx/sub-ctx one-cue vibe-subs/vibe-lint)]
       (is (= [{:level :warn :vibe :vibe-2 :text "Lines: one cue in HIT repeats on every press"}] rows))
       (is (identical? rows (fx/sub-ctx (-> one-cue (press :hit 1000) (status-write)) vibe-subs/vibe-lint))
@@ -363,10 +363,10 @@
                          (assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})))]
     (testing "the meters: the Master wires Intensity, nothing Morph yet; what each learned, and what its menu adds"
       (is (= {:slot :slider-1 :label "Intensity" :wired? true :bindings [[:midi 0 7]] :learning? false
-              :master [0 3] :free? true :vibe :vibe-1 :vibe-name "Shapes"}
+              :master (tg/fk 0 3) :free? true :vibe :vibe-1 :vibe-name "Shapes"}
              (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-1)))
       (is (= {:slot :slider-2 :label "Morph" :wired? false :bindings [] :learning? false
-              :master [0 3] :free? true :vibe :vibe-1 :vibe-name "Shapes"}
+              :master (tg/fk 0 3) :free? true :vibe :vibe-1 :vibe-name "Shapes"}
              (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-2)))
       (let [morphed (handle ctx {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size})]
         (is (true? (:wired? (fx/sub-ctx morphed vibe-subs/vibe-meter :slider-2))) "Shapes plays, and its FX set wires it")
