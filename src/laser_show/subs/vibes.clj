@@ -71,10 +71,9 @@
       {:role (:role target-action) :step (inc (count done)) :of (+ (count queue) (count done)) :refused refused})))
 
 (defn vibe-header
-  "The Perform header: the current vibe's {:name :color}, :rotation, :dark?,
-   :banner (dark-status's :line, while E-STOP or BLACKOUT is on), :learning
-   ({:role r} for a pad's learn, {:slot s} for a fader's, else nil) and :wizard
-   (vibe-wizard)."
+  "The Perform header: the vibe's {:name :color}, :rotation, :dark?, :banner (dark-status's
+   :line while E-STOP or BLACKOUT is on), :learning ({:role r} for a pad's learn,
+   {:slot s} for a fader's, else nil) and :wizard (vibe-wizard)."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         {vibe-name :name :keys [color]} (get library (fx/sub-ctx context vibe-current-id))
