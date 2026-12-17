@@ -56,7 +56,7 @@ Two caveats about the captures:
 | Tap the tempo | 2 or more clicks on TAP | the BPM changes from the 2nd tap; the beat squares jump |
 | Retrigger everything | 1 click on ↻, or R | every cue and the beat restart at the click |
 
-**Prior work re-checked** (IDs from plans/2026-11-21-live-performance-ux/designs/00-pain-points.md and plans/2026-11-07-improvement-review/01-views-ui.md@e842569c):
+**Prior work re-checked** (IDs from plans/2026-11-21-live-performance-ux/designs/00-pain-points.md@5257d6b5 and plans/2026-11-07-improvement-review/01-views-ui.md@e842569c):
 
 | ID | Then | Today | Evidence |
 |---|---|---|---|
@@ -103,7 +103,7 @@ Two caveats about the captures:
 
 - **Code:** toolbar.clj:51-58, 305-315; title_bar.clj:151-163 (the Escape item is `:visible false`); connection.clj:22-26 (the stream stop asks nothing); engine.clj:471-490. A Stop also leaves a test pattern or Identify lit, since only BLACKOUT darkens it (multi_engine.clj:205-211).
 - **Why it matters.** In an emergency, Jo must choose between a green icon that flips under the finger and the only button whose label says "Stop". That button cuts the network output and is slow to undo.
-- **Severity:** High · seen + code · **Prior:** P8; Q5 in §5 of plans/2026-11-21-live-performance-ux/README.md ("Should BLACKOUT stay one control?", from r04 §10); design A's guarded BLACKOUT (not built). Darkening the test pattern on Stop **needs the owner's yes** (`projector-frame` is part of the safety stage).
+- **Severity:** High · seen + code · **Prior:** P8; Q5 in §5 of plans/2026-11-21-live-performance-ux/README.md@5257d6b5 ("Should BLACKOUT stay one control?", from r04 §10); design A's guarded BLACKOUT (not built). Darkening the test pattern on Stop **needs the owner's yes** (`projector-frame` is part of the safety stage).
 
 ### LV-3. "Streaming to 3 of 3" means frames were sent, not that the lasers are lit
 

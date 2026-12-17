@@ -11,15 +11,11 @@
 
 (def ^:private id "step-pad")
 
-(defn- keys-text
-  [bindings]
-  (trigger-bank/bindings-text bindings "Right-click to learn"))
-
 (defn tooltip
   "The STEP pad's tooltip: what it does, then its controls."
   [bindings]
   (str "Steps the cues that step on the Zone step key"
-       (when (seq bindings) (str " · " (keys-text bindings)))))
+       (when (seq bindings) (str " · " (trigger-bank/bindings-text bindings)))))
 
 (defn- redraw-count!
   [^Labeled node snapshot _]
@@ -73,7 +69,9 @@
                                   :style-class "step-pad-pulse"}}
                           {:fx/type :label
                            :id (str id "-keys")
-                           :text (keys-text bindings)
+                           :text (trigger-bank/bindings-text bindings)
+                           :visible (boolean (seq bindings))
+                           :managed (boolean (seq bindings))
                            :wrap-text true
                            :text-alignment :center
                            :style-class ["label" "step-pad-keys"]}]}}))

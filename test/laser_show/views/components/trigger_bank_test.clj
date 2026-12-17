@@ -17,7 +17,12 @@
   (is (= "APC40 mkII · Ch 1 Note 36" (trigger-bank/binding-label {:source :midi :device "APC40 mkII" :channel 0 :note 36})))
   (is (= "MIDI Ch 1 Note 36" (trigger-bank/binding-label {:source :midi :channel 0 :note 36})) "a key with no device")
   (is (= "Key Space" (trigger-bank/binding-label {:source :keyboard :id :space})))
-  (is (= "APC40 mkII · Ch 1 CC 7" (trigger-bank/fader-label [:midi "APC40 mkII" 0 7])) "a fader learned on it"))
+  (is (= "APC40 mkII · Ch 1 CC 7" (trigger-bank/fader-label [:midi "APC40 mkII" 0 7])) "a fader learned on it")
+  (is (= "MIDI Ch 1 CC 7" (trigger-bank/binding-label [:midi 0 7])) "an input store key: the fader's control"))
+
+(deftest bindings-text-test
+  (is (= "MIDI Ch 1 Note 36 · Key Space" (trigger-bank/bindings-text [{:source :midi :channel 0 :note 36} {:source :keyboard :id :space}])))
+  (is (= "" (trigger-bank/bindings-text [])) "none: nothing"))
 
 (deftest fader-label-test
   (is (= "MIDI Ch 1 CC 7" (trigger-bank/fader-label [:midi 0 7])))
@@ -45,4 +50,10 @@
         "two or more controls: plural")
     (is (= {:event/type :zone-step/clear-control}
            (:on-action (nth (items {:clear {:event/type :zone-step/clear-control}}) 2)))
-        "Clear sends the caller's event")))
+        "Clear sends the caller's event")
+    (is (= {:event/type :input/start-learn :target-action {:type :macro :slot :slider-1} :capture :continuous :document-id :doc}
+           (:on-action (first (items {:target {:type :macro :slot :slider-1} :capture :continuous}))))
+        "a fader's Learn waits for a value that moves")
+    (is (not (contains? (:on-action (first (items {}))) :capture)) "no :capture: the start event's own")
+    (is (= "Clear Fader (MIDI Ch 1 CC 7)" (nth (texts {:noun "Fader" :bindings [[:midi 0 7]]}) 2))
+        "a fader's Clear names its control")))
