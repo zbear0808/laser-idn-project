@@ -74,7 +74,7 @@ clj -M:mac-arm .agents/skills/verify-safety-stage/replay.clj
 
 (use your platform's alias; about 4 s). At the sync commit it prints, for the fixed FS1, 0 lit points under the unknown-effect error; for FS2, that error, and the safety error for a zone with a `:foo` key, while nothing plays; for FS3, 2 lit points and `{:state :streaming}` once the chain is emptied, as when it's disabled. For FS4 it prints the safety error kept after Calibrate stops on a bad brightness, and after a show with an unreadable zone stops and the zone is fixed. FS4 is a finding for the owner (a fix is in the safety stage: AGENTS.md § Safety Stage), not fixed here. When it is fixed, its fix changes the row's Recorded cell in the same commit.
 
-Sync: `bd157143` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+Sync: `55bf9167` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
   `src/laser_show/animation/effects.clj` (make-effect-transducer and apply-effect-chain), `src/laser_show/animation/test_pattern.clj`,
