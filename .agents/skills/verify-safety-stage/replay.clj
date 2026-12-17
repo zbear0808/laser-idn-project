@@ -62,5 +62,8 @@
 (oe/clear!)
 (send! "ZoneUnreadable, SendSanitized" {:zone {:limit [-1 -1 1 1] :foo 1} :items [] :playing? true})
 (send! "EditDraw to idle, EditZone to nil, NoFrame" {:zone nil :items [] :playing? false})
+(oe/clear!)
+(send! "ShowThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :playing? true})
+(send! "EditChain to none, EditDraw to idle, NoFrame" {:zone nil :items [] :playing? false})
 
 (System/exit 0)
