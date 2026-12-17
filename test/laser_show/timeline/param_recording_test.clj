@@ -1,6 +1,5 @@
 (ns laser-show.timeline.param-recording-test
-  "Recording parameter moves with Automation Arm, as touch (plan
-   2026-12-04-param-automation §7.14-7.15, C-4.6): which effects record,
+  "Recording parameter moves with Automation Arm, as touch: which effects record,
    a touch tick by tick (render-state cues and history maps given by
    hand), what closing a pass keeps, and what a pass writes."
   (:require [clojure.test :refer [deftest is testing]]
@@ -295,7 +294,7 @@
           curve (some #(when (= {:effect e8 :key :hue} (:param %)) %) (:items after))]
       (is (= f1 (:owner-id (first ops))))
       (is (= [[0.0 0.5] [1.0 0.5] [1.0 0.75] [2.0 0.25]] (:points curve)))))
-  (testing "a touch past its curve's end writes its whole span: the curve that plays there is extended (review P4-01 #1)"
+  (testing "a touch past its curve's end writes its whole span: the curve that plays there is extended"
     (let [short (update pr-show :items (fn [items] (mapv #(cond-> % (= a3 (:id %)) (assoc :timeline/duration 16.0 :points [[0.0 0.0] [16.0 1.0]])) items)))
           ops (param-recording/pass-writes short {[e7 :hue] [{:from 0.0 :points [[14.0 0.25] [20.0 0.5]]}]} (pr-counting))
           curve (some #(when (= a3 (:id %)) %) (:items (pr-apply short ops)))]

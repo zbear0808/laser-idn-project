@@ -73,7 +73,7 @@
       (and (true? (:paused? intent)) (not (true? (:paused? intent-before)))) :paused)))
 
 (def capture-window-ms
-  "How far back Capture can reach (R2, 02a §6): the always-on log keeps
+  "How far back Capture can reach: the always-on log keeps
    what was played in the last two minutes."
   120000)
 

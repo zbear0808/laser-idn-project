@@ -37,7 +37,7 @@
 (deftest rig-document-holds-only-rig-paths-test
   (let [state (rigged)
         doc (rig-file/rig-document state)]
-    (testing "§8's shape: the four rig paths and the group copy"
+    (testing "the four rig paths and the group copy"
       (is (= #{:projectors :virtual-projectors :rig :chains :zone-groups} (set (keys doc))))
       (is (= (:projectors state) (:projectors doc)))
       (is (= (:virtual-projectors state) (:virtual-projectors doc)))
@@ -133,7 +133,7 @@
                           ["the definition of a group Laser L is in" #(assoc-in % [:zone-groups :graphics :name] "Gfx")]
                           ["that group's colour" #(assoc-in % [:zone-groups :graphics :color] "#000000")]]]
       (is (true? (rig-file/rig-changed? s (edit s))) label)))
-  (testing "the copy's own definitions (reactivity plan 23): only one of a group a laser is in that the show doesn't define"
+  (testing "the copy's own definitions: only one of a group a laser is in that the show doesn't define"
     (let [s (-> (rigged)
                 (assoc-in [:projectors :projector-10-0-0-5-1 :zone-groups] [:graphics :group-balcony])
                 (assoc-in [:rig-file :group-copy] {:group-balcony {:id :group-balcony :name "Balcony" :description "House"}

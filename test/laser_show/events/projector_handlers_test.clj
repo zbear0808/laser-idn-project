@@ -159,7 +159,7 @@
         (is (= "Change Fit Guard" (history/undo-label (:history edited))))
         (is (some? (get-in tagged [:projectors test-projector-id :tags])))
         (is (= (boolean (get-in tagged [:project :dirty?])) (boolean (get-in edited [:project :dirty?])))
-            "the show unsaved or not as a tag edit leaves it: :fit is saved with the projector (zones ZR saves the projectors with the rig)")
+            "the show unsaved or not as a tag edit leaves it: :fit is saved with the projector, which the rig file saves")
         (is (nil? (:multi-engine/refresh result)) "fit is no part of an engine's fingerprint")
         (is (nil? (fit (:state (pipeline edited {:event/type :edit/undo})))))))))
 
@@ -665,7 +665,7 @@
         (is (= :auto/left (get-in state [:chains :cue-chains [1 0] :items 0 :target])))
         (is (= :auto.laser/p2 (get-in state [:chains :cue-chains [2 0] :items 0 :target])) "another laser's stay")
         (is (empty? (refs/cues-using (get-in state [:chains :cue-chains]) :auto.laser/p1))
-            "and nothing names it any more (invariant 12)")
+            "and nothing names it any more")
         (is (= "Removed Laser L · references in 2 cues now name Left" (get-in state [:ui :notice :text])))))
     (testing "with no choice made, to All; Nothing lets them inherit"
       (is (= :all (get-in (removed) [:chains :cue-chains [0 0] :target])))
@@ -1464,7 +1464,7 @@
             :stable-id [:manual :lsps id]
             :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 25000 :lead-ms 30}
            p)
-        "01 §5.1's shape: no :host, :port or :output-config, the field defaults filled in")
+        "a driver projector: no :host, :port or :output-config, the field defaults filled in")
     (is (= id (get-in result [:state :projector-ui :active-projector])) "selected")
     (is (= 2 (count (get-in result [:state :chains :projector-effects id :items]))) "with the default calibration")
     (is (= {:open? false} (get-in result [:state :ui :dialogs :add-projector-manual])) "the dialog closed and cleared")
@@ -1587,7 +1587,7 @@
 (deftest update-driver-config-validates-test
   (let [s (with-lsps)
         config #(get-in % [:projectors %2 :driver-config])]
-    (testing "01 §5.4's table: only an {:ok v} applies"
+    (testing "a field edit: only an {:ok v} applies"
       (doseq [[id k input expected] [[:b :port "7300" 7300]
                                      [:b :port 7301 7301]
                                      [:b :port "99999" 7266]
@@ -1697,9 +1697,9 @@
                  (assoc-in [:backend :streaming :running?] true))
         result (projector-handlers/handle {:event/type :projectors/drag-safety :projector-id :b :path [:limit]
                                            :coordinates {0 -1.0 1 -1.0 2 1.0 3 1.0} :state live})]
-    (is (guard/outputting? live :b) "01 §5.5: wanted without a host")
+    (is (guard/outputting? live :b) "wanted without a host")
     (is (= small (get-in result [:state :projectors :b :safety])) "not applied yet")
-    (is (true? (get-in result [:state :ui :dialogs :confirm :open?])) "Z1 asks first")))
+    (is (true? (get-in result [:state :ui :dialogs :confirm :open?])) "a larger safety area on a laser that outputs asks first")))
 
 (def ^:private nova-descriptor
   {:id :acme/nova :name "Acme Nova (test)" :short-name "Nova" :transport :usb
@@ -1737,13 +1737,13 @@
         ps (get-in result [:state :projectors])]
     (is (= #{:projector-acme-nova-NV-00123-0 :projector-zeta-beam-0x1A2B-0 :projector-acme-nova-10-0-0-9-2}
            (set (keys ps)))
-        "01 §5.3's ids")
+        "each id from the driver, the device key and the output index")
     (is (= {:name "Nova NV-00123" :driver :acme/nova
             :driver-config {:serial "NV-00123" :output 0}
             :stable-id [:device :acme/nova "NV-00123" 0]
             :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 30000 :lead-ms 30}
            (get ps nova-id))
-        "01 §5.1's shape: off, the output's own config, its device identity, no :host")
+        "a found projector: off, the output's own config, its device identity, no :host")
     (is (= {:name "0x1A2B" :driver-config {:host "10.0.0.9"} :scan-rate 25000}
            (select-keys (get ps :projector-zeta-beam-0x1A2B-0) [:name :driver-config :scan-rate]))
         "named after its key without a name; the core's scan rate without :capabilities")
@@ -2204,7 +2204,7 @@
         box-on {:event/type :projectors/set-tag :tag :crowd-scanning :on? true}
         box-off {:event/type :projectors/set-tag :tag :crowd-scanning :on? false}
         row {:event/type :projectors/toggle-zone-group :zone-group-id :crowd}]
-    (testing "§7's switch table: [tag group] after each click, from each state"
+    (testing "the crowd box and the Crowd row: [tag group] after each click, from each state"
       (is (= {:neither [[true true] [false false] [true true]]
               :t-only [[true true] [false false] [true true]]
               :g-only [[true true] [false false] [false false]]

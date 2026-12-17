@@ -1,6 +1,6 @@
 (ns laser-show.input.devices-test
   "The device worker (laser-show.input.devices) that owns the MIDI inputs
-   and the OSC server (reactivity plan 25). No device or socket is real:
+   and the OSC server. No device or socket is real:
    the MIDI inputs are fakes shaped like javax.sound.midi's
    (input.fixtures/midi-source), and the OSC server is stood in for at
    osc/open-server!."

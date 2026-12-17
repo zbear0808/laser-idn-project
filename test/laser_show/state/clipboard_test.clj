@@ -1,5 +1,5 @@
 (ns laser-show.state.clipboard-test
-  "The clipboard's pure helpers (keyboard plan Phase 4, Step 4a): what a clip
+  "The clipboard's pure helpers: what a clip
    is, its text on the OS clipboard, and which target takes which clip. No
    app state, no FX toolkit, no OS clipboard."
   (:require [clojure.string :as str]
@@ -80,7 +80,7 @@
     (is (nil? (clipboard/<-system-text (str "{" (apply str (repeat 5000000 " "))))))))
 
 (deftest list-type-test
-  (testing "04 §7: each list's type comes from its component id"
+  (testing "each list's type comes from its component id"
     (is (= :cue-chain-items (clipboard/list-type [:cue-chain 0 0])))
     (is (= :item-effects (clipboard/list-type [:item-effects 2 1])))
     (is (= :item-effects (clipboard/list-type [:effect-chain 0 3])))
@@ -100,7 +100,7 @@
         grid (clipboard/grid-clip {:rows [:auto/left] :steps [[:auto/left]]} 1)
         clips [cue-items item-effects effect-chain one-effect tracks cue-cell fx-cell grid]
         takes (fn [target] (set (map :type (filter #(clipboard/accepts? % target) clips))))]
-    (testing "04 §7, second table: a list its own kind, a cell its own"
+    (testing "where a clip lands: a list its own kind, a cell its own"
       (is (contains? (takes :cue-chain-items) :cue-chain-items))
       (is (not (contains? (takes :cue-chain-items) :item-effects)) "effects never land among a cue's presets")
       (is (contains? (takes :item-effects) :item-effects))
@@ -125,7 +125,7 @@
       (is (= [effect] (clipboard/payload fx-cell :item-effects)))
       (is (nil? (clipboard/payload cue-cell :item-effects)))
       (is (nil? (clipboard/payload fx-cell :cue-chain-items))))
-    (testing "a timeline cue's cell pastes nowhere: not onto a cell (TS-3), not into a list"
+    (testing "a timeline cue's cell pastes nowhere: not onto a cell, not into a list"
       (let [timeline (clipboard/cell-clip :cue-chain {:editor-type :timeline :tracks [{:id :t1 :type :track}]
                                                      :items [(assoc item :track-id :t1)]} 1)
             implicit (clipboard/cell-clip :cue-chain {:items [(assoc item :timeline/start 0.0)]} 1)]
@@ -163,7 +163,7 @@
 
 
 (deftest pasted-cue-keeps-its-refs-test
-  (testing "Q-ZV6 A: copied where group :beams is Beams, pasted where it is Fans: the ref travels, never the name"
+  (testing "copied where group :beams is Beams, pasted where it is Fans: the ref travels, never the name"
     (let [cue {:items [(assoc item :target :beams)] :target [:beams :auto/left]}
           text (clipboard/->system-text (clipboard/cell-clip :cue-chain cue 5))
           pasted (clipboard/payload (clipboard/<-system-text text) :cue-chain)

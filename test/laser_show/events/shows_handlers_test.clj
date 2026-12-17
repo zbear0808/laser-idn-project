@@ -158,7 +158,7 @@
       (is (= :auto/left (:target (show-of s 3 1)))))
     (testing "its own target stays"
       (is (= :auto/right (:target (show-of (assoc-in s [:chains :cue-chains [3 1] :target] :auto/right) 3 1)))))
-    (testing "a cue with steps keeps them, and takes no target beside them (invariant 1)"
+    (testing "a cue with steps keeps them, and takes no target beside them"
       (let [ts {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0}
             show (show-of (assoc-in s [:chains :cue-chains [3 1] :target-steps] ts) 3 1)]
         (is (= ts (:target-steps show)))
@@ -759,7 +759,7 @@
         (is (= [identify {:event {:event/type :ui/clear-notice :id (:id notice)} :delay-ms 6000}]
                (:dispatch-later result)))
         (is (= open (:dispatch result)))))
-    (testing "an edit that keeps TS-6: the effects as the handler left them"
+    (testing "an edit that leaves no timecode overlap: the effects as the handler left them"
       (let [effects {:state (assoc-in s0 [:chains :shows sa :name] "A2") :dispatch-later {:event {:event/type :x} :delay-ms 1}}
             result (wrapped (constantly effects))]
         (is (= (:dispatch-later effects) (:dispatch-later result)))

@@ -202,7 +202,7 @@
   (is (nil? (anim-chain-budget nil))))
 
 (deftest chain-decimate-is-the-one-that-keeps-the-count-test
-  (testing "Q-D-4 B: the cue warnings' advice reads the scan rate and target of the Decimate whose budget is the chain's"
+  (testing "the cue warnings' advice reads the scan rate and target of the Decimate whose budget is the chain's"
     (is (= {:budget 833 :kpps 25.0 :fps 30.0} (points/chain-decimate [(decimate)])))
     (is (= {:budget 400 :kpps 12.0 :fps 30.0} (points/chain-decimate [(decimate) (scale 0.5) (decimate :kpps 12)]))
         "of several, the smallest budget's")

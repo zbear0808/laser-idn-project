@@ -52,7 +52,7 @@
            (is (= {:shown [false false] :runs {} :walks 1} tuned)))
          (testing "a cue renamed: nothing"
            (is (= {:shown [false false] :runs {} :walks 0} renamed)))
-         (testing "what the grids store still counts, on or off (plan 11)"
+         (testing "what the grids store still counts, on or off"
            (is (= [false true] (:shown stepped)) "a cue's steps: the STEP pad shows")
            (is (= [true true] (:shown emptied)) "the Master alone left among the effects; the STEP pad shows for the cue's steps"))))))
 
@@ -114,7 +114,7 @@
                 ["the group's colour" #(assoc-in % [:zone-groups :graphics :color] "#123456") 0]
                 ["no laser on" #(-> % (assoc-in [:projectors :p1 :enabled?] false) (assoc-in [:projectors :p2 :enabled?] false)) all]])]
     (with-redefs [target-steps/fold-text counted]
-      (testing "37 §1: 64 rates over the same rows, asked on one context: one fold"
+      (testing "64 rates over the same rows, asked on one context: one fold"
         (let [ctx (context (fold-state))
               params (get-in (fold-state) steps-path)
               texts (mapv #(fx/sub-ctx ctx routing-subs/steps-fold (:rows (assoc params :rate (* 0.125 %)))) (range 1 65))]

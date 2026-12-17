@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.djlink-settings-test
-  "Settings → CDJ network (Pro DJ Link), rekordbox plan R4. No CDJ and no
+  "Settings → CDJ network (Pro DJ Link). No CDJ and no
    socket: the decks are simulated (laser-show.input.djlink-sim), which
    send the same events the real connection does, and the switch is never
    turned on (it would start beat-link)."

@@ -173,7 +173,7 @@
         click {:event/type :grid/trigger-cell :col 2 :row 1}
         cue #(get-in (state/get-raw-state) [:chains :cue-chains A])]
     (ui/assert-visible! cell)
-    (testing "shown empty, filled before the click is handled: the click plays the cue there (§7 case 2)"
+    (testing "shown empty, filled before the click is handled: the click plays the cue there"
       (ui/wait-for! #(ui/has-style-class? cell "grid-cell-empty"))
       (let [clicks (recorded-click! robot cell)
             items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]]
@@ -188,7 +188,7 @@
         (testing "the same click again stops it"
           (apply handled! clicks)
           (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active"))))))
-    (testing "shown with a cue, cleared before the click is handled: the click only selects the cell (§7 case 1)"
+    (testing "shown with a cue, cleared before the click is handled: the click only selects the cell"
       (events/write-state! assoc-in [:chains :cue-chains A] {:items [circle]})
       (handled! {:event/type :grid/trigger-cell :col 0 :row 0})
       (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-content")
@@ -623,14 +623,14 @@
           (let [A (cell 2 1)]
             (start! A)
             (is (= {:source A :drag-type drag-type} (kept (main-scene))) "A's drag, kept on its scene")
-            (testing " hidden, from no origin or another node, or not this grid's: nothing (§7 case 3)"
+            (testing " hidden, from no origin or another node, or not this grid's: nothing"
               (let [before (doc chains)]
                 (is (= refused (drop! [7 3] (hidden drag-type))) "no gesture source: a drag from outside")
                 (is (= refused (drop! [7 3] (hidden drag-type) :gesture-source (cell 0 1))) "another cell")
                 (is (= ignored (drop! [7 3] (dd/drag-content other {:col 2 :row 1}) :gesture-source A))
                     "the other grid's")
                 (is (= before (doc chains)))))
-            (testing " a readable board is the payload, whatever A's drag keeps (§7 case 2)"
+            (testing " a readable board is the payload, whatever A's drag keeps"
               (let [before (doc chains)]
                 (is (= refused (drop! [7 3] (native drag-type "{") :gesture-source A)))
                 (is (= before (doc chains)) "an unreadable one is none: never A's")
@@ -638,7 +638,7 @@
                 (let [after (doc chains)]
                   (is (= [b nil a] (map (:cells after) [[7 3] [5 0] [2 1]])) "the board's cell moved, not A")
                   (is (= [(inc (:undo before)) true] [(:undo after) (:dirty? after)]) "one undo step, unsaved"))))
-            (testing " hidden, from A itself: A's cell moves once; A's done ends it (§7 case 1)"
+            (testing " hidden, from A itself: A's cell moves once; A's done ends it"
               (let [before (doc chains)]
                 (is (= moved (drop! [6 3] (hidden drag-type) :gesture-source A)))
                 (let [after (doc chains)]
@@ -685,7 +685,7 @@
         (is (= {:source A :drag-type :grid-cell} (kept scene)))
         (ui/fire-drag-done! A nil)
         (is (not (fixtures/drag-kept? scene)))))
-    (testing "§7 case 4: B's drag after A's of the same type; A's cleanup again leaves B's alone"
+    (testing "B's drag after A's of the same type; A's cleanup again leaves B's alone"
       (let [A (cell 2 1) B (cell 4 2)]
         (start! A)
         (ui/fire-drag-done! A nil)

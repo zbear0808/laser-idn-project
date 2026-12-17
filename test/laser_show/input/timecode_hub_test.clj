@@ -15,7 +15,7 @@
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (deftest source-selection-test
-  (testing "plan §7.2: the picked source drives, whatever the others receive"
+  (testing "the picked source drives, whatever the others receive"
     (let [positions {:mtc (running-at 10.0) :ltc (running-at 50.0)}]
       (is (close? 10.0 (:seconds (hub/resolve-position {:source :mtc :offset-ms 0} positions now))))
       (is (= :mtc (:source (hub/resolve-position {:source :mtc :offset-ms 0} positions now))))
@@ -43,7 +43,7 @@
 
 (deftest bad-config-reads-defaults-test
   (let [positions {:artnet (running-at 5.0) :mtc (running-at 7.0 400)}]
-    (testing "plan §7.2: a bad offset reads 0, a bad freewheel 500 ms"
+    (testing "a bad offset reads 0, a bad freewheel 500 ms"
       (is (close? 5.0 (:seconds (hub/resolve-position {:source :artnet :offset-ms "x" :freewheel-ms ##NaN} positions now))))
       (is (= :freewheel (:state (hub/resolve-position {:source :mtc :offset-ms ##Inf :freewheel-ms "5"} positions now))))
       (is (= :stopped (:state (hub/resolve-position {:source :mtc :freewheel-ms ##NaN}
@@ -71,7 +71,7 @@
 (defn- tc-fields [h m s f type] {:stream-id 0 :hours h :minutes m :seconds s :frames f :type type})
 
 (deftest artnet-timecode-test
-  (testing "plan §7.2: Art-Net 4 ArtTimeCode, Type 1 (EBU, 25 fps): one packet locates, at the frame now"
+  (testing "Art-Net 4 ArtTimeCode, Type 1 (EBU, 25 fps): one packet locates, at the frame now"
     (let [d (artnet [[(tc-fields 1 2 3 10 1) now]])
           p (hub/position d now {:freewheel-ms 500.0})]
       (is (= {:h 1 :m 2 :s 3 :f 10 :drop? false} (:tc d)))

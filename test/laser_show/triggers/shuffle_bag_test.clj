@@ -25,7 +25,7 @@
     (is (= 0 (count (:remaining d))))))
 
 (deftest never-repeats-back-to-back-test
-  (testing "10,000 picks from pools of 2 to 8, a new seed every refill (probe v1: 25 % repeats for 2 before the guard)"
+  (testing "10,000 picks from pools of 2 to 8, a new seed every refill (without the guard, 25 % repeats for 2)"
     (doseq [n (range 2 9)]
       (let [xs (picks (vec (range n)) 10000 #(bag/seeded (+ 1000 %)))]
         (is (zero? (repeats xs)) (str "pool of " n))))))

@@ -296,7 +296,7 @@
     (is (= :lsps (get-in (state/get-raw-state) [:projectors :bridge :driver])))))
 
 (deftest scan-rate-outside-the-drivers-range-says-what-runs-test
-  (testing "lane B review fix 6 and decision 32: a rate stored above the driver's maximum (P4's 60,000 on a 30,000 driver) shows as stored, and says what the projector runs at; one under its minimum runs as stored"
+  (testing "a rate stored above the driver's maximum (P4's 60,000 on a 30,000 driver) shows as stored, and says what the projector runs at; one under its minimum runs as stored"
     (let [robot (ui/robot)
           rate #(get-in (state/get-raw-state) [:projectors :slow :scan-rate])
           rec (update (rd/recording-driver {:id :test/slow-dac}) :driver assoc
@@ -322,7 +322,7 @@
             (ui/wait-for! #(= 20000 (rate)))
             (ui/assert-text! "#projector-scan-rate-field" "20000")
             (ui/assert-no-node! "#projector-scan-rate-runs-at"))
-          (testing "decision 32: a rate stored under the driver's minimum, as a rig file may have it, runs as stored: no note"
+          (testing "a rate stored under the driver's minimum, as a rig file may have it, runs as stored: no note"
             (events/write-state! #(assoc-in % [:projectors :slow :scan-rate] 2000))
             (ui/assert-text! "#projector-scan-rate-field" "2000")
             (ui/assert-no-node! "#projector-scan-rate-runs-at"))

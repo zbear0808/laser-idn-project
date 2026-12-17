@@ -42,7 +42,7 @@
         {:keys [assignments refused]} (rtc/assign rows shows {:scheme :back-to-back :gap-s 5 :fps 30})]
     (is (= [] refused))
     (is (close? 3600.0 (assignments :a)) "from 01:00:00:00")
-    (testing "§7: 01:06:12 + 5 s gap = 01:06:17, rounded up to 01:07:00, plus the 80 ms anchor"
+    (testing "01:06:12 + 5 s gap = 01:06:17, rounded up to 01:07:00, plus the 80 ms anchor"
       (is (close? 4020.08 (assignments :b)))
       (is (= "01:07:00:02" (tc-text (assignments :b)))))
     (testing "b ends at 01:07:00.08 + 4:30 = 01:11:30.08; + 5 s rounds up to 01:12:00"
@@ -59,7 +59,7 @@
       (is (close? 3660.0 (assignments :b))))))
 
 (deftest refuses-past-24h-test
-  (testing "hour per track: position 24 is refused with the §7 sentence"
+  (testing "hour per track: position 24 is refused, with the sentence that says why"
     (let [shows (into {} (for [i (range 24)] [i (show 60)]))
           rows (mapv #(row % %) (range 24))
           {:keys [assignments refused]} (rtc/assign rows shows {:scheme :hour-per-track :fps 30 :gap-s 0})]
@@ -79,7 +79,7 @@
       (is (= [{:index 23 :reason rtc/past-24h-back-to-back}] refused)))))
 
 (deftest refuses-overlap-test
-  (testing "§7: a 1:04:00 show at hour 1 overlaps track 2, and is the one refused"
+  (testing "a 1:04:00 show at hour 1 overlaps track 2, and is the one refused"
     (let [{:keys [assignments refused]} (rtc/assign [(row 0 :a) (row 1 :b)]
                                                     {:a (show (m 64 0)) :b (show (m 5 0))}
                                                     {:scheme :hour-per-track :fps 30 :gap-s 0})]

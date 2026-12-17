@@ -24,7 +24,7 @@
         (is (apply < diagonal))))))
 
 (deftest subdivide-fills-long-lit-lines-only-test
-  (testing "§ 7.1: a lit point 0.25 from the one before gets two points between, in its colour"
+  (testing "a lit point 0.25 from the one before gets two points between, in its colour"
     (let [out (into [] (warp/subdivide 0.1) [[0.0 0.0 0.0 0.0 0.0] [0.25 0.0 1.0 1.0 1.0]])]
       (is (= 4 (count out)))
       (is (every? true? (map (partial points/numbers-within? 1e-4)
@@ -79,7 +79,7 @@
 (deftest homography-keeps-lines-straight-test
   (let [m (warp/quad-map pg-keystone)]
     (is (= :homography (:kind m)))
-    (testing "§ 7.2"
+    (testing "the keystoned wall: the corners and the points between map by its homography"
       (doseq [[in out] [[[0 0] [0 0.3333]] [[1 0] [0.6667 0.3333]] [[0.5 0.5] [0.2857 0.7143]]
                         [[-0.5 -0.5] [-0.4 -0.2]] [[-1 -1] [-1 -1]] [[1 1] [0.5 1]] [[-1 1] [-0.5 1]] [[1 -1] [1 -1]]]]
         (is (points/numbers-within? 1e-4 out (apply warp/quad-xy m in)) (pr-str in))))
@@ -102,7 +102,7 @@
       (doseq [[x y] pg-grid]
         (is (points/numbers-within? 1e-12 (pg-bilinear corners x y) (warp/quad-xy m x y))))))
   (is (points/numbers-within? 1e-12 [0.7 0.25] (warp/quad-xy (warp/quad-map (reduce #(update %1 %2 + 0.2) pg-square [:tl-x :tr-x :bl-x :br-x])) 0.5 0.25))
-      "§ 7.2: every corner moved 0.2 in x"))
+      "every corner moved 0.2 in x"))
 
 (deftest non-convex-quad-maps-bilinearly-test
   (doseq [[what corners] [["a dart" (assoc pg-square :tr-x -0.2 :tr-y -0.5)]
@@ -129,7 +129,7 @@
             [-1.0 1.0] [0.0 1.0] [1.0 1.0]]})
 
 (deftest mesh-xy-test
-  (testing "§ 7.4: the centre node moved to (0.2, 0)"
+  (testing "the centre node moved to (0.2, 0)"
     (doseq [[in out] [[[0 0] [0.2 0]] [[0.5 0] [0.6 0]] [[0.5 0.5] [0.55 0.5]] [[-0.5 0] [-0.4 0]] [[-1 -1] [-1 -1]] [[1 1] [1 1]]]]
       (is (points/numbers-within? 1e-12 out (apply warp/mesh-xy pg-moved-centre in)) (pr-str in))))
   (testing "the identity mesh of any size moves nothing"

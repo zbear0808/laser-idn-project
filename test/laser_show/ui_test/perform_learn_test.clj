@@ -57,7 +57,7 @@
     (fixtures/open-perform!)
     (ui/assert-visible! "#vibe-learn-hint")
     (learn-all!)
-    (is (nil? (learn-attempt/active-learn (state/get-raw-state))) "invariant 8: it ends, nothing left learning")
+    (is (nil? (learn-attempt/active-learn (state/get-raw-state))) "it ends, nothing left learning")
     (is (nil? (router/learn-listener-id)) "and no listener")
     (ui/wait-for! #(not (ui/visible? "#vibe-learn-prompt")))
     (ui/assert-visible! "#vibe-learn-all")
