@@ -22,3 +22,10 @@ Tier 1 brief. Two rare walk failures surfaced while gating `buffered-output/engi
 
 ## Tests
 `laser-show.backend.output-runtime-walk-test/output-runtime-walk-test` at each seed, alone on the machine, then `OUTPUT_WALK_SEEDS=200`.
+
+## 3. Lifecycle findings from the model (verify-output-lifecycle, sync cee7a22c)
+Each has a replay (`clj -M:mac-arm:test:fv-replay`) and needs its own tier-2 fix plan; a dark-tail fix (FV12) needs the owner's yes (safety stage).
+- **FV3** `NoLoopCallAfterClose`: an `:on-error` slower than Stop's 1 s join, then the recovery `[]` is sent to the closed session (`replays/fv3.clj`).
+- **FV4** `NoTailCallAfterClose`: a dark-tail `:ready?` that outlasts the join answers true after close, and its `[]` goes to the closed session (`replays/fv4.clj`).
+- **FV11** `NoSessionInfoAfterClose`: `:open` returns as the join runs out, Stop closes, then `:session-info` runs on the closed session (`replays/fv11.clj`; from cb1b9d37).
+- **FV12** `DarkAfterBufferStateThrew`: a `:buffer-state` call in flight at Stop throws after `running?` clears, so no dark tail before close (FV9 for buffered drivers; `replays/fv12.clj`).
