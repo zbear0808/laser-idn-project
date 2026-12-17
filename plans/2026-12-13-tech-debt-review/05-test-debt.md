@@ -1,7 +1,7 @@
 # Tech-debt review 05: Test debt (test pyramid, slow, flaky, gaps)
 
 **Status:** Review (2026-12-13)   **Last verified against:** `801b24f4`
-**Depends on:** none   **Related:** `plans/2026-12-12-halve-review/06-tests-app.md`, `07-tests-domain.md`, `verify-c.md` (most recent test-line review); `plans/2026-12-04-tech-debt/09-test-suite.md`; `plans/2026-12-07-consolidation-review/06-tests-a.md`, `07-tests-b.md`; `plans/2026-12-07-survey-followups.md` item 8; `plans/2026-12-03-improvement-review/00-overview.md` (06 #3, #8)
+**Depends on:** none   **Related:** `plans/2026-12-12-halve-review/06-tests-app.md@5257d6b5`, `07-tests-domain.md`, `verify-c.md` (most recent test-line review); `plans/2026-12-04-tech-debt/09-test-suite.md`; `plans/2026-12-07-consolidation-review/06-tests-a.md@5257d6b5`, `07-tests-b.md`; `plans/2026-12-07-survey-followups.md` item 8; `plans/2026-12-03-improvement-review/00-overview.md` (06 #3, #8)
 
 ## 1. Summary
 

@@ -106,7 +106,7 @@ Bars don't need to line up, only beats (bar sync is parked, below).
 
 ## H9 · CDJs and a rekordbox stick (P2)
 
-**Why:** the rekordbox readers ran on public and generated fixtures, and the CDJ follow on simulated decks (`plans/2026-11-25-rekordbox-cdj-sync@639000ae`). Nothing automated proves a real stick reads the same, or that a real deck drives a show in time. Details are in that plan's `02-phases.md@639000ae`: R0 (probes k2, k4–k6) and R5 ("Done when"). The software gaps it left are `plans/2026-12-02-cdj-follow-gaps.md`.
+**Why:** the rekordbox readers ran on public and generated fixtures, and the CDJ follow on simulated decks (`plans/2026-11-25-rekordbox-cdj-sync@639000ae`). Nothing automated proves a real stick reads the same, or that a real deck drives a show in time. Details are in that plan's `02-phases.md@639000ae`: R0 (probes k2, k4–k6) and R5 ("Done when"). The software gaps it left are `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5`.
 
 1. **A real stick** written by rekordbox 7 (both libraries): File → Import from rekordbox… lists its playlists and History; titles, BPM and lengths match rekordbox. Note whether OneLibrary's `content.length` is seconds or ms, and what `masterDbId`/`masterContentId` hold (k2).
 2. **Signature (k4):** a track imported from the stick, then loaded on a CDJ, is matched by signature (the import row says "Matched by signature" on a second import after the deck has played it, or compare `pdb/track-analysis` with `SignatureFinder` from the REPL).
