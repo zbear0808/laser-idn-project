@@ -25,7 +25,7 @@ Count: **3 Alpha-blocker, 5 Alpha-should, 4 Later.**
 
 ### A2. A rig file with a renamed or missing zone key loads as "no zone": the whole range. Alpha-blocker (safety stage: report only). *Read*
 - **Where:** `animation/safety.clj:63` treats `(nil? s)` as `default-safety`, which is `[-1 -1 1 1]` with nothing blocked (`:20-22`). `:66` does the same for a missing `:limit`. `backend/multi_engine.clj:96` reads `[:projectors id :safety]`. `rig_file.clj:362` doesn't look at `:safety`.
-- **What goes wrong:** any future change to the zone's shape or name, such as decision 1 B in safe-by-default (`plans/2026-12-03-safe-by-default/01-contract.md` §0, §3), makes an older build read the zone as absent, so light goes where the newer build blocked it. The same happens to a hand-edited typo (`:blocked-areas` instead of `:blocked`). Today "never set" and "unreadable" look the same in the file.
+- **What goes wrong:** any future change to the zone's shape or name, such as decision 1 B in safe-by-default (`plans/2026-12-03-safe-by-default/01-contract.md@5ad5a88d` §0, §3), makes an older build read the zone as absent, so light goes where the newer build blocked it. The same happens to a hand-edited typo (`:blocked-areas` instead of `:blocked`). Today "never set" and "unreadable" look the same in the file.
 - **Fix (S/M, needs the owner's yes and a `Safety-reviewed:` trailer):**
   - A1's refusal covers the cross-build case.
   - In addition, a rig doc whose projector map has unknown keys under `:safety` should fail closed.

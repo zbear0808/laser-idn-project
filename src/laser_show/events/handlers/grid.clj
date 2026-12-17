@@ -1,7 +1,9 @@
 (ns laser-show.events.handlers.grid
-  "Event handlers for grid cell operations: triggering and selection (toggle or
-   retrigger), content (clear, move), the clipboard (copy, paste), and cue files
-   (state.cue-file): a cell saved to one, one loaded into a cell."
+  "Event handlers for grid cell operations: triggering and selection (toggle,
+   retrigger, or while held: a pad's press keeps its activation as a key's, and
+   its release or a drag's end ends it), content (clear, move), the clipboard
+   (copy, paste), and cue files (state.cell-file): a cell saved to one, one
+   loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]
@@ -12,20 +14,9 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.input.pointer :as pointer]
             [laser-show.vibes.refs :as refs]
             [clojure.tools.logging :as log]))
-
-(defn- resolve-trigger-mode
-  [state col row]
-  (let [global-mode (get-in state [:config :cue :trigger-mode])
-        cue-mode (get-in state [:chains :cue-chains [col row] :trigger-mode] :toggle)
-        resolved-mode (if (= global-mode :default) cue-mode global-mode)]
-    (log/debug "Trigger mode resolution:"
-               {:col col :row row
-                :global-mode global-mode
-                :cue-mode cue-mode
-                :resolved-mode resolved-mode})
-    resolved-mode))
 
 (defn- untrigger-cue
   [state col row]
@@ -39,22 +30,19 @@
   [{:keys [col row state]}]
   (let [state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
     (if (cue-content? state col row)
-      (let [trigger-mode (resolve-trigger-mode state-with-selected col row)
-            cue-active? (contains? (get-in state-with-selected [:playback :active-cues]) [col row])]
-        (log/debug "Grid cell pressed:"
-                   {:col col :row row
-                    :trigger-mode trigger-mode
-                    :cue-active? cue-active?})
-        (case trigger-mode
+      (let [mode (ex/trigger-mode state col row)]
+        (log/debug "Grid cell pressed:" {:col col :row row :trigger-mode mode})
+        (case mode
           :toggle {:state (or (h/toggle-chase state-with-selected [col row])
-                              (playback/start-cue state-with-selected col row {:dark? (ex/blackout? state)}))}
-          {:state (playback/start-cue state-with-selected col row {:dark? (ex/blackout? state)})}))
+                              (playback/start-cue state-with-selected col row (ex/start-opts state)))}
+          :held {:state state-with-selected}
+          {:state (playback/start-cue state-with-selected col row (ex/start-opts state))}))
       {:state state-with-selected})))
 
 (defn- handle-grid-activate-cell
   [{:keys [col row state]}]
   (if (cue-content? state col row)
-    {:state (playback/start-cue (assoc-in state [:grid :selected-cell] [col row]) col row {:dark? (ex/blackout? state)})}
+    {:state (playback/start-cue (assoc-in state [:grid :selected-cell] [col row]) col row (ex/start-opts state))}
     {:state state}))
 
 (defn- handle-grid-release-cell
@@ -62,6 +50,31 @@
   (if (contains? (get-in state [:playback :active-cues]) [col row])
     {:state (untrigger-cue state col row)}
     {:state state}))
+
+(defn- pad-key [col row] {:source :pad :id [col row]})
+
+(defn- pad-press
+  [state col row]
+  (if (and (= :held (ex/trigger-mode state col row)) (cue-content? state col row))
+    (handle-grid-activate-cell
+     {:col col :row row
+      :state (assoc-in state [:trigger-runtime :activations (pad-key col row)]
+                       {:type :trigger-cue :target [col row] :behavior :momentary})})
+    {}))
+
+(defn- handle-grid-pad-release
+  [{:keys [col row state]}]
+  (if-let [{[c r] :target} (get-in state [:trigger-runtime :activations (pad-key col row)])]
+    (handle-grid-release-cell {:col c :row r
+                               :state (update-in state [:trigger-runtime :activations] dissoc (pad-key col row))})
+    {}))
+
+(defn- handle-grid-pointer
+  [{:keys [col row state] e :fx/event :as event}]
+  (case (pointer/action e)
+    :press (pad-press state col row)
+    :release (handle-grid-pad-release event)
+    {}))
 
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
@@ -121,9 +134,10 @@
 
     (cue-content? state col row)
     {:state state
-     :cue-file/write {:folder folder
-                      :cell (get-in state [:chains :cue-chains [col row]])
-                      :on-result {:event/type :grid/cue-file-saved}}}
+     :cell-file/write {:kind :cue
+                       :folder folder
+                       :cell (get-in state [:chains :cue-chains [col row]])
+                       :on-result {:event/type :browser/file-saved}}}
 
     :else {:state state}))
 
@@ -139,21 +153,13 @@
     (save-cue state col row folder)
     {:state state}))
 
-(defn- handle-grid-cue-file-saved
-  [{:keys [state path name error]}]
-  (if (string? error)
-    (notice/show-notice state error :error)
-    (let [file (.getAbsoluteFile (java.io.File. ^String path))
-          folder (.getParentFile file)]
-      (assoc (notice/show-notice state (str "Saved " name " as " (.getName file) " in " (.getName folder) ".") :info)
-             :dispatch {:event/type :browser/refresh :path (str folder)}))))
-
 (defn- handle-grid-load-cue-file
   [{:keys [col row path state]}]
   (if (and (string? path) (nat-int? col) (nat-int? row))
     {:state state
-     :cue-file/read {:path path
-                     :on-result (h/for-document {:event/type :grid/cue-file-read :col col :row row} state)}}
+     :cell-file/read {:kind :cue
+                      :path path
+                      :on-result (h/for-document {:event/type :grid/cue-file-read :col col :row row} state)}}
     {:state state}))
 
 (defn- handle-grid-cue-file-read
@@ -164,19 +170,14 @@
     (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
     :else {:state state}))
 
-(defn- example-cue
-  [state path example-cell]
-  (some #(when (and (= :example-cue (:kind %)) (= example-cell (:cell %))) (:cue %))
-        (get-in state [:ui :browser :listings path :entries])))
-
 (defn- handle-grid-drop-file
   [{:keys [col row path kind example-cell state] :as event}]
   (case kind
     :cue (handle-grid-load-cue-file event)
-    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (example-cue state path example-cell))]
+    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (:cue (ex/browser-example state path :example-cue example-cell)))]
                    {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cue))}
                    {:state state})
-    :ilda {:state state
+    (:ilda :svg) {:state state
            :dispatch {:event/type :ilda/chosen :file-path path
                       :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}}
     {:state state}))
@@ -205,6 +206,8 @@
     :grid/trigger-cell (handle-grid-trigger-cell event)
     :grid/activate-cell (handle-grid-activate-cell event)
     :grid/release-cell (handle-grid-release-cell event)
+    :grid/pointer (handle-grid-pointer event)
+    :grid/pad-release (handle-grid-pad-release event)
     :grid/move-cell (handle-grid-move-cell event)
     :grid/copy-cell (handle-grid-copy-cell event)
     :grid/paste-cell (handle-grid-paste-cell event)
@@ -212,7 +215,6 @@
     :grid/set-column-target (handle-grid-set-column-target event)
     :grid/save-cue-to-project (handle-grid-save-cue-to-project event)
     :grid/save-cue-file (handle-grid-save-cue-file event)
-    :grid/cue-file-saved (handle-grid-cue-file-saved event)
     :grid/cue-file-read (handle-grid-cue-file-read event)
     :grid/drop-file (handle-grid-drop-file event)
     :grid/ilda-dropped (handle-grid-ilda-dropped event)

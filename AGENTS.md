@@ -26,7 +26,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
 | `animation/` | Frames, effects, modulators, presets, show time, the safety zone (`safety.clj`). No I/O (registries and caches only) |
-| `routing/` | The rig as data, zones, zone groups, maps and patterns, the step grid; composes what each laser draws. No I/O |
+| `routing/` | The rig as data, zones, zone groups, target steps and Reroute, the step grid; composes what each laser draws. No I/O |
 | `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
 | `vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
 | `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet) |
@@ -75,7 +75,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
   ```
 - **Colours:** the `laser-show.css.core` accessors in views, `theme/semantic-colors` in CSS modules; never a hex literal (`docs/CSS_COLOR_SYSTEM.md`).
 - **Points:** a LaserPoint is `[x y r g b]`, x and y in -1..1, colours in 0..1. The output driver converts them for the wire (`docs/OUTPUT_DRIVERS.md` §2).
-- **Comments:** none. Clojure code (`src/`, `test/`, `dev/`, `build.clj`, `.clj-kondo/hooks/`, `test-resources/addons/`, `scripts/`, `test-resources/callgraph-fixture/`, `test-resources/test-pyramid-fixture/`, the skills' scripts) has no `;` comment, except one on a value that comes from a spec, citing it by name and section: `; IDN-Stream §2.1: Total Size SHALL be 0x0008 to 0xFF00`. Only public vars and namespaces get docstrings, and no private var has one, as a string or as `:doc` metadata. `(comment …)` blocks live only in `dev/user.clj`. A header over a block of spec constants may cite their section (`;; IDN-Stream §2.1: chunk types`). No comment or docstring talks about a workaround, a TODO or a temporary fix: it invites the next one. Fix the cause, or track it in a plan that names the `file:line`. `laser-show.comments-test` fails on each of these, and `clj -M:strip-comments <paths>` removes them (it refuses a file whose code would read differently after). When behaviour changes, fix or delete the docstrings about it in the same commit.
+- **Comments:** none. Clojure code (`src/`, `test/`, `dev/`, `build.clj`, `.clj-kondo/hooks/`, `test-resources/addons/`, `scripts/`, `test-resources/callgraph-fixture/`, `test-resources/test-pyramid-fixture/`, the skills' scripts) has no `;` comment, except one on a value that comes from a spec, citing it by name and section: `; IDN-Stream §2.1: Total Size SHALL be 0x0008 to 0xFF00`. Only public vars and namespaces get docstrings, and no private var has one, as a string or as `:doc` metadata. `(comment …)` blocks live only in `dev/user.clj`. A header over a block of spec constants may cite their section (`;; IDN-Stream §2.1: chunk types`). No docstring, comment or test string in `src/` or `test/` cites a plan, a doc or a branch: say the rule, not where it's written. No comment or docstring talks about a workaround, a TODO or a temporary fix: it invites the next one. Fix the cause, or track it in a plan that names the `file:line`. `laser-show.comments-test` fails on each of these, and `clj -M:strip-comments <paths>` removes them (it refuses a file whose code would read differently after). When behaviour changes, fix or delete the docstrings about it in the same commit.
 - **Defaults, not `or`:** don't default a function's argument with `:or`, or a binding with `(or x default)`. A value that may be the caller's or may be a fallback acts like hidden state: the reader can't tell where it came from, and two sites drift to different defaults. Make the argument required, or give the default once where the data is made: a constructor, `state/domains.clj`, or the one reader where a value enters from a file or device (`(or (cue-timing/finite x) default)`). `or` stays for a real fallback chain (the cue's value, then the show's), named in the docstring of the public fn it serves. Clean up old ones in code you touch (`deslop` skill). `laser-show.or-defaults-test` holds the pure dirs to `test-resources/or-default-baseline.edn`, which only shrinks.
 - **File names:** the namespace `laser-show.css.grid-cells` is `src/laser_show/css/grid_cells.clj`.
 
@@ -88,6 +88,7 @@ clj -M:<platform>:dev:laser-show      # the full app, which scans the network an
 clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, as CI runs it
 clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
+clj -M:tlc .agents/skills/verify-<area>   # model-check a verify skill's TLA+ specs with TLC (scripts/tlc.clj; docs/FORMAL_VERIFICATION.md)
 clj -M:<platform>:reflection          # reflection check
 clj -M:<platform>:dev:test-ui-headless:ui-gallery   # headless screenshots of every tab, menu and dialog, with an index.md, for UI audits (app-repl skill)
 
@@ -177,6 +178,9 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `test-pyramid`: which machinery tests (TestFX, the pipeline, threads, clocks, sockets, files) check what a pure fn computes, and which src fns could be pure: `clj -M:test-pyramid tests|leads|impure` ranks them by CI seconds; judge each as convert, shrink to wiring, delete or keep.
 - `architecture-review`: review-plan's architecture lens: deep and shallow modules, the deletion test, churn-first scoping; findings and owner questions, never code.
 - `integrate`: merge the lanes, run the gate (every suite locally, CI's Linux and Windows jobs on the branch), land on master, then check CI and clean up.
+- `create-formal-verification-skill`: only when asked; pick where a race or ordering bug costs most, model it in TLA+, check it with TLC (`clj -M:tlc`), and leave a `verify-<area>` skill with its step table, coverage list and sync commit.
+- `maintain-formal-verification-skill`: bring a verify skill's model back in line after covered code changed without it (the runner lists those commits), and tell drift in the model from a bug in the code.
+- `verify-output-lifecycle`: `clj -M:tlc .agents/skills/verify-output-lifecycle` model-checks the streaming thread, Stop's join and close, the status poll and `drain!` against C-3, C-4, C-8 and C-13 and "nothing runs after drain!"; run it before changing `backend/streaming_engine.clj` or `backend/output_runtime.clj`, exit 1 with every row `as recorded` is today's known findings, 3 means a result CHANGED from its Recorded cell; `clj -M:<platform>:test:fv-replay` replays each finding against the real engine.
 - `/doc-audit`: run the docs test, then check what it can't (this file's directory table, harness files that disagree, plan status headers).
 
 ## Key Documentation
@@ -186,3 +190,4 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
 - `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR
 - `docs/VISUAL_EDITORS.md`: the drawn parameter editors and the canvas they share
+- `docs/FORMAL_VERIFICATION.md`: what a TLA+ model is here, when and why it has to change with the code, and what to do when TLC goes red

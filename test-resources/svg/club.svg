@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120">
+  <circle cx="100" cy="60" r="55" fill="none" stroke="#e30613"/>
+  <g fill="#000">
+    <path d="M60 50 L60 70 L75 70"/>
+    <path d="M85 50 L85 70 L100 70 L100 50"/>
+    <path d="M110 50 L110 70 L125 70 L125 60 L110 60"/>
+    <rect x="130" y="50" width="12" height="20"/>
+  </g>
+  <text x="100" y="100">CLUB</text>
+</svg>

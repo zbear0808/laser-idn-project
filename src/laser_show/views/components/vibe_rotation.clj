@@ -1,7 +1,7 @@
 (ns laser-show.views.components.vibe-rotation
   "The Perform tab's auto-advance: the AUTO switch (the session's choice over the saved
    :mode) and, while the vibe can change by itself, \"ACTIVE 0:31 / 0:45\" then \"ARMED
-   → next: Build\"; hidden while off, locked, in blackout or with one vibe. The
+   → next: Build\"; hidden while off, locked, in E-STOP or BLACKOUT, or with one vibe. The
    countdown draws itself on the show clock's ticks from the wall clock, setting its
    text only when the second changes."
   (:require [cljfx.api :as fx]
@@ -40,8 +40,8 @@
 (defn rotation-controls
   "The countdown and the AUTO switch, for the Perform tab's header."
   [{:keys [fx/context]}]
-  (let [{:keys [auto? rotation blackout? next] :as data} (fx/sub-ctx context vibe-subs/vibe-rotation)
-        shown? (boolean (and auto? next (not blackout?) (not= :locked rotation)))]
+  (let [{:keys [auto? rotation dark? next] :as data} (fx/sub-ctx context vibe-subs/vibe-rotation)
+        shown? (boolean (and auto? next (not dark?) (not= :locked rotation)))]
     {:fx/type :h-box
      :spacing 12
      :alignment :center-right

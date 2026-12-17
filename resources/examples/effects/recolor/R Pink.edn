@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Pink",
+ :data
+ {:name "R>Pink",
+  :items
+  [{:id #uuid "1d48432b-98a0-30d8-92bf-7fa0c362a21d",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees -30.0}}]}}

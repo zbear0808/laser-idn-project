@@ -13,7 +13,6 @@
    :show-labels? true},
   :input {:trigger-map {}, :macro-map {}},
   :cue {:trigger-mode :default},
-  :pattern-pads {},
   :default-target nil,
   :vibes
   {:order [:vibe-1 :vibe-2 :vibe-3],

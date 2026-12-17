@@ -11,7 +11,6 @@
    [laser-show.animation.effects.zone]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.output.driver]
-   [laser-show.routing.zone-patterns :as zone-patterns]
    [laser-show.state.domains :as domains]
    [laser-show.state.persistent :as persistent]
    [laser-show.subs :as subs]
@@ -108,7 +107,7 @@
                      (status-write))]
         (is (identical? before (fx/sub-ctx ctx' subs/effect-cell-display-data 0 0)))))
     (testing "what a cell stores, on or off, and whether it holds anything (plan 11 §7)"
-      (let [P (zone-patterns/preset-instance :chase :cell)
+      (let [P {:effect-id :reroute :params {:table {}}}
             cells {[1 0] {:name "Old" :items []}
                    [2 0] {:items [{:type :group :items []}]}
                    [3 0] {:active? true :items [{:effect-id :hue-shift :enabled? false}]}
@@ -128,10 +127,10 @@
                 :has-content? true :display-text "hue-shift"}
                (stored 3 0))
             "a disabled effect")
-        (is (= {:effect-count 2 :first-effect-id :zone-pattern :effect-ids [:zone-pattern :scale] :has-effects? true
-                :has-content? true :display-text "zone-pattern +1"}
+        (is (= {:effect-count 2 :first-effect-id :reroute :effect-ids [:reroute :scale] :has-effects? true
+                :has-content? true :display-text "reroute +1"}
                (stored 4 0))
-            "a pattern and a scale in a disabled group")
+            "a Reroute and a scale in a disabled group")
         (is (= {:effect-count 1 :first-effect-id :intensity :effect-ids [:intensity] :has-effects? true
                 :has-content? true :display-text "intensity"}
                (stored 0 3))
@@ -181,9 +180,9 @@
             "a disabled effect alone")
         (is (false? (empty? (assoc-in mastered [:chains :effect-chains [4 0]]
                                       {:active? true :items [{:type :group :items [{:type :group :enabled? false
-                                                                                    :items [(zone-patterns/preset-instance :chase :cell)
+                                                                                    :items [{:effect-id :reroute :params {:table {}}}
                                                                                             {:effect-id :scale}]}]}]})))
-            "a pattern and a scale in a disabled group")
+            "a Reroute and a scale in a disabled group")
         (is (true? (empty? (assoc-in mastered [:chains :effect-chains [2 0]] {:items [{:type :group :items []}]})))
             "a group alone: no effect yet")))))
 
@@ -248,21 +247,27 @@
     (is (nil? (status base)) "stopped with nothing held")
     (is (nil? (status (assoc-in held [:playback :playing?] true))) "playing")
     (is (= {:state :stopped :held 2 :chip "STOPPED · 2 cues held" :line "STOPPED · 2 cues held"
-            :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}
+            :tooltip "Space brings them back. A cue you start now plays on its own, and these are let go."}
            (status held)))
     (is (= {:state :blackout :held 2 :chip "BLACKOUT · 2 cues held"
-            :line "BLACKOUT · 2 cues held · hold BLACKOUT 1 s to bring them back"
-            :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."}
+            :line "BLACKOUT · 2 cues held · Space brings them back"
+            :tooltip "Dark until something starts: a cue, a vibe key or Space brings these back with it."}
            (status (assoc-in held [:vibe-runtime :blackout?] true))))
-    (is (= [:blackout 0 "BLACKOUT · hold BLACKOUT 1 s to bring the light back"]
-           ((juxt :state :held :line) (status (assoc-in base [:vibe-runtime :blackout?] true))))
+    (is (= [:blackout 0 "BLACKOUT" "BLACKOUT · start something to bring the light back"]
+           ((juxt :state :held :chip :line) (status (assoc-in base [:vibe-runtime :blackout?] true))))
         "BLACKOUT with nothing held")
+    (is (= {:state :estop :held 0 :chip "E-STOP" :line "E-STOP · hold E-STOP 1 s to clear it"
+            :tooltip "Nothing lights until E-STOP is held for 1 s. Every cue stopped, and none comes back when it clears."}
+           (status (assoc-in base [:vibe-runtime :estop?] true))))
     (is (= "STOPPED · 1 cue held" (:chip (status (update-in held [:playback :active-cues] dissoc [1 0])))))
-    (testing "the BLACKOUT button's hold"
-      (is (= {:on? false :held-at nil} (fx/sub-ctx (context base) subs/blackout-control)))
+    (testing "the E-STOP button's hold"
+      (is (= {:on? false :held-at nil} (fx/sub-ctx (context base) subs/estop-control)))
       (is (= {:on? true :held-at 9500}
-             (fx/sub-ctx (context (update base :vibe-runtime assoc :blackout? true :held {:blackout {:at 9500 :src :pad}}))
-                         subs/blackout-control))))))
+             (fx/sub-ctx (context (update base :vibe-runtime assoc :estop? true :held {:estop {:at 9500 :src :pad}}))
+                         subs/estop-control))))
+    (testing "BLACKOUT's light"
+      (is (false? (fx/sub-ctx (context base) subs/blackout-on?)))
+      (is (true? (fx/sub-ctx (context (assoc-in base [:vibe-runtime :blackout?] true)) subs/blackout-on?))))))
 
 (def ^:private playing-state
   (-> base-state
@@ -281,7 +286,7 @@
     (testing "while cues play, nothing is held"
       (is (false? (held? playing-state)))
       (is (zero? (held playing-state))))
-    (testing "Stop is the blackout: it leaves the cues in play, and holds them"
+    (testing "Stop leaves the cues in play, and holds them"
       (is (true? (held? (after playing-state :transport/stop))))
       (is (= 3 (held (after playing-state :transport/stop)))))
     (testing "Play resumes them"
@@ -438,7 +443,7 @@
           "Step 4b: an effect list takes a copied effects cell's effects")
       (is (= #{} (lit (with-clip {:type :cue-chain :data {:items []} :copied-at 1})))
           "Step 4b: an empty cell's clip, nowhere")
-      (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:zones [:auto/left] :steps [[:auto/left]]} :copied-at 1})))))))
+      (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:rows [:auto/left] :steps [[:auto/left]]} :copied-at 1})))))))
 
 (deftest effect-bank-follows-published-effects-test
   (let [scale (effects/get-effect :scale)
@@ -450,7 +455,7 @@
     (is (= {} (bank (context base-state) :item)) "nothing before the registries are published")
     (testing "what each bank offers"
       (is (= #{:shape :color :intensity} (set (keys offered))) "a cue's: no Zone tab, nothing for calibration alone")
-      (is (= #{:zone-pattern :reroute} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
+      (is (= #{:reroute} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
       (is (= (dissoc scale :apply-transducer) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))

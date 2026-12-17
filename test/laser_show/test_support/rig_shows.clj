@@ -103,26 +103,33 @@
   {:lasers (lasers snapshot)
    :preview (preview-cells state snapshot)})
 
+(defn play-ticks
+  "The cue at play key k played alone, ticked at each of tick-beats (a beat
+   apart at most): {beat (of-tick state snapshot)} at each tick for which
+   (keep? beat) holds."
+  [opened k of-tick tick-beats keep?]
+  (state/init-state! opened)
+  (show-time/reset-runtime!)
+  (try
+    (with-redefs [events/dispatch! (fn [_])]
+      (events/event-handler (if (shows/play-key? k)
+                              {:event/type :shows/play :show-id (shows/key-show-id k)}
+                              {:event/type :grid/trigger-cell :col (nth k 0) :row (nth k 1)}))
+      (into (sorted-map)
+            (keep (fn [b]
+                    (let [s (show-clock/tick! (tick-ns b))]
+                      (when (keep? b)
+                        [b (of-tick (state/get-raw-state) s)]))))
+            tick-beats))
+    (finally
+      (show-time/reset-runtime!))))
+
 (defn play
   "The cue at play key k played alone, ticked every quarter beat: {beat
    (of-tick state snapshot)} at each of beats (of-tick golden-frames by default)."
   ([opened k] (play opened k golden-frames))
   ([opened k of-tick]
-   (state/init-state! opened)
-   (show-time/reset-runtime!)
-   (try
-     (with-redefs [events/dispatch! (fn [_])]
-       (events/event-handler (if (shows/play-key? k)
-                               {:event/type :shows/play :show-id (shows/key-show-id k)}
-                               {:event/type :grid/trigger-cell :col (nth k 0) :row (nth k 1)}))
-       (into (sorted-map)
-             (keep (fn [b]
-                     (let [s (show-clock/tick! (tick-ns b))]
-                       (when (some #(== b %) beats)
-                         [b (of-tick (state/get-raw-state) s)]))))
-             ticks))
-     (finally
-       (show-time/reset-runtime!)))))
+   (play-ticks opened k of-tick ticks (fn [b] (some #(== b %) beats)))))
 
 (defn digests
   "play's frames as the golden holds them: each frame as its digest, each

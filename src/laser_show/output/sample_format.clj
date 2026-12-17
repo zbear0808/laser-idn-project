@@ -1,5 +1,5 @@
 (ns laser-show.output.sample-format
-  "The point encoder (docs/OUTPUT_DRIVERS.md §2): a driver describes its
+  "The point encoder: a driver describes its
    sample layout as data, {:byte-order :big|:little :fields [[source type]
    …]}, and frames are encoded into a java.nio.ByteBuffer, clamped, scaled
    and rounded half away from zero. encode-points! allocates nothing per point."

@@ -49,14 +49,14 @@
         "no :params nil on a group, and its effects as copy keeps them")))
 
 (deftest grid-clip-shapes-test
-  (is (= {:type :step-grid :grid {:zones [:auto/left] :steps [[:auto/left] []]} :copied-at 9}
-         (clipboard/grid-clip {:zones [:auto/left] :steps [[:auto/left] []]} 9))))
+  (is (= {:type :step-grid :grid {:rows [:auto/left] :steps [[:auto/left] []]} :copied-at 9}
+         (clipboard/grid-clip {:rows [:auto/left] :steps [[:auto/left] []]} 9))))
 
 (deftest system-text-round-trip-test
   (doseq [clip [(clipboard/list-clip :cue-chain-items [item] 1)
                 (clipboard/list-clip :item-effects [effect] 2)
                 (clipboard/cell-clip :cue-chain {:items [item] :target :auto/left} 3)
-                (clipboard/grid-clip {:zones [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} 4)]]
+                (clipboard/grid-clip {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} 4)]]
     (let [text (clipboard/->system-text clip)]
       (is (not (str/includes? text "\n")) "one line of EDN")
       (is (= clip (clipboard/<-system-text text)) (str "the clip back, uuids included: " (:type clip))))))
@@ -97,7 +97,7 @@
         tracks {:type :timeline-tracks :items [{:id :t1 :type :track}] :copied-at 1}
         cue-cell (clipboard/cell-clip :cue-chain {:items [item]} 1)
         fx-cell (clipboard/cell-clip :effects-cell {:items [effect] :active? true} 1)
-        grid (clipboard/grid-clip {:zones [:auto/left] :steps [[:auto/left]]} 1)
+        grid (clipboard/grid-clip {:rows [:auto/left] :steps [[:auto/left]]} 1)
         clips [cue-items item-effects effect-chain one-effect tracks cue-cell fx-cell grid]
         takes (fn [target] (set (map :type (filter #(clipboard/accepts? % target) clips))))]
     (testing "04 §7, second table: a list its own kind, a cell its own"
@@ -115,7 +115,7 @@
       (is (= [item] (clipboard/payload cue-items :cue-chain-items)))
       (is (= [effect] (clipboard/payload item-effects :item-effects)))
       (is (= {:items [item]} (clipboard/payload cue-cell :cue-chain)))
-      (is (= {:zones [:auto/left] :steps [[:auto/left]]} (clipboard/payload grid :step-grid)))
+      (is (= {:rows [:auto/left] :steps [[:auto/left]]} (clipboard/payload grid :step-grid)))
       (is (nil? (clipboard/payload cue-items :item-effects)))
       (is (nil? (clipboard/payload item-effects :cue-chain-items))))
     (testing "D9 A's two conversions: a cue cell's items into a cue list, an effects cell's effects into an effect list"

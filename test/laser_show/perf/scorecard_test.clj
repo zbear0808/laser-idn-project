@@ -30,7 +30,6 @@
             [laser-show.idn.stream :as stream]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -428,18 +427,20 @@
 (defn- zone-params []
   (let [reroute {:id (java.util.UUID. 9 1) :effect-id :reroute :enabled? true
                  :params {:table {:auto/left :auto/right :auto/right :auto/left}}}
-        pattern (assoc (zone-patterns/preset-instance :alternate :global) :id (java.util.UUID. 9 2))
         ctx (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0)
-        resolve-both (fn [_] [(effects/resolve-effect-params reroute ctx) (effects/resolve-effect-params pattern ctx)])
-        [reroute-params pattern-params] (resolve-both 0)]
-    {:bytes (bytes-per-call resolve-both)
-     :floor {:bytes 0 :what "nothing: both are the instances' params over their defaults"}
-     :table (:table reroute-params)
-     :style (:style pattern-params)}))
+        resolve (fn [_] (effects/resolve-effect-params reroute ctx))]
+    {:bytes (bytes-per-call resolve)
+     :floor {:bytes 0 :what "nothing: the instance's params over their defaults"}
+     :table (:table (resolve 0))}))
 
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
+   [:reveal (chain [(effect 901 :reveal {:end 0.5})])]
+   [:clip (chain [(effect 905 :clip {:x-min -0.5 :x-max 0.5})])]
+   [:chain-spread (chain [(effect 902 :intensity {:amount {:type :sine :min 0.0 :max 1.0 :period 1.0 :spread 1.0}})
+                          (effect 903 :translate {:x 0.0 :y {:type :sine :min -0.2 :max 0.2 :period 2.0 :spread 1.0}})])]
+   [:chain-knob (chain [(effect 904 :scale {:x-scale {:type :sine :min 0.5 :period 1.0 :max (drive 1.0 1.5)} :y-scale 1.0})])]
    [:calibration (chain projector-handlers/DEFAULT_PROJECTOR_EFFECTS)]
    [:encode (encode)]
    [:tick (tick)]
@@ -579,7 +580,6 @@
             (is (= 1 (count (get-in by-metric [:tick-ilda :points]))) "tick-ilda: the one ILDA cue drew")
             (is (= {:auto/left :auto/right :auto/right :auto/left} (get-in by-metric [:zone-params :table]))
                 "zone-params: the Reroute's table, its own")
-            (is (= :alternate (get-in by-metric [:zone-params :style])) "and the zone pattern's style")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
           (doseq [[metric {:keys [bytes]}] results

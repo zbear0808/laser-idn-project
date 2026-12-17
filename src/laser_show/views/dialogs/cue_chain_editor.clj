@@ -15,8 +15,9 @@
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.load-warning :as load-warning]
+            [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
             [laser-show.routing.targets :as targets]
             [clojure.string :as str]))
@@ -304,20 +305,25 @@
                              :id "target-chip-cue"
                              :from-id "target-from-cue"
                              :scope :cue
+                             :cue-key [col row]
                              :own (:target cue-chain)
                              :inherited (targets/cue-fallback nil (fx/sub-ctx context routing-subs/column-target col)
                                                               (fx/sub-ctx context routing-subs/default-target) col)
                              :on-set {:event/type :cue-chain/set-target :col col :row row}
                              :tooltip cue-target-tooltip}
-                            {:fx/type zone-pattern-editor/pattern-field
-                             :id "pattern-chip-cue"
-                             :cue-key [col row]}
-                            {:fx/type zone-pattern-editor/reroute-field
+                            {:fx/type reroute-editor/reroute-field
                              :cue-key [col row]}
                             {:fx/type common/trigger-mode-dropdown
                              :col col
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
+                            {:fx/type mod-param/knob-number-control
+                             :owner :cue
+                             :field :speed
+                             :label "Speed"
+                             :value (:speed cue-chain)
+                             :param-spec {:min 0.25 :max 4.0 :default 1.0}
+                             :event {:event/type :cue-chain/set-speed :col col :row row}}
                             (assoc (common/controls-button col row :cue)
                                    :id "cue-chain-triggers"
                                    :tooltip {:fx/type :tooltip

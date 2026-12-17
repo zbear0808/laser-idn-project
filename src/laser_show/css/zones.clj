@@ -1,6 +1,7 @@
 (ns laser-show.css.zones
   "Zones' styles: the Target chip and its menu, the grid cells' badges, the column
-   numbers, zone patterns, pattern and switch pads, and the step grid. cljfx.css writes
+   numbers, the Reroute chip and table, the steps window's notes, the STEP pad and the
+   step grid. cljfx.css writes
    a map of more than eight rules in hash order, so a state rule has one class more than
    the rule it overrides."
   (:require [cljfx.css :as css]
@@ -8,7 +9,7 @@
             [laser-show.css.theme :as theme]))
 
 (def zones
-  "Zone, target and zone pattern styles."
+  "Zone, target, Reroute and steps styles."
   (css/register ::zones
     (let [{:keys [bg-interactive text-primary text-secondary text-muted]} theme/semantic-colors
           {:keys [blue orange red border]} theme/base-colors]
@@ -86,76 +87,65 @@
        {:-fx-padding 0
         :-fx-background-color "transparent"}
 
-       ".switch-pad-strip-label"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 11}
-
-       ".target-chip.pattern-chip.pattern-chip-none"
+       ".target-chip.reroute-chip.reroute-chip-none"
        {:-fx-background-color "transparent"
         :-fx-border-color border
         :-fx-text-fill text-muted}
-       ".zone-pattern-place"
+       ".reroute-place"
        {:-fx-background-color (str blue "30")
         :-fx-background-radius 9
         :-fx-padding [1 2 1 8]}
-       ".zone-pattern-place .zone-pattern-place-name"
-       {:-fx-text-fill blue
-        :-fx-font-size 11}
-       ".zone-pattern-place .zone-pattern-place-remove"
-       {:-fx-background-color "transparent"
-        :-fx-text-fill text-secondary
-        :-fx-padding [0 4 0 4]
-        :-fx-font-size 11
-        :-fx-cursor "hand"}
-       ".zone-pattern-arrow"
+       ".reroute-arrow"
        {:-fx-text-fill text-secondary}
-       ".zone-pattern-hint"
+       ".zone-hint"
        {:-fx-text-fill text-muted
         :-fx-font-size 11}
-       ".zone-pattern-now"
+       ".zone-now"
        {:-fx-text-fill text-primary
         :-fx-font-weight "bold"}
-       ".zone-pattern-fold"
+       ".zone-fold"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11
         :-fx-graphic-text-gap 6}
-       ".zone-pattern-fold .zone-pattern-fold-icon"
+       ".zone-fold .zone-fold-icon"
        {:-fx-text-fill blue}
-       ".zone-pattern-warning"
+       ".zone-warning"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11}
-       ".zone-pattern-warning.zone-pattern-warning-warn"
+       ".zone-warning.zone-warning-warn"
        {:-fx-text-fill orange}
-       ".zone-pattern-warning.zone-pattern-warning-error"
+       ".zone-warning.zone-warning-error"
        {:-fx-text-fill red}
-       ".grid-cell-target-badge .grid-cell-pattern-glyph"
+       ".grid-cell-target-badge .grid-cell-steps-glyph"
        {:-fx-text-fill blue}
 
-       ".pattern-pad"
+       ".step-row-title"
+       {:-fx-text-fill text-secondary
+        :-fx-font-size 12
+        :-fx-font-weight "bold"}
+       ".step-pad"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 8
         :-fx-border-radius 8
         :-fx-border-color border
         :-fx-border-width 1
         :-fx-text-fill text-primary
+        :-fx-padding [6 8 6 8]
         :-fx-cursor "hand"}
-       ".pattern-pad.pattern-pad-small"
-       {:-fx-padding [2 10 2 10]
-        :-fx-background-radius 11
-        :-fx-border-radius 11
-        :-fx-font-size 11}
-       ".pattern-pad .pattern-step-pulse"
+       ".step-pad .step-pad-name"
+       {:-fx-text-fill text-primary
+        :-fx-font-weight "bold"
+        :-fx-font-size 13}
+       ".step-pad .step-pad-keys"
+       {:-fx-text-fill text-muted
+        :-fx-font-size 10}
+       ".step-pad .step-pad-count"
+       {:-fx-text-fill text-primary
+        :-fx-font-size 13}
+       ".step-pad .step-pad-pulse"
        {:-fx-background-color orange
         :-fx-background-radius 3}
-       ".pattern-pad.pattern-pad-active"
-       {:-fx-background-color (colors/with-alpha blue 0.55)
-        :-fx-border-color blue}
-       ".pattern-pad.pattern-pad-pending"
-       {:-fx-background-color (colors/with-alpha orange 0.45)
-        :-fx-border-color orange}
-       ".pattern-pad.pattern-pad-pending:blink"
-       {:-fx-background-color bg-interactive}
-       ".pattern-pad.pattern-pad-learning"
+       ".step-pad.step-pad-learning"
        {:-fx-border-color red
         :-fx-border-width 2}
 
@@ -168,11 +158,6 @@
         :-fx-background-insets 2
         :-fx-background-radius 3}
        ".step-cell.step-cell-on"
-       {:-fx-background-color blue}
-       ".step-cell.step-cell-mini"
-       {:-fx-background-insets 1
-        :-fx-background-radius 1}
-       ".step-cell.step-cell-mini.step-cell-on"
        {:-fx-background-color blue}
        ".step-cell.step-cell-cursor"
        {:-fx-border-color text-primary

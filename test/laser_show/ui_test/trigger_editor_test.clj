@@ -16,7 +16,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(def ^:private follow "Follow the cue's mode (toggle or retrigger)")
+(def ^:private follow "Follow the cue's mode (toggle, retrigger or while held)")
 (def ^:private while-held "While held (momentary)")
 
 (defn- open-trigger-editor! [col row cell-mode]

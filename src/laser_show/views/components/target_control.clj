@@ -1,10 +1,12 @@
 (ns laser-show.views.components.target-control
   "The one Target control, wherever a target is set (item, group, track, clip, cue,
    column, show, preview cell). menu-model is the menu as data (Inherit, All, the
-   groups, Combine), menu-items its items, target-chip the chip that opens it,
-   target-field that with \"Target:\" and where an inherited target comes from."
+   groups, Combine, and a cue's Steps…), menu-items its items, target-chip the chip
+   that opens it, target-field that with \"Target:\" and where an inherited target
+   comes from."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.vibes :as vibe-subs]
@@ -23,15 +25,25 @@
   [names]
   (into [] (comp (keep #(get-in names [:groups %])) (remove #(= :all (:id %)))) (:order names)))
 
+(defn- steps-rows
+  [cue-key steps?]
+  (into [{:kind :separator}]
+        (if steps?
+          [{:kind :action :id "target-steps-edit" :text "Edit steps…" :checked? true
+            :event {:event/type :step-grid/open :cue-key cue-key}}
+           {:kind :action :id "target-steps-remove" :text "Remove steps"
+            :event {:event/type :target-steps/remove :cue-key cue-key}}]
+          [{:kind :action :id "target-steps-add" :text "Steps…"
+            :event {:event/type :target-steps/add :cue-key cue-key}}])))
+
 (defn menu-model
-  "The Target menu's rows for ctx {:scope :own :inherited :names :audience :lane}, each
-   {:kind :text :checked? :target}. :show has no Inherit, :preview has Master and no
-   Combine, :pattern Every laser first."
-  [{:keys [scope own inherited names audience lane]}]
-  (let [own (targets/normalize-target own)
-        pattern? (= :pattern scope)
+  "The Target menu's rows for ctx {:scope :own :inherited :names :audience :lane :cue-key
+   :steps?}, each {:kind :text :checked? :target}. :show: no Inherit; :preview: Master, no
+   Combine; :places (steps rows, a Reroute's table): ticked by :lane; :cue: Steps… rows."
+  [{:keys [scope own inherited names audience lane cue-key steps?]}]
+  (let [own (when-not steps? (targets/normalize-target own))
         in-lane (set lane)
-        checked? (fn [ref] (if pattern? (contains? in-lane ref) (= own ref)))
+        checked? (fn [ref] (if (= :places scope) (contains? in-lane ref) (= own ref)))
         groups (for [g (ordered-groups names)]
                  {:kind :group :ref (:id g) :text (:name g) :checked? (checked? (:id g))
                   :audience? (contains? audience (:id g)) :target (:id g)})
@@ -44,11 +56,9 @@
      (concat
       (cond
         (contains? (disj every-row-scopes :show) scope)
-        [{:kind :inherit :text (inherit-text names inherited) :checked? (nil? own) :target nil}]
+        [{:kind :inherit :text (inherit-text names inherited) :checked? (and (nil? own) (not steps?)) :target nil}]
         (= :preview scope)
-        [{:kind :master :text "Master (everything)" :checked? (nil? own) :target nil}]
-        pattern?
-        [{:kind :ref :ref :lane/lasers :text "Every laser, left to right" :checked? (checked? :lane/lasers) :target :lane/lasers}])
+        [{:kind :master :text "Master (everything)" :checked? (nil? own) :target nil}])
       [{:kind :ref :ref :all :text "All" :target :all
         :checked? (if (= :show scope) (or (nil? own) (= :all own)) (checked? :all))}]
       [{:kind :header :text "GROUPS"}]
@@ -61,20 +71,24 @@
                        {:ref ref
                         :text (targets/ref-name names ref)
                         :checked? (boolean (some #{ref} (targets/target-refs own)))
-                        :target (targets/toggle own ref)}))}])))))
+                        :target (targets/toggle own ref)}))}])
+      (when (and (= :cue scope) (some? cue-key))
+        (steps-rows cue-key steps?))))))
 
 (defn- check [checked? text]
   (str (if checked? "✓ " "   ") text))
 
 (defn menu-items
-  "menu-model's rows as items, a click continuing on-set with :target; Combine is a
-   submenu of check boxes that stays open, and a refused tick goes again."
+  "menu-model's rows as items, a click continuing on-set with :target (an :action row
+   sends its own :event); Combine is a submenu of check boxes that stays open, and a
+   refused tick goes again."
   [rows on-set]
   (into []
-        (keep (fn [{:keys [kind text checked? target audience? rows]}]
+        (keep (fn [{:keys [kind id text checked? target audience? rows event]}]
                 (case kind
                   :header {:fx/type :menu-item :text text :disable true :style-class ["menu-item" "target-menu-header"]}
                   :separator {:fx/type :separator-menu-item}
+                  :action {:fx/type :menu-item :id id :text (check checked? text) :on-action event}
                   :combine {:fx/type :menu
                             :text text
                             :items (mapv (fn [{:keys [ref text checked? target]}]
@@ -98,16 +112,18 @@
         rows))
 
 (defn chip-text
-  "What a chip says: the target the level ends up with (its own, else the
-   inherited one, in brackets); compact? (the timeline's rows) just the
-   names."
-  [names own inherited compact?]
-  (let [t (or (targets/normalize-target own) (:target inherited))
-        text (if compact?
-               (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
-               (targets/target-text names t))
-        text (if (str/blank? text) "All" text)]
-    (if (some? (targets/normalize-target own)) text (str "(" text ")"))))
+  "What a chip says: a cue's steps (target-steps/describe) when it has them,
+   else the target the level ends up with (its own, else the inherited one, in
+   brackets); compact? (the timeline's rows) just the names."
+  [names own inherited compact? steps]
+  (if steps
+    (target-steps/describe steps names)
+    (let [t (or (targets/normalize-target own) (:target inherited))
+          text (if compact?
+                 (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
+                 (targets/target-text names t))
+          text (if (str/blank? text) "All" text)]
+      (if (some? (targets/normalize-target own)) text (str "(" text ")")))))
 
 (defn menu-context
   "What menu-model reads besides the level (:names :audience), from the
@@ -116,20 +132,28 @@
   {:names (fx/sub-ctx context routing-subs/names-ctx)
    :audience (fx/sub-ctx context vibe-subs/vibe-audience-groups)})
 
+(defn- cue-steps
+  [context scope cue-key]
+  (when (and (= :cue scope) (some? cue-key))
+    (fx/sub-ctx context routing-subs/cue-steps cue-key)))
+
 (defn target-chip
-  "The Target chip: what the target ends up as (dim and bracketed when inherited),
-   opening menu-items of its :scope; :compact? for the timeline's rows."
-  [{:keys [fx/context id scope own inherited on-set tooltip compact?]}]
+  "The Target chip: what the target ends up as (dim and bracketed when inherited), or
+   a cue's steps, opening menu-items of its :scope; :compact? for the timeline's rows,
+   :cue-key the cue's playback key (:scope :cue), for its Steps rows."
+  [{:keys [fx/context id scope own inherited on-set tooltip compact? cue-key]}]
   (let [{:keys [names] :as ctx} (menu-context context)
-        rows (menu-model (assoc ctx :scope scope :own own :inherited inherited))
+        steps (cue-steps context scope cue-key)
+        rows (menu-model (assoc ctx :scope scope :own own :inherited inherited
+                                :cue-key (when (= :cue scope) cue-key) :steps? (some? steps)))
         own (targets/normalize-target own)]
     (cond-> {:fx/type :menu-button
              :text (if (and (nil? own) (= :show scope))
                      "All"
-                     (chip-text names own inherited compact?))
+                     (chip-text names own inherited compact? steps))
              :style-class (cond-> ["menu-button" "target-chip"]
                             compact? (conj "target-chip-compact")
-                            (and (nil? own) (not= :show scope)) (conj "target-chip-inherited")
+                            (and (nil? own) (nil? steps) (not= :show scope)) (conj "target-chip-inherited")
                             (some :missing? rows) (conj "target-chip-missing"))
              :focus-traversable false
              :min-width :use-pref-size
@@ -142,8 +166,9 @@
   "\"Target:\", the chip, then, dim, where an inherited target comes from
    (\"from column 3\"). Props: target-chip's, and :from-id. The chip gets
    them without the context cljfx gave the field: it gets its own."
-  [{:keys [own inherited from-id] :as props}]
-  (let [from (when (nil? (targets/normalize-target own)) (targets/from-text inherited))]
+  [{:keys [fx/context own inherited from-id scope cue-key] :as props}]
+  (let [from (when (and (nil? (targets/normalize-target own)) (nil? (cue-steps context scope cue-key)))
+               (targets/from-text inherited))]
     {:fx/type :h-box
      :spacing 6
      :alignment :center-left

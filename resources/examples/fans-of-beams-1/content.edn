@@ -23,7 +23,33 @@
           :phase 0,
           :loop-mode :loop,
           :time-unit :beats,
-          :active? true}}}],
+          :active? true}}}
+       {:id #uuid "f6da93e2-2545-3720-b3c9-86eaab143e0b",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.00392156862745098, :green 0.0, :blue 0.0},
+        :keyframe-modulator
+        {:repeats 3.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.8999999761581421,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:red 0.9999999999990039,
+            :green 0.999999999999,
+            :blue 0.999999999999}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :point-index}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
@@ -32,7 +58,7 @@
        :blue 1.0,
        :length 0.3799999988078707,
        :num-points 201}}],
-    :name "Cue 31"}},
+    :name "Spinning Dash"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

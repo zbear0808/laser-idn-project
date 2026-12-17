@@ -73,6 +73,12 @@
       (is (= {:x 0.5 :y 0.3 :z 0.0} (-> kf-mod :keyframes first :params)) 
           "Keyframes should use effect's current params")))
   
+  (testing "a flag stays what it is: false isn't made 0.0, which a checkbox shows as on"
+    (let [state (make-test-state [(assoc sample-effect :effect-id :scale :params {:x-scale 1.5 :uniform? false :smart? true})])
+          result (keyframe/handle-toggle-enabled state sample-config [0] true)]
+      (is (= {:x-scale 1.5 :uniform? false :smart? true}
+             (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes 0 :params])))))
+
   (testing "Enabling existing modulator just sets enabled? flag"
     (let [state (make-test-state [sample-effect-with-keyframes])
           disabled-state (assoc-in state 
@@ -102,6 +108,17 @@
           kf-mod (get-in result [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
       (is (= 16.0 (:period kf-mod)))
       (is (= :beats (:time-unit kf-mod)) "Other settings should be preserved"))))
+
+(deftest handle-update-setting-refuses-bad-values-test
+  (let [state (make-test-state [sample-effect-with-keyframes])
+        km-of #(get-in % [:chains :effect-chains [0 0] :items 0 :keyframe-modulator])]
+    (is (= 2.5 (:repeats (km-of (keyframe/handle-update-setting state sample-config [0] :repeats 2.5)))))
+    (is (= 64.0 (:repeats (km-of (keyframe/handle-update-setting state sample-config [0] :repeats 64.0)))))
+    (doseq [[k bad] [[:repeats 0.0] [:repeats -1.0] [:repeats ##NaN] [:repeats ##Inf] [:repeats "2"]
+                     [:scroll ##NaN] [:scroll "1"] [:period 0.0] [:time-unit :ms]]]
+      (is (identical? state (keyframe/handle-update-setting state sample-config [0] k bad)) (pr-str k bad)))
+    (is (= :back (:moves (km-of (keyframe/handle-update-setting state sample-config [0] :moves :back))))
+        "a setting default-config doesn't hold is stored as given")))
 
 (deftest handle-select-keyframe-test
   (testing "Selects a keyframe by index"

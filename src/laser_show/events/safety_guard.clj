@@ -7,7 +7,7 @@
    for it (enabled, with a host: output-runtime/wanted): the operator's
    intent, not the engine's status, which lags and can recover.
 
-   A coordinate field's edit and Reset (plans/2026-11-23-cljfx-reactivity/08@385b6bac),
+   A coordinate field's edit and Reset,
    a drag on the canvas and a blocked area's removal are judged by the change
    they make to the zone stored when they are handled (zone-edit-proposal),
    a Copy by copy-proposal's, the same for their handler and the show lock.

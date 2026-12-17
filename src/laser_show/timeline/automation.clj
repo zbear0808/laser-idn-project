@@ -1,5 +1,5 @@
 (ns laser-show.timeline.automation
-  "Parameter automation (C-4 of docs/RECORDED_SHOWS.md): a clip effect's
+  "Parameter automation: a clip effect's
    envelope {param-key points} and a track or folder effect's :param curve,
    each point [beat v] or [beat v shape], v 0..1 of the declared range; their
    normal form, which parameters they drive and the editor's point edits.

@@ -3,7 +3,7 @@
    primitives only the event pipeline calls while an app runs (guard-writes!).
    Each init-state! starts an epoch, so an old app's event can't write the new
    app's context. Reads: get-raw-state with extractors, or laser-show.subs in
-   a view; see docs/CLJFX_STATE_MANAGEMENT.md."
+   a view."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -26,8 +26,7 @@
 
 (def cache-factory
   "The context's subscription cache: two generations of 4096 entries
-   (state.subscription-cache), sized over the busiest screen's working set;
-   see docs/CLJFX_STATE_MANAGEMENT.md, Cache size."
+   (state.subscription-cache), sized over the busiest screen's working set."
   subscription-cache/factory)
 
 (defn get-context-atom

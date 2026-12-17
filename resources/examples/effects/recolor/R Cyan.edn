@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Cyan",
+ :data
+ {:name "R>Cyan",
+  :items
+  [{:id #uuid "044979a8-e5d6-36fc-b3a3-60e9aeb24622",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees -180.0}}]}}

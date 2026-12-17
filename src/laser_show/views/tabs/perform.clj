@@ -18,7 +18,7 @@
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.components.vibe-rotation :as vibe-rotation]
             [laser-show.views.components.vibe-strip :as vibe-strip]
-            [laser-show.views.components.pattern-pads :as pattern-pads]
+            [laser-show.views.components.step-pad :as step-pad]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene.control Labeled]))
 
@@ -234,7 +234,7 @@
      :children [(text/optional-label midi {:id "vibe-midi"
                                            :style-class (cond-> ["vibe-status"] warn? (conj "vibe-status-none"))})
                 (text/optional-label refused {:id "vibe-refused"
-                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})
+                                              :style-class ["vibe-status" "zone-warning" "zone-warning-warn"]})
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type :label
                  :id "vibe-learn-hint"
@@ -252,8 +252,8 @@
                  :on-action {:event/type :vibe/learn-all :document-id (fx/sub-ctx context subs/document-id)}}]}))
 
 (defn perform-tab
-  "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
-   pads, the faders' meters, the Grid tab's pattern strip (zones plan Z5) and
+  "The Perform tab: the E-STOP or BLACKOUT and the NO OUTPUT banners, header, vibe strip,
+   pads, the faders' meters, the STEP pad while a cue has steps and the
    status line."
   [_]
   {:fx/type :v-box
@@ -266,5 +266,5 @@
               {:fx/type vibe-strip/vibe-strip}
               {:fx/type vibe-pads/pad-row :v-box/vgrow :always}
               {:fx/type slider-meters/meter-row}
-              {:fx/type pattern-pads/pattern-strip}
+              {:fx/type step-pad/step-row}
               {:fx/type status-line}]})

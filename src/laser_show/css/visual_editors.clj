@@ -6,7 +6,7 @@
 (def visual-editors
   "Visual editor styles for the application."
   (css/register ::visual-editors
-    (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover
+    (let [{:keys [bg-primary bg-elevated bg-hover
                   text-secondary text-muted]} theme/semantic-colors]
       
       {
@@ -49,19 +49,10 @@
         :-fx-font-size 10
         :-fx-padding ["4px" "12px"]}
 
-       ".scale-uniform-checkbox"
+       ".scale-flag-checkbox"
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}
        
-       ".scale-uniform-checkbox > .box > .mark"
-       {:-fx-background-color "white"}
-       
-       ".scale-uniform-checkbox > .box"
-       {:-fx-background-color bg-interactive
-        :-fx-border-color "#606060"
-        :-fx-border-radius 2
-        :-fx-background-radius 2}
-
        ".visual-editor-modulator-header"
        {:-fx-padding ["4px" "8px"]
         :-fx-background-color bg-elevated

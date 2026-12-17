@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "White",
+ :data
+ {:name "White",
+  :items
+  [{:id #uuid "949cf08d-761b-3035-9a75-c123e506ea8e",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 1.0, :blue 1.0}}]}}

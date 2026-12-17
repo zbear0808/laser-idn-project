@@ -13,7 +13,6 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]
@@ -330,13 +329,11 @@
       (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
       (and (= :vibe type) role) (str/upper-case (name role))
-      (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))
       (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
-      (= :stop-all type) "Stop"
       :else (str/replace (name (or type :binding)) "-" " "))))
 
 (def ^:private one-key-types
-  #{:vibe :pattern-pad :zone-step})
+  #{:vibe :zone-step})
 
 (defn- ended
   [state attempt reason]

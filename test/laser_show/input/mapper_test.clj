@@ -2,8 +2,7 @@
   "The input mapper: discrete inputs go to the trigger map as :trigger/input,
    continuous ones to the input store, and a learn keeps the press it
    catches (K-15) but not the releases. A control learned for a fader writes
-   its own key only: the render derives the fader from it
-   (plans/2026-11-18-vibe-mode/05@f4139d43 §11)."
+   its own key only: the render derives the fader from it."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.input.mapper :as input-mapper]

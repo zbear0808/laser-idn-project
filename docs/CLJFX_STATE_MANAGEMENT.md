@@ -28,7 +28,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 
 [`events/core.clj`](../src/laser_show/events/core.clj) runs every event, on one thread (`laser-show-events`, the cljfx agent), one at a time:
 
-1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: a BLACKOUT press or Stop streaming engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing.
+1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: an E-STOP or BLACKOUT press, or Stop streaming, engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing. BLACKOUT's is released by the show clock once it has published a tick drawn from the dark state.
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
 3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
 
@@ -52,9 +52,9 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:debug/save-state` | effects pool | `{:dir :on-result}` | `:on-result` with `:path`, or `:error` |
 | `:rekordbox/read` | effects pool | `{:source :library :playlist-id :request-id :on-result}` | `:on-result` with `:request-id :playlist-id` and `:library`, or `:error` |
 | `:ilda/read` | effects pool | `{:path}` or `{:resource}`, and `:on-result` | `:on-result` with `:file :projector :skipped-projectors`, or `:error` |
-| `:cue-file/read` | effects pool | `{:path :on-result}`, a cue file (`state.cue-file`) | `:on-result` with `:cell :name` (its `.ild` files read into the store), or `:error`, a sentence |
-| `:cue-file/write` | effects pool | `{:folder :cell :on-result}` | `:on-result` with `:path :name`, or `:error`, a sentence |
-| `:browser/list` | effects pool | `[{:path :on-result} …]`, one per folder | each `:on-result` with `:entries` (`cue-file/list-folder`), or `:error`, a sentence |
+| `:cell-file/read` | effects pool | `{:kind :path :on-result}`, a cue file (`:kind :cue`) or an effect file (`:effect`, `state.cell-file`) | `:on-result` with `:cell :name` (a cue's `.ild` files read into the store), or `:error`, a sentence |
+| `:cell-file/write` | effects pool | `{:kind :folder :cell :on-result}` | `:on-result` with `:path :name`, or `:error`, a sentence |
+| `:browser/list` | effects pool | `[{:path :on-result} …]`, one per folder | each `:on-result` with `:entries` (`cell-file/list-folder`, or `examples/list-folder` for an example's), or `:error`, a sentence |
 | `:ilda/write` | effects pool | `{:path :state :export :on-result}`, rendered with the faders as they are now | `:on-result` with `:path`, or `:error`, a sentence |
 | `:rig/flush` | effects pool | `{:then}`: wait at most `rig-store/flush-ms` for the rig writer | `:then`, even when the wait fails |
 | `:addons/install` | effects pool | `{:file-path :dir}`, copied in as `<name>.jar.new` | `:addons/installed` `{:file :replaced? :descriptor}`, or `:addons/install-failed` `{:file-path :error}` |

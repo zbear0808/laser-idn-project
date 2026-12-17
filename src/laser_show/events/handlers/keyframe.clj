@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.keyframe
   "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
-   :driver :period :time-unit :loop-mode :edge-behavior :normalize?
+   :driver :period :time-unit :loop-mode :edge-behavior :normalize? :repeats
    :selected-keyframe :keyframes [{:position :params}]} drives all its params
    at once. Events find the chain by :domain :entity-key and the effect by
    :effect-path; a colour edit names it by instance."
@@ -59,9 +59,10 @@
 
 (defn- normalize-param-value
   [value default]
-  (if (reg/modulated? value)
-    (reg/get-static-value value default)
-    (or value default)))
+  (cond
+    (reg/modulated? value) (reg/get-static-value value default)
+    (nil? value) default
+    :else value))
 
 (defn- normalize-params-for-keyframes
   [params]
@@ -103,11 +104,13 @@
             (update-keyframe-modulator config effect-path assoc :enabled? enabled?))))))
 
 (defn handle-update-setting
-  "Update a single keyframe modulator setting.
-   setting-key is one of :period, :time-unit, :loop-mode."
+  "Sets one keyframe modulator setting (:period, :time-unit, :loop-mode,
+   :restart-on, :repeats, :scroll, :moves); state as it is for a value
+   keyframes/valid-setting? refuses."
   [state config effect-path setting-key value]
-  (-> state
-      (update-keyframe-modulator config effect-path assoc setting-key value)))
+  (if (kf/valid-setting? setting-key value)
+    (update-keyframe-modulator state config effect-path assoc setting-key value)
+    state))
 
 (defn handle-select-keyframe
   "Select a keyframe for editing."

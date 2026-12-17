@@ -1,0 +1,31 @@
+{:type :effects-cell,
+ :name "Orange Violet",
+ :data
+ {:name "Orange Violet",
+  :items
+  [{:id #uuid "6bce274c-1909-3e23-93fa-3716044cc73e",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 0.5019607843137255, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 0.5019607843137255, :blue 0.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

@@ -6,7 +6,8 @@
    for beam positioning before the visible shape points.
    
    All colors use NORMALIZED VALUES (0.0 to 1.0) for maximum precision."
-  (:require [laser-show.animation.types :as t]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
   (:import [clojure.lang IFn$DDO IFn$LO]))
 
@@ -269,3 +270,70 @@
   "A horizontal line across the projection area, of params :length,
    :num-points and :red :green :blue."
   (frame-generator :horizontal-line generate-horizontal-line))
+
+(defn- abstract-spec [k label type default lo hi]
+  {:key k :label label :type type :default default :min lo :max hi})
+
+(def abstract-parameters
+  "The Abstract preset's number params, as preset :parameters specs: the one
+   table of their ranges. Frequencies and :num-points are whole; phases are
+   turns, speeds turns per beat."
+  [(abstract-spec :x-freq "X Frequency" :int 3 1 12)
+   (abstract-spec :y-freq "Y Frequency" :int 2 1 12)
+   (abstract-spec :phase "Phase" :float 0.25 0.0 1.0)
+   (abstract-spec :phase-speed "Phase Speed" :float 0.0625 -1.0 1.0)
+   (abstract-spec :x2-freq "X2 Frequency" :int 0 -12 12)
+   (abstract-spec :y2-freq "Y2 Frequency" :int 0 -12 12)
+   (abstract-spec :mix "Mix" :float 0.0 0.0 1.0)
+   (abstract-spec :phase-2 "Phase 2" :float 0.0 0.0 1.0)
+   (abstract-spec :phase-2-speed "Phase 2 Speed" :float 0.0 -1.0 1.0)
+   (abstract-spec :decay "Decay" :float 0.0 0.0 4.0)
+   (abstract-spec :size "Size" :float 0.5 0.1 1.0)
+   (abstract-spec :num-points "Point Count" :int 256 16 512)])
+
+(def ^:private abstract-specs
+  (u/map-into :key abstract-parameters))
+
+(defn- abstract-number
+  ^double [params k]
+  (cue-timing/finite-in-spec (get params k) (abstract-specs k)))
+
+(defn- abstract-whole
+  ^double [params k]
+  (Math/rint (abstract-number params k)))
+
+(defn- abstract-colour
+  ^double [params k]
+  (cue-timing/finite-in (get params k) 0.0 1.0 1.0))
+
+(defn abstract-frame
+  "The Abstract preset's frame at :effective-beats: a blanked point, then
+   :num-points lit ones, each axis two sines mixed by :mix and scaled by
+   :size·e^(−:decay·s), phases drifting per beat; bad numbers read as defaults."
+  [params timing-ctx]
+  (let [n (long (abstract-whole params :num-points))
+        fx (abstract-whole params :x-freq)
+        fy (abstract-whole params :y-freq)
+        fx2 (abstract-whole params :x2-freq)
+        fy2 (abstract-whole params :y2-freq)
+        mix (abstract-number params :mix)
+        one-mix (- 1.0 mix)
+        decay (abstract-number params :decay)
+        size (abstract-number params :size)
+        beats (cue-timing/finite-or (:effective-beats timing-ctx) 0.0)
+        p (u/mod-double (+ (abstract-number params :phase) (* (abstract-number params :phase-speed) beats)) 1.0)
+        q (u/mod-double (+ (abstract-number params :phase-2) (* (abstract-number params :phase-2-speed) beats)) 1.0)
+        r (abstract-colour params :red)
+        g (abstract-colour params :green)
+        b (abstract-colour params :blue)
+        segments (double (dec n))
+        point (fn [^long i]
+                (let [s (/ (double i) segments)
+                      k (* size (Math/exp (- (* decay s))))
+                      x (* k (+ (* one-mix (Math/sin (* TWO-PI fx s)))
+                                (* mix (Math/sin (* TWO-PI (+ (* fx2 s) q))))))
+                      y (* k (+ (* one-mix (Math/sin (* TWO-PI (+ (* fy s) p))))
+                                (* mix (Math/sin (* TWO-PI (+ (* fy2 s) q p))))))]
+                  (t/make-point x y r g b)))
+        [x0 y0] (.invokePrim ^IFn$LO point 0)]
+    (into-points [(t/blanked-point x0 y0)] n point)))

@@ -18,7 +18,7 @@
    [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
    [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
    [laser-show.views.dialogs.quantize-settings :as quantize-settings]
-   [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]
+   [laser-show.views.dialogs.reroute-editor :as reroute-dialog]
    [laser-show.views.dialogs.step-grid-editor :as step-grid-editor]
    [laser-show.views.dialogs.add-projector-manual :as add-projector-dialog]
    [laser-show.views.dialogs.zone-group-editor :as zone-group-editor]
@@ -171,7 +171,7 @@
    [:cue-chain-editor #'cue-editor/cue-chain-editor-dialog]
    [:timeline-cue-editor #'timeline-cue-editor/timeline-cue-editor-dialog]
    [:quantize-settings #'quantize-settings/quantize-settings-dialog]
-   [:zone-pattern-editor #'zone-pattern-dialog/zone-pattern-editor-dialog]
+   [:reroute-editor #'reroute-dialog/reroute-editor-dialog]
    [:step-grid-editor #'step-grid-editor/step-grid-editor-dialog]
    [:add-projector-manual #'add-projector-dialog/add-projector-manual-dialog]
    [:zone-group-editor #'zone-group-editor/zone-group-editor-dialog]
@@ -209,7 +209,7 @@
                      :showing true
                      :full-screen-exit-key-combination KeyCombination/NO_MATCH
                      :full-screen-exit-hint "Press F11 to leave fullscreen"
-                     :on-focused-changed {:event/type :vibe/window-focus}
+                     :on-focused-changed {:event/type :trigger/window-focus}
                      :on-close-request (fn [^WindowEvent e]
                                          (.consume e)
                                          (events/dispatch! {:event/type :file/exit}))

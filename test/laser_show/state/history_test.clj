@@ -421,8 +421,8 @@
            (:effect-owners (history/make-snapshot {:state owned :description "Move"}))))
     (is (not (contains? (:document-state (history/make-snapshot {:state owned})) :effect-owners)) "not the document's")
     (is (not (contains? (history/make-snapshot {:state sample-state}) :effect-owners)) "none, nothing owned")
-    (testing "during blackout the FX set has no look to come back to"
-      (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :blackout?] true)}))))))))
+    (testing "during E-STOP the FX set has no look to come back to"
+      (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :estop?] true)}))))))))
 
 (deftest restore-clamps-selected-keyframe-test
   (let [kf (fn [n sel] {:enabled? true :selected-keyframe sel
@@ -488,20 +488,12 @@
           (is (= [0 0] (get-in (history/restore-document edited (doc clean)) [:grid :selected-cell]))
               "the selection isn't the document's"))))))
 
-(deftest pattern-switch-is-not-undoable-test
-  (testing "zones plan Z5: the pattern pads' style and the Zone step key's presses are live"
+(deftest zone-step-press-is-not-undoable-test
+  (testing "the Zone step key's presses are live"
     (let [clean (history/mark-clean sample-state)
-          edits [["a pad's switch" (assoc clean :pattern-pads {:style :chase :pending nil})]
-                 ["a waiting one" (assoc clean :pattern-pads {:style nil :pending {:id 1 :style :off :at-beat 4.0 :bar? false}})]
-                 ["a STEP press" (assoc-in clean [:playback :pulses :zone-step] {:id 3})]]]
-      (doseq [[label edit] edits]
-        (testing label
-          (is (true? (history/document-roots-identical? clean edit)))
-          (is (false? (history/derive-dirty clean edit)))))
-      (testing "a pad's Switch on the bar is the show's: undoable, unsaved"
-        (let [edit (assoc-in clean [:config :pattern-pads :random :bar?] true)]
-          (is (true? (history/undoable-changed? (doc clean) (doc edit))))
-          (is (true? (history/derive-dirty clean edit))))))))
+          edit (assoc-in clean [:playback :pulses :zone-step] {:id 3})]
+      (is (true? (history/document-roots-identical? clean edit)))
+      (is (false? (history/derive-dirty clean edit))))))
 
 (def ^:private show-id #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private track-id #uuid "00000000-0000-0000-0000-0000000000f1")

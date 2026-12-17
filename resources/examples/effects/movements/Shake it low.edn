@@ -1,0 +1,64 @@
+{:type :effects-cell,
+ :name "Shake it low",
+ :data
+ {:name "Shake it low",
+  :items
+  [{:id #uuid "433ff3fc-ce55-3b5d-b554-85c2cdf19f95",
+    :type :effect,
+    :effect-id :scale,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x-scale 0.5, :y-scale 0.5, :uniform? false, :smart? false}}
+   {:id #uuid "65f3d52d-afeb-3c80-9640-572db47b7ee5",
+    :type :effect,
+    :effect-id :rotation,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:angle
+     {:type :triangle,
+      :min 5.0,
+      :max -5.0,
+      :period 0.30000001192092896,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}
+   {:id #uuid "d2b3d3b2-a60b-3ad9-aa24-b7e0549ac6c1",
+    :type :effect,
+    :effect-id :rotation,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:angle
+     {:type :sawtooth,
+      :min 360.0,
+      :max 0.0,
+      :period 16.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}
+   {:id #uuid "c9709928-9aa5-303d-b110-c3d665a70610",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:x 0.0, :y -0.5}}
+   {:id #uuid "ce518a9c-63eb-343c-a328-77473c6e0503",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x
+     {:type :sine,
+      :min 0.5,
+      :max -0.5,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y 0.0}}]}}

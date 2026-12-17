@@ -2,7 +2,7 @@
   "Multi-engine streaming started and stopped through the event pipeline, with
    projectors pointed at the fake DAC. The engines live in the output runtime
    (backend/output_runtime.clj); these tests replay the races of probes p4-p7
-   and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
+   and check its invariants."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
@@ -150,11 +150,20 @@
 
 (deftest stop-during-start-leaves-nothing-streaming-test
   (init-with-projectors! {:a (projector 1 true)})
-  (let [entered (promise)]
-    (with-redefs [se/start! (slowed-start! 150 entered)]
+  (let [entered (promise)
+        go (promise)
+        start! se/start!]
+    (with-redefs [se/start! (fn [engine]
+                              (deliver entered true)
+                              (deref go 3000 nil)
+                              (start! engine))]
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (deref entered 3000 false) "the start is under way")
+      (is (dac/wait-for! #(not= :checking (get-in (state/get-raw-state) [:rig-ui :reach :a :state])) 3000)
+          "the address check's result is in, so its write can't land on Stop's")
       (dispatch! {:event/type :idn/stop-multi-streaming})
+      (is (events/flush!) "Stop is handled before the registry is read")
+      (deliver go true)
       (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000))))
   (is (dac/wait-for! every-sender-closed? 1000) "the engine that started got its close pair")
   (is (dac/quiet? *dac* 300) "nothing streams after Stop")
@@ -364,7 +373,7 @@
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           frames {:a (with-meta thinned {:fit (assoc record :regions 0)})
                   :b [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}]
-      (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
+      (with-redefs-fn {#'me/projector-frame (fn [id _ _] (get frames id))}
         (fn []
           (dispatch! {:event/type :idn/start-multi-streaming})
           (is (dac/wait-for! #(:load (status :a)) 3000) (pr-str (status :a)))
@@ -396,7 +405,7 @@
                                                                      :params {:kpps 25 :fps 30}}]})
           frames {:a (with-meta decimated {:fit (assoc (fit-guard/recount record (count decimated)) :regions 0)})
                   :b (with-meta thinned {:fit (assoc record :regions 0)})}]
-      (with-redefs-fn {#'me/projector-frame (fn [id _] (get frames id))}
+      (with-redefs-fn {#'me/projector-frame (fn [id _ _] (get frames id))}
         (fn []
           (dispatch! {:event/type :idn/start-multi-streaming})
           (is (dac/wait-for! #(and (:load (status :a)) (:load (status :b))) 3000) (pr-str (status :a)))
@@ -438,7 +447,7 @@
         release (promise)
         send-frame! @#'se/send-frame!]
     (with-redefs-fn {#'me/projector-frame
-                     (fn [id _snapshot]
+                     (fn [id _snapshot _request]
                        (swap! threads update id (fnil conj #{}) (.getName (Thread/currentThread)))
                        (when (= :slow id)
                          (deliver slow-entered true)
@@ -520,7 +529,7 @@
 (deftest ^:timing slow-projector-rate-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
   (swap! lifecycle-broken-on-purpose conj :config)
-  (with-redefs-fn {#'me/projector-frame (fn [id _snapshot] (when (= :slow id) (Thread/sleep 250)) nil)}
+  (with-redefs-fn {#'me/projector-frame (fn [id _snapshot _request] (when (= :slow id) (Thread/sleep 250)) nil)}
     (fn []
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (wait-for-senders! 2))

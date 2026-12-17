@@ -1,6 +1,6 @@
 (ns laser-show.output.api
   "The output API for add-on drivers: the only namespace an add-on may
-   depend on (docs/OUTPUT_DRIVERS.md). Point indexes X Y R G B, blanked?,
+   depend on. Point indexes X Y R G B, blanked?,
    the point encoder, scan-duration-us, cut-frame and log, each a re-export
    of the namespace behind it. Nothing here reaches app state or events."
   (:require [clojure.string :as str]
@@ -24,7 +24,7 @@
 
 (defn compile-layout
   "Check a sample layout {:byte-order :fields [[source type] …]} and ready
-   it for encode-points! (docs/OUTPUT_DRIVERS.md §2). Throws an ex-info with
+   it for encode-points!. Throws an ex-info with
    {:problems [...]} listing every problem."
   [layout]
   (sf/compile-layout layout))
@@ -72,7 +72,7 @@
 (defn log
   "Write message to the app's log at level (:trace :debug :info :warn
    :error; another throws) under the add-on's own logger-name, with
-   throwable's stack when given (docs/OUTPUT_DRIVERS.md §1.11). nil."
+   throwable's stack when given. nil."
   ([level logger-name message]
    (log level logger-name nil message))
   ([level logger-name throwable message]

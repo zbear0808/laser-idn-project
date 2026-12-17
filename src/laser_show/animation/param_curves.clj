@@ -1,5 +1,5 @@
 (ns laser-show.animation.param-curves
-  "A parameter automation curve's points (C-4 of docs/RECORDED_SHOWS.md),
+  "A parameter automation curve's points,
    [beat v] or [beat v shape], v from 0 to 1 of the parameter's declared
    range: what they are worth at a beat and the values they stand for. Pure,
    and value-at allocates nothing: effects read it every frame."

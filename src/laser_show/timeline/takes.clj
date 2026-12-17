@@ -1,5 +1,5 @@
 (ns laser-show.timeline.takes
-  "Takes on a timeline track (C-1 and C-2 of docs/RECORDED_SHOWS.md): span
+  "Takes on a timeline track: span
    arithmetic (spans [s e] in beats, sorted, disjoint, merged), cutting a
    clip, and the edits of one track's takes as {:items :track}, which
    model/apply-op finds the track for and normalizes. An audition is

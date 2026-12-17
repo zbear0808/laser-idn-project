@@ -148,7 +148,7 @@
      (mapcat (fn [file]
                (cons (str file " has " (counts file) " colour literal" (when (< 1 (counts file)) "s")
                           ", its baseline " (get base file 0)
-                          ": use a theme colour (docs/CSS_COLOR_SYSTEM.md), don't raise the baseline.")
+                          ": use a theme colour, don't raise the baseline.")
                      (for [[literal n] (sort-by key (frequencies (keep #(when (= file (:file %)) (:literal %)) found)))
                            :let [lines (where file literal)]]
                        (str "  " literal (when (< 1 n) (str " ×" n))
@@ -211,13 +211,13 @@
   (testing "each file at its count: nothing"
     (is (= [] (vec (report (in-a-file "#808080" "white") {a-file 2} on-no-line)))))
   (testing "over its count: the file, then each literal, how often it counts and the lines with its text"
-    (is (= [(str a-file " has 3 colour literals, its baseline 1: use a theme colour (docs/CSS_COLOR_SYSTEM.md), don't raise the baseline.")
+    (is (= [(str a-file " has 3 colour literals, its baseline 1: use a theme colour, don't raise the baseline.")
             "  #808080 ×2, text on lines 3, 9"
             "  white, text on line 4"]
            (vec (report (in-a-file "white" "#808080" "#808080") {a-file 1}
                         (fn [_ literal] (if (= "white" literal) [4] [3 9])))))))
   (testing "a file with no entry may have none"
-    (is (= [(str a-file " has 1 colour literal, its baseline 0: use a theme colour (docs/CSS_COLOR_SYSTEM.md), don't raise the baseline.")
+    (is (= [(str a-file " has 1 colour literal, its baseline 0: use a theme colour, don't raise the baseline.")
             "  #808080"]
            (vec (report (in-a-file "#808080") {} on-no-line)))))
   (testing "under its count: lower it"
