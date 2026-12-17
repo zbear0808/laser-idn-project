@@ -1,6 +1,6 @@
 # Formal verification: port pstack's skills, and model-check the output lifecycle
 
-**Status:** In progress (Phases 1, 2 and the review fix round landed on master 2026-12-15, CI run 49696211433 green; left: the findings' fix plans)   **Last verified against:** d32ea18b
+**Status:** In progress: Phases 1, 2 and the review fix round landed (2026-12-15), the model updated at `cee7a22c` (the skill's sync); left: fix plans for FV1, FV5, FV6, FV8, FV9, FV10 (none exists; FV3, FV4, FV11, FV12 are tracked in `2026-12-16-walk-races` §3)   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-13-tech-debt-review G1 (00-overview.md:84), 2026-12-13-real-peers F1 (00-plan.md:16)
 
 ## Start here
