@@ -2,7 +2,8 @@
   "A laser whose calibration or safety zone can't be applied stays dark, and
    says so: the calibration's output errors, the test pattern, a throw while
    reporting them, and the status the card shows."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.show-time :as show-time]
@@ -111,7 +112,72 @@
     (is (= {} (me/config-errors nil [{:type :group :enabled? false :items [unknown-item]}] :p))))
   (testing "both"
     (is (= #{[:safety :p] [:projector-effects :p]}
-           (set (keys (me/config-errors {:blocked :all} [unknown-item] :p)))))))
+           (set (keys (me/config-errors {:blocked :all} [unknown-item] :p))))))
+  (testing "a chain that can't be read is that laser's error, not a throw"
+    (let [errors (me/config-errors nil [{:type :group :items 5}] :p)]
+      (is (= [[:projector-effects :p]] (keys errors)))
+      (is (str/starts-with? (get-in errors [[:projector-effects :p] :message]) "Its calibration can't be read: "))))
+  (testing "and the status still reads every laser"
+    (let [state {:projectors {:p {} :q {}}
+                 :chains {:projector-effects {:p {:items [{:type :group :items 5}]}}}}]
+      (is (contains? (output-runtime/status-errors state {} :p) [:projector-effects :p]))
+      (is (= {} (output-runtime/status-errors state {} :q))))))
+
+(defn- pattern-snapshot
+  [& {:keys [brightness playing?]}]
+  (assoc-in (dark-snapshot :playing? playing?) [:engine-inputs :brightness] brightness))
+
+(deftest a-cause-gone-while-nothing-draws-clears-the-safety-error-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {})
+                          (assoc-in [:projector-ui :calibrating-projector-id] :p)))
+  (testing "Calibrate on a brightness that isn't a number: dark, a safety error"
+    (is (= [] (me/projector-frame :p (pattern-snapshot :brightness nil))))
+    (is (some? (error-message :safety :p))))
+  (testing "Calibrate stopped: nothing drawn, and nothing wrong"
+    (state/swap-state! assoc-in [:projector-ui :calibrating-projector-id] nil)
+    (is (nil? (me/projector-frame :p (dark-snapshot))))
+    (is (nil? (error-message :safety :p))))
+  (testing "a show stopped on an unreadable zone, then the zone fixed"
+    (state/swap-state! assoc-in [:projectors :p :safety] {:limit [-1 -1 1 1] :foo 1})
+    (is (= [] (me/projector-frame :p (dark-snapshot :playing? true))))
+    (is (some? (error-message :safety :p)))
+    (is (nil? (me/projector-frame :p (dark-snapshot))))
+    (is (nil? (error-message :safety :p)) "the stopped show clears it")
+    (is (contains? (me/config-errors {:limit [-1 -1 1 1] :foo 1} nil :p) [:safety :p])
+        "while the zone the settings still have reports it")
+    (state/swap-state! assoc-in [:projectors :p :safety] nil)
+    (is (= {} (me/config-errors nil nil :p))))
+  (testing "a show stopped on an unknown calibration effect, then the chain emptied"
+    (state/swap-state! assoc-in [:chains :projector-effects :p :items] [unknown-item])
+    (is (= [] (me/projector-frame :p (dark-snapshot :playing? true))))
+    (is (= unknown-message (error-message :projector-effects :p)))
+    (output-errors/report! [:calibration :p] "Corner pin skipped")
+    (state/swap-state! assoc-in [:chains :projector-effects :p :items] [])
+    (is (nil? (me/projector-frame :p (dark-snapshot))))
+    (is (nil? (error-message :projector-effects :p)))
+    (is (nil? (error-message :calibration :p))))
+  (testing "a show that composes nothing for the laser clears it too"
+    (output-errors/report! [:safety :p] "old")
+    (is (nil? (me/projector-frame :p (assoc (dark-snapshot :playing? true) :composed {:p (delay nil)}))))
+    (is (nil? (error-message :safety :p))))
+  (testing "E-STOP over the test pattern clears it"
+    (output-errors/report! [:safety :p] "old")
+    (state/swap-state! assoc-in [:projector-ui :calibrating-projector-id] :p)
+    (is (= [] (me/projector-frame :p (assoc-in (dark-snapshot) [:engine-inputs :estop?] true))))
+    (is (nil? (error-message :safety :p))))
+  (testing "a laser the tick doesn't have clears it"
+    (output-errors/report! [:safety :q] "old")
+    (is (nil? (me/projector-frame :q (dark-snapshot))))
+    (is (nil? (error-message :safety :q))))
+  (testing "Identify's dark flash keeps it: the next flash reports it again"
+    (output-errors/report! [:safety :p] "old")
+    (let [now 10000
+          snap (-> (dark-snapshot)
+                   (assoc-in [:engine-inputs :identify :p] (+ now 2750))
+                   (assoc-in [:engine-inputs :wall-ms] now))]
+      (is (= [] (me/projector-frame :p snap)))
+      (is (= "old" (error-message :safety :p))))))
 
 (deftest status-reads-what-keeps-a-laser-dark-from-its-settings-test
   (let [state {:projectors {:p {:safety {:limit [0.5 0.5 0.5 0.5]}} :q {}}

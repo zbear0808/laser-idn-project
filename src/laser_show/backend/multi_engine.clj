@@ -52,9 +52,7 @@
      :estop? (boolean (get-in state [:vibe-runtime :estop?]))
      :wall-ms wall-ms}))
 
-(defn unknown-calibration
-  "The enabled leaf items of a calibration chain whose effect no registered
-   effect has: any one keeps the laser dark."
+(defn- unknown-calibration
   [items]
   (filterv #(nil? (effects/get-effect (:effect-id %))) (chains/flatten-chain items)))
 
@@ -64,17 +62,25 @@
        (str/join ", " (distinct (map (comp pr-str :effect-id) unknown)))
        ", so it stays dark"))
 
+(defn- calibration-error
+  [items]
+  (try
+    (when-let [unknown (seq (unknown-calibration items))]
+      (unknown-calibration-message unknown))
+    (catch Exception e
+      (str "Its calibration can't be read: " (output-errors/message e)))))
+
 (defn config-errors
   "What laser id's settings say keeps it dark, drawn or not, keyed as in
    output-errors' snapshot: [:safety id] for a zone normalize can't read,
-   [:projector-effects id] for an enabled calibration effect no one has. Pure."
+   [:projector-effects id] for a chain with an unknown effect or unreadable. Pure."
   [zone items id]
   (let [zone-error (try (safety/normalize zone) nil
                         (catch Exception e (ex-message e)))
-        unknown (unknown-calibration items)]
+        chain-error (calibration-error items)]
     (cond-> {}
       zone-error (assoc [:safety id] {:message zone-error})
-      (seq unknown) (assoc [:projector-effects id] {:message (unknown-calibration-message unknown)}))))
+      chain-error (assoc [:projector-effects id] {:message chain-error}))))
 
 (defn- effect-name
   [effect-id]
@@ -84,9 +90,10 @@
   [projector-id projector-effects]
   (when (output-errors/failing?)
     (let [errors (output-errors/snapshot)
-          {unknown false skipped true} (group-by #(some? (effects/get-effect (:effect-id %)))
-                                               (filterv #(contains? errors (effects/effect-error-key %))
-                                                        (chains/flatten-chain projector-effects)))]
+          unknown (unknown-calibration projector-effects)
+          skipped (filterv #(and (some? (effects/get-effect (:effect-id %)))
+                                 (contains? errors (effects/effect-error-key %)))
+                           (chains/flatten-chain projector-effects))]
       (if (seq unknown)
         (output-errors/report! [:projector-effects projector-id] (unknown-calibration-message unknown))
         (output-errors/ok! [:projector-effects projector-id]))
@@ -170,6 +177,14 @@
 
 (declare show-frame)
 
+(defn- undrawn
+  [projector-id frame]
+  (when (output-errors/failing?)
+    (output-errors/ok! [:safety projector-id])
+    (output-errors/ok! [:projector-effects projector-id])
+    (output-errors/ok! [:calibration projector-id]))
+  frame)
+
 (defn projector-frame
   "Laser projector-id's frame of snapshot, a tick the show clock published
    (show-time/latest) or one offline-render/cue-ticks made: nil when the
@@ -179,21 +194,25 @@
    effect no registered effect has); else, while the tick plays, its
    composed frame through its calibration and then its safety zone
    (guard-safety: [] when that fails), or nil when it composes nothing.
-   What its engine sends, before its driver's sanitizer. A buffered
+   What its engine sends, before its driver's sanitizer. A frame drawn
+   without guard-safety clears what the laser's last drawn frame reported
+   ([:safety :projector-effects :calibration] of id), but Identify's dark
+   flash, whose next flash reports it again. A buffered
    driver's request {:point-budget :present-at-ns :max-points} repeats the
    frame whole up to the budget (point-budget/fill) before the safety zone,
    and stamps the frame with its :present-at-ns and :point-budget."
   ([projector-id snapshot]
    (projector-frame projector-id snapshot nil))
   ([projector-id snapshot request]
-   (let [inputs (:engine-inputs snapshot)]
-     (when (contains? (:projectors inputs) projector-id)
-       (let [pattern (test-pattern-mode inputs projector-id)]
-         (cond
-           (and pattern (:estop? inputs)) (stamp snapshot request [])
-           (= :identify-off pattern) (stamp snapshot request [])
-           pattern (test-pattern-frame inputs projector-id snapshot request)
-           (:playing? snapshot) (show-frame inputs projector-id snapshot request)))))))
+   (let [inputs (:engine-inputs snapshot)
+         pattern (test-pattern-mode inputs projector-id)]
+     (cond
+       (not (contains? (:projectors inputs) projector-id)) (undrawn projector-id nil)
+       (and pattern (:estop? inputs)) (undrawn projector-id (stamp snapshot request []))
+       (= :identify-off pattern) (stamp snapshot request [])
+       pattern (test-pattern-frame inputs projector-id snapshot request)
+       (:playing? snapshot) (show-frame inputs projector-id snapshot request)
+       :else (undrawn projector-id nil)))))
 
 (defn- show-frame
   [inputs projector-id snapshot request]
@@ -210,7 +229,7 @@
                          (count (:cues snapshot))
                          (if guarded (count guarded) "nil")
                          regions)))
-    (when guarded
+    (if guarded
       (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
             items (chain-of inputs projector-id)
@@ -221,7 +240,8 @@
                      @calibrated (fit-guard/recount (count @calibrated))
                      (and @calibrated decimate-budget) fit-guard/drawn)]
         (vary-meta out assoc :fit (cond-> (assoc record :regions regions)
-                                    no-room? (assoc :no-room? true)))))))
+                                    no-room? (assoc :no-room? true))))
+      (undrawn projector-id nil))))
 
 (def ^:private latched-frame
   (with-meta [] {:latched? true}))
