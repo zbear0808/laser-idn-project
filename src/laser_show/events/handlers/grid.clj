@@ -2,7 +2,7 @@
   "Event handlers for grid cell operations: triggering and selection (toggle
    and retrigger modes), by slot from the views and by cue key from a
    binding (:grid/*-key); clear and move (the layout only, state.grid); copy
-   and paste; the grid's size (:grid/set-size)."
+   and paste."
   (:require [laser-show.events.helpers :as h]
             [laser-show.animation.chains :as chains]
             [laser-show.state.clipboard :as clipboard]
@@ -12,8 +12,6 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
-            [laser-show.common.util :as u]
-            [clojure.string :as str]
             [clojure.tools.logging :as log]))
 
 (defn- resolve-trigger-mode
@@ -107,27 +105,6 @@
       {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
 
-(defn- hidden-slots
-  [state [cols rows]]
-  (->> (mapcat #(keys (grid/layout state %)) [:cues :effects])
-       (filter (fn [[col row]] (or (>= (long col) (long cols)) (>= (long row) (long rows)))))
-       (distinct)
-       (sort-by (fn [[col row]] [row col]))))
-
-(defn- handle-grid-set-size
-  [{:keys [state] :as event}]
-  (let [[cols rows] (get-in state [:grid :size])
-        size [(if (contains? event :cols) (:cols event) cols) (if (contains? event :rows) (:rows event) rows)]]
-    (if (or (not (grid/size? size)) (= size [cols rows]))
-      {:state state}
-      (let [hidden (hidden-slots state size)
-            labels (str/join ", " (map (fn [[col row]] (u/cell-label col row)) hidden))]
-        (if (seq hidden)
-          (h/show-notice state (str "The grid can't shrink to " (first size) "×" (second size) ": " labels
-                                    " would be hidden. Move or clear " (if (next hidden) "them" "it") " first.")
-                         :warning)
-          {:state (assoc-in state [:grid :size] size)})))))
-
 (defn handle
   "Dispatch grid events to their handlers.
    
@@ -143,6 +120,5 @@
     :grid/paste-cell (handle-grid-paste-cell event)
     :grid/clear-cell (handle-grid-clear-cell event)
     :grid/set-column-target (handle-grid-set-column-target event)
-    :grid/set-size (handle-grid-set-size event)
     
     {}))
