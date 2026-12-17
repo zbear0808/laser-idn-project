@@ -156,7 +156,7 @@ Every item can be built and proved headless. "Before PR-x" means a performance-r
 | 1.19 | Identity calibration is the identity: curves interpolate instead of flooring to 8 bits | 03 QW3 · 03 #2 | 1 · S | – ; a contact sheet |
 | 1.20 | The MIDI CC modulator follows the channel the editor shows | 03 QW4 · 03 #5 | 1 · S | – (old files still work) |
 | 1.21 | Retrigger restarts only its own cue | 03 QW5 · 03 #6 | 0 · S | decision 13 |
-| 1.22 | CDJ follow: G1 retries after an error; G2 says what a deck without positions does | `plans/2026-12-02-cdj-follow-gaps.md`, sharpened in 05 § 2.2 | 1 · S | decisions 14, 15 |
+| 1.22 | CDJ follow: G1 retries after an error; G2 says what a deck without positions does | `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5`, sharpened in 05 § 2.2 | 1 · S | decisions 14, 15 |
 | 1.23 | Spatial keyframes keep an effect's choice parameters | 03 QW6 · 03 #7 | 0 · S | – |
 | 1.24 | The rig strip shows its rows while no laser is selected | 01 QW4 · 01 #6 | 0 · S | – |
 
@@ -240,7 +240,7 @@ Later, once their decisions are answered:
 **Other plans:**
 - CDJ follow gaps: item 1.22; 05 § 2.2 sharpens both gaps.
 - The encoder brief: item 3.7. Two of its citations drifted (04 #18).
-- Plugins (parked): 2.12 is its prerequisite. 05 QW5 deletes the `:triggers` root that `plans/2026-11-24-plugins/01-plugin-api.md:253` lists.
+- Plugins (parked): 2.12 is its prerequisite. 05 QW5 deletes the `:triggers` root that `plans/2026-11-24-plugins/01-plugin-api.md@5257d6b5:253` lists.
 - Manual checks: § 7.
 
 **Inside this review:**
@@ -284,7 +284,7 @@ Later, once their decisions are answered:
 | 27 | CI on the branch before each merge | Yes | Local full runs only, as today | 0.9 | 06 M3 |
 | 28 | Timing tests in CI | Yes, as a report that never gates | As today | 0.9 | 06 M2 |
 | 29 | One rounding for IDN | Round half away from zero, as the point encoder does; IDN's bytes move by at most one step | Keep truncating | 3.7 | 04 LE2 |
-| 30 | Perform's direction | Design A's step 1, its view-only half first (the laser strip, then the pad faces) | Another design in `plans/2026-11-21-live-performance-ux/` | 2.8 | 01 MR2, MR3 |
+| 30 | Perform's direction | Design A's step 1, its view-only half first (the laser strip, then the pad faces) | Another design in `plans/2026-11-21-live-performance-ux/@5257d6b5` | 2.8 | 01 MR2, MR3 |
 | 31 | Orphaned tooling | Delete `prompts/`, `.github/workflows/ai-code-review.yml` and `linux-install.sh` | Keep them | 3.10 | 06 Q7 |
 | 32 | A stored scan rate below its driver's minimum (lane B, item 1.4; scan-rate bounds are on the ask-first list) | **Answered 2026-12-03: No, keep low rates.** Built in `abd35ace`: a driver's range only lowers a stored rate above its finite `:max`; one below its `:min` runs as stored, inside the core's 1,000–100,000. An edit still clamps into the driver's whole range, as on master | — | 1.4 (built) | 04 #3, lane B's review |
 
@@ -341,7 +341,7 @@ None of these is in `plans/2026-11-25-manual-checks.md` yet. Each is proved head
 - 8 plan docs fail `plans_check`'s status words (06 #7, decision 26).
 - `plans/2026-11-19-zones/@e842569c` is built, and its owed checks are H1 step 3. It can go once its `10-questions.md` Q1 has a home.
 - `plans/2026-11-19-zones-needs/00-README.md@5ad5a88d` still lists `07-plan.md`, which was deleted.
-- `plans/2026-12-02-encode-garbage.md@e842569c`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md` is current (05 § 2.2).
+- `plans/2026-12-02-encode-garbage.md@e842569c`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` is current (05 § 2.2).
 - The branch `ci-macos-timing`: two commits are superseded and four are worth landing (06's table; item 3.9).
 - This review and its lanes merged into master through `improvement-review/integration`. The lane branches and worktrees go once CI is green on master.
 - `src/laser_show/timeline/model.clj`'s docstring pins `plans/2026-12-02-performance-recording@a29a4ec5`, a commit that reached master with the performance-recording plans (`09c9d609`), so the link resolves.

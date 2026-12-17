@@ -37,7 +37,7 @@ Feature-wise the app is broad, wider than most hobby tools: a cue grid, an effec
 - **Severity:** alpha-should. *Read.*
 
 ### F5 · Editing goes live: no off-air preview or audition (alpha-should)
-- **Where:** plans/2026-12-03-audition/00-plan.md is **Proposed**, and its "Start here" says nothing is built. Opening a cell plays it, and editors draw only on air (BL-2/3/4, FR-7).
+- **Where:** plans/2026-12-03-audition/00-plan.md@5257d6b5 is **Proposed**, and its "Start here" says nothing is built. Opening a cell plays it, and editors draw only on air (BL-2/3/4, FR-7).
 - **Why it matters:** the workaround (Stream off while programming) works, and the known-issues note must say it.
 - **Fix:** audition P1 (opening never plays) before alpha; the rest later. **M.**
 - **Severity:** alpha-should. *Read.*
@@ -88,7 +88,7 @@ Feature-wise the app is broad, wider than most hobby tools: a cue grid, an effec
 
 ### Cross-references, not new findings
 - **"Lasers that never start unasked":** plans/2026-12-03-safe-by-default@5ad5a88d is **Proposed** and awaits the owner (RS-1 and FR-1 are Critical in ux-review). The safety reviewer should rank it. From this lens, an alpha needs at least its "never start unasked" part.
-- **No obvious path to light, and no first-run guide:** plans/2026-12-12-simple-ux-review S1 (planned only in part). Help → Documentation only opens a URL (`events/handlers/menu.clj:395-401`).
+- **No obvious path to light, and no first-run guide:** plans/2026-12-12-simple-ux-review@5257d6b5 S1 (planned only in part). Help → Documentation only opens a URL (`events/handlers/menu.clj:395-401`).
 
 ## 3. Alpha cut line
 

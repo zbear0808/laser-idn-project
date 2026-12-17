@@ -1,7 +1,7 @@
 # Own content: SVG logos, more fonts, and a frame editor
 
 **Status:** In progress: P0–P2 landed (`7755af57`: P0 `660dc232`, P1 `8484f3cc`–`00f0f523`, P2 `f6e65f93`–`6f8238be`); P3 Future (Q5)   **Last verified against:** 5ad5a88d
-**Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-6; alpha-readiness 04 F9 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:63-65`); halve-review Q04-9 (`plans/2026-12-12-halve-review/04-pure-domain.md:113`, open, its ★ deletes the Text preset)
+**Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-6; alpha-readiness 04 F9 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:63-65`); halve-review Q04-9 (`plans/2026-12-12-halve-review/04-pure-domain.md@5257d6b5:113`, open, its ★ deletes the Text preset)
 
 Tier 2: P2 adds a saved param (`:font`) to a Text item and changes what its saved `:text` holds (planning guide, saved files). P1 changes no saved format. The contract is [`01-contract.md`](01-contract.md). Paths are under `src/laser_show/` unless they start with `test/`, `resources/`, `test-resources/`, `scripts/` or `plans/`. NEW marks anything that doesn't exist yet.
 
