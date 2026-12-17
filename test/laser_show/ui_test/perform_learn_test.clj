@@ -179,7 +179,7 @@
       (ui/wait-for! #(not (ui/visible? "#vibe-learn-prompt")))
       (ui/wait-for! #(= ["Clear Fader (MIDI Ch 1 CC 1)" false] (pc-item-state meter "vibe-meter-slider-1-clear")))
       (is (= "Learn Fader" (pc-undo-label)))
-      (testing "the fader is where the learn left it, at once (05 §11), and follows the control through the mapper"
+      (testing "the fader is where the learn left it, at once, and follows the control through the mapper"
         (is (= {:slider-1 0.31} (faders/fader-values (store/get-all-continuous-values) (macro-map))))
         (cc! 1 0.4)
         (is (= {:slider-1 0.4} (faders/fader-values (store/get-all-continuous-values) (macro-map)))))

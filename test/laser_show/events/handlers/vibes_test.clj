@@ -730,7 +730,7 @@
           (is (= :pad (rt (pipeline/run-event pad {:event/type :vibe/clear-control :role :hit}) :held :hit :src))))))))
 
 (deftest unticking-allow-audience-stops-what-plays-test
-  (testing "Allow audience cues unticked: an audience cue stops at once, whichever role plays it (03 §10)"
+  (testing "Allow audience cues unticked: an audience cue stops at once, whichever role plays it"
     (let [crowd {:items [{:type :preset :preset-id :circle}] :target :crowd}
           s0 (-> (starter)
                  (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)

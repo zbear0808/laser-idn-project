@@ -63,7 +63,7 @@
                (assoc-in [:chains :cue-chains [0 1]] {:items [{:type :preset :preset-id :circle}] :target :crowd})
                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0] [0 1]]))
         allowed (desc/run s0 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})]
-    (testing "Shapes doesn't allow audience cells: its HIT pool's crowd cue never plays (V6)"
+    (testing "Shapes doesn't allow audience cues: its HIT pool's crowd cue never plays"
       (let [tree (perform-tab s0)]
         (is (not (desc/visible? tree "vibe-header-audience")))
         (is (not (desc/visible? tree "vibe-pad-hit-audience")))))
