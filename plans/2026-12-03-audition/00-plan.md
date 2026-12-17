@@ -1,6 +1,7 @@
 # Audition: see what you edit before it goes out
 
 **Status:** Proposed (2026-12-03)   **Last verified against:** 426648c2
+**Stale citations (checked at 5ad5a88d):** `views/components/zone_pattern_editor.clj` is deleted, and E-STOP replaced the BLACKOUT hold (`cfb93621`); refresh before building.
 **Depends on:** none   **Supersedes:** none   **Related findings:** 02 BL-2, BL-3, BL-4, BL-11 (§5 F2, F3); 01 FR-7 (§5 feature 3); 03 TS-6, TS-7 (§5 feature 3); 04 LV-4, LV-8 (the cells only)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. Review IDs are `plans/2026-12-03-ux-review/0n-*.md`.
