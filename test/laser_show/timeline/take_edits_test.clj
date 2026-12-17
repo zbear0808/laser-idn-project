@@ -1,7 +1,6 @@
 (ns laser-show.timeline.take-edits-test
   "Editing a track's takes through model/apply-op (timeline.takes):
-   clip-to, backed?, :add-take, :comp and the take-lane ops
-   (plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c §8)."
+   clip-to, backed?, :add-take, :comp and the take-lane ops."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]))

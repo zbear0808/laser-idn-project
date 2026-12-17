@@ -1,5 +1,5 @@
 (ns laser-show.timeline.param-recording
-  "Recording parameter moves (C-4.6 of docs/RECORDED_SHOWS.md), Automation
+  "Recording parameter moves, Automation
    Arm as touch: while on, a hand move of a show effect's number parameter is
    a touch, playing over its automation while open and, during a pass,
    recording [beat v] runs that replace its envelope or curve over their spans

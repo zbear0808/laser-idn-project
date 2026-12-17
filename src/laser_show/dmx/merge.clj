@@ -1,8 +1,8 @@
 (ns laser-show.dmx.merge
   "One universe's bytes from all its sources, and when it is lost. Pure:
    step folds in a decoded packet, expire runs when none comes. sACN merges
-   HTP at the highest priority, Art-Net its first two sources HTP
-   (docs/DMX_ARTNET_SACN.md §3). Both give {:state :universe-bytes {univ
+   HTP at the highest priority, Art-Net its first two sources HTP.
+   Both give {:state :universe-bytes {univ
    <512 bytes>} :lost [univ …]}; a lost universe goes dark."
   (:require [laser-show.dmx.bytes :as dmx-bytes]
             [laser-show.dmx.sacn :as sacn]))

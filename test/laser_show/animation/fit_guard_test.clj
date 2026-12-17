@@ -1,5 +1,5 @@
 (ns laser-show.animation.fit-guard-test
-  "The fit guard (plans/2026-11-19-zones/01@e842569c §8, 05 §4, §8): a laser's fit
+  "The fit guard: a laser's fit
    settings, clamped; the budget; what thinning keeps and how it spreads the
    cut; dimming; the smoothed record and its low flag; seeded invariants."
   (:require [clojure.test :refer [deftest is testing]]
@@ -432,7 +432,7 @@
 (deftest guard-at-30000-pts-before-tuning-test
   (let [record (fn [n & fit] (:fit (apply guarded (points/lit-circle n) 30000 fit)))
         counts-of (fn [r] (mapv #(get r %) [:points-in :points :reduced-pct :dim-pct]))]
-    (testing "scanner tuning 01-contract §6's rows as the guard leaves them with no reserve: a budget of 1,500"
+    (testing "scanner tuning's rows as the guard leaves them with no reserve: a budget of 1,500"
       (is (= [1400 1400 0.0 0.0] (counts-of (record 1400))))
       (is (close? (/ 30000.0 1400) (:guard-fps (record 1400))) "21.43 fps")
       (is (= [1500 1500 0.0 0.0] (counts-of (record 1500))))

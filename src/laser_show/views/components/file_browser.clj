@@ -1,6 +1,5 @@
 (ns laser-show.views.components.file-browser
-  "The file browser left of the cue and effects grids (plans/2026-12-13-cue-browser/00-plan.md
-   P3): This Project, the show's folder, and Places, the folders pinned, as trees of folders,
+  "The file browser left of the cue and effects grids: This Project, the show's folder, and Places, the folders pinned, as trees of folders,
    cue and effect files, ILDA files and shows (tree-rows); Examples, the shipped examples' cues
    and effects. A cue or an .ild drags onto a cue cell, an effect file onto an effects cell, a
    cell onto a folder on disk is saved there; a folder opens on a click, a show on a double-click."

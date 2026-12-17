@@ -1,6 +1,6 @@
 (ns laser-show.animation.point-budget
-  "Lengthening a frame to the points a buffered driver asked for
-   (docs/OUTPUT_DRIVERS.md §1.6a): the frame repeated whole, so it adds no
+  "Lengthening a frame to the points a buffered driver asked for:
+   the frame repeated whole, so it adds no
    position or colour and keeps the content's draw speed. Pure.")
 
 (defn fill

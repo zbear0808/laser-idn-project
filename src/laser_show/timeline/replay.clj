@@ -2,8 +2,7 @@
   "A recorded show's replay, pure: every query it needs, so neither show time
    nor the pulses know item types. index (built when the show changes),
    pulses-at, the look, dark?, automation-at, and what a pass's look and
-   fader samples become (fx-items, automation-items). Shapes:
-   docs/RECORDED_SHOWS.md C-2."
+   fader samples become (fx-items, automation-items)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]

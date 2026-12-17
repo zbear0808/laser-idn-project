@@ -1,5 +1,5 @@
 (ns laser-show.events.browser-handlers-test
-  "The file browser's events (plans/2026-12-13-cue-browser/00-plan.md P3)."
+  "The file browser's events."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.browser :as browser]
             [laser-show.state.domains :as domains]

@@ -1,5 +1,5 @@
 (ns laser-show.output.addons-test
-  "Loading output drivers from add-on jars (docs/OUTPUT_DRIVERS.md §4): the
+  "Loading output drivers from add-on jars: the
    descriptor checks and statuses, all or nothing per add-on, classloaders,
    installing over a loaded jar, and the cross-platform rules. Jars are
    built from test-resources/addons; every test uses a temp :dir and a given

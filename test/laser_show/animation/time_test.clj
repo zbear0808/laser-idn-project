@@ -1,5 +1,5 @@
 (ns laser-show.animation.time-test
-  "Elapsed time and once-mode progress (plans/2026-11-17-modulator-time-base.md@779b0cf8 §7)."
+  "Elapsed time and once-mode progress."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.time :as time]))

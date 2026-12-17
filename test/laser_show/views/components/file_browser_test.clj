@@ -1,5 +1,5 @@
 (ns laser-show.views.components.file-browser-test
-  "The file browser's tree, as rows (plans/2026-12-13-cue-browser/00-plan.md P3)."
+  "The file browser's tree, as rows."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.views.components.file-browser :as file-browser]))
 

@@ -1,6 +1,6 @@
 (ns laser-show.events.chain-helpers-test
   "Where an edit's effect and an owner's effects are, for a grid cell's key
-   and a show's (plans/2026-11-25-timeline-shows/05@f4086ea1 §7)."
+   and a show's."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]))
 

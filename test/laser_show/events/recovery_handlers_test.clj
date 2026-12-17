@@ -1,6 +1,5 @@
 (ns laser-show.events.recovery-handlers-test
-  "The show's recovery copy as events (plans/2026-12-13-show-recovery/01-contract.md
-   § 3, § 4): written while the show is dirty and its document changes, cleared
+  "The show's recovery copy as events: written while the show is dirty and its document changes, cleared
    when it turns clean, never for a read-only rig or while the start offers a
    copy. Every event runs through events/handle-event-pipeline; only the effects
    are looked at, so nothing here writes a file."

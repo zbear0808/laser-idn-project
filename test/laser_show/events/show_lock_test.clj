@@ -1,5 +1,5 @@
 (ns laser-show.events.show-lock-test
-  "The show lock (plans/2026-11-18-vibe-mode/07@f4139d43 §7): while it is on, the
+  "The show lock: while it is on, the
    events that would move or remove what the show is built from change
    nothing but the notice; the performer's events go on as before. Every
    event runs through the real pipeline (events/handle-event-pipeline), as

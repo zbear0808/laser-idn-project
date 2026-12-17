@@ -1,13 +1,13 @@
 # Space-time modulation: waves that travel along a shape, Reveal, knobs on a modulator's settings, a delay per laser
 
-**Status:** In progress (S1 f206ddb9, S2 347ec31a, S3 8876005e, S4 b2778f0b, deslop ebc57bf6 on space-time-modulation/s1-s4; S5 waits)   **Last verified against:** 03659721
-**Depends on:** 2026-12-15-target-steps/P1 (phase S5 only)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md:225-231`)
+**Status:** In progress: S1–S4 landed (S1 `f206ddb9`, S2 `347ec31a`, S3 `8876005e`, S4 `b2778f0b`, deslop `ebc57bf6`); S5 open and unblocked (target-steps P1 is on master, `3ef376a3`)   **Last verified against:** 5ad5a88d
+**Depends on:** none (target-steps P1, which S5 followed, is on master: `3ef376a3`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md:225-231`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
 
 ## Start here
 
-**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. Build S1–S4 now; S5 waits for target-steps P1 on master. Lane: `space-time-modulation/s1-s4`, worktree `../laser-idn-worktrees/space-time-modulation-s1s4`.
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. 
 
 **The gap (BG-4).** A parameter follows time (Sine, Sawtooth …) or a point's place on the shape (Point Index, Position X/Y, Radial, Angle), never both. So nothing travels along a shape except two special cases (§1.3). A modulator's own settings are plain numbers, so no knob widens or speeds up a parameter that already moves. No item can play on each laser a little later than on the one before (BEYOND's MultiEffect). And only a straight line can be drawn on, with X Scale.
 
@@ -25,9 +25,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 
 **Tier 2:** new keys in a saved show's cues (effect params, modulator configs, an item key, a cue key) and a new effect id. No wire, driver, add-on or safety-stage change. No migration (AGENTS.md § No Users Yet). If file-format-versions has landed when a phase starts, follow its rule for added keys.
 
-**Progress (lane space-time-modulation/s1-s4):** S1 Reveal f206ddb9; S2 Spread, Across and Moves 347ec31a; S3 knobs 8876005e; S4 cue Speed b2778f0b; deslop ebc57bf6. As built, with the deviations (draw-on needs a Sawtooth's Min 1 and Max 0; Moves isn't filled on open, it reads as Still): [`as-built-s1-s4.md`](as-built-s1-s4.md).
+**Landed:** S1 Reveal f206ddb9; S2 Spread, Across and Moves 347ec31a; S3 knobs 8876005e; S4 cue Speed b2778f0b; deslop ebc57bf6. As built, with the deviations (draw-on needs a Sawtooth's Min 1 and Max 0; Moves isn't filled on open, it reads as Still): [`as-built-s1-s4.md`](as-built-s1-s4.md).
 
-**Next is** S5 (Laser delay), once target-steps P1 is on master; its offline render should pass `:input-values` to `show-time/step` so a Speed knob reads in an export. Read §1.5, then §7.6.
+**Next is** S5 (Laser delay): target-steps P1 is on master (`3ef376a3`); its offline render should pass `:input-values` to `show-time/step` so a Speed knob reads in an export. Read §1.5, then §7.6.
 
 ## 1. Current behaviour (file:line at 113fbdec)
 

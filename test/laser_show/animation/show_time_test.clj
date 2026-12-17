@@ -1,6 +1,6 @@
 (ns laser-show.animation.show-time-test
-  "show-time/step: the clock's pure step from app state's intents and requests
-   (plans/2026-11-17-show-clock/01@779b0cf8 §7). App state is built by the real
+  "show-time/step: the clock's pure step from app state's intents and requests.
+   App state is built by the real
    handlers through events/event-handler, so intents have their real shape."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]

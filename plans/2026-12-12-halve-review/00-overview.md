@@ -1,6 +1,6 @@
 # Halve review: overview
 
-**Status:** Review (2026-12-12)   **Last verified against:** 5ef3d8be
+**Status:** Review (2026-12-12): P0 landed (`e0d107f1`); H-1, H-3…H-6 await the owner   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-07-consolidation-review/00-overview.md` (open items cited per slice), shrink review (`git show cd9ee11f:plans/2026-12-09-shrink-review/00-overview.md`), `plans/2026-12-11-shrink-followups.md`
 
 ## Start here
