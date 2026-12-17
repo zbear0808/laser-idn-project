@@ -21,7 +21,7 @@ The timeline editor is a capable arranger shaped like a DAW. Each drag previews 
 - From `plans/2026-11-07-improvement-review/01-views-ui.md@e842569c`:
   - **Fixed:** 01 F8 (Delete now deletes, `timeline_editor.clj:445-446`); 01 F9 (snap sends `:toggle? true`, `:757`; the zoom lives in view-local state); 01 F11 (the playhead and readout redraw from the clock, `:539-566` and `:598-633`); 01 F14 for the timeline (gestures preview locally and commit on release, `gesture.clj:1-14`); folders now pass their target to new tracks (`events/handlers/timeline.clj:281-287`). The overlap question is answered: overlapping clips all play, drawn hatched (`timeline_editor.clj:169-183`).
   - **Partly open:** 01 F23, hex literals in timeline views (`header.clj:217`, `inspector.clj:360`, `device_chain.clj:181`, `timeline_editor.clj:98,136,200,299`, `keyframe_timeline.clj:32-37`).
-- **Still open:** `plans/2026-12-02-cdj-follow-gaps.md` G1 (no retry after an error: `events/handlers/djlink.clj:179-195`) and G2 (`show-time/djlink-inputs` ignores `:caps`: `animation/show_time.clj:459-474`). Manual check H9 (real CDJs and a real stick) isn't done.
+- **Still open:** `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` G1 (no retry after an error: `events/handlers/djlink.clj:179-195`) and G2 (`show-time/djlink-inputs` ignores `:caps`: `animation/show_time.clj:459-474`). Manual check H9 (real CDJs and a real stick) isn't done.
 - P1–P8 and designs A–E are about busking; only P6 ("the screen must tell the truth") and P8 bear on this area. Research note 02 §3 #7, #12, #19 and #20, and note 08 §5 and §6 #7 and #11, are cited where they apply.
 
 ## 3. Findings
@@ -174,7 +174,7 @@ The timeline editor is a capable arranger shaped like a DAW. Each drag previews 
 - An edit that would switch off a *playing* show's sync is refused, with the notice shown in the editor's own window. The show lock refuses the editor's timing edits as it already refuses the table's. Duplicate gives the copy no track.
 - **Size:** M–L.
 - **Tier 2:** the show lock is on the Tier-2 safety list, and Duplicate changes `:show/track` (`.agents/rules/planning-guide.md:19-24`). The strip alone is Tier 1.
-- **Related:** `plans/2026-12-02-cdj-follow-gaps.md` G1 and G2; rekordbox plan R6; research 08 §6 #7 and #11; research 02 §3 #20; P6 and P8.
+- **Related:** `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` G1 and G2; rekordbox plan R6; research 08 §6 #7 and #11; research 02 §3 #20; P6 and P8.
 
 **2. From the library into the editor, with a track bound to each show** — TS-3, TS-5, TS-12, TS-13, TS-14
 - **Problem:** opening a show is hidden, while double-click, Enter and Space play it. A show made before the import can't get its track.

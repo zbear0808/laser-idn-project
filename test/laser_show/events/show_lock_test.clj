@@ -67,6 +67,7 @@
    {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [4 0]}
    {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}
    {:event/type :vibe/set-option :vibe :vibe-1 :role :flash :key :solo? :value false}
+   {:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :gate :beats nil}
    {:event/type :vibe/add}
    {:event/type :vibe/clear-control :role :hit}
    {:event/type :projectors/remove :projector-id :p1}

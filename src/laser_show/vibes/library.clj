@@ -1,7 +1,7 @@
 (ns laser-show.vibes.library
   "Vibes: cues grouped by feel at [:config :vibes], saved and undoable:
    {:order :next-id :library {id vibe} :settings}, a vibe {:id :name :color
-   :energy :allow-audience? :hit {:cells :select :mode :beats} :accent
+   :allow-audience? :hit {:cells :select :mode :beats} :accent
    :flash {:cue :fx :solo?} :bed :fx}. Pure: reads, the Vibes tab's edits
    (vibes in, vibes out) and the lint; vibes.engine plays them."
   (:require [clojure.string :as str]
@@ -22,6 +22,11 @@
 (def roles
   "The five controls, in the order the pads show them."
   [:hit :accent :flash :vibe :blackout])
+
+(def role-names
+  "Each role's name as the tabs, menus and lint write it, and :any's: a tap
+   reaction that follows any of HIT, ACCENT and FLASH."
+  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :any "HIT, ACCENT or FLASH"})
 
 (defn settings
   "The vibe settings, a key missing from the project as its default."
@@ -158,7 +163,7 @@
   [:fx :flash-fx])
 
 (def slots
-  "Every slot, in the Vibes tab's order."
+  "Every slot: the cue slots, then the effect slots."
   (into cue-slots fx-slots))
 
 (def ^:private slot-paths
@@ -196,7 +201,7 @@
   "An empty vibe with id, called vibe-name, in the palette's colour for its
    number n."
   [id n vibe-name]
-  {:id id :name vibe-name :color (nth palette (mod (dec n) (count palette))) :energy 2 :allow-audience? false
+  {:id id :name vibe-name :color (nth palette (mod (dec n) (count palette))) :allow-audience? false
    :hit {:cells [] :select :shuffle :mode :decay :beats 1.0}
    :accent {:cells [] :select :shuffle :mode :decay :beats 2.0}
    :flash {:cue nil :fx [] :solo? true}
@@ -271,13 +276,6 @@
     (edit-vibe vibes id assoc :color color)
     vibes))
 
-(defn set-energy
-  "vibes with the vibe with id at energy 1 to 4."
-  [vibes id energy]
-  (if (and (integer? energy) (<= 1 energy 4))
-    (edit-vibe vibes id assoc :energy energy)
-    vibes))
-
 (defn- toggled
   [cells cell]
   (if (some #{cell} cells)
@@ -330,6 +328,19 @@
   (if (role-option? role k v)
     (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
     vibes))
+
+(defn set-length
+  "vibes with role (:hit, :accent) of vibe id playing for beats (:decay), while
+   held (:gate) or until the next press (:sustain), in one edit; :beats changes
+   only with :decay, and a value set-role-option refuses changes nothing."
+  [vibes id role mode beats]
+  (cond
+    (not (role-option? role :mode mode)) vibes
+    (not= :decay mode) (set-role-option vibes id role :mode mode)
+    (role-option? role :beats beats) (-> vibes
+                                         (set-role-option id role :mode mode)
+                                         (set-role-option id role :beats beats))
+    :else vibes))
 
 (def ^:private role-settings [:mode :beats])
 
@@ -399,14 +410,15 @@
   [[col row]]
   (u/cell-label col row))
 
-(defn- heard-roles
-  [state]
-  (let [actions (vals (get-in state [:config :input :trigger-map]))]
+(defn heard-roles
+  "The roles some binding of trigger-map ([:config :input :trigger-map]) plays, as a set."
+  [trigger-map]
+  (let [actions (vals trigger-map)]
     (into #{} (filter (fn [role] (some #(binds-role? % role) actions))) roles)))
 
 (defn- learned
   [state]
-  (count (heard-roles state)))
+  (count (heard-roles (get-in state [:config :input :trigger-map]))))
 
 (defn- scanner-through
   [state group]
@@ -439,7 +451,7 @@
                                   (scanner-through state ref))]
                     (str (rig/ref-name state ref) (when scanner (str " (" scanner ")")))))]
     (str vibe-name ": " (cell-name cell) " reaches the audience through " through
-         ", so this vibe never plays it. Allow audience cells, or take it out")))
+         ", so this vibe never plays it. Allow audience cues, or take it out")))
 
 (defn- cell-problems
   [state vibe-name label cell groups]
@@ -458,7 +470,7 @@
     (when ref
       [{:level :warn
         :text (str subject " can send pictures to the crowd (" (rig/ref-name state ref)
-                   "), so this vibe never switches it on. Allow audience cells, or take " what
+                   "), so this vibe never switches it on. Allow audience cues, or take " what
                    " out of " (:places words))}])))
 
 (defn- fx-problems
@@ -473,9 +485,6 @@
   (when-let [names (seq (distinct (map :name moves)))]
     [{:level :info :text (str vibe-name ": " role-name " moves effects only (" (str/join ", " names) ")")}]))
 
-(def ^:private source-names
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
-
 (defn- unheard
   [state vibe-name moves heard]
   (when (seq heard)
@@ -484,7 +493,7 @@
           source [:hit :accent :flash :vibe :any]
           :when (and (contains? sources source) (not-any? heard (reactions/roles-of source)))]
       {:level :warn
-       :text (str vibe-name " · " reaction " listens to " (source-names source)
+       :text (str vibe-name " · " reaction " listens to " (role-names source)
                   (if (= :any source) ", none of which has a key yet" ", which has no key yet"))})))
 
 (defn- vibe-problems
@@ -510,7 +519,7 @@
        (and (nil? cue) (empty? fx) (empty? (:flash moves)))
        [{:level :warn :text (str vibe-name ": FLASH does nothing in this vibe")}]
        (quiet? (when cue [cue])) (moves-only vibe-name "FLASH" (:flash moves)))
-     (when (:bed vibe) (cells "BED " [(:bed vibe)]))
+     (when (:bed vibe) (cells "BACKGROUND cue " [(:bed vibe)]))
      (for [cell hit :when (some #{cell} accent)]
        {:level :warn :text (str vibe-name ": " (cell-name cell) " is in both HIT and ACCENT")})
      (fx-problems state vibe-name (concat (:fx vibe) fx) groups)
@@ -524,8 +533,7 @@
         groups (audience-groups state)
         vibes (keep library (distinct order))
         names (frequencies (map :name vibes))
-        n (learned state)
-        heard (heard-roles state)]
+        heard (heard-roles (get-in state [:config :input :trigger-map]))]
     (->> (concat
           (when (or (not= (count order) (count (distinct order))) (not= (set order) (set (keys library))))
             [{:level :error :text "Order and library disagree"}])
@@ -536,9 +544,7 @@
           (for [vibe-name (distinct (map :name vibes))
                 :let [k (names vibe-name)]
                 :when (and vibe-name (> k 1))]
-            {:level :warn :text (str (if (= 2 k) "Two" k) " vibes are called " vibe-name)})
-          (when (< n (count roles))
-            [{:level :info :text (str n " of " (count roles) " controls learned")}]))
+            {:level :warn :text (str (if (= 2 k) "Two" k) " vibes are called " vibe-name)}))
          (sort-by (comp {:error 0 :warn 1 :info 2} :level))
          vec)))
 
@@ -555,5 +561,5 @@
      {:step :vibes :text "Add a vibe" :done? (boolean (seq vibes))}
      {:step :hit :text "Put HIT cues in every vibe"
       :done? (boolean (and (seq vibes) (every? #(seq (playable-cells state % (get-in % [:hit :cells]))) vibes)))}
-     {:step :controls :text (str "Learn the five controls (" n " of " (count roles) ")")
+     {:step :controls :text (str "Learn the five controls on Perform (" n " of " (count roles) ")")
       :done? (= n (count roles))}]))

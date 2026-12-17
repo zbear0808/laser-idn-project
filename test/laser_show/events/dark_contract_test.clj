@@ -39,7 +39,7 @@
          extra))
 
 (def ^:private dc-vibe
-  {:id :vibe-1 :name "Shapes" :color "#4A90D9" :energy 2 :allow-audience? false
+  {:id :vibe-1 :name "Shapes" :color "#4A90D9" :allow-audience? false
    :hit {:cells [[0 0]] :select :shuffle :mode :decay :beats 1.0}
    :accent {:cells [] :select :shuffle :mode :decay :beats 2.0}
    :flash {:cue nil :fx [] :solo? false}
