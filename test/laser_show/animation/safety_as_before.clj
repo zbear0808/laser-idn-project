@@ -3,8 +3,7 @@
    lines 29-38, 47-48 and 94-287 of src/laser_show/animation/safety.clj at
    b3a22dc8, verbatim. It is the old side of
    laser-show.animation.safety-as-before-test, the pin that compares
-   apply-safety, intervals and inside? with these (plans/
-   2026-12-04-frame-copying §8.5, the owner's yes in §11 Q1). normalize,
+   apply-safety, intervals and inside? with these. normalize,
    default-safety and edge-dwell are laser-show.animation.safety's own: the
    rewrite leaves them as they are. When the pin fails, fix the new code or
    stop and report (AGENTS.md, Safety Stage); never edit this copy to make

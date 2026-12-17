@@ -1,6 +1,5 @@
 (ns laser-show.ui-test.show-editor
-  "Opening the timeline editor on a library show from a UI test
-   (plans/2026-11-25-timeline-shows/05-editor-rekey.md@f4086ea1 §8.1)."
+  "Opening the timeline editor on a library show from a UI test."
   (:require [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.timeline.shows :as shows]

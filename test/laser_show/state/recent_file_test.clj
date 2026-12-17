@@ -1,6 +1,6 @@
 (ns laser-show.state.recent-file-test
   "recent.edn: the shows opened or saved last, newest first, which start
-   reopens (plans/2026-12-04-default-project.md@94b9a40d phase 2)."
+   reopens."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [laser-show.state.recent-file :as recent-file]

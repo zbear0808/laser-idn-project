@@ -1,6 +1,6 @@
 (ns laser-show.animation.ilda-export-test
-  "The ILDA writer (ilda/encode) against IDTF rev 011
-   (docs/ILDA_IDTF14_rev011.md): published files no code here wrote
+  "The ILDA writer (ilda/encode) against IDTF rev 011:
+   published files no code here wrote
    (test-resources/ilda-files/SOURCES.md), decoded and written again, keep
    their point records; and each SHALL the writer is subject to has a test
    named after its clause."

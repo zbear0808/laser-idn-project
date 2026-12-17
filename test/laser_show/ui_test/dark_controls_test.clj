@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.dark-controls-test
-  "Stop, E-STOP and BLACKOUT through the controls a performer uses
-   (plans/2026-12-15-estop-and-blackout@a6764777): what a start lights after Stop and
+  "Stop, E-STOP and BLACKOUT through the controls a performer uses:
+   what a start lights after Stop and
    after BLACKOUT, that nothing lights during E-STOP, the toolbar's E-STOP and
    BLACKOUT on every tab, E-STOP's hold, and Escape."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]

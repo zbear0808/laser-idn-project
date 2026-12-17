@@ -1,6 +1,6 @@
 (ns laser-show.animation.chain-paths-test
   "Where chain-config puts each domain's chain, for a grid cell's key and a
-   show's (plans/2026-11-25-timeline-shows/05@f4086ea1 §7)."
+   show's."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.chain-paths :as chain-paths]))
 
