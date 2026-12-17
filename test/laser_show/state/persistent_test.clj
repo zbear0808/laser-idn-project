@@ -359,7 +359,7 @@
           "a recorded BLACKOUT, a span with its session and pass"))))
 
 (deftest recorded-show-holds-the-replay-shapes-test
-  (testing "the shared fixture's :fx and :automation items have 04 §7.1's shapes, and docs/RECORDED_SHOWS.md names them (P1.1)"
+  (testing "the shared fixture's :fx and :automation items have the replay's shapes, and the recorded-shows doc names them"
     (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
           of-type (fn [t] (filter #(= t (:type %)) (:items show)))
           doc (slurp "docs/RECORDED_SHOWS.md")]

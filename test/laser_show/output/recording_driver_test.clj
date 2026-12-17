@@ -1,5 +1,5 @@
 (ns laser-show.output.recording-driver-test
-  "The recording driver's own contract checks (docs/OUTPUT_DRIVERS.md §1.7):
+  "The recording driver's own contract checks:
    a call sequence as the app makes it leaves no violation, and each
    hand-made bad one leaves the clause it breaks. A :block-send-ms send ends
    when its session closes (C-4)."

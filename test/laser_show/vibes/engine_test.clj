@@ -1,6 +1,6 @@
 (ns laser-show.vibes.engine-test
-  "laser-show.vibes.engine: one test per row of the press-and-release table
-   (plans/2026-11-18-vibe-mode/01@f4139d43 §7), then the beyond-vibe cases. States are
+  "laser-show.vibes.engine: one test per row of the press-and-release table,
+   then the beyond-vibe cases. States are
    the starter cues and vibes; times are the events' own (ms)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]

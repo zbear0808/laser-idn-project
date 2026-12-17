@@ -1,6 +1,6 @@
 (ns laser-show.test-support.wait
-  "Bounded waits for tests off the FX thread, on System/nanoTime
-   (plans/2026-12-04-tech-debt/09-test-suite.md P1): until polls for a
+  "Bounded waits for tests off the FX thread, on System/nanoTime:
+   until polls for a
    value to come, holds-for checks that one stays, and gated holds a call
    until the test lets it go.")
 

@@ -30,7 +30,7 @@
   (Math/hypot (- (double x2) (double x1)) (- (double y2) (double y1))))
 
 (deftest fold-text-test
-  (testing "contract §3's table: what each font draws of what was typed"
+  (testing "what each font draws of what was typed"
     (doseq [[typed newstroke ascii] [["Café" "Café" "Cafe"]
                                      ["straße" "straße" "strasse"]
                                      ["Phở" "Phở" "Pho"]

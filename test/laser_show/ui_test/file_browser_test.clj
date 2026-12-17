@@ -1,7 +1,6 @@
 (ns laser-show.ui-test.file-browser-test
   "The file browser left of the cue and effects grids: This Project, Places, a cue, .ild or
-   .svg dragged onto a cue cell, an effect file onto an effects cell, a cell dragged into a folder
-   (plans/2026-12-13-cue-browser/00-plan.md P3, plans/2026-12-16-quickfx-effects/00-plan.md@c57244c3 P2)."
+   .svg dragged onto a cue cell, an effect file onto an effects cell, a cell dragged into a folder."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]

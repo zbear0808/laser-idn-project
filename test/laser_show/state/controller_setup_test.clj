@@ -1,5 +1,5 @@
 (ns laser-show.state.controller-setup-test
-  "This computer's settings (plans/2026-12-13-machine-settings, Q1 ★): MIDI,
+  "This computer's settings: MIDI,
    OSC, the CDJ network, timecode and the window live in settings.edn, never
    in a show. Open and New never change them nor sync a device; a Settings
    change writes the file and leaves the show saved; the start reads it back,
