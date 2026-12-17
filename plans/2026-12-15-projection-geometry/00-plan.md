@@ -1,13 +1,13 @@
 # Projection geometry: lens and scanner correction, a perspective Corner Pin, a grid warp, and zones on one laser
 
-**Status:** In progress (P1 `d7f33e76`, P2 `192d6626`, P3 `de56c3f5`, P4 `bfd8208a` `bf621411` `4ad8419a`, fix round `fc1a09c7` `7fd5a717` on `projection-geometry/p1-p4`; P5–P6 blocked on target-steps P1 and the Q6, Q7 safety yes)   **Last verified against:** 113fbdec
+**Status:** In progress: P1–P4 landed (P1 `d7f33e76`, P2 `192d6626`, P3 `de56c3f5`, P4 `bfd8208a` `bf621411` `4ad8419a`, fixes `fc1a09c7` `7fd5a717`); P5–P6 wait for the owner's Q6, Q7 safety yes (target-steps P1 is on master)   **Last verified against:** 5ad5a88d
 **Depends on:** 2026-12-15-target-steps/P1 (P5 only: both edit `vibes/library.clj:63-102` and `subs/routing.clj`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-3; improvement-review 03 #17 and LE2 (`plans/2026-12-03-improvement-review/03-animation-effects.md:255`, `:528`); alpha-readiness 04 F12; zones-needs 04 C-1, 08 P-3 and R-11, 09 Q4; ux-review 05 P-3; ui-consolidation 07 U-11 (Q-U6)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `docs/` or `resources/`. NEW marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
 
 ## Start here
 
-**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. Q6 (audience) and Q7 (test pattern, a safety-stage fn) are asked for separately, and P5 waits for target-steps P1 anyway. Build P1–P4 now. Lane: `projection-geometry/p1-p4`, worktree `../laser-idn-worktrees/projection-geometry-p1p4`.
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. Q6 (audience) and Q7 (test pattern, a safety-stage fn) are asked for separately.
 
 - **The gap (BG-3).** A projector's calibration can't fix four things BEYOND fixes:
   - (a) a lens's barrel or pincushion (radial), since Lens Distortion went (`6ef250a3`; it was Shape-only anyway);
@@ -17,8 +17,8 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `doc
 - **What this plan does.** Six phases. P1 (Lens) and P2 (a perspective Corner Pin) each ship alone, in either order. P3 (Scanner Geometry sliders) and P4 (Grid Warp) add the multi-point warp. P5 and P6 finish virtual projectors as projection zones: P5 makes them draw, P6 gives them a UI.
 - **The safety rule.** Each laser's safety zone stays its last stage. A zone's corners only place content inside its laser's field, before that laser's calibration chain and safety zone (§7 invariants 9-13, contract §3).
 - **Tier 2.** P2 changes what a saved Corner Pin draws (the rig file's `[:chains :projector-effects]`, `state/domains.clj:509`). P5-P6 add a saved key to the rig file (`[:virtual-projectors]`, `domains.clj:503`) and change the audience gate (planning guide tier 2, items 1 and 5). No migration (AGENTS.md § No Users Yet).
-- **Built on `projection-geometry/p1-p4`:** P1 Lens `d7f33e76`, P2 Corner Pin as a homography `192d6626`, P3 Scanner Geometry `de56c3f5`, P4 Grid Warp `bfd8208a` (effect), `bf621411` (events), `4ad8419a` (editor), deslop `a15abada`. As built, with its deviations: [`as-built-p1-p4.md`](as-built-p1-p4.md).
-- **Next is** P5 (zones draw), once target-steps P1 is on master and the owner says yes to Q6 and Q7; then P6.
+- **Landed:** P1 Lens `d7f33e76`, P2 Corner Pin as a homography `192d6626`, P3 Scanner Geometry `de56c3f5`, P4 Grid Warp `bfd8208a` (effect), `bf621411` (events), `4ad8419a` (editor), deslop `a15abada`. As built, with its deviations: [`as-built-p1-p4.md`](as-built-p1-p4.md).
+- **Next is** P5 (zones draw), once the owner says yes to Q6 and Q7 (target-steps P1 is on master, `3ef376a3`); then P6.
 - Read first: § 1.5 (what virtual projectors are today), § 7, contract § 3.
 
 ## 1. Current behaviour
