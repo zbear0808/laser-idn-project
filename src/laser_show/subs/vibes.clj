@@ -491,14 +491,14 @@
       nil)))
 
 (defn vibe-audience?
-  "Does the vibe that plays allow audience cells (V6: its picks may then
-   reach the crowd)?"
+  "Does the vibe that plays allow audience cues (its picks may then reach the
+   crowd)?"
   [context]
   (boolean (:allow-audience? (get (:library (fx/sub-ctx context vibe-config)) (fx/sub-ctx context vibe-current-id)))))
 
 (defn vibe-pad-audience?
   "Can role's press start a cue that reaches the audience: the vibe that
-   plays allows audience cells, and one its role may play is one
+   plays allows audience cues, and one its role may play is one
    (vibe-pad-cue-status): HIT's or ACCENT's pool, FLASH's cue."
   [context role]
   (:audience? (fx/sub-ctx context vibe-pad-cue-status role)))
