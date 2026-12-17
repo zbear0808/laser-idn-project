@@ -60,7 +60,7 @@ Auditor: a reviewer agent. I read the code at `e8e8c886` in the worktree `protoc
   - `test-resources/citp-reference/` joins Outside Oracles.
 - `LICENSE`, `README.md`: the GPLv3 § 7 NDI exception, if Q-PR-5-b A.
 - `plans/2026-11-25-manual-checks.md`: H rows for NDI and CITP (steps 7 and 13).
-- `plans/2026-12-03-audition/00-plan.md`: note that CITP thumbnails will reuse its off-air single-cue render.
+- `plans/2026-12-03-audition/00-plan.md@5257d6b5`: note that CITP thumbnails will reuse its off-air single-cue render.
 
 ## New owner questions
 
