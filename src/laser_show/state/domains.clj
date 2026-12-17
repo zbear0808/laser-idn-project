@@ -200,7 +200,7 @@
            :doc "the Vibes tab (views/tabs/vibes.clj): :selected, the vibe edited (nil: the first); :slot, what a click on the picker fills (vibes.library/slots); for the session, not saved. Learn all is a learn attempt ([:ui :input-learn])"}
    :shows {:default {:query "" :scope :all :sort {:column :title :dir :asc}
                      :selected #{} :editing nil :manual nil}
-           :doc "the Shows tab (plans/2026-11-25-timeline-shows@f4086ea1), for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
+           :doc "the Shows tab, for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
    :input-learn {:default {:active nil :settings {}}
                  :doc "Learning an input (reactivity plan 24, events/handlers/input.clj), for the session: never saved or undone, and New and Open start it afresh. :active, the one attempt waiting for an input, or nil: {:learn-id (new for each attempt, each Learn all step and retry too) :owner (:settings Settings' identify, :binding a cell's, a pad's, a role's or a fader's learn, :trigger-editor, :learn-all) :capture (:observe, :press, :continuous)}, with :source (:midi, :osc) for :settings, else :document-id (the show it binds into, [:project :document-id]) and :target-action (what it binds, for the trigger editor with the behaviour shown), and for :learn-all :wizard {:queue (its role first) :done :refused}. :settings {source {:status :captured :input-event (what it says: :type :source :channel :note ...)} or {:status :timeout|:failed}}: what each Settings card identified last. Only plain data: the listener, its gate and its waiter are laser-show.input.learn's"}
    :show-lock? {:default false
@@ -257,7 +257,7 @@
    :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
               :doc "Where a show following timecode (:timeline/chase :mtc) takes it from (protocols plan P2): :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. This machine's settings.edn, never a show's: Open and New keep it"}
    :input {:default {:trigger-map {} :macro-map {}}
-           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}; a MIDI key names its input ({:source :midi :device :channel :note}, [:midi device ch cc]): the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
+           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}; a MIDI key names its input ({:source :midi :device :channel :note}, [:midi device ch cc]): the control learned for each fader, from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
    :default-target {:default nil
@@ -274,8 +274,8 @@
 
 (defstate projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
-   :output-config :scan-rate :lead-ms :fit :zone-groups :exclude-from-all? :stable-id :tags :status,
-   each as docs/OUTPUT_DRIVERS.md § 1.14 says. Calibration is in [:chains :projector-effects]."
+   :output-config :scan-rate :lead-ms :fit :zone-groups :exclude-from-all? :stable-id :tags :status.
+   Calibration is in [:chains :projector-effects]."
   {})
 
 (defstate virtual-projectors
@@ -368,7 +368,7 @@
    :projector-effects {:default {}
                        :doc "Map of projector-id -> {:items [...]} - RGB curves and corner-pin for calibration"}
    :shows {:default {}
-           :doc "{show-id (uuid) show}: the timeline show library (plans/2026-11-25-timeline-shows@f4086ea1). A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
+           :doc "{show-id (uuid) show}: the timeline show library. A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
 
 (defstate backend
   "Backend services state - streaming, output drivers, input, logging."
@@ -437,7 +437,7 @@
                  :doc "Active continuous interaction transaction ({:baseline-snapshot ... :label ... :source-id ...}) or nil"}})
 
 (defstate rig-file
-  "This machine's rig file (plans/2026-11-19-zones/09@e842569c, state.rig-store): where
+  "This machine's rig file: where
    it is and how saving it goes. Runtime: not a document root, never saved
    with a show, never reset by New or Open."
   {:path {:default nil

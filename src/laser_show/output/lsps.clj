@@ -1,5 +1,5 @@
 (ns laser-show.output.lsps
-  "LSPS v1, the Laser Show Point Stream (docs/OUTPUT_DRIVERS.md §3): our own
+  "LSPS v1, the Laser Show Point Stream: our own
    UDP point protocol for bridges, and the built-in :lsps driver that speaks
    it, the reference driver for add-on authors. Each frame goes out as
    big-endian datagrams with a 24-byte header, then one CLOSE packet; with

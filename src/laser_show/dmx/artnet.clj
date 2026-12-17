@@ -1,7 +1,7 @@
 (ns laser-show.dmx.artnet
   "Art-Net 4's packets as bytes and maps (Document Revision 1.4dp). Pure:
    the only reader of Art-Net bytes. decode gives {:op :dmx|:poll|:timecode
-   |:sync|:trigger|:ignored|:rejected …} (docs/DMX_ARTNET_SACN.md §2);
+   |:sync|:trigger|:ignored|:rejected …};
    :rejected is dropped and counted. :data is 0-based, channel 1 at index 0."
   (:require [laser-show.dmx.bytes :refer [check! rejected u16be u16le u8]])
   (:import [java.nio.charset StandardCharsets]

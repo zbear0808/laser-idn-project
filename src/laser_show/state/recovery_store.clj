@@ -2,8 +2,7 @@
   "The show's recovery copy in recovery/ beside the rig file (the app folder's,
    for this machine's rig): one recovery-writer thread writes show.edn, then
    show.zip, quiet-ms after the last submit and within max-wait-ms of the first
-   not written; clear!, set-aside! and discard! run after any write in flight.
-   plans/2026-12-13-show-recovery/01-contract.md § 2."
+   not written; clear!, set-aside! and discard! run after any write in flight."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
@@ -161,7 +160,7 @@
 (defn offer
   "The copy at rig-path to offer at start, {:zip :source :written-at}, or
    nil: none, its show.edn unreadable, or its source saved after it (then both
-   files are deleted). 01-contract.md § 2."
+   files are deleted)."
   [rig-path]
   (let [zip (zip-file rig-path)
         edn (edn-file rig-path)]

@@ -22,8 +22,7 @@
 
 (def STUCK_MS
   "A running engine whose driver's :open has taken this long, or whose
-   streaming thread hasn't tried a frame for this long, is \"not responding\"
-   (docs/OUTPUT_DRIVERS.md §1.4 C-5)."
+   streaming thread hasn't tried a frame for this long, is \"not responding\"."
   1000)
 
 (def status-path [:backend :streaming :status])

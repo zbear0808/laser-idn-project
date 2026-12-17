@@ -1,7 +1,7 @@
 (ns laser-show.state.settings-file
   "This computer's settings.edn in the app folder: the MIDI, OSC, CDJ,
    timecode and window settings (persistent/settings-document), which no
-   show carries (plans/2026-12-13-machine-settings/01-contract.md §3). A file
+   show carries. A file
    of the machine's, like the rig's and recent.edn."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
