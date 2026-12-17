@@ -52,7 +52,7 @@
   (let [s (stamps-at [{:hit {:id 1 :held? true}} 10.0] [{:hit {:id 3 :held? true}} 11.0])]
     (is (= {:id 3 :count 3 :press-beat 11.0 :press-ms 5500.0 :held? true :release-beat nil :recent [11.0 11.0 10.0]}
            (:hit s)))
-    (testing "invariant 10: the energy counts both"
+    (testing "the energy counts both"
       (let [cfg {:min 0.0 :max 1.0 :rise 0.25 :fall 0.25}
             view (:hit (pulses/view s (clock 11.0)))]
         (is (close? 0.5 (pulses/energy cfg view)) "two rises at once")))))
@@ -75,7 +75,7 @@
         (is (close? 1.0 (at 1.5)))))))
 
 (deftest pulse-clock-ignores-restart-align-and-shift-test
-  (testing "invariant 5: Stop, Retrigger, a tap's beat alignment and a Link shift never move a pulse's age"
+  (testing "Stop, Retrigger, a tap's beat alignment and a Link shift never move a pulse's age"
     (let [tick (/ 1000.0 60)
           state (fn [requests] {:timing {:bpm 120.0}
                                 :playback {:pulses {:hit {:id 1 :held? false}} :requests requests
@@ -156,7 +156,7 @@
         (is (= 0 (:pulse-count done)))))))
 
 (deftest no-press-yet-is-at-rest-test
-  (testing "invariant 2: before a source's first press every Envelope, Step and Energy sits at rest"
+  (testing "before a source's first press every Envelope, Step and Energy sits at rest"
     (is (= 1.0 (pulses/envelope {:min 1.0 :max 1.25 :release 0.5 :curve :exp :hold? false} nil)))
     (is (= 1.0 (pulses/envelope {:min 1.0 :max 0.0 :release 1.0 :curve :linear :hold? false} nil)) "Fade in: full")
     (is (= 0.0 (anim-step-value {:min 0.0 :max 360.0 :steps 8 :wrap? true :order :up :glide 0.25} nil)))
@@ -244,7 +244,7 @@
         "a palette's circle starts at :min, 0: from 315 up to 45, 390.9375 is 30.9375")))
 
 (deftest scatter-never-repeats-test
-  (testing "invariant 6: 3 or more steps never give the same position twice in a row"
+  (testing "3 or more steps never give the same position twice in a row"
     (doseq [n (range 3 17)]
       (let [idx (mapv #(pulses/step-index :scatter n %) (range 10001))]
         (is (not-any? true? (map = idx (rest idx))) (str n " steps"))
@@ -288,7 +288,7 @@
     (is (nil? (:any (pulses/view (stamps-at [{:zone-step {:id 5}} 4.0]) (clock 4.0)))) "the Zone step key alone makes no :any")))
 
 (deftest join-views-test
-  (testing "04 §7.4: a show's own view joined with the live one, on the show's frames"
+  (testing "a show's own view joined with the live one, on the show's frames"
     (let [live {:hit {:count 40 :beats 2.0 :ms 1000.0 :held? false :since-release 1.9 :recent [2.0 2.5]}
                 :vibe {:count 1 :beats 9.0 :ms 4500.0 :held? false :since-release nil :recent [9.0]}}
           show {:hit {:count 2 :beats 0.2 :ms 100.0 :held? true :since-release nil :recent [0.2 2.2]}

@@ -394,7 +394,7 @@
     (testing "reordering or regrouping keeps every clip"
       (let [s1 (cue [{:id :t2 :type :track} {:id :t1 :type :track}])]
         (is (= [:a :b] (mapv :id (:items (show-of s1)))))))
-    (testing "a show that isn't there isn't made (it was a cleared cell's, 05 §1)"
+    (testing "a show that isn't there isn't made (it was a cleared cell's)"
       (let [s (update-in s0 [:chains :shows] dissoc u)]
         (is (= {:state s} (run s {:event/type :timeline/update-tracks :items [{:id :t9 :type :track}]})))))))
 
@@ -618,7 +618,7 @@
                (assoc-in [:chains :shows u :timeline/chase] :mtc)
                (assoc-in [:playback :active-cues [:show u]] {:chasing? true :timeline? true}))]
     (is (identical? s0 (:state (run s0 {:event/type :timeline/seek :beat 3.0})))
-        "no :seek lands in the chase marker, and the cursor stays (07 §4.6)")
+        "no :seek lands in the chase marker, and the cursor stays")
     (testing "the ruler still moves the cursor, through set-cursor-beat"
       (is (= 3.0 (get-in (:state (run s0 {:event/type :timeline/set-cursor-beat :beat 3.0}))
                          [:ui :timeline-editor u :cursor-beat]))))))
@@ -626,7 +626,7 @@
 (deftest reconcile-chase-sources-test
   (let [[u0 u1 u2 u3] (map #(java.util.UUID. 0 (+ 0xf00 %)) (range 4))
         k (fn [id] [:show id])]
-    (testing "reactivity plan 15 §4 step 1: each changed follower gets the next version, a show that stops following loses its own"
+    (testing "each changed follower gets the next version, a show that stops following loses its own"
       (let [follower {:editor-type :timeline :timeline/chase :mtc :items []}
             ordinary {:editor-type :timeline :items []}
             marker {:chasing? true :timeline? true :chase-id [:d (k u0) 0 nil 1]}

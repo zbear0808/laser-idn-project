@@ -11,7 +11,7 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def defaults
-  "A laser's fit settings when it has none (D-18): a minimum of 20 fps, fewer
+  "A laser's fit settings when it has none: a minimum of 20 fps, fewer
    points below it but never under 60% of them, and no dimming unless it is
    turned on, then never under half the brightness."
   {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5})
@@ -46,7 +46,7 @@
 (defn budget
   "The most points a frame can have and still draw at min-fps at scan-rate:
    ⌊scan-rate / min-fps⌋, the floor, so a frame thinned to it reaches the
-   minimum (S-5)."
+   minimum."
   ^long [scan-rate min-fps]
   (long (Math/floor (/ (double scan-rate) (double min-fps)))))
 

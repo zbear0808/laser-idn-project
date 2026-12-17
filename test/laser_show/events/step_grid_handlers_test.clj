@@ -93,7 +93,7 @@
         dragged (-> pressed
                     (drag-to a1 g1 [0 4])
                     (drag-to a1 g1 [0 5]))]
-    (testing "pressing an unlit cell lights it, and every cell the drag crosses (Z6-Q3 A)"
+    (testing "pressing an unlit cell lights it, and every cell the drag crosses"
       (is (= [[] [A] [A] [A] [A] [A] [] []] (steps-at dragged a1)) "steps 1 to 5 of row A, the jump from 1 to 4 too")
       (is (= g1 (history/gesture-id (:history dragged))) "one transaction, the press's, while the button is down"))
     (testing "the press's cell again, or its start again: no effect at all (a queued duplicate)"
@@ -188,7 +188,7 @@
         (is (= (alternate [:graphics :auto/left :auto/right]) (:steps ts)) "8 steps of Alternate")
         (is (= 2.0 (:rate ts)))
         (is (= [0.0 :clock :cue :own] ((juxt :offset :step-on :clock :restart-on) ts)))
-        (is (not (contains? (get-in s [:chains :cue-chains a1]) :target)) ":target gone (invariant 1)")
+        (is (not (contains? (get-in s [:chains :cue-chains a1]) :target)) ":target gone")
         (is (= "Add Steps" (undo-label s)))
         (is (= 1 (pipeline/undo-depth s)))
         (is (= {:open? true :cue-key a1 :cursor [0 0]} (select-keys (dialog s) [:open? :cue-key :cursor])) "the window opens on them")
@@ -335,7 +335,7 @@
         copied (pipeline/run-event s0 {:event/type :step-grid/copy :cue-key b1})]
     (is (= {:type :step-grid :grid {:rows [C A :graphics] :steps [[C] [C A] [] [] [A]]} :copied-at 1000}
            (get-in copied [:ui :clipboard]))
-        "Copy: the rows and the steps, in the one clipboard (keyboard plan Step 4a)")
+        "Copy: the rows and the steps, in the one clipboard")
     (is (= (get-in copied [:ui :clipboard]) (:clipboard/write copy-effects)) "and on the OS clipboard")
     (is (= 0 (pipeline/undo-depth copied)) "copying is no edit")
     (is (= (:chains s0) (:chains copied)))

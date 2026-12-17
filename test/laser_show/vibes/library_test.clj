@@ -72,7 +72,7 @@
         (is (true? (cell? (-> (update-in state [:chains :cue-chains [0 1]] dissoc :target)
                               (with-projector :p3 {:tags #{:crowd-scanning}}))))
             "no target at all")))
-    (testing "an item's, a track's or a folder's own target, inside groups and folders: where its content goes (zones plan Z4)"
+    (testing "an item's, a track's or a folder's own target, inside groups and folders: where its content goes"
       (let [on-track (fn [tracks] (-> state
                                       (assoc-in [:chains :cue-chains [0 1] :tracks] tracks)
                                       (assoc-in [:chains :cue-chains [0 1] :items 0 :track-id] :t)))]
@@ -102,7 +102,7 @@
   (let [state (-> (vibe-starter/state)
                   (with-projector :aud {:host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (assoc-in [:chains :cue-chains [0 1]] shape))]
-    (is (contains? (library/audience-groups state) :all) "with nothing ticked, it plays All (D-20)")
+    (is (contains? (library/audience-groups state) :all) "with nothing ticked, it plays All")
     (is (true? (library/audience-cell? state [0 1])) "so every cue on All is an audience cue")))
 
 (deftest excluded-crowd-laser-leaves-all-alone-test
@@ -209,7 +209,7 @@
                                                   more))
         cell? (fn [c] (library/audience-cell? (assoc-in s [:chains :cue-chains [0 1]] c) [0 1]))]
     (is (true? (cell? (cue [:auto/left :crowd] [[:auto/left] [] [] [:crowd]])))
-        "one step onto Crowd: an audience cue on every step (invariant 6)")
+        "one step onto Crowd: an audience cue on every step")
     (is (false? (cell? (cue [:auto/left :auto/right] [[:auto/left] [:auto/right]]))) "Left and Right reach no crowd")
     (is (false? (cell? (cue [:auto/left :crowd] [[:auto/left] []]))) "a row no step lights reaches nothing")
     (is (true? (cell? (cue [:auto/left :crowd] [[:auto/left] [:crowd]] :items [{:type :preset :preset-id :circle :target :auto/left}])))
@@ -384,9 +384,9 @@
     (is (= {:id :vibe-3 :name "Row A" :color "#E67E22" :energy 2
             :hit {:cells (vec (for [col (range 8)] [col 0])) :select :shuffle :mode :decay :beats 1.0}}
            (select-keys (get-in v1 [:library :vibe-3]) [:id :name :color :energy :hit]))
-        "the data example of 03 §7")
+        "row A's eight cells as one shuffled HIT pool")
     (is (= ["Row B" [[0 1] [1 1] [2 1]]] ((juxt :name (comp :cells :hit)) (get-in v1 [:library :vibe-4]))))
-    (is (= (:library v0) (select-keys (:library v1) [:vibe-1 :vibe-2])) "invariant 4: no vibe changes")
+    (is (= (:library v0) (select-keys (:library v1) [:vibe-1 :vibe-2])) "no vibe changes")
     (is (= v1 (library/make-from-rows v1 chains [8 4])) "idempotent: the rows are pools already")
     (testing "a row whose cues are a vibe's HIT pool already, in any order, is left out"
       (let [v (assoc-in v0 [:library :vibe-2 :hit :cells] [[2 1] [0 1] [1 1]])]
@@ -595,7 +595,7 @@
           (distinct refs))))
 
 (deftest audience-rule-matches-what-the-routing-reaches-test
-  (testing "§7.2's invariant: a ref counts as reaching the crowd exactly when the routing draws it on an audience laser (either switch), or it reaches one that is off"
+  (testing "a ref counts as reaching the crowd exactly when the routing draws it on an audience laser (either switch), or it reaches one that is off"
     (doseq [seed (walk/seeds "ZONES_FUZZ" [20261203])]
       (let [rng (java.util.Random. (long seed))
             failure (some (fn [_] (let [steps (aud-fuzz-steps rng)]

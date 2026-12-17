@@ -112,7 +112,7 @@
   {:tl-x -0.5 :tl-y 1.0 :tr-x 0.5 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
 
 (deftest corner-pin-keystone-test
-  (testing "§ 7.2: a keystoned wall maps by its homography, so the diagonals cross at (0, 1/3)"
+  (testing "a keystoned wall maps by its homography, so the diagonals cross at (0, 1/3)"
     (let [ins [[0.0 0.0] [1.0 0.0] [0.5 0.5] [-0.5 -0.5] [-1.0 -1.0]]
           outs [[0.0 0.3333] [0.6667 0.3333] [0.2857 0.7143] [-0.4 -0.2] [-1.0 -1.0]]
           out (pg-corner-pin (mapv #(conj % 1.0 0.5 0.0) ins) pg-keystone)]

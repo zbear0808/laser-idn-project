@@ -92,10 +92,10 @@
 
 (deftest one-laser-splits-left-right-and-odd-even-test
   (let [state (rig-state 1)]
-    (is (= (table 1) (folded state)) "Left and Right, and Odd and Even, are its halves (D-13)")
+    (is (= (table 1) (folded state)) "Left and Right, and Odd and Even, are its halves")
     (is (= [:all :auto/left :auto/right :auto/center :auto/odd :auto/even :auto.laser/p1]
            (rig/refs-for state :p1))
-        "so it draws both halves' content (whole until Z3)")
+        "so it draws both halves' content")
     (is (= (table 1) (folded (rig-state 1 :middle :none))) "whatever the middle policy")))
 
 (deftest disabled-projectors-are-skipped-test
@@ -113,7 +113,7 @@
 (deftest offline-laser-keeps-its-place-test
   (let [state (rig-state 3)
         offline (assoc-in state [:backend :streaming :status :projectors :p2] {:state :error :error "unreachable"})]
-    (is (= (folded state) (folded offline)) "the streaming status is never read (D-21)")
+    (is (= (folded state) (folded offline)) "the streaming status is never read")
     (is (= (table 3) (folded offline)))))
 
 (deftest excluded-laser-leaves-all-and-the-folded-groups-test
@@ -121,7 +121,7 @@
         groups (rig/auto-groups (rig/rig-inputs state))]
     (is (= {:auto/left [(w 1)] :auto/right [(w 3)] :auto/center [(w 1) (w 3)] :auto/odd [(w 1)] :auto/even [(w 3)]}
            (select-keys groups five))
-        "the others fold without it (D-33)")
+        "the others fold without it")
     (is (= [(w 2)] (get groups :auto.laser/p2)) "it keeps its own group")
     (is (= [(w 1) (w 3)] (:all (rig/ref-entries (rig/rig-inputs state)))))
     (is (= [:auto.laser/p2] (rig/refs-for state :p2)))
@@ -354,7 +354,7 @@
    :outputs (mapv (fn [[o cfg]] {:output-id o :name (str "Output " o) :driver-config cfg}) (partition 2 outputs))})
 
 (deftest driver-projector-id-test
-  (testing "01 §5.3's table"
+  (testing "the driver, the device key and the output index, joined into one id"
     (is (= :projector-acme-nova-NV-00123-0 (rig/driver-projector-id :acme/nova "NV-00123" 0)))
     (is (= :projector-zeta-beam-0x1A2B-0 (rig/driver-projector-id :zeta/beam "0x1A2B" 0)))
     (is (= :projector-acme-nova-10-0-0-9-2 (rig/driver-projector-id :acme/nova "10.0.0.9" 2))))
@@ -471,7 +471,7 @@
       (is (= {:all [(w 1)] :auto/left [[:p1 :L nil]] :auto/right [[:p1 :R nil]] :auto/center [(w 1)]
               :auto/odd [[:p1 :L nil]] :auto/even [[:p1 :R nil]] :auto.laser/p1 [(w 1)]}
              (:refs r)))
-      (is (= #{:refs :by-laser :outputs} (set (keys r))) "no map, lanes, overrides or past-lanes (invariant 2)")))
+      (is (= #{:refs :by-laser :outputs} (set (keys r))) "no map, lanes, overrides or past-lanes")))
   (testing "three, the middle split"
     (is (= {:auto/left [(w 1) [:p2 :L nil]] :auto/right [[:p2 :R nil] (w 3)] :auto/center [(w 2)]}
            (select-keys (:refs (routing-of (rig-state 3))) [:auto/left :auto/right :auto/center]))))
@@ -515,7 +515,7 @@
     (is (close-fits? {:L [-0.25 0.0 0.75] :R [0.25 0.0 0.75]} (get-in outputs [:p3 :regions])) "the whole range without one")))
 
 (deftest routing-scan-rate-keeps-to-the-drivers-range-test
-  (testing "04 #3: each laser's scan rate lowered to its driver's maximum ([:backend :output :drivers]), as its engine's is; one under its minimum stays (decision 32)"
+  (testing "each laser's scan rate lowered to its driver's maximum ([:backend :output :drivers]), as its engine's is; one under its minimum stays"
     (let [drivers {:idn {:capabilities {:scan-rate {:min 1000 :max 100000 :default 25000}}}
                    :test/slow {:capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}}
                    :test/fast {:capabilities {:scan-rate {:min 30000 :max 40000 :default 35000}}}}
@@ -528,9 +528,9 @@
                     (assoc-in [:backend :output :drivers] drivers))
           rates #(mapv (fn [id] (get-in (routing-of %) [:outputs id :scan-rate])) [:p1 :p2 :p3 :p4 :p5])]
       (is (= [30000 1000 25000 60000 100000] (rates state))
-          "P4's 60,000 at its driver's 30,000; 10 at the core's 1,000; none at 25,000, which stays under the fast driver's minimum of 30,000 (decision 32); IDN's 60,000 as it is; a driver that isn't installed, the core's 1,000-100,000")
+          "P4's 60,000 at its driver's 30,000; 10 at the core's 1,000; none at 25,000, which stays under the fast driver's minimum of 30,000; IDN's 60,000 as it is; a driver that isn't installed, the core's 1,000-100,000")
       (is (= 20000 (nth (rates (assoc-in state [:projectors :p3 :scan-rate] 20000)) 2))
-          "decision 32: a rate stored under the driver's minimum runs as it is")
+          "a rate stored under the driver's minimum runs as it is")
       (is (= [60000 1000 25000 60000 100000] (rates (update state :backend dissoc :output)))
           "with no descriptors in state, the core's range only")
       (testing "cached-routing follows the descriptors"
@@ -539,7 +539,7 @@
               [_ r'] (rig/cached-routing cache (rig/routing-inputs raised))]
           (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs state)))) "the same ones: the same routing")
           (is (= 50000 (get-in r' [:outputs :p1 :scan-rate])) "new ones: worked out again")))
-      (testing "review fix 1: a maximum outside the core's stays inside 1,000-100,000, as the engine does; a bound that isn't finite counts for nothing, and never stops the routing"
+      (testing "a maximum outside the core's stays inside 1,000-100,000, as the engine does; a bound that isn't finite counts for nothing, and never stops the routing"
         (let [odd {:test/high {:capabilities {:scan-rate {:min 120000 :max 200000}}}
                    :test/low {:capabilities {:scan-rate {:min 100 :max 500}}}
                    :test/inf {:capabilities {:scan-rate {:min ##Inf :max 1e30}}}
@@ -553,12 +553,12 @@
                         (update-in [:projectors :p5] assoc :driver :test/list :scan-rate 60000)
                         (assoc-in [:backend :output :drivers] odd))]
           (is (= [60000 1000 60000 60000 60000] (mapv #(get-in (routing-of state) [:outputs % :scan-rate]) [:p1 :p2 :p3 :p4 :p5]))
-              "120,000-200,000: 60,000 as it is, its minimum counting for nothing (decision 32); 100-500 at the core's 1,000; an infinite minimum and a NaN range left out, and a maximum of 1e30 lowers nothing; a range that isn't a map (a list of odd length) counts for nothing"))))))
+              "120,000-200,000: 60,000 as it is, its minimum counting for nothing; 100-500 at the core's 1,000; an infinite minimum and a NaN range left out, and a maximum of 1e30 lowers nothing; a range that isn't a map (a list of odd length) counts for nothing"))))))
 
 (defn- decimate [fps] {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps fps}})
 
 (deftest outputs-carry-each-lasers-decimate-budget-test
-  (testing "Q-D-2 B: the budget of the Decimate in a laser's calibration chain, the smallest of several, read from its params"
+  (testing "the budget of the Decimate in a laser's calibration chain, the smallest of several, read from its params"
     (let [state (-> (rig-state 5)
                     (assoc-in [:chains :projector-effects :p1 :items] [(decimate 30)])
                     (assoc-in [:chains :projector-effects :p2 :items] [(decimate 30) (decimate 60)])
@@ -567,7 +567,7 @@
           {:keys [outputs]} (routing-of state)]
       (is (= [833 416] (mapv #(get-in outputs [% :decimate-budget]) [:p1 :p2])))
       (is (= [[25.0 30.0] [25.0 60.0]] (mapv #((juxt :decimate-kpps :decimate-fps) (get outputs %)) [:p1 :p2]))
-          "and that Decimate's scan rate and target, for the cue warnings' advice (Q-D-4 B)")
+          "and that Decimate's scan rate and target, for the cue warnings' advice")
       (is (not-any? #(some (partial contains? (get outputs %)) [:decimate-budget :decimate-kpps :decimate-fps]) [:p3 :p4 :p5])
           "none for a disabled one, for a chain that can't be read (the routing is worked out all the same), or without one")
       (is (= (dissoc (:outputs (routing-of (rig-state 5))) :p1 :p2) (dissoc outputs :p1 :p2)) "and nothing else changes"))))
@@ -579,7 +579,7 @@
       "min(1.2, 1.0)/2: the height limits it")
   (is (close-fits? {:L [0.0 0.0 1.0] :R [0.0 0.0 1.0]} (rig/region-fits [-1.0 -1.0 1.0 1.0] 1.0))
       "a split width of 1: each half is the whole width")
-  (is (nil? (rig/region-fits [0.0 -1.0 0.04 1.0] 0.75)) "under 0.05 wide: no halves (S-9)")
+  (is (nil? (rig/region-fits [0.0 -1.0 0.04 1.0] 0.75)) "under 0.05 wide: no halves")
   (is (nil? (rig/region-fits [-1.0 0.0 1.0 0.04] 0.75)) "or under 0.05 high")
   (testing "a limit with its corners swapped: the box safety/normalize makes of it"
     (let [regions #(get-in (routing-of (assoc-in (rig-state 1) [:projectors :p1 :safety] {:limit %})) [:outputs :p1 :regions])]
@@ -593,11 +593,11 @@
         r (routing-of (assoc-in state [:projectors :p2 :safety] unreadable))]
     (is (thrown? clojure.lang.ExceptionInfo (safety/normalize unreadable)) "a zone safety/normalize can't read")
     (is (contains? (:outputs r) :p2))
-    (is (nil? (get-in r [:outputs :p2 :regions])) "takes that laser's halves away (S-9)")
+    (is (nil? (get-in r [:outputs :p2 :regions])) "takes that laser's halves away")
     (is (= (dissoc (get-in good [:outputs :p2]) :regions) (dissoc (get-in r [:outputs :p2]) :regions))
         "and nothing else of it")
     (is (= (:refs good) (:refs r)) "every group is as it was")
-    (is (= (dissoc (:outputs good) :p2) (dissoc (:outputs r) :p2)) "and so is every other laser (D-29)")
+    (is (= (dissoc (:outputs good) :p2) (dissoc (:outputs r) :p2)) "and so is every other laser")
     (testing "so is a zone that isn't a map at all"
       (is (nil? (get-in (routing-of (assoc-in state [:projectors :p2 :safety] "wide")) [:outputs :p2 :regions]))))))
 
@@ -634,7 +634,7 @@
           (is (not (identical? r r')))
           (is (= (rig/routing inputs) r'))
           (is (identical? r' (second (rig/cached-routing cache' inputs))) "and kept from then on"))))
-    (testing "Decimate put in a laser's calibration chain, then its target fps changed (Q-D-2 B): that laser's outputs follow"
+    (testing "Decimate put in a laser's calibration chain, then its target fps changed: that laser's outputs follow"
       (let [with (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)])
             [cache' r'] (rig/cached-routing cache (rig/routing-inputs with))
             [_ r''] (rig/cached-routing cache' (rig/routing-inputs (assoc-in with [:chains :projector-effects :p1 :items 0 :params :fps] 60)))]
@@ -645,7 +645,7 @@
         (is (= r r'))))))
 
 (deftest routing-of-an-invented-rig-test
-  (testing "the resolver is pure: data no app holds gives the same routing every time (invariant 9)"
+  (testing "the resolver is pure: data no app holds gives the same routing every time"
     (let [inputs {:rig {:order [:x :y] :middle :both :split-width 0.6}
                   :projectors {:x {:name "X" :host "a" :zone-groups [:wall]}
                                :y {:name "Y" :host "b" :scan-rate 30000 :safety {:limit [-0.5 -0.5 0.5 0.5]}}}
@@ -681,7 +681,7 @@
         (doseq [ref refs
                 p (concat (keys (:outputs r)) [:p99])]
           (is (= (filterv #(= p (nth % 0)) (rig/resolve-ref r ref)) (rig/resolve-ref-for r ref p)) (pr-str ref p))))))
-  (testing "resolve-ref is the plain lookup (invariant 2)"
+  (testing "resolve-ref is the plain lookup"
     (let [r (rig/routing (rig/routing-inputs (with-groups (rig-state 5))))]
       (doseq [ref (concat (keys (:refs r)) [:nobody])]
         (is (= (get (:refs r) ref []) (rig/resolve-ref r ref)) (pr-str ref)))))

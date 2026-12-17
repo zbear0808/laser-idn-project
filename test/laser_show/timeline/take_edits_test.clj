@@ -45,7 +45,7 @@
   (record (tcue) :k1 [0.0 8.0] [(c :v1 1.0 2.0) (prs :p1 1.0 1.25)]))
 
 (deftest clip-to-examples-test
-  (testing "§8.3"
+  (testing "a clip clipped to a window: its offset follows its new start"
     (let [cc (c :c 2.0 6.0)]
       (is (identical? cc (takes/clip-to cc 0.0 8.0)))
       (is (= [3.0 5.0 1.0] (win (takes/clip-to cc 3.0 5.0))))
@@ -77,7 +77,7 @@
 (deftest split-clips-examples-test
   (let [split (fn [item at] (let [r (model/apply-op (tcue item) {:op :split-clips :clip-ids #{(:id item)} :at at :snap? false} q)]
                               (:items r)))]
-    (testing "§8.3"
+    (testing "a clip split in two: the second half a fresh id, its offset carried on"
       (let [[l r :as halves] (split (c :c 0.0 8.0) 3.0)]
         (is (= 2 (count halves)))
         (is (= [[0.0 3.0 nil] [3.0 8.0 3.0]] (mapv win halves)))
@@ -131,7 +131,7 @@
     (is (not (takes/backed? (:items row-1) (c :m 0.0 1.0))) "a hand-made clip")))
 
 (deftest add-take-examples-test
-  (testing "§8.2 row 1"
+  (testing "the first take: its lane holds the pass, and the main lane copies of it"
     (is (= [{:id :k1 :name "Take 1" :spans [[0.0 8.0]]}] (t-takes row-1)))
     (is (= [:v1 :p1] (mapv :id (on-lane row-1 :k1))))
     (is (= #{[:k1 :v1] [:k1 :p1]} (set (map source-of (main-of row-1)))))
@@ -290,7 +290,7 @@
 
 (deftest comp-examples-test
   (let [main #(set (map (juxt source-of win) (main-of %)))]
-    (testing "§8.4"
+    (testing "comping a range: the take's clips in it replace the main lane's, fresh copies"
       (is (= #{[[:k2 :b1] [3.0 4.0 nil]] [[:k1 :a2] [5.0 7.0 nil]]} (main (comp-of comp-cue :k2 0.0 4.0))))
       (is (= #{[[:k1 :a1] [1.0 2.0 nil]] [[:k1 :a2] [6.0 7.0 1.0]] [[:k2 :b1] [3.0 4.0 nil]]} (main (comp-of comp-cue :k2 2.0 6.0))))
       (is (= #{[[:k1 :a1] [1.0 2.0 nil]] [[:k1 :a2] [5.0 6.0 nil]]} (main (comp-of comp-cue :k2 6.0 12.0)))
@@ -340,7 +340,7 @@
 
 (deftest take-edits-examples-test
   (let [op #(model/apply-op edits-cue (merge {:track-id :t} %) q)]
-    (testing "§8.11"
+    (testing "renaming and deleting takes"
       (is (= ["Kept 1" "Verse" "Take 2"] (take-names (op {:op :rename-take :take-id :k1 :name "Verse"}))))
       (is (not (contains? (second (t-takes (op {:op :rename-take :take-id :k1 :name ""}))) :name)))
       (let [r (op {:op :delete-take :take-id :k1})]
@@ -410,12 +410,12 @@
             of-type (fn [t] (some #(when (= t (:type %)) %) copies))]
         (is (same? v (of-type :preset)))
         (is (same? f (of-type :fx)))
-        (is (same? p (of-type :press)) "v's press goes with it (Q-T7)"))
+        (is (same? p (of-type :press)) "v's press goes with it"))
       (let [split (model/apply-op r {:op :split-clips :clip-ids #{:v} :at 2.0 :snap? false} q)
             [left right] (filter #(and (= :k1 (:take-id %)) (= :preset (:type %))) (:items split))]
         (is (every? #(same? v %) [left right]))
         (is (= 0.5 (takes/origin left)) "the first half keeps its origin, inside it")
-        (is (< (takes/origin right) (:timeline/start right)) "the second's is before its start: PR-P pulses no :cue there")))))
+        (is (< (takes/origin right) (:timeline/start right)) "the second's is before its start: replay pulses no :cue there")))))
 
 (deftest move-clips-between-lanes-test
   (let [mv #(model/apply-op row-1 (merge {:op :move-clips :delta 0.0} %) q)
@@ -464,7 +464,7 @@
     (is (not (contains? (model/trim-start {:id :c :timeline/start 0.3 :timeline/duration 1.0 :timeline/offset 0.1} 0.2 nil)
                         :timeline/offset))
         "0.1 + (0.2 - 0.3) is 2.78e-17, not 0"))
-  (testing "§8.11: inserting beside a take that isn't on the track changes nothing"
+  (testing "inserting beside a take that isn't on the track changes nothing"
     (is (identical? edits-cue (model/apply-op edits-cue {:op :insert-take :track-id :t :take-id :k9} q))))
   (testing "an automation item's offset never goes below 0"
     (let [a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]] :track-id :t

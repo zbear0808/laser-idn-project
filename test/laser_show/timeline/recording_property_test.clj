@@ -1,5 +1,5 @@
 (ns laser-show.timeline.recording-property-test
-  "S-1: a voice clip draws what its cue drew, where it drew it: on seeded
+  "a voice clip draws what its cue drew, where it drew it: on seeded
    random cues, the cue at its own beat b renders as a show holding its voice
    clip at start + b − offset. RECORD_S1_FUZZ_SEED=<seed> for one seed,
    RECORD_S1_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."

@@ -41,7 +41,7 @@
    (cue-timing/update-cue-timing t (long (* delta-beats (/ 60000.0 bpm))) bpm 4.0 loop cfg)))
 
 (deftest timeline-update-examples-test
-  (testing "plan §7.1"
+  (testing "a timeline at 15.9 beats, 0.2 on: it ends at its length, or loops instead"
     (let [r (tick (timeline-at 15.9) 0.2 {:length 16.0} no-loop)]
       (is (= 16.0 (:accumulated-beats r)))
       (is (true? (:ended? r))))
@@ -243,7 +243,7 @@
    (cue-timing/update-cue-timing t (+ (:last-frame-time t) (* delta-beats (/ 60000.0 bpm))) bpm 4.0 no-loop)))
 
 (deftest decay-ends-a-plain-run-test
-  (testing "probe v7: a plain run counted beats for ever; with :decay-beats it ends once let go"
+  (testing "a plain run counted beats for ever; with :decay-beats it ends once let go"
     (let [r (after (plain-at 0.9 {:decay-beats 1.0 :hold? false}) 0.2)]
       (is (true? (:ended? r)))
       (is (< (Math/abs (- 1.1 (:accumulated-beats r))) 1e-9) "not moved back, unlike a timeline's end"))

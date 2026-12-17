@@ -67,7 +67,7 @@
       (let [ctx' (press ctx :estop 1000)]
         (is (every? true? (vals (update-vals (pads ctx') :dim?))))
         (is (false? (:on? (fx/sub-ctx ctx' vibe-subs/vibe-pad :blackout))))))
-    (testing "invariant 8: with no vibes every pad is dim"
+    (testing "with no vibes every pad is dim"
       (let [ctx' (fx/swap-context ctx assoc-in [:config :vibes] library/empty-library)]
         (is (every? true? (vals (update-vals (pads ctx') :dim?))))
         (is (nil? (:next (fx/sub-ctx ctx' vibe-subs/vibe-pad :vibe))))))
@@ -102,7 +102,7 @@
           "a cell's learn isn't a role's"))))
 
 (deftest hit-press-leaves-the-strip-and-other-pads-alone-test
-  (testing "invariant 4: a HIT press re-renders the HIT pad; the strip, the header and the other pads keep their values"
+  (testing "a HIT press re-renders the HIT pad; the strip, the header and the other pads keep their values"
     (let [ctx (context (vibe-state))
           before (pads ctx)
           strip (fx/sub-ctx ctx vibe-subs/vibe-strip)
@@ -125,7 +125,7 @@
       (is (nil? (:playing (fx/sub-ctx (press ctx :hit 1100) vibe-subs/vibe-pad :accent)))))))
 
 (deftest vibe-change-leaves-the-pads-but-vibe-alone-test
-  (testing "invariant 5: a vibe change re-renders the strip, the header and VIBE's next; nothing else"
+  (testing "a vibe change re-renders the strip, the header and VIBE's next; nothing else"
     (let [ctx (-> (context (vibe-state)) (press :hit 1000) (release :hit 1050) (press :accent 1100) (release :accent 1150))
           before (pads ctx)
           strip (fx/sub-ctx ctx vibe-subs/vibe-strip)
@@ -183,7 +183,7 @@
         pick (fx/sub-ctx ctx vibe-subs/vibe-pick-cell 0 0)
         label (fx/sub-ctx ctx vibe-subs/vibe-pick-label 0 0)]
     (is (= [{:vibe :vibe-1 :color "#4A90D9" :role :hit :pos 1}] here))
-    (testing "invariant 6: another cell joins a pool; this cell's values stay identical"
+    (testing "another cell joins a pool; this cell's values stay identical"
       (let [ctx' (handle ctx {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :col 5 :row 0})]
         (is (= [{:vibe :vibe-1 :color "#4A90D9" :role :hit :pos 5} {:vibe :vibe-2 :color "#9B59B6" :role :hit :pos 1}]
                (fx/sub-ctx ctx' vibe-subs/cell-vibes :cue 5 0)))
@@ -205,7 +205,7 @@
                          (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])))
         moved (handle ctx {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 2 :to-row 3})]
     (is (= [{:vibe :vibe-1 :color "#4A90D9" :role :hit :pos 1}] (fx/sub-ctx moved vibe-subs/cell-vibes :cue 2 3))
-        "invariant 5: the cell's place in the pool, at its new place on the grid")
+        "the cell's place in the pool, at its new place on the grid")
     (is (= [] (fx/sub-ctx moved vibe-subs/cell-vibes :cue 0 0)))
     (is (= #{[2 3] [1 0] [2 0] [3 0] [4 0] [5 0] [6 0] [7 0]} (set (keys (fx/sub-ctx moved vibe-subs/vibe-cell-index :cue)))))
     (testing "the effects grid has its own index"
@@ -266,7 +266,7 @@
         "a vibe with no HIT cue to play")
     (is (= [:hit false] (nth (done (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [[0 3]])) 2))
         "nor with an empty cell")
-    (testing "Make cues counts a cue no vibe names, and only the cue grid's (reactivity plan 37)"
+    (testing "Make cues counts a cue no vibe names, and only the cue grid's"
       (let [s (assoc-in (vibe-state) [:chains :cue-chains] {[3 3] {:items [{:type :preset :preset-id :circle}]}})
             ctx (context s)
             steps (fx/sub-ctx ctx vibe-subs/vibe-checklist)]
@@ -318,7 +318,7 @@
         "it follows the selection")
     (is (identical? moves (fx/sub-ctx (-> playing (press :hit 2000) (status-write)) vibe-subs/vibe-edited-reactions))
         "a press and the show clock's status leave it alone")
-    (testing "the vibe edited changes and the vibe that plays doesn't (reactivity plan 37)"
+    (testing "the vibe edited changes and the vibe that plays doesn't"
       (let [lines (handle playing {:event/type :vibe/select-for-edit :vibe :vibe-2})]
         (is (= :vibe-1 (fx/sub-ctx lines vibe-subs/vibe-current-id)) "Shapes still plays")
         (is (= {:hit ["Punch size"] :flash ["Swell"]}
@@ -410,7 +410,7 @@
     (let [played (press ctx :hit 1000)]
       (is (= "NO OUTPUT: press Stream" (banner played)) "a press into nothing: the banner says why it shows nothing")
       (is (some? (get-in (fx/sub-val played identity) [:playback :active-cues (in-state played :vibe-runtime :voices :hit :cell)]))
-          "invariant 6: the press still plays")
+          "the press still plays")
       (is (= "NO OUTPUT: no projectors enabled" (banner (streaming played true {:engines 0 :wanted 0 :pending? false :projectors {}})))
           "as the toolbar says (connection-status :idle)")
       (is (nil? (banner (streaming played true nil))) "starting")
@@ -791,7 +791,7 @@
   (set (map (juxt :level :text) lint)))
 
 (deftest vibe-lint-inputs-preserve-all-row-levels-test
-  (testing "37 §7: the column's default turned to the crowd: the last HIT goes, an error more; allowed, it is back"
+  (testing "the column's default turned to the crowd: the last HIT goes, an error more; allowed, it is back"
     (let [walk (edit-steps (-> (lint-rig)
                                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
                                (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})

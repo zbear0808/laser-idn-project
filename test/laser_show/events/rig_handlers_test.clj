@@ -83,7 +83,7 @@
         nudged (:state (pipeline/event-effects moved {:event/type :rig/nudge-projector :projector-id :c :delta 1}))
         undone (:state (pipeline/event-effects nudged {:event/type :edit/undo}))
         undone-twice (:state (pipeline/event-effects undone {:event/type :edit/undo}))]
-    (is (false? (get-in moved [:project :dirty?])) "not an unsaved change: the rig file saves itself (zones plan ZR)")
+    (is (false? (get-in moved [:project :dirty?])) "not an unsaved change: the rig file saves itself")
     (is (= [:a :c :b] (order nudged)))
     (is (= ["Move Projector" "Move Projector"] (mapv :description (get-in nudged [:history :undo-stack]))))
     (is (= [:c :a :b] (order undone)))
@@ -255,7 +255,7 @@
         (is (= [-0.8 -0.8 0.8 0.8] (get-in used [:projectors :a :safety :limit])))
         (is (= ["Use Show's Setup"] (mapv :description (get-in used [:history :undo-stack]))))
         (is (false? (get-in used [:project :dirty?])))))
-    (testing "while A outputs, the larger area asks again (Z1's rule, D-28), in a question of its own, and only
+    (testing "while A outputs, the larger area asks again, in a question of its own, and only
               its Allow applies"
       (let [live (assoc-in s [:backend :streaming :running?] true)
             again (handle live {:event/type :rig/use-show-setup :projector-id :a})
@@ -387,13 +387,13 @@
             :confirm-label "Forget" :danger? true :confirm-event {:event/type :rig/forget-projector :projector-id :c}}
            (get-in asked [:ui :dialogs :confirm]))
         "a disabled card's menu asks first, in the rig's words")
-    (is (= (without-history (:state removed)) (without-history (:state forgotten))) "the same state as Z0's remove")
+    (is (= (without-history (:state removed)) (without-history (:state forgotten))) "the same state as Remove")
     (is (not (contains? (get-in forgotten [:state :projectors]) :c)))
     (is (= [:a :b] (get-in forgotten [:state :rig :order])) "its place in the order goes too")
     (is (= ["Forget Laser"] (mapv :description (get-in forgotten [:state :history :undo-stack]))) "one undo step")
     (is (false? (get-in forgotten [:state :project :dirty?])) "the rig's: not unsaved")
     (is (some? (:rig/write forgotten)) "and the rig file follows")
-    (testing "with cues pinned to it, the same choice Z2's remove gives (04 S-13)"
+    (testing "with cues pinned to it, the same choice a group's remove gives"
       (let [pinned (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target :auto.laser/c})
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))

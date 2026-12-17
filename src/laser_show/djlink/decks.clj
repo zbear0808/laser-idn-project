@@ -171,7 +171,7 @@
 
 (defn unsupported-warning
   "A sentence for Settings when model (a device name) is a player known not
-   to work on the CDJ network, else nil. Shown, never branched on (RK-14)."
+   to work on the CDJ network, else nil. Shown, never branched on."
   [model]
   (when (contains? unsupported-models model)
     (str "The " model " isn't supported on the CDJ network: its deck may show wrong or no data.")))

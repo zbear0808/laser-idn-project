@@ -188,7 +188,7 @@
       (is (= {:all :excluded :auto/left :excluded :auto/right :excluded :auto/center :excluded :auto/odd :excluded
               :auto/even :excluded :each-laser :whole :crowd :member :graphics :not-member}
              (column m :aud))
-          "excluded: × in All and the automatic rows (D-33), but it has its own group")))
+          "excluded: × in All and the automatic rows, but it has its own group")))
   (testing "the middle in both: whole in both"
     (let [m (matrix {:a {:host "10.0.0.1"} :b {:host "10.0.0.2"} :c {:host "10.0.0.3"}} :middle :both)]
       (is (= [:whole :whole] ((juxt :auto/left :auto/right) (column m :b)))))))
@@ -303,7 +303,7 @@
       (is (= ["LSPS · 7266" ["LSPS" "7266"]] ((juxt :host-label :address-lines) (cards :b))) "every card has its summary")
       (is (= #{:b :n :nova} (set (keys cards))))
       (is (= {:state :error :error message} (fx/sub-ctx (context s) projector-subs/projector-output-status :b))
-          "so the card can show why it doesn't stream (review fix 7's message)"))))
+          "so the card can show why it doesn't stream"))))
 
 (deftest projector-driver-info-sub-test
   (is (= "buffer-ms 40 · interlock closed · lit? true · rate 30.5 · scan-rate 30303"

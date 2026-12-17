@@ -10,7 +10,7 @@
   {:name name :up? up? :loopback? loopback? :broadcasts broadcasts})
 
 (deftest broadcast-addresses-from-interfaces-test
-  (testing "01 §5.3's rows"
+  (testing "the broadcast addresses of the interfaces that are up, loopback left out"
     (is (= ["192.168.1.255" "10.0.0.255"]
            (discovery/broadcast-addresses [(iface "lo0" :loopback? true :broadcasts ["127.255.255.255"])
                                            (iface "en0" :broadcasts ["192.168.1.255"])

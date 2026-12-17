@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.step-grid-test
-  "The steps window (target steps P2): opened from a cue's Target menu or its
+  "The steps window: opened from a cue's Target menu or its
    grid cell's ⇄, to click, drag or type the cue's steps. What each row says,
    the warnings and the guard for a state are
    laser-show.views.step-grid-desc-test's."
@@ -172,7 +172,7 @@
 (deftest ^:os-specific drag-paints-a-row-test
   (grid-on-a1! {:rows [A B C] :steps (vec (repeat 9 []))})
   (open-grid! a1)
-  (testing "a press on an unlit cell lights every cell the drag crosses (Z6-Q3 A)"
+  (testing "a press on an unlit cell lights every cell the drag crosses"
     (let [depth (count (get-in (state/get-raw-state) [:history :undo-stack]))]
       (ui/fire-drag! (body) (* 3 step-grid-view/cell-w) 0)
       (ui/wait-for! #(= [[] [] [] [] [B] [B] [B] [B] []] (steps)))
@@ -362,7 +362,7 @@
   (fire! "#step-grid-length-8")
   (ui/wait-for! #(= 8 (count (steps))))
   (ui/wait-for! #(nil? (ui/query "#step-cell-0-8")))
-  (testing "any length from 1 to 64 in the field (Z6-Q4 A)"
+  (testing "any length from 1 to 64 in the field"
     (ui/fill! (ui/robot) "#step-grid-length" "12")
     (ui/submit! (ui/robot) "#step-grid-length")
     (ui/wait-for! #(= 12 (count (steps))))
@@ -449,7 +449,7 @@
   (testing "the tooltips name the keys as the platform writes them"
     (is (= (str "Copy this grid (" (shortcuts/shortcut-text :c) ")") (ui/tooltip-text "#step-grid-copy")))
     (is (= (str "Paste the grid you copied (" (shortcuts/shortcut-text :v) ")") (ui/tooltip-text "#step-grid-paste"))))
-  (is (ui/enabled? "#step-grid-paste") "nothing copied in this app yet: a paste would read the OS clipboard (keyboard plan D13 B)")
+  (is (ui/enabled? "#step-grid-paste") "nothing copied in this app yet: a paste would read the OS clipboard")
   (fire! "#step-grid-copy")
   (ui/wait-for! #(= :step-grid (get-in (state/get-raw-state) [:ui :clipboard :type])))
   (fire! "#step-grid-close")
@@ -499,7 +499,7 @@
           (let [s1 (step)]
             (ui/wait-for! #(= (str "Step " (inc (mod s1 8)) " of 8") (ui/node-text "#step-grid-now")))
             (ui/wait-for! #(= [(mod s1 8)] (playhead-columns)))))
-        (testing "it reads the snapshot only: the clock writes no app state (08 invariant 7)"
+        (testing "it reads the snapshot only: the clock writes no app state"
           (is (nil? (get-in (state/get-raw-state) [:ui :dialogs :step-grid-editor :playhead]))))
         (testing "stopped: no playhead, and it says so"
           (events/write-state! assoc-in [:playback :active-cues] {})

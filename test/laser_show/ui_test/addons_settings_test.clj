@@ -106,7 +106,7 @@
     (is (= "Sample add-on stream" (get-in (state/get-raw-state) [:backend :output :drivers :test/sample-stream :name]))
         "and its descriptor is in app state, for the Type picker")
     (is (some #{"To remove an add-on, quit Laser Show and delete its file from the folder."} (texts "#addons-section")))
-    (is (not-any? #(re-find #"(?i)trust|secur" %) (texts "#addons-section")) "no trust or security note (Q-7)")
+    (is (not-any? #(re-find #"(?i)trust|secur" %) (texts "#addons-section")) "no trust or security note")
     (testing "stopping the app unloads them, so the next start loads them again"
       (app/stop!)
       (is (nil? (driver/lookup :test/sample-stream)))
@@ -264,7 +264,7 @@
         (is (= {:name "UDP add-on" :driver :test/udp-stream :driver-config {:host "127.0.0.1" :port (:port receiver)}
                 :stable-id [:manual :test/udp-stream id] :enabled? false}
                (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
-            "01 §5.1's shape, the host's default filled in, added off")
+            "a driver projector, the host's default filled in, added off")
         (ui/wait-for! #(= "UDP test stream" (text (str "#rig-card-address-" (name id)))))
         (is (nil? (ui/query (str "#rig-card-address-detail-" (name id)))) "its fields have no :summary?, so the card has no second line")
         (ui/wait-for! #(not (ui/window-showing? "Add Projector")))

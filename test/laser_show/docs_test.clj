@@ -2,8 +2,8 @@
   "Checks the files agents read still match the repo: each fails listing
    file:line: what, for a gone repo path in an instruction file, a clj alias
    not in deps.edn, an alias/fn or laser-show.x/name in a doc that doesn't
-   resolve, or a plan or doc cited from src/ or test/.
-   Run from the repo root; it starts nothing."
+   resolve, or a plan or doc cited from src/ or test/, by path or by section,
+   row, invariant or decision. Run from the repo root; it starts nothing."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -185,6 +185,24 @@
                    (str file ":" (inc i) ": " (str/trim line)))]
     (is (zero? (count problems))
         (str "src/ and test/ don't cite plans or docs: say the rule, not where it's written\n"
+             (str/join "\n" problems)))))
+
+(def ^:private plan-pointer
+  #"(?<![\w.-])\d{2}[a-z]? ?§|\bPR-[A-Z]\b|\bplan (?:\d+ )?§|[\w-]+\.md §|§ ?\d[\d.]*[a-z]?(?:'s)? (?:says|rows?|case|table|example)|\b(?:zones|reactivity|protocols|keyboard|rekordbox|target steps|timeline shows|safe-by-default|UX) plan\b|(?<![:\w])invariant \d|\b(?:S|D|R|RK|TS)-\d+\b")
+
+(def ^:private spec-name
+  #"\b(?:IDN|Stream|Hello|IDTF|E1\.31|ITU-R|SVG|RP-013|MIDI|SMPTE|Art-Net|RFC|GPL|PIONEER\.md)\b")
+
+(deftest code-cites-no-plan-section
+  (let [problems (for [file (mapcat #(files-under % #"\.(clj|cljc|edn)$") ["src" "test"])
+                       :when (not (#{"test/laser_show/docs_test.clj" "test/laser_show/comments_test.clj"} file))
+                       [i line] (map-indexed vector (str/split-lines (slurp file)))
+                       :let [m (re-matcher plan-pointer line)]
+                       :when (some #(not (re-find spec-name (subs line 0 %)))
+                                   (loop [acc []] (if (.find m) (recur (conj acc (.end m))) acc)))]
+                   (str file ":" (inc i) ": " (str/trim line)))]
+    (is (zero? (count problems))
+        (str "src/ and test/ point at no plan's section, row, invariant or decision: say what it says\n"
              (str/join "\n" problems)))))
 
 (defn- safety-lane-doc-section

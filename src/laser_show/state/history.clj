@@ -161,7 +161,7 @@
 (defn rig-content-changed?
   "True when the rig differs between two documents: the projectors, the
    virtual projectors, [:rig] and the projectors' calibration chains. Undoable,
-   but never unsaved: the rig file saves itself (zones plan ZR)."
+   but never unsaved: the rig file saves itself."
   [old-doc new-doc]
   (boolean
    (or (some #(domains/differs? (get old-doc %) (get new-doc %)) rig-roots)

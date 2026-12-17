@@ -84,7 +84,7 @@
         (value! (call! rec :send-frame! streaming s good-frame))
         (value! (call! rec :send-frame! streaming s good-frame))
         (is (= [[:c-2 :send]] (found rec)) (str fail)))))
-  (testing "a [] that throws needs no second []: the engine sends its next frame (§1.4)"
+  (testing "a [] that throws needs no second []: the engine sends its next frame"
     (let [rec (rd/recording-driver {:fail-send? #{0 1}})
           s (open! rec)]
       (is (:thrown (call! rec :send-frame! streaming s good-frame)))

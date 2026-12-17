@@ -265,7 +265,7 @@
       (is (= track-id (get-in cue [:items 0 :track-id])))
       (is (true? (get-in cue [:tracks 0 :muted?])) "a muted track stays muted")
       (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
-    (testing "an untimed show in the library opens normalized, and clean (timeline shows plan 04 §4.2)"
+    (testing "an untimed show in the library opens normalized, and clean"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
         (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
         (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
@@ -337,7 +337,7 @@
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
 (deftest recorded-show-holds-the-record-keys-test
-  (testing "the shared fixture holds every key the record phase writes (02-record.md §0), so its round trip pins them"
+  (testing "the shared fixture holds every key the record phase writes, so its round trip pins them"
     (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
           leaves (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})
           items (:items show)
@@ -471,7 +471,7 @@
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest session-reset-clears-the-vibes-tab-selection-test
-  (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session (03 §10)"
+  (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session"
     (let [busy (-> (with-starter-vibes)
                    (assoc-in [:ui :vibes] {:selected :vibe-2 :slot :fx}))
           initial (get-in (domains/build-initial-state) [:ui :vibes])]
@@ -481,7 +481,7 @@
           "File > Open"))))
 
 (deftest session-reset-ends-learning-test
-  (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh (reactivity plan 24)"
+  (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh"
     (let [busy (-> (with-starter-vibes)
                    (persistent/begin-document)
                    (assoc-in [:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
@@ -517,7 +517,7 @@
     (let [loaded (open (assoc-in saved [:projectors :p :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
                        test-project-file)]
       (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (get-in loaded [:projectors :p :safety]))
-          "and Open never puts it back over this machine's (D-30)"))))
+          "and Open never puts it back over this machine's"))))
 
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 
@@ -575,12 +575,12 @@
   (let [here (assoc-in (on-a-rig) [:chains :cue-chains [3 3]] {:items [{:type :preset :preset-id :star}]})
         fresh (persistent/default-show-state here)]
     (doseq [path rig-paths]
-      (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts (invariant 2)")))
+      (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts")))
     (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains]) (get-in fresh [:chains :cue-chains]))
         "the show is new: the default show's cues")
     (is (= (get-in @persistent/default-show ["content.edn" :chains :effect-chains]) (get-in fresh [:chains :effect-chains]))
         "and its effects, the Master among them")
-    (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet (S-ZR-3)")
+    (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest new-project-brings-the-rigs-groups-test
@@ -606,7 +606,7 @@
 (deftest save-still-writes-the-rig-copy-test
   (let [here (on-a-rig)
         files (persistent/project-files here)]
-    (is (= (:projectors here) (get-in files ["hardware.edn" :projectors])) "the set-up question and the match report read it (Q-ZR-2)")
+    (is (= (:projectors here) (get-in files ["hardware.edn" :projectors])) "the set-up question and the match report read it")
     (is (= (:virtual-projectors here) (get-in files ["hardware.edn" :virtual-projectors])))
     (is (= (:rig here) (get-in files ["hardware.edn" :rig])))
     (is (= (get-in here [:chains :projector-effects]) (get-in files ["content.edn" :chains :projector-effects])))))
@@ -753,7 +753,7 @@
                ["a show's info that isn't text" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info {:artist 3}}}) [:chains :shows u1 :show/info]]
                ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
         (is (= {:member "content.edn" :path path} (refused files)) label)))
-    (testing "shows (timeline shows plan 04 §7.2): absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
+    (testing "shows: absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
       (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent")
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows]

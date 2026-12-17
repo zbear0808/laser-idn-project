@@ -27,18 +27,18 @@
   (is (= "split · 1 region" (load-warning/load-note-text {:load (load :regions 1 :reduced-pct 0) :low? false})))
   (is (= "min 20 fps · −40% pts" (load-warning/load-note-text {:load (load) :low? true})) "low: it starts with the minimum")
   (is (= "−28% pts" (load-warning/load-note-text {:load (load :reduced-pct 28) :low? false}))
-      "thinned back up to its minimum: the cut, and no chip (Q-Z3-5 A)")
+      "thinned back up to its minimum: the cut, and no chip")
   (is (= "min 20 fps · split · 2 regions · −40% pts · −31% bright"
          (load-warning/load-note-text {:load (load :regions 2 :dim-pct 31) :low? true})))
-  (is (= "Safe area too small to split" (load-warning/load-note-text {:load (load :no-room? true :reduced-pct 0) :low? false})) "S-9")
+  (is (= "Safe area too small to split" (load-warning/load-note-text {:load (load :no-room? true :reduced-pct 0) :low? false})) "too narrow to split: no halves")
   (is (nil? (load-warning/load-note-text nil)) "not streaming"))
 
 (deftest load-meter-test
-  (testing "100% is the points that still reach the minimum: its budget (Q-Z3-4 A)"
+  (testing "100% is the points that still reach the minimum: its budget"
     (is (= 240 (load-warning/load-percent (load))))
     (is (= 31 (load-warning/load-percent (load :points-in 390))))
     (is (nil? (load-warning/load-percent (load :budget 0)))))
-  (testing "with Decimate in its calibration chain: the count it left, what the laser draws (Q-D-1 B)"
+  (testing "with Decimate in its calibration chain: the count it left, what the laser draws"
     (let [decimated (load :points 830 :effect-points 833 :guard-fps 30 :reduced-pct 72)]
       (is (= 67 (load-warning/load-percent decimated)) "833 of the 1,250, not the 3,000 it was asked for")
       (is (= "833 points a frame. 1,250 fit 20 fps at 25,000 pts/s" (load-warning/meter-tooltip decimated)))))
@@ -58,7 +58,7 @@
            (load-warning/cue-line-text (assoc w :scan-rate 27500))))
     (is (nil? (load-warning/cue-warning-text nil)))
     (is (nil? (load-warning/cue-line-text nil))))
-  (testing "Q-D-4 B: when the laser's Decimate keeps the cue's count, the advice names it, in both places"
+  (testing "when the laser's Decimate keeps the cue's count, the advice names it, in both places"
     (let [w {:laser "Laser C" :projector :p2 :points 830 :fps 14 :min-fps 20 :scan-rate 12000 :decimate {:kpps 12}
              :item {:id :x :points 2000} :item-name "Circle"}
           advice "Laser C's Decimate keeps ~830 points: set its scan rate to Laser C's 12 kpps, or lower Laser C's minimum."]

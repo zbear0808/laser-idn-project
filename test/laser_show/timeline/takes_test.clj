@@ -25,7 +25,7 @@
 (def ^:private lane-t1-k2 {:id :d :track-id :t1 :take-id :k2})
 
 (deftest plays?-examples-test
-  (testing "§8.6"
+  (testing "what plays: the main lane, or the audition, muted tracks and a pass's tracks quiet"
     (is (takes/plays? main-t1 #{} {} nil))
     (is (not (takes/plays? lane-t1-k1 #{} {} nil)))
     (is (= [true false true false]
@@ -52,7 +52,7 @@
     (is (= {:t2 :k5} (takes/audible by-track {:t1 :k5 :t2 :k5})) "a take of another track isn't this one's")
     (is (= {} (takes/audible by-track nil)))
     (is (takes/plays? {:track-id :t1} #{} (takes/audible by-track {:t1 :k9}) nil)
-        "§8.6: main t1 plays when the audition names no take")))
+        "main t1 plays when the audition names no take")))
 
 (defn- item [id take-id start len & kvs]
   (merge (cond-> {:id id :track-id :t :timeline/start start :timeline/duration len}
@@ -65,7 +65,7 @@
   (apply item :a1c nil 1.0 1.0 :take/source {:take-id :k1 :item-id :a1} kvs))
 
 (deftest comp-regions-examples-test
-  (testing "§8.8"
+  (testing "the regions of a take still comped on the main lane"
     (is (= {:k1 [[1.0 2.0]]} (takes/comp-regions [a1 (a1c)] :t)))
     (is (= {:k1 [[1.5 2.0]]} (takes/comp-regions [a1 (a1c :timeline/start 1.5 :timeline/duration 0.5 :timeline/offset 0.5)] :t))
         "cut")
@@ -88,7 +88,7 @@
    {:id :k3 :spans [[16.0 24.0]]} {:id :k4 :spans [[0.0 8.0]]}])
 
 (deftest swap-take-id-examples-test
-  (testing "§8.7, range [2 4)"
+  (testing "the next and previous take with a span in range [2 4)"
     (let [swap (fn [range-take items dir]
                  (takes/swap-take-id which-takes items :t {:take-id range-take :start 2.0 :end 4.0} dir))]
       (is (= :k2 (swap :k1 [] :next)))

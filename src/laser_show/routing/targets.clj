@@ -69,7 +69,7 @@
 
 (defn steps-reach
   "Every row of target steps ts that some step lights, in row order: where
-   a cue with steps can draw, on every step (target steps invariant 6)."
+   a cue with steps can draw, on every step."
   [ts]
   (let [steps (:steps ts)
         lit (into #{} (comp (filter sequential?) cat) (when (sequential? steps) steps))]
@@ -249,7 +249,7 @@
           drawn)))))
 
 (defn names
-  "What the text functions read: {:groups {ref group} (Z2's target-groups,
+  "What the text functions read: {:groups {ref group} (target-groups,
    by id: :name, :kind) :order [ref …] (target-groups' order) :places
    {laser-ref n} (each laser's place, from 1, in target-groups' rig order)}."
   [target-groups]
@@ -271,7 +271,7 @@
     :else (str ref)))
 
 (defn target-text
-  "What target t says (§7.1): its refs by name, joined by \" + \":
+  "What target t says: its refs by name, joined by \" + \":
    \"Left + Right\", \"Graphics\". nil for nil."
   [names t]
   (let [refs (sort-by str (target-refs t))]
@@ -318,7 +318,7 @@
     {:text (str/join "/" (map #(str/join "+" (map (fn [r] (short-name names r)) (key-refs %))) ts))}))
 
 (defn badge-tooltip
-  "The badge's line in its cell's tooltip (§8.5): each target's text
+  "The badge's line in its cell's tooltip: each target's text
    (target-text) joined by \" · \": \"Left · Left + Right\". nil when
    there's no badge."
   [names targets]

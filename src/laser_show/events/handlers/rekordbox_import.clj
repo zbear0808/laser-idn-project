@@ -2,8 +2,8 @@
   "File → Import from rekordbox…: pick a stick or XML, a playlist, a show per
    track and the sync, then apply as one undo step. UI state at [:ui :dialogs
    :rekordbox-import]; a read counts only while its :request-id is the
-   dialog's. :apply writes [:chains :shows] (rekordbox.apply), TS-6 checked;
-   the show lock refuses it."
+   dialog's. :apply writes [:chains :shows] (rekordbox.apply), checked for
+   overlapping timecode; the show lock refuses it."
   (:require [clojure.string :as str]
             [laser-show.common.notice :as notice]
             [laser-show.rekordbox.apply :as rk-apply]
@@ -15,7 +15,7 @@
 (def dialog-path [:ui :dialogs :rekordbox-import])
 
 (def default-timecode
-  "The sync choice a dialog starts with: one hour per track (Q-2)."
+  "The sync choice a dialog starts with: one hour per track."
   {:scheme :hour-per-track :gap-s 0 :fps 30})
 
 (def schemes

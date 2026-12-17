@@ -16,7 +16,7 @@
   (+ t0-ns (long (* (dec n) interval-ms ms))))
 
 (deftest tempo-from-ticks-test
-  (testing "plan §7.4: 24 clocks 20.833 ms apart are 120 BPM (MIDI 1.0: 24 clocks a quarter note)"
+  (testing "24 clocks 20.833 ms apart are 120 BPM (MIDI 1.0: 24 clocks a quarter note)"
     (let [d (clocks clock/initial-decoder 24 20.8333 0)]
       (is (= {:state :running :bpm 120.0 :command nil}
              (clock/position d (last-clock-ns 24 20.8333 0))))))

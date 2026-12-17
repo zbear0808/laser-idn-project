@@ -1,5 +1,5 @@
 (ns laser-show.input.djlink-test
-  "The CDJ network owner (laser-show.input.djlink, rekordbox plan R4). No
+  "The CDJ network owner (laser-show.input.djlink). No
    CDJ and no socket is real: the beat-link seam (start-device-finder! …
    stop-finders!) is stubbed with with-redefs, and what beat-link would
    report goes in through the listeners' own fns."

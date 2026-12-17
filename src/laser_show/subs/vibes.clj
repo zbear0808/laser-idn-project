@@ -295,7 +295,7 @@
 
 (defn vibe-refused-text
   "What Perform says of an effect cell the vibe left off because it can
-   reach the crowd (zones plan Z5), naming the cell; nil otherwise."
+   reach the crowd, naming the cell; nil otherwise."
   [context]
   (let [{:keys [why cell]} (fx/sub-val context get-in [:vibe-runtime :problem])]
     (when (and (= :audience-fx why) cell)
