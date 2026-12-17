@@ -24,7 +24,7 @@ Laser Show has the parts of a design system: a token theme (`css/theme.clj`), on
 **Screenshots:** all 62: `first-run/` (13), `populated/` (13), `small-1280x800/` (8), `dialogs/` (14), `menus/` (4) and `extra/` (10).
 
 **Prior work checked:**
-- P1–P8 and the shared design language (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md`, `01-design-language.md`), and r04 §8's rules.
+- P1–P8 and the shared design language (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md@5257d6b5`, `01-design-language.md`), and r04 §8's rules.
 - 01-views-ui F20, F23 and F24.
 - The deleted keyboard plan's D6 (`git show 61577347^:plans/2026-11-13-keyboard-focus-window-lifecycle/03-phase3-key-handling.md`, lines 276-282).
 - Reports 01–06 and 08 in this folder. Where one of them already found an instance, I cite its ID. This report adds the app-wide rule the instances break.

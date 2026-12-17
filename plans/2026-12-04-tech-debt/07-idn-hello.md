@@ -337,7 +337,7 @@ One lane: each phase branches from master after the previous one merges.
 
 ## As built
 
-**P1's deletions (consolidation wave 3, branch `consolidation2/idn`, 2026-12-08).** As-built note: `plans/2026-12-07-consolidation-review/as-built-w3-idn.md`.
+**P1's deletions (consolidation wave 3, branch `consolidation2/idn`, 2026-12-08).** As-built note: `plans/2026-12-07-consolidation-review/as-built-w3-idn.md@5257d6b5`.
 
 - **Deleted from `idn/hello.clj`:** `send-ping`, `send-rt-close`, `send-rt-abort`, the DAC registry and its per-DAC sequence counters, `ping-device`, `send-to-dac!`, `send-to-all-dacs!`, `ping-dac!`, `close-dac-connection!`, `abort-dac-connection!` (consolidation D-3 ★), `discover-and-register!`, `get-available-dacs`, `discover-and-register-with-services!` and `-main`. Their tests in `hello_test.clj` went with them.
 - **Deleted from `idn/fragmentation.clj`:** `MAX_FRAGMENTS_PER_FRAME` (a practical limit, not a spec value), `fragment-count` and `fragmentation-stats` (★ D4). `edge-cases-test`'s MTU check counts `split-frame-into-fragments`' fragments instead.

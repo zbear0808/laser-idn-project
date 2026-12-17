@@ -32,7 +32,7 @@ Reviewer d, 2026-12-09. Worktree `tech-debt-status` at `e842569c` (HEAD `d81142f
 | Seam: item 1.12 / honest-status p2 (Save's failure reason) | Partly: Save has `:reason` | `events/core.clj:325` (`2ae13de5`). honest-status is still `Proposed` (`plans/2026-12-03-honest-status/00-plan.md:3`) |
 | Seam: honest-status p3 (scan `:networks`) | No | No `:networks` in core |
 | Seam: performance-recording R1 (`wrap-capture`) | Yes, merged before phase 6 | `31ba1f0d`, `ebd7d643`. `wrap-capture` is at `events/core.clj:781`. The plan wanted phase 6 to land first, so phase 6 now re-runs R1's tests (the recording handler tests and the capture walk) |
-| Seam: cdj-follow-gaps G1 (`:dispatch-later` retry) | No | `plans/2026-12-02-cdj-follow-gaps.md:3` is `Proposed`. `events/handlers/djlink.clj` has no `:dispatch-later` |
+| Seam: cdj-follow-gaps G1 (`:dispatch-later` retry) | No | `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5:3` is `Proposed`. `events/handlers/djlink.clj` has no `:dispatch-later` |
 | Seam: tech-debt/02, 03, 05, 06, 08, 10, 13 | 13's comment part done (comment cleanup). The rest are unbuilt, apart from deletion-only slices (03 P3 router cut `510af989`, 05 P3 `725ab8e8`, 07 P1, 08 § 1.5) | `git log --grep tech-debt` |
 | Consolidation overlap | Defers to this plan, no contradiction | `02-events-state.md:174`, `:180` leave `def effects`, its docstring and the `:multi-engine/start`/`refresh` pair to 04. `10-dead-state-subs.md:48` keeps `set-folder-opener!` for phase 3. `05-output-tooling.md:217` offers F9's `output-errors/guarded` for `events/core.clj:674` (rekordbox-read's catch), which phase 2's helper replaces anyway |
 
@@ -91,7 +91,7 @@ Answer decisions 1 and 3, then build phase 1 (scheduler, size S) and phase 2 (as
 | frame-copying/2 (phase 5) | Yes | `6cc63379` (phases 2–4 merged) |
 | performance-recording/Q1, T1 (phase 5) | Yes | `31ba1f0d`. `plans/2026-12-02-performance-recording/00-overview.md:3` says Q1–Q4, T1–T2, R1–R2 and P1–P2 are done |
 | Seam: tech-debt/02, 03, 04 (`app.clj`, handler files) | Not built | Phase 4's `app.clj` logs no longer need to wait: 03's mapper line is still `app.clj:229`, and 04 hasn't touched `app.clj` |
-| Consolidation overlap | 09 F4 marks phase 3 stale, and it is right | `plans/2026-12-07-consolidation-review/09-common-util.md:47-59` asks for phase 3 to be marked Done, with `keepv-indexed` and `max-park-nanos` left. No item contradicts phases 2 or 4 |
+| Consolidation overlap | 09 F4 marks phase 3 stale, and it is right | `plans/2026-12-07-consolidation-review/09-common-util.md@5257d6b5:47-59` asks for phase 3 to be marked Done, with `keepv-indexed` and `max-park-nanos` left. No item contradicts phases 2 or 4 |
 
 ### Decisions
 | Id | Still open? | Evidence of an answer |
