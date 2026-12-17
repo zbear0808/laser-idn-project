@@ -141,16 +141,18 @@ Computed(f, e) ==
     /\ UNCHANGED AppState
     /\ UNCHANGED <<latest, ticks>>
 
+Undrawn == {<<"safety">>, <<"projEffects">>, <<"calibration">>}
+
 NoFrame ==
     /\ pc = "projector-frame"
     /\ snap.draw \in {"none", "idle"}
-    /\ Computed(Made({}, <<>>, "none"), errors)
+    /\ Computed(Made({}, <<>>, "none"), errors \ Undrawn)
 
 PatternDark ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw = "patternDark"
-    /\ Computed(Made({}, <<>>, "none"), errors)
+    /\ Computed(Made({}, <<>>, "none"), errors \ Undrawn)
 
 ZoneUnreadable ==
     /\ pc = "projector-frame"
