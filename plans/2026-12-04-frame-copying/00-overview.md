@@ -1,6 +1,6 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
-**Status:** Future (phase 1 merged, `b3a22dc8`; phases 2–4 merged, `6cc63379`; phase 5 merged, `a3c8a8c8`, 2026-12-04; 6–8 Future, waiting on §11's Q7–Q9)   **Last verified against:** `a3c8a8c8` (master)
+**Status:** Future (phase 1 merged, `b3a22dc8`; phases 2–4 merged, `6cc63379`; phase 5 merged, `a3c8a8c8`, 2026-12-04; 6–8 Future, waiting on §11's Q7–Q9)   **Last verified against:** 5ad5a88d (the probes note); `a3c8a8c8` (the rest)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md@e842569c` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (primitive points, then frames), phase 7 (a GC probe) and phase 8 (the preview's drawing) are Future.
@@ -14,6 +14,8 @@ The owner asked (2026-12-04): reduce copying our vectors, then see what tighteni
 - **"Pre-size when the length is known" doesn't apply to PersistentVector** (§9.1): the lever is fewer passes, fewer transients and no boxing, which the prototypes do.
 
 Done, each a commit with its numbers in the message (§4.1): P1 the fit guard thins with primitive indexes (`4102bf8b`); P2 a laser's frame is one join on one transient (`fe5b362c`); P3 the routing indexes each ref's entries by laser, and `zone-index` uses no regex (`8388d065`); P4 static resolvers take three fixed arguments and point updates take primitive doubles (`03cf2de2`, the scorecard's baselines lowered). The probes are in `probes/` (§8.3).
+
+**The probes are deleted** (`ac15eb05`, planning guide rule 11): each `probes/<file>` below reads with `git show ac15eb05^:plans/2026-12-04-frame-copying/probes/<file>`; a new probe runs from scratch outside `plans/`.
 
 The owner answered §11 on 2026-12-04: "go with your recommendations" (§11 has each answer). The stress load stays a probe, not a target (Q3).
 
@@ -341,7 +343,7 @@ The research (`research/phase7-gc/`) timed fresh frames, as the engines get them
   - flags: ZGC as shipped against ZGC with a fixed heap and G1 with `MaxGCPauseMillis=5`; compact headers on the winner; `CompileThresholdScaling` 0.1 against 1.0;
   - judged on tick p99, ticks over 16.7 ms, and pauses. Its verdict sets both flag lists (Q7).
 - **What exists for it:** `show-clock/start!` (`show_clock.clj:403`) and `tick!` (`:293`), `multi-engine/create-engine-for-projector` (`multi_engine.clj:297`), `app/start-test!`, and the fake DAC, the idn-mock-receiver library's `idn-mock.receiver` on `:dev` and the test aliases (`engine_wire_test.clj`, `output_lifecycle_test.clj`; the in-repo fake DAC was deleted in `70b87435`). `output-watch/watch!` (`dev/laser_show/output_watch.clj`) streams one projector for a set time and reports what arrived: no several lasers, no timings. `research/phase7-gc/gc_probe.clj` and its `run_*.sh` are the one-thread matrix above, not this harness; the loads are in `probes/scenarios.clj` and `bench/busy-show/scenarios.clj`.
-- **What must be built** (NEW, in `probes/` like the others): the harness that runs the clock and an engine per laser to `idn-mock.receiver` in test mode, loads the two shows, adds the preview consumer and hiccup threads, records stage times into preallocated arrays and the receiver's arrival times, and a launcher that starts a fresh JVM per configuration with its GC log, interleaved, 20 s warm-up and 120 s measured. It is most of phase 7's work.
+- **What must be built** (NEW, run from scratch outside `plans/`, its numbers in this plan): the harness that runs the clock and an engine per laser to `idn-mock.receiver` in test mode, loads the two shows, adds the preview consumer and hiccup threads, records stage times into preallocated arrays and the receiver's arrival times, and a launcher that starts a fresh JVM per configuration with its GC log, interleaved, 20 s warm-up and 120 s measured. It is most of phase 7's work.
 
 #### Phase 8, Future: the preview's drawing (a probe, Q9)
 
@@ -409,7 +411,7 @@ Invariants:
 ### 8.2 That hold the frames (run on each prototype)
 `laser-show.routing.rig-shows-test` (its golden), `laser-show.routing.zone-shows-test/zone-shows-route-as-recorded-test`, `laser-show.routing.compose-test`, `laser-show.animation.registry-property-test`, `laser-show.animation.fit-guard-test/guard-invariants-test`, `laser-show.services.frame-service-test`, `laser-show.backend.multi-engine-test`, `laser-show.perf.scorecard-test/allocation-scorecard-test`.
 
-### 8.3 Probes (`probes/`, run from the worktree root with `clj -M:mac-arm:dev -i <file>`; add `-J-XX:-DoEscapeAnalysis -J-XX:+UseSerialGC` for counts)
+### 8.3 Probes (deleted in `ac15eb05`, read at `ac15eb05^`; they ran from the worktree root with `clj -M:mac-arm:dev -i <file>`; add `-J-XX:-DoEscapeAnalysis -J-XX:+UseSerialGC` for counts)
 `copy_map.clj` (§1), `guard_probe.clj` (P1), `compose_probe.clj` (P2, P3), `sheets.clj` (`-J-Dsheet.tag=<tag>`: PNGs and digests into `debug-output/sheets/`), `array_branch.clj` (§1.4), `profile_summary.clj` (reads a clj-async-profiler `.txt`).
 
 ### 8.4 Before merging phase 1

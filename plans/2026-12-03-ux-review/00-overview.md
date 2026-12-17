@@ -1,14 +1,14 @@
 # UX review: overview (2026-12-03)
 
-**Status:** Review (2026-12-03)   **Last verified against:** 426648c2
+**Status:** Review (2026-12-03): dark-means-dark and safe-by-default done, honest-status P0 landed; audition, controls-map and honest-status P1–P5 open   **Last verified against:** 5ad5a88d (this header; the body is 426648c2's)
 
 ## Start here
 
 Nine read-only reviews of the whole app, each from one perspective and one persona, ran in parallel against `master` at `426648c2`. They read the code and 62 headless screenshots of the app in test mode (`screens/`, described in `screens/INDEX.md`; nothing reached the network). Between them they report **148 findings: 6 Critical, 52 High, 64 Med, 26 Low**, each with `file:line` and a screenshot where one exists. Every Critical finding, and the High ones the plans lean on, were re-checked in the code by the orchestrator (§3), and the plan writers checked the rest of what they used (§10). Writing the plans turned up one more Critical finding: during BLACKOUT, a show that follows timecode lights the room (§3).
 
-Five features came out on top across perspectives, and each now has a plan written to `.agents/rules/planning-guide.md` (§5): 25 phases in all, each shippable alone. None is started. Each plan opens with the decisions it needs from you, with a ★ recommended answer, and §7 collects the ones that block a plan or cut across several.
+Five features came out on top across perspectives, and each now has a plan written to `.agents/rules/planning-guide.md` (§5): 25 phases in all, each shippable alone. Dark-means-dark and safe-by-default are done (alpha waves 1–2, `f770308f`, `35ca7e51`), and honest-status P0 is on master (`d1f50c93`); audition, controls-map and honest-status P1–P5 are open. Each plan opens with the decisions it needs from you, with a ★ recommended answer, and §7 collects the ones that block a plan or cut across several.
 
-**Next:** your answers to §7, the safety ones first (Q1–Q7c). Then the three phases that close Critical findings: dark-means-dark P1 and P2 (pin today's behaviour, then fix LV-1 and the timecode case) and safe-by-default P1 (RS-1). Then honest-status P1, the band the other plans show their states in. The bugs in §6 can go at any time, each on its own branch with a failing test first.
+**Next:** honest-status P1, the band the other plans show their states in. The bugs in §6 can go at any time, each on its own branch with a failing test first.
 
 What the reviews add to the 2026-11-21 live-performance exploration (`plans/2026-11-21-live-performance-ux/`): that one looked at vibe mode and rig setup and proposed new designs, and none of it is built. This review covers every tab and window, as the app is today, and tests the earlier pain points against today's code. P1, P3, P4, P5, P7 and P8 are still open, and P6 is half fixed. The BLACKOUT label is no longer cut off, and the old tap-tempo, "0 FPS", unsafe-drop and duplicate-id bugs are fixed (04 §1).
 

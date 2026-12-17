@@ -17,7 +17,7 @@ Six read-only reviews ran in parallel on 2026-12-03, one per area, against `4266
   - nothing starts the jar that ships, and the release workflow hasn't run since February (06 #1).
 - **The safety stage holds** (04 § 2.2): it is the last stage, every driver gets sanitized frames, and failures go dark. What leaks is around it (theme T2). No input, saved binding or file can reach the show lock or a safety question today (02 #2, 05 § 2.4), but in-app code can answer a safety question for itself (02 #1).
 - **Next is** the items that wait on § 6. "All ★" is a complete answer, or name the exceptions. Decisions 1–13 unblock the rest of Phase 1. Decision 32 is answered.
-- **Built (2026-12-03), in six lanes** (§ 4), each read twice by a reviewer and fixed. Each lane's brief, `lane-<x>.md` in this folder, has its As built. § 10 says what was built, what was found on the way, and what's left.
+- **Built (2026-12-03), in six lanes** (§ 4), each read twice by a reviewer and fixed. Each lane's brief had its As built; the briefs are deleted, read them at `e842569c` (§ 10). § 10 says what was built, what was found on the way, and what's left.
 
 ## 1. The six reviews
 
