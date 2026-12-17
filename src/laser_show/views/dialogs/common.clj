@@ -155,8 +155,7 @@
 
 (defn dialog-stage
   "The window of dialog-id, shown while it is open, with the main window's stylesheets;
-   its close sends :ui/close-dialog unless :on-close-request. Its props are
-   docs/VISUAL_EDITORS.md § Shared components'."
+   its close sends :ui/close-dialog unless :on-close-request."
   [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
            width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
   (let [modality (or modality :none)

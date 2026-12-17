@@ -31,8 +31,8 @@
 
 (def default-settings
   "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch,
-   and Automation Arm (P4 of plans/2026-12-04-param-automation: a pass
-   records the show's parameter moves too, timeline.param-recording)."
+   and Automation Arm (a pass records the show's parameter moves
+   too, timeline.param-recording)."
   {:count-in 1 :overdub? false :punch? false :automation-arm? false})
 
 (def count-in-choices [0 1 2 4])

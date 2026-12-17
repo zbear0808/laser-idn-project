@@ -1,5 +1,5 @@
 (ns laser-show.output.addons
-  "Output drivers from add-on jars (docs/OUTPUT_DRIVERS.md §4). load-all!
+  "Output drivers from add-on jars. load-all!
    loads them once at startup, each jar under its own parent-first
    classloader, all of an add-on's drivers or none, and returns a status per
    add-on as data; install! stages a jar as <name>.jar.new. Loading this

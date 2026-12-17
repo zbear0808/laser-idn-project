@@ -225,7 +225,7 @@
       (is (svgt-well-made? (:frame (svg/frame-of data))) f))))
 
 (deftest order-starts-near-the-last-end-test
-  (testing "A, then B reversed, then C (contract §1.4)"
+  (testing "A, then B reversed, then C"
     (let [{:keys [frame]} (svg/frame-of (svgt-doc "<path stroke='red' d='M0 0 L1 0'/>"
                                                  "<path stroke='lime' d='M5 0 L2 0'/>"
                                                  "<path stroke='blue' d='M10 0 L11 1 L10 2 Z'/>"))

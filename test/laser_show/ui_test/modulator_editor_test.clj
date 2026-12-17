@@ -448,7 +448,7 @@
     (ui/wait-for! #(= "ACCENT" (shown "#keyframe-restart-on")))))
 
 (deftest fader-type-follows-a-slot-test
-  (testing "the Fader (plans/2026-11-18-vibe-mode/05@f4139d43): on any parameter, it follows fader 1 until told otherwise"
+  (testing "the Fader: on any parameter, it follows fader 1 until told otherwise"
     (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
     (choose! "#modulator-type-amount" (first (filter #(= :macro (:id %)) (items "#modulator-type-amount"))))
     (ui/wait-for! #(= :macro (:type (amount))))
