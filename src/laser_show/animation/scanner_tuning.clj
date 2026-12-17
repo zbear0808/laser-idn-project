@@ -1,6 +1,5 @@
 (ns laser-show.animation.scanner-tuning
-  "Scanner tuning, a laser's frame retimed for its galvos, as
-   plans/2026-12-15-scanner-tuning/01-contract.md §3 says: lit holds at
+  "Scanner tuning, a laser's frame retimed for its galvos: lit holds at
    corners and line ends, dark holds at both ends of a jump, eased dark
    points along it, colours later than positions. Settings in µs, points at
    the laser's scan rate; at 0 the frame is the same. Pure."

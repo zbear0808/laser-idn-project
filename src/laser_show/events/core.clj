@@ -2,8 +2,7 @@
   "The event pipeline: handle-event-pipeline and ordered-pipeline, the
    co-effects and effects maps app/create-app gives cljfx, instance-handler for
    one app instance, dispatch!, and flush! and write-state! for tests and the
-   REPL, all on the one event thread (event-executor). Flow, threads, failures
-   and instances: docs/CLJFX_STATE_MANAGEMENT.md § The event pipeline."
+   REPL, all on the one event thread (event-executor)."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
@@ -815,7 +814,7 @@
         effects))
 
 (def effects
-  "Every effect by key: its thread, payload and reply are docs/CLJFX_STATE_MANAGEMENT.md's.
+  "Every effect by key, each with its own thread, payload and reply.
    None runs for a retired instance's event (but :dev/deliver). A throw is logged and the
    event's other effects run (guard-all), but :state :dev/swap-state :dispatch :dispatch-n's."
   (guard-all

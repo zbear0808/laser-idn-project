@@ -160,7 +160,7 @@
 (defn ext-clock-redraw
   "desc redrawn on the FX thread by (redraw! node snapshot user-data) when the tick, its
    staleness or :user-data changed; :every-ms, :sample-every-interval? and :every-pulse?
-   (a 5-arg call) as docs/VISUAL_EDITORS.md § Clock widgets says. Pass redraw! as a var."
+   (a 5-arg call) choose when. Pass redraw! as a var."
   [{:keys [desc redraw! every-ms sample-every-interval? every-pulse?]}]
   (let [sample? (boolean (and sample-every-interval? every-ms))
         every-pulse? (boolean every-pulse?)]
