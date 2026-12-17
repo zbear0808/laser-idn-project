@@ -392,10 +392,10 @@
    [{:event/type :vibe/move :vibe :vibe-2 :to 0} "Reorder Vibes"]
    [{:event/type :vibe/rename :vibe :vibe-1 :name "Calm"} "Rename Vibe"]
    [{:event/type :vibe/set-color :vibe :vibe-1 :color "#1ABC9C"} "Change Vibe"]
-   [{:event/type :vibe/set-energy :vibe :vibe-1 :energy 4} "Change Vibe"]
    [{:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :col 7 :row 0} "Edit Vibe Cues"]
    [{:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :col 0 :row 3} "Edit Vibe Effects"]
    [{:event/type :vibe/set-option :vibe :vibe-1 :role :hit :key :mode :value :gate} "Change Vibe Option"]
+   [{:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :decay :beats 4.0} "Change Vibe Option"]
    [{:event/type :vibe/make-from-rows} "Make Vibes From Rows"]])
 
 (deftest every-edit-event-is-one-undo-step-test
@@ -600,7 +600,7 @@
           "and Perform's status line, when the vibe switches its FX set on")
       (is (false? (:active? (new-cell (re-entered s1)))))
       (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}))))
-          "Allow audience cells: on at once"))))
+          "Allow audience cues: on at once"))))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -730,7 +730,7 @@
           (is (= :pad (rt (pipeline/run-event pad {:event/type :vibe/clear-control :role :hit}) :held :hit :src))))))))
 
 (deftest unticking-allow-audience-stops-what-plays-test
-  (testing "Allow audience cells unticked: an audience cue stops at once, whichever role plays it (03 §10)"
+  (testing "Allow audience cues unticked: an audience cue stops at once, whichever role plays it"
     (let [crowd {:items [{:type :preset :preset-id :circle}] :target :crowd}
           s0 (-> (starter)
                  (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
