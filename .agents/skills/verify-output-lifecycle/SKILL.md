@@ -127,10 +127,10 @@ The Recorded cell is what the runner compares with. A Recorded break is a known 
 
 **FV7 needs a stall.** `drain!` returns with an engine running only when the lifecycle thread sits between `laser-show.backend.output-runtime/register!` and the `reset!` of `:running?` in `laser-show.backend.streaming-engine/start!` for all of `drain!`'s waits: the rest of the first (`timeout-ms`, 2000 in the app; none for `drain! 0`, the walk's) and all of the second (`CLOSE_MS`, 500 ms; 10 ms in the walk's `drain! 0` with `:interrupt :during`, whose interrupt ends it). No driver call lies in that window (`start!` calls none, C-7), so no driver can cause it; a stop-the-world GC pause stops `drain!`'s thread too, so one pause ends at most the first wait. What can: the OS not scheduling the lifecycle thread while `drain!`'s runs, about 10 ms in the walk on a loaded machine, 2.5 s in the app. With such a stall allowed, or without `stop-lifecycle!`'s second wait, the model breaks P3a again (10 and 9 steps). Rank it low; its fix is cheap.
 
-Sync: `9f2340ee` (`src/` is unchanged from 6f7df0f4 at it, and `docs/OUTPUT_DRIVERS.md` from a0d02b10; move it only after confirming the models describe the code at the new commit, in a commit of its own)
+Sync: `cee7a22c` (`src/` and `docs/OUTPUT_DRIVERS.md` are unchanged from 1bace63d at it; move it only after confirming the models describe the code at the new commit, in a commit of its own)
 
-Covers: `src/laser_show/backend/streaming_engine.clj` (both loops: `streaming-loop` for push and device-paced drivers, `pull-loop` for buffered ones), `src/laser_show/backend/output_runtime.clj`,
-  `docs/OUTPUT_DRIVERS.md` §1.4, §1.6a and §1.7
+Covers: `src/laser_show/backend/streaming_engine.clj` (`streaming-loop` and `pull-loop`), `src/laser_show/backend/output_runtime.clj`,
+  `docs/OUTPUT_DRIVERS.md` §1.4 and §1.6a and §1.7
 
 Bounds: one engine; at most 2 sessions (one reopen); 2 lit frames; `DARK_FRAMES` = 3; one Stop; the status poll any number of times; a driver that is push, device-paced or buffered (`:ready?` and `:buffer-state` exclude each other), with or without `:session-info` (all six are checked). The runtime: one projector, one sync that starts it, at most one Stop command, one `drain!`, whose first wait may end at once (`drain! 0`, or a caller already interrupted) or not (both are checked).
 
