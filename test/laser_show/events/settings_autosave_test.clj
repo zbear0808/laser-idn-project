@@ -1,6 +1,5 @@
 (ns laser-show.events.settings-autosave-test
-  "settings.edn follows this machine's settings (plans/2026-12-13-machine-settings
-   §6): after an event that changes one, the pipeline asks for :settings/write;
+  "settings.edn follows this machine's settings: after an event that changes one, the pipeline asks for :settings/write;
    a show edit or a resize never does, and nothing is written with no file set.
    Events run through the real pipeline; only the write test writes a file."
   (:require [clojure.java.io :as io]

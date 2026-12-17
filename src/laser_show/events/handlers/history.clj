@@ -1,7 +1,6 @@
 (ns laser-show.events.handlers.history
   "Undo, redo and transaction events, and two middlewares: wrap-history
-   (snapshots for undoable edits) and wrap-dirty ([:project :dirty?]). The
-   meta keys and gesture rules: docs/CLJFX_STATE_MANAGEMENT.md § Undo history."
+   (snapshots for undoable edits) and wrap-dirty ([:project :dirty?])."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]

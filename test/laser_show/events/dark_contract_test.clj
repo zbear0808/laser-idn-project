@@ -1,8 +1,7 @@
 (ns laser-show.events.dark-contract-test
-  "plans/2026-12-15-estop-and-blackout/01-contract.md@a6764777 §1, one test per row:
-   what each stop control does, and what may light after it. Each row
-   asserts the contract's column for the code as it is; a phase that changes
-   a row changes its test in the same commit. States go through the real
+  "Stop, E-STOP and BLACKOUT, one test per row: what each stop control does,
+   and what may light after it. Each row asserts what the code does as it
+   is; a change to a row changes its test in the same commit. States go through the real
    pipeline, each :dispatch run inline in the same turn."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]

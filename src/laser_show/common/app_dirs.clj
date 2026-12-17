@@ -50,7 +50,7 @@
 (defn dirs
   "{:app :logs :shows} for os (platform's :os), home, env ({name value}),
    documents? (<home>/Documents is a folder) and app-dir (the laser-show.app-dir
-   property, or nil): plans/2026-12-13-machine-settings/01-contract.md §1."
+   property, or nil)."
   [{:keys [os home env documents? app-dir]}]
   (merge (if (str/blank? app-dir)
            (os-app-and-logs os home env)

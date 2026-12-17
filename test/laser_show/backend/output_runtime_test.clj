@@ -31,7 +31,7 @@
   {:message message})
 
 (deftest timings-are-the-contracts-test
-  (testing "docs/OUTPUT_DRIVERS.md's values, which the app runs with"
+  (testing "the driver contract's values, which the app runs with"
     (is (= 1000 se/REOPEN_MS))
     (is (= 500 se/CLOSE_MS))
     (is (= 1000 se/STOP_JOIN_MS))

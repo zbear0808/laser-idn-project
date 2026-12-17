@@ -20,7 +20,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H17 · LTC from a real source](#h17--ltc-from-a-real-source-p2) | A USB audio interface, an LTC generator (ShowKontrol, Reaper, a timecode WAV), a projector; macOS for the permission step | ☐ |
 | P2 | [H18 · MIDI Clock and MMC from a DAW](#h18--midi-clock-and-mmc-from-a-daw-p2) | Ableton Live or Logic sending MIDI Clock and MMC, on macOS and Windows | ☐ |
-| P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
+| P2 | [H30 · Performance recording on a controller and lasers](#h30--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
 | P2 | [H16 · Smooth visual editors on a real display](#h16--smooth-visual-editors-on-a-real-display-p2) | A desktop with a GPU pipeline (the owner's Windows box first), an IDN DAC and a projector for step 4 | ☐ |
@@ -55,7 +55,7 @@ H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the sa
    The show clock's `STALE_MS` (250 ms, `animation/show_time.clj`) is settled after this check.
 3. **Zones on real projectors.** They are built in code only, and each phase still owes its look on a laser (`plans/2026-11-19-zones/00-overview.md@17e72eab`, its status line and §4):
    - **Z1 · Safety zones** (`plans/2026-11-19-zones/03-phase-z1-safety.md@17e72eab` §9, §13). At low brightness, at 25 and 40 kpps, draw a blocked area. Sweep a line through it, and play a shape that jumps across it. Nothing lights inside the area, and no light bleeds into it where the beam comes back on. The test pattern and Identify work. What bleeds in decides `edge-dwell`, so note it at each rate.
-     - **Overshoot:** at 25, 40 and 60 kpps, a square at the limit and a line that jumps across a blocked area. Note any light past a limit edge at each rate. It decides whether limit edges need a dwell like blocked areas (the owner), and whether `alpha-safety-gaps` P4's 40 000 pts/s warning is the right threshold (`plans/2026-12-13-alpha-safety-gaps/00-plan.md` §7.5).
+     - **Overshoot:** at 25, 40 and 60 kpps, a square at the limit and a line that jumps across a blocked area. Note any light past a limit edge at each rate. It decides whether limit edges need a dwell like blocked areas (the owner), and whether `alpha-safety-gaps` P4's 40 000 pts/s warning is the right threshold (`plans/2026-12-13-alpha-safety-gaps/00-plan.md@5ad5a88d` §7.5).
    - **Z3 · Split lasers and the fit guard** (`plans/2026-11-19-zones/05-phase-z3-routing-core.md@17e72eab` §8, §9, §13; R-1 in `plans/2026-11-19-zones/00-overview.md@17e72eab` §7, first in `plans/2026-11-19-zones-needs/07-plan.md@17e72eab` §8). At 25 and 40 kpps:
      - one laser, with a cue whose first track draws a circle into Left and whose second draws a wave into Right: the circle shows in the left half and the wave in the right, both inside the safety limit. The two images don't flicker or look dim (R-1);
      - a 3,000-point cue with Draw fewer points below it (FIT GUARD, Projectors tab) on and off, then with the Master pulled down and up again: the laser's card stays as it was while the show is dark;
@@ -65,7 +65,7 @@ H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the sa
    - **Z6 · Step grid** (`plans/2026-11-19-zones/08-phase-z6-step-grid.md@17e72eab` §8, §13). A grid with rows Left, Right and Center and 8 steps, Left · rest · Right · rest · Left Right · rest · Center · Left Right Center, at 2 steps a beat. On one laser, Left lights the left half, Right the right half, Left Right the whole laser once, and Center the whole laser; a rest is dark. On four lasers, Left lights the left two, Right the right two, and Left Right all four, once each. Then step it by HIT (Step on: HIT): it moves on each HIT and holds between them.
    - **11 · Zone tap reactions**, vibe Phase 8 (`plans/2026-11-19-zones/11-vibe-phase8-zone-effects.md@17e72eab` §12, §13). With three lasers and a cue drawn into All, Zone hop moves the picture to the next laser on each HIT; it sits on the first until the first HIT. With a cue drawing into Left and Right, Zone swap trades what Left and Right draw on each ACCENT, and the next ACCENT trades it back; with a crowd-scanning laser on one side, a new Zone swap leaves that side out. Zone chase runs the All picture across the lasers, one a beat, while FLASH is held. Each FLASH starts it from the first laser, and it's off once FLASH is let go.
 4. **The IDN config after an outage** (follow-up N11): while streaming, unplug the DAC's network or power-cycle it, then reconnect. The projector shows the stream again, drawn right, without restarting output (`idn/driver.clj` `send-frame!`: a send that fails leaves the channel config due for the next frame).
-5. **Dark on every stop** (`plans/2026-12-13-alpha-safety-gaps/00-plan.md` §7.5). At low power with a beam stop, with a bright still frame lit:
+5. **Dark on every stop** (`plans/2026-12-13-alpha-safety-gaps/00-plan.md@5ad5a88d` §7.5). At low power with a beam stop, with a bright still frame lit:
    - **An empty frame blanks:** press BLACKOUT. The beam is dark within one frame, and the DAC doesn't keep redrawing the last picture. If it does, stop and report: the safer dark is 2 blanked samples (a sanitizer change, the owner's yes).
    - **Dark before close:** Stream → Stop. Dark at once, with no flash. After alpha-safety-gaps P3, a capture (Wireshark, UDP 7255) shows 3 empty frames and then the close pair.
    - **Quit, kill, cable:** quit the app; separately kill -9 the JVM; separately pull the DAC's network cable. Note the time to dark for each: the last two are the DAC's own timeout. Record it with the DAC's model and firmware.
@@ -183,7 +183,7 @@ On a macOS desktop, start the app with `clj -M:mac-arm:laser-show` (`:mac` on an
 
 **If not:** the main window's `:on-close-request` in `views/root.clj`, and `:file/exit` in `events/handlers/menu.clj`.
 
-## H13 · Performance recording on a controller and lasers (P2)
+## H30 · Performance recording on a controller and lasers (P2)
 
 **Why:** performance recording (`plans/2026-12-02-performance-recording/`, merged as `31ba1f0d`, R1's views on `performance-recording/r1-ui`) was tested headless, on a clock ticked by hand and against the loopback fake DAC. Nobody has played a pass on a real controller, judged the overlay and the count-in on a display, or watched a replayed show on lasers. The rules it follows are that folder's `00-overview.md` §7.
 
@@ -268,7 +268,7 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 
 ## H20 · Windows folders with OneDrive (P2)
 
-**Why:** the machine-settings plan (`plans/2026-12-13-machine-settings/`) keeps each machine's files in the OS's app folders and points the choosers at Documents. Windows can redirect Documents to OneDrive, and nothing automated runs on such a machine.
+**Why:** the machine-settings plan (`plans/2026-12-13-machine-settings/@5ad5a88d`) keeps each machine's files in the OS's app folders and points the choosers at Documents. Windows can redirect Documents to OneDrive, and nothing automated runs on such a machine.
 
 On Windows with Documents redirected to OneDrive: the Open and Save As choosers start in the right Documents\LaserShow, and %LOCALAPPDATA%\LaserShow holds rig.edn, recent.edn, settings.edn and addons\.
 
@@ -284,7 +284,7 @@ With a projector streaming: (a) on a touch screen, E-STOP's button held 1 s and 
 
 ## H22 · Diagnostics on each OS (P2)
 
-**Why:** the diagnostics plan (`plans/2026-12-13-diagnostics/`) shows a dialog when start fails and opens the log folder, which headless tests can't see.
+**Why:** the diagnostics plan (`plans/2026-12-13-diagnostics/@5ad5a88d`) shows a dialog when start fails and opens the log folder, which headless tests can't see.
 
 On each OS, in an installed build: (a) make start fail (another app holding the OSC port, with OSC on): the Alert shows the reason with an expandable trace, and the app exits 1 after closing it; (b) Help → Open Log Folder opens the real folder in Finder, Explorer or the Linux file manager, and it holds `laser-show.log`.
 
@@ -292,7 +292,7 @@ On each OS, in an installed build: (a) make start fail (another app holding the 
 
 ## H23 · Installing the alpha (P2)
 
-**Why:** the release-build plan (`plans/2026-12-13-release-build/`) installs each installer on CI and starts it headless, but a CI runner never shows SmartScreen, Gatekeeper or a firewall prompt, and never installs one build over another. INSTALL.md's steps are written from what those prompts should say.
+**Why:** the release-build plan (`plans/2026-12-13-release-build/@5ad5a88d`) installs each installer on CI and starts it headless, but a CI runner never shows SmartScreen, Gatekeeper or a firewall prompt, and never installs one build over another. INSTALL.md's steps are written from what those prompts should say.
 
 On each OS, with the installer downloaded through a browser (so it carries the download mark):
 1. Follow INSTALL.md word for word: on Windows SmartScreen's **More info → Run anyway** and the Defender Firewall prompt (tick Private networks); on macOS **Open Anyway** in Privacy & Security, then the Local Network prompt, and the microphone prompt once an LTC input is picked; on Linux `sudo apt install ./…deb` and the menu entry. Each prompt reads as INSTALL.md says, and **Scan** then finds a DAC (or, without one, the firewall rule is there).
@@ -304,7 +304,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 
 ## H24 · First light on each OS (P1)
 
-**Why:** first-light (`plans/2026-12-13-first-light/`) words what Scan and Check address found, by the OS's reason. Only real networks and OS prompts show whether the words are right.
+**Why:** first-light (`plans/2026-12-13-first-light/@5ad5a88d`) words what Scan and Check address found, by the OS's reason. Only real networks and OS prompts show whether the words are right.
 
 1. **macOS, the packaged app's first Scan:** the Local Network prompt appears. Don't Allow gives "macOS is keeping Laser Show off the local network…"; Allow, then Scan, finds the DAC.
 2. **Windows:** Cancel on the firewall prompt; Scan then finds nothing and **Check address** answers ("…a firewall is probably dropping the scan's answers"). Allowing the app fixes Scan.
@@ -321,7 +321,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 2. Each draws cleanly, without tails at its tight turns, and the laser's card stays at or above its minimum frame rate.
 3. The drift (Phase speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
 
-**If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (H25 and `plans/2026-12-15-scanner-tuning/`); a step in the drift points at `abstract-frame`'s phase.
+**If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (`plans/2026-12-15-scanner-tuning/`, whose P4 adds check H25); a step in the drift points at `abstract-frame`'s phase.
 
 ## H27 · A keystoned Corner Pin (P2)
 
@@ -340,7 +340,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 1. Import `test-resources/svg/club.svg` and play it. The red ring and the white wordmark show, and the blank jumps between strokes stay dark.
 2. Play a Text cue saying "Café Москва Ελλάδα" in NewStroke at size 0.3. The accents read, and no faint line joins two letters.
 
-**If not:** check the preview first. A clean preview with tails on the laser points at scanner tuning (H25).
+**If not:** check the preview first. A clean preview with tails on the laser points at scanner tuning (`plans/2026-12-15-scanner-tuning/`, check H25 once its P4 lands).
 
 ## H29 · Reveal drawing a shape on (P2)
 
@@ -349,7 +349,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 1. Play a Circle with Reveal, its End on a Sawtooth with Min 1 and Max 0, so the circle draws itself on.
 2. No bright dot shows at the moving cut, and the hidden part of the path stays dark.
 
-**If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (H25) fixes it.
+**If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (`plans/2026-12-15-scanner-tuning/`, not built yet) fixes it.
 
 ## H6 · GPU memory after start/stop (P3)
 

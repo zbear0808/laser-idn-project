@@ -1,6 +1,6 @@
 # Cue grid addressing: stable cue ids, the grid a layout over them
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** 2779e7f0 (base ae55a75c)
+**Status:** In progress: P0–P3 built on `alpha/integration3` (`c0e7314d`, `8c911a39`), not merged; P3 is dropped on the merge (G3 changed: the grid grows by itself, `9aab582f`)   **Last verified against:** 5ad5a88d (the plan's citations are 2779e7f0's)
 **Depends on:** 2026-12-12-halve-review/H-1 (P1's timeline steps only), 2026-12-03-dark-means-dark (merge order only)   **Supersedes:** none   **Related findings:** alpha-readiness 04 F7, 05 #13; ux-review 02 BL-1, BL-10, F1, Q15; alpha-readiness 03 A1 (format versions)
 
 Tier 2: it changes saved files (`content.edn`'s `[:chains :cue-chains]` and `[:chains :effect-chains]`, `project-metadata.edn`'s `[:grid]`, `[:config :vibes]` and `[:config :input :trigger-map]`, and a show's recorded items).
@@ -9,7 +9,7 @@ Tier 2: it changes saved files (`content.edn`'s `[:chains :cue-chains]` and `[:c
 
 **Owner (2026-12-13):** every question in this plan is answered ★. **Later the same day, G3 changed to (b)-like: the grid grows by itself** (`plans/2026-12-13-cue-browser/00-plan.md` P1, on master first): an empty row always at the bottom, 8 columns, 4 to 26 rows, no saved size. So P3's `:grid/set-size`, its control (`grid-size-rows`) and `[:grid :size]` don't land: when this plan merges master, the size comes from the layout's last placed row (`extractors/cue-grid-size` over `[:grid :cues]`' slots), and P3 is deleted. Halve review H-1 is not answered: the Shows stack stays, so P1t runs.
 
-Nothing is built. **Next is** the owner's answers to G1–G3 below. Then P0 (the pins), P1, P2 and P3 in order, by one agent, because every phase changes the same state shape and `vibes/refs.clj`. The contract (`01-contract.md`) has the saved-file and binding examples, before and after.
+P0–P3 are built on `alpha/integration3` (lanes `grid-addressing/p0-p3` and `grid-addressing/p2`), not merged into master. **Next is** landing it, with P3's size control deleted as above. The contract (`01-contract.md`) has the saved-file and binding examples, before and after.
 
 **Why now.** The owner has decided that from the alpha on, each saved file carries a format version, and a change keeps a reader for the version before it (brief-plans, 2026-12-13). The file-format-versions plan's Q1 ★ (A) starts that rule at the alpha's first tag, so format 1 can still change freely until then (`plans/2026-12-13-file-format-versions/00-plan.md:198`). **P1 and P2 must land before the alpha is tagged.** Then format 1 is born with cue ids, and no `[col row]` reader is ever needed. If they land after the tag, that plan has to keep a `[col row]` reader for good. If the owner picks that plan's Q1 (B) instead, the rule starts when its P1 merges, and this plan's P1 and P2 should land before that. That edge belongs in that plan, so it isn't stored here.
 

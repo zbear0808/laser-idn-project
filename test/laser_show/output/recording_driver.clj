@@ -1,7 +1,6 @@
 (ns laser-show.output.recording-driver
-  "A driver for tests that records every call made to it
-   (plans/2026-11-19-output-drivers/02@639000ae D1), and checks each call
-   against what the app owes a driver (docs/OUTPUT_DRIVERS.md §1.7). Not a
+  "A driver for tests that records every call made to it, and checks each
+   call against what the app owes a driver. Not a
    -test namespace: tests require it."
   (:require [clojure.test :as test :refer [is]]
             [laser-show.output.api :as api]
@@ -9,9 +8,9 @@
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def clauses
-  "The clauses of docs/OUTPUT_DRIVERS.md §1.7 a recording driver checks, the
+  "The driver contract's clauses a recording driver checks, the
    keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
-   [] after a failed call (§1.4), :c-13 the dark tail before a stop's close."
+   [] after a failed call, :c-13 the dark tail before a stop's close."
   #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers
@@ -159,7 +158,7 @@
     (drained q (get-in rec [:fifo :scan-rate]) now-ns)))
 
 (defn violations
-  "What the app's calls to rec's driver broke of docs/OUTPUT_DRIVERS.md §1.7
+  "What the app's calls to rec's driver broke of the driver contract
    so far, in the order they came: [{:clause :call :session :thread :what} …],
    leaving out the clauses rec was made with in :unchecked."
   [rec]

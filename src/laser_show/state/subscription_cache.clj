@@ -3,7 +3,7 @@
    two generations of generation-size entries. A full young becomes old and the
    old old goes; a hit only in old is copied to young, so what renders use
    outlives a rotation. No use order: a young hit returns the cache, a miss is
-   one assoc. See docs/CLJFX_STATE_MANAGEMENT.md, Cache size."
+   one assoc."
   (:require [clojure.core.cache :as cache]))
 
 (declare ->TwoGenerationCache)

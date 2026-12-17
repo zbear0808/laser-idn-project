@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.browser
-  "The file browser's events (plans/2026-12-13-cue-browser/00-plan.md P3): open or close
+  "The file browser's events: open or close
    it, open folders in its tree and list them (:browser/list), pin and unpin Places
    ([:config :places], kept in settings.edn), open a show from it, and say where a cell
    was saved. None changes the show; a cell dragged in or out is a :grid/* or :effects/* event."

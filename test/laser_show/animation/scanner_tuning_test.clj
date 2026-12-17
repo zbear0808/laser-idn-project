@@ -1,5 +1,5 @@
 (ns laser-show.animation.scanner-tuning-test
-  "Scanner tuning (plans/2026-12-15-scanner-tuning/01-contract.md): settings,
+  "Scanner tuning: settings,
    counts, the frames A-F point by point, and T-1, T-3 to T-8 over generated
    frames, presets and ILDA files. SCANNER_FUZZ_SEED=<n> runs one seed,
    SCANNER_FUZZ_SEEDS=<n> seeds 1 to n; a failure prints its seed and its
@@ -51,7 +51,7 @@
           100000 [10 10 3 7 80]}
          (into {} (for [rate [1000 20000 30000 40000 100000]]
                     [rate ((juxt :shift :corner :line-end :jump-hold :jump) (st/counts contract-settings rate))])))
-      "01-contract §2")
+      "the counts per scan rate")
   (let [high (st/settings {:color-shift-us 2000 :corner-us 2000 :line-end-us 2000 :jump-hold-us 2000 :jump-us 10000})]
     (is (= {:shift 64 :corner 64 :line-end 64 :jump-hold 64 :jump 1000} (st/counts high 100000))
         "holds and the shift at most 64 points; jump time uncapped")))
@@ -78,7 +78,7 @@
 
 (deftest dark-frame-returns-the-frame-test
   (let [dark [[0 0 0 0 0] [0.5 0 0 0 0]]]
-    (is (identical? dark (st/tune dark contract-settings 30000)) "01-contract §4 A: nothing is lit")
+    (is (identical? dark (st/tune dark contract-settings 30000)) "nothing is lit")
     (is (zero? (st/added dark contract-settings 30000))))
   (is (identical? [] (st/tune [] contract-settings 30000)))
   (testing "a point that isn't five finite numbers: left as it is, for the zone and the sanitizer"

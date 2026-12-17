@@ -1,6 +1,6 @@
 # File format versions: stamps on saved files, `:api 1` for add-ons, opaque frames
 
-**Status:** Ready (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
+**Status:** In progress: P3–P5 built on `alpha/integration3` (`94f5ab27`), not merged; P1, P2, P6 not started   **Last verified against:** 5ad5a88d (the plan's citations are ae55a75c's)
 **Depends on:** 2026-12-13-diagnostics/P1 (`common.build-info/version`)   **Supersedes:** none   **Related findings:** alpha-readiness 03 A1, A2, A3, A7; 02 F8 (and F2, F4); 01 F8; frame-copying Q8 (phase 6); 2026-12-13-machine-settings (its `settings.edn`, § Ordering)
 
 Tier 2 (planning guide: saved files 1, outside APIs 3, safety 5). Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `resources/`. The contract is `01-contract.md`. NEW marks anything that doesn't exist yet.
@@ -9,9 +9,9 @@ Tier 2 (planning guide: saved files 1, outside APIs 3, safety 5). Paths are unde
 
 **Owner (2026-12-13):** every question in this plan is answered ★. 
 
-Nothing is built. The owner answered (2026-12-13) that the alpha ends "No Users Yet" for saved files and the add-on API: from the alpha on, each carries a version, and a change keeps a reader for the version before it. This plan builds that, in six phases, and proposes the AGENTS.md and planning-guide text (§9.1, §9.2; the session doesn't edit either until Q1 is answered).
+P3–P5 are built on `alpha/integration3`, not merged; P1, P2 and P6 are not started. The owner answered (2026-12-13) that the alpha ends "No Users Yet" for saved files and the add-on API: from the alpha on, each carries a version, and a change keeps a reader for the version before it. This plan builds that, in six phases, and proposes the AGENTS.md and planning-guide text (§9.1, §9.2; the session doesn't edit either until Q1 is answered).
 
-**Next is** the owner's answers to Q1–Q6 (end of this file). Then P1 (after diagnostics/P1, which adds the version reader), P3 and P4 can run in parallel; P2 follows P1; P5 waits for Q5's yes.
+**Next is** landing `alpha/integration3` (P3–P5), and P1 (diagnostics/P1's version reader, `common/build_info.clj`, is on master); P2 follows P1, and P6 lands with P1's merge.
 
 Read first: `01-contract.md` §1 (the stamp and the status table), then §1 here.
 

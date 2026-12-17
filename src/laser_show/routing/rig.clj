@@ -174,8 +174,8 @@
       [:host host s])))
 
 (defn manual-stable-id
-  "The stable id of a projector of another driver than IDN added by hand
-   (plans/2026-11-19-output-drivers/01@639000ae §5.3): [:manual driver projector-id],
+  "The stable id of a projector of another driver than IDN added by hand:
+   [:manual driver projector-id],
    its own, so a scan never matches it and two never share one."
   [driver projector-id]
   [:manual driver projector-id])

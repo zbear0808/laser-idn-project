@@ -1,6 +1,6 @@
 # Laser & Lighting Protocols Plan (Art-Net, DMX, sACN, SMPTE, MIDI, CITP, OSC, ILDA, NDI, GDTF)
 
-**Status:** In progress: wave 1 built on protocols/integration (P1 S8–S10, P2 S1–S9 and C1–C3, P3a-1–3, P5a 1–3; as-built/), the rest open; (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited and reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** In progress: wave 1 landed on master (`5ef3d8be`: P1 S8–S10, P2 S1–S9 and C1–C3, P3a-1–3, P5a 1–3; as-built/); the rest open, and halve-review H-3 (park or freeze the open phases) awaits the owner; (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); audited 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** 5ad5a88d (the header; the body is e8e8c886's)
 **Depends on:** 2026-12-04-tech-debt/08-device-sessions/A, 2026-12-04-tech-debt/03-input-mapper/P2, 2026-12-03-controls-map, 2026-12-03-dark-means-dark   **Supersedes:** none   **Related findings:** 13-features-registries #4 (F-5, built: `63d229e6`), ux-review 03-timeline-and-sync, ux-review 06-input-mapping IN-7 (§5 feature 5)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `.clj-kondo/` or `plans/`.

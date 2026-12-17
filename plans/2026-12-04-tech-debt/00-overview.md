@@ -1,6 +1,6 @@
 # Tech-debt audit 2026-12-04: overview
 
-**Status:** Review (2026-12-04; status re-checked 2026-12-09, see below)   **Last verified against:** `e842569c` (status table); `70b87435` (everything else)
+**Status:** In progress: 04 P1–2, 09 P1–2, 11 P1–2 and 12 P3 built, 13 done and deleted; 01–03, 05–08, 10 and the rest of 04, 09, 11, 12 open   **Last verified against:** 5ad5a88d (the status table's built rows); `e842569c` (the rest of the table); `70b87435` (everything else)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-03-improvement-review/`. § 3 names the review items each plan builds.
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `.clj-kondo/` or `.github/`.
@@ -19,10 +19,10 @@ Seven read-only reviewers checked every phase against `origin/master` `e842569c`
 | 06 streaming loop | **open** | P3's `create-engines` deletion (`11d68932`); review item 1.3 landed first (sanitize now takes 2 args) | P0–P3; 06.2's wording is stale | answers 06.1–06.4, then P0 (no behaviour change) | f |
 | 07 IDN Hello | partly | most of P1 (`92b9d8a0`, `5ba062b0`, `fec237b8`, `af812cbd`, `2cde1f6f`, `6ebb83ce`); 07.3 and 07.4 answered | the rest of P1 (byte golden, `stream-log-counter`, three dead arities), P2, P3 (the scan still ignores `timeout-ms`) | answers 07.1 and 07.2, then finish P1 | f |
 | 08 device sessions | partly | phase A's shape done differently by `common/worker.clj` (`fe22cae7`), so NEW `input.owner` is moot; § 1.5 deletions; 7 of 8 `link_test` sleeps | A's leftovers (consolidation 04 #17's wrappers, logs), B's rest, C (gamepad sleeps), D (blocked on G1) | rewrite A, then phase C | c |
-| 09 test suite | partly | `test-support.wait` (`517d4ba1`); P1 built (2026-12-12): `test-support.pipeline`, `ui/holds-for!`, `tooltip-text`, `start-test-drag!`, a waiting `assert-no-node!`; P2's tags, controls and macOS `:flaky-mac` report; the replay test on one clock | P3 (UI sleeps), P4's rest, P5 (adopt the helpers), P6, P7 | P5 or P3 | g |
+| 09 test suite | partly | `test-support.wait` (`517d4ba1`); P1 built (2026-12-12): `test-support.pipeline`, `ui/holds-for!`, `tooltip-text`, `start-test-drag!`, a waiting `assert-no-node!`; P2 built (`52bd02ea`, `a42821f7`): tags, controls and macOS `:flaky-mac` report; the replay test on one clock | P3 (UI sleeps), P4's rest, P5 (adopt the helpers), P6, P7 | P5 or P3 | g |
 | 10 event contracts | partly | P0 done (12 types; `d9bea624` answers 10.6) | P1 pin, P2–P4; 104 blocked types now, 31 labels to write | P1 (tests only) | b |
 | 11 subs | partly | P2 done (all 23 dead subs, `3c52f52c`…); 11.4 done; P1 chrome pins and P2's `rig/output-key` pin built (2026-12-12, `0f34d462`, `73a7b632`) | P3 library reads (refresh first: two of its subs are gone and the cache changed); split still Future | P3 | e |
-| 12 view components | **open** | P7's reflection hints; P5's keyframe half is obsolete (`4f228f76`) | P1–P7; T2 added three more toggles with the two-press bug (`header.clj:231`, `:300`, `:62`) | P2 (the toggles) with P1's kondo half | a |
+| 12 view components | partly | P7's reflection hints; P5's keyframe half is obsolete (`4f228f76`); P3 built by show-recovery Q3 (`7ec6bd0f`, `01cdd279`) | P1, P2, P4–P7; T2 added three more toggles with the two-press bug (`header.clj:231`, `:300`, `:62`) | P2 (the toggles) with P1's kondo half | a |
 | 13 lint gates | **done, deleted** (2026-12-12; read it at `5dc9e198`) | everything: kondo's nine info linters at warning, `dev/` linted in its own run, the small fixes | – | – | d |
 
 **Decisions: all answered (the owner, 2026-12-12: "all ★").** Every ★ in § 5 and in each plan's Decisions section is the answer, including the visible changes 01.1–01.3 and the safety-stage yeses 05.5 and 06.2 (each commit that moves those calls carries `Safety-reviewed: owner 05.5 ★` or `06.2 ★`). The four tier-2 questions 06.1, 07.1, 08.1 and 10.1 were answered **No** on 2026-12-09 (AGENTS.md § No Users Yet): a plan's golden pins the behaviour it keeps, not compatibility. 10.7 had no ★: it stays open until 10 P2's pin, as § 5 suggests.

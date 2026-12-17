@@ -1,7 +1,7 @@
 (ns laser-show.idn.reference-test
   "Our IDN encoder, where it sends the same format, and our IDN-Hello
-   parsers against bytes other people's IDN software and hardware sent (agent
-   practices 07 §5.2). Decoding is idn-mock-receiver's (idn-mock.wire), whose
+   parsers against bytes other people's IDN software and hardware sent.
+   Decoding is idn-mock-receiver's (idn-mock.wire), whose
    own reference test reads these fixtures as a DAC does. The fixtures are
    UDP payloads cut from the Uni Bonn Wireshark traces, and each must decode
    to what the traces' document shows (Matthias Frank, \"Understanding IDN:
@@ -9,17 +9,15 @@
    Sources, frames and SHA-256s: test-resources/idn-reference/README.md.
 
    Every expected value is a literal: from the trace, the document, the specs
-   (docs/ILDA-IDN-Stream-rev002.md, docs/IDN-Hello-2022-03-27-draft.md) or
-   Wireshark's IDN dissector (epan/dissectors/packet-idn.c), never one of the
+   (ILDA IDN-Stream rev 002, IDN-Hello draft 2022-03-27) or Wireshark's IDN dissector (epan/dissectors/packet-idn.c), never one of the
    encoder's constants. The fixtures and these literals come from outside
    this repo: don't edit, regenerate or loosen them to make a test pass; stop
    and report the mismatch. A commit that changes them carries an
    Oracle-change: trailer.
 
    Where a trace breaks a spec, idn-mock.reference-test records that
-   producer's deviation (plans/2026-12-02-idn-conformance/00-overview.md@40257272); where the traces and
-   this repo differ, the difference is an open question in
-   plans/2026-12-01-agent-practices-review/as-built/d1.md@40257272. Neither is a
+   producer's deviation; where the traces and
+   this repo differ, the difference is an open question. Neither is a
    tolerance here."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -92,7 +90,7 @@
     (testing "the same words for X, Y, red, green and blue, in the same order"
       (is (= (take 7 (:tags theirs)) (take 7 (:tags mine)))))
     (testing "the eighth word pads the array to 32 bits: VOID, no octet (Stream §3.4.2), or NOP, one
-              ignored octet (§3.4.5). The producer sends VOID and 7-octet samples (as-built d1)"
+              ignored octet (§3.4.5). The producer sends VOID and 7-octet samples"
       (is (= 0x0000 (nth (:tags theirs) 7)))
       (is (contains? #{0x0000 0x4000} (nth (:tags mine) 7))))
     (testing "the producer's duration is ours: 404 samples at its 30 000 pts/s (page 7) take

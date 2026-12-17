@@ -1,6 +1,7 @@
 # Plugins: user code that drives the app
 
 **Written:** 2026-11-24   **Status:** Proposed   **Last verified against:** `7b320b3`
+**Stale citations (checked at 5ad5a88d):** `routing/zone_maps.clj` and `events/handlers/input_mapper.clj` are deleted (the mapper is `input/mapper.clj`); refresh before building.
 **Supersedes / Superseded by:** none
 **Related findings:** review 02 M6 (`plans/2026-11-07-improvement-review/02-events-state.md@e842569c:293-323`: domains as the schema, an optional schema per event; the plugin action catalog is that schema for the events plugins may send). Output drivers (`plans/2026-11-19-output-drivers@639000ae`, built) for the add-on folder and its platform rules. cljfx reactivity `02` (readable show files), `03` (Stop in force), `12` (audience indicators), `32` (explicit snapshot reads) (`plans/2026-11-23-cljfx-reactivity/`). See §7.
 

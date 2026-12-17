@@ -17,7 +17,7 @@ Six read-only reviews ran in parallel on 2026-12-03, one per area, against `4266
   - nothing starts the jar that ships, and the release workflow hasn't run since February (06 #1).
 - **The safety stage holds** (04 § 2.2): it is the last stage, every driver gets sanitized frames, and failures go dark. What leaks is around it (theme T2). No input, saved binding or file can reach the show lock or a safety question today (02 #2, 05 § 2.4), but in-app code can answer a safety question for itself (02 #1).
 - **Next is** the items that wait on § 6. "All ★" is a complete answer, or name the exceptions. Decisions 1–13 unblock the rest of Phase 1. Decision 32 is answered.
-- **Built (2026-12-03), in six lanes** (§ 4), each read twice by a reviewer and fixed. Each lane's brief, `lane-<x>.md` in this folder, has its As built. § 10 says what was built, what was found on the way, and what's left.
+- **Built (2026-12-03), in six lanes** (§ 4), each read twice by a reviewer and fixed. Each lane's brief had its As built; the briefs are deleted, read them at `e842569c` (§ 10). § 10 says what was built, what was found on the way, and what's left.
 
 ## 1. The six reviews
 
@@ -235,7 +235,7 @@ Later, once their decisions are answered:
 - **With or after its PR-T:** 2.9's clip time, in the same `timeline/playback.clj`, whose clip-timing code is now at `:45-64` (it was `:41-60`).
 - 04 QW5 edits `record-render!` (`services/show_clock.clj:102-109`), which R1 and P1 change around. Whichever merges second resolves it.
 
-**Zones revisions** (`plans/2026-12-03-zones-revisions.md`, ZV0–ZV4 merged into master at `22a56806`): they changed `routing/compose.clj`, `routing/targets.clj`, `routing/rig.clj`, `routing/zone_maps.clj`, `vibes/library.clj` and the zone views. Item 1.4 also touches `routing/rig.clj`; the integration branch merged master after them (`38407ccd`) with no conflict, and § 10's checks ran again on that merge.
+**Zones revisions** (`plans/2026-12-03-zones-revisions.md@5ad5a88d`, ZV0–ZV4 merged into master at `22a56806`): they changed `routing/compose.clj`, `routing/targets.clj`, `routing/rig.clj`, `routing/zone_maps.clj`, `vibes/library.clj` and the zone views. Item 1.4 also touches `routing/rig.clj`; the integration branch merged master after them (`38407ccd`) with no conflict, and § 10's checks ran again on that merge.
 
 **Other plans:**
 - CDJ follow gaps: item 1.22; 05 § 2.2 sharpens both gaps.
@@ -293,7 +293,7 @@ Until item 1.7 (decision 11) lands, BLACKOUT keeps its old repeat rule (lane C),
 - a sender that never sends a release (Companion's `/x 1`) gets one BLACKOUT press per session;
 - a `/blackout` without arguments, now a tap, toggles on every message.
 
-Answered elsewhere on 2026-12-03: performance-recording's § 7 (branch `performance-recording/plan` at `87fa1494`, now Ready), and the zones round-4 questions with Q1 (branch `zones-revisions/zv0`, `plans/2026-12-03-zones-revisions.md`).
+Answered elsewhere on 2026-12-03: performance-recording's § 7 (branch `performance-recording/plan` at `87fa1494`, now Ready), and the zones round-4 questions with Q1 (branch `zones-revisions/zv0`, `plans/2026-12-03-zones-revisions.md@5ad5a88d`).
 
 ## 7. Needs hardware or a desktop
 
@@ -340,7 +340,7 @@ None of these is in `plans/2026-11-25-manual-checks.md` yet. Each is proved head
 - `plans/2026-11-07-improvement-review/@e842569c`: its overview and its 02, 03, 05 and 06 files have no Status line. Its row 21 and its open decision on `triggers/` have been stale since `9177b1e3`. This review reconciles every one of its findings, so once you accept this review, rule 11 says delete that folder.
 - 8 plan docs fail `plans_check`'s status words (06 #7, decision 26).
 - `plans/2026-11-19-zones/@e842569c` is built, and its owed checks are H1 step 3. It can go once its `10-questions.md` Q1 has a home.
-- `plans/2026-11-19-zones-needs/00-README.md` still lists `07-plan.md`, which was deleted.
+- `plans/2026-11-19-zones-needs/00-README.md@5ad5a88d` still lists `07-plan.md`, which was deleted.
 - `plans/2026-12-02-encode-garbage.md@e842569c`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md` is current (05 § 2.2).
 - The branch `ci-macos-timing`: two commits are superseded and four are worth landing (06's table; item 3.9).
 - This review and its lanes merged into master through `improvement-review/integration`. The lane branches and worktrees go once CI is green on master.

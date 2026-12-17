@@ -248,8 +248,7 @@
 
 (defn apply-loaded-project
   "state with the show replaced by zip-contents (read-project's; not a show
-   throws), clean, with a new identity, on this machine's rig (D-30): see
-   docs/CLJFX_STATE_MANAGEMENT.md § Opening a show."
+   throws), clean, with a new identity, on this machine's rig."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
