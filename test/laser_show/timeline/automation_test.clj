@@ -231,7 +231,7 @@
 
 (deftest replace-edit-keeps-the-outside-test
   (let [replace (fn [span pts] (automation/edit-points env-pts {:edit :replace :span span :points pts} [0.0 8.0]))]
-    (testing "Delete, the rows of plan §7.13"
+    (testing "Delete: the points in the span go, and its edges keep the curve's values"
       (is (= [[0.0 0.55] [1.0 0.5875] [3.0 0.6625] [4.0 0.7] [8.0 0.55]] (rounded (replace [1.0 3.0] []))))
       (is (= [[0.0 0.55] [2.0 0.625] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] []))))
       (is (= [[0.0 0.55] [8.0 0.55]] (rounded (replace [-4.0 12.0] []))) "clipped to the window, whose points at its edges stay"))
@@ -242,7 +242,7 @@
       (is (= [[0.0 0.55] [2.0 0.625] [5.0 1.0] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] [[1.0 0.3] [5.0 1.4] [7.0 0.2]])))
           "what is outside the span is dropped, a value above 1 is 1")
       (is (= [[0.0 0.55] [2.0 0.625] [2.0 0.6] [4.0 0.7] [8.0 0.55]] (rounded (replace [2.0 4.0] [[2.0 0.6] [4.0 0.7]])))
-          "a new point at an edge the same as the point there goes in once (plan §7.15)")
+          "a new point at an edge the same as the point there goes in once")
       (is (= [[0.0 0.55] [1.0 0.2] [4.0 0.7] [8.0 0.55]]
              (rounded (automation/edit-points env-pts {:edit :replace :span [0.0 4.0] :points [[0.0 0.55] [1.0 0.2]]} [0.0 8.0])))
           "and at the left edge"))
@@ -264,7 +264,7 @@
 
 (deftest move-span-edit-test
   (let [move (fn [o] (automation/edit-points env-pts (assoc o :edit :move-span) [0.0 8.0]))]
-    (testing "the rows of plan §7.12"
+    (testing "a segment, a time selection and selected points, moved in value"
       (is (= [[0.0 0.75] [4.0 0.9] [8.0 0.55]] (rounded (move {:span [0.0 4.0] :by [0.0 0.2]}))) "a segment")
       (is (= [[0.0 0.55] [1.0 0.5875] [1.0 0.6875] [3.0 0.7625] [3.0 0.6625] [4.0 0.7] [8.0 0.55]]
              (rounded (move {:span [1.0 3.0] :by [0.0 0.1] :edges? true})))
@@ -333,7 +333,7 @@
 (defn- off-of [cue] (automation/off-keys cue))
 
 (deftest override-on-edit-test
-  (testing "§7.1a: an automated key edited by hand is overridden"
+  (testing "an automated key edited by hand is overridden"
     (let [x (automation/override-on-edit override-cue e1 [:x-scale])]
       (is (= #{[e1 :x-scale]} (off-of x)) "X scale's envelope")
       (is (= env-pts (get-in x [:items 0 :effects 0 :automation :x-scale])) "the envelope is kept")

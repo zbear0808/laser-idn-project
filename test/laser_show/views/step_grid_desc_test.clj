@@ -64,8 +64,7 @@
     (testing "the rate's words, at each rate"
       (doseq [[rate words] [[0.5 "1 every 2 beats"] [0.25 "1 every 4 beats"] [2.0 "2 a beat"]]]
         (is (= [words] (hints (step-grid-window (assoc-in s0 (steps-path :rate) rate)))) (str "rate " rate))))
-    (testing "the fold says where the rows go on this rig, and asks for the rows it shows, the same after each rate
-              (reactivity plan 37)"
+    (testing "the fold says where the rows go on this rig, and asks for the rows it shows, the same after each rate"
       (let [rows (atom [])
             sub-ctx fx/sub-ctx
             s (-> s0

@@ -1,5 +1,5 @@
 (ns laser-show.views.components.osc-settings-test
-  "The OSC card's controls, as its description says (reactivity plan 09):
+  "The OSC card's controls, as its description says:
    the port field applies its text on Enter or when it loses focus, and
    Start Server asks for the port that is set when it is handled."
   (:require [cljfx.api :as fx]

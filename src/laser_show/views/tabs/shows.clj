@@ -3,7 +3,7 @@
    (+ New Show, the search and its scope, the count, incoming MIDI
    timecode) over the table (views/components/show_table.clj). The preview
    stays beside it (views/root.clj). ⌘F goes to the search; ⌘N stays File >
-   New (06 P7)."
+   New."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]

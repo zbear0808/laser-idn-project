@@ -237,7 +237,7 @@
            (mapv :value (get-in dialog [:choice :options])))
         "every target the pickers list (All first, the automatic groups, each laser, your other groups by name), and Nothing; never the group itself")
     (is (= {:event/type :zone-groups/remove :group-id :group-balcony} (:confirm-event dialog))))
-  (testing "zones plan Z4: a column default and the show's name it too, and can be sent elsewhere"
+  (testing "a column default and the show's name it too, and can be sent elsewhere"
     (let [dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove
                                               :group-id :group-balcony
                                               :state (-> balcony-state

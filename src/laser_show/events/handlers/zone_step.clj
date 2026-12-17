@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.zone-step
-  "The Zone step key (07 §7.3): :zone-step/press bumps the :zone-step
+  "The Zone step key: :zone-step/press bumps the :zone-step
    pulse that steps and modulators can step or restart on, skipped in
    E-STOP; :zone-step/pointer is the STEP pad's press, and
    :zone-step/clear-control forgets its keys."

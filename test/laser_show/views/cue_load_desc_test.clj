@@ -56,7 +56,7 @@
         s (warned s0 [7 3] (clock-warning s0 false))]
     (is (= "⚠" (:text (desc/by-id (desc/main-window s :grid) "grid-cell-warning-7-3"))))
     (is (nil? (desc/by-id (desc/main-window (unwarned s) :grid) "grid-cell-warning-7-3"))
-        "while it plays only (Q-Z3-3 A): the clock drops the warning when the cue stops")))
+        "while it plays only: the clock drops the warning when the cue stops")))
 
 (deftest cue-editor-names-the-laser-and-the-heaviest-item-test
   (let [s0 (desc/run (playing-a-ring-at-h4) {:event/type :cue-chain/open-editor :col 7 :row 3})

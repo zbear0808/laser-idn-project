@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.timecode-settings-test
-  "Settings → Timecode (protocols plan P2, S6). No audio line and no MIDI:
+  "Settings → Timecode. No audio line and no MIDI:
    the LTC inputs come as the device worker's :timecode/ltc-listed would
    bring them, the readout from a written [:backend :timecode], as the
    show clock's status writes it."

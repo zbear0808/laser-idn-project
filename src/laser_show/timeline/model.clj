@@ -578,7 +578,7 @@
 
 (defn content-end
   "End of the last clip, main lane or take lane, or of any take's span, in
-   beats (0 for an empty cue): a show's length counts its takes (Q-T4)."
+   beats (0 for an empty cue): a show's length counts its takes."
   [cue]
   (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
 

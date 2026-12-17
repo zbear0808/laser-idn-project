@@ -115,7 +115,7 @@
         (let [canvas (ui/query "#timeline-canvas")
               claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) id)))]
           (is (every? claims? [:left :right :delete :back_space :space :escape :enter])
-              "Enter comps a lane's range (PR-T P-14)")
+              "Enter comps a lane's range")
           (is (not-any? claims? [:up :down :a :d]) "only horizontal nudges; Select All and Duplicate are chords"))
         (ui/press! robot javafx.scene.input.KeyCode/DELETE)
         (ui/wait-for! #(= count-before (count (get-in (state/get-raw-state) items-path))))

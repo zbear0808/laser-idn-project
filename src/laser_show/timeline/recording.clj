@@ -26,7 +26,7 @@
    :fader-1 "Fader 1" :fader-2 "Fader 2"})
 
 (def fader-slots
-  "The fader roles (P2) and the slot each samples."
+  "The fader roles and the slot each samples."
   {:fader-1 :slider-1 :fader-2 :slider-2})
 
 (def default-settings
@@ -117,7 +117,7 @@
 
 (defn voice-entry
   "What a voice-start entry says of voice v's {:cell :run :mode} in state:
-   the cue as it is now (a reference), its resolved target (never nil: S-1)
+   the cue as it is now (a reference), its resolved target (never nil)
    and the vibe it played for."
   [state v {:keys [cell run mode]}]
   (let [cue (get-in state [:chains :cue-chains cell])

@@ -230,12 +230,12 @@
   (:target-steps (rewrite-target-steps {:target-steps ts} replacements)))
 
 (deftest steps-replacements-preserve-order-and-rests-test
-  (testing "28 §7.2: a swap, one lookup per original ref"
+  (testing "a swap, one lookup per original ref"
     (let [swap {:auto.laser/a :auto.laser/b :auto.laser/b :auto.laser/a}
           ts {:rows [:auto.laser/a :auto.laser/b] :steps [[:auto.laser/b] [] [:auto.laser/a]]}]
       (is (= {:rows [:auto.laser/b :auto.laser/a] :steps [[:auto.laser/a] [] [:auto.laser/b]]} (steps-after ts swap)))
       (is (= ts (steps-after (steps-after ts swap) swap)) "applied twice, it swaps back: not idempotent")))
-  (testing "28 §7.3: merged and cleared, the rhythm kept"
+  (testing "merged and cleared, the rhythm kept"
     (is (= {:rows [:group-kept :auto/center] :steps [[:group-kept :auto/center] [:group-kept] [] []]}
            (steps-after {:rows [:group-old :auto/center :group-kept :group-gone]
                          :steps [[:auto/center :group-kept] [:group-old :group-gone] [:group-gone] []]}
@@ -274,7 +274,7 @@
   (get-in (first (map-stage-refs [(reroute table)] replacements)) [:params :table]))
 
 (deftest reroute-table-rename-and-clear-test
-  (testing "§7: a Reroute's table is a ref place, its keys and its values"
+  (testing "a Reroute's table is a ref place, its keys and its values"
     (is (= {:lasers :all :auto/left :lasers} (table-after {:beams :all :auto/left :beams} {:beams :lasers})) "a rename")
     (is (= {:b :auto/odd} (table-after {:a :all :b :auto/odd} {:a :b})) "renamed onto a key it has: the existing entry wins")
     (is (= {} (table-after {:beams :all :auto/left :beams} {:beams nil})) "a clear takes every entry naming it"))
@@ -384,7 +384,7 @@
     (is (= #{[0 0]} (refs/cues-using (get-in state [:chains :cue-chains]) :group/front)) "a row is a use")
     (is (= #{:s1} (refs/shows-using (get-in state [:chains :shows]) :group/front)) "a show's too")
     (is (= #{:group/front :auto/right} (refs/cue-refs {:target-steps ts})) "its refs, and no :all: steps are its own target")
-    (testing "§ 7: a deleted group leaves its rows and steps"
+    (testing "a deleted group leaves its rows and steps"
       (let [after (refs/replace-refs state {:group/front nil})]
         (is (= {:rows [:auto/right] :steps [[] [:auto/right]] :rate 2.0} (get-in after [:chains :cue-chains [0 0] :target-steps])))
         (is (= {:rows [:auto/right] :steps [[] [:auto/right]] :rate 2.0} (get-in after [:chains :shows :s1 :target-steps])))))

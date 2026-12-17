@@ -111,7 +111,7 @@
       (is (nil? (rk-apply/tempo-difference (assoc aligned-show :timeline/tempo-bpm 126.0) infinite))))))
 
 (deftest anchor-for-hand-aligned-show-test
-  (testing "Q-3: tc-start minus its whole hour"
+  (testing "tc-start minus its whole hour"
     (let [out (rk-apply/apply-import {:s aligned-show} [(row 0 strobe {:show-id :s})] {})]
       (is (= 120.0 (get-in out [:shows :s :show/anchor-ms])))
       (is (= 3600.12 (get-in out [:shows :s :timeline/tc-start])) "tc-start untouched without a scheme")))
@@ -173,7 +173,7 @@
               (row 2 (dissoc ghosts :bpm) {:show-id :free})
               (row 3 strobe :skip)]
         out (rk-apply/apply-import shows rows {:new-key-fn keys-from :timecode {:scheme :djlink}})]
-    (testing "RK-8: the chosen shows with a track and a BPM follow the CDJs"
+    (testing "the chosen shows with a track and a BPM follow the CDJs"
       (is (= :djlink (get-in out [:shows :s :timeline/chase])))
       (is (= :djlink (get-in out [:shows [:new 0] :timeline/chase])))
       (is (= 3600.12 (get-in out [:shows :s :timeline/tc-start])) "the TC start is kept"))

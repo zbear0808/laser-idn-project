@@ -1,5 +1,5 @@
 (ns laser-show.routing.rig-check-test
-  "Check rig's rows (safe-by-default P4): one fixture per kind, the order,
+  "Check rig's rows: one fixture per kind, the order,
    and every fix an event the app routes that takes its row away."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig-check :as rig-check]

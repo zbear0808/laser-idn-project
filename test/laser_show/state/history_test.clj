@@ -61,7 +61,7 @@
       (is (false? (history/document-roots-identical? with-rig (edit with-rig))))
       (is (true? (history/undoable-changed? (doc with-rig) (doc (edit with-rig)))) "undoable")
       (is (false? (history/persisted-changed? (doc with-rig) (doc (edit with-rig))))
-          "but not an unsaved change: the rig file saves itself (zones plan ZR)"))))
+          "but not an unsaved change: the rig file saves itself"))))
 
 (deftest rig-edit-is-undoable-but-not-unsaved-test
   (let [clean (history/mark-clean sample-state)]
@@ -467,11 +467,11 @@
     (is (true? (history/undoable-changed? (doc s) (doc edited))))
     (is (true? (history/persisted-changed? (doc s) (doc edited))))
     (is (= (:vibes (:config s)) (:vibes (:config (history/restore-document edited (doc s))))) "undo brings it back")
-    (testing "what the engine is doing is not a document root (probe v3)"
+    (testing "what the engine is doing is not a document root"
       (is (history/document-roots-identical? s (assoc-in s [:vibe-runtime :current] :vibe-1))))))
 
 (deftest column-targets-are-undoable-test
-  (testing "zones plan Z4: a grid column's default target and the show's are show content"
+  (testing "a grid column's default target and the show's are show content"
     (let [clean (history/mark-clean sample-state)]
       (doseq [[label edit] [["a column's default" #(assoc-in % [:grid :column-targets] {2 :auto/left})]
                             ["the show default" #(assoc-in % [:config :default-target] :auto/right)]]]

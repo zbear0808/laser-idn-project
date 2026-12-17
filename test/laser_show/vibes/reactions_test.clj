@@ -59,7 +59,7 @@
                 nil))))))))
 
 (deftest templates-are-identity-at-rest-test
-  (testing "invariant 11: until its source's first press each template leaves the frames as they are, to within 1e-9"
+  (testing "until its source's first press each template leaves the frames as they are, to within 1e-9"
     (let [plain (render nil)]
       (doseq [{:keys [kind into]} reactions/templates
               :when (not= :flash-fx into)

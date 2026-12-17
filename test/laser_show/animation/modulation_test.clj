@@ -791,7 +791,7 @@
 (defn- at [cfg ctx] (mod/resolve-param cfg (mod/make-context ctx)))
 
 (deftest make-context-carries-pulses-test
-  (testing "probe v13 turned around: a :pulses key on a timing context reaches every modulator"
+  (testing "a :pulses key on a timing context reaches every modulator"
     (let [ctx (-> cue-ctx (assoc :input-values {[:midi 0 1] 0.5}) (with-press :hit 0.5 :count 3))
           pulses (:pulses ctx)]
       (is (= pulses (:pulses (mod/make-context ctx))))
@@ -814,7 +814,7 @@
       (is (approx= 0.0 (at swing cue-ctx) 1e-9) "no HIT yet: at rest, though its cue is 9 beats in")
       (is (approx= 30.0 (at swing (with-press cue-ctx :hit 0.5)) 1e-9) "half a beat after a HIT: the top of the swing")
       (is (approx= 0.0 (at swing (with-press cue-ctx :hit 1.0)) 1e-9) "a beat after it: at rest again"))
-    (testing "probe v15 turned around: a Decay on an effects-grid cell fires on each HIT"
+    (testing "a Decay on an effects-grid cell fires on each HIT"
       (let [decay {:type :decay :min 1.0 :max 1.5 :duration 1.0 :time-unit :beats :decay-curve :exp}
             grid (cue-timing/get-global-timing-context (assoc (cue-timing/reset-global-clock {}) :accumulated-beats 8.0
                                                          :accumulated-ms 4000.0 :effective-beats 8.0)
@@ -838,17 +838,17 @@
 (deftest restart-on-random-gives-a-new-value-per-press-test
   (let [cfg {:type :random :min 0.0 :max 1.0 :period 1.0 :time-unit :beats :loop-mode :once :once-periods 1.0}
         restarted (cue-timing/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0} 120.0)]
-    (testing "probe v16: today every restart of a once-mode random lands on the same value"
+    (testing "today every restart of a once-mode random lands on the same value"
       (is (= 1 (count (set (repeatedly 5 #(at cfg restarted)))))))
     (testing "with Restart on, a different value after each press"
       (let [presses #(mapv (fn [n] (at (assoc cfg :restart-on :hit) (with-press cue-ctx :hit 0.0 :count n))) (range 1 6))
             vals (presses)]
         (is (= 5 (count (set vals))))
         (is (every? #(<= 0.0 % 1.0) vals))
-        (is (= vals (presses)) "invariant 8: the same press count, the same value")))))
+        (is (= vals (presses)) "the same press count, the same value")))))
 
 (deftest restart-on-own-is-unchanged-test
-  (testing "invariant 3: a saved modulator without :restart-on, or with :own, evaluates exactly as before"
+  (testing "a saved modulator without :restart-on, or with :own, evaluates exactly as before"
     (let [pressed (-> cue-ctx (with-press :hit 0.25) (with-press :vibe 1.5))]
       (doseq [cfg [{:type :sine :min 0.0 :max 1.0 :period 3.0}
                    {:type :triangle :min -1.0 :max 1.0 :period 2.0 :loop-mode :once}
@@ -875,7 +875,7 @@
                    1e-9)))))
 
 (deftest macro-default-when-unseen-test
-  (testing "R-6: a fader nobody moved reads 0.0 in the store (probe v9), so until it moves the Fader sits at :default"
+  (testing "a fader nobody moved reads 0.0 in the store, so until it moves the Fader sits at :default"
     (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {:input-values {}})) "unseen: full")
     (is (= 1.0 (at {:type :macro :slot :slider-2 :min 0.5 :max 1.5 :default 0.5} {:input-values {}})) "neutral until moved")
     (is (= 0.0 (at {:type :macro :slot :slider-2 :min 0.0 :max 1.0} {:input-values {}})) "no :default: 0.0")

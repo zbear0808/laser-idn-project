@@ -3,7 +3,7 @@
    UDP point protocol for bridges, and the built-in :lsps driver that speaks
    it, the reference driver for add-on authors. Each frame goes out as
    big-endian datagrams with a 24-byte header, then one CLOSE packet; with
-   :listen-replies? on, the bridge's replies (§3.7) feed buffer-state. The registry registers driver when it loads."
+   :listen-replies? on, the bridge's replies feed buffer-state. The registry registers driver when it loads."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
@@ -39,7 +39,7 @@
   65507)
 
 (def ^:const REPLY_STALE_MS
-  "A reply older than this leaves the queue unknown (§3.7)."
+  "A reply older than this leaves the queue unknown."
   1000)
 
 (def ^:private ^:const REPLY_RETRY_MS 50)
@@ -62,7 +62,7 @@
   100)
 
 (def fields
-  "The settings a projector with this driver has (01 §5.4)."
+  "The settings a projector with this driver has."
   [{:key :host :label "Host" :type :host :required? true :summary? true
     :hint "The computer the bridge runs on, e.g. 127.0.0.1"}
    (assoc fields/port :default DEFAULT_PORT :summary? true)
@@ -294,7 +294,7 @@
       reply)))
 
 (defn buffer-state
-  "The bridge's queue from its latest reply as a :buffer-state map (§3.7),
+  "The bridge's queue from its latest reply as a :buffer-state map,
    drained since, plus frames sent after the echoed one; nil without a reply
    newer than REPLY_STALE_MS whose echoed frame was recently sent."
   [session now-ns]

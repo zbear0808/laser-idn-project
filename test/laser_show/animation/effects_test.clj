@@ -396,7 +396,7 @@
 
 (deftest one-context-per-chain-test
   (let [frame (make-test-frame [-0.5 0.0 0.5])]
-    (testing "three modulated parameters share the chain's one context (04 §7, invariant 3)"
+    (testing "three modulated parameters share the chain's one context"
       (is (= {:make-context 1 :make-base-context 0}
              (contexts-built #(effects/apply-effect-chain frame three-modulated-params half-a-beat-in)))))
     (testing "per-point parameters without a compiled form share one base context"
@@ -718,7 +718,7 @@
                         :keyframes [{:position 0.0 :params {k v}} {:position 1.0 :params {k v}}]}})
 
 (deftest automated-param-table-test
-  (testing "plan §7.2: what a parameter gets"
+  (testing "what a parameter gets: the curve, over a modulator, or its own value"
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7)) clip-ctx))))
     (is (close? 0.5 (:x-scale (params-got (scale-fx {:x-scale {:type :sine :min 0.5 :max 2.0 :period 4}} (envelope :x-scale 0.55))
                                           clip-ctx)))

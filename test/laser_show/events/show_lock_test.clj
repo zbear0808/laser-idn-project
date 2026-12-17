@@ -133,7 +133,7 @@
             "unlocked, it is a real edit")
         (let [effects (handle (lock s0) event)
               s (:state effects)]
-          (is (= (lock s0) (without-notices s)) "invariant 1: locked, the only change is the notice")
+          (is (= (lock s0) (without-notices s)) "locked, the only change is the notice")
           (is (= {:text (show-lock/refused-text (:event/type event)) :event (:event/type event)}
                  (get-in s [:ui :show-lock-notice])))
           (is (= (show-lock/notice-text (:event/type event)) (get-in s [:ui :notice :text])) "the status bar says it too")
@@ -261,7 +261,7 @@
           unlocked (run refused {:event/type :vibe/set-show-lock :locked? false})]
       (is (some? (get-in refused [:ui :show-lock-notice])))
       (is (= (assoc-in refused [:ui :show-lock-notice] nil) (assoc-in unlocked [:ui :show-lock?] true))
-          "invariant 2: unlocking changes the flag and the notice, nothing else")
+          "unlocking changes the flag and the notice, nothing else")
       (is (nil? (get-in unlocked [:ui :show-lock-notice])))
       (is (nil? (get-in (run unlocked {:event/type :grid/clear-cell :col 0 :row 0}) [:chains :cue-chains [0 0]]))
           "and the edit works again"))))
@@ -298,7 +298,7 @@
         files (persistent/project-files locked)
         found (atom #{})]
     (cwalk/postwalk #(do (when (#{:show-lock? :show-lock-notice :ui} %) (swap! found conj %)) %) files)
-    (is (empty? @found) "invariant 3: no [:ui] in the project's files")
+    (is (empty? @found) "no [:ui] in the project's files")
     (is (false? (get-in (persistent/apply-loaded-project (starter) files "/tmp/show.zip") [:ui :show-lock?]))
         "a project opened (while unlocked: Open is refused while locked) starts unlocked")
     (is (false? (get-in (domains/build-initial-state) [:ui :show-lock?])) "and the app starts unlocked")))
@@ -316,7 +316,7 @@
           (is (= {:event/type :file/exit :force? true} (get-in effects [:project/save :on-saved]))))))))
 
 (deftest held-key-releases-after-the-lock-test
-  (testing "invariant 8: a key and a pad held when the lock goes on still let go"
+  (testing "a key and a pad held when the lock goes on still let go"
     (let [s0 (starter)
           held (-> s0
                    (run {:event/type :vibe/press :role :hit :input-time 1000} 1000)
@@ -645,7 +645,7 @@
 
 (deftest locked-steps-edits-are-refused-test
   (let [s0 (history/mark-clean (starter))]
-    (testing "a cue's steps' own edits are refused with their label (zones plan Z6)"
+    (testing "a cue's steps' own edits are refused with their label"
       (let [k [6 2]
             s1 (-> s0
                    (assoc-in [:chains :cue-chains k] {:items []})

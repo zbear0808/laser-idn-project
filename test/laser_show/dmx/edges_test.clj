@@ -1,7 +1,6 @@
 (ns laser-show.dmx.edges-test
   "A universe's bytes become control changes for the channels that moved and
-   presses and releases by hysteresis (on at 128 or more, off at 64 or less;
-   Q-PR-3-b ★). Channels are 1-based."
+   presses and releases by hysteresis (on at 128 or more, off at 64 or less). Channels are 1-based."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.dmx.edges :as edges]))
 

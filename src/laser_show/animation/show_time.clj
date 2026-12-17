@@ -54,7 +54,7 @@
                  :automation {:refs {show-key {slot v}} :overridden {show-key
                  #{:look slot}}} (what an operator's input or a fader move
                  handed back to the live vibe and faders, and where each fader
-                 was when its show began, 04 §7.7)
+                 was when its show began)
                  :routing-cache {:inputs :routing}}, the last routing and what it
                  was worked out from, routing.rig/cached-routing). Only the show
                  clock thread writes it (show-clock/tick! in tests)."}

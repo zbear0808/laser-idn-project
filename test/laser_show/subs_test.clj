@@ -106,7 +106,7 @@
                      (fx/swap-context assoc-in [:chains :cue-chains [0 0] :name] "Renamed")
                      (status-write))]
         (is (identical? before (fx/sub-ctx ctx' subs/effect-cell-display-data 0 0)))))
-    (testing "what a cell stores, on or off, and whether it holds anything (plan 11 §7)"
+    (testing "what a cell stores, on or off, and whether it holds anything"
       (let [P {:effect-id :reroute :params {:table {}}}
             cells {[1 0] {:name "Old" :items []}
                    [2 0] {:items [{:type :group :items []}]}
@@ -155,7 +155,7 @@
     (is (false? (fx/sub-ctx (context base-state) subs/effects-grid-empty?)))
     (is (false? (fx/sub-ctx (context (assoc-in base-state [:chains :effect-chains [0 0] :active?] false))
                             subs/effects-grid-empty?))))
-  (testing "the Master alone doesn't count: a new project's grid is still a fresh one (05 §11)"
+  (testing "the Master alone doesn't count: a new project's grid is still a fresh one"
     (let [mastered (starter/apply-starter-effects (domains/build-initial-state))
           empty? #(fx/sub-ctx (context %) subs/effects-grid-empty?)]
       (is (true? (empty? mastered)))
@@ -168,7 +168,7 @@
           "with another effect in its own chain")
       (is (false? (empty? (assoc-in mastered [:chains :effect-chains [0 3] :items 0 :params :amount] 0.5)))
           "its Intensity on a fixed amount: an effect cell like any")
-      (testing "a disabled effect is a stored one (plan 11 §7)"
+      (testing "a disabled effect is a stored one"
         (is (false? (empty? (update-in mastered [:chains :effect-chains [0 3] :items] conj {:effect-id :scale :enabled? false})))
             "a disabled effect beside the Master")
         (is (false? (empty? (assoc-in mastered [:chains :effect-chains [0 3] :items 0 :enabled?] false)))
@@ -297,7 +297,7 @@
         (is (false? (held? none)))
         (is (false? (held? (after none :transport/stop))))
         (is (zero? (held (after none :transport/stop))))))
-    (testing "plan 03 example 2: the end of a held cue after Stop leaves the other held, until Play"
+    (testing "the end of a held cue after Stop leaves the other held, until Play"
       (let [two (update-in playing-state [:playback :active-cues] dissoc [0 1])
             stopped (after two :transport/stop)
             end {:event/type :show-clock/cue-ended :cell [0 0] :run #uuid "00000000-0000-0000-0000-000000000001"

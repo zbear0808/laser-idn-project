@@ -106,7 +106,7 @@
 (defn- axis [controller control value] [:control-change :gamepad controller control value])
 
 (deftest slow-sweep-reaches-the-fast-store-test
-  (testing "§7 case 1: a sweep in steps under the threshold is sent each time it is past it
+  (testing "a sweep in steps under the threshold is sent each time it is past it
             from the value last sent"
     (through-mapper
      (fn [app-events]
@@ -143,7 +143,7 @@
            sent (mapv #(mapv fields %) passes)]
        (is (= [(axis 0 :left-x 0.6) (axis 0 :trigger-left 0.0)] (sent 0))
            "connected: controller 0's stick at 0.600 and its trigger at rest are sent")
-       (testing "§7 case 2: 0's stick jitters round 0.600, 0.008 between readings, and is never
+       (testing "0's stick jitters round 0.600, 0.008 between readings, and is never
                  sent; each other axis is, once past the threshold from its own last value"
          (is (= [[] [(axis 1 :left-x 0.506)] [(axis 0 :right-x 0.494)] [(axis 0 :trigger-left 0.0051)] []]
                 (subvec sent 1))
@@ -160,7 +160,7 @@
                           ((juxt :type :channel :control :value) e)
                           ((juxt :type :id) e)))]
     (doseq [[label gone reads] [["unplugged twice" {} 5] ["switched off twice" :disabled 3]]]
-      (testing (str "§7 case 3, " label ", the B button held and the trigger at rest")
+      (testing (str label ", the B button held and the trigger at rest")
         (through-mapper
          (fn [app-events]
            (store/set-continuous-value! [:gamepad 0 :left-x] 0.3)

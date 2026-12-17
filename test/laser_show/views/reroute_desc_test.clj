@@ -7,7 +7,7 @@
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
 (deftest footer-has-no-pattern-chip-test
-  (testing "a cue's steps are its Target menu's (target steps P2): the footer has no Pattern chip"
+  (testing "a cue's steps are its Target menu's: the footer has no Pattern chip"
     (let [state (desc/run (desc/starter-state) {:event/type :cue-chain/open-editor :col 0 :row 0})
           tree (desc/render (desc/context state) {:fx/type cue-editor/cue-chain-editor-dialog})]
       (is (nil? (desc/by-id tree "pattern-chip-cue")))

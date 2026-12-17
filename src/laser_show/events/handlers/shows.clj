@@ -1,7 +1,7 @@
 (ns laser-show.events.handlers.shows
   "The timeline show library's events: new shows (one copied from a cue),
-   opening the editor, playing by hand (one at a time, TS-9), a trigger's
-   toggle (TS-11), a show's sync (Off, Timecode, CDJ) and the Shows table
+   opening the editor, playing by hand (one at a time), a trigger's
+   toggle, a show's sync (Off, Timecode, CDJ) and the Shows table
    (edits, Duplicate, Delete, search, sort, selection). Shows at [:chains
    :shows id], tab state at [:ui :shows]; a missing show changes nothing."
   (:require [clojure.string :as str]

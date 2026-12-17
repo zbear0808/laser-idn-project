@@ -4,7 +4,7 @@
             [laser-show.timeline.playback :as playback]))
 
 (deftest clip-timing-ctx-test
-  (testing "plan §7.2: BPM 120, absolute beat 18, clip start 16"
+  (testing "BPM 120, absolute beat 18, clip start 16"
     (let [ctx (playback/clip-timing-ctx {:accumulated-beats 18.0 :effective-beats 18.0 :phase-offset 0.0
                                          :accumulated-ms 9000.0 :time-ms 9000.0}
                                         {:timeline/start 16.0} 120.0)]
@@ -88,7 +88,7 @@
 (defn- beats [pb] (get-in pb [:active-cues [0 0] :accumulated-beats]))
 
 (deftest apply-chase-examples-test
-  (testing "plan §7.2 (on the show clock's chase map, which has no :playing?)"
+  (testing "timecode chased, active from beat 0 (on the show clock's chase map, which has no :playing?)"
     (is (nil? (beats (chase {} {:state :running :seconds 3599.0}))) "before beat 0: inactive")
     (let [pb (chase {} {:state :running :seconds 3605.48})]
       (is (< (Math/abs (- 10.96 (beats pb))) 1e-9))
@@ -127,7 +127,7 @@
     (is (= pb (playback/apply-chase pb cues {:state :stopped :seconds nil} 120.0 0)))))
 
 (deftest intent-owner-and-source-version-test
-  (testing "who holds a cell, in the words the chase reports and their handler share (reactivity plan 15)"
+  (testing "who holds a cell, in the words the chase reports and their handler share"
     (is (= :none (playback/intent-owner nil)))
     (is (= [:run :r] (playback/intent-owner {:run :r :timeline? true :start-beat 0.0})))
     (is (= [:chase :k] (playback/intent-owner {:chasing? true :timeline? true :chase-id :k})))
@@ -185,7 +185,7 @@
         (str (pr-str bad) " reads as no anchor: beat 0 at the track's start, as the Sync panel shows it"))))
 
 (deftest djlink-beat-test
-  (testing "00 §7, every row: bpm 128, anchor 120 ms, length 512"
+  (testing "a deck's position as a show beat: bpm 128, anchor 120 ms, length 512"
     (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0 120.0)) "{:ms 60120 :playing? true}, latency 0")
     (let [entry {:ms 60120 :at-ns t-ns :pitch 1.06 :playing? true}
           inputs (djlink entry (+ t-ns 100000000) 0)]
@@ -215,7 +215,7 @@
 (deftest djlink-paused-inactive-test
   (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :playing? true}))]
     (is (some? (show-beats pb s1)))
-    (testing "Q-6: paused, cueing or stopped is dark"
+    (testing "paused, cueing or stopped is dark"
       (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 60120 :at-ns t-ns :playing? false}))))
       (is (= {:active-cues {}} (dj-chase pb (assoc (djlink nil) :positions {}))) "no position entry")
       (is (= {:active-cues {}} (dj-chase pb (assoc (djlink {:ms 60120 :at-ns t-ns :playing? true}) :driving nil :show-key nil)))
@@ -228,7 +228,7 @@
         on-2 {:positions {1 playing 2 playing} :driving 2 :show-key [:show s1] :latency-ms 0 :now-ns t-ns}
         pb (dj-chase {} cues on-2)]
     (is (= #{[:show s1]} (set (keys (:active-cues pb)))) "only the driving deck's show, though both decks play")
-    (testing "Q-1: the master moves to deck 1, whose show is s2"
+    (testing "the master moves to deck 1, whose show is s2"
       (let [pb' (dj-chase pb cues (assoc on-2 :driving 1 :show-key [:show s2]))]
         (is (= #{[:show s2]} (set (keys (:active-cues pb')))))))
     (testing "the driving deck's show doesn't follow the CDJs: nothing"

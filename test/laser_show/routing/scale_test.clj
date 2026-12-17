@@ -152,7 +152,7 @@
       (is (= (whole (range 41 71)) (rig/resolve-ref r :mid)) "Mid, p41-p70")
       (is (= (whole (range 71 101)) (rig/resolve-ref r :back)) "Back, p71-p100")
       (is (= [] (rig/resolve-ref r :nobody)) "a ref the rig doesn't know: nowhere"))
-    (testing "§7.4's table"
+    (testing "what lasers p1, p43, p60 and p100 draw for each group map"
       (is (= [A A nil nil] (mapv #(draws {:front A} %) [1 43 60 100])))
       (is (= [A (join A B) B nil] (mapv #(draws {:front A :mid B} %) [1 43 60 100])) "p43 is in Front and Mid: both, overlaid")
       (is (= [A A nil A] (mapv #(draws {[:back :front] A} %) [1 43 60 100])))

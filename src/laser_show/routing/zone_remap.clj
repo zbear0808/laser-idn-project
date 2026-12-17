@@ -27,7 +27,7 @@
                  (group-by second (filterv #(some? (nth % 1)) moves))))))
 
 (defn rekey-item-points
-  "Z3's :item-points ([[item-id {key points}] …], an edited cue's) after the
+  "The routing's :item-points ([[item-id {key points}] …], an edited cue's) after the
    key function f: each item's points under the keys its frames went to, so
    an editor's \"Most points\" still finds the item's laser."
   [item-points f]
@@ -46,7 +46,7 @@
 
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig
-   alone (07 invariant 9): {:known? (a ref a table may name: any ref the rig
+   alone: {:known? (a ref a table may name: any ref the rig
    knows)}."
   [routing]
   (let [refs (:refs routing)]

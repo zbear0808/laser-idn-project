@@ -29,7 +29,7 @@
 (def ^:private ms 1000000)
 
 (deftest quarter-frame-sequence-decodes-test
-  (testing "plan §7.1: 01:00:05:12 at 25 fps"
+  (testing "01:00:05:12 at 25 fps"
     (is (= [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72] (qf-bytes {:h 1 :m 0 :s 5 :f 12} 25)))
     (let [d (feed mtc/initial-decoder [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72] 25 0)]
       (is (= {:h 1 :m 0 :s 5 :f 14 :drop? false} (:tc d)) "the start frame + 2")

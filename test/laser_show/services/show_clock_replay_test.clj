@@ -90,7 +90,7 @@
 (defn- quiet [f] (with-redefs [events/dispatch! (fn [_])] (f)))
 
 (deftest show-presses-reach-only-the-show-test
-  (testing "invariant 4: F's HIT at 1.0 punches F's own clip, not a grid cue beside it, which has a HIT punch too"
+  (testing "F's HIT at 1.0 punches F's own clip, not a grid cue beside it, which has a HIT punch too"
     (let [run (fn [show]
                 (init! {s1 show} {[0 0] (grid-cue)})
                 (play! s1 1.0)
@@ -177,7 +177,7 @@
 (defn- without [show & ids] (update show :items (fn [items] (filterv #(not (contains? (set ids) (:id %))) items))))
 
 (deftest show-look-keeps-the-fx-set-off-its-frames-test
-  (testing "invariant 8: the FX set's Scale stays off F's frames, its Reroute stays on them; the grid cue beside F gets both"
+  (testing "the FX set's Scale stays off F's frames, its Reroute stays on them; the grid cue beside F gets both"
     (let [on (run-f (fixture) 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
           hop-only (run-f (fixture) 2.0 2 :chains (update fx-set [0 1] assoc :active? false) :vr {:fx-on [[5 5]]})
           off (run-f (fixture) 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
@@ -195,7 +195,7 @@
       (is (not= (frames off k1) (frames on k1)) "a cell switched on by hand reaches F"))))
 
 (deftest a-live-reroute-still-narrows-a-replayed-show-test
-  (testing "S-1: a show playing its own look keeps the live FX set's Reroute, so it never reaches more zones than live"
+  (testing "a show playing its own look keeps the live FX set's Reroute, so it never reaches more zones than live"
     (let [rig (select-keys (rig-shows/rig-state) [:projectors :virtual-projectors :rig])
           keys-of (fn [hop?]
                     (init! {s1 (fixture)} {})
@@ -216,7 +216,7 @@
     (is (not= (frames off k1) (frames on k1)) "the held flash's cells reach F")))
 
 (deftest a-cell-applies-once-to-a-frame-test
-  (testing "invariant 7: at 4.5 f3's cell [2 1] is on live (the held flash's), so f3 is left out"
+  (testing "at 4.5 f3's cell [2 1] is on live (the held flash's), so f3 is left out"
     (let [live {[2 1] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})}
           vr {:voices {:flash {:fx-on [[2 1]]}}}
           f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f3 (:id %))
@@ -234,7 +234,7 @@
   (reduce max 0.0 (for [[_ frame] frames-by-key [_ _ r g b] frame] (max r g b))))
 
 (deftest live-master-caps-a-replayed-show-test
-  (testing "invariant 10 (S-3): with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
+  (testing "with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
     (let [hot (update (without (fixture) :a1 :a2 :a3) :items conj
                       {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
                        :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
@@ -288,7 +288,7 @@
       (is (= #{:all} (set (keys (frames (quiet #(ticks! 0 2)) k1)))) "F's frames stay where its clips draw"))))
 
 (deftest replay-writes-only-the-status-test
-  (testing "invariant 2: 2 s of F write app state only on the status paths"
+  (testing "2 s of F write app state only on the status paths"
     (let [paths (vals show-time/status-paths)
           writes (atom [])
           strip #(reduce (fn [m p] (assoc-in m p nil)) % paths)]
@@ -381,7 +381,7 @@
     (quiet #(ticks! 4 2))
     (is (= {} (overridden)) label))
   (is (= {} (get-in (state/get-raw-state) [:playback :automation])))
-  (testing "04 §7.7: with the look handed back, BLACKOUT and Play leave it handed back: its restart is no new run"
+  (testing "with the look handed back, BLACKOUT and Play leave it handed back: its restart is no new run"
     (look-world!)
     (quiet #(ticks! 0 2))
     (fire! {:event/type :vibe/press :role :flash :src :pad})
@@ -399,7 +399,7 @@
       (fire! {:event/type :transport/play})
       (let [s (quiet #(ticks! 6 2))]
         (is (= {k1 #{:look}} (overridden)) "Play")
-        (testing "04 §8: after Play, what was there before is there again"
+        (testing "after Play, what was there before is there again"
           (is (= look (vr :fx-on)))
           (is (every? #(true? (get-in (state/get-raw-state) [:chains :effect-chains % :active?])) look))
           (is (= bed (:cell (:bed (vr :voices)))) "the bed's cell")
@@ -408,7 +408,7 @@
     (is (= {k1 #{:look}} (get-in (state/get-raw-state) [:playback :automation])) "the status copy, for the button")))
 
 (deftest a-recorded-bed-keeps-the-live-bed-off-test
-  (testing "Q-R10 A: while F plays its bed clip bd, the live bed's run is off the lasers, and keeps its place"
+  (testing "while F plays its bed clip bd, the live bed's run is off the lasers, and keeps its place"
     (look-world!)
     (let [{:keys [cell]} (get-in (state/get-raw-state) [:vibe-runtime :voices :bed])
           s (quiet #(ticks! 0 3))]
@@ -486,7 +486,7 @@
 (defn- near? [want got] (< (Math/abs (- (double want) (double got))) 1e-6))
 
 (deftest fader-automation-dims-the-show-test
-  (testing "§7.6's dimmer table: a lit point ends at the curve × the live Master"
+  (testing "a lit point ends at the curve × the live Master"
     (store/clear-continuous-values!)
     (let [at (fn [show beat & opts] (max-channel (frames (apply run-faders show beat 1 {:slider-1 0.8} :chains live-master opts) k1)))]
       (is (near? 0.4 (at (curves-only) 5.0)) "live 0.8, F's 0.5: 0.4")
@@ -524,7 +524,7 @@
       (is (near? 1.0 (get-in with [:automation :slider-2]))))))
 
 (deftest live-master-caps-fader-automation-test
-  (testing "S-3, §7.6's third row: live Master 0.3, F's curve at 1.0, its look's Intensity at 3.0: at most 0.3"
+  (testing "live Master 0.3, F's curve at 1.0, its look's Intensity at 3.0: at most 0.3"
     (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
                                               :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
                                               :timeline/start 0.0 :timeline/duration 16.0})
@@ -546,7 +546,7 @@
 (defn- fader! [slot v] (store/set-continuous-value! (fader-keys slot) v))
 
 (deftest moving-a-fader-overrides-its-automation-test
-  (testing "§7.7: a fader moved more than 0.02 from where it was when F began hands F's curve on it back"
+  (testing "a fader moved more than 0.02 from where it was when F began hands F's curve on it back"
     (store/clear-continuous-values!)
     (let [s (run-faders (curves-only) 5.0 2 {:slider-1 0.8 :slider-2 0.3} :chains live-master)]
       (is (near? 0.4 (max-channel (frames s k1))))
@@ -648,7 +648,7 @@
     (is (= {} (get-in (state/get-raw-state) [:playback :automation])))))
 
 (deftest live-slots-are-never-written-test
-  (testing "invariant 11: F's curves never write the input store or the snapshot's live :faders"
+  (testing "F's curves never write the input store or the snapshot's live :faders"
     (store/clear-continuous-values!)
     (let [s (run-faders (fixture) 5.0 30 {:slider-1 0.8 :slider-2 0.3} :chains live-master)]
       (is (= {[:midi 0 7] 0.8 [:midi 0 8] 0.3} (store/get-all-continuous-values)))
@@ -656,7 +656,7 @@
       (is (some? (:automation s)) "F's curves play"))))
 
 (deftest live-master-caps-a-dimmed-replay-test
-  (testing "S-3 with the curve below 1: F whole, a look Intensity at 3.0, the live Master at 0.3: at most 0.3 × the curve, the FX set on or off"
+  (testing "the curve below 1: F whole, a look Intensity at 3.0, the live Master at 0.3: at most 0.3 × the curve, the FX set on or off"
     (store/clear-continuous-values!)
     (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
                                               :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]

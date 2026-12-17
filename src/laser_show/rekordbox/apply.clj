@@ -44,7 +44,7 @@
 
 (defn tempo-difference
   "{:show-bpm :track-bpm} when the show's locked tempo and the track's BPM
-   differ, for the dialog to show (RK-6); else nil."
+   differ, for the dialog to show; else nil."
   [show track]
   (let [s (:timeline/tempo-bpm show)
         t (track-bpm track)]
@@ -124,7 +124,7 @@
              assignments))
 
 (def needs-track
-  "Why a show can't follow the CDJs without an identity (RK-8)."
+  "Why a show can't follow the CDJs without an identity."
   "Needs a track. Import it from rekordbox first.")
 
 (defn follow-djlink
