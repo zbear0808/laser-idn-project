@@ -20,7 +20,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H17 · LTC from a real source](#h17--ltc-from-a-real-source-p2) | A USB audio interface, an LTC generator (ShowKontrol, Reaper, a timecode WAV), a projector; macOS for the permission step | ☐ |
 | P2 | [H18 · MIDI Clock and MMC from a DAW](#h18--midi-clock-and-mmc-from-a-daw-p2) | Ableton Live or Logic sending MIDI Clock and MMC, on macOS and Windows | ☐ |
-| P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
+| P2 | [H30 · Performance recording on a controller and lasers](#h30--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
 | P2 | [H16 · Smooth visual editors on a real display](#h16--smooth-visual-editors-on-a-real-display-p2) | A desktop with a GPU pipeline (the owner's Windows box first), an IDN DAC and a projector for step 4 | ☐ |
@@ -183,7 +183,7 @@ On a macOS desktop, start the app with `clj -M:mac-arm:laser-show` (`:mac` on an
 
 **If not:** the main window's `:on-close-request` in `views/root.clj`, and `:file/exit` in `events/handlers/menu.clj`.
 
-## H13 · Performance recording on a controller and lasers (P2)
+## H30 · Performance recording on a controller and lasers (P2)
 
 **Why:** performance recording (`plans/2026-12-02-performance-recording/`, merged as `31ba1f0d`, R1's views on `performance-recording/r1-ui`) was tested headless, on a clock ticked by hand and against the loopback fake DAC. Nobody has played a pass on a real controller, judged the overlay and the count-in on a display, or watched a replayed show on lasers. The rules it follows are that folder's `00-overview.md` §7.
 
@@ -321,7 +321,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 2. Each draws cleanly, without tails at its tight turns, and the laser's card stays at or above its minimum frame rate.
 3. The drift (Phase speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
 
-**If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (H25 and `plans/2026-12-15-scanner-tuning/`); a step in the drift points at `abstract-frame`'s phase.
+**If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (`plans/2026-12-15-scanner-tuning/`, whose P4 adds check H25); a step in the drift points at `abstract-frame`'s phase.
 
 ## H27 · A keystoned Corner Pin (P2)
 
@@ -340,7 +340,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 1. Import `test-resources/svg/club.svg` and play it. The red ring and the white wordmark show, and the blank jumps between strokes stay dark.
 2. Play a Text cue saying "Café Москва Ελλάδα" in NewStroke at size 0.3. The accents read, and no faint line joins two letters.
 
-**If not:** check the preview first. A clean preview with tails on the laser points at scanner tuning (H25).
+**If not:** check the preview first. A clean preview with tails on the laser points at scanner tuning (`plans/2026-12-15-scanner-tuning/`, check H25 once its P4 lands).
 
 ## H29 · Reveal drawing a shape on (P2)
 
@@ -349,7 +349,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 1. Play a Circle with Reveal, its End on a Sawtooth with Min 1 and Max 0, so the circle draws itself on.
 2. No bright dot shows at the moving cut, and the hidden part of the path stays dark.
 
-**If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (H25) fixes it.
+**If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (`plans/2026-12-15-scanner-tuning/`, not built yet) fixes it.
 
 ## H6 · GPU memory after start/stop (P3)
 

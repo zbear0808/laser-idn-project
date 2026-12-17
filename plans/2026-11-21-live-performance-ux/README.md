@@ -2,6 +2,7 @@
 
 **Written:** 2026-11-21, against `master` at `979c6c8`. Vibe Phases 1–8 and zones Z0–Z6 have landed.
 **Status:** Design exploration, for you to choose from. Nothing is built, and nothing here is a plan yet. Once a direction is picked, it gets a plan in the usual format (`.agents/rules/planning-guide.md`). **Round 1** (§1–§5) works inside the existing app. **Rounds 2 and 3** (after §5) invent new ways of playing light, based on how music is perceived and felt. Three instruments remain: F, G and L.
+**Stale citations (checked at 5ad5a88d):** E-STOP replaced the BLACKOUT hold (`cfb93621`), so designs that rely on a held BLACKOUT are out of date; refresh before building.
 
 ## Start here
 

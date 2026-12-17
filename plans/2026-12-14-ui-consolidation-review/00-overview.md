@@ -1,6 +1,6 @@
 # UI consolidation review: overview
 
-**Status:** Review (2026-12-14)   **Last verified against:** 4e9fd7bd
+**Status:** Review (2026-12-14): Phase 1 landed (`29751464`, `e0a08126`); Phase 2 and § 5's decisions open   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-07-consolidation-review/01-views.md` (F10, F11, F13, F15 still open), `plans/2026-12-12-halve-review/02-views-css.md` (Q02-2, Q02-11 unanswered), `plans/2026-12-12-simple-ux-review/00-overview.md` (U1, U5, U6, S4 still open)
 
 ## Start here
@@ -17,7 +17,7 @@
   - **Six bugs**, found by reading (§ 3, Phase 1).
   - **Six missing shared components.** Each is copied three to ten times, and the copies have drifted in colour, Esc/Enter handling and wording.
   - **One duplicated surface:** Zone Groups versus the Projectors strip's group matrix.
-- **Next is** your answers in § 5. Phase 1 and Phase 2 (§ 4) need no answers and can start now.
+- **Next is** Phase 2 (§ 4), which needs no answers, and your answers in § 5. Phase 1 is on master (`29751464`, `e0a08126`).
 
 ## 1. Perspective reports
 

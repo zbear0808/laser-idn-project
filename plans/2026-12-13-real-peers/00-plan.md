@@ -1,6 +1,6 @@
 # Real peers instead of stand-ins: what's left
 
-**Status:** Proposed (2026-12-13)   **Last verified against:** `1900683f`
+**Status:** In progress: Carabiner, beat-link adapter, LSPS receiver and recording driver landed (`c439c7fb`, `1900683f`); F1, F2, F4 open   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 ## Start here

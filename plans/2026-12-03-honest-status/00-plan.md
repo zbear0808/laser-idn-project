@@ -1,6 +1,6 @@
 # Status you can trust: one band, honest laser tiles, a problems list
 
-**Status:** In progress: P0 (the words first) built on `first-light/all` (`d1f50c93`; [as-built-wording.md](as-built-wording.md)), not merged; P1–P5 still to do   **Last verified against:** a59fc769 (P0's citations and the table in §8 P0; §1–§7's line numbers are 426648c2's)
+**Status:** In progress: P0 (the words first) on master (`d1f50c93`; [as-built-wording.md](as-built-wording.md)); P1–P5 open   **Last verified against:** 5ad5a88d (P0 landed; P0's citations are a59fc769's and the table in §8 P0; §1–§7's line numbers are 426648c2's)
 **Depends on:** none   **Supersedes:** none   **Related findings:** 08 ER-2, ER-3, ER-4, ER-5, ER-9, ER-10, ER-11; 04 LV-3, LV-7, LV-9; 01 FR-2, FR-3, FR-4, FR-11, FR-12; 05 RS-6, RS-12; 06 IN-8; 07 HX-1; 09 TA-9, TA-13
 
 ## Start here
