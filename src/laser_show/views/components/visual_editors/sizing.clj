@@ -61,8 +61,7 @@
              :canvas-labels? false}})
 
 (defn dims
-  "The sizes, layout gaps and chrome flags of size (:compact for nil), as listed in
-   docs/VISUAL_EDITORS.md; throws for any other size."
+  "The sizes, layout gaps and chrome flags of size (:compact for nil); throws for any other size."
   [size]
   (case size
     (nil :compact) (:compact by-size)

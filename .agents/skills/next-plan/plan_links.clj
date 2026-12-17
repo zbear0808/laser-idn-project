@@ -103,7 +103,7 @@
       (names-doc? path target)))
 
 (defn- source-files []
-  (->> ["src" "test" "dev" "plans" "docs" ".github"]
+  (->> ["dev" "plans" "docs" ".github"]
        (map io/file)
        (filter #(.isDirectory ^java.io.File %))
        (mapcat file-seq)
@@ -176,7 +176,7 @@
                                 (some #(into-target? joined %) targets)
                                 (not (exists-now? joined))))
                             broken)]
-    (println (str "plan_links at " head ": " (count found) " links to plans/ in src, test, dev, plans, docs and .github, "
+    (println (str "plan_links at " head ": " (count found) " links to plans/ in dev, plans, docs and .github, "
                   (count pinned) " already pinned, " (count broken) " broken across lines."))
     (println (str (if check? "Would pin " "Pinning ") (count to-pin) " link(s) in "
                   (count (distinct (map :file to-pin))) " file(s)"

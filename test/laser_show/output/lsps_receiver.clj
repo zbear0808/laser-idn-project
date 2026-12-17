@@ -1,6 +1,6 @@
 (ns laser-show.output.lsps-receiver
-  "An LSPS v1 receiver on loopback, written from docs/OUTPUT_DRIVERS.md §3
-   alone: it requires none of the sender's code, so a test that reads the
+  "An LSPS v1 receiver on loopback, written from the LSPS v1
+   spec alone: it requires none of the sender's code, so a test that reads the
    sender's datagrams with it checks the sender against the document."
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException]
            [java.net SocketAddress]

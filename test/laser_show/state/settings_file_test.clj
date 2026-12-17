@@ -1,5 +1,5 @@
 (ns laser-show.state.settings-file-test
-  "settings.edn (plans/2026-12-13-machine-settings/01-contract.md §3): read
+  "settings.edn: read
    whatever it holds, written whole through a temp file, and a bad number in
    it costs nothing at start."
   (:require [clojure.java.io :as io]

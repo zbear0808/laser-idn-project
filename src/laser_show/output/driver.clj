@@ -1,5 +1,5 @@
 (ns laser-show.output.driver
-  "The output driver registry (docs/OUTPUT_DRIVERS.md §1): a runtime atom
+  "The output driver registry: a runtime atom
    {driver-id driver}, a driver a map of data and fns that sends frames to
    one kind of device. The built-ins register at the end of this namespace,
    add-ons at startup. descriptors is the fn-free copy app state holds; the
@@ -59,7 +59,7 @@
               (str "field " k " appears " n " times"))))))
 
 (defn validate
-  "What's wrong with driver against the contract (01 §1, §5.4): a vector
+  "What's wrong with driver against the driver contract: a vector
    of problem strings, empty when it is valid."
   [driver]
   (if-not (map? driver)

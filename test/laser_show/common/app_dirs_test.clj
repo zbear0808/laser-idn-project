@@ -1,5 +1,5 @@
 (ns laser-show.common.app-dirs-test
-  "The folders per OS (plans/2026-12-13-machine-settings/01-contract.md §1)."
+  "The folders per OS."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]

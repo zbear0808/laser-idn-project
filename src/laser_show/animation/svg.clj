@@ -1,6 +1,5 @@
 (ns laser-show.animation.svg
-  "An SVG drawing read into one laser frame (frame-of), the subset of
-   plans/2026-12-15-own-content/01-contract.md §1: the JDK's XML parser with
+  "An SVG drawing read into one laser frame (frame-of), a subset: the JDK's XML parser with
    DTDs and external entities off, shapes from java.awt.geom, fitted to ±0.95,
    flattened, held to point-budget, each run starting near the last's end,
    drawn by animation.strokes. Pure."

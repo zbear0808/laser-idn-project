@@ -1,8 +1,7 @@
 (ns laser-show.app-startup-test
   "What start opens (app/startup-show): the show recent.edn names first, as
    File > Open opens it, else the default show, with a notice when the
-   remembered show couldn't be opened (plans/2026-12-04-default-project.md@94b9a40d
-   phase 2). No app is mounted."
+   remembered show couldn't be opened. No app is mounted."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.app :as app]

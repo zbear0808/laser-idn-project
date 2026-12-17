@@ -394,7 +394,7 @@
   (ui/sync-fx!))
 
 (deftest new-tap-reaction-on-an-effects-cell-test
-  (testing "an empty effects cell's menu makes it a tap reaction, on: no vibes needed (plans/2026-11-18-vibe-mode/04@f4139d43)"
+  (testing "an empty effects cell's menu makes it a tap reaction, on: no vibes needed"
     (let [robot (ui/robot)
           cell #(get-in (state/get-raw-state) [:chains :effect-chains [2 1]])]
       (ui/click! robot "#effects-tab")

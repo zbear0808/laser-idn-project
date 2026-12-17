@@ -3,7 +3,7 @@
    sanitizes it and cuts it to the driver's limit, keeps stats, blanks
    after an error, and sends DARK_FRAMES [] before a stop's close (C-13).
    Drivers are called only on that thread and its output-close-<id> thread,
-   through driver/with-loader, except :status (docs/OUTPUT_DRIVERS.md §1.4). Errors go under [:engine id] for the run."
+   through driver/with-loader, except :status. Errors go under [:engine id] for the run."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -209,7 +209,7 @@
 
 (defn busy-message
   "What the status says of an open refused because another program holds
-   the device (docs/OUTPUT_DRIVERS.md §1.8): \"In use by <holder>\", cut to
+   the device: \"In use by <holder>\", cut to
    the status's length, or \"In use by another program\"."
   [e]
   (let [holder (:holder (ex-data e))]
@@ -457,7 +457,7 @@
     (end-loop! engine session owner interval-ns loop-state)))
 
 (defn pull-step
-  "A buffered engine's next step (docs/OUTPUT_DRIVERS.md §1.6a): {:budget :present-at-ns
+  "A buffered engine's next step: {:budget :present-at-ns
    :wake-at-ns :underrun? :lead-us} from buffer-state, lead-ms, info {:scan-rate :max-points
    :points-multiple :interval-ns} and now-ns; the scan rate is buffer-state's, else info's."
   [buffer-state lead-ms info now-ns]

@@ -1,6 +1,5 @@
 (ns laser-show.output.discovery-test
-  "Scan's broadcast addresses (plans/2026-11-19-output-drivers/01@639000ae §5.3, 1D's
-   G10), worked out from the network interfaces as data. Nothing here
+  "Scan's broadcast addresses, worked out from the network interfaces as data. Nothing here
    sends anything: interfaces only reads the machine's own list, and IDN's
    discovery is redefined where its devices are read."
   (:require [clojure.test :refer [deftest is testing]]

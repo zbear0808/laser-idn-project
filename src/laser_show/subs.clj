@@ -1,6 +1,5 @@
 (ns laser-show.subs
-  "The UI's derived state, read through cljfx's context (fx/sub-val, fx/sub-ctx;
-   docs/CLJFX_STATE_MANAGEMENT.md): the app's, the grids' and the effects'
+  "The UI's derived state, read through cljfx's context: the app's, the grids' and the effects'
    subs. Each domain's are in laser-show.subs.<domain> (input, timeline,
    rekordbox, projectors, routing, vibes, shows). Pure fns over raw state
    live in laser-show.state.extractors."

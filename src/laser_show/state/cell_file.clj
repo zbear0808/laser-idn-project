@@ -1,5 +1,5 @@
 (ns laser-show.state.cell-file
-  "A grid cell saved as a plain EDN file (plans/2026-12-13-cue-browser/00-plan.md P2): a cue,
+  "A grid cell saved as a plain EDN file: a cue,
    the clip a copy makes with :ilda-files {sha file-name} naming the .ild files beside it
    it plays (each read must have that sha), or an effects cell, {:type :effects-cell :name
    :data}, saved and loaded off. A read runs the clipboard's checks (clipboard/<-system-text,

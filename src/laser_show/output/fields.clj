@@ -1,6 +1,5 @@
 (ns laser-show.output.fields
-  "Driver field specs the built-in drivers share (docs/OUTPUT_DRIVERS.md
-   §1), and the range check that reads a spec's :min and :max. Pure data,
+  "Driver field specs the built-in drivers share, and the range check that reads a spec's :min and :max. Pure data,
    so a view, a handler and a driver may each require it."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
@@ -19,7 +18,7 @@
     x))
 
 (def lead-ms
-  "A buffered projector's lead (docs/OUTPUT_DRIVERS.md §1.6a): how many ms
+  "A buffered projector's lead: how many ms
    of points its driver's queue is kept at, a whole number 5–250."
   {:key :lead-ms :label "Lead" :type :int :min 5 :max 250 :default 30})
 

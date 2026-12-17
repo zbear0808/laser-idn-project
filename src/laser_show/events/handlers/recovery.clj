@@ -2,8 +2,7 @@
   "The show's recovery copy as events: wrap-recovery (outside wrap-dirty, beside
    rig autosave) writes it while the show is dirty and its document changes, and
    clears it when the show turns clean, in a window that may write its rig file
-   and isn't offering a copy; handle answers the start offer. Contract:
-   plans/2026-12-13-show-recovery/01-contract.md § 3, § 4."
+   and isn't offering a copy; handle answers the start offer."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.menu :as menu]
@@ -41,7 +40,7 @@
 
 (defn wrap-recovery
   "Middleware that adds :recovery/write {:rig-path :files :source} or
-   :recovery/clear {:rig-path} to the event's effects (contract § 3)."
+   :recovery/clear {:rig-path} to the event's effects."
   [handler]
   (fn [{:keys [state] :as event}]
     (let [effects (handler event)

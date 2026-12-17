@@ -1,5 +1,5 @@
 (ns laser-show.animation.point-budget-test
-  "point-budget/fill: plans/2026-12-15-buffered-output@dfa73d5a §7.3, and a seeded
+  "point-budget/fill's table, and a seeded
    property that a fill only repeats the frame whole.
    POINT_BUDGET_FUZZ_SEED=<seed> for one seed, POINT_BUDGET_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
