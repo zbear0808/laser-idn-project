@@ -52,7 +52,7 @@ Each item: what, the area, verified lines saved, effort, and what it needs.
 
 | Item | Area | Saves |
 |---|---|---|
-| Finished plans (rule 11), after Phase 0 #4 | 08 F1 | Done 2026-12-09 (links pinned `@e842569c`), all but F1b's `plans/2026-11-19-zones-needs/`, which waits on the owner |
+| Finished plans (rule 11), after Phase 0 #4 | 08 F1 | Done 2026-12-09 (links pinned `@e842569c`), all but F1b's `plans/2026-11-19-zones-needs/@5ad5a88d`, which waits on the owner |
 | Mockup PNGs, if Q6 | 08 F3 | 9.3 MB |
 | `prompts/` refactor script, `review-code.md`, the contradicting `refactor-clojure-file.md`; Calva prompt per Q7 | 08 F7 | ~500 (~1,300) |
 | `docs/CLJFX_STATE_MANAGEMENT.md` cut to its app rules (keep the `#reactive-state-in-this-app` anchor; ten links use it), `STALE_CLOSURES.md:85-126`, duplicate run-command docs | 08 F6, F8 | ~650–800 doc |
