@@ -185,7 +185,7 @@
            (reduce conj! out (repeat edge-dwell (dark-copy before)))))))))
 
 (defn apply-safety
-  "frame inside zone s (03 §4): lit moves cut to their allowed parts, every
+  "frame inside zone s: lit moves cut to their allowed parts, every
    point moved into the limit, non-finite points dropped, and with blocked
    areas the light switched only where the beam stands still. The default
    zone, or a frame that is already wholly inside a zone with no blocked
