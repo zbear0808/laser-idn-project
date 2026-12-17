@@ -101,6 +101,10 @@
                              :target-steps (step-grid/from-target nil))
                       (dissoc :target)))))
 
+(defn- a1
+  []
+  (grid/cue-key (app-state [:grid :cues [0 0]])))
+
 (defn- laser-id
   [name]
   (some (fn [[id p]] (when (= name (:name p)) id)) (app-state [:projectors])))
@@ -178,10 +182,10 @@
      :setup #(dispatch! {:event/type :timeline/open-quantize-settings})
      :about "The timeline's Quantize Settings"}
     {:file "dialog-reroute-editor" :shot :dialog :dialog-id :reroute-editor
-     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key [0 0]}})
+     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (a1)}})
      :about "Reroute window: A1's Reroute"}
     {:file "dialog-step-grid-editor" :shot :dialog :dialog-id :step-grid-editor
-     :setup #(dispatch! {:event/type :step-grid/open :cue-key [0 0]})
+     :setup #(dispatch! {:event/type :step-grid/open :cue-key (a1)})
      :about "Steps window: A1's steps"}
     {:file "dialog-add-projector-manual" :shot :dialog :dialog-id :add-projector-manual
      :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
@@ -214,7 +218,7 @@
      :setup #(dispatch! {:event/type :rekordbox-import/open})
      :about "Import from rekordbox, no stick or export found"}
     {:file "dialog-ilda-export" :shot :dialog :dialog-id :ilda-export :from :populated
-     :setup #(dispatch! {:event/type :ilda/export :key [0 0]})
+     :setup #(dispatch! {:event/type :ilda/export :key (a1)})
      :about "Export cue A1 as an .ild file"}
     {:file "dialog-about" :shot :dialog :dialog-id :about
      :setup #(dispatch! {:event/type :help/about})

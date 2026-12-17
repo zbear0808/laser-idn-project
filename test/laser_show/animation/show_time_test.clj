@@ -1797,11 +1797,11 @@
 
 (deftest cue-speed-scales-its-clock-test
   (let [rt (stm-speed-run 2.0 (stm-ticks 1) :inputs (constantly nil))]
-    (is (close? 4.0 (beats rt [0 0])) "1 s at 120 BPM, twice as fast: 4 beats")
-    (is (close? 2000.0 (:accumulated-ms (run-of rt [0 0]))) "and its seconds too")
+    (is (close? 4.0 (beats rt (tg/ck 0 0))) "1 s at 120 BPM, twice as fast: 4 beats")
+    (is (close? 2000.0 (:accumulated-ms (run-of rt (tg/ck 0 0)))) "and its seconds too")
     (is (close? 2.0 (get-in rt [:global :accumulated-beats])) "the global clock as it was"))
   (doseq [[speed expected] [[0.25 0.5] [4.0 8.0] [0.1 0.5] [9.0 8.0] [1.0 2.0]]]
-    (is (close? expected (beats (stm-speed-run speed (stm-ticks 1) :inputs (constantly nil)) [0 0]))
+    (is (close? expected (beats (stm-speed-run speed (stm-ticks 1) :inputs (constantly nil)) (tg/ck 0 0)))
         (str "Speed " speed ", read in 0.25..4")))
   (is (= (show-time/cue-speed circle nil) 1.0) "a cue without one: 1"))
 
@@ -1809,10 +1809,10 @@
   (let [knob {:type :midi :channel 1 :cc 22 :min 0.25 :max 4.0}
         cc (fn [now-ms] {:input-values {[:midi 0 22] (if (< now-ms 500.0) 0.0 0.5)}})]
     (is (close? 2.125 (show-time/cue-speed {:speed knob} {[:midi 0 22] 0.5})) "CC at 0.5: 0.25 + 0.5 x 3.75")
-    (is (< (Math/abs (- 2.375 (beats (stm-speed-run knob (stm-ticks 1) :inputs cc) [0 0]))) 0.07)
+    (is (< (Math/abs (- 2.375 (beats (stm-speed-run knob (stm-ticks 1) :inputs cc) (tg/ck 0 0)))) 0.07)
         "a quarter speed for half a second, then 2.125 for the next: 0.25 + 2.125 beats")
     (let [per-tick (->> (range 1 61)
-                        (map #(beats (stm-speed-run knob (stm-ticks (/ % 60)) :inputs cc) [0 0]))
+                        (map #(beats (stm-speed-run knob (stm-ticks (/ % 60)) :inputs cc) (tg/ck 0 0)))
                         (partition 2 1)
                         (map (fn [[a b]] (- b a))))]
       (is (every? #(<= 0.0 % (+ (/ 2.125 30.0) 1e-9)) per-tick)
@@ -1826,4 +1826,4 @@
 (deftest a-bad-speed-reads-as-one-test
   (doseq [bad [##NaN ##Inf ##-Inf "2" {:type :sine :min 1.0 :max 2.0} {:type :midi :cc 1 :min ##NaN :max 1.0}]]
     (is (= 1.0 (show-time/cue-speed {:speed bad} nil)) (pr-str bad)))
-  (is (close? 2.0 (beats (stm-speed-run ##NaN (stm-ticks 1) :inputs (constantly nil)) [0 0]))))
+  (is (close? 2.0 (beats (stm-speed-run ##NaN (stm-ticks 1) :inputs (constantly nil)) (tg/ck 0 0)))))
