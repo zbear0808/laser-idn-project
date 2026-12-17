@@ -1,6 +1,6 @@
 (ns laser-show.views.dialogs.timeline-cue-editor
   "The editor of one library show, named by the dialog's :show-id: its timeline, Target,
-   zone pattern and name; a placeholder while the show isn't in the library (an undo
+   Reroute and name; a placeholder while the show isn't in the library (an undo
    took it)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
@@ -12,7 +12,7 @@
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
             [laser-show.views.keys :as keys]
             [laser-show.routing.targets :as targets])
@@ -93,14 +93,12 @@
                        :id "target-chip-cue"
                        :from-id "target-from-cue"
                        :scope :cue
+                       :cue-key play-key
                        :own (:target show)
                        :inherited (targets/cue-fallback nil nil (fx/sub-ctx context routing-subs/default-target))
                        :on-set {:event/type :timeline/set-cue-target :show-id show-id}
                        :tooltip "Where the show's content goes, unless a clip, a group or a track sets its own"}
-                      {:fx/type zone-pattern-editor/pattern-field
-                       :id "pattern-chip-cue"
-                       :cue-key play-key}
-                      {:fx/type zone-pattern-editor/reroute-field
+                      {:fx/type reroute-editor/reroute-field
                        :cue-key play-key}
                       {:fx/type :region
                        :h-box/hgrow :always}

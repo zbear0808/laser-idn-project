@@ -9,7 +9,7 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node]
            [javafx.scene.canvas Canvas]
-           [javafx.scene.control Button]
+           [javafx.scene.control Button Spinner]
            [javafx.scene.input MouseEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -120,3 +120,35 @@
       (ui/wait-for! #(selected-row? 0))
       (is (tab-active? "#r-tab"))
       (is (not (tab-active? "#g-tab"))))))
+
+(defn- pg-grid-warp [id]
+  {:id id :effect-id :grid-warp :enabled? true
+   :params {:mesh {:cols 3 :rows 3
+                   :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 0.0] [0.0 0.0] [1.0 0.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}}})
+
+(defn- pg-mesh [id] (get-in (effect id) [:params :mesh]))
+
+(deftest grid-warp-node-drags-test
+  (let [w (random-uuid)]
+    (show-chain! [(curves (random-uuid)) (pg-grid-warp w)] w #(some? (ui/first-node "#grid-warp-editor Canvas")))
+    (let [before (fixtures/undo-depth)
+          ^Canvas canvas (ui/first-node "#grid-warp-editor Canvas")
+          side (.getWidth canvas)
+          half (/ side 2.0)]
+      (testing "the centre node dragged 0.2 right: one undo step"
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED half half)
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (* side 0.55) half)
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (* side 0.6) half)
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED (* side 0.6) half)
+        (is (ui/wait-for! #(< (Math/abs (- 0.2 (double (first (nth (:points (pg-mesh w)) 4))))) 1e-6)))
+        (is (= [-1.0 -1.0] (first (:points (pg-mesh w)))) "the other nodes where they were")
+        (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth)))))
+      (testing "five columns from the spinner: the warp kept"
+        (let [^Spinner cols (ui/first-node "#grid-warp-cols")]
+          (ui/on-fx-thread #(.increment cols 2)))
+        (is (ui/wait-for! #(= 5 (:cols (pg-mesh w)))))
+        (is (< (Math/abs (- 0.6 (double (first (nth (:points (pg-mesh w)) 8))))) 1e-6) "the node at (0.5, 0) at (0.6, 0)"))
+      (testing "Reset: the 3 × 3 identity"
+        (let [^Button reset (ui/first-node "#grid-warp-reset")]
+          (ui/on-fx-thread #(.fire reset)))
+        (is (ui/wait-for! #(= (:params (pg-grid-warp w)) (:params (effect w)))))))))

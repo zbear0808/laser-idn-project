@@ -22,7 +22,7 @@ Most of the weight a new agent pays sits outside `src/`. `plans/` holds 35,216 M
 | `plans/2026-12-03-improvement-review/lane-a@e842569c…f.md` | 888 | each "Done" | lane briefs. Nothing links to them |
 | `plans/2026-12-02-encode-garbage.md@e842569c` | 70 | `:1` "Done" | 3 code links: plan_links |
 | `plans/2026-12-07-repo-deslop/` (once it lands on master) | 1,649 | "In progress (all phases built and merged…; the gate is running)" | its as-built notes. Delete in the land commit |
-| **F1b** `plans/2026-11-19-zones-needs/` | 1,065 | "Draft" requirements for a system that is now built. `00-README.md:3` points to `plans/2026-11-18-zones-ux/`, which no longer exists | owner: keep `08-rig-setup-ux-future.md` (288 lines, Future) as a top-level Future plan, or delete it |
+| **F1b** `plans/2026-11-19-zones-needs/@5ad5a88d` | 1,065 | "Draft" requirements for a system that is now built. `00-README.md:3` points to `plans/2026-11-18-zones-ux/`, which no longer exists | owner: keep `08-rig-setup-ux-future.md` (288 lines, Future) as a top-level Future plan, or delete it |
 
 What it saves: about 60 of plans_check's 90 docs, and 45 % of the plan Markdown. Every `rg` over the repo stops returning plan prose (it is most of the hits for any namespace name). next-plan's inventory (`.agents/skills/next-plan/SKILL.md` §1) reads one entry doc per folder and fans out per folder. **Not saved:** `.git`. History keeps every deleted file; the pack is 35.4 MB (`git count-objects -vH`, *Ran*).
 Tests that pin it: `laser-show.docs-test/plan-links-in-code-lead-somewhere` (`test/laser_show/docs_test.clj:201`) fails if a code link loses its target, which is why plan_links runs first.

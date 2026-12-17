@@ -140,7 +140,7 @@
    \"… stay pinned to it: they draw nowhere\", for nil \"… cleared\"."
   [state owners target]
   (case target
-    nil (str "references in " owners " cleared: targets inherit, patterns drop it")
+    nil (str "references in " owners " cleared: targets inherit, steps and Reroutes drop it")
     :keep (str "references in " owners " stay pinned to it: they draw nowhere")
     (str "references in " owners " now name " (rig/ref-name state target))))
 

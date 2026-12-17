@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.vibes
   "Vibe mode's events: the five roles (from trigger bindings with their
-   :input-time, and Perform's pads, strip, menus and focus), played by
+   :input-time, and Perform's pads, strip and menus), played by
    vibes.engine on [:vibe-runtime]; the Vibes tab's edits, each one undo step
    that what plays follows (engine/reconcile); its selection and Learn all; the
    faders; and :vibe/set-show-lock."
@@ -10,30 +10,12 @@
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.common.timing :as timing]
+            [laser-show.input.pointer :as pointer]
             [laser-show.state.extractors :as ex]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
-            [laser-show.vibes.reactions :as reactions])
-  (:import [javafx.scene.input MouseButton MouseEvent TouchEvent]))
-
-(defn pointer-action
-  "What a pad's raw JavaFX event does: :press, :release or nil. A touch
-   counts by its own point's events (synthesized mouse events left out); a
-   mouse by its primary button only (the secondary, or a Ctrl-click, is the menu)."
-  [e]
-  (condp instance? e
-    MouseEvent (let [^MouseEvent e e]
-                 (when (and (not (.isSynthesized e)) (= MouseButton/PRIMARY (.getButton e)))
-                   (condp = (.getEventType e)
-                     MouseEvent/MOUSE_PRESSED (when-not (.isPopupTrigger e) :press)
-                     MouseEvent/MOUSE_RELEASED :release
-                     nil)))
-    TouchEvent (condp = (.getEventType ^TouchEvent e)
-                 TouchEvent/TOUCH_PRESSED :press
-                 TouchEvent/TOUCH_RELEASED :release
-                 nil)
-    nil))
+            [laser-show.vibes.reactions :as reactions]))
 
 (defn- pad-holds?
   [state role]
@@ -43,7 +25,7 @@
 
 (defn- handle-pointer
   [{:keys [state role] e :fx/event :as event}]
-  (case (pointer-action e)
+  (case (pointer/action e)
     :press {:dispatch {:event/type :vibe/press :role role :src :pad}}
     :release (if (pad-holds? state role)
                {:dispatch (dark-latch/carry-stamp {:event/type :vibe/release :role role :src :pad} event)}
@@ -54,15 +36,8 @@
   [state event]
   (let [result (engine/release state event)]
     (cond-> result
-      (and (true? (get-in state [:vibe-runtime :blackout?]))
-           (false? (get-in result [:state :vibe-runtime :blackout?])))
+      (and (ex/estop? state) (some? (:state result)) (not (ex/estop? (:state result))))
       (assoc :output/release-dark-latch {:gen (:dark-latch/gen event)}))))
-
-(defn- handle-window-focus
-  [{focused? :fx/event}]
-  (if (= false focused?)
-    {:dispatch {:event/type :vibe/release-all :only :pad}}
-    {}))
 
 (defn- handle-clear-control
   [{:keys [state role slot] :as event}]
@@ -133,7 +108,7 @@
 (defn- handle-add-reaction
   [{:keys [state vibe kind] :as event}]
   (let [was (get-in state [:config :vibes])
-        state' (reactions/add-to-vibe state vibe kind (library/audience-groups state))]
+        state' (reactions/add-to-vibe state vibe kind)]
     {:state (if (= was (get-in state' [:config :vibes]))
               state
               (engine/reconcile state' was (timing/current-time-ms event)))}))
@@ -166,13 +141,13 @@
   [{:keys [event/type state vibe] :as event}]
   (case type
     :vibe/press (touch-look (and (contains? look-roles (:role event))
-                                 (not (get-in state [:vibe-runtime :blackout?])))
+                                 (not (ex/estop? state)))
                             event
                             (engine/press state event))
     :vibe/release (release state event)
     :vibe/select (touch-look true event (engine/select state event))
     :vibe/release-all (engine/release-all state event)
-    :vibe/blackout-on (engine/blackout-on state event)
+    :vibe/estop-on (engine/estop-on state event)
 
     :vibe/arm (engine/arm state event)
     :vibe/advance (engine/advance state event)
@@ -181,7 +156,6 @@
     :vibe/set-show-lock (handle-set-show-lock event)
 
     :vibe/pointer (handle-pointer event)
-    :vibe/window-focus (handle-window-focus event)
     :vibe/clear-control (handle-clear-control event)
     :vibe/add-master {:state (faders/add-master state)}
     :vibe/add-morph (handle-add-morph event)

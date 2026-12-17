@@ -37,7 +37,7 @@
   10000)
 
 (def ^:private recording
-  {:a :test/walk-a :b :test/walk-b})
+  {:a :test/walk-a :b :test/walk-b :c :test/walk-c})
 
 (defn- problem! [world message]
   (swap! (:problems world) conj message))
@@ -76,34 +76,50 @@
     (problem! world (str "inv 8: :b was sent " B_MAX_POINTS " points ending lit: its frames are longer than its limit,"
                          " so this one was cut, and a cut ends dark (C-12)"))))
 
+(defn- c-buffer-state
+  [world asks]
+  (fn [answer _]
+    (swap! asks inc)
+    (when-let [kind (take-fault! world :c :buffer-throw)]
+      (throw (ex-info "test: buffer-state threw" (fault-data kind))))
+    (when-let [ms (take-fault! world :c :buffer-block)]
+      (block! world ms nil))
+    (if (take-fault! world :c :buffer-nan)
+      (assoc answer :queued-points ##NaN)
+      answer)))
+
 (defn- walk-driver
   [world id]
-  (let [rec (rd/recording-driver
-             {:id (recording id)
-              :keep 1
-              :capabilities (when (= :b id) {:max-points-per-frame B_MAX_POINTS})
-              :fail-open? (fn [_] (take-fault! world id :open-fail))
-              :on-open (fn [_ _ {:keys [cancelled?]}]
-                         (when-let [{:keys [ms gives-up?]} (take-fault! world id :open-block)]
-                           (block! world ms (when gives-up? cancelled?))
-                           (when (and gives-up? (cancelled?))
-                             (throw (ex-info "test: open gave up" {})))))
-              :block-send-ms (fn [i]
-                               (when-let [{:keys [ms then ignores-close?]} (take-fault! world id :send-block)]
-                                 (when then
-                                   (swap! (:faults world) assoc [id [:send-throw i]] (fault-data then)))
-                                 {:ms ms :ignores-close? ignores-close?}))
-              :fail-send? (fn [i] (or (take-fault! world id [:send-throw i])
-                                      (take-fault! world id :send-throw)))})
+  (let [asks (atom 0)
+        rec (rd/recording-driver
+             (cond-> {:id (recording id)
+                 :keep 1
+                 :capabilities (when (= :b id) {:max-points-per-frame B_MAX_POINTS})
+                 :fail-open? (fn [_] (take-fault! world id :open-fail))
+                 :on-open (fn [_ _ {:keys [cancelled?]}]
+                            (when-let [{:keys [ms gives-up?]} (take-fault! world id :open-block)]
+                              (block! world ms (when gives-up? cancelled?))
+                              (when (and gives-up? (cancelled?))
+                                (throw (ex-info "test: open gave up" {})))))
+                 :block-send-ms (fn [i]
+                                  (when-let [{:keys [ms then ignores-close?]} (take-fault! world id :send-block)]
+                                    (when then
+                                      (swap! (:faults world) assoc [id [:send-throw i]] (fault-data then)))
+                                    {:ms ms :ignores-close? ignores-close?}))
+                 :fail-send? (fn [i] (or (take-fault! world id [:send-throw i])
+                                         (take-fault! world id :send-throw)))}
+               (= :c id) (assoc :fifo {:capacity 4096 :scan-rate 30000}
+                                :buffer-state (c-buffer-state world asks))))
         {:keys [send-frame! close!]} (:driver rec)
         lit-at (atom {})]
     (assoc rec
            :b-lit-at lit-at
+           :c-asks asks
            :driver (assoc (:driver rec)
                           :fields [{:key :port :label "Port" :type :int :min 1 :max 65535}]
-                          :send-frame! (fn [session frame]
+                          :send-frame! (fn [session frame ctx]
                                          (b-check-cut! world id frame)
-                                         (let [result (send-frame! session frame)]
+                                         (let [result (send-frame! session frame ctx)]
                                            (when (some b-lit? frame)
                                              (swap! lit-at assoc (:session (meta session)) (System/nanoTime)))
                                            result))
@@ -119,6 +135,7 @@
 (defn- projectors [dac-port]
   (update-vals {:a {:name "Walk A" :driver :test/walk-a :driver-config {:port 1} :enabled? true}
                 :b {:name "Walk B" :driver :test/walk-b :driver-config {:port 1} :enabled? true}
+                :c {:name "Walk C" :driver :test/walk-c :driver-config {:port 1} :enabled? true}
                 :i {:name "Walk IDN" :host "127.0.0.1" :port dac-port :service-id 1 :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}}}
                #(assoc % :safety {:limit [-1.0 -1.0 1.0 1.0] :blocked []})))
 
@@ -153,7 +170,7 @@
 (defn- walk-setup
   [seed]
   (let [r (SplittableRandom. (long seed))]
-    {:fps (into (sorted-map) (for [id [:a :b :i]] [id (nth [60 10 3 1] (.nextInt r 4))]))
+    {:fps (into (sorted-map) (for [id [:a :b :c :i]] [id (nth [60 10 3 1] (.nextInt r 4))]))
      :clock? (.nextBoolean r)}))
 
 (def ^:private b-lit-line
@@ -225,7 +242,7 @@
                :clock-done? (atom false)
                :sampling? (atom true)
                :timing? timing?}
-        world (assoc world :recs {:a (walk-driver world :a) :b (walk-driver world :b)})
+        world (assoc world :recs {:a (walk-driver world :a) :b (walk-driver world :b) :c (walk-driver world :c)})
         create-driver-engine se/create-driver-engine
         start! se/start!
         stop-all! se/stop-all!
@@ -273,13 +290,13 @@
   [^Random rng]
   (let [r (.nextInt rng 100)
         pick #(nth % (.nextInt rng (count %)))
-        rec-id #(pick [:a :b])
+        rec-id #(pick [:a :b :c])
         ms #(+ 100 (.nextInt rng 1400))]
     (cond
       (< r 12) {:step :stream}
       (< r 21) {:step :stop}
-      (< r 27) {:step :enable :id (pick [:a :b :i])}
-      (< r 33) {:step :disable :id (pick [:a :b :i])}
+      (< r 27) {:step :enable :id (pick [:a :b :c :i])}
+      (< r 33) {:step :disable :id (pick [:a :b :c :i])}
       (< r 38) {:step :edit-port}
       (< r 44) {:step :edit-config :id (rec-id) :value (inc (.nextInt rng 4))}
       (< r 49) {:step :fail-open :id (rec-id) :kind (pick [:plain :busy])}
@@ -292,6 +309,10 @@
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
       (< r 92) {:step :color-depth}
+      (< r 94) {:step :throw-buffer-state :kind (pick [:plain :reopen :busy])}
+      (< r 96) {:step :block-buffer-state :ms (ms)}
+      (< r 98) {:step :nan-buffer-state}
+      (< r 99) {:step :edit-lead :value (+ 5 (.nextInt rng 246))}
       :else {:step :wait})))
 
 (defn- dispatch! [event]
@@ -317,6 +338,17 @@
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
     :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then :ignores-close?]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
+    :throw-buffer-state (swap! (:faults world) assoc [:c :buffer-throw] kind)
+    :block-buffer-state (swap! (:faults world) assoc [:c :buffer-block] ms)
+    :nan-buffer-state (swap! (:faults world) assoc [:c :buffer-nan] true)
+    :edit-lead (let [settled? #(not (:pending? (output-runtime/status)))
+                     before (when (settled?) (:engine (get (output-runtime/registry) :c)))]
+                 (dispatch! {:event/type :projectors/update-settings :projector-id :c
+                             :updates {:lead-ms (:value s)}})
+                 (dac/wait-for! settled? 2000)
+                 (let [after (:engine (get (output-runtime/registry) :c))]
+                   (when (and before after (not (identical? before after)))
+                     (problem! world "inv: a lead edit restarted :c's engine"))))
     :drain (let [t0 (System/nanoTime)
                  {:keys [thrown interrupted?] :as result} (devices-kit/on-interrupted-thread #(output-runtime/drain! timeout-ms) interrupt 15000)]
              (let [took (/ (- (System/nanoTime) t0) 1e6)
@@ -398,7 +430,7 @@
 
 (defn- check-off
   [world]
-  (let [sent #(into (mapv (fn [rec] (count (filter (fn [[kind]] (= :send kind)) @(:calls rec))))
+  (let [sent #(into (mapv (fn [rec] [(count (filter (fn [[kind]] (= :send kind)) @(:calls rec))) @(:c-asks rec)])
                           (vals (:recs world)))
                     (map (comp count deref :received) (:dacs world)))
         before (sent)]

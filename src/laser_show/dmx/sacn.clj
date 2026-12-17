@@ -1,7 +1,7 @@
 (ns laser-show.dmx.sacn
   "sACN, ANSI E1.31-2018, as bytes and maps. Pure: the only reader of E1.31
-   bytes. decode gives {:op :dmx|:discovery|:ignored|:rejected …}
-   (docs/DMX_ARTNET_SACN.md §2); :rejected is dropped and counted. :data is
+   bytes. decode gives {:op :dmx|:discovery|:ignored|:rejected …};
+   :rejected is dropped and counted. :data is
    the slots after the START Code, slot 1 at index 0; Stream_Terminated is
    :dmx whatever its START Code."
   (:require [laser-show.dmx.bytes :refer [check! rejected u16be u32be u8]])

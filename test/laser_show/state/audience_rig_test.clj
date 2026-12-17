@@ -1,5 +1,5 @@
 (ns laser-show.state.audience-rig-test
-  "The safe-by-default pin (its 01-contract.md §2, §4): a rig with the box
+  "The safe-by-default pin: a rig with the box
    only, the group only, both, neither and the Graphics pair routes as
    audience_rig_golden.edn says, its audience only grows, and it opens as
    saved. The golden was written once by record-golden!; never rewrite it."

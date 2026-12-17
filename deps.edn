@@ -87,6 +87,8 @@
    :extra-deps {nrepl/nrepl {:mvn/version "1.3.1"}
                 cider/cider-nrepl {:mvn/version "0.57.0"}
                 org.clojure/tools.namespace {:mvn/version "1.5.0"}
+                ;; dev/laser_show/quickfx_import.clj reads proj-beyond-fb's import reports
+                org.clojure/data.json {:mvn/version "2.5.1"}
                 ;; dev/cljfx/dev/help.clj replaces this jar's help.clj (at 9ea975a): its
                 ;; :color help lists Color's public fields, as the jar's can't read the
                 ;; private NAMED_COLORS map on JavaFX 28, and cljfx.dev builds that help
@@ -260,6 +262,22 @@
   {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
    :replace-paths ["scripts"]
    :main-opts ["-m" "test-pyramid"]}
+
+  ;; The TLC runner every verify skill uses (scripts/tlc.clj): the pinned
+  ;; tla2tools jar, cached in ~/.cache/laser-show/, on the JDK alone.
+  ;; Use: clj -M:tlc <skill dir> | --jar
+  ;; Its test: clj -X:tlc tlc-test/run
+  :tlc
+  {:replace-deps {}
+   :replace-paths ["scripts"]
+   :main-opts ["-m" "tlc"]}
+
+  ;; The output lifecycle's replays (.agents/skills/verify-output-lifecycle/replays/):
+  ;; each model counterexample run against the real engine and recording driver.
+  ;; Use: clj -M:<platform>:test:fv-replay [fv1 fv10 ...]
+  :fv-replay
+  {:extra-paths [".agents/skills/verify-output-lifecycle"]
+   :main-opts ["-m" "replays.run"]}
 
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,

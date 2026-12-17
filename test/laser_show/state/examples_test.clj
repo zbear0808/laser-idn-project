@@ -1,9 +1,11 @@
 (ns laser-show.state.examples-test
-  "The example shows File > Open Example opens (resources/examples/), and the
-   default show's cues picked from them."
+  "The example shows File > Open Example opens (resources/examples/), the example
+   effects the file browser lists (resources/examples/effects/), and the default
+   show's cues and effects picked from them."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.state.cell-file :as cell-file]
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.examples :as examples]
@@ -22,7 +24,7 @@
     (is (seq (get-in (examples/read-example id) ["content.edn" :chains :cue-chains])) (str id " has cues"))))
 
 (deftest every-example-folder-is-listed-test
-  (is (= (set (map (comp name :id) examples/examples))
+  (is (= (conj (set (map (comp name :id) examples/examples)) "effects")
          (set (keep #(when (.isDirectory ^java.io.File %) (.getName ^java.io.File %))
                     (.listFiles (io/file "resources" examples/resource-folder)))))
       "a folder File > Open Example doesn't list would ship unseen"))
@@ -75,3 +77,41 @@
   (is (not (examples/browser-path? "/Users/me/examples/")))
   (is (= {:error "examples/nope/ isn't an example."} (examples/list-folder "examples/nope/")))
   (is (= {:error "Couldn't read the example Waves 1."} (examples/list-folder "examples/waves-1/" (constantly nil)))))
+
+(defn- et-effects
+  [bank]
+  (for [{:keys [file cell]} (:effects bank)]
+    [cell (some-> (io/resource (str (examples/effect-folder (:id bank)) file)) slurp (cell-file/effects-of file))]))
+
+(deftest every-effect-example-reads-test
+  (is (= [:color-1 :color-2 :recolor :intensity :movements] (mapv :id (examples/effect-banks))))
+  (doseq [bank (examples/effect-banks)
+          :let [listed (set (map :file (:effects bank)))]]
+    (is (seq (:effects bank)) (str (:id bank) " has effects"))
+    (is (= listed (set (.list (io/file "resources" (examples/effect-folder (:id bank))))))
+        (str (:id bank) ": every file is in the index, and every one the index names is there"))
+    (doseq [[cell {fx :cell fx-name :name error :error}] (et-effects bank)]
+      (is (nil? error) (str (:id bank) " " cell))
+      (is (seq fx-name) (str (:id bank) " " cell " is named"))
+      (is (false? (:active? fx)) (str (:id bank) " " cell " loads off"))))
+  (is (= (conj (set (map (comp name :id) (examples/effect-banks))) "index.edn" "SOURCES.md")
+         (set (.list (io/file "resources" examples/effects-folder))))
+      "a folder the index doesn't list would ship unseen"))
+
+(deftest default-show-effects-come-from-the-examples-test
+  (let [shipped (into #{} (comp (mapcat et-effects) (map (comp #(dissoc % :active?) :cell second))) (examples/effect-banks))
+        cells (get-in @persistent/default-show ["content.edn" :chains :effect-chains])]
+    (is (< 20 (count cells)))
+    (doseq [[cell fx] (dissoc cells [0 3])]
+      (is (contains? shipped (dissoc fx :active?)) (str cell " " (:name fx) " is an example effect")))))
+
+(deftest browser-lists-each-effect-bank-test
+  (doseq [{:keys [id effects]} (examples/effect-banks)
+          :let [path (examples/effect-folder id)
+                {:keys [entries]} (examples/list-folder path)]]
+    (is (examples/browser-path? path))
+    (is (= (map :cell effects) (map :cell entries)) (str id ": every effect, in grid order"))
+    (is (= (sort-by (fn [[c r]] [r c]) (map :cell effects)) (map :cell entries)) (str id ": row by row"))
+    (is (every? #(and (= :example-effect (:kind %)) (= path (:path %)) (map? (:effects %)) (seq (:name %))) entries) (str id)))
+  (is (= {:error "Couldn't read the example effects Color 1."}
+         (examples/list-folder (examples/effect-folder :color-1) (constantly nil)))))

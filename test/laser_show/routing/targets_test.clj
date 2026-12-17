@@ -232,3 +232,59 @@
                      :when (re-find #":zone/[a-z]" line)]
                  (str (.getPath ^java.io.File f) ":" (inc i)))]
       (is (empty? hits) (pr-str hits)))))
+
+(def ^:private stepping
+  {:rows [:auto/left :auto/right :beams]
+   :steps [[:auto/left] [:auto/right] [] [:auto/left :auto/right]]
+   :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
+
+(deftest cue-steps-fallback-test
+  (is (= {:target :auto/right :from :steps} (targets/cue-fallback nil :graphics :beams 2 :auto/right))
+      "the step's target is the cue's own, before the column's and the show's")
+  (is (= {:target nil :from :steps :rest? true} (targets/cue-fallback nil :graphics :beams 2 targets/rest-step))
+      "a rest has no target and doesn't fall through (invariant 4)")
+  (is (= {:target :graphics :from :column :via 2} (targets/cue-fallback nil :graphics :beams 2 nil)) "no steps: as before")
+  (testing "resolve-item passes a rest on, and an item's own target wins over it (invariant 3)"
+    (let [rest (targets/cue-fallback nil nil nil nil targets/rest-step)]
+      (is (identical? rest (targets/resolve-item nil nil nil rest)))
+      (is (= {:target :auto.laser/p2 :from :item} (targets/resolve-item :auto.laser/p2 nil nil rest)))
+      (is (= {:target :beams :from :track :via :t1} (targets/resolve-item nil {:target :beams :via :t1} nil rest)))
+      (is (identical? rest (targets/resolve-item nil nil (targets/inherited rest :g1) rest)) "a group passes it to its children")))
+  (is (= "from the cue's steps" (targets/from-text {:target :auto/left :from :steps}))))
+
+(deftest steps-readers-use-the-union-test
+  (let [cue {:items [{:type :preset :id :p :preset-id :circle}
+                     {:type :preset :id :own :preset-id :square :target :auto.laser/p2}]
+             :target-steps stepping}]
+    (is (= #{:auto/left :auto/right :auto.laser/p2} (targets/cue-refs cue :graphics :beams))
+        "cue-refs: every row some step lights, on every step, and never the column's or show's (invariant 6)")
+    (is (= #{:auto/left :auto/right} (targets/cue-refs (update cue :items pop) nil nil)) "Beams is a row no step lights")
+    (is (= #{:crowd :auto.laser/p2} (targets/cue-refs {:items [{:type :preset :id :own :preset-id :square :target :auto.laser/p2}]
+                                                       :target-steps {:rows [:crowd] :steps [[] [:crowd]]}}
+                                                      nil nil))
+        "steps onto the crowd reach it, even with no item inheriting them")
+    (is (= #{} (targets/cue-refs {:items [] :target-steps stepping} nil nil)) "no preset: nothing")
+    (let [explained (targets/explain-cue cue :graphics :beams 2)]
+      (is (= {:target [:auto/left :auto/right] :from :steps} (:cue explained)) "explain-cue: the union")
+      (is (= {:target [:auto/left :auto/right] :from :steps} (get-in explained [:items :p])))
+      (is (= {:target :auto.laser/p2 :from :item} (get-in explained [:items :own]))))
+    (is (= {:target nil :from :steps :rest? true}
+           (:cue (targets/explain-cue {:items [] :target-steps {:rows [:auto/left] :steps [[] []]}} :graphics nil 2)))
+        "steps that light nothing: a rest, not the column's")
+    (let [b (targets/cell-badge names cue :graphics :beams 2)]
+      (is (= "#2/L+R" (:text b)) "cell-badge: the item's own, and the union")
+      (is (false? (:inherited? b)) "steps are the cue's own: not dim"))))
+
+(deftest steps-that-arent-a-map-are-no-steps-test
+  (doseq [bad ["x" 7 [] [[:auto/left]]]]
+    (is (nil? (targets/cue-steps {:target-steps bad})) (pr-str bad))
+    (let [cue {:items [{:type :preset :id :p :preset-id :circle}] :target :auto/right :target-steps bad}]
+      (is (= #{:auto/right} (targets/cue-refs cue :graphics nil)) (str (pr-str bad) ": the cue's target is its reach"))
+      (is (= {:target :auto/right :from :cue} (:cue (targets/explain-cue cue :graphics nil 2)))
+          (str (pr-str bad) ": the cue plays its target")))
+    (is (= {:target :graphics :from :column :via 2}
+           (:cue (targets/explain-cue {:items [] :target-steps bad} :graphics nil 2)))
+        (str (pr-str bad) " and no target: the column's")))
+  (is (= stepping (targets/cue-steps {:target-steps stepping})) "a map is the cue's steps")
+  (is (nil? (targets/cue-steps {})) "none")
+  (is (nil? (targets/cue-steps "x")) "a cue that isn't a map"))

@@ -15,33 +15,21 @@
             [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
-  {[:scale :uniform?] "UI aspect-lock flag, scale-xf reads :x-scale/:y-scale only"
-   [:smart-size :uniform?] "UI aspect-lock flag, as Scale's"
+  {[:scale :uniform?] "Y follows X: the same at the default scales"
+   [:scale :smart?] "around the content's centre: the same at scale 1"
    [:decimate :kpps] "the test frame is under every budget"
    [:decimate :fps] "the test frame is under every budget"
-   [:zone-pattern :style] "a routing param: the zone stage reads it"
-   [:zone-pattern :zones] "a routing param: the zone stage reads it"
-   [:zone-pattern :source] "a routing param: the zone stage reads it"
-   [:zone-pattern :from] "a routing param: the zone stage reads it"
-   [:zone-pattern :rate] "a routing param: the zone stage reads it"
-   [:zone-pattern :offset] "a routing param: the zone stage reads it"
-   [:zone-pattern :step-on] "a routing param: the zone stage reads it"
-   [:zone-pattern :clock] "a routing param: the zone stage reads it"
-   [:zone-pattern :restart-on] "a routing param: the zone stage reads it"
-   [:zone-pattern :path] "a routing param: the zone stage reads it"
-   [:zone-pattern :width] "a routing param: the zone stage reads it"
-   [:zone-pattern :seed] "a routing param: the zone stage reads it"
-   [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
-   [:zone-pattern :steps] "a routing param: the zone stage reads it"
-   [:reroute :table] "a routing param: the zone stage reads it"})
+   [:reroute :table] "a routing param: the zone stage reads it"
+   [:reveal :offset] "moves the window only once Start or End narrows it"
+   [:reveal :along] "splits the window by stroke only once Start or End narrows it"})
 
 (def ^:private expected-effect-ids
-  #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion
+  #{:scale :translate :rotation :corner-pin :bend :reveal :clip
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
-    :rgb-curves :axis-transform
+    :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp
     :decimate
-    :zone-pattern :reroute})
+    :reroute})
 
 (def ^:private test-frame
   (t/make-frame
@@ -76,6 +64,7 @@
     (:bool :boolean) [(not default)]
     :choice (remove #{default} choices)
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
+    :mesh [(assoc-in default [:points 4] [0.2 0.1])]
     nil))
 
 (deftest all-expected-effects-registered-test

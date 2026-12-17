@@ -1,13 +1,13 @@
 # A cue browser: project and pinned folders, and a grid that grows
 
-**Status:** In progress (p1 3f420ef1, p2 4c1c8c24, p3 067b209c)   **Last verified against:** ae55a75c
+**Status:** In progress: P1–P3 landed on master (merge `a57c9c2b`, review fixes `8a92d456`; the code is now `state/cell_file.clj` and `views/components/file_browser.clj`); P4 (browse into zips) open   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** ux-review 02 BL-1 and F1 (`plans/2026-12-03-ux-review/02-building-looks.md:63`, `:205`), 00 Q15
 
 Tier 2. It adds a saved file (a cue, as plain EDN), a machine file (`places.edn`), and it drops `[:grid :size]` from the show.
 
 ## Start here
 
-Nothing is built yet. The owner wants more room for cues than BEYOND-style pages give, kept minimal. This plan takes the Ableton browser: on the left there's a folder tree with **This Project** (the current show's folder) at the top and **Places** (folders you pin) under it. You drag a cue from a folder onto the grid, or drag a cell into a folder to keep it. The grid is what you play tonight, and the folders hold everything else. From the earlier sketch (this conversation, no file) it keeps the **grid that grows downward**: there's always one empty row at the bottom, so a drop always has somewhere to land, and every cell is still saved by `[col row]`.
+P1–P3 are on master (`a57c9c2b`); the phase notes below name their first namespaces, since renamed to `state.cell-file` and `views.components.file-browser`. P4 is open. The owner wants more room for cues than BEYOND-style pages give, kept minimal. This plan takes the Ableton browser: on the left there's a folder tree with **This Project** (the current show's folder) at the top and **Places** (folders you pin) under it. You drag a cue from a folder onto the grid, or drag a cell into a folder to keep it. The grid is what you play tonight, and the folders hold everything else. From the earlier sketch (this conversation, no file) it keeps the **grid that grows downward**: there's always one empty row at the bottom, so a drop always has somewhere to land, and every cell is still saved by `[col row]`.
 
 The phases ship one at a time. Each phase is useful without the next.
 - **P1** The grid grows downward.
@@ -29,7 +29,7 @@ The owner answered all ★ (§11) and added: **every file we store is an EDN fil
 - **Owner, 2026-12-13, on the clash with `2026-12-13-grid-addressing` G3:** (b): the auto-growing grid replaces grid-addressing's size control.
 - **Where it stands:** grid-addressing P0–P3 is already built on `grid-addressing/p0-p3` and `grid-addressing/p2` (another session's alpha wave 3 lanes, being integrated in `alpha/integration3`). It keys cues by id with a layout `[:grid :cues] {[col row] id}` and adds the size control `:grid/set-size` that (b) replaces.
 
-Next is: once wave 3 lands on master, merge master into `cue-browser/integration` and move P1 onto the layout: the size follows the last placed slot (`[:grid :cues]` keys, not `[:chains :cue-chains]`), `:grid/set-size` and its control are deleted, and P2's handlers read and write cells through the layout (`state.grid`). Then the gate and the land. P4 (inside other shows) after that.
+Next is: once grid-addressing (built on the unmerged `alpha/integration3`) lands on master, move P1 onto its layout: the size follows the last placed slot (`[:grid :cues]` keys, not `[:chains :cue-chains]`), `:grid/set-size` and its control are deleted, and P2's handlers read and write cells through the layout (`state.grid`). P4 (inside other shows) after that.
 
 ## 1. Current behaviour
 

@@ -1,6 +1,7 @@
 # CDJ follow: the gaps the rekordbox plan left
 
 **Written:** 2026-12-02   **Status:** Proposed (tier 1)   **Last verified against:** `639000ae`
+**Stale citations (checked at 5ad5a88d):** the line numbers have drifted (e.g. `sync-connection` is now `events/handlers/djlink.clj:77`; `input/djlink.clj` is 500 lines, so `:527` and `:541` are gone); refresh before building.
 **Carried over from:** `plans/2026-11-25-rekordbox-cdj-sync@639000ae` (built and merged at `41a7a5ec`, then deleted), its `00-overview.md` "Still owed" and `02-phases.md` R6. Its hardware checks are manual check H9 (`plans/2026-11-25-manual-checks.md`).
 
 Paths are under `src/laser_show/`. Both gaps run headless against the simulated decks (`input/djlink_sim.clj`).

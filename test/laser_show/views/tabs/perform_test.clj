@@ -1,9 +1,9 @@
 (ns laser-show.views.tabs.perform-test
   "The Perform tab's ● REC texts per recording state and count-in, the learn prompt,
-   a meter's menu, and as descriptions the pattern strip and the playing vibe's
+   a meter's menu, and as descriptions the STEPS row and the playing vibe's
    audience marks."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.step-grid :as step-grid]
             [laser-show.test-support.desc :as desc]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -40,21 +40,23 @@
 
 (defn- rows-in-order
   [tree]
-  (filterv #{"vibe-meter-row" "pattern-strip" "vibe-status"} (keep :id (desc/showing tree))))
+  (filterv #{"vibe-meter-row" "step-row" "vibe-status"} (keep :id (desc/showing tree))))
 
-(deftest pattern-row-shows-when-patterns-are-used-test
-  (let [s0 (desc/starter-state)]
-    (testing "no zone pattern anywhere: no pattern strip"
-      (is (not (desc/visible? (perform-tab s0) "pattern-strip"))))
-    (testing "a cue's pattern: the Grid tab's strip, under the meters, over the status line"
-      (let [tree (perform-tab (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns]
-                                    [(zone-patterns/preset-instance :alternate :cue)]))]
-        (is (= 9 (count (desc/with-class (desc/by-id tree "pattern-strip") "pattern-pad-small"))))
-        (is (= ["vibe-meter-row" "pattern-strip" "vibe-status"] (rows-in-order tree)))))
-    (testing "a cell's, off, counts too"
-      (is (desc/visible? (perform-tab (assoc-in s0 [:chains :effect-chains [1 1]]
-                                            {:active? false :items [(zone-patterns/preset-instance :chase :cell)]}))
-                         "pattern-strip")))))
+(deftest step-row-shows-when-steps-are-used-test
+  (let [s0 (desc/starter-state)
+        steps (step-grid/from-target nil)]
+    (testing "no cue has steps: no STEPS row"
+      (is (not (desc/visible? (perform-tab s0) "step-row"))))
+    (testing "a cue's steps: the STEP pad, under the meters, over the status line"
+      (let [tree (perform-tab (assoc-in s0 [:chains :cue-chains [0 0] :target-steps] steps))]
+        (is (desc/visible? tree "step-pad"))
+        (is (= {:event/type :zone-step/pointer} (:on-mouse-pressed (desc/by-id tree "step-pad"))))
+        (is (= ["vibe-meter-row" "step-row" "vibe-status"] (rows-in-order tree)))))
+    (testing "a library show's counts too"
+      (let [u #uuid "6f1c0000-0000-0000-0000-0000000000b1"]
+        (is (desc/visible? (perform-tab (assoc-in s0 [:chains :shows u] {:editor-type :timeline :items [] :name "Intro"
+                                                                          :target-steps steps}))
+                           "step-row"))))))
 
 (deftest audience-badge-and-pad-mark-test
   (let [s0 (-> (desc/starter-state)

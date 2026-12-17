@@ -1,0 +1,31 @@
+{:type :effects-cell,
+ :name "Yellow Magenta",
+ :data
+ {:name "Yellow Magenta",
+  :items
+  [{:id #uuid "f1e77ecb-44dd-3c9f-8021-0f3472673cdb",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 1.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 2.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 1.0, :green 0.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 0.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

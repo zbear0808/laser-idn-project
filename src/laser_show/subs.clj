@@ -1,6 +1,5 @@
 (ns laser-show.subs
-  "The UI's derived state, read through cljfx's context (fx/sub-val, fx/sub-ctx;
-   docs/CLJFX_STATE_MANAGEMENT.md): the app's, the grids' and the effects'
+  "The UI's derived state, read through cljfx's context: the app's, the grids' and the effects'
    subs. Each domain's are in laser-show.subs.<domain> (input, timeline,
    rekordbox, projectors, routing, vibes, shows). Pure fns over raw state
    live in laser-show.state.extractors."
@@ -203,31 +202,48 @@
 
 (defn dark-status
   "What keeps the show dark, for the toolbar's chip and Perform's banner: {:state
-   (:blackout or :stopped) :held n :chip :tooltip :line}; nil while the show plays and
-   BLACKOUT is off, or while it is stopped with nothing held."
+   (:estop, :blackout or :stopped) :held n :chip :tooltip :line}; nil while E-STOP
+   and BLACKOUT are off and the show plays, or is stopped with nothing held."
   [context]
-  (let [blackout? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+  (let [estop? (fx/sub-val context ex/estop?)
+        blackout? (fx/sub-val context ex/blackout?)
         held (fx/sub-ctx context held-cue-count)]
     (cond
+      estop?
+      {:state :estop :held held
+       :chip "E-STOP"
+       :tooltip "Nothing lights until E-STOP is held for 1 s. Every cue stopped, and none comes back when it clears."
+       :line "E-STOP · hold E-STOP 1 s to clear it"}
+
       blackout?
-      {:state :blackout :held held
-       :chip (str "BLACKOUT · " (cues-held-text held))
-       :tooltip "Nothing lights until BLACKOUT is held for 1 s. Then these come back."
-       :line (if (zero? held)
-               "BLACKOUT · hold BLACKOUT 1 s to bring the light back"
-               (str "BLACKOUT · " (cues-held-text held) " · hold BLACKOUT 1 s to bring them back"))}
+      (let [chip (if (zero? held) "BLACKOUT" (str "BLACKOUT · " (cues-held-text held)))]
+        {:state :blackout :held held :chip chip
+         :tooltip "Dark until something starts: a cue, a vibe key or Space brings these back with it."
+         :line (if (zero? held)
+                 "BLACKOUT · start something to bring the light back"
+                 (str chip " · Space brings them back"))})
 
       (pos? held)
       (let [chip (str "STOPPED · " (cues-held-text held))]
         {:state :stopped :held held :chip chip :line chip
-         :tooltip "▶ or Space brings them back. A cue you start now plays on its own, and these are let go."}))))
+         :tooltip "Space brings them back. A cue you start now plays on its own, and these are let go."}))))
 
-(defn blackout-control
-  "The toolbar's BLACKOUT button: {:on? :held-at}, :held-at the ms the hold that
-   brings the light back began, nil while none is down."
+(defn estop-on?
+  "Is E-STOP on?"
   [context]
-  {:on? (true? (fx/sub-val context get-in [:vibe-runtime :blackout?]))
-   :held-at (fx/sub-val context get-in [:vibe-runtime :held :blackout :at])})
+  (fx/sub-val context ex/estop?))
+
+(defn estop-control
+  "The toolbar's E-STOP button: {:on? :held-at}, :held-at the ms the hold that
+   clears it began, nil while none is down."
+  [context]
+  {:on? (fx/sub-ctx context estop-on?)
+   :held-at (fx/sub-val context get-in [:vibe-runtime :held :estop :at])})
+
+(defn blackout-on?
+  "Is BLACKOUT on: pressed, and nothing started since?"
+  [context]
+  (fx/sub-val context ex/blackout?))
 
 (defn cue-label-data
   "The label of the cue at [col row]: cue-chains/grid-content's {:first-preset-id
@@ -278,21 +294,17 @@
   [context]
   (set (keys (fx/sub-val context get-in [:chains :effect-chains]))))
 
-(defn- effect-cell-stores
+(defn- effect-cell-holds-an-effect?
   [context col row]
-  (let [leaves (:leaves (fx/sub-ctx context stored-effect-cell col row))
-        ids (into #{} (map :effect-id) leaves)]
-    {:effect? (boolean (and (seq leaves)
-                            (not (and (= 1 (count leaves))
-                                      (faders/master-only?
-                                       {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))
-     :zone-pattern? (contains? ids :zone-pattern)}))
+  (let [leaves (:leaves (fx/sub-ctx context stored-effect-cell col row))]
+    (boolean (and (seq leaves)
+                  (not (and (= 1 (count leaves))
+                            (faders/master-only?
+                             {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))))
 
-(defn some-effect-cell?
-  "Does some effects-grid cell hold k: :effect? (an effect beyond the
-   master fader) or :zone-pattern?"
-  [context k]
-  (boolean (some (fn [[col row]] (k (fx/sub-ctx context effect-cell-stores col row)))
+(defn- some-effect-cell?
+  [context]
+  (boolean (some (fn [[col row]] (fx/sub-ctx context effect-cell-holds-an-effect? col row))
                  (fx/sub-ctx context effect-cells))))
 
 (defn effect-cell-display-data
@@ -325,7 +337,7 @@
    (vibes.faders/master-only?) not counting, so a new project's grid still
    shows the Effects tab's hint."
   [context]
-  (not (some-effect-cell? context :effect?)))
+  (not (some-effect-cell? context)))
 
 (defn effect-descriptors
   "{id descriptor} of every registered effect, its definition without its
@@ -378,17 +390,17 @@
   (fx/sub-val context ex/project-folder))
 
 (defn browser
-  "The cue browser's session state, [:ui :browser] (domains ui :browser)."
+  "The file browser's session state, [:ui :browser] (domains ui :browser)."
   [context]
   (fx/sub-val context get-in [:ui :browser]))
 
 (defn browser-open?
-  "Is the cue browser shown?"
+  "Is the file browser shown?"
   [context]
   (boolean (fx/sub-val context get-in [:ui :browser :open?])))
 
 (defn pinned-folders
-  "The folders pinned in the cue browser's Places, in pin order."
+  "The folders pinned in the file browser's Places, in pin order."
   [context]
   (fx/sub-val context ex/pinned-folders))
 

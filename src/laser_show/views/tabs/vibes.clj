@@ -104,17 +104,15 @@
 
 (defn tap-menu-section
   "{:header :entries} of the Tap reactions menu for role (:any: the templates that
-   follow any of HIT, ACCENT, FLASH), each {:kind :text :hint}; an entry with a hint is
-   greyed out."
-  [role hints]
+   follow any of HIT, ACCENT, FLASH), each {:kind :text}."
+  [role]
   {:header (library/role-names role)
    :entries (for [{:keys [kind menu] :as template} reactions/templates
-                  :when (= role (:role template))
-                  :let [hint (get hints kind)]]
-              {:kind kind :text (if hint (str menu " — " hint) menu) :hint hint})})
+                  :when (= role (:role template))]
+              {:kind kind :text menu})})
 
 (defn- tap-menu
-  [vibe menu-id roles hints]
+  [vibe menu-id roles]
   {:fx/type :menu-button
    :id menu-id
    :style-class ["menu-button" "vibe-option"]
@@ -122,14 +120,13 @@
    :text "Tap reactions"
    :items (into []
                 (comp (map-indexed (fn [i role]
-                                     (let [{:keys [header entries]} (tap-menu-section role hints)]
+                                     (let [{:keys [header entries]} (tap-menu-section role)]
                                        (concat (when (pos? i) [{:fx/type :separator-menu-item}])
                                                [{:fx/type :menu-item :text header :disable true}]
-                                               (for [{:keys [kind text hint]} entries]
+                                               (for [{:keys [kind text]} entries]
                                                  {:fx/type :menu-item
                                                   :id (str "vibe-tap-" (name kind))
                                                   :text text
-                                                  :disable (some? hint)
                                                   :on-action {:event/type :vibe/add-reaction :vibe vibe :kind kind}})))))
                       cat)
                 roles)})
@@ -140,7 +137,7 @@
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
-     :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles (fx/sub-ctx context vibe-subs/vibe-tap-hints))
+     :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles)
                 {:fx/type :label
                  :id (str "vibe-reactions-" (name role))
                  :style-class (if (seq moves) "label-secondary" "label-hint")

@@ -1,114 +1,59 @@
 (ns laser-show.views.toolbar
-  "Toolbar component with transport controls, BLACKOUT, BPM, beat indicator, and
+  "Toolbar component with Retrigger, E-STOP and BLACKOUT, BPM, beat indicator, and
    connection status."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
-            [laser-show.views.components.trigger-bank :as trigger-bank]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
-            [laser-show.common.notice :as notice]
             [laser-show.vibes.engine :as engine]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene.control ProgressBar]))
 
-(defn- transport-button
-  [{:keys [icon tooltip on-action active? context-menu]}]
-  (cond-> {:fx/type :button
-           :id (case icon
-                 :play "play-btn"
-                 :stop "stop-btn"
-                 :rotate-right "retrigger-btn"
-                 "transport-btn")
-           :graphic {:fx/type fa/icon
-                     :name icon
-                     :size 12}
-           :style-class (if active? "transport-btn-active" "transport-btn")
-           :tooltip {:fx/type :tooltip :text tooltip}
-           :focus-traversable false
-           :on-action on-action}
-    context-menu (assoc :context-menu context-menu)))
-
-(defn- cues-text
-  [n]
-  (phrases/count-text n "cue" "cues"))
-
-(def ^:private stop-target
-  {:type :stop-all})
-
-(defn- transport-controls
-  [{:keys [fx/context]}]
-  (let [playing? (fx/sub-ctx context subs/playing?)
-        held (fx/sub-ctx context subs/held-cue-count)
-        learn (fx/sub-ctx context input-subs/learn-for-target stop-target)
-        bindings (fx/sub-ctx context trigger-bank/target-bindings stop-target)
-        dark? (:on? (fx/sub-ctx context subs/blackout-control))
-        tip (cond
-              playing? "Stop · Space. The cues wait for ▶; a cue you start next plays on its own. Test patterns go off."
-              dark? notice/blackout-hint
-              (pos? held) (str "Resume " (cues-text held) " · Space")
-              :else "Play · Space")]
-    {:fx/type :h-box
-     :spacing 4
-     :alignment :center-left
-     :children [{:fx/type transport-button
-                 :icon (if playing? :stop :play)
-                 :tooltip (if (seq bindings)
-                            (str tip "\nStop control: " (trigger-bank/bindings-text bindings))
-                            tip)
-                 :on-action {:event/type (if playing? :transport/stop :transport/play)}
-                 :active? playing?
-                 :context-menu {:fx/type :context-menu
-                                :items (trigger-bank/learn-menu-items
-                                        context
-                                        {:id-prefix "transport-stop" :noun "Stop Control" :target stop-target
-                                         :bindings bindings
-                                         :clear {:event/type :input/clear-cell-triggers :target-action stop-target}})}}
-                {:fx/type transport-button
-                 :icon :rotate-right
-                 :tooltip "Retrigger"
-                 :on-action {:event/type :transport/retrigger}
-                 :active? false}
-                {:fx/type :label
-                 :id "transport-learn-prompt"
-                 :text "Press the control for Stop"
-                 :style (trigger-bank/learn-prompt-style)
-                 :visible (some? learn)
-                 :managed (some? learn)}]}))
+(defn- retrigger-button
+  [_]
+  {:fx/type :button
+   :id "retrigger-btn"
+   :graphic {:fx/type fa/icon
+             :name :rotate-right
+             :size 12}
+   :style-class "transport-btn"
+   :tooltip {:fx/type :tooltip :text "Retrigger · R"}
+   :focus-traversable false
+   :on-action {:event/type :transport/retrigger}})
 
 (defn- redraw-hold-bar!
   [^ProgressBar bar _ held-at]
   (.setProgress bar (if (number? held-at)
-                      (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/restore-hold-ms)))
+                      (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/clear-hold-ms)))
                       0.0)))
 
-(defn- blackout-button
+(defn- estop-button
   [{:keys [fx/context]}]
-  (let [{:keys [on? held-at]} (fx/sub-ctx context subs/blackout-control)
+  (let [{:keys [on? held-at]} (fx/sub-ctx context subs/estop-control)
         held? (some? held-at)
-        pointer {:event/type :vibe/pointer :role :blackout}]
+        pointer {:event/type :vibe/pointer :role :estop}]
     {:fx/type :v-box
      :alignment :center
      :children [{:fx/type :label
-                 :id "blackout-btn"
-                 :text (if on? "BLACKOUT ON · hold 1 s" "BLACKOUT")
+                 :id "estop-btn"
+                 :text (if on? "E-STOP ON · hold 1 s" "E-STOP")
                  :focus-traversable false
                  :max-height Double/MAX_VALUE
-                 :style-class (cond-> ["blackout-btn"]
-                                on? (conj "blackout-btn-on")
-                                held? (conj "blackout-btn-held"))
+                 :style-class (cond-> ["estop-btn"]
+                                on? (conj "estop-btn-on")
+                                held? (conj "estop-btn-held"))
                  :tooltip {:fx/type :tooltip
                            :text (if on?
-                                   "Hold for 1 s, then let go: the held cues and the vibe's bed come back."
-                                   "BLACKOUT · Esc. Every laser dark now, test patterns too, and it stays dark: cue presses wait. Hold it for 1 s to bring the light back.")}
+                                   "Hold for 1 s, then let go: E-STOP clears. Nothing comes back by itself; start what you want."
+                                   "E-STOP · Esc. Every laser dark now, test patterns too, and every cue stops. Nothing lights until you hold it for 1 s.")}
                  :on-mouse-pressed pointer
                  :on-mouse-released pointer
                  :on-touch-pressed pointer
@@ -118,8 +63,8 @@
                  :every-ms 40
                  :sample-every-interval? true
                  :desc {:fx/type :progress-bar
-                        :id "blackout-hold-bar"
-                        :style-class ["progress-bar" "blackout-hold-bar"]
+                        :id "estop-hold-bar"
+                        :style-class ["progress-bar" "estop-hold-bar"]
                         :max-width Double/MAX_VALUE
                         :focus-traversable false
                         :mouse-transparent true
@@ -127,6 +72,28 @@
                         :user-data held-at
                         :visible held?
                         :managed held?}}]}))
+
+(defn- blackout-button
+  [{:keys [fx/context]}]
+  (let [pointer {:event/type :vibe/pointer :role :blackout}]
+    {:fx/type :label
+     :id "blackout-btn"
+     :text "BLACKOUT"
+     :focus-traversable false
+     :style-class (cond-> ["blackout-btn"]
+                    (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
+     :tooltip {:fx/type :tooltip
+               :text "BLACKOUT. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key or Space brings back what was playing with it."}
+     :on-mouse-pressed pointer
+     :on-touch-pressed pointer}))
+
+(defn- dark-controls
+  [_]
+  {:fx/type :h-box
+   :spacing 8
+   :alignment :center
+   :children [{:fx/type estop-button}
+              {:fx/type blackout-button}]})
 
 (def trigger-mode-options
   "Options for global trigger mode dropdown."
@@ -276,8 +243,8 @@
 
 (defn- output-held-chip
   [{:keys [fx/context]}]
-  (let [{:keys [held chip tooltip]} (fx/sub-ctx context subs/dark-status)
-        shown? (boolean (and held (pos? held)))]
+  (let [{:keys [chip tooltip]} (fx/sub-ctx context subs/dark-status)
+        shown? (some? chip)]
     {:fx/type :label
      :id "output-held-chip"
      :text (str chip)
@@ -324,7 +291,7 @@
                   :tooltip {:fx/type :tooltip
                             :text (if running?
                                     (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                                         "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
+                                         "E-STOP (Esc) goes dark at once and keeps the streams open.")
                                     "Open a stream to every laser that is on.")}
                   :graphic {:fx/type fa/icon
                             :name :network-wired
@@ -340,9 +307,9 @@
   {:fx/type :h-box
    :style-class "toolbar"
    :alignment :center-left
-   :children [{:fx/type transport-controls}
+   :children [{:fx/type retrigger-button}
               {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
-              {:fx/type blackout-button}
+              {:fx/type dark-controls}
               {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
               {:fx/type trigger-mode-selector}
               {:fx/type :separator :orientation :vertical}

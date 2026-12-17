@@ -197,8 +197,11 @@
 (defn- nan-number? [x]
   (and (number? x) (Double/isNaN (double x))))
 
-(defn- nan-value-step [_ _ v]
+(defn- nan-leaf-step [_ _ v]
   (if (nan-number? v) (reduced true) false))
+
+(defn- nan-value-step [_ _ v]
+  (if (or (nan-number? v) (and (map? v) (reduce-kv nan-leaf-step false v))) (reduced true) false))
 
 (defn- nan-param-step [_ k v]
   (if (or (nan-number? v) (and (map? v) (reduce-kv nan-value-step false v)))
@@ -374,6 +377,12 @@
     (ConstantNumber. v (double v))
     (fn [_x _y _idx] v)))
 
+(defn constant-zero?
+  "Is resolver r (make-param-resolver) a number's that is 0 at every point:
+   a static 0, or a global modulator at 0 this frame?"
+  [r]
+  (and (instance? ConstantNumber r) (zero? (.-d ^ConstantNumber r))))
+
 (defmacro at
   "The value resolver r gives at a point as a primitive double, unboxed for
    a number's or a compiled modulator's; (at r pt idx) reads x and y only
@@ -414,14 +423,19 @@
    constant for a number or a global modulator, a compiled fn for a per-point
    one; the first and last are IFn$DDLD, which at calls unboxed."
   [param-key params time-ms bpm ctx]
-  (let [param-val (get params param-key)
+  (let [raw (get params param-key)
+        param-val (if (and (mod/modulator-config? raw) (mod/knobbed? raw))
+                    (mod/with-knobs raw (mod-context ctx time-ms bpm))
+                    raw)
         point-count (:point-count ctx)]
     (cond
       (not (mod/modulator-config? param-val))
       (constant-resolver param-val)
       
       (mod/config-requires-per-point? param-val)
-      (if-let [compiled-fn (mod/compile-per-point-modulator param-val point-count)]
+      (if-let [compiled-fn (mod/compile-per-point-modulator
+                            param-val point-count
+                            (when (mod/reads-time-per-point? param-val) (base-context ctx time-ms bpm point-count)))]
         compiled-fn
         (let [base-ctx (base-context ctx time-ms bpm point-count)]
           (fn [x y idx]
@@ -455,18 +469,10 @@
                   :else item)))
         items))
 
-(defn choice-at
-  "The choice a modulated :choice parameter's value v picks: the one at
-   index ⌊v + 1e-9⌋, clamped to choices; nil for none."
-  [choices v]
-  (let [n (count choices)]
-    (when (pos? n)
-      (nth choices (max 0 (min (dec n) (long (Math/floor (+ (double v) 1e-9)))))))))
-
 (defn resolve-effect-params
   "An effect instance's parameters at timing-ctx as its transducer gets them,
-   resolved once, each in its declared range, a modulated choice picked by
-   index; a :modulatable? false one is its own. For zone-stage effects."
+   resolved once, each in its declared range; a :modulatable? false one is
+   its own. For zone-stage effects."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
         effect-def (get-effect effect-id)
@@ -476,14 +482,7 @@
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
         fixed (::fixed-keys (meta effect-def))
-        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))
-        resolved (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
-                                               (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
-                        own)]
-    (reduce (fn [params {:keys [key type choices modulatable?]}]
-              (let [v (get params key)]
-                (if (and modulatable? (= :choice type) (number? v))
-                  (assoc params key (choice-at choices v))
-                  params)))
-            resolved
-            (:parameters effect-def))))
+        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))]
+    (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
+                                  (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
+           own)))

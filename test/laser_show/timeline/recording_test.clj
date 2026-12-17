@@ -135,39 +135,41 @@
               (a-recording)
               (a-press :blackout 102300))]
     (is (nil? (get-in s [:recording :session :stop])) "BLACKOUT doesn't end the session")
-    (is (= [:blackout :voice-end] (map :kind (a-log s))))
+    (is (= [:blackout] (map :kind (a-log s))) "the bed is held with the transport: no voice ends")
     (is (true? (:on? (first (a-log s)))))
     (is (false? (get-in s [:playback :playing?])) "dark at once")
     (is (= :all (get-in s [:playback :requests :restart :keep])) "its restart resets no clock")
-    (let [released (-> s (a-press :blackout 103300) (a-release :blackout 104300))]
-      (is (= [:blackout :voice-end :blackout :voice-start] (map :kind (a-log released))))
-      (is (false? (:on? (nth (a-log released) 2))))
-      (is (nil? (get-in released [:recording :session :stop])) "its release starts nothing new"))
-    (testing "the toolbar's Play in the dark is refused, so the dark stays until the hold's release closes it"
-      (let [played (a-run s {:event/type :transport/play} 102800)
-            released (-> played (a-press :blackout 103300) (a-release :blackout 104300))]
-        (is (= [:blackout :voice-end] (map :kind (a-log played))))
-        (is (= [:blackout :voice-end :blackout :voice-start] (map :kind (a-log released))))))
+    (testing "a second press, or a release, in the dark adds nothing"
+      (is (= [:blackout] (map :kind (a-log (-> s (a-press :blackout 103300) (a-release :blackout 104300)))))))
+    (let [played (a-run s {:event/type :transport/play} 104300)]
+      (testing "Play ends the dark"
+        (is (= [:blackout :blackout] (map :kind (a-log played))))
+        (is (false? (:on? (second (a-log played)))))
+        (is (nil? (get-in played [:recording :session :stop])) "and ends no session")))
+    (testing "a HIT after it ends the dark too, and the session goes on"
+      (let [hit (a-press s :hit 104300)]
+        (is (= [:blackout :press :blackout :voice-start] (take 4 (map :kind (a-log hit)))))
+        (is (nil? (get-in hit [:recording :session :stop])))))
     (testing "the transport's Stop in the dark ends the session"
       (is (= :stop (get-in (a-run s {:event/type :transport/stop} 102900) [:recording :session :stop :why]))))
-    (testing "and its pass holds the dark, the bed's return after it"
+    (testing "and its pass holds the dark, the bed playing on under it"
       (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000)
-                  (c-event {:event/type :vibe/press :role :blackout}) (c-event {:event/type :vibe/press :role :blackout})
-                  (c-for 1000) (c-event {:event/type :vibe/release :role :blackout}) (c-for 1000) c-stop (c-for 400))
+                  (c-event {:event/type :vibe/press :role :blackout})
+                  (c-for 1000) (c-event {:event/type :transport/play}) (c-for 1000) c-stop (c-for 400))
             cue (get-in w [:state :chains :shows s1])
             lane (filter #(and (= t-vibe (:track-id %)) (:take-id %)) (:items cue))
             [d] (filter #(= :blackout (:type %)) lane)]
         (is (spans-close? [[1 [8.0 14.0] :stop false]] (passes w)) (pr-str (passes w)))
         (is (< (Math/abs (- 10.0 (:timeline/start d))) 0.05))
         (is (< (Math/abs (- 2.0 (:timeline/duration d))) 0.05) "the show counted on undrawn: no clock reset")
-        (is (some #(and (= :group (:type %)) (< (Math/abs (- 12.0 (:timeline/start %))) 0.05)) lane) "the bed again at the release")))))
+        (is (some #(and (= :group (:type %)) (< (:timeline/start %) 10.0) (< 12.0 (+ (:timeline/start %) (:timeline/duration %)))) lane)
+            "the bed's clip runs through the dark")))))
 
 (deftest blackout-across-a-loop-wrap-test
   (let [w (-> (c-world (assoc-in (a-world) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
               (c-record 16.0) (c-for 3000)
-              (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
-              (c-event {:event/type :vibe/press :role :blackout}) (c-for 1000)
-              (c-event {:event/type :vibe/release :role :blackout}) (c-for 500) c-stop (c-for 400))
+              (c-event {:event/type :vibe/press :role :blackout}) (c-for 2000)
+              (c-event {:event/type :transport/play}) (c-for 500) c-stop (c-for 400))
         cue (get-in w [:state :chains :shows s1])
         darks (sort-by (juxt (comp :pass :recorded) :timeline/start)
                        (filter #(and (= :blackout (:type %)) (:take-id %)) (:items cue)))]
@@ -192,13 +194,11 @@
     (let [s (a-press (a-recording (a-fresh-world)) :hit 100500)
           vc (first (filter #(= :vibe-change (:kind %)) (a-log s)))]
       (is (= [:vibe-1 nil false] ((juxt :to :from :pulse?) vc)))))
-  (testing "a select in the dark pulses nothing"
-    (let [s (-> (a-world)
-                (a-recording)
-                (a-press :blackout 100000)
-                (a-run {:event/type :vibe/select :vibe :vibe-2} 100500))
-          vc (first (filter #(= :vibe-change (:kind %)) (a-log s)))]
-      (is (= [:vibe-2 :select false] ((juxt :to :src :pulse?) vc))))))
+  (testing "a select during E-STOP pulses nothing"
+    (let [dark (-> (a-world) (a-recording) (a-press :estop 100000))
+          s (a-run dark {:event/type :vibe/select :vibe :vibe-2} 100500)]
+      (is (= :vibe-2 (get-in s [:vibe-runtime :current])))
+      (is (= (get-in dark [:playback :pulses :vibe]) (get-in s [:playback :pulses :vibe]))))))
 
 (defn- look-cause-world
   []
@@ -255,11 +255,10 @@
                [":effects/toggle-cell on again" (a-run rec {:event/type :effects/toggle-cell :col 1 :row 3} 101000)
                 {:event/type :effects/toggle-cell :col 1 :row 3}
                 [[:fx-on [1 3] :set :vibe-1 "Shapes" :self]]]
-               ["BLACKOUT" rec {:event/type :vibe/press :role :blackout}
-                [[:fx-off [1 3] nil :vibe-1 "Shapes" :blackout]]]
-               ["BLACKOUT's release" (-> rec (a-press :blackout 100000) (a-press :blackout 101000))
-                {:event/type :vibe/release :role :blackout}
-                [[:fx-on [1 3] :set :vibe-1 "Shapes" :blackout]]]]]
+               ["BLACKOUT, which holds the look" rec {:event/type :vibe/press :role :blackout} []]
+               ["Play after BLACKOUT" (a-press rec :blackout 100000) {:event/type :transport/play} []]
+               ["E-STOP" rec {:event/type :vibe/press :role :estop}
+                [[:fx-off [1 3] nil :vibe-1 "Shapes" :self]]]]]
         (is (= expected (look-logged state event 102000)) cause))))
   (testing "without a route that takes :fx, no look entries"
     (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
@@ -525,10 +524,10 @@
     (let [{:keys [world report]} (section-7-2)
           world (-> world
                     (update-in [:chains :shows s1] model/apply-op {:op :delete-tracks :track-ids [t-hit]})
-                    (assoc-in [:recording :log 6 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}])))
+                    (assoc-in [:recording :log 6 :cue] (assoc shape :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}])))
           {:keys [notice]} (recording-takes/write-pass world report)]
       (is (= (str "Recorded nothing for HIT: its track is gone. "
-                  "1 cue couldn't be copied (a zone pattern or a timeline); its presses are kept.")
+                  "1 cue couldn't be copied (steps, a Reroute or a timeline); its presses are kept.")
              notice)))))
 
 (deftest voice-clip-moves-nested-windows-test
@@ -541,16 +540,21 @@
     (is (not= c (:id child)) "a deep copy")
     (is (= 3.0 (:timeline/offset clip)))))
 
-(deftest zone-pattern-and-timeline-voices-make-no-clip-test
+(deftest reroute-and-timeline-voices-make-no-clip-test
   (let [base {:cell [0 0] :role :hit :voice :hit :target :all}]
-    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}]))
+    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}]))
                                     1.0 2.0 0.0 {})))
     (is (nil? (recording-takes/voice-clip (assoc base :cue {:editor-type :timeline :items [] :tracks []}) 1.0 2.0 0.0 {})))
-    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? false}]))
+    (is (nil? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps {:rows [:auto/left] :steps [[:auto/left] []]}))
+                                    1.0 2.0 0.0 {}))
+        "a cue with target steps: a clip has one fixed target (Q8)")
+    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :target-steps "x")) 1.0 2.0 0.0 {}))
+        "steps that aren't a map are no steps: the cue copies")
+    (is (some? (recording-takes/voice-clip (assoc base :cue (assoc shape :reroutes [{:effect-id :reroute :enabled? false :params {:table {}}}]))
                                      1.0 2.0 0.0 {})))
     (testing "the press is kept, and the notice counts the cue"
       (let [{:keys [world report]} (section-7-2)
-            world (assoc-in world [:recording :log 1 :cue] (assoc shape :zone-patterns [{:effect-id :zone-chase :enabled? true}]))
+            world (assoc-in world [:recording :log 1 :cue] (assoc shape :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}]))
             {:keys [state notice]} (recording-takes/write-pass world (assoc report :stamps (select-keys (:stamps report) [1 2 3 4])))
             hit-lane (filter #(and (= t-hit (:track-id %)) (:take-id %)) (:items (get-in state [:chains :shows s1])))]
         (is (= [:press] (map :type hit-lane)))

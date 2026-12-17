@@ -213,7 +213,7 @@
   (-> state
       (assoc :playback (:playback initial))
       (update :trigger-runtime clear-input-holds)
-      (assoc :vibe-runtime (assoc (:vibe-runtime initial) :blackout? (true? (get-in state [:vibe-runtime :blackout?]))))
+      (assoc :vibe-runtime (merge (:vibe-runtime initial) (select-keys (:vibe-runtime state) [:estop? :blackout? :latch-gen])))
       (assoc :recording (assoc (:recording initial)
                                :settings (get-in state [:recording :settings] (get-in initial [:recording :settings]))
                                :next-seq (get-in state [:recording :next-seq] (get-in initial [:recording :next-seq]))))
@@ -230,7 +230,6 @@
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
       (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
       (assoc-in [:grid :selected-cell] nil)
-      (assoc :pattern-pads (:pattern-pads initial))
       (update :projector-ui merge (select-keys (:projector-ui initial)
                                                [:active-projector :active-virtual-projector
                                                 :calibrating-projector-id :identify]))
@@ -249,8 +248,7 @@
 
 (defn apply-loaded-project
   "state with the show replaced by zip-contents (read-project's; not a show
-   throws), clean, with a new identity, on this machine's rig (D-30): see
-   docs/CLJFX_STATE_MANAGEMENT.md § Opening a show."
+   throws), clean, with a new identity, on this machine's rig."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)

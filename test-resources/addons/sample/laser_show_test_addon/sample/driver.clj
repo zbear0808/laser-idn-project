@@ -15,7 +15,7 @@
    :transport :other
    :fields [{:key :label :label "Label" :type :string :default "sample"}]
    :open (fn [config _ctx] {:config config})
-   :send-frame! (fn [_session frame]
+   :send-frame! (fn [_session frame _ctx]
                   (let [describe (requiring-resolve 'laser-show-test-addon.sample.helper/describe)
                         thread (Thread/currentThread)]
                     (swap! frames conj frame)

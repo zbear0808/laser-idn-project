@@ -4,7 +4,7 @@
    sanitize-frame drops points the encoder can't send safely and enforces the
    frame rules of IDN-Stream §6.2: a non-empty frame starts with an invisible
    sample and has at least 2 samples. With a limit it then cuts the frame to
-   it (cut-frame, C-12 in docs/OUTPUT_DRIVERS.md), so a frame too long for its
+   it (cut-frame), so a frame too long for its
    driver still ends dark. Range clamping stays in the encoder."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.safety :as safety]

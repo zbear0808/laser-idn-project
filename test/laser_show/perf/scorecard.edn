@@ -21,11 +21,22 @@
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {:chain-1fx 114202
                   :chain-4fx 505474
+                  ;; Reveal at End 0.5, Spread on two waves, and a knob in a
+                  ;; Sine's Max (space-time-modulation S1-S3): counted on
+                  ;; macOS arm64 only, 2026-12-15, in the commit that adds them
+                  :reveal 212794
+                  :chain-spread 390730
+                  :chain-knob 139762
+                  ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
+                  ;; arm64 only, 2026-12-16, in the commit that adds it
+                  :clip 90522
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
-                  ;; again by phase 2 (Corner Pin's resolvers unboxed)
-                  :calibration 138834
+                  ;; again by phase 2 (Corner Pin's resolvers unboxed), and by
+                  ;; projection-geometry (2026-12-15: Corner Pin at its identity
+                  ;; passes points through, and clamp-point-xy boxes nothing)
+                  :calibration 10826
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
                   :encode 22554
@@ -103,7 +114,7 @@
                   :ilda-decode 231730
                   :ilda-frame-hit 450
                   :tick-ilda 45290
-                  ;; Text cues T1 (plans/2026-12-07-text-cues.md@5dab4fff): a still
+                  ;; Text cues T1: a still
                   ;; "HELLO WORLD" from the cache (most of it the preset's
                   ;; params merged over its defaults) and a scrolling one
                   ;; drawn each call; counted on macOS arm64 (Homebrew
@@ -111,11 +122,13 @@
                   ;; adds them
                   :text-still-hit 4138
                   :text-scroll 32288
-                  ;; A Reroute and an Alternate zone pattern resolved
-                  ;; (effects/resolve-effect-params), the zone stage's per-tick
-                  ;; resolve (zone maps removal follow-ups, item 4): counted on
-                  ;; macOS arm64 (Homebrew 25.0.5, Apple M1) only, 2026-12-12, in
-                  ;; the commit that adds it (5,914). Lowered by item 4
-                  ;; (2026-12-12, macOS arm64): an effect's fixed keys
-                  ;; cached at registration (5,914 -> 4,754)
-                  :zone-params 4754}}
+                  ;; A Reroute resolved (effects/resolve-effect-params), the zone
+                  ;; stage's per-tick resolve (zone maps removal follow-ups,
+                  ;; item 4): counted on macOS arm64 (Homebrew 25.0.5, Apple
+                  ;; M1) only, 2026-12-12, in the commit that adds it (5,914),
+                  ;; with an Alternate zone pattern resolved beside it. Lowered
+                  ;; by item 4 (2026-12-12, macOS arm64): an effect's fixed
+                  ;; keys cached at registration (5,914 -> 4,754). Lowered by target
+                  ;; steps P3 (2026-12-15, macOS arm64): the Alternate zone
+                  ;; pattern is gone, a Reroute alone (4,754 -> 1,234)
+                  :zone-params 1234}}

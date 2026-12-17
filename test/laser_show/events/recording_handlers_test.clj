@@ -106,10 +106,11 @@
                              "Open a show in the timeline editor to record."]
                             ["a locked tempo" (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 128.0)
                              "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to record."]
-                            ["its zone pattern" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :zone-pattern :enabled? true}])
-                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
-                            ["its Reroute" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :reroute :enabled? true :params {:table {}}}])
-                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
+                            ["its target steps (Q8)" (assoc-in (rh-world) [:chains :shows s1 :target-steps]
+                                                               {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0})
+                             "This show moves its pictures with steps or a Reroute, so it can't be recorded into."]
+                            ["its Reroute" (assoc-in (rh-world) [:chains :shows s1 :reroutes] [{:effect-id :reroute :enabled? true :params {:table {}}}])
+                             "This show moves its pictures with steps or a Reroute, so it can't be recorded into."]
                             ["being written" (assoc-in (rh-world) [:recording :session] {:id :old :stop {:t 1 :why :toggle}})
                              "Finishing the last take."]]]
     (testing why
@@ -193,11 +194,7 @@
 
 (deftest transport-stop-still-ends-the-session-test
   (let [s (record (rh-world) {:beats 0.0 :running? false})]
-    (is (= :stop (get-in (rh-run s {:event/type :transport/stop}) [:recording :session :stop :why])) "the toolbar's Stop")
-    (let [bound (-> s
-                    (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
-                    (rh-run {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp 100500}}))]
-      (is (= :stop (get-in bound [:recording :session :stop :why])) "a Stop binding"))
+    (is (= :stop (get-in (rh-run s {:event/type :transport/stop}) [:recording :session :stop :why])) "Space's Stop")
     (let [dark (rh-run s {:event/type :vibe/press :role :blackout})]
       (is (nil? (get-in dark [:recording :session :stop])) "BLACKOUT's own stop doesn't")
       (is (= :all (get-in dark [:playback :requests :restart :keep])))

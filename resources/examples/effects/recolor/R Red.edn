@@ -1,0 +1,11 @@
+{:type :effects-cell,
+ :name "R>Red",
+ :data
+ {:name "R>Red",
+  :items
+  [{:id #uuid "bd7f9aa4-3245-3de9-bb26-4410503b0b65",
+    :type :effect,
+    :effect-id :hue-shift,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:degrees 0.0}}]}}

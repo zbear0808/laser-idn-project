@@ -30,7 +30,7 @@
    show [:show id]; :requests for the show clock. Where each cue is never
    reaches app state: views draw it from show-time/latest."
   {:playing? {:default false
-              :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while BLACKOUT is on ([:vibe-runtime :blackout?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-blackout); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
+              :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone, unless BLACKOUT is on, when they play with it (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while E-STOP is on ([:vibe-runtime :estop?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-dark); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a grid cell [col row] or a
                        show [:show id] (timeline.shows/play-key), with no position:
@@ -52,7 +52,7 @@
    :automation {:default {}
                 :doc "{show-key #{:look :slider-1 :slider-2}}: which playing shows an operator's input handed back to the live vibe (:look: their recorded look and bed off), and which fader curves a fader move handed back to the live fader, the show clock's copy for the Back to show button (show-time/status-paths, subs/automation-overridden?). Session only: not saved or undone"}
    :pulses {:default {}
-            :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
+            :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, :zone-step/press). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
    :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
@@ -62,7 +62,7 @@
   {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
-                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}})
+                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
 
 (defstate recording
   "Recording the vibe pads into a show (timeline.recording). Session only:
@@ -91,15 +91,19 @@
   {:current {:default nil
              :doc "Id of the vibe playing, nil until the first press or :vibe/select"}
    :entered-at {:default nil
-                :doc "Event time (ms) the current vibe began, or its time began again (an unlock, AUTO on, BLACKOUT off): the rotation's :seconds count from it"}
+                :doc "Event time (ms) the current vibe began, or its time began again (an unlock, AUTO on, E-STOP cleared): the rotation's :seconds count from it"}
    :rotation {:default :active
               :doc ":active, :armed (auto-advance waits for a phrase gap or a FLASH release, laser-show.vibes.rotation) or :locked (VIBE held)"}
    :auto? {:default nil
            :doc "The Perform tab's AUTO switch, for the session; nil until it is used, which means the saved [:config :vibes :settings :rotation :mode]"}
+   :estop? {:default false
+            :doc "E-STOP is on: nothing lights, every cue was let go, and the other presses are ignored until E-STOP is held clear-hold-ms (vibes.engine)"}
    :blackout? {:default false
-               :doc "BLACKOUT is on: every other press is ignored until it is pressed again"}
+               :doc "BLACKOUT was pressed and nothing has played since: timing/wrap-dark clears it once a result plays; auto-advance and vibe edits wait while it is on"}
+   :latch-gen {:default nil
+               :doc "The dark latch generation BLACKOUT's last press engaged (backend.dark-latch), released by the show clock once it has published a tick of a state that holds it"}
    :held {:default {}
-          :doc "role -> {:at ms :src :input|:pad}: the roles pressed and not let go yet"}
+          :doc "role -> {:at ms :src :input|:pad}: the roles pressed and not let go yet, and :estop for E-STOP's hold"}
    :voices {:default {}
             :doc "role -> what its press started: {:cell :run :mode} (:hit :accent), {:cell :run} (:bed), {:cell :run :fx :fx-on :solo?} (:flash)"}
    :duck {:default {}
@@ -150,7 +154,7 @@
                                              :active-bank-tab :shape}
                        :timeline-cue-editor {:open? false}
                        :quantize-settings {:open? false}
-                       :zone-pattern-editor {:open? false}
+                       :reroute-editor {:open? false}
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
                                               :name nil
@@ -196,7 +200,7 @@
            :doc "the Vibes tab (views/tabs/vibes.clj): :selected, the vibe edited (nil: the first); :slot, what a click on the picker fills (vibes.library/slots); for the session, not saved. Learn all is a learn attempt ([:ui :input-learn])"}
    :shows {:default {:query "" :scope :all :sort {:column :title :dir :asc}
                      :selected #{} :editing nil :manual nil}
-           :doc "the Shows tab (plans/2026-11-25-timeline-shows@f4086ea1), for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
+           :doc "the Shows tab, for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
    :input-learn {:default {:active nil :settings {}}
                  :doc "Learning an input (reactivity plan 24, events/handlers/input.clj), for the session: never saved or undone, and New and Open start it afresh. :active, the one attempt waiting for an input, or nil: {:learn-id (new for each attempt, each Learn all step and retry too) :owner (:settings Settings' identify, :binding a cell's, a pad's, a role's or a fader's learn, :trigger-editor, :learn-all) :capture (:observe, :press, :continuous)}, with :source (:midi, :osc) for :settings, else :document-id (the show it binds into, [:project :document-id]) and :target-action (what it binds, for the trigger editor with the behaviour shown), and for :learn-all :wizard {:queue (its role first) :done :refused}. :settings {source {:status :captured :input-event (what it says: :type :source :channel :note ...)} or {:status :timeout|:failed}}: what each Settings card identified last. Only plain data: the listener, its gate and its waiter are laser-show.input.learn's"}
    :show-lock? {:default false
@@ -204,7 +208,7 @@
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
    :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
-             :doc "The cue browser left of the cue grid (views/components/cue_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cue-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
+             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
@@ -235,7 +239,7 @@
   {:window {:default {:width default-window-width :height default-window-height}
             :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Exit writes the size it has now ([:ui :window-size]) into settings.edn, which the next start opens at (app/start!, persistent/apply-settings). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). This machine's settings.edn, never a show's"}
    :places {:default []
-            :doc "The folders pinned in the cue browser's Places (events/handlers/browser.clj), absolute and normalized, in pin order; read through extractors/pinned-folders. This machine's settings.edn, never a show's, never undone"}
+            :doc "The folders pinned in the file browser's Places (events/handlers/browser.clj), absolute and normalized, in pin order; read through extractors/pinned-folders. This machine's settings.edn, never a show's, never undone"}
    :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}
                                     {:target :auto/left}
@@ -253,11 +257,9 @@
    :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
               :doc "Where a show following timecode (:timeline/chase :mtc) takes it from (protocols plan P2): :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. This machine's settings.edn, never a show's: Open and New keep it"}
    :input {:default {:trigger-map {} :macro-map {}}
-           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}; a MIDI key names its input ({:source :midi :device :channel :note}, [:midi device ch cc]): the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
+           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}; a MIDI key names its input ({:source :midi :device :channel :note}, [:midi device ch cc]): the control learned for each fader, from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
-   :pattern-pads {:default {}
-                  :doc "{pad-id {:bar? true}}: a pattern pad's setting (zones plan Z5): with :bar?, its presses (and its learned keys') wait for the next bar. Show content"}
    :default-target {:default nil
                     :doc "The show's default target (zones plan Z4, routing.targets): what a cue without one of its own, in a column without one, draws to; nil is All. Show content"}
    :vibes {:default {:order []
@@ -272,8 +274,8 @@
 
 (defstate projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
-   :output-config :scan-rate :fit :zone-groups :exclude-from-all? :stable-id :tags :status,
-   each as docs/OUTPUT_DRIVERS.md § 1.14 says. Calibration is in [:chains :projector-effects]."
+   :output-config :scan-rate :lead-ms :fit :zone-groups :exclude-from-all? :stable-id :tags :status.
+   Calibration is in [:chains :projector-effects]."
   {})
 
 (defstate virtual-projectors
@@ -319,14 +321,6 @@
                      :description "Lasers set to Scans the audience"
                      :color "#E67E22"}
            :doc "Crowd Scanning: the Scans the audience switch's group, built in"}})
-
-(defstate pattern-pads
-  "The pattern pads' style for every zone pattern that follows them. Live:
-   never undone, unsaved or saved; Open and New reset it."
-  {:style {:default nil
-           :doc "nil As set (every pattern its own style), :off (those that follow the pads don't move), or a style (routing.zone-patterns/styles)"}
-   :pending {:default nil
-             :doc "{:id :style :at-beat :bar?}: a switch waiting for its beat (routing.zone-patterns/schedule-style); the show clock plays it from that beat until :show-clock/pattern-due commits it"}})
 
 (defstate zone-group-ui
   "UI state for zone group selection.
@@ -374,7 +368,7 @@
    :projector-effects {:default {}
                        :doc "Map of projector-id -> {:items [...]} - RGB curves and corner-pin for calibration"}
    :shows {:default {}
-           :doc "{show-id (uuid) show}: the timeline show library (plans/2026-11-25-timeline-shows@f4086ea1). A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
+           :doc "{show-id (uuid) show}: the timeline show library. A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
 
 (defstate backend
   "Backend services state - streaming, output drivers, input, logging."
@@ -443,7 +437,7 @@
                  :doc "Active continuous interaction transaction ({:baseline-snapshot ... :label ... :source-id ...}) or nil"}})
 
 (defstate rig-file
-  "This machine's rig file (plans/2026-11-19-zones/09@e842569c, state.rig-store): where
+  "This machine's rig file: where
    it is and how saving it goes. Runtime: not a document root, never saved
    with a show, never reset by New or Open."
   {:path {:default nil
@@ -483,7 +477,7 @@
 
 (def show-config-keys
   "The [:config] keys a show carries."
-  [:preview :input :cue :pattern-pads :default-target :vibes])
+  [:preview :input :cue :default-target :vibes])
 
 (def machine-config-keys
   "The [:config] keys this machine's settings.edn carries, never a show."

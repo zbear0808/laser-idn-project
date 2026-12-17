@@ -1,13 +1,14 @@
 (ns laser-show.services.show-clock
-  "The show clock: one thread ticking 60 times a second; it owns show time.
-   A tick (tick!) steps it, renders every playing cue once, publishes the
-   snapshot that wakes the engines, then sends back events; it writes app
-   state no other way. A gap of show-time/WAKE_GAP_MS while streaming turns
-   BLACKOUT on first (plan-iteration). Only app requires it."
+  "The show clock: one thread ticking 60 times a second; it owns show time. A tick (tick!) steps it,
+   renders every playing cue once, publishes the snapshot that wakes the engines, releases the dark
+   latch BLACKOUT engaged (so no frame drawn before the press follows it), then sends back events; it
+   writes app state no other way. A gap of show-time/WAKE_GAP_MS while streaming turns E-STOP on first
+   (plan-iteration). Only app requires it."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
@@ -24,7 +25,7 @@
             [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
@@ -47,6 +48,14 @@
     (catch Throwable e
       (output-errors/report! [:render cell] e)
       {:cell cell :run run :zone-frames {}})))
+
+(defn- with-cue-step
+  [m {:keys [cell zone-frames]}]
+  (if-some [k (:target-step (meta zone-frames))] (assoc m cell k) m))
+
+(defn- cue-steps
+  [cues]
+  (reduce with-cue-step {} cues))
 
 (defn- show-automation
   [cues]
@@ -186,8 +195,8 @@
     live))
 
 (defn tick!
-  "One tick at now-ns: step show time, route, render, publish, then
-   dispatch the step's reports, vibe mode's and the status. now-ms is ms
+  "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen] unless
+   E-STOP is on, then dispatch the step's reports, vibe mode's and the status. now-ms is ms
    since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
@@ -203,7 +212,8 @@
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
                        :faders (:faders inputs)
-                       :live live}
+                       :live live
+                       :input-values input-values}
          before @show-time/!runtime
          t0 (or (:t0-ns before) now-ns)
          now-ms (/ (- (long now-ns) (long t0)) 1e6)
@@ -211,7 +221,7 @@
          pulses (show-time/pulse-view runtime)
          beats (show-time/global-beats runtime)
          [routing-cache routing] (routing-step (:routing-cache runtime) state)
-         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
+         zone-ctx (zone-remap/routing-ctx routing)
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
@@ -220,26 +230,30 @@
                                              (:recording runtime))
          composed (frame-service/laser-frames cues routing)
          [runtime stats-due?] (stats-step runtime now-ms)
-         snapshot (show-time/publish! (assoc rendered
-                                             :at-ns (System/nanoTime)
-                                             :now-ns now-ns
-                                             :beat-index (int (mod beats 4.0))
-                                             :frame-stats (get-in runtime [:status :frame-stats])
-                                             :playing? playing?
-                                             :positions (show-time/positions runtime)
-                                             :chase-sources (show-time/chase-sources runtime)
-                                             :djlink-player (show-time/djlink-player runtime)
-                                             :pulses pulses
-                                             :faders (:faders inputs)
-                                             :recording (:recording runtime)
-                                             :routing routing
-                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
-                                             :engine-inputs (me/engine-inputs state wall-ms)
-                                             :composed composed
-                                             :preview (delay (frame-service/preview-data cues composed))))
+         target-steps (cue-steps cues)
+         snapshot (show-time/publish! (cond-> (assoc rendered
+                                                     :at-ns (System/nanoTime)
+                                                     :now-ns now-ns
+                                                     :beat-index (int (mod beats 4.0))
+                                                     :frame-stats (get-in runtime [:status :frame-stats])
+                                                     :playing? playing?
+                                                     :positions (show-time/positions runtime)
+                                                     :chase-sources (show-time/chase-sources runtime)
+                                                     :djlink-player (show-time/djlink-player runtime)
+                                                     :pulses pulses
+                                                     :faders (:faders inputs)
+                                                     :recording (:recording runtime)
+                                                     :routing routing
+                                                     :engine-inputs (me/engine-inputs state wall-ms)
+                                                     :composed composed
+                                                     :preview (delay (frame-service/preview-data cues composed)))
+                                        (seq target-steps) (assoc :target-steps target-steps)))
          [runtime status] (status-step runtime state snapshot timecode
                                        (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
+     (when-some [gen (get-in state [:vibe-runtime :latch-gen])]
+       (when-not (ex/estop? state)
+         (dark-latch/release! gen)))
      (reset! show-time/!runtime runtime)
      (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))
      snapshot)))
@@ -256,12 +270,12 @@
 
 (defn plan-iteration
   "{:tick? :waiting? :dispatch} at now after prev ({:nano-ns :wall-ms}, and
-   :waiting?) from state: while streaming with BLACKOUT off, a wake dispatches
-   BLACKOUT on once, and no tick until it is in state. Else a tick. Pure."
+   :waiting?) from state: while streaming with E-STOP off, a wake dispatches
+   E-STOP on once, and no tick until it is in state. Else a tick. Pure."
   [prev now state]
   (cond
     (not (and (true? (get-in state [:backend :streaming :running?]))
-              (not (true? (get-in state [:vibe-runtime :blackout?])))))
+              (not (ex/estop? state))))
     {:tick? true}
 
     (:waiting? prev)
@@ -269,7 +283,7 @@
 
     (show-time/woke? prev now)
     {:tick? false :waiting? true
-     :dispatch {:event/type :vibe/blackout-on :reason :wake :gap-ms (gap-ms prev now)}}
+     :dispatch {:event/type :vibe/estop-on :reason :wake :gap-ms (gap-ms prev now)}}
 
     :else
     {:tick? true}))
@@ -287,10 +301,10 @@
         log? (and waiting? (or (some? dispatch) (>= (- (long (:wall-ms now)) (long (:logged-ms prev))) waiting-log-ms)))]
     (try
       (if dispatch
-        (do (log/warn "Show clock: a gap of" (:gap-ms dispatch) "ms while streaming; BLACKOUT on")
+        (do (log/warn "Show clock: a gap of" (:gap-ms dispatch) "ms while streaming; E-STOP on")
             (events/dispatch! dispatch))
         (when log?
-          (log/warn "Show clock: no tick until BLACKOUT is on or streaming stops")))
+          (log/warn "Show clock: no tick until E-STOP is on or streaming stops")))
       (when tick?
         (tick! (:nano-ns now) (:wall-ms now)))
       (output-errors/ok! [:show-clock])

@@ -562,8 +562,7 @@
 
 (defn list-editor
   "The list editor; its selection lives in [:list-ui component-id]. Every label and menu
-   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render. Its
-   props are docs/VISUAL_EDITORS.md § Shared components'."
+   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render."
   [{:keys [items component-id
            get-item-label get-group-label
            get-context-menu get-group-context-menu

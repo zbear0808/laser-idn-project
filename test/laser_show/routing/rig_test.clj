@@ -668,7 +668,7 @@
       (assoc :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}})))
 
 (deftest resolve-ref-for-is-resolve-ref-for-one-laser-test
-  (testing "every ref and laser of several rigs: :by-laser gives what filtering every entry gave (plans/2026-12-04-frame-copying)"
+  (testing "every ref and laser of several rigs: :by-laser gives what filtering every entry gave"
     (doseq [[what state] [["three, the middle split" (rig-state 3)]
                           ["three, the middle in both" (rig-state 3 :middle :both)]
                           ["one laser, its halves" (rig-state 1)]

@@ -8,11 +8,11 @@ The integrator is the session that started you. It merges each lane into `alpha/
 
 | Lane | Worktree (`../laser-idn-worktrees/…`) | Branch | Plan and phases | Owns |
 |---|---|---|---|---|
-| dark | `dark-means-dark-p1p3` | `dark-means-dark/p1-p3` | `plans/2026-12-03-dark-means-dark/` P1–P3 | what its plan names: timing/transport handlers, `animation/cue_timing.clj`, `vibes/engine.clj`, the BLACKOUT button(s), the New/Open reset of BLACKOUT |
-| diag | `diagnostics-p1p4` | `diagnostics/p1-p4` | `plans/2026-12-13-diagnostics/` P1–P4 | NEW `common/build_info.clj`, `resources/logback.xml`, `app.clj` (`-main`, logging), the Help menu items, `views/dialogs/about.clj`, save/open failure reasons in `state/persistent.clj` |
-| settings | `machine-settings-p1p3` | `machine-settings/p1-p3` | `plans/2026-12-13-machine-settings/` P1–P3 | NEW app-dirs module, `settings.edn`, the rig, recent and add-on paths, the `[:config]` split, the menu Open/New sync dispatches, MIDI device in bindings |
-| release | `release-build-p1p3` | `release-build/p1-p3` | `plans/2026-12-13-release-build/` P1–P3 | `.github/workflows/release.yml`, `build.clj`, NEW `build_test.clj`, the Info.plist resources, `dev/jar_smoke.clj` |
-| safety | `alpha-safety-gaps-p0p5` | `alpha-safety-gaps/p0-p5` | `plans/2026-12-13-alpha-safety-gaps/` P0–P5 | `plans/2026-11-25-manual-checks.md` rows, `views/dialogs/confirm.clj` and the safety-question marking, the laser-safety notice dialog and README section, the dark frames before close (streaming engine, driver contract C-13), the scan-rate warning, the wall-clock stale check |
+| dark | `dark-means-dark-p1p3` | `dark-means-dark/p1-p3` | `plans/2026-12-03-dark-means-dark/@5ad5a88d` P1–P3 | what its plan names: timing/transport handlers, `animation/cue_timing.clj`, `vibes/engine.clj`, the BLACKOUT button(s), the New/Open reset of BLACKOUT |
+| diag | `diagnostics-p1p4` | `diagnostics/p1-p4` | `plans/2026-12-13-diagnostics/@5ad5a88d` P1–P4 | NEW `common/build_info.clj`, `resources/logback.xml`, `app.clj` (`-main`, logging), the Help menu items, `views/dialogs/about.clj`, save/open failure reasons in `state/persistent.clj` |
+| settings | `machine-settings-p1p3` | `machine-settings/p1-p3` | `plans/2026-12-13-machine-settings/@5ad5a88d` P1–P3 | NEW app-dirs module, `settings.edn`, the rig, recent and add-on paths, the `[:config]` split, the menu Open/New sync dispatches, MIDI device in bindings |
+| release | `release-build-p1p3` | `release-build/p1-p3` | `plans/2026-12-13-release-build/@5ad5a88d` P1–P3 | `.github/workflows/release.yml`, `build.clj`, NEW `build_test.clj`, the Info.plist resources, `dev/jar_smoke.clj` |
+| safety | `alpha-safety-gaps-p0p5` | `alpha-safety-gaps/p0-p5` | `plans/2026-12-13-alpha-safety-gaps/@5ad5a88d` P0–P5 | `plans/2026-11-25-manual-checks.md` rows, `views/dialogs/confirm.clj` and the safety-question marking, the laser-safety notice dialog and README section, the dark frames before close (streaming engine, driver contract C-13), the scan-rate warning, the wall-clock stale check |
 
 ## Where the lanes touch
 
@@ -25,7 +25,7 @@ The integrator resolves these overlaps; don't edit another lane's lines to avoid
 
 ## Rules for every lane
 
-- Your plan's as-built note goes in the plan folder as `as-built-<branch-suffix>.md`, e.g. `plans/2026-12-13-diagnostics/as-built-p1-p4.md`. Commit it on your branch, and set your plan's Status line to `In progress` with your commits.
+- Your plan's as-built note goes in the plan folder as `as-built-<branch-suffix>.md`, e.g. `plans/2026-12-13-diagnostics/as-built-p1-p4.md@5ad5a88d`. Commit it on your branch, and set your plan's Status line to `In progress` with your commits.
 - Focused tests only (AGENTS.md § Parallel Agents). Name new test helpers with your lane's prefix.
 - Before your last reply: kondo `clj -M:kondo --lint src test scripts --parallel --fail-level warning` is clean; run the reflection check (`clj -M:mac-arm:reflection`) if you touched a type-hinted dir; the `deslop` skill on your diff; `git status` clean.
 - This machine is mac-arm.

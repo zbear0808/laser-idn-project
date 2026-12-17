@@ -13,11 +13,11 @@ Wave 1 is on master (`f770308f`): dark-means-dark P1–P3, diagnostics, machine-
 
 | Lane | Worktree (`../laser-idn-worktrees/…`) | Branch | Plan and phases | Owns |
 |---|---|---|---|---|
-| sbd | `safe-by-default-p1p5` | `safe-by-default/p1-p5` | `plans/2026-12-03-safe-by-default/` P1–P5 | what its plan names: projector handlers (Add Manual, import, Remove/Forget), the audience/graphics switch pairing, Undo/Redo questions, the session check, `vibes/library.clj` audience gate |
-| guard | `alpha-safety-gaps-p6p7` | `alpha-safety-gaps/p6-p7` | `plans/2026-12-13-alpha-safety-gaps/` P6–P7 | the show clock's wake gap, the kill latch (NEW ns), `app/create-app`'s dispatch wrapper, the engines' latch read |
-| light | `first-light-all` | `first-light/all` | `plans/2026-12-03-honest-status/`: the wording phase first-light Q1 ★ names (P3 the scan result in words, the plain-words part of P1, grey for off, P4's empty-pane text); then `plans/2026-12-03-dark-means-dark/` P4 (words); then `plans/2026-12-13-first-light/` FL1, FL2, FL3, FL0 | the rig strip and projector cards' status text, discovery, the Check address request, `rig_strip.clj`, README's hardware table and First light walkthrough |
-| recovery | `show-recovery-p1p3` | `show-recovery/p1-p3` | `plans/2026-12-13-show-recovery/` P1–P3 | the Palette and Path parse, `write-project!`'s read-back check, the recovery writer (NEW), the restore dialog (NEW), `inline_edit.clj`'s commit on blur (Q3 ★: build tech-debt/12 P3) |
-| release | `release-build-p4p5` | `release-build/p4-p5` | `plans/2026-12-13-release-build/` P4–P5 | `.github/workflows/release.yml`, `build.clj`, NEW `INSTALL.md` with Known issues, README's install section, root `linux-install.sh` |
+| sbd | `safe-by-default-p1p5` | `safe-by-default/p1-p5` | `plans/2026-12-03-safe-by-default/@5ad5a88d` P1–P5 | what its plan names: projector handlers (Add Manual, import, Remove/Forget), the audience/graphics switch pairing, Undo/Redo questions, the session check, `vibes/library.clj` audience gate |
+| guard | `alpha-safety-gaps-p6p7` | `alpha-safety-gaps/p6-p7` | `plans/2026-12-13-alpha-safety-gaps/@5ad5a88d` P6–P7 | the show clock's wake gap, the kill latch (NEW ns), `app/create-app`'s dispatch wrapper, the engines' latch read |
+| light | `first-light-all` | `first-light/all` | `plans/2026-12-03-honest-status/`: the wording phase first-light Q1 ★ names (P3 the scan result in words, the plain-words part of P1, grey for off, P4's empty-pane text); then `plans/2026-12-03-dark-means-dark/@5ad5a88d` P4 (words); then `plans/2026-12-13-first-light/@5ad5a88d` FL1, FL2, FL3, FL0 | the rig strip and projector cards' status text, discovery, the Check address request, `rig_strip.clj`, README's hardware table and First light walkthrough |
+| recovery | `show-recovery-p1p3` | `show-recovery/p1-p3` | `plans/2026-12-13-show-recovery/@5ad5a88d` P1–P3 | the Palette and Path parse, `write-project!`'s read-back check, the recovery writer (NEW), the restore dialog (NEW), `inline_edit.clj`'s commit on blur (Q3 ★: build tech-debt/12 P3) |
+| release | `release-build-p4p5` | `release-build/p4-p5` | `plans/2026-12-13-release-build/@5ad5a88d` P4–P5 | `.github/workflows/release.yml`, `build.clj`, NEW `INSTALL.md` with Known issues, README's install section, root `linux-install.sh` |
 
 ## Where the lanes touch
 

@@ -1,10 +1,11 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
-   radial), that driver's settings (period, unit, loop and restart, or edge and
-   normalize), and the keyframe timeline."
+   radial), that driver's settings (period, unit, loop and restart, or edge,
+   repeats, scroll, normalize and moves), and the keyframe timeline."
   (:require
    [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
    [laser-show.common.util :as u]
@@ -167,57 +168,82 @@
                :enabled? enabled?
                :on-driver-change on-driver-change}]})
 
+(defn- setting-change
+  [on-settings-event k]
+  (fn [v] (when (some? v) (assoc on-settings-event :setting-key k :fx/event v))))
+
+(defn- number-setting
+  [label id k value on-settings-event {:keys [min max step]}]
+  {:fx/type :h-box
+   :alignment :center-left
+   :spacing 5
+   :children [{:fx/type :label
+               :text label}
+              {:fx/type applied-value/applied-control
+               :property :value
+               :address [on-settings-event k]
+               :value (double value)
+               :on-change (setting-change on-settings-event k)
+               :desc {:fx/type :spinner
+                      :id id
+                      :pref-width 80
+                      :value-factory {:fx/type :double-spinner-value-factory
+                                      :min min
+                                      :max max
+                                      :amount-to-step-by step}}}]})
+
+(defn- period-control
+  [on-settings-event period]
+  (number-setting "Period:" "keyframe-period" :period period on-settings-event {:min 0.25 :max 64.0 :step 0.25}))
+
+(defn- time-unit-control
+  [on-settings-event time-unit]
+  (labelled-choice nil "keyframe-time-unit" 90 [:beats :seconds] name
+                   [on-settings-event :time-unit] time-unit (setting-change on-settings-event :time-unit)))
+
 (defn- time-settings-row
   [{:keys [period time-unit loop-mode restart-on on-settings-event enabled? dims]}]
   (let [{:keys [choices labels]} modulators/restart-on-param
-        setting (fn [k] (fn [v] (when (some? v) (assoc on-settings-event :setting-key k :fx/event v))))]
+        setting (partial setting-change on-settings-event)]
     (assoc
      (settings-row
       dims "keyframe-panel-settings" (:settings-gap dims)
-      [{:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type :label
-                             :text "Period:"}
-                            {:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :period]
-                             :value (double period)
-                             :on-change (setting :period)
-                             :desc {:fx/type :spinner
-                                    :id "keyframe-period"
-                                    :pref-width 80
-                                    :value-factory {:fx/type :double-spinner-value-factory
-                                                    :min 0.25
-                                                    :max 64.0
-                                                    :amount-to-step-by 0.25}}}]}
-                
-                (labelled-choice nil "keyframe-time-unit" 90 [:beats :seconds] name
-                                 [on-settings-event :time-unit] time-unit (setting :time-unit))
-                
-                (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
-                                 [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
-
-                (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
-                                 [on-settings-event :restart-on] restart-on (setting :restart-on))])
+      [(period-control on-settings-event period)
+       (time-unit-control on-settings-event time-unit)
+       (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
+                        [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
+       (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
+                        [on-settings-event :restart-on] restart-on (setting :restart-on))])
      :disable (not enabled?))))
 
+(def ^:private moves-labels
+  {:still "Still" :forward "Forward" :back "Back"})
+
 (defn- spatial-driver-settings-row
-  [{:keys [driver edge-behavior normalize? on-edge-behavior-change on-normalize-change enabled? dims]}]
-  (assoc
-   (settings-row
-    dims "keyframe-panel-settings" (:settings-gap dims)
-    (filterv some?
-             [{:fx/type edge-behavior-dropdown
-               :edge-behavior edge-behavior
-               :enabled? enabled?
-               :on-edge-behavior-change on-edge-behavior-change}
-              (when (= driver :radial)
-                {:fx/type normalize-checkbox
-                 :normalize? normalize?
+  [{:keys [driver edge-behavior normalize? repeats scroll moves period time-unit on-edge-behavior-change on-normalize-change
+           on-settings-event enabled? dims]}]
+  (let [moving? (contains? #{:forward :back} moves)]
+    (assoc
+     (settings-row
+      dims "keyframe-panel-settings" (:settings-gap dims)
+      (filterv some?
+               [{:fx/type edge-behavior-dropdown
+                 :edge-behavior edge-behavior
                  :enabled? enabled?
-                 :on-normalize-change on-normalize-change})]))
-   :disable (not enabled?)))
+                 :on-edge-behavior-change on-edge-behavior-change}
+                (number-setting "Repeats:" "keyframe-repeats" :repeats repeats on-settings-event {:min 0.25 :max 64.0 :step 0.25})
+                (number-setting "Scroll:" "keyframe-scroll" :scroll scroll on-settings-event {:min -16.0 :max 16.0 :step 0.05})
+                (when (= driver :radial)
+                  {:fx/type normalize-checkbox
+                   :normalize? normalize?
+                   :enabled? enabled?
+                   :on-normalize-change on-normalize-change})
+                (labelled-choice "Moves:" "keyframe-moves" 100 [:still :forward :back] moves-labels
+                                 [on-settings-event :moves] (if moving? moves :still)
+                                 (setting-change on-settings-event :moves))
+                (when moving? (period-control on-settings-event period))
+                (when (or moving? (not (zero? (double scroll)))) (time-unit-control on-settings-event time-unit))]))
+     :disable (not enabled?))))
 
 (defn- timeline-row
   [{:keys [keyframes selected-idx current-phase
@@ -308,6 +334,8 @@
         restart-on (:restart-on keyframe-modulator :own)
         edge-behavior (:edge-behavior keyframe-modulator)
         normalize? (:normalize? keyframe-modulator)
+        repeats (kf/setting keyframe-modulator :repeats)
+        scroll (kf/setting keyframe-modulator :scroll)
         
         actual-param-key (or param-key (-> effect-def :parameters first :key))
         param-spec (u/seek #(= (:key %) actual-param-key) (:parameters effect-def))
@@ -343,11 +371,18 @@
                                    :driver driver
                                    :edge-behavior edge-behavior
                                    :normalize? normalize?
+                                   :repeats repeats
+                                   :scroll scroll
+                                   :moves (:moves keyframe-modulator)
+                                   :period period
+                                   :time-unit time-unit
                                    :enabled? enabled?
                                    :on-edge-behavior-change (assoc base-event
                                                                    :event/type :keyframe/set-edge-behavior)
                                    :on-normalize-change (assoc base-event
-                                                               :event/type :keyframe/set-normalize)}
+                                                               :event/type :keyframe/set-normalize)
+                                   :on-settings-event (assoc base-event
+                                                             :event/type :keyframe/update-setting)}
                                   
                                   :else
                                   {:fx/type time-settings-row

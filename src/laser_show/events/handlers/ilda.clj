@@ -1,11 +1,13 @@
 (ns laser-show.events.handlers.ilda
-  "ILDA import and export. :ilda/import (a chooser) or :ilda/import-built-in
-   reads a file (:ilda/read effect) and :ilda/imported adds an :ilda preset by
-   the bank's own add event. :ilda/export… opens the dialog, a Save chooser,
+  "ILDA import and export. :ilda/import (a chooser of .ild and .svg files) or
+   :ilda/import-built-in reads a file (:ilda/read effect) and :ilda/imported
+   adds an :ilda preset by the bank's own add event, with a warning for an
+   SVG's notes. :ilda/export… opens the dialog, a Save chooser,
    and renders and writes the file (:ilda/write effect). Neither edits the show."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.svg :as svg]
             [laser-show.common.util :as u]
             [laser-show.common.notice :as notice]
             [laser-show.routing.rig :as rig]
@@ -15,10 +17,11 @@
 (defn- handle-import
   [{:keys [state then]}]
   {:state state
-   :fx/show-file-chooser {:title "Import an ILDA file"
+   :fx/show-file-chooser {:title "Import an ILDA or SVG file"
                           :mode :open
                           :initial-directory (System/getProperty "user.home")
-                          :extension-filters [{:description "ILDA files (.ild)" :extensions ["*.ild" "*.ILD"]}]
+                          :extension-filters [{:description "ILDA or SVG files (.ild, .svg)"
+                                               :extensions ["*.ild" "*.ILD" "*.svg" "*.SVG"]}]
                           :on-result {:event/type :ilda/chosen :then then}}})
 
 (defn- handle-chosen
@@ -40,12 +43,15 @@
        projector "'s, not " (str/join " or " (sort skipped-projectors)) "'s."))
 
 (defn- handle-imported
-  [{:keys [state then file error projector skipped-projectors]}]
+  [{:keys [state then file error projector skipped-projectors notes]}]
   (if (string? error)
     (notice/show-notice state error :error)
-    (cond-> {:state state
-             :dispatch (assoc then :item-id :ilda :params (ilda/clip-params file))}
-      (seq skipped-projectors) (merge (notice/show-notice state (skipped-text file projector skipped-projectors) :warning)))))
+    (let [warnings (cond-> []
+                     (seq skipped-projectors) (conj (skipped-text file projector skipped-projectors))
+                     (seq notes) (conj (svg/notes-text (:name file) notes)))]
+      (cond-> {:state state
+               :dispatch (assoc then :item-id :ilda :params (ilda/clip-params file))}
+        (seq warnings) (merge (notice/show-notice state (str/join " " warnings) :warning))))))
 
 (def ^:private export-beats-range [0.25 4096.0])
 

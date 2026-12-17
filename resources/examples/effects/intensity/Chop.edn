@@ -1,0 +1,55 @@
+{:type :effects-cell,
+ :name "Chop",
+ :data
+ {:name "Chop",
+  :items
+  [{:id #uuid "2404f6a3-d805-34d5-ad3c-ded9df10f981",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:amount 0.0},
+    :keyframe-modulator
+    {:repeats 20.0,
+     :loop-mode :loop,
+     :time-unit :seconds,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.078125,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.16015625,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.251953125,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.333984375,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.421875,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.5, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.578125,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.65625, :interpolation :step, :params {:amount 0.0}}
+      {:position 0.7421875,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 0.830078125,
+       :interpolation :step,
+       :params {:amount 0.0}}
+      {:position 0.91796875,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:amount 0.996078431372549}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

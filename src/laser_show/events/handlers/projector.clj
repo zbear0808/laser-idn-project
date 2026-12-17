@@ -55,7 +55,8 @@
      :exclude-from-all? false
      :tags #{}
      :enabled? false
-     :scan-rate scan-rate}
+     :scan-rate scan-rate
+     :lead-ms (:default fields/lead-ms)}
     {:name name
      :host host
      :port (or port stream/IDN_PORT)
@@ -68,6 +69,7 @@
      :tags #{}
      :enabled? false
      :scan-rate stream/DEFAULT_SCAN_RATE
+     :lead-ms (:default fields/lead-ms)
      :output-config {:color-bit-depth 8
                      :xy-bit-depth 16}}))
 
@@ -361,6 +363,12 @@
     (assoc updates :scan-rate rate)
     (dissoc updates :scan-rate)))
 
+(defn- clamp-lead-update
+  [updates]
+  (if-let [lead (fields/clamp-lead-ms (:lead-ms updates))]
+    (assoc updates :lead-ms lead)
+    (dissoc updates :lead-ms)))
+
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
   (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
@@ -374,7 +382,10 @@
                   (dissoc :port)
 
                   (contains? updates :scan-rate)
-                  (clamp-scan-rate-update descriptor))
+                  (clamp-scan-rate-update descriptor)
+
+                  (contains? updates :lead-ms)
+                  clamp-lead-update)
         follow-host (fn [p]
                       (let [[kind _ s] (:stable-id p)]
                         (if (and (contains? updates :host) (= :host kind))
@@ -591,7 +602,7 @@
 (defn- handle-projectors-identify
   [{:keys [projector-id confirmed? state] :as event}]
   (cond
-    (or (ex/blackout? state) (not (guard/outputting? state projector-id))) {:state state}
+    (or (ex/estop? state) (not (guard/outputting? state projector-id))) {:state state}
 
     (and (show-playing? state) (not confirmed?))
     {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
@@ -712,7 +723,7 @@
   [{:keys [projector-id state]}]
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
-      (or (= current projector-id) (ex/blackout? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
+      (or (= current projector-id) (ex/estop? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
       (contains? (:projectors state) projector-id)
       {:state (cond-> (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)
                 (guard/outputting? state projector-id) (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))}

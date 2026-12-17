@@ -1,0 +1,49 @@
+{:type :effects-cell,
+ :name "Round Back",
+ :data
+ {:name "Round Back",
+  :items
+  [{:id #uuid "3334ec27-ac5f-3899-8a27-a7c397d7ce8e",
+    :type :effect,
+    :effect-id :scale,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x-scale 0.6, :y-scale 0.6, :uniform? false, :smart? false}}
+   {:id #uuid "e28a6deb-792b-3c6d-a50c-76795ba04303",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:x 0.0, :y 0.5}}
+   {:id #uuid "8bf0a48b-9846-3dcb-9f99-b83ce5bb5e9f",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x 0.0,
+     :y
+     {:type :triangle,
+      :min 0.5,
+      :max -0.5,
+      :period 4.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}
+   {:id #uuid "9f4202c9-8372-36b3-a58e-40991d9cf054",
+    :type :effect,
+    :effect-id :rotation,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:angle
+     {:type :triangle,
+      :min 360.0,
+      :max 0.0,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}

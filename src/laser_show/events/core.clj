@@ -2,8 +2,7 @@
   "The event pipeline: handle-event-pipeline and ordered-pipeline, the
    co-effects and effects maps app/create-app gives cljfx, instance-handler for
    one app instance, dispatch!, and flush! and write-state! for tests and the
-   REPL, all on the one event thread (event-executor). Flow, threads, failures
-   and instances: docs/CLJFX_STATE_MANAGEMENT.md § The event pipeline."
+   REPL, all on the one event thread (event-executor)."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
@@ -26,7 +25,6 @@
             [laser-show.events.handlers.recovery :as recovery-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.settings-autosave :as settings-autosave]
-            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
@@ -34,6 +32,7 @@
             [laser-show.events.effects.timers :as timers]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.events.latching :as latching]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-errors :as output-errors]
@@ -48,7 +47,7 @@
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.offline-render :as offline-render]
-            [laser-show.state.cue-file :as cue-file]
+            [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording-capture :as recording-capture])
@@ -618,25 +617,25 @@
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 
-(defn- effect-cue-file-read
-  [{:keys [path on-result]} dispatch]
-  (async/submit! dispatch {:task :cue-file/read
+(defn- effect-cell-file-read
+  [{:keys [kind path on-result]} dispatch]
+  (async/submit! dispatch {:task :cell-file/read
                            :on :pool
-                           :work #(cue-file/read-file path)
+                           :work #(cell-file/read-file kind path)
                            :done #(merge on-result %)
                            :failed #(assoc on-result :error (str "Couldn't read " path ": " (u/error-text %) "."))
                            :level :warn
-                           :message (str "Couldn't read the cue file " path)}))
+                           :message (str "Couldn't read the file " path)}))
 
-(defn- effect-cue-file-write
-  [{:keys [folder cell on-result]} dispatch]
-  (async/submit! dispatch {:task :cue-file/write
+(defn- effect-cell-file-write
+  [{:keys [kind folder cell on-result]} dispatch]
+  (async/submit! dispatch {:task :cell-file/write
                            :on :pool
-                           :work #(cue-file/write! folder cell)
+                           :work #(cell-file/write! kind folder cell)
                            :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't save the cue in " folder ": " (u/error-text %) "."))
+                           :failed #(assoc on-result :error (str "Couldn't save in " folder ": " (u/error-text %) "."))
                            :level :warn
-                           :message (str "Couldn't save a cue in " folder)}))
+                           :message (str "Couldn't save a cell in " folder)}))
 
 (defn- effect-browser-list
   [requests dispatch]
@@ -645,7 +644,7 @@
                              :on :pool
                              :work #(if (examples/browser-path? path)
                                       (examples/list-folder path)
-                                      (cue-file/list-folder path))
+                                      (cell-file/list-folder path))
                              :done #(merge on-result %)
                              :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
                              :level :warn
@@ -727,20 +726,19 @@
                (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (new-learn-id))))))
 
 (def inner-pipeline
-  "handlers/handle-event under BLACKOUT's guard (timing/wrap-blackout), inside the show lock,
-   an effect edit's target, the step grid's control target and the timeline invariants; no
+  "handlers/handle-event under E-STOP's guard (timing/wrap-dark), inside the show lock,
+   an effect edit's target and the timeline invariants; no
    history, dirty flag, sync or effect. The live edits run a drag through it."
   (-> handlers/handle-event
-      timing-handlers/wrap-blackout
+      timing-handlers/wrap-dark
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
-      step-grid-handlers/wrap-step-grid-control-target
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker;
-   inside history, which never sees [:recording]), history, dirty, safety versions, output sync,
-   rig autosave, recovery copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event."
+  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker; inside
+   history, which never sees [:recording]), history, dirty, safety versions, output sync, rig autosave, recovery
+   copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event, BLACKOUT's latch gen."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -753,7 +751,8 @@
       input-handlers/wrap-learn-lifetime
       wrap-lost-update-check
       with-fresh-learn-id
-      with-fx-event))
+      with-fx-event
+      latching/wrap-latch-gen))
 
 (def ^:private leading-effects
   [:state :input/sync-learn])
@@ -815,7 +814,7 @@
         effects))
 
 (def effects
-  "Every effect by key: its thread, payload and reply are docs/CLJFX_STATE_MANAGEMENT.md's.
+  "Every effect by key, each with its own thread, payload and reply.
    None runs for a retired instance's event (but :dev/deliver). A throw is logged and the
    event's other effects run (guard-all), but :state :dev/swap-state :dispatch :dispatch-n's."
   (guard-all
@@ -860,8 +859,8 @@
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
     :ilda/write effect-ilda-write
-    :cue-file/read effect-cue-file-read
-    :cue-file/write effect-cue-file-write
+    :cell-file/read effect-cell-file-read
+    :cell-file/write effect-cell-file-write
     :browser/list effect-browser-list
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit

@@ -120,6 +120,22 @@
       (is (= [{:why :audience-fx :cell [2 3]} [2 3]] ((juxt problem target) (refs/restore-fx s {[2 3] [0 0]}))))
       (is (= [nil nil] ((juxt problem target) (refs/restore-fx s {[2 3] [1 1]})))))))
 
+(deftest held-keys-and-pads-follow-a-cue-cell-test
+  (let [pad {:source :pad :id [0 0]}
+        k41 {:source :midi :channel 0 :note 41}
+        s (assoc-in state [:trigger-runtime :activations]
+                    {pad {:type :trigger-cue :target [0 0] :behavior :momentary}
+                     k41 {:type :trigger-cue :target [0 0] :behavior :momentary}
+                     k40 {:type :trigger-effect :target [0 0] :behavior :momentary}})
+        targets #(update-vals (get-in % [:trigger-runtime :activations]) :target)]
+    (is (= {pad [4 4] k41 [4 4] k40 [0 0]} (targets (refs/move-cue s [0 0] [4 4])))
+        "moved: the cue's holds follow it, an effect key is the other grid's")
+    (doseq [[what s'] [["another cue moved onto it" (refs/move-cue s [1 1] [0 0])]
+                       ["it cleared" (refs/remove-cue s [0 0])]]]
+      (is (= {pad nil k41 nil k40 [0 0]} (targets s')) (str what ": let go of, the activations kept for their releases")))
+    (is (identical? (:trigger-runtime s) (:trigger-runtime (refs/move-cue s [2 2] [3 3])))
+        "no hold names it: the same map")))
+
 (deftest a-replaced-cell-goes-back-to-its-owner-while-it-is-there-test
   (let [on (fn [s cell] (assoc-in s [:chains :effect-chains cell] {:items [] :active? true}))
         s (-> {:vibe-runtime {:current :v :entered-at 10 :fx-on [] :voices {} :held {}}}
@@ -130,8 +146,10 @@
     (is (= [[[2 3]] true] ((juxt fx-on on?) (refs/restore-fx s {} #{[2 3]} owners))) "the same look: the FX set's again")
     (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :entered-at] 20) {} #{[2 3]} owners)))
         "another look since: off, nobody's")
-    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{[2 3]} owners)))
-        "during blackout too")
+    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :estop?] true) {} #{[2 3]} owners)))
+        "during E-STOP too")
+    (is (= [[[2 3]] true] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{[2 3]} owners)))
+        "after BLACKOUT, which holds the look, the FX set's again")
     (is (= [[] true] ((juxt fx-on on?) (refs/restore-fx s {} #{[2 3]} nil))) "on by hand: it stays on")
     (testing "the held flash's, while the same press holds it"
       (let [held (-> s

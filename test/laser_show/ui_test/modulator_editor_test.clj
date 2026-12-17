@@ -2,7 +2,8 @@
   "The modulator editor: the press types and calibration's lack of them, the Fader,
    typed numbers, the keyframe Value and Interp controls, two field edits from one
    render both staying, each slider drag one undo step, ∿ queued behind a reorder, :int
-   fields, and the types as published."
+   fields, the types as published, a wave's Spread and Across, and a spatial
+   animation's Moves."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -10,7 +11,6 @@
             [laser-show.animation.registries :as registries]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.keyframe :as keyframe]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -123,7 +123,7 @@
                         :attack 0.0 :release 0.5 :curve :exp :hold? false})
   (ui/wait-for! #(= "HIT" (shown "#modulator-amount-source")))
   (is (= [:hit :accent :flash :vibe :any :cue :zone-step] (items "#modulator-amount-source"))
-      "zones plan Z5's Zone step key is one more source")
+      "the Zone step key is one more source")
   (choose! "#modulator-amount-source" :vibe)
   (ui/wait-for! #(= :vibe (:source (amount))))
   (ui/wait-for! #(= "Vibe change" (shown "#modulator-amount-source")))
@@ -386,18 +386,7 @@
         (is (= :exp-grow (:interpolation (first @edits))))
         (testing "Ease In-Out is offered"
           (choose! interp :ease-in-out)
-          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))
-        (testing "a Zone pattern's Style isn't a number: no Value spinner, but Interp"
-          (let [pattern (zone-patterns/preset-instance :alternate :cell)]
-            (open-keyframed! (assoc pattern :id (random-uuid)
-                                    :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 1
-                                                         :keyframes [{:position 0.0 :params (:params pattern)}
-                                                                     {:position 0.5 :params (assoc (:params pattern) :style :alternate)}
-                                                                     {:position 1.0 :params (assoc (:params pattern) :style :chase)}]}))
-            (is (ui/wait-for! #(and (some? (ui/first-node "#zone-pattern-visual"))
-                                    (= "Selected: Keyframe 2 @ 50%" (selection-text)) (some? (ui/first-node interp)))))
-            (is (nil? (ui/first-node (in-actions "#keyframe-value"))))
-            (is (nil? (ui/first-node (in-actions ".spinner"))))))))))
+          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))))))
 
 (defn- context-opts
   []
@@ -459,7 +448,7 @@
     (ui/wait-for! #(= "ACCENT" (shown "#keyframe-restart-on")))))
 
 (deftest fader-type-follows-a-slot-test
-  (testing "the Fader (plans/2026-11-18-vibe-mode/05@f4139d43): on any parameter, it follows fader 1 until told otherwise"
+  (testing "the Fader: on any parameter, it follows fader 1 until told otherwise"
     (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
     (choose! "#modulator-type-amount" (first (filter #(= :macro (:id %)) (items "#modulator-type-amount"))))
     (ui/wait-for! #(= :macro (:type (amount))))
@@ -780,3 +769,102 @@
               (right-key! s)
               (is (ui/wait-for! #(= (inc before) (param-of :fps))) "an arrow key moves it by one")))
           (finally (ui/on-fx-thread #(.close ^Stage stage))))))))
+
+(deftest spread-and-across-show-for-waves-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
+  (is (ui/wait-for! #(some? (ui/first-node "#modulator-amount-spread"))) "a Sine has Spread")
+  (is (nil? (ui/first-node "#modulator-amount-across")) "and no Across while Spread is 0")
+  (let [robot (ui/robot)]
+    (ui/fill! robot "#modulator-amount-spread-field" "1")
+    (ui/submit! robot "#modulator-amount-spread-field"))
+  (is (ui/wait-for! #(== 1.0 (:spread (amount)))) "typed into the field, stored on the modulator")
+  (is (ui/wait-for! #(= "Points" (shown "#modulator-amount-across"))) "Across shows once it spreads, on Points")
+  (choose! "#modulator-amount-across" :angle)
+  (is (ui/wait-for! #(= :angle (:across (amount)))))
+  (testing "a Random has neither"
+    (open-amount-editor! {:type :random :active? true :min 0.0 :max 1.0 :period 1.0})
+    (ui/wait-for! #(some? (ui/first-node "#modulator-amount-period")))
+    (is (nil? (ui/first-node "#modulator-amount-spread")))))
+
+(deftest moves-shows-for-a-spatial-driver-test
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                       {:active? false
+                        :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
+                                 :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
+                                                      :loop-mode :loop :edge-behavior :clamp :normalize? true
+                                                      :selected-keyframe 0
+                                                      :keyframes [{:position 0.0 :params {:amount 0.0}}
+                                                                  {:position 1.0 :params {:amount 1.0}}]}}]})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (is (ui/wait-for! #(= "Still" (shown "#keyframe-moves"))) "a saved animation without Moves shows Still")
+  (is (nil? (ui/first-node "#keyframe-period")) "and no Period while it stays still")
+  (choose! "#keyframe-moves" :forward)
+  (is (ui/wait-for! #(= :forward (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :moves]))))
+  (is (ui/wait-for! #(and (= "Forward" (shown "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
+      "moving, its Period and Unit show"))
+
+(deftest repeats-and-scroll-show-for-a-spatial-driver-test
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                       {:active? false
+                        :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
+                                 :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
+                                                      :loop-mode :loop :edge-behavior :clamp :normalize? true
+                                                      :repeats 1.0 :scroll 0.0 :selected-keyframe 0
+                                                      :keyframes [{:position 0.0 :params {:amount 0.0}}
+                                                                  {:position 1.0 :params {:amount 1.0}}]}}]})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (is (ui/wait-for! #(= 1.0 (spinner-value "#keyframe-repeats"))))
+  (is (= 0.0 (spinner-value "#keyframe-scroll")))
+  (is (nil? (ui/first-node "#keyframe-time-unit")) "no Unit while it stays still")
+  (let [setting #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator %])
+        ^Spinner repeats (ui/first-node "#keyframe-repeats")
+        ^Spinner scroll (ui/first-node "#keyframe-scroll")]
+    (ui/on-fx-thread #(.increment repeats))
+    (is (ui/wait-for! #(== 1.25 (setting :repeats))) "a step of Repeats is stored")
+    (ui/on-fx-thread #(.decrement scroll))
+    (is (ui/wait-for! #(== -0.05 (setting :scroll))) "and of Scroll, down past 0")
+    (is (ui/wait-for! #(some? (ui/first-node "#keyframe-time-unit"))) "scrolling, its Unit shows")))
+
+(deftest a-knob-on-max-follows-the-cc-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
+  (ui/wait-for! #(some? (ui/first-node "#mod-knob-amount-max")))
+  (is (nil? (ui/first-node "#mod-knob-amount-period")) "Period takes no knob")
+  (ui/click! (ui/robot) "#mod-knob-amount-max")
+  (is (ui/wait-for! #(= {:type :midi :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
+      "Max follows a MIDI CC over Amount's range, 0 to 3")
+  (is (ui/wait-for! #(= "🎹 MIDI CC" (shown "#modulator-type-amount-max"))))
+  (is (every? #(#{:external :wave} (:category %)) (items "#modulator-type-amount-max")) "a knob, a MIDI CC, OSC or Fader, or a time wave")
+  (is (= "∿ Sine" (shown "#modulator-type-amount")) "the wave stays a Sine")
+  (let [robot (ui/robot)]
+    (ui/fill! robot "#modulator-amount-max-cc-field" "21")
+    (ui/submit! robot "#modulator-amount-max-cc-field"))
+  (is (ui/wait-for! #(= 21 (:cc (:max (amount))))) "the knob's CC, typed")
+  (is (= 0.0 (:min (amount))) "and the wave's own Min stays")
+  (choose! "#modulator-type-amount-max" (first (filter #(= :macro (:id %)) (items "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(= :macro (:type (:max (amount))))))
+  (ui/click! (ui/robot) "#mod-knob-amount-max")
+  (is (ui/wait-for! #(number? (:max (amount)))) "off again: a number, the knob's static value"))
+
+(deftest a-wave-on-max-follows-the-beat-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max {:type :midi :active? true :channel 1 :cc 21 :min 0.0 :max 3.0} :period 1.0})
+  (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount-max")))
+  (is (= #{:external :wave} (set (map :category (items "#modulator-type-amount-max")))) "a knob or a time wave")
+  (choose! "#modulator-type-amount-max" (first (filter #(= :triangle (:id %)) (items "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(= {:type :triangle :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
+      "Max follows a Triangle over the knob's range")
+  (is (ui/wait-for! #(= "△ Triangle" (shown "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(some? (ui/first-node "#modulator-amount-max-period"))) "with its own Period")
+  (is (ui/wait-for! #(nil? (ui/first-node "#modulator-amount-max-spread"))) "and no Spread: a setting's wave doesn't spread")
+  (is (ui/wait-for! #(= 1 (count (ui/query-all "#mod-knob-amount-phase"))))
+      "nor a knob of its own: the one Phase ∿ is the outer Sine's (a nested one would take the same id)")
+  (let [robot (ui/robot)]
+    (ui/fill! robot "#modulator-amount-max-period-field" "4")
+    (ui/submit! robot "#modulator-amount-max-period-field"))
+  (is (ui/wait-for! #(== 4.0 (:period (:max (amount))))) "its Period, typed")
+  (is (== 1.0 (:period (amount))) "the outer wave's Period stays"))
+
+(deftest across-shows-when-spread-follows-a-knob-test
+  (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0
+                        :spread {:type :midi :active? true :channel 1 :cc 5 :min -8.0 :max 8.0}})
+  (is (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount-spread"))) "Spread follows its knob")
+  (is (ui/wait-for! #(= "Points" (shown "#modulator-amount-across"))) "and Across shows, to choose where it spreads"))

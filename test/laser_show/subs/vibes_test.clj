@@ -10,7 +10,6 @@
    [laser-show.animation.effects.zone]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.output.driver]
-   [laser-show.routing.zone-patterns :as zone-patterns]
    [laser-show.state.domains :as domains]
    [laser-show.subs.vibes :as vibe-subs]
    [laser-show.test-support.starter :as starter]
@@ -60,10 +59,14 @@
                      (fx/swap-context assoc-in [:config :vibes :library :vibe-1 :accent :cells] [])
                      (press :accent 1000))]
         (is (= {:hit nil :accent :empty-pool :flash nil :vibe nil :blackout nil} (update-vals (pads ctx') :problem)))))
-    (testing "BLACKOUT dims the other four and shows it is on"
+    (testing "BLACKOUT shows it is on, and the others stay live: a press brings the light back"
       (let [ctx' (press ctx :blackout 1000)]
-        (is (= {:hit true :accent true :flash true :vibe true :blackout false} (update-vals (pads ctx') :dim?)))
+        (is (= {:hit false :accent false :flash false :vibe false :blackout false} (update-vals (pads ctx') :dim?)))
         (is (true? (:on? (fx/sub-ctx ctx' vibe-subs/vibe-pad :blackout))))))
+    (testing "E-STOP dims all five"
+      (let [ctx' (press ctx :estop 1000)]
+        (is (every? true? (vals (update-vals (pads ctx') :dim?))))
+        (is (false? (:on? (fx/sub-ctx ctx' vibe-subs/vibe-pad :blackout))))))
     (testing "invariant 8: with no vibes every pad is dim"
       (let [ctx' (fx/swap-context ctx assoc-in [:config :vibes] library/empty-library)]
         (is (every? true? (vals (update-vals (pads ctx') :dim?))))
@@ -90,7 +93,7 @@
              (mapv (juxt :id :current? :next?)
                    (fx/sub-ctx (fx/swap-context ctx update-in [:config :vibes :order] subvec 0 1) vibe-subs/vibe-strip)))))
     (testing "the header"
-      (is (= {:name "Shapes" :color "#4A90D9" :rotation :active :blackout? false :banner nil :learning nil :wizard nil}
+      (is (= {:name "Shapes" :color "#4A90D9" :rotation :active :dark? false :banner nil :learning nil :wizard nil}
              (fx/sub-ctx ctx vibe-subs/vibe-header)))
       (is (= {:role :hit} (:learning (fx/sub-ctx (fx/swap-context ctx waiting-to-learn {:type :vibe :role :hit})
                                          vibe-subs/vibe-header))))
@@ -149,23 +152,30 @@
         (is (some? (in-state ctx' :playback :active-cues cell)))
         (is (nil? (:playing (fx/sub-ctx ctx' vibe-subs/vibe-pad :hit))))))))
 
-(deftest blackout-banner-is-honest-test
-  (testing "the banner counts the cues BLACKOUT holds: a grid cue started during it waits held (dark-means-dark R8)"
-    (let [ctx (-> (context (vibe-state))
-                  (handle {:event/type :vibe/press :role :hit :time 1000})
-                  (handle {:event/type :vibe/press :role :blackout :time 1100}))
-          banner #(:banner (fx/sub-ctx % vibe-subs/vibe-header))
-          one (handle ctx {:event/type :grid/activate-cell :col 7 :row 0})
-          two (handle one {:event/type :grid/activate-cell :col 5 :row 0})]
-      (is (= "BLACKOUT · hold BLACKOUT 1 s to bring the light back" (banner ctx)))
-      (is (true? (in-state one :vibe-runtime :blackout?)) "the vibe keys stay off")
-      (is (false? (in-state one :playback :playing?)) "and the room stays dark")
-      (is (= "BLACKOUT · 1 cue held · hold BLACKOUT 1 s to bring them back" (banner one)))
-      (is (= "BLACKOUT · 2 cues held · hold BLACKOUT 1 s to bring them back" (banner two)))
-      (is (nil? (banner (-> one
-                            (handle {:event/type :vibe/press :role :blackout :time 2000})
-                            (handle {:event/type :vibe/release :role :blackout :time 3000}))))
-          "BLACKOUT off"))))
+(deftest dark-banner-is-honest-test
+  (let [banner #(:banner (fx/sub-ctx % vibe-subs/vibe-header))
+        lit (-> (context (vibe-state))
+                (handle {:event/type :vibe/press :role :hit :time 1000})
+                (handle {:event/type :grid/activate-cell :col 7 :row 0}))]
+    (testing "the banner counts the cues BLACKOUT holds, and says what brings them back"
+      (let [dark (handle lit {:event/type :vibe/press :role :blackout :time 1100})]
+        (is (true? (in-state dark :vibe-runtime :blackout?)))
+        (is (= "BLACKOUT · 1 cue held · Space brings them back" (banner dark)))
+        (is (= "BLACKOUT · start something to bring the light back"
+               (banner (handle (context (vibe-state)) {:event/type :vibe/press :role :blackout :time 1100}))))
+        (is (nil? (banner (fx/swap-context (handle dark {:event/type :transport/play}) assoc-in [:vibe-runtime :blackout?] false)))
+            "BLACKOUT off, playing: no banner")))
+    (testing "E-STOP: a grid cue started during it waits held, and the banner says how E-STOP clears (R8)"
+      (let [dark (handle lit {:event/type :vibe/press :role :estop :time 1100})
+            one (handle dark {:event/type :grid/activate-cell :col 5 :row 0})]
+        (is (= "E-STOP · hold E-STOP 1 s to clear it" (banner dark)))
+        (is (false? (in-state one :playback :playing?)) "the room stays dark")
+        (is (= "E-STOP · hold E-STOP 1 s to clear it" (banner one)))
+        (is (= "BLACKOUT · start something to bring the light back"
+               (banner (-> one
+                           (handle {:event/type :vibe/press :role :estop :time 2000})
+                           (handle {:event/type :vibe/release :role :estop :time 3000}))))
+            "E-STOP cleared: dark as after BLACKOUT, every cue let go")))))
 
 (deftest cell-vibes-ignores-other-cells-test
   (let [ctx (context (vibe-state))
@@ -476,9 +486,9 @@
 (def ^:private balcony-lane [:auto.laser/main :balcony])
 
 (def ^:private balcony-cue
-  {:target :auto.laser/main
-   :items [{:type :preset :preset-id :circle}]
-   :zone-patterns [(assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :zones] balcony-lane)]})
+  {:items [{:type :preset :preset-id :circle}]
+   :target-steps {:rows balcony-lane :steps [[:auto.laser/main] [:balcony]] :rate 2.0 :offset 0.0
+                  :step-on :clock :clock :cue :restart-on :own}})
 
 (defn- audience-state
   []
@@ -489,7 +499,7 @@
       (assoc-in [:zone-groups :balcony] {:name "Balcony"})
       (assoc-in [:chains :cue-chains [0 0]] balcony-cue)
       (assoc-in [:chains :effect-chains [2 1]]
-                {:active? false :items [(assoc-in (zone-patterns/preset-instance :alternate :cell) [:params :zones] balcony-lane)]})
+                {:active? false :items [{:id :rr :effect-id :reroute :enabled? true :params {:table {:auto.laser/main :balcony}}}]})
       (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[1 0]])
       (reactions/add-to-vibe :vibe-1 :energy-size)))
 
@@ -565,9 +575,9 @@
   (reductions (fn [[s ctx] f] [(f s) (fx/swap-context ctx f)]) [s (context s)] edits))
 
 (deftest audience-indicators-match-full-state-for-each-role-test
-  (let [rows [["its pattern's custom group reaches the scanner" false identity [[0 0]] [] [false true true :crowd]]
+  (let [rows [["its steps' custom group reaches the scanner" false identity [[0 0]] [] [false true true :crowd]]
               ["the vibe allows the audience" true identity [[0 0]] [[0 0]] [true false false nil]]
-              ["the pattern off" true #(assoc-in % [:chains :cue-chains [0 0] :zone-patterns 0 :enabled?] false)
+              ["no step lights the balcony" true #(update-in % [:chains :cue-chains [0 0] :target-steps] assoc :rows [:auto.laser/main] :steps [[:auto.laser/main] []])
                [[0 0]] [[0 0]] [false false false nil]]
               ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]
               ["following MIDI timecode" true #(update-in % [:chains :cue-chains [0 0]] merge {:editor-type :timeline :timeline/chase :mtc})
@@ -615,7 +625,7 @@
                     msg (str "FLASH's cue " flash-cue)]]
         (is (= {:hit true :accent false :flash false :vibe false :blackout false} (update-vals (shown-pads ctx) :mark?)) msg)
         (agree s ctx msg)))
-    (testing "the effect cell holding the same pattern, off: the FX picker's own mark"
+    (testing "the effect cell holding a Reroute to the balcony, off: the FX picker's own mark"
       (is (= :crowd (:blocked (fx/sub-ctx (context (audience-state)) vibe-subs/vibe-pick-fx 2 1))))
       (is (nil? (:blocked (fx/sub-ctx (context (allowing (audience-state))) vibe-subs/vibe-pick-fx 2 1)))))))
 
@@ -632,11 +642,16 @@
                     (is (= fx-blocked (each #(:blocked (fx/sub-ctx % vibe-subs/vibe-pick-fx 2 1)) off)) (str label ": the FX picker")))
                   (doseq [[s ctx] (concat on off)]
                     (agree s ctx label))))]
-    (testing "the group's definition: none, added, removed"
+    (testing "the scanner's membership of the group: none, added, removed"
+      (check "membership"
+             (assoc-in hit [:projectors :aud :zone-groups] [])
+             [#(assoc-in % [:projectors :aud :zone-groups] [:balcony]) #(assoc-in % [:projectors :aud :zone-groups] [])]
+             {:mark [false true false] :quiet [false true false] :blocked [nil :crowd nil] :fx-blocked [nil :crowd nil]}))
+    (testing "a group the show doesn't define still reaches its members, so steps onto it reach the audience"
       (check "definition"
              (update hit :zone-groups dissoc :balcony)
              [#(assoc-in % [:zone-groups :balcony] {:name "Balcony"}) #(update % :zone-groups dissoc :balcony)]
-             {:mark [false true false] :quiet [false true false] :blocked [nil :crowd nil] :fx-blocked [nil :crowd nil]}))
+             {:mark [true true true] :quiet [true true true] :blocked [:crowd :crowd :crowd] :fx-blocked [:crowd :crowd :crowd]}))
     (testing "the membership on a virtual output of the scanner; that output gone; then tagged itself, on an untagged parent"
       (check "virtual"
              (-> hit
@@ -699,12 +714,13 @@
                    (assoc-in [:vibe-runtime :current] current)
                    (assoc-in [:ui :vibes :selected] edited)))
         crowd {:target :crowd :items [{:type :preset :preset-id :circle}]}
-        from-balcony (update-in balcony-cue [:zone-patterns 0 :params] merge {:zones [:auto.laser/main :auto/left] :from :balcony})
+        no-balcony (assoc balcony-cue :target-steps {:rows [:auto.laser/main :auto/left] :steps [[:auto.laser/main] [:auto/left]]
+                                                     :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
         hit (fn [ctx] [(fx/sub-ctx ctx vibe-subs/vibe-pad-audience? :hit) (pad-quiet? ctx :hit)
                        (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-cell 0 0))])]
-    (doseq [[label cue reaches?] [["a pattern through :balcony" balcony-cue true]
+    (doseq [[label cue reaches?] [["steps onto :balcony" balcony-cue true]
                                   ["a cue on :crowd" crowd true]
-                                  ["a pattern from :balcony alone" from-balcony false]]]
+                                  ["steps that never light :balcony" no-balcony false]]]
       (testing label
         (let [s (both cue :vibe-1 :vibe-2)
               ctx (context s)]
@@ -794,10 +810,6 @@
          :projectors (into {} (for [n (range 1 5)]
                                 [(keyword (str "p" n)) {:name (str "p" n) :host (str "10.0.0." n) :zone-groups [] :tags #{}}]))))
 
-(defn- pattern-cell
-  [& {:as more}]
-  {:active? false :items [(update (zone-patterns/preset-instance :alternate :cell) :params merge more)]})
-
 (defn- vibes-shown
   [ctx]
   {:lint (fx/sub-ctx ctx vibe-subs/vibe-lint)
@@ -817,27 +829,6 @@
   (set (map (juxt :level :text) lint)))
 
 (deftest vibe-lint-inputs-preserve-all-row-levels-test
-  (testing "37 §7: a pattern's missing group defined, then the Zone step key learned: the badge says 1, 0, 0, the rows change each time"
-    (let [walk (edit-steps (-> (lint-rig)
-                               (update :zone-groups dissoc :graphics)
-                               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
-                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:auto/left :graphics] :step-on :zone-step))
-                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1]]))
-                           vibes-shown
-                           [#(assoc-in % [:zone-groups :graphics] {:name "Graphics"})
-                            #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step})
-                            #(update-in % [:chains :effect-chains [2 1] :items] (fn [items] [{:type :group :enabled? false :items items}]))])
-          [missing defined learned grouped] (map lint-rows walk)
-          two "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"
-          dark "Shapes: B3 (Zone pattern): Graphics has no laser, so the picture vanishes on that step"
-          step-key "Shapes: B3 (Zone pattern) steps on the Zone step key, which has no key yet"]
-      (readers-agree walk)
-      (is (= ["Vibes ⚠ 1" "Vibes" "Vibes" "Vibes"] (mapv (comp :badge peek) walk)))
-      (is (every? missing [[:error two] [:warn "Shapes: B3 (Zone pattern) lists Graphics, which no longer exists"] [:info step-key]]))
-      (is (every? defined [[:warn dark] [:info step-key]]) "two places now; Graphics has no laser")
-      (is (not (defined [:error two])))
-      (is (and (learned [:warn dark]) (not (learned [:info step-key]))) "the key learned: the badge stays, a row goes")
-      (is (= #{[:warn "Shapes: one cue in HIT repeats on every press"]} grouped) "in a group that is off, the pattern says nothing")))
   (testing "37 §7: the column's default turned to the crowd: the last HIT goes, an error more; allowed, it is back"
     (let [walk (edit-steps (-> (lint-rig)
                                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
@@ -852,10 +843,7 @@
       (is (= :hit (:step (nth (:checklist (peek (second walk))) 2))))
       (is (false? (:done? (nth (:checklist (peek (second walk))) 2))) "the checklist: Shapes has no HIT cue to play")))
   (testing "the order and the library, cues that can't play, a virtual projector"
-    (let [walk (edit-steps (-> (lint-rig)
-                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:auto/left]))
-                               (assoc-in [:chains :effect-chains [3 1]] (pattern-cell :zones [:auto/left :auto/right]))
-                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1] [3 1]]))
+    (let [walk (edit-steps (lint-rig)
                            vibes-shown
                            [#(update-in % [:config :vibes :order] conj :vibe-1)
                             #(assoc-in % [:config :vibes :order] [:vibe-1])
@@ -871,7 +859,6 @@
           rows (mapv lint-rows walk)
           has? (fn [i row] (contains? (rows i) row))]
       (readers-agree walk)
-      (is (has? 0 [:error "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"]))
       (doseq [i [1 2 3]]
         (is (has? i [:error "Order and library disagree"]) "a repeat, a vibe left out, an id with no vibe"))
       (is (not (has? 4 [:error "Order and library disagree"])))
@@ -928,38 +915,23 @@
   (let [s (-> (vibe-starter/state)
               (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups [] :enabled? true}
                                   :p5 {:name "P5" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning} :enabled? true}})
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})
-              (assoc-in [:chains :effect-chains [3 1]] {:active? false :items [(assoc-in (zone-patterns/preset-instance :chase :cell)
-                                                                                         [:params :zones] [:auto.laser/p1 :auto/left])]})
+              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [{:id :r1 :effect-id :reroute :enabled? true
+                                                                                :params {:table {:auto/left :all}}}]})
+              (assoc-in [:chains :effect-chains [3 1]] {:active? false :items [{:id :r2 :effect-id :reroute :enabled? true
+                                                                                :params {:table {:auto/right :auto.laser/p1 :all :auto/left}}}]})
               (assoc-in [:chains :effect-chains [4 1]] {:active? false :items [{:effect-id :scale :params {}}]}))
         ctx (context s)
         blocked (fn [ctx col] (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-fx col 1)))]
-    (is (= :crowd (blocked ctx 2)) "Every laser reaches the scanner")
+    (is (= :crowd (blocked ctx 2)) "All reaches the scanner")
     (is (nil? (blocked ctx 3)) "P1, and Left: not the scanner, which is on the right")
     (is (nil? (blocked ctx 4)) "a point effect")
     (is (nil? (blocked (handle ctx {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}) 2))
         "unless the vibe edited allows the audience")
     (testing "Perform says why a vibe left one off"
       (is (nil? (fx/sub-ctx ctx vibe-subs/vibe-refused-text)))
-      (is (= "B3 (Zone pattern) can reach the crowd: tick Allow audience cues in this vibe"
+      (is (= "B3 (Reroute) can reach the crowd: tick Allow audience cues in this vibe"
              (fx/sub-ctx (fx/swap-context ctx assoc-in [:vibe-runtime :problem] {:why :audience-fx :cell [2 1]})
                          vibe-subs/vibe-refused-text))))))
-
-(deftest vibe-tap-hints-sub-test
-  (testing "vibe Phase 8b (plans/2026-11-19-zones/11@e842569c §12.4): why the Tap reactions menus grey a zone reaction"
-    (let [s (vibe-starter/state)
-          laser (fn [n & {:as more}] (merge {:name (str "P" n) :host (str "10.0.0." n) :zone-groups [] :enabled? true} more))
-          hints (fn [projectors] (fx/sub-ctx (context (assoc s :projectors projectors)) vibe-subs/vibe-tap-hints))
-          no-laser "needs a laser that's on and in All (Projectors tab)"
-          too-few "needs two lasers in All that don't scan the audience (Projectors tab)"]
-      (is (= {:zone-hop no-laser :zone-chase no-laser} (hints {}))
-          "no laser: the hop and the chase have nowhere to go; the swap and the shift have Left and Right")
-      (is (= {} (hints {:p1 (laser 1)})) "one laser: its two halves")
-      (is (= {:zone-hop too-few :zone-chase too-few :zone-swap too-few :zone-shift too-few}
-             (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning})}))
-          "a scanner in All leaves one laser, and Right reaches the audience: Left alone for the trades")
-      (is (= {} (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning} :exclude-from-all? true)}))
-          "out of All, Every laser never reaches it"))))
 
 (deftest picker-blocks-a-cue-that-reaches-the-crowd-test
   (let [s (-> (domains/build-initial-state)

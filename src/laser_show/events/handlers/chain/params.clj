@@ -1,7 +1,7 @@
 (ns laser-show.events.handlers.chain.params
-  "The chain events' parameter handlers: curves, spatial, scale, a param's
-   value, text and colour, a place list's and a Reroute table's edits, and
-   an effect's UI mode."
+  "The chain events' parameter handlers: curves, spatial, a Grid Warp's mesh,
+   a param's value, text and colour, a place list's and a Reroute table's
+   edits, and an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.cue-timing :as cue-timing]
@@ -9,11 +9,12 @@
    [laser-show.animation.effects.curves :as curves]
    [laser-show.animation.presets :as presets]
    [laser-show.animation.text :as text]
+   [laser-show.animation.warp :as warp]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
-   [laser-show.routing.zone-patterns :as zone-patterns]))
+   [laser-show.routing.reroute :as reroute]))
 
 (defn- params-path [config effect-path]
   (u/concatv (:items-path config) effect-path [:params]))
@@ -79,13 +80,39 @@
           (assoc-in (conj path y-key) y)))
     state))
 
-(defn handle-update-scale-params
-  "Sets :x-scale and :y-scale on the effect at effect-path."
-  [state config {:keys [effect-path x-scale y-scale]}]
-  (let [path (params-path config effect-path)]
-    (-> state
-        (assoc-in (conj path :x-scale) x-scale)
-        (assoc-in (conj path :y-scale) y-scale))))
+(defn- mesh-path
+  [state config effect-path param-key]
+  (when (map? (get-in state (u/concatv (:items-path config) effect-path)))
+    (conj (params-path config effect-path) param-key)))
+
+(defn handle-update-mesh-node
+  "Moves node point-id [i j] (column i of row j from the bottom) of the mesh
+   param-key, as warp/read-mesh reads it, to x, y held to -1..1; unchanged for a
+   coordinate that isn't finite or a node not in it."
+  [state config {:keys [effect-path param-key point-id x y]}]
+  (let [path (mesh-path state config effect-path param-key)
+        {:keys [cols rows] :as mesh} (warp/read-mesh (some->> path (get-in state)))
+        [i j] (when (and (vector? point-id) (= 2 (count point-id))) point-id)
+        x (cue-timing/finite x)
+        y (cue-timing/finite y)]
+    (if (and path x y (int? i) (int? j) (< -1 (long i) (long cols)) (< -1 (long j) (long rows)))
+      (assoc-in state path (assoc-in mesh [:points (+ (* (long j) (long cols)) (long i))]
+                                     [(Math/clamp (double x) -1.0 1.0) (Math/clamp (double y) -1.0 1.0)]))
+      state)))
+
+(defn handle-set-mesh-size
+  "Sets the mesh param-key's :axis (:cols or :rows) to the spinner's :fx/event,
+   rounded and held to 2..9, resampled to warp as before; unchanged for the same
+   size, another axis or a size that isn't finite."
+  [state config {:keys [effect-path param-key axis] :as event}]
+  (let [path (mesh-path state config effect-path param-key)
+        mesh (warp/read-mesh (some->> path (get-in state)))
+        size (when-let [d (cue-timing/finite (:fx/event event))]
+               (Math/clamp (Math/round (double d)) (long warp/mesh-min-size) (long warp/mesh-max-size)))
+        resized (when (and size (contains? #{:cols :rows} axis)) (assoc mesh axis size))]
+    (if (and path resized (not= resized mesh))
+      (assoc-in state path (warp/resample-mesh mesh (:cols resized) (:rows resized)))
+      state)))
 
 (defn handle-reset-params
   "Sets each param of defaults-map ({param-key default}) on the effect at
@@ -106,7 +133,7 @@
 
 (defn handle-update-param
   "Sets :param-key of the effect at :effect-path from :value or :fx/event,
-   as param-value holds it (an :int's 25.6 is 26, a Text item's text folded);
+   as param-value holds it (an :int's 25.6 is 26, a Text item's text as typed);
    a value it refuses changes nothing."
   [state config {:keys [effect-path param-key] :as event}]
   (let [spec (param-spec state config effect-path param-key)
@@ -118,25 +145,13 @@
       (assoc-in state items-path (assoc-in items-vec (conj (vec effect-path) :params param-key) value)))))
 
 (defn handle-edit-ref-table
-  "A Reroute table's :edit (zone-patterns/edit-table) applied to the table
+  "A Reroute table's :edit (reroute/edit-table) applied to the table
    the effect at :effect-path has now, so two edits of one render both land."
   [state config {:keys [effect-path param-key edit]}]
   (let [items-path (:items-path config)
         items-vec (vec (get-in state items-path []))]
     (if (map? (get-in items-vec (vec effect-path)))
-      (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) zone-patterns/edit-table edit))
-      state)))
-
-(defn handle-edit-ref-list
-  "A place list's :edit (zone-patterns/edit-place-list) on the list the effect has now,
-   so two edits of one render both land."
-  [state config {:keys [effect-path param-key edit]}]
-  (let [items-path (:items-path config)
-        items-vec (vec (get-in state items-path []))
-        path (conj (vec effect-path) :params param-key)]
-    (if (map? (get-in items-vec (vec effect-path)))
-      (let [refs (zone-patterns/place-list (get-in items-vec path) (:default (param-spec state config effect-path param-key)))]
-        (assoc-in state items-path (assoc-in items-vec path (zone-patterns/edit-place-list refs edit))))
+      (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) reroute/edit-table edit))
       state)))
 
 (defn handle-update-param-from-text
@@ -176,12 +191,12 @@
 
 (defn param-value
   "value as spec's param holds it: an :int's finite number rounded to a
-   long, a Text item's text folded as the font draws it (nil for a non-string),
-   else as it is."
+   long, a Text item's text as typed (text/typed-text: nil for a non-string;
+   it is folded to its font only when drawn), else as it is."
   [spec value]
   (cond
     (and (= :int (:type spec)) (cue-timing/finite value)) (Math/round (double value))
-    (text-spec? spec) (text/fold-text value (:max-length spec))
+    (text-spec? spec) (text/typed-text value (:max-length spec))
     :else value))
 
 (defn numeric-spec?
