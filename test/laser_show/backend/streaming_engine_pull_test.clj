@@ -1,6 +1,6 @@
 (ns laser-show.backend.streaming-engine-pull-test
   "A buffered driver's pull loop (docs/OUTPUT_DRIVERS.md §1.6a, C-14):
-   pull-step's table (plans/2026-12-15-buffered-output §7.2), and the loop
+   pull-step's table (plans/2026-12-15-buffered-output@dfa73d5a §7.2), and the loop
    against the recording driver's fake FIFO."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.point-budget :as point-budget]
