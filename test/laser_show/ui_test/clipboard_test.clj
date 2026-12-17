@@ -242,6 +242,7 @@
       (let [b-paste (str "#list-editor-projector-effects-" (name b) " #chain-paste-items")]
         (ui/wait-for! #(not (disabled? b-paste)))
         (flush!)
+        (ui/scroll-into-view! b-paste)
         (ui/click! robot b-paste))
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
