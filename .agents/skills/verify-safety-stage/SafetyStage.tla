@@ -7,7 +7,12 @@ Readables == {"nil", "default", "limit", "blocked"}
 Zones == Readables \cup {"unknownKey", "malformed"}
 Kinds == {"none", "known", "unknown", "throws", "unknownOff"}
 Chains == {<<a, b>> : a \in Kinds, b \in {"none", "known"}}
-Draws == {"idle", "show", "pattern", "patternDark", "patternBadBrightness"}
+Draws == {"idle", "show", "chase", "showBad", "chaseBad", "pattern", "patternDark", "patternBadBrightness"}
+
+Published(d) ==
+    CASE d = "chase" -> {"show", "showNothing"}
+      [] d = "chaseBad" -> {"showBad", "showNothing"}
+      [] OTHER -> {d}
 Slots == {1, 2}
 
 ShowContent == {"c", "b", "o", "n"}
@@ -65,13 +70,13 @@ Status(errors, z, c) ==
     IF (errors \cup ConfigErrors(z, c)) \cap {<<"safety">>, <<"projEffects">>} # {} THEN "error" ELSE "ok"
 
 NoSnap == [zone |-> "nil", chain |-> <<"none", "none">>, draw |-> "none"]
-NoFrame0 == [lit |-> {}, trail |-> <<>>, snap |-> NoSnap, cause |-> "none"]
+NoFrame0 == [lit |-> {}, trail |-> <<>>, snap |-> NoSnap, cause |-> "none", from |-> NoSnap]
 
 Cause(s) ==
     /\ s # NoSnap
     /\ \/ ~Readable(s.zone)
        \/ UnknownOn(s.chain)
-       \/ s.draw = "patternBadBrightness"
+       \/ s.draw \in {"patternBadBrightness", "showBad"}
 
 VARIABLES zone, chain, draw, edits, latest, ticks, pc, snap, frame, wire, errors, sent
 
@@ -117,7 +122,7 @@ EditDraw ==
 
 Tick ==
     /\ ticks < MaxTicks
-    /\ latest' = [zone |-> zone, chain |-> chain, draw |-> draw]
+    /\ \E d \in Published(draw) : latest' = [zone |-> zone, chain |-> chain, draw |-> d]
     /\ ticks' = ticks + 1
     /\ UNCHANGED AppState
     /\ UNCHANGED Engine
@@ -131,7 +136,7 @@ ReadLatest ==
     /\ UNCHANGED AppState
     /\ UNCHANGED <<latest, ticks>>
 
-Made(lit, trail, cause) == [lit |-> lit, trail |-> trail, snap |-> snap, cause |-> cause]
+Made(lit, trail, cause) == [lit |-> lit, trail |-> trail, snap |-> snap, cause |-> cause, from |-> snap]
 
 Computed(f, e) ==
     /\ frame' = f
@@ -148,6 +153,11 @@ NoFrame ==
     /\ snap.draw \in {"none", "idle"}
     /\ Computed(Made({}, <<>>, "none"), errors \ Undrawn)
 
+ComposedNothing ==
+    /\ pc = "projector-frame"
+    /\ snap.draw = "showNothing"
+    /\ Computed([Made({}, <<>>, wire.cause) EXCEPT !.from = wire.from], errors)
+
 PatternDark ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
@@ -157,7 +167,7 @@ PatternDark ==
 ZoneUnreadable ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
-    /\ snap.draw \in {"show", "pattern", "patternBadBrightness"}
+    /\ snap.draw \in {"show", "showBad", "pattern", "patternBadBrightness"}
     /\ ~Parses(snap.zone)
     /\ Computed(Made({}, <<"guard-dark">>, "zone"), errors \cup {<<"safety">>})
 
@@ -178,6 +188,14 @@ ShowThroughSafety ==
     /\ Computed(Made(Clip(Calibrate(ShowContent, snap.chain), snap.zone),
                      <<"calibrate", "fill", "safety">>, CauseOf(snap.chain)),
                 ChainErrors(errors, snap.chain) \ {<<"safety">>})
+
+ShowSafetyThrows ==
+    /\ pc = "projector-frame"
+    /\ snap # NoSnap
+    /\ snap.draw = "showBad"
+    /\ Parses(snap.zone)
+    /\ Computed(Made({}, <<"calibrate", "guard-dark">>, "safety"),
+                ChainErrors(errors, snap.chain) \cup {<<"safety">>})
 
 PatternThroughSafety ==
     /\ pc = "projector-frame"
@@ -203,8 +221,8 @@ SendSanitized ==
 Next ==
     \/ EditZone \/ EditChain \/ EditDraw \/ Tick
     \/ ReadLatest
-    \/ NoFrame \/ PatternDark \/ ZoneUnreadable \/ PatternThrows
-    \/ ShowThroughSafety \/ PatternThroughSafety
+    \/ NoFrame \/ ComposedNothing \/ PatternDark \/ ZoneUnreadable \/ PatternThrows
+    \/ ShowThroughSafety \/ ShowSafetyThrows \/ PatternThroughSafety
     \/ SendSanitized
 
 Spec == Init /\ [][Next]_vars
@@ -242,5 +260,5 @@ OkOnlyWithoutCause ==
     Between /\ Status(errors, zone, chain) = "ok" => ~SettingsCause(zone, chain) /\ wire.cause = "none"
 
 ErrorOnlyWithCause ==
-    Between /\ Status(errors, zone, chain) = "error" => SettingsCause(zone, chain) \/ Cause(wire.snap)
+    Between /\ Status(errors, zone, chain) = "error" => SettingsCause(zone, chain) \/ Cause(wire.from)
 ====

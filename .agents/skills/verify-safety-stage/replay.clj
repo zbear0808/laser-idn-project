@@ -3,6 +3,7 @@
          '[laser-show.backend.output-runtime :as rt]
          '[laser-show.idn.frame-rules :as fr]
          '[laser-show.animation.effects.calibration]
+         '[laser-show.animation.safety :as safety]
          '[laser-show.animation.types :as t])
 
 (def show-frame
@@ -11,14 +12,14 @@
 (def unknown-effect
   {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}})
 
-(defn snapshot [{:keys [zone items calibrating playing? brightness] :or {brightness 0.3}}]
+(defn snapshot [{:keys [zone items calibrating playing? brightness nothing?] :or {brightness 0.3}}]
   {:engine-inputs {:projectors {:p {:safety zone}}
                    :projector-effects {:p {:items items}}
                    :calibrating calibrating
                    :brightness brightness
                    :wall-ms 0}
    :playing? playing?
-   :composed {:p (delay {:frame show-frame :fit {:points-in 3 :points 3 :scan-rate 30000}})}})
+   :composed {:p (delay (when-not nothing? {:frame show-frame :fit {:points-in 3 :points 3 :scan-rate 30000}}))}})
 
 (defn app-state [{:keys [zone items]}]
   {:projectors {:p {:safety zone}}
@@ -65,5 +66,14 @@
 (oe/clear!)
 (send! "ShowThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :playing? true})
 (send! "EditChain to none, EditDraw to idle, NoFrame" {:zone nil :items [] :playing? false})
+
+(println "FS5, ErrorWhenForcedDark: a chase that reaches the laser on alternate ticks, apply-safety throwing")
+(oe/clear!)
+(with-redefs [safety/apply-safety (fn [_ _] (throw (ex-info "zone failed" {})))]
+  (send! "ShowSafetyThrows, SendSanitized" {:zone nil :items [] :playing? true})
+  (send! "Tick, ComposedNothing: off tick" {:zone nil :items [] :playing? true :nothing? true})
+  (send! "Tick, ShowSafetyThrows: on tick" {:zone nil :items [] :playing? true})
+  (send! "Tick, ComposedNothing: off tick" {:zone nil :items [] :playing? true :nothing? true})
+  (send! "EditDraw to idle, NoFrame" {:zone nil :items [] :playing? false}))
 
 (System/exit 0)
