@@ -807,7 +807,7 @@
              (get-in rt1 [:pulses :hit]))
           "stamped at the tick after the press")
       (is (= [0.0 0.0] [(get-in rt1 [:runs run :accumulated-beats]) (get-in (show-time/pulse-view rt1) [:hit :beats])])
-          "invariant 7: the press and the cue it starts reach the render at the same tick")
+          "the press and the cue it starts reach the render at the same tick")
       (is (= 1 (get-in (show-time/pulse-view rt1) [:any :count])) "and :any")
       (handle! {:event/type :vibe/release :role :hit :input-time 1250})
       (let [rt2 (run-at rt1 1250.0)
@@ -1445,7 +1445,7 @@
   (decks! {2 (deck 2 strobe da) 3 (deck 3 strobe da :playing? false)})
   (let [{rt1 :runtime reports1 :reports} (step-cdj (:runtime start) 100.0 (cdj-inputs {2 (playing-at 60120)}))
         k1 (chase-id rt1 DA)]
-    (is (close? 128.0 (chase-at rt1 DA)) "00 §7 row 1")
+    (is (close? 128.0 (chase-at rt1 DA)) "60120 ms into the track, playing: beat 128 of the show")
     (is (= [doc-id DA 0 nil (:tick rt1)] k1) "the episode id keeps its shape")
     (is (= {:source :djlink :player 2 :deck [2 strobe]} (select-keys (get-in rt1 [:chase DA]) [:source :player :deck])))
     (is (= {DA :djlink} (show-time/chase-sources rt1)))
@@ -1474,7 +1474,7 @@
       (let [{rt :runtime} (step-cdj rt1 400.0 (cdj-inputs {2 (playing-at 60120)}))]
         (is (some? (chase-id rt DA)))
         (is (not= k1 (chase-id rt DA)))))
-    (testing "paused: dark at once (Q-6), off reported; playing again is another episode"
+    (testing "paused: dark at once, off reported; playing again is another episode"
       (decks! {2 (deck 2 strobe da)})
       (let [{rt :runtime reports :reports} (step-cdj rt1 400.0 (cdj-inputs {2 (assoc (playing-at 60120) :playing? false)}))]
         (is (= {} (:chase rt)))
@@ -1682,7 +1682,7 @@
     (is (empty? reports))))
 
 (deftest a-keep-all-restart-keeps-the-wrap-test
-  (testing "BLACKOUT's restart while recording resets nothing, so a show that wrapped stays wrapped (04 §4)"
+  (testing "BLACKOUT's restart while recording resets nothing, so a show that wrapped stays wrapped"
     (let [K (shows/play-key b-show)
           state (b-state {:loop {:enabled? true :start 0.0 :duration 1.0}} {K {:run :r1 :timeline? true :start-beat 0.0}})
           rt (b-ticks show-time/initial-runtime state 0.0 1000.0)]
@@ -1698,7 +1698,7 @@
    :press {:src :input} :recorded {:session :rec-1 :pass 1}})
 
 (deftest an-index-is-built-once-per-show-version-test
-  (testing "invariant 13: a show's replay index is rebuilt only when its cue map or its playing items change"
+  (testing "a show's replay index is rebuilt only when its cue map or its playing items change"
     (let [K (shows/play-key b-show)
           built (atom 0)
           index replay/index]
@@ -1722,7 +1722,7 @@
                 (is (= {} (:replay rt)) "a show that stops is dropped")))))))))
 
 (deftest a-show-with-nothing-recorded-has-no-replay-on-its-entry-test
-  (testing "R-6: a show with nothing recorded has a plain entry"
+  (testing "a show with nothing recorded has a plain entry"
     (let [K (shows/play-key b-show)
           state (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
           rt (b-ticks show-time/initial-runtime state 0.0 100.0)]
@@ -1734,7 +1734,7 @@
    :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 1.2}}]})
 
 (deftest a-new-run-clears-its-overrides-test
-  (testing "04 §7.7: a touch hands a playing show's look back until Re-Enable or a new run"
+  (testing "a touch hands a playing show's look back until Re-Enable or a new run"
     (let [K (shows/play-key b-show)
           show (timeline {:items (conj (:items (timeline {})) look-item)})
           state (-> (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})

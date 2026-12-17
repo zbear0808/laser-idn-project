@@ -1,7 +1,7 @@
 (ns laser-show.timeline.recording-test
-  "laser-show.timeline.recording (02-record.md §8 R1.2, 02a): the log the
+  "laser-show.timeline.recording: the log the
    event side writes, the stamps, the passes and their takes. The world is
-   the starter cues and vibes with a bed for each vibe, and 02 §7.2's show:
+   the starter cues and vibes with a bed for each vibe, and a show with
    a 32-beat intro, a Performance folder with HIT (#{:hit}) and VIBE
    (#{:vibe :blackout}), both armed."
   (:require [clojure.test :refer [deftest is testing]]
@@ -87,7 +87,7 @@
            (select-keys start [:seq :t :kind :voice :role :mode :vibe :cause])))
     (is (identical? (get-in s [:chains :cue-chains cell]) (:cue start)) "the cue, a reference")
     (is (= (if (= [2 0] cell) :auto/left (if (zero? (first cell)) :auto/right :all)) (:target start))
-        "its resolved target: its own, else its column's, else :all (S-1)")
+        "its resolved target: its own, else its column's, else :all")
     (is (= cell (get-in s [:recording :session :live (:run start)])) "the session's open voices")
     (testing "without a session the press goes to Capture's always-on log (R2), and the session is still none"
       (let [w (a-world)
@@ -227,7 +227,7 @@
     (testing "the look set when Record starts, each cell with its chain then"
       (is (= {[1 3] {:by :set :chain (get-in w [:chains :effect-chains [1 3]]) :vibe :vibe-1 :vibe-name "Shapes"}}
              (get-in rec [:recording :session :look]))))
-    (testing "04 §12.1's causes, each entry naming the vibe the event left current"
+    (testing "what switches a look cell on or off, each entry naming the vibe the event left current"
       (doseq [[cause state event expected]
               [["HIT, which makes the first vibe current" (a-recording (look-cause-world))
                 {:event/type :vibe/press :role :hit :input-time 100500}
@@ -374,7 +374,7 @@
         (is (nil? (recording-takes/write-pass state report)) "handled again: nothing")))))
 
 (deftest pass-takes-make-fx-items-test
-  (testing "PR-P §12: the look's cells become :fx items, from their switch-on's stamp to their switch-off's, or the pass's end"
+  (testing "the look's cells become :fx items, from their switch-on's stamp to their switch-off's, or the pass's end"
     (let [chain (fn [name effect-id] {:name name :active? true :items [{:id (keyword name) :effect-id effect-id :enabled? true :params {}}]})
           sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fx #{t-vibe}}
                 :open {} :open-press {} :dark? false :next-pass 1
@@ -406,7 +406,7 @@
               "the main lane's copies"))))))
 
 (deftest pass-takes-make-automation-items-test
-  (testing "PR-P §12 PR-R 4: a pass's fader samples become :automation items, one per fader that moved, written on its track"
+  (testing "a pass's fader samples become :automation items, one per fader that moved, written on its track"
     (let [sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fader-1 #{t-vibe} :fader-2 #{t-vibe}}
                 :open {} :open-press {} :dark? false :next-pass 1}
           report {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1 :span [8.0 16.0] :ended :wrap
@@ -433,7 +433,7 @@
         cue (model/apply-op (get-in state [:chains :shows s1]) quantize)
         at (fn [pred] (sort (map :timeline/start (filter pred (:items cue)))))
         vibe-lane? #(and (= t-vibe (:track-id %)) (:take-id %))]
-    (is (= "Record Quantization" (model/op-label quantize)) "its own step (Q-R5)")
+    (is (= "Record Quantization" (model/op-label quantize)) "its own step")
     (is (= {:span [8.0 16.0] :loop? false} (:pass quantize)))
     (is (= [8.0 10.25 10.25 12.0 14.0] (at vibe-lane?)) "the change and the bed it started move together")
     (is (= [8.5 8.5] (at #(and (= t-hit (:track-id %)) (:take-id %)))) "8.5 is on the 1/16 grid")
@@ -451,7 +451,7 @@
                 :ended :stop :last? true :stamps {} :offsets {}}
             two (:state (recording-takes/write-pass one r2))]
         (is (= ["Take 1" "Take 2"] (names two t-vibe)) "the open bed recorded on VIBE")
-        (is (= ["Take 1"] (names two t-hit)) "nothing on HIT: no take (Q-R7)")))
+        (is (= ["Take 1"] (names two t-hit)) "nothing on HIT: no take")))
     (let [r2 {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 2 :span [20.0 24.0]
               :ended :stop :last? true :stamps {} :offsets {}}
           busy (fn [state] (-> state
@@ -509,7 +509,7 @@
         r (assoc report :stamps {1 8.5 2 8.5 3 8.62 4 9.536})
         cue (get-in (:state (recording-takes/write-pass world r)) [:chains :shows s1])]
     (is (seq (:takes (model/find-track (:tracks cue) t-hit))))
-    (is (nil? (:takes (model/find-track (:tracks cue) t-vibe))) "nothing played on VIBE: left alone (Q-R7)")))
+    (is (nil? (:takes (model/find-track (:tracks cue) t-vibe))) "nothing played on VIBE: left alone")))
 
 (deftest deleted-track-drops-its-role-test
   (let [{:keys [world report]} (section-7-2)
@@ -520,7 +520,7 @@
     (is (seq (:takes (model/find-track (:tracks cue) t-vibe))) "VIBE still records")))
 
 (deftest a-pass-notice-names-the-gone-track-and-the-skipped-cues-test
-  (testing "02 §9 and 02a §5: a pass that drops a role and skips a cue says both"
+  (testing "a pass that drops a role and skips a cue says both"
     (let [{:keys [world report]} (section-7-2)
           world (-> world
                     (update-in [:chains :shows s1] model/apply-op {:op :delete-tracks :track-ids [t-hit]})
@@ -640,7 +640,7 @@
       (is (= [:jump :wrap false false] [ended1 ended2 lp2 lp3]) (pr-str (passes w)))
       (is (< (Math/abs (- 30.0 e1)) 0.05))
       (is (< 22.0 s2 22.1) "the clock wrapped it into the loop: 22.03")))
-  (testing "02 §7.3: no loop, Punch on, brace [16 24); Record from 8.0: [16 24] :punch-out, then nothing until Stop ends the session"
+  (testing "no loop, Punch on, brace [16 24); Record from 8.0: [16 24] :punch-out, then nothing until Stop ends the session"
     (let [w (-> (c-world (-> (a-world)
                              (assoc-in [:chains :shows s1 :loop] {:enabled? false :start 16.0 :duration 8.0})
                              (assoc-in [:recording :settings :punch?] true)))
@@ -758,7 +758,7 @@
     (is (some? (reports-at (:rt w) (:now w))))))
 
 (deftest a-quiet-tick-keeps-the-recording-runtime-test
-  (testing "02a §4 and §7: a tick with no boundary, no new entry and no sample changes the recording runtime only by its observation of the show (:last)"
+  (testing "a tick with no boundary, no new entry and no sample changes the recording runtime only by its observation of the show (:last)"
     (let [[w1 w2] (rest (iterate c-tick (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))))
           rec1 (:recording (:rt w1))
           rec2 (:recording (:rt w2))]
@@ -1032,7 +1032,7 @@
       (is (< 9.7 (:timeline/start p) 10.0) (str "at its beat, just before the seek at about 10: " (:timeline/start p))))))
 
 (deftest a-late-input-before-a-wrap-lands-in-the-pass-it-was-played-in-test
-  (testing "02a §3 rule 4 at a loop's wrap (RECORD_FUZZ seed 106): a FLASH dated 18 ms back, handled just after the wrap, lands at the end of the pass it was played in"
+  (testing "at a loop's wrap (RECORD_FUZZ seed 106): a FLASH dated 18 ms back, handled just after the wrap, lands at the end of the pass it was played in"
     (let [w (-> (c-world (-> (a-world)
                              (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 4.0})
                              (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :flash})))
@@ -1106,7 +1106,7 @@
           beds (sort-by :timeline/start (filter #(= :bed (get-in % [:recorded :voice])) (:vibe (:by-role (recording-takes/pass-takes sess log report)))))
           [b1 b2] beds]
       (is (close? 10.2 (+ (:timeline/start b1) (:timeline/duration b1))))
-      (is (= 10.2 (:timeline/start b2)) "it starts where the last bed ended, so the two never overlap (invariant 3)"))))
+      (is (= 10.2 (:timeline/start b2)) "it starts where the last bed ended, so the two never overlap"))))
 
 (defn- cp-g
   ^double [t]

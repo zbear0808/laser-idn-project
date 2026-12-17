@@ -176,7 +176,7 @@
                      (is (events/flush!)))]
     (fixtures/open-vibes! robot)
     (learn-all!)
-    (is (nil? (learn-attempt/active-learn (state/get-raw-state))) "invariant 8: it ends, nothing left learning")
+    (is (nil? (learn-attempt/active-learn (state/get-raw-state))) "it ends, nothing left learning")
     (is (nil? (router/learn-listener-id)) "and no listener")
     (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))
     (ui/assert-text! "#vibe-control-hit-keys" "MIDI Ch 1 Note 36")
@@ -281,7 +281,7 @@
       (ui/assert-text! "#vibe-control-slider-1-keys" "MIDI Ch 1 CC 1")
       (ui/wait-for! #(nil? (learning-target)))
       (is (= "Learn Fader" (undo-label)))
-      (testing "the fader is where the learn left it, at once (05 §11), and follows the control through the mapper"
+      (testing "the fader is where the learn left it, at once, and follows the control through the mapper"
         (is (= {:slider-1 0.31} (faders/fader-values (store/get-all-continuous-values) (macro-map))))
         (cc! 1 0.4)
         (is (= {:slider-1 0.4} (faders/fader-values (store/get-all-continuous-values) (macro-map)))))

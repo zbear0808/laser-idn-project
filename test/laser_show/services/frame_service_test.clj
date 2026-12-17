@@ -198,7 +198,7 @@
     (is (not= (render 0.0 1.25) (render 0.0 2.0)) "the modulator does move")))
 
 (deftest timeline-clip-effects-see-pulses-test
-  (testing "a clip's own clock keeps the presses (probe v13: playback/clip-timing-ctx keeps the key)"
+  (testing "a clip's own clock keeps the presses (playback/clip-timing-ctx keeps the key)"
     (let [punch {:type :envelope :source :hit :min 1.0 :max 1.5 :attack 0.0 :release 1.0 :curve :linear :hold? false}
           cue (timeline-cue {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
                                       :timeline/start 8.0 :timeline/duration 8.0
@@ -408,7 +408,7 @@
         (is (= :auto/right (:show-target ctx)))))))
 
 (deftest render-context-takes-raw-or-prepared-inputs-test
-  (testing "reactivity plan 27: render-context derives the faders' slots from the store's own values;
+  (testing "render-context derives the faders' slots from the store's own values;
             render-context-with-inputs takes the clock's, already derived, as they are"
     (let [state (assoc-in (domains/build-initial-state) [:config :input :macro-map] {[:gamepad 0 :trigger-left] :slider-1})
           raw {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-2] 0.0}
@@ -509,7 +509,7 @@
                         settings)})
 
 (deftest cue-reroute-runs-before-grid-reroutes-test
-  (testing "07 §8.7: the cue's Reroute takes the All picture to Left, then the cell's takes Left to Right"
+  (testing "the cue's Reroute takes the All picture to Left, then the cell's takes Left to Right"
     (let [P (the-circle)
           cue (circle-cue (reroute-fx :cue-r {:all :auto/left}))
           cells [{:cell [0 1] :effect (reroute-fx :cell-r {:auto/left :auto/right})}]]
@@ -517,7 +517,7 @@
       (is (= {:auto/right P} (render-with cue 0.0 0.0 :cells cells)) "then the cell's"))))
 
 (deftest grid-reroutes-run-in-reading-order-test
-  (testing "probe v24's twelve cells, put in out of order: the stage reads them row by row, left to right"
+  (testing "twelve cells, put in out of order: the stage reads them row by row, left to right"
     (let [order [13 10 12 2 1 11 20 21 23 22 3 0]
           chains (reduce (fn [m n] (assoc m [(mod n 10) (quot n 10)]
                                           {:active? true :items [(reroute-fx (keyword (str "p" n)) {:auto/left :auto/right})]}))
@@ -603,7 +603,7 @@
   (let [half {:effects [{:id :half :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 1.0}}]}
         cue (steps-cue [:auto/left :auto/right :group/c :group/d] :steps [[:auto/left :group/c] [:auto/right :group/d]])
         [out calls] (counting-chains #(render-with cue 0.0 0.0 :global-effects half))]
-    (is (= [[:auto/left :group/c]] (keys out)) "A and C lit: one frame under both (S-1)")
+    (is (= [[:auto/left :group/c]] (keys out)) "A and C lit: one frame under both")
     (is (= 1 calls) "one picture, one run of the point chain")))
 
 (deftest throwing-stage-effect-leaves-the-frames-test
@@ -643,7 +643,7 @@
 (deftest steps-cue-and-global-clock-test
   (let [P (the-circle)
         on (fn [clock] (render-with (steps-cue [:auto/left :auto/right] :clock clock) 1.0 6.0))]
-    (is (= {:auto/right P} (on :cue)) "the cue's start: beat 1 is step 1 (Z5-Q6 A)")
+    (is (= {:auto/right P} (on :cue)) "the cue's start: beat 1 is step 1")
     (is (= {:auto/left P} (on :global)) "the show's beats: beat 6 is step 6")))
 
 (deftest steps-on-a-press-test
@@ -790,7 +790,7 @@
         {:keys [live-cells global-effects] :as grid} (frame-service/show-grid state)]
     (is (= #{[0 3] [6 0]} live-cells) "the FX set's cells are left out, but the one holding a Master")
     (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
-    (is (not (contains? grid :zone-effects)) "the FX set's Reroutes aren't its: the live grid's stay on a show's frames (S-1)")
+    (is (not (contains? grid :zone-effects)) "the FX set's Reroutes aren't its: the live grid's stay on a show's frames")
     (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
 
 (deftest ilda-item-follows-cue-time-test
@@ -1024,9 +1024,9 @@
             {[:auto/left :auto/right] P :auto.laser/p2 S}
             {:auto/left P :auto.laser/p2 S}]
            (mapv at [0.0 0.5 1.0 1.5 2.0]))
-        "§ 7 at cue beats 0 to 2: the circle steps Left, Right, rest, Left + Right, Left; the square stays on its laser")
+        "at cue beats 0 to 2: the circle steps Left, Right, rest, Left + Right, Left; the square stays on its laser")
     (is (= [0 1 2 3 4] (mapv #(:target-step (meta (at %))) [0.0 0.5 1.0 1.5 2.0])) "the step rides on the frames, a rest's too")
-    (testing "a group with its own target, and its children, never step (invariant 3)"
+    (testing "a group with its own target, and its children, never step"
       (let [grouped (stepping-cue {:id :g :type :group :enabled? true :target :graphics :items [inheriting-circle]})]
         (is (= [{:graphics P} {:graphics P} {:graphics P}] (mapv #(render-with grouped % 0.0) [0.0 0.5 1.0])))))
     (testing "a group that inherits passes the step down: its child with a target of its own keeps it"
@@ -1043,7 +1043,7 @@
                  (frame-service/generate-frames-by-zone
                   (stepping-cue inheriting-circle) (at-beats beats)
                   {:column-target :graphics :show-target :beams :global-ctx (at-beats beats)}))]
-    (is (= {} (render 1.0)) "step 2 is a rest: nothing that inherits draws, not the column's nor the show's (invariant 4)")
+    (is (= {} (render 1.0)) "step 2 is a rest: nothing that inherits draws, not the column's nor the show's")
     (is (= 2 (:target-step (meta (render 1.0)))) "the rest's step is still on the frames")
     (is (= {:auto/left P} (render 0.0)) "a lit step is the cue's own target, not the column's")
     (is (= {:graphics P} (frame-service/generate-frames-by-zone

@@ -162,7 +162,7 @@
     (is (= (persistent/project-files show) files) "holds don't change the saved show")
     (doseq [next-show [(persistent/default-show-state both-held)
                        (persistent/apply-loaded-project both-held files "held.zip")]]
-      (is (no-trigger-holds? next-show) "every source's holds were dropped (reactivity plan 26)")
+      (is (no-trigger-holds? next-show) "every source's holds were dropped")
       (is (nil? (:dispatch (keyboard-edge next-show :a :released))))
       (is (nil? (:dispatch (input next-show :note-off)))))))
 
@@ -183,14 +183,14 @@
       (let [started (:state (handlers/handle-event (assoc press :state state)))
             again (:state (handlers/handle-event (assoc press :state started)))]
         (is (contains? (get-in again [:playback :active-cues]) [0 0]))))
-    (testing "a name and an empty group aren't a cue: a press leaves the selection and playback alone (plan 10 §7.3)"
+    (testing "a name and an empty group aren't a cue: a press leaves the selection and playback alone"
       (let [draft (-> state
                       (assoc-in [:config :input :trigger-map note-key :target] [2 1])
                       (assoc-in [:chains :cue-chains] {[2 1] {:name "Draft" :items [{:type :group :items []}]}})
                       (assoc-in [:grid :selected-cell] [0 0]))]
         (is (= :grid/activate-cell (get-in (input draft :note-on) [:dispatch :event/type])))
         (is (= (grid-outcome draft) (grid-outcome (routed draft (note :note-on)))))))
-    (testing "held twice, emptied, let go twice: a release ends the intent that is there (plan 10 §7.5)"
+    (testing "held twice, emptied, let go twice: a release ends the intent that is there"
       (let [run #(get-in % [:playback :active-cues [0 0] :run])
             two-keys (-> state
                          (assoc-in [:chains :cue-chains [0 0] :trigger-mode] :toggle)
@@ -227,7 +227,7 @@
                         [:config :input :trigger-map note-key :behavior] :follow)]
     (is (= :grid/trigger-cell (:event/type (:dispatch (input state :note-on)))))
     (is (nil? (:dispatch (input state :note-off)))))
-  (testing "a bound MIDI note and OSC button press A as a click on A does, by what A holds when handled (plan 10 §7)"
+  (testing "a bound MIDI note and OSC button press A as a click on A does, by what A holds when handled"
     (let [A [2 1]
           sources {:midi [(midi/midi-msg->event (input-fixtures/note-on 0 60 100))
                           (midi/midi-msg->event (input-fixtures/note-off 0 60))]
@@ -357,7 +357,7 @@
   (let [state (pad-state {:type :vibe :role :hit})
         pressed (:state (pad state :note-on 1000))
         released (:state (pad pressed :note-off 1090))]
-    (is (= (bookkeeping state) (bookkeeping pressed)) "probe v8: no held input, tap or active trigger")
+    (is (= (bookkeeping state) (bookkeeping pressed)) "no held input, tap or active trigger")
     (is (= {pad-key {:type :vibe :role :hit}} (get-in pressed [:trigger-runtime :activations]))
         "only what the key holds, for its release")
     (is (= (bookkeeping state) (bookkeeping released)))
@@ -377,7 +377,7 @@
         pressed (input :note-on 1000)
         cell (get-in pressed [:vibe-runtime :voices :hit :cell])]
     (is (= 1000 (get-in pressed [:vibe-runtime :held :hit :at]))
-        "probe v2: the pipeline's :time is when the event was handled; the press is timed by the input")
+        "the pipeline's :time is when the event was handled; the press is timed by the input")
     (is (nil? (get-in (input :note-off 1400) [:playback :active-cues cell]))
         "held 400 ms by the input's clock (a few by the handler's): a hold, so it is cut")))
 
@@ -385,7 +385,7 @@
   (let [state (pad-state {:type :tap-tempo})
         tap (:dispatch (pad state :note-on 1000))]
     (is (= {:event/type :timing/tap-tempo :input-time 1000} (select-keys tap [:event/type :input-time]))
-        "handled at 99999: a bound key taps at its input's time, as HIT does (06 §4)")
+        "handled at 99999: a bound key taps at its input's time, as HIT does")
     (is (nil? (:dispatch (pad (:state (pad state :note-on 1000)) :note-off 1090))) "its release taps nothing")
     (is (not (contains? (:trigger-runtime (:state (pad state :note-on 1000))) :tap-history))
         "the trigger runtime keeps no taps of its own")))

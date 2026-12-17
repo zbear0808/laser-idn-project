@@ -192,7 +192,7 @@
                      {:items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]})
         s1 (through-pipeline s0 click)
         run (get-in s1 [:playback :active-cues A :run])]
-    (testing "the cell holds a cue when the click is handled: it plays, under a new run, and pulses (§7 case 2)"
+    (testing "the cell holds a cue when the click is handled: it plays, under a new run, and pulses"
       (is (uuid? run))
       (is (= [{A {:run run}} A true {:id 1}] (playback-of (:playback s1))))
       (is (= A (get-in s1 [:grid :selected-cell])))
@@ -201,7 +201,7 @@
       (let [s2 (through-pipeline s1 click)]
         (is (= [{} nil false {:id 1}] (playback-of (:playback s2))))
         (is (= (edit-marks s0) (edit-marks s2)))))
-    (testing "the cell is empty when the click is handled: it only selects the cell, and another cue plays on (§7 case 1)"
+    (testing "the cell is empty when the click is handled: it only selects the cell, and another cue plays on"
       (let [playing (through-pipeline (assoc-in sample-state-empty [:chains :cue-chains [0 0]] {:items [circle]})
                                       {:event/type :grid/trigger-cell :col 0 :row 0})
             s3 (through-pipeline playing click)]

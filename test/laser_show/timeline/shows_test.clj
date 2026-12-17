@@ -58,7 +58,7 @@
   (is (not= (:tracks (shows/new-show {})) (:tracks (shows/new-show {}))) "fresh track ids"))
 
 (deftest key-order-test
-  (testing "03 §4 examples"
+  (testing "grid cells first, then shows; nil last"
     (is (= [[0 1] [1 0] [:show u1] [:show u2]]
            (sort shows/key-order [[:show u2] [1 0] [0 1] [:show u1]])))
     (is (= [[0 0] [1 0]] (sort shows/key-order [[1 0] [0 0]])) "grid cells keep today's order")
@@ -119,7 +119,7 @@
     ab))
 
 (deftest overlap-examples-test
-  (testing "07 §7.2, every row, from show maps"
+  (testing "two timecode ranges overlap unless their ends just touch, from show maps"
     (is (not (overlap? (timed 120.0 600.0 0.0) (timed 120.0 600.0 300.0))) "[0, 300) and [300, 600): the ends touch")
     (is (overlap? (timed 120.0 600.0 0.0) (timed 120.0 600.02 299.99)) "[0, 300) and [299.99, 600)")
     (let [a (timed 120.0 600.00000000001 0.0)]
@@ -159,7 +159,7 @@
 (defn- on [show] (assoc show :timeline/chase :mtc))
 
 (deftest timecode-problem-examples-test
-  (testing "01 §4.2"
+  (testing "a show's timecode problem: an overlap with a show that is on, or a missing tempo"
     (is (nil? (shows/timecode-problem {u1 (on (timed 120.0 600.0 0.0)) u2 (timed 120.0 600.0 300.0)} u2))
         "A on [0, 300), B [300, 600): the ends touch")
     (let [a (on (timed 120.0 600.0 0.0))]
@@ -190,7 +190,7 @@
 
 (deftest invalid-timecode-ids-test
   (let [a u1 b u2 c u3]
-    (testing "07 §7.3"
+    (testing "the shows whose timecode is now invalid, and why"
       (is (= [[a {:reason :overlap :with b :range {:start 300.0 :end 600.0 :fps 30}}]]
              (shows/invalid-timecode-ids {a (on (timed 120.0 604.0 0.0)) b (on (timed 120.0 600.0 300.0))} #{a}))
           "A [0, 302) now overlaps B [300, 600)")
@@ -267,7 +267,7 @@
         {r1 u1 r4 u4} (by-id rs)]
     (is (vector? rs))
     (is (= 2 (count rs)))
-    (testing "06 §7: a locked show"
+    (testing "a locked show"
       (is (= {:id u1 :title "One More Time" :artist "Daft Punk" :album "Discovery"
               :bpm 122.7 :key "F#m" :genre "House"
               :length-beats 655.2 :duration-s (tc/beats->seconds 655.2 122.7) :approx? false
@@ -276,7 +276,7 @@
              r1))
       (is (< 320.39 (:duration-s r1) 320.40))
       (is (< 3920.39 (:tc-end-s r1) 3920.40)))
-    (testing "06 §7: an unlocked show has no seconds in its row"
+    (testing "an unlocked show has no seconds in its row"
       (is (= {:id u4 :title nil :artist nil :album nil :bpm nil :key nil :genre nil
               :length-beats 256.0 :duration-s nil :approx? true
               :tc-start-s 0.0 :tc-end-s nil :fps 30 :timecode? false :problem nil}
@@ -295,7 +295,7 @@
     (is (= [] (shows/rows nil)))))
 
 (deftest duration-and-range-examples-test
-  (testing "01 §3.2"
+  (testing "a locked show's length in seconds, and an unlocked one's by the global BPM"
     (doseq [g [60.0 120.0 174.0]]
       (is (= {:seconds 30.0 :approx? false} (shows/duration-s (timed 128.0 64.0 0.0) g)) "locked: any global BPM"))
     (is (= {:start 0.0 :end 30.0 :fps 30} (shows/tc-range (timed 128.0 64.0 0.0))))
@@ -333,7 +333,7 @@
         b (r u2 :title "a" :bpm 128.0)
         c (r u3 :title "c" :artist "adam")
         abc [a b c]]
-    (testing "01 §3.3"
+    (testing "sorted by a column, nil last, ties by title"
       (is (= [u3 u1 u2] (ids (shows/sort-rows abc {:column :artist :dir :asc} 120.0))) "C (adam), A (Zed), B (nil)")
       (is (= [u1 u3 u2] (ids (shows/sort-rows abc {:column :artist :dir :desc} 120.0))) "nil is still last")
       (is (= [u2 u1 u3] (ids (shows/sort-rows abc {:column :bpm :dir :desc} 120.0))))
@@ -397,7 +397,7 @@
         free (r u4 :title "Ghosts" :artist "deadmau5" :bpm nil :length-beats 480.0 :duration-s nil :approx? true)
         rows [omt atw strobe free]
         f (fn [q scope & [bpm]] (ids (shows/filter-rows rows q scope bpm)))]
-    (testing "01 §3.4"
+    (testing "filtered: every token, each in some field of the scope"
       (doseq [scope shows/scopes]
         (is (= [u1 u2 u3 u4] (f "" scope)) "an empty query keeps every row")
         (is (= [u1 u2 u3 u4] (f "   " scope))))
@@ -494,7 +494,7 @@
       (is (nil? (shows/sync-problem {} u1 :djlink))))))
 
 (deftest djlink-excluded-from-overlap-test
-  (testing "RK-8: a CDJ show never occupies a timecode range"
+  (testing "a CDJ show never occupies a timecode range"
     (let [a (cdj (timed 120.0 600.0 0.0))
           b (timed 120.0 600.0 100.0)]
       (is (nil? (shows/timecode-problem {u1 a u2 b} u2)) "B may follow timecode over A's old range")

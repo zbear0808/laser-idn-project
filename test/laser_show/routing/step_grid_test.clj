@@ -1,7 +1,7 @@
 (ns laser-show.routing.step-grid-test
-  "The step grid's edits (zones plan Z6, 08 §4, §8): every one takes a cue's
+  "The step grid's edits: every one takes a cue's
    target steps and returns them, with every step naming only rows, each
-   once, in row order (target steps invariant 5)."
+   once, in row order."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.step-grid :as step-grid]))
@@ -60,7 +60,7 @@
     (is (= 64 (count (:steps (step-grid/set-length g 99)))))
     (is (= g (step-grid/set-length g 4)) "the same length: the same grid")
     (is (= g (step-grid/set-length g "8")) "not a number: nothing")
-    (is (= [8 16 32] [step-grid/new-length 16 32]) "8 steps a new grid (Z6-Q1 A)")))
+    (is (= [8 16 32] [step-grid/new-length 16 32]) "8 steps a new grid")))
 
 (deftest add-row-refuses-a-row-twice-test
   (let [g (grid [A B] [[A] [B]])]
@@ -89,7 +89,7 @@
   (let [g (grid [[A B] [B] [A C]])
         out (step-grid/remove-row g A)]
     (is (= [B C] (:rows out)))
-    (is (= [[B] [B] [C]] (:steps out)) "no step names it any more (invariant 2)")
+    (is (= [[B] [B] [C]] (:steps out)) "no step names it any more")
     (is (= g (step-grid/remove-row g D)) "not a row: nothing")))
 
 (deftest replace-row-rewrites-steps-test

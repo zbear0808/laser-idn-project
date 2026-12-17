@@ -1,7 +1,7 @@
 (ns laser-show.css.shows
   "Styles for the Shows tab: its header, the table and its cells.
    There is no row-level
-   \"playing\" style: the ▶ cell shows what plays (06 §2, P9)."
+   \"playing\" style: the ▶ cell shows what plays."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

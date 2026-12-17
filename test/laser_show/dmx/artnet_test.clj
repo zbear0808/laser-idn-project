@@ -60,7 +60,7 @@
           (pr-str bad)))))
 
 (deftest port-address-range-test
-  (testing "Universe Addressing: Port-Address 0 is deprecated, not invalid: it is read (Q-PR-3-k)"
+  (testing "Universe Addressing: Port-Address 0 is deprecated, not invalid: it is read"
     (is (= {:op :dmx :protocol :artnet :port-address 0 :seq 0 :physical 0}
            (dissoc (decode-all (art-bytes id 0x00 0x50 0x00 0x0E 0x00 0x00 0x00 0x00 0x00 0x02 0x01 0x02)) :data))))
   (testing "Universe Addressing: the encoder sends only the valid range, 1 to 32,767"

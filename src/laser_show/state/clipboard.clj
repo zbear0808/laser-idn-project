@@ -3,7 +3,7 @@
    clipboard-types: cue items, item effects, a cue cell, an effects cell, a
    step grid. It lives at [:ui :clipboard]; only :clipboard/write and
    :clipboard/read touch the OS clipboard (->system-text, <-system-text). A
-   timeline cell pastes onto no cell (TS-3)."
+   timeline cell pastes onto no cell."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.keyframes :as kf]
@@ -41,7 +41,7 @@
 
 (def max-system-text-length
   "The longest OS clipboard text read as a clip. A 300-clip timeline cell is
-   about 197,000 characters (keyboard plan probe p17)."
+   about 197,000 characters."
   5000000)
 
 (defn list-type
@@ -113,7 +113,7 @@
 
 (defn timeline-clip?
   "Is clip a copied grid cell that holds a timeline (cue-chains/timeline-cue?,
-   inferred ones too)? The grid never holds one (timeline-shows plan TS-3), so
+   inferred ones too)? The grid never holds one, so
    no cell takes it: it goes to the Shows tab, with New Show from Cue."
   [clip]
   (and (= :cue-chain (:type clip))

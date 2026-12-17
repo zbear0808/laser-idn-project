@@ -7,7 +7,7 @@
 (def ^:private u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
 (deftest chain-config-show-keys-test
-  (testing "05 §7's table"
+  (testing "a show's items, tracks and Reroutes live under its entry in :shows"
     (is (= [:chains :shows u :items] (:items-path (chain-paths/chain-config :timeline-items [:show u]))))
     (is (= [:chains :shows u :tracks] (:items-path (chain-paths/chain-config :timeline-tracks [:show u]))))
     (is (= [:chains :shows u :reroutes] (:items-path (chain-paths/chain-config :cue-reroutes [:show u]))))

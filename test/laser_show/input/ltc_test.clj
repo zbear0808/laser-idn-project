@@ -37,7 +37,7 @@
     [d (at d end)]))
 
 (deftest decodes-every-rate-test
-  (testing "plan §7.1 row 1: 25 fps, 01:02:03:00…09 at 48 kHz, read at its end"
+  (testing "25 fps, 01:02:03:00…09 at 48 kHz, read at its end"
     (let [[d p] (read-at-end (enc/pcm (enc/frames start 25 10) 25 {:tail-ms 1}) 48000)]
       (is (= :running (:state p)))
       (is (= 25 (:fps p)))
@@ -55,7 +55,7 @@
         (is (= expected (:tc p)) (str fps))))))
 
 (deftest drop-frame-flag-reads-29.97-test
-  (testing "plan §7.1 row 3: bit 10 set, 00:09:59;29 → 00:10:00;00; and 00:00:59;29 → 00:01:00;02"
+  (testing "bit 10 set, 00:09:59;29 → 00:10:00;00; and 00:00:59;29 → 00:01:00;02"
     (doseq [from [{:h 0 :m 9 :s 59 :f 27 :drop? true} {:h 0 :m 0 :s 59 :f 27 :drop? true}]]
       (let [timecodes (enc/frames from 29.97 6)
             [_ p] (read-at-end (enc/pcm timecodes 29.97 {:tail-ms 0.5}) 48000)]
@@ -65,13 +65,13 @@
         (is (close? 0.002 (+ (tc/tc->seconds (peek timecodes) 29.97) (/ 1.0 29.97)) (:seconds p)))))))
 
 (deftest inverted-signal-decodes-test
-  (testing "plan §7.1 row 2: ITU-R BR.780-2 §6.8, biphase mark has no polarity"
+  (testing "ITU-R BR.780-2 §6.8, biphase mark has no polarity"
     (let [[_ p] (read-at-end (enc/pcm (enc/frames start 25 10) 25 {:tail-ms 1 :polarity -1}) 48000)]
       (is (= {:h 1 :m 2 :s 3 :f 10 :drop? false} (:tc p)))
       (is (close? 0.0005 3723.401 (:seconds p))))))
 
 (deftest reverse-play-decodes-test
-  (testing "plan §7.1 row 4: the sample order reversed reads backwards (ITU-R BR.780-2 §6.6: bits 64 and 79 give the direction)"
+  (testing "the sample order reversed reads backwards (ITU-R BR.780-2 §6.6: bits 64 and 79 give the direction)"
     (let [pcm (enc/reversed (enc/pcm (enc/frames start 25 10) 25 {:lead-ms 1}))
           [d end] (decode pcm 48000)
           p (at d end)]
@@ -81,7 +81,7 @@
       (is (> (:seconds (at d (- end 20000000))) (:seconds p)) "falling"))))
 
 (deftest varispeed-and-44k-decode-test
-  (testing "plan §7.1 row 5: 44.1 kHz, and ±3 % speed; the rate settles at the first wrap"
+  (testing "44.1 kHz, and ±3 % speed; the rate settles at the first wrap"
     (let [timecodes (enc/frames {:h 1 :m 2 :s 3 :f 20} 25 10)
           expected {:h 1 :m 2 :s 4 :f 5 :drop? false}]
       (doseq [[sr speed] [[44100 1.0] [48000 1.03] [48000 0.97] [44100 0.97]]]
@@ -90,7 +90,7 @@
           (is (= expected (:tc p)) (str sr " " speed)))))))
 
 (deftest noise-never-syncs-test
-  (testing "plan §7.1 row 6: two good frames then noise: sync needs 3 in a row"
+  (testing "two good frames then noise: sync needs 3 in a row"
     (let [[d end] (decode (enc/join (enc/pcm (enc/frames start 25 2) 25 {}) (enc/noise 48000 9000 7)) 48000)]
       (is (= {:state :stopped :seconds nil} (select-keys (at d end) [:state :seconds])))))
   (testing "noise alone, at any level, never syncs"
@@ -100,14 +100,14 @@
         (is (nil? (:seconds (at d end))))))))
 
 (deftest repeated-frame-is-stopped-test
-  (testing "plan §7.1 row 7: a paused generator repeats its frame: located, not running"
+  (testing "a paused generator repeats its frame: located, not running"
     (let [[d end] (decode (enc/pcm (repeat 5 {:h 1 :m 0 :s 0 :f 0}) 25 {}) 48000)
           p (at d end)]
       (is (= :stopped (:state p)))
       (is (= 3600.0 (:seconds p))))))
 
 (deftest freewheel-and-stop-test
-  (testing "plan §7.1 row 8: silence 300 ms: freewheel, still moving; 600 ms: stopped where it stopped"
+  (testing "silence 300 ms: freewheel, still moving; 600 ms: stopped where it stopped"
     (let [pcm (enc/pcm (enc/frames start 25 10) 25 {:tail-ms 1})
           [d end] (decode pcm 48000)
           silence (short-array 48000)
@@ -123,7 +123,7 @@
       (is (= :none (:level d600)) "the silence reads no signal"))))
 
 (deftest frames-stamped-by-sample-index-test
-  (testing "plan §7.1: a frame decoded at sample i of a chunk of n read at end-ns is stamped end-ns − (n − i) / rate"
+  (testing "a frame decoded at sample i of a chunk of n read at end-ns is stamped end-ns − (n − i) / rate"
     (let [pcm (enc/pcm (enc/frames start 25 6) 25 {:tail-ms 20})
           [whole] (decode ltc/initial-decoder pcm 48000 (alength pcm) 0)
           [chunked] (decode pcm 48000)

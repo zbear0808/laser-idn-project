@@ -1,5 +1,5 @@
 (ns laser-show.events.reroute-handlers-test
-  "Reroute's events (zones plan Z5, 07 §6): a cue's Reroute from its chip, a
+  "Reroute's events: a cue's Reroute from its chip, a
    new Reroute cell, and a cue's Reroute edited as a chain."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]

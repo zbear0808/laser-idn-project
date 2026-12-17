@@ -245,7 +245,7 @@
   (let [state {:playback {:playing? true :active-cues {[0 0] {:run :r}}}
                :projector-ui {:calibrating-projector-id :p1 :identify {:p2 15000}}}
         after (:state (timing/handle {:event/type :transport/stop :state state}))]
-    (is (= {:calibrating-projector-id nil :identify {}} (:projector-ui after)) "dark-means-dark R1, decision 7")
+    (is (= {:calibrating-projector-id nil :identify {}} (:projector-ui after)) "Stop ends calibration and Identify: dark means dark")
     (is (= {[0 0] {:run :r}} (get-in after [:playback :active-cues])) "the cues are still held")))
 
 (deftest the-pipeline-keeps-estop-dark-test
@@ -455,7 +455,7 @@
       (update-in [:config :midi] merge midi)))
 
 (deftest show-clock-status-follows-midi-clock-unless-link-test
-  (testing "plan §7.4: with Follow MIDI Clock on, the status's tempo sets the BPM"
+  (testing "with Follow MIDI Clock on, the status's tempo sets the BPM"
     (let [s (clock-status (clocked {:clock-follow? true}) {:state :running :bpm 120.0 :command nil})]
       (is (= 120.0 (get-in s [:timing :bpm])))
       (is (= {:state :running :bpm 120.0 :command nil} (get-in s [:backend :input :midi :clock])) "the readout")))
@@ -529,7 +529,7 @@
       (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
 
 (deftest remote-transport-cannot-relight-estop-test
-  (testing "Q-PR-7: while E-STOP holds the light off, Clock Start and Continue and MMC Play don't play"
+  (testing "while E-STOP holds the light off, Clock Start and Continue and MMC Play don't play"
     (let [dark (-> (clocked {:clock-transport? true :mmc? true})
                    (assoc-in [:playback :playing?] false)
                    (assoc-in [:vibe-runtime :estop?] true))]
@@ -547,7 +547,7 @@
 
 (deftest mmc-device-id-setting-test
   (let [set-id #(timing/handle {:event/type :timing/midi-mmc-device-id :value % :state (clocked {})})]
-    (testing "Q-PR-2-f: an ID 0-126, or none (all-call 7F only)"
+    (testing "an ID 0-126, or none (all-call 7F only)"
       (is (= 16 (get-in (set-id 16) [:state :config :midi :mmc-device-id])))
       (is (= 0 (get-in (set-id 0) [:state :config :midi :mmc-device-id])))
       (is (nil? (get-in (set-id nil) [:state :config :midi :mmc-device-id]))))

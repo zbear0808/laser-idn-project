@@ -20,7 +20,7 @@
          (mapv layout/bar-beat-label [0.0 1.0 4.0 7.0 7.5 7.9999999999 8.0]))))
 
 (deftest rows-examples-test
-  (testing "expanded (plan §7.1)"
+  (testing "expanded: the folder, then each track under it"
     (is (= [[:f :folder 0 26] [:t1 :track 27 36] [:t2 :track 64 36] [:t3 :track 101 36]]
            (shape (layout/rows tracks clips)))))
   (testing "f collapsed"
@@ -51,7 +51,7 @@
 (def ^:private view {:zoom 50.0 :scroll-beat 10.0 :scroll-y 0.0 :width 1000 :height 400})
 
 (deftest zoom-at-keeps-focal-beat-test
-  (testing "plan §7.2"
+  (testing "zoomed 2× at x 500: beat 20 stays under it"
     (let [v (layout/zoom-at view 500 2.0)]
       (is (= 100.0 (:zoom v)))
       (is (= 15.0 (:scroll-beat v)))

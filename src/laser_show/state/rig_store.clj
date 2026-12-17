@@ -178,7 +178,7 @@
 
 (defn lock!
   "Takes path's lock for the session: true, or false when another window
-   has the rig (read only, Q-ZR-4). A lock file that can't be made doesn't stop
+   has the rig (read only). A lock file that can't be made doesn't stop
    the app: true."
   [path]
   (try

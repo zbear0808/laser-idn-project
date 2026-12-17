@@ -1,5 +1,5 @@
 (ns laser-show.events.zone-step-handlers-test
-  "The Zone step key's events (07 §7.3): a press pulses :zone-step, never in
+  "The Zone step key's events: a press pulses :zone-step, never in
    blackout; the STEP pad's press is one; its control is forgotten."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.zone-step :as zone-step]
@@ -20,7 +20,7 @@
     (is (= {:id 2} (get-in (pipeline/run-event s {:event/type :zone-step/press :src :input :input-time 5}) [:playback :pulses :zone-step])))
     (is (empty? (get-in s [:history :undo-stack])) "a press, no edit")
     (is (false? (get-in s [:project :dirty?]))))
-  (testing "during E-STOP no press pulses (vibe Phase 4's invariant 9)"
+  (testing "during E-STOP no press pulses"
     (let [dark (-> (fresh) (assoc-in [:vibe-runtime :estop?] true) (assoc-in [:playback :playing?] false))]
       (is (= (:playback dark) (:playback (pipeline/run-event dark {:event/type :zone-step/press})))))))
 

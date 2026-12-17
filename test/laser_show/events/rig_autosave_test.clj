@@ -84,7 +84,7 @@
                                   :devices [{:address "10.0.0.9" :host-name "dac" :unit-id "AA BB" :port 7255
                                              :services [{:service-id 1 :name "Head 1"}]}]})]
     (is (contains? (get-in (write effects) [:doc :projectors]) :projector-10-0-0-9-1) "a new laser reaches the file")
-    (is (empty? (get-in effects [:state :history :undo-stack])) "with no undo step (invariant 10)")
+    (is (empty? (get-in effects [:state :history :undo-stack])) "with no undo step")
     (testing "a scan that finds nothing new asks for nothing"
       (is (nil? (write (pipeline/event-effects (rigged) {:event/type :projectors/scan-complete :devices []})))))))
 

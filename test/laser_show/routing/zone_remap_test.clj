@@ -1,5 +1,5 @@
 (ns laser-show.routing.zone-remap-test
-  "The zone stage (zones plan Z5, 07 §4.1, §8.9): a Reroute's table moving
+  "The zone stage: a Reroute's table moving
    frames between keys, the join's order, the editor's points following the
    keys, and the invariants on generated frames."
   (:require [clojure.test :refer [deftest is testing]]

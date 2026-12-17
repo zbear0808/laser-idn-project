@@ -74,7 +74,7 @@
         (store/clear-continuous-values!)))))
 
 (deftest a-key-held-when-a-learn-starts-still-lets-go-test
-  (testing "HIT's key held, a learn for ACCENT starts, the key is let go: so is HIT (03 §10, Found, not done)"
+  (testing "HIT's key held, a learn for ACCENT starts, the key is let go: so is HIT"
     (let [hit-key {:source :midi :channel 0 :note 36}
           app-state #(state/get-raw-state)]
       (state/init-state! (-> (vibe-starter/state)
@@ -129,12 +129,12 @@
   (with-macro-map {[:midi 0 1] :slider-1}
     (fn [sent]
       (router/dispatch! (cc 0 1 64))
-      (is (= {[:midi 0 1] (/ 64 127.0)} (written)) "CC 1, channel 0: its own key, no stored copy for the fader (05 §11)")
+      (is (= {[:midi 0 1] (/ 64 127.0)} (written)) "CC 1, channel 0: its own key, no stored copy for the fader")
       (is (= {:slider-1 (/ 64 127.0)} (faders/fader-values (written) {[:midi 0 1] :slider-1}))
           "which the render reads the fader from")
       (router/dispatch! (cc 0 1 0))
       (is (= {:slider-1 0.0} (faders/fader-values (written) {[:midi 0 1] :slider-1})) "down to 0: the fader follows")
-      (is (empty? @sent) "invariant 1: a fader never visits the event agent"))))
+      (is (empty? @sent) "a fader never visits the event agent"))))
 
 (deftest cc-reads-no-app-state-test
   (testing "the mapper looks up no binding for a CC on the controller's thread: the render does, once a tick"

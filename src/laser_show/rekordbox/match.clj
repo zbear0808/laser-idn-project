@@ -38,7 +38,7 @@
       (normalise-name)))
 
 (def identity-keys
-  "The keys of :show/track (RK-3)."
+  "The keys of :show/track."
   [:title :artist :duration-ms :isrc :master-id :signature :usb-path :file-size])
 
 (defn track-identity

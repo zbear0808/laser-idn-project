@@ -71,8 +71,8 @@
 
 (defn audition-at
   "The audition {track-id take-id} of the show at playback key k while the
-   timeline editor is open on it, else nil: an audition plays only there
-   (PR-T Q-T5), so the Shows tab, triggers and timecode play main lanes."
+   timeline editor is open on it, else nil: an audition plays only there,
+   so the Shows tab, triggers and timecode play main lanes."
   [state k]
   (when (play-key? k)
     (let [{:keys [open? show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
@@ -183,8 +183,8 @@
     (problem-against show (by-id-str (dissoc (enabled-ranges shows) id)))))
 
 (defn invalid-timecode-ids
-  "[[id problem] …] of the shows in changed-ids that follow MTC and break
-   TS-6, each checked against the unchanged followers and the changed ones
+  "[[id problem] …] of the shows in changed-ids that follow MTC and overlap
+   another's timecode, each checked against the unchanged followers and the changed ones
    passed already: of two that overlap only the later is reported."
   [shows changed-ids]
   (let [ranges (enabled-ranges shows)
@@ -238,8 +238,8 @@
         (sort-by str (set changed-ids))))
 
 (defn invariant-violations
-  "Every breach of TS-6 among the MTC shows, then every CDJ show that can't
-   follow, as [[id problem] …]; [] when they all hold. For tests."
+  "Every MTC show with a timecode problem (no range, or an overlap with
+   another), then every CDJ show that can't follow, as [[id problem] …]; [] when they all hold. For tests."
   [shows]
   (let [enabled (by-id-str (filter #(follows-mtc? (val %)) shows))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)

@@ -108,7 +108,7 @@
   (into [] (keep #(fx/sub-ctx context draw-refs (shows/play-key %))) (fx/sub-ctx context subs/show-ids)))
 
 (defn ref-usage
-  "Who draws to ref (06 §8.7): {:cues (the grid's cues with ref among
+  "Who draws to ref: {:cues (the grid's cues with ref among
    their refs, targets/cue-refs) :shows (the library's shows)}."
   [context ref]
   (let [users (fn [ref-sets] (count (filter #(contains? % ref) ref-sets)))]
@@ -179,7 +179,7 @@
        vec))
 
 (defn step-pad
-  "STEP (07 §7.3): {:bindings (the Zone step key's) :learning?}; the count
+  "The STEP pad: {:bindings (the Zone step key's) :learning?}; the count
    it shows is the newest tick's."
   [context]
   {:bindings (fx/sub-ctx context zone-step-bindings)

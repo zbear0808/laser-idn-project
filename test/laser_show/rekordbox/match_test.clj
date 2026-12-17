@@ -11,7 +11,7 @@
 (defn- show [& {:as kv}] (merge {:editor-type :timeline :items [] :tracks []} kv))
 
 (deftest normalise-name-test
-  (testing "the §7 examples"
+  (testing "lower case, \"(Original Mix)\" dropped"
     (is (= "strobe" (match/normalise-name "Strobe (Original Mix)")))
     (is (= "strobe" (match/normalise-name "Strobe")))
     (is (= "deadmau5" (match/normalise-name "Deadmau5")))
@@ -37,7 +37,7 @@
     (is (= "strobe" (match/base-title "Strobe [Extended Mix]")))))
 
 (deftest match-order-test
-  (testing "§7 rows"
+  (testing "ISRC, then signature, then name and duration"
     (is (= {:status :matched :show-id :s1 :by :isrc}
            (match/match-track {:s1 (show :show/track {:isrc "CAU120900112"})} strobe)))
     (is (= {:status :matched :show-id :s1 :by :signature}
