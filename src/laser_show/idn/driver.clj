@@ -155,7 +155,7 @@
     (.close ^DatagramSocket socket)))
 
 (def driver
-  "The :idn driver map (01 §1). Each function calls through its var, so a
+  "The :idn driver map. Each function calls through its var, so a
    reload of this namespace reaches engines that are already open."
   {:id :idn
    :name "IDN (ILDA Digital Network)"

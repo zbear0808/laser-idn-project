@@ -38,12 +38,12 @@
   {:order [:vibe-1 :vibe-2]
    :next-id 3
    :library
-   {:vibe-1 {:id :vibe-1 :name "Shapes" :color "#4A90D9" :energy 2 :allow-audience? false
+   {:vibe-1 {:id :vibe-1 :name "Shapes" :color "#4A90D9" :allow-audience? false
              :hit {:cells [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)] :select :shuffle :mode :decay :beats 1.0}
              :accent {:cells [(tg/ck 4 0)] :select :shuffle :mode :decay :beats 2.0}
              :flash {:cue (tg/ck 6 0) :fx [] :solo? true}
              :bed nil :fx []}
-    :vibe-2 {:id :vibe-2 :name "Lines" :color "#9B59B6" :energy 3 :allow-audience? false
+    :vibe-2 {:id :vibe-2 :name "Lines" :color "#9B59B6" :allow-audience? false
              :hit {:cells [(tg/ck 5 0) (tg/ck 7 0)] :select :shuffle :mode :decay :beats 1.0}
              :accent {:cells [(tg/ck 6 0)] :select :shuffle :mode :decay :beats 2.0}
              :flash {:cue (tg/ck 4 0) :fx [] :solo? true}

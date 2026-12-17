@@ -18,7 +18,7 @@
 (def artnet-loss-timeout-ms
   "How long an Art-Net source may be silent before it has failed and
    leaves the merge, and a universe with no source left is lost
-   (Q-PR-3-j): an unchanging input may re-send only every 4 seconds."
+  : an unchanging input may re-send only every 4 seconds."
   10000) ; Art-Net 4 Data Merging: the failed source is held in the merge buffer for 10 seconds
 
 (def ^:private ^:const artnet-max-sources 2) ; Art-Net 4 Data Merging: merging is limited to two sources

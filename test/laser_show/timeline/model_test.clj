@@ -98,7 +98,7 @@
               :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 2.0}}]
     (is (= {:editor-type :timeline :tracks [] :items [] :target :auto/left}
            (model/apply-op show {:op :set-cue-target :target :auto/left}))
-        "a show's target: its steps go (invariant 1)")
+        "a show's target: its steps go")
     (is (= {:editor-type :timeline :tracks [] :items []} (model/apply-op show {:op :set-cue-target :target nil}))
         "inherit: neither")))
 
@@ -122,7 +122,7 @@
 (defn- span [item] [(:timeline/start item) (:timeline/duration item)])
 
 (deftest trim-start-keeps-end-test
-  (testing "plan §7.3 examples"
+  (testing "clamped to 0, held to the min length, and snapped"
     (is (= [0.0 5.0] (span (model/trim-start clip-1-4 -3.0 snap-q))) "clamped to 0")
     (is (= [4.9375 0.0625] (span (model/trim-start clip-1-4 9.0 snap-q))) "min length wins")
     (is (= [1.5 3.5] (span (model/trim-start clip-1-4 1.6 snap-q))) "snapped"))
@@ -166,7 +166,7 @@
   (first (:items (model/normalize-timeline-cue {:editor-type :timeline :tracks norm-tracks :items [item]}))))
 
 (deftest normalize-timeline-cue-examples-test
-  (testing "plan §7.1 table"
+  (testing "an item's start, length and track filled in or mended"
     (is (= {:id :a :type :preset :timeline/start 0.0 :timeline/duration 4.0 :track-id :t1}
            (norm-item {:id :a :type :preset})))
     (is (= {:id :a :type :preset :timeline/start 8.0 :timeline/duration 4.0 :track-id :t1}
@@ -213,7 +213,7 @@
   (let [norm model/normalize-timeline-cue
         one (fn [item] (first (:items (norm (takes-cue item)))))
         lane {:id :a :type :preset :track-id :t1 :take-id :k1 :timeline/start 1.0 :timeline/duration 1.0}]
-    (testing "§8.1"
+    (testing "takes: a lane item keeps a take its track has, and loses one it doesn't"
       (let [plain {:editor-type :timeline :tracks [{:id :t :type :track}]
                    :items [{:id :a :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 1.0}]}]
         (is (identical? plain (norm plain)) "a show with no takes: the same map"))
@@ -661,7 +661,7 @@
       (is (= "Nudge Alignment" (model/op-label {:op :nudge-alignment :ms 10}))))))
 
 (deftest set-chase-accepts-djlink-test
-  (testing "a show's sync is nil, :mtc or :djlink (rekordbox plan RK-8)"
+  (testing "a show's sync is nil, :mtc or :djlink"
     (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})]
       (is (= :djlink (:timeline/chase (model/apply-op cue {:op :set-chase :source :djlink}))))
       (is (= :mtc (:timeline/chase (model/apply-op cue {:op :set-chase :source :mtc}))))
@@ -781,7 +781,7 @@
       (is (identical? once (quantized once {:clip-ids #{:v7c} :grid 0.25 :starts? true})) "a second run"))))
 
 (deftest quantize-never-moves-automation-test
-  (testing "04 §7.8, C-2: an :automation item has no group and Quantize never moves it, selected or not"
+  (testing "an :automation item has no group and Quantize never moves it, selected or not"
     (let [a1 {:id :a1 :type :automation :name "Intensity" :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]]
               :track-id :t2 :recorded {:session :s1 :pass 1} :timeline/start 12.1 :timeline/duration 3.9}
           c (quantize-cue a1)
@@ -899,7 +899,7 @@
   (let [trim (fn [item to] (let [r (model/trim-start item to nil)]
                              [(:timeline/start r) (model/clip-end r) (:timeline/offset r)]))
         c {:id :c :timeline/start 1.0 :timeline/duration 4.0}]
-    (testing "§8.5"
+    (testing "trimming the start: the content stays in place through the offset"
       (is (= [2.0 5.0 1.0] (trim c 2.0)) "the content stays in place")
       (is (= [0.5 5.0 0.5] (trim (assoc c :timeline/offset 1.0) 0.5)))
       (is (= [0.0 5.0 nil] (trim (assoc c :timeline/offset 1.0) 0.0)) "offset removed at 0")
@@ -976,7 +976,7 @@
 
 (deftest playing-items-examples-test
   (let [ids (fn [cue opts] (mapv :id (model/playing-items cue opts)))]
-    (testing "§8.6"
+    (testing "the main lanes play, or the audition in a track's place"
       (is (= [:main1 :main2] (ids playing-cue {})) "main lanes play, lanes don't")
       (is (= [:lane1 :main2] (ids playing-cue {:audition {:t1 :k1}})) "the audition instead of t1's main lane")
       (is (= [:main2] (ids (assoc-in playing-cue [:tracks 0 :muted?] true) {:audition {:t1 :k1}})) "muted: neither")
@@ -1095,14 +1095,14 @@
                            (assoc (get-in cue [:items 0]) :id :p3o :take-id :kF3)
                            (assoc (get-in cue [:items 1]) :id :v9o :take-id :kF3)))]
         (is (= #{:f3k :p3k :v9k} (partners od #{:f3k})))
-        (is (= #{:p3o :v9o} (partners od #{:p3o})) "PR-Q's rule on their one take; f3k doesn't join")))
+        (is (= #{:p3o :v9o} (partners od #{:p3o})) "the copies join each other on their one take; f3k doesn't join")))
     (testing "Quantize moves the group and never an automation item"
       (let [q (model/apply-op cue {:op :quantize :clip-ids #{:p3 :a1} :grid 0.25 :amount 1.0 :starts? true :ends? false})
             at (fn [id] (some #(when (= id (:id %)) (:timeline/start %)) (:items q)))]
         (is (= [4.25 4.25 4.25] (mapv at [:p3 :v9 :f3])))
         (is (= 0.1 (at :a1)))
         (is (= 4.2 (at :f3k)) "the lane's original stays")))
-    (testing "§7.8's #{:c1} row: given #{:c1 :f1} with End on, f1's end lands on 8.0 too"
+    (testing "given #{:c1 :f1} with End on, f1's end lands on 8.0 too"
       (let [q (model/apply-op cue {:op :quantize :clip-ids #{:c1 :f1} :grid 0.25 :amount 1.0 :starts? true :ends? true})
             span (fn [id] (some #(when (= id (:id %)) [(:timeline/start %) (+ (:timeline/start %) (:timeline/duration %))]) (:items q)))]
         (is (= [0.0 8.0] (span :f1)) "its start on the grid already, its end 8.1 to 8.0")
@@ -1123,7 +1123,7 @@
         (is (= [:t-look 4.2] (at moved :f3)))))))
 
 (deftest fx-items-group-only-through-a-press-test
-  (testing "04 §7.8: an FX item joins the press that switched its cell on; two FX items with one start, session and pass but no such press are no group"
+  (testing "an FX item joins the press that switched its cell on; two FX items with one start, session and pass but no such press are no group"
     (let [cue (fx-fixture)
           lone (update cue :items (fn [items] (into (filterv #(not= :c1 (:id %)) items)
                                                      [{:id :f5 :type :fx :fx/cell (tg/fk 3 1) :effects [] :track-id :t-look

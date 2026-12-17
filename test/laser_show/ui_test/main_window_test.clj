@@ -199,12 +199,12 @@
         by-text (into {} (keep (fn [c] (when (instance? Labeled c) [(text-of c) (tip c)]))) controls)
         combos (filterv #(instance? ComboBox %) controls)
         chip (some #(when (= "target-chip-cue" (.getId ^Control %)) %) controls)]
-    (testing "the choices say what they choose: Trigger and the Target chip (zones plan Z4), whose menu holds the steps"
+    (testing "the choices say what they choose: Trigger and the Target chip, whose menu holds the steps"
       (is (= 1 (count combos)))
       (is (every? #(seq (tip %)) combos))
       (is (some? chip))
       (is (= "Where the cue's content goes, unless an item, a group or a track sets its own" (tip chip)))
-      (is (not-any? #(= "pattern-chip-cue" (.getId ^Control %)) controls) "no Pattern chip (target steps P2)"))
+      (is (not-any? #(= "pattern-chip-cue" (.getId ^Control %)) controls) "no Pattern chip"))
     (testing "and the buttons what they do; Close says it"
       (is (seq (by-text "⚡ Controls…")))
       (is (= "Copy this cue into a new timeline show (the cue stays here)" (by-text "New Show from Cue")))

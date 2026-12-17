@@ -720,9 +720,9 @@
       [(reduce (fn [m [id]] (update m id dissoc :timeline/chase)) new off) off])))
 
 (defn wrap-normalize-timelines
-  "Middleware, innermost: each show and cue the event changed normalized, its
-   loops fitted, its sync off where TS-6 or RK-8 breaks (a notice), chase
-   versions and CDJ rematches; undo, redo, New and Open are versioned only."
+  "Middleware, innermost: each changed show and cue normalized, loops fitted,
+   sync off on a timecode overlap or a CDJ show that can't follow (a notice),
+   chase versions and CDJ rematches; undo, redo, New and Open versioned only."
   [handler]
   (fn [event]
     (let [effects (handler event)

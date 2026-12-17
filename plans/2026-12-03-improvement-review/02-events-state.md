@@ -2,7 +2,7 @@
 
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
 **Scope:** `src/laser_show/events/**`, `src/laser_show/state/**`, `src/laser_show/subs.clj`, `src/laser_show/app.clj`, `src/laser_show/common/**`. Paths below are under `src/laser_show/` unless they start with `test/`, `resources/`, `plans/` or `docs/`.
-**Related:** `plans/2026-11-07-improvement-review/02-events-state.md@e842569c` (the last review of this area), `plans/2026-11-24-plugins/00-overview.md` § 1 (parked), `performance-recording/plan:plans/2026-12-02-performance-recording/` (unmerged, Ready).
+**Related:** `plans/2026-11-07-improvement-review/02-events-state.md@e842569c` (the last review of this area), `plans/2026-11-24-plugins/00-overview.md@5257d6b5` § 1 (parked), `performance-recording/plan:plans/2026-12-02-performance-recording/` (unmerged, Ready).
 
 **How this was checked.** Read the whole area at `426648c2`. Ran six one-shot probe JVMs (p1–p8 share one), none of them committed (scratch folder `review-02/`, outside the repo), and the dev script `dev/event_audit.clj`:
 
@@ -385,7 +385,7 @@ Ranked as `next-plan` ranks: safety and data loss, correctness with evidence, UX
   - Q3: the routing contract test, which could replace `dev/event_audit.clj`.
   - M1's seam test.
 
-**Collisions:** the recording plan (`performance-recording/plan`) owns F-2's docstring (Q4) and deletes two keys of M8. Its capture path inherits #12. No collision with `plans/2026-11-24-plugins/` beyond L1, which it needs.
+**Collisions:** the recording plan (`performance-recording/plan`) owns F-2's docstring (Q4) and deletes two keys of M8. Its capture path inherits #12. No collision with `plans/2026-11-24-plugins/@5257d6b5` beyond L1, which it needs.
 
 | # | Plan, in one line | Findings | Tier | Effort | Headless | Needs |
 |---|---|---|---|---|---|---|

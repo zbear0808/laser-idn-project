@@ -10,7 +10,7 @@ Five features came out on top across perspectives, and each now has a plan writt
 
 **Next:** honest-status P1, the band the other plans show their states in. The bugs in §6 can go at any time, each on its own branch with a failing test first.
 
-What the reviews add to the 2026-11-21 live-performance exploration (`plans/2026-11-21-live-performance-ux/`): that one looked at vibe mode and rig setup and proposed new designs, and none of it is built. This review covers every tab and window, as the app is today, and tests the earlier pain points against today's code. P1, P3, P4, P5, P7 and P8 are still open, and P6 is half fixed. The BLACKOUT label is no longer cut off, and the old tap-tempo, "0 FPS", unsafe-drop and duplicate-id bugs are fixed (04 §1).
+What the reviews add to the 2026-11-21 live-performance exploration (`plans/2026-11-21-live-performance-ux/@5257d6b5`): that one looked at vibe mode and rig setup and proposed new designs, and none of it is built. This review covers every tab and window, as the app is today, and tests the earlier pain points against today's code. P1, P3, P4, P5, P7 and P8 are still open, and P6 is half fixed. The BLACKOUT label is no longer cut off, and the old tap-tempo, "0 FPS", unsafe-drop and duplicate-id bugs are fixed (04 §1).
 
 ## 1. The reports
 

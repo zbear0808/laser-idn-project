@@ -38,35 +38,53 @@
   (or (fx/sub-ctx context subs/estop-on?) (fx/sub-ctx context subs/blackout-on?)))
 
 (defn vibe-strip
-  "One chip per vibe, in order: [{:id :name :color :energy :current? :next?}]."
+  "One chip per vibe, in order: [{:id :name :color :current? :next?}]."
   [context]
   (let [{:keys [order library]} (fx/sub-ctx context vibe-config)
         current (fx/sub-ctx context vibe-current-id)
         next-id (fx/sub-ctx context vibe-next-id)]
     (mapv (fn [id]
-            (let [{vibe-name :name :keys [color energy]} (get library id)]
-              {:id id :name vibe-name :color color :energy energy
+            (let [{vibe-name :name :keys [color]} (get library id)]
+              {:id id :name vibe-name :color color
                :current? (= id current) :next? (= id next-id)}))
           order)))
 
-(defn- learning-role
+(defn- learning-target
   [context]
-  (let [{:keys [type role]} (fx/sub-ctx context input-subs/input-learning-target)]
-    (when (= :vibe type) role)))
+  (let [{:keys [type role slot]} (fx/sub-ctx context input-subs/input-learning-target)]
+    (case type
+      :vibe {:role role}
+      :macro {:slot slot}
+      nil)))
+
+(defn- learn-all-attempt
+  [state]
+  (let [attempt (learn-attempt/active-learn state)]
+    (when (= :learn-all (:owner attempt))
+      (select-keys attempt [:target-action :wizard]))))
+
+(defn vibe-wizard
+  "Learn all, while it waits for a key: {:role :step (from 1) :of
+   :refused}; nil otherwise. Its Cancel names the learn attempt."
+  [context]
+  (when-let [{:keys [target-action wizard]} (fx/sub-val context learn-all-attempt)]
+    (let [{:keys [queue done refused]} wizard]
+      {:role (:role target-action) :step (inc (count done)) :of (+ (count queue) (count done)) :refused refused})))
 
 (defn vibe-header
-  "The Perform header: the current vibe's {:name :color :energy},
-   :rotation, :dark?, :banner and :learning. :dark? and :banner only while
-   E-STOP or BLACKOUT is on: :banner is dark-status's :line."
+  "The Perform header: the vibe's {:name :color}, :rotation, :dark?, :banner (dark-status's
+   :line while E-STOP or BLACKOUT is on), :learning ({:role r} for a pad's learn,
+   {:slot s} for a fader's, else nil) and :wizard (vibe-wizard)."
   [context]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
-        {vibe-name :name :keys [color energy]} (get library (fx/sub-ctx context vibe-current-id))
+        {vibe-name :name :keys [color]} (get library (fx/sub-ctx context vibe-current-id))
         dark? (fx/sub-ctx context vibe-dark?)]
-    {:name vibe-name :color color :energy energy
+    {:name vibe-name :color color
      :rotation (fx/sub-val context get-in [:vibe-runtime :rotation])
      :dark? dark?
      :banner (when dark? (:line (fx/sub-ctx context subs/dark-status)))
-     :learning (fx/sub-ctx context learning-role)}))
+     :learning (fx/sub-ctx context learning-target)
+     :wizard (fx/sub-ctx context vibe-wizard)}))
 
 (defn vibe-rotation
   "The Perform tab's auto-advance: {:auto? :rotation (:active :armed or
@@ -79,9 +97,6 @@
    :seconds (fx/sub-val context rotation/seconds)
    :next (some->> (fx/sub-ctx context vibe-next-id) (get (:library (fx/sub-ctx context vibe-config))) :name)
    :dark? (fx/sub-ctx context vibe-dark?)})
-
-(def ^:private vibe-role-labels
-  {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT"})
 
 (defn- vibe-role-bindings
   [context role]
@@ -189,7 +204,7 @@
   [context role]
   (let [estop? (fx/sub-ctx context subs/estop-on?)]
     (cond-> {:role role
-             :label (vibe-role-labels role)
+             :label (library/role-names role)
              :bindings (fx/sub-ctx context vibe-role-bindings role)
              :held? (fx/sub-val context vibe-held? role)
              :playing (fx/sub-val context vibe-playing-cell role)
@@ -218,12 +233,12 @@
    :slot (fx/sub-val context get-in [:ui :vibes :slot])})
 
 (defn vibe-editor
-  "The vibe the Vibes tab edits, as the library has it, with :slot and
-   :current? (it is the vibe that plays); nil without vibes."
+  "The vibe the Vibes tab edits, as the library has it, with :slot; nil
+   without vibes."
   [context]
   (let [{:keys [vibe slot]} (fx/sub-ctx context vibe-edit-target)]
     (when-let [v (get-in (fx/sub-ctx context vibe-config) [:library vibe])]
-      (assoc v :slot slot :current? (= vibe (fx/sub-ctx context vibe-current-id))))))
+      (assoc v :slot slot))))
 
 (defn vibe-list
   "The Vibes tab's list: vibe-strip's entries, with :selected? for the one
@@ -301,13 +316,13 @@
 
 (defn vibe-refused-text
   "What Perform says of an effect cell the vibe left off because it can
-   reach the crowd (zones plan Z5), naming the cell; nil otherwise."
+   reach the crowd, naming the cell; nil otherwise."
   [context]
   (let [{:keys [why cell]} (fx/sub-val context get-in [:vibe-runtime :problem])]
     (when-let [[col row] (and (= :audience-fx why) (fx/sub-ctx context subs/key-slot cell))]
       (let [kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context subs/fx-chain-of cell)))))]
         (str (u/cell-label col row) (when (contains? kinds :reroute) " (Reroute)")
-             " can reach the crowd: tick Allow audience cells in this vibe")))))
+             " can reach the crowd: tick Allow audience cues in this vibe")))))
 
 (defn vibe-pick-label
   "What a cue cell of the picker shows of its cue (cue-label-data: views/
@@ -401,33 +416,6 @@
   [context]
   (library/checklist (fx/sub-ctx context checklist-world)))
 
-(defn vibe-control
-  "A row of the Vibes tab's Controls panel: {:role :label :bindings
-   (trigger-map keys) :learning?}."
-  [context role]
-  {:role role
-   :label (vibe-role-labels role)
-   :bindings (fx/sub-ctx context vibe-role-bindings role)
-   :learning? (vibe-learning? context role)})
-
-(defn- learn-all-attempt
-  [state]
-  (let [attempt (learn-attempt/active-learn state)]
-    (when (= :learn-all (:owner attempt))
-      (select-keys attempt [:target-action :wizard]))))
-
-(defn vibe-wizard
-  "Learn all, while it waits for a key: {:role :step (from 1) :of
-   :refused}; nil otherwise. Its Cancel names the learn attempt."
-  [context]
-  (when-let [{:keys [target-action wizard]} (fx/sub-val context learn-all-attempt)]
-    (let [{:keys [queue done refused]} wizard]
-      {:role (:role target-action) :step (inc (count done)) :of (+ (count queue) (count done)) :refused refused})))
-
-(def ^:private fader-labels {:slider-1 "INTENSITY" :slider-2 "MORPH"})
-
-(def ^:private meter-labels {:slider-1 "Intensity" :slider-2 "Morph"})
-
 (defn- vibe-fader-bindings
   [context slot]
   (->> (fx/sub-val context get-in [:config :input :macro-map])
@@ -435,18 +423,20 @@
        (sort-by pr-str)
        vec))
 
-(defn vibe-fader-control
-  "A fader row of the Vibes tab's Controls panel: {:slot :label :bindings
-   (input store keys) :learning?}."
-  [context slot]
-  {:slot slot
-   :label (fader-labels slot)
-   :bindings (fx/sub-ctx context vibe-fader-bindings slot)
-   :learning? (input-subs/learning? context {:type :macro :slot slot})})
+(defn- fader-cells [state]
+  {:chains {:effect-chains (get-in state [:chains :effect-chains])}
+   :grid {:effects (get-in state [:grid :effects])}})
+
+(defn- fader-room
+  [context]
+  (let [cells (fx/sub-val context fader-cells)]
+    {:master (faders/master-at cells)
+     :free? (some? (reactions/first-empty-effect-cell cells))}))
 
 (defn vibe-meter
-  "A Perform meter: {:slot :label :wired?}, :wired? while something the
-   playing vibe plays follows the fader (vibes.faders/slot-wired?)."
+  "A Perform meter and its menu: {:slot :label :wired? (vibes.faders/slot-wired? in
+   the playing vibe) :bindings (store keys) :learning? :master (its cell, or nil)
+   :free? (a free effect cell) :vibe :vibe-name (the playing vibe, for Add Morph)}."
   [context slot]
   (let [{:keys [library]} (fx/sub-ctx context vibe-config)
         id (fx/sub-ctx context vibe-current-id)
@@ -454,25 +444,32 @@
         state {:chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
                         :cue-chains (slot-chains context pool-cells)}
                :config {:vibes {:library library}}}]
-    {:slot slot
-     :label (meter-labels slot)
-     :wired? (faders/slot-wired? state id slot)}))
+    (merge {:slot slot
+            :label (faders/slot-names slot)
+            :wired? (faders/slot-wired? state id slot)
+            :bindings (fx/sub-ctx context vibe-fader-bindings slot)
+            :learning? (input-subs/learning? context {:type :macro :slot slot})
+            :vibe id
+            :vibe-name (get-in library [id :name])}
+           (fx/sub-ctx context fader-room))))
 
-(defn- fader-cells [state]
-  {:chains {:effect-chains (get-in state [:chains :effect-chains])}
-   :grid {:effects (get-in state [:grid :effects])}})
+(defn- midi-bound?
+  [trigger-map macro-map]
+  (boolean (or (some #(= :midi (:source %)) (keys trigger-map))
+               (some #(= :midi (first %)) (keys macro-map)))))
 
-(defn vibe-fader-actions
-  "What the Controls panel's fader buttons can do: {:master (the cell of
-   the Master, or nil) :free? (an effect cell is free for one) :vibe (the
-   vibe the tab edits, for Add Morph) :vibe-name}."
+(defn vibe-perform-status
+  "Perform's status line: {:devices (the MIDI inputs connected, sorted) :midi-bound?
+   (a trigger-map key or a fader's store key is MIDI's) :all-learned? (each of the five
+   roles, library/roles, and both faders, faders/slots, has a control)}."
   [context]
-  (let [cells (fx/sub-val context fader-cells)
-        {:keys [id] vibe-name :name} (fx/sub-ctx context vibe-editor)]
-    {:master (faders/master-at cells)
-     :free? (some? (reactions/first-empty-effect-cell cells))
-     :vibe id
-     :vibe-name vibe-name}))
+  (let [trigger-map (fx/sub-ctx context input-subs/input-trigger-map)
+        macro-map (fx/sub-val context get-in [:config :input :macro-map])
+        slots (set (vals macro-map))]
+    {:devices (vec (sort (fx/sub-ctx context input-subs/midi-connected-devices)))
+     :midi-bound? (midi-bound? trigger-map macro-map)
+     :all-learned? (and (= (set library/roles) (library/heard-roles trigger-map))
+                        (every? slots faders/slots))}))
 
 (defn vibe-show-lock
   "The Perform tab's show lock (events/show_lock.clj): {:locked? :notice
@@ -499,14 +496,14 @@
       nil)))
 
 (defn vibe-audience?
-  "Does the vibe that plays allow audience cells (V6: its picks may then
-   reach the crowd)?"
+  "Does the vibe that plays allow audience cues (its picks may then reach the
+   crowd)?"
   [context]
   (boolean (:allow-audience? (get (:library (fx/sub-ctx context vibe-config)) (fx/sub-ctx context vibe-current-id)))))
 
 (defn vibe-pad-audience?
   "Can role's press start a cue that reaches the audience: the vibe that
-   plays allows audience cells, and one its role may play is one
+   plays allows audience cues, and one its role may play is one
    (vibe-pad-cue-status): HIT's or ACCENT's pool, FLASH's cue."
   [context role]
   (:audience? (fx/sub-ctx context vibe-pad-cue-status role)))

@@ -22,7 +22,7 @@
            [java.util.jar JarFile]))
 
 (def descriptor-name
-  "The descriptor's name, at the root of an add-on jar (01 §4.1)."
+  "The descriptor's name, at the root of an add-on jar."
   "laser-show-addon.edn")
 
 (def ^:private oses #{:macos :windows :linux})

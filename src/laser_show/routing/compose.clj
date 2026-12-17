@@ -156,7 +156,7 @@
       (+ (transduce (comp cat (map count)) + 0 buckets) (* 2 (dec n))))))
 
 (defn fit-region
-  "Spec §7: frame fitted into a half, [cx cy s]: each point (x, y) moves to
+  "frame fitted into a half, [cx cy s]: each point (x, y) moves to
    (cx + s·x, cy + s·y), its colour unchanged."
   [frame [cx cy s]]
   (let [cx (double cx) cy (double cy) s (double s)]

@@ -94,7 +94,7 @@
 
 (deftest due-allocates-nothing-when-idle-test
   (testing "the clock asks on every tick: when nothing is due, the check is comparisons only
-            (invariant 5; bytes this thread allocated over 10,000 calls, a count, not a timing)"
+            (bytes this thread allocated over 10,000 calls, a count, not a timing)"
     (doseq [[what state now] [["auto off (the saved :mode)" (world {:auto? nil}) 1000000]
                               ["active, not due yet" (world) 44000]
                               ["armed, a key down" (world {:rotation :armed :held {:hit {:at 0 :src :input}}}) 50000]

@@ -341,7 +341,7 @@
 (defn ref-entries
   "Every ref the rig knows, with its entries: auto-groups, :all (E, whole),
    and each custom group (its enabled members, whole, in rig order). What
-   Z3's resolver puts under :refs."
+   the resolver puts under :refs."
   [inputs]
   (let [{:keys [order enabled member-of groups]} inputs
         members (fn [g] (into [] (comp (filter enabled)

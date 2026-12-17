@@ -153,7 +153,7 @@
 (defn visible-item-ids
   "The ids of the items rows show: each track and lane row's clips and
    each folder row's summary clips (a collapsed folder's tracks'). Hidden
-   lanes' items are on no row. What Select All selects (PR-T P-12)."
+   lanes' items are on no row. What Select All selects."
   [rows]
   (into #{} (comp (mapcat #(concat (:clips %) (:summary-clips %))) (map :id)) rows))
 

@@ -3,7 +3,7 @@
    events that would move or remove what the show is built from (cells, vibes,
    projectors, groups, targets, steps, Reroutes, undo, the file) are refused with a
    notice; what a performer plays never is. A safety zone edit goes through
-   unless it makes a zone larger (Q-Z1-5 A). Inside it only timing/wrap-dark."
+   unless it makes a zone larger. Inside it only timing/wrap-dark."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -21,8 +21,8 @@
     :edit/clear-cell :edit/paste
     :edit/undo :edit/redo
     :file/new-project :file/open :file/open-recent :file/open-example :file/example-loaded :file/open-result :file/project-loaded :file/save :file/save-as
-    :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color :vibe/set-energy
-    :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/make-from-rows :vibe/clear-control
+    :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color
+    :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/set-length :vibe/make-from-rows :vibe/clear-control
     :vibe/add-reaction :vibe/add-master :vibe/add-morph
     :recording/clear-control
     :projectors/add-manual :projectors/submit-manual-form :projectors/update-settings
@@ -79,7 +79,7 @@
 (def ^:private show-timing-refused "Show tempo or TC start edit refused")
 
 (def safety-edits
-  "The safety zone edits (zones Z1): the lock refuses one only when it would
+  "The safety zone edits: the lock refuses one only when it would
    make a zone larger, by the change it proposes (reviewed-widening) or, for an
    added blocked area, a dry run (widens-a-zone?)."
   #{:projectors/set-safety-coordinate :projectors/reset-safety :projectors/drag-safety

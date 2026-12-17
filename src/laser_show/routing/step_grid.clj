@@ -8,7 +8,7 @@
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]))
 
-(def new-length "A new grid's length, at 2 steps a beat a bar of eighths (Z6-Q1 A)." 8)
+(def new-length "A new grid's length, at 2 steps a beat a bar of eighths." 8)
 
 (defn rows
   "A grid's rows, top to bottom: its :rows, each once (targets/steps-rows)."
@@ -35,7 +35,7 @@
 
 (defn normalize
   "params with its rows once each and each step only rows, once each, in
-   row order (08 invariant 2)."
+   row order."
   [params]
   (let [rs (rows params)]
     (assoc params
@@ -55,7 +55,7 @@
 
 (defn paint
   "ref on step lit (on? true) or not, whatever it was: what a drag does to
-   each cell it crosses (Z6-Q3 A)."
+   each cell it crosses."
   [params ref step on?]
   (if (in-grid? params ref step)
     (normalize (update params :steps (fn [ss]
@@ -70,7 +70,7 @@
   (paint params ref step (not (lit? params ref step))))
 
 (defn set-length
-  "The grid n steps long, from 1 to 64 (Z6-Q4 A): longer adds rests at the
+  "The grid n steps long, from 1 to 64: longer adds rests at the
    end, shorter cuts the end."
   [params n]
   (if (number? n)

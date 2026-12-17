@@ -1,7 +1,6 @@
 (ns laser-show.views.dialogs.common
   "What the dialogs share: names and titles, the trigger mode picker, the
-   undo/redo keys and dialog-stage, the one stage every dialog window is
-   (keyboard plan 02, D4 A)."
+   undo/redo keys and dialog-stage, the one stage every dialog window is."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.common.util :as u]

@@ -112,7 +112,7 @@
     (is (= {:driver :acme/nova :driver-config {:serial "NV-00123" :output 0} :stable-id [:device :acme/nova "NV-00123" 0]
             :enabled? false :scan-rate 30000}
            (select-keys (get-in (state/get-raw-state) [:projectors id]) [:driver :driver-config :stable-id :enabled? :scan-rate]))
-        "a disabled projector of its driver, 01 §5.1's shape")
+        "a disabled projector of its driver, with its device identity")
     (is (nil? (ui/query (str "#projector-status-" (name id)))) "found: no status line")
     (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")
     (ui/check! robot (str "#rig-card-enable-" (name id)))

@@ -62,14 +62,14 @@
     (is (= 2 regions))))
 
 (deftest example-c-both-halves-draw-in-each-test
-  (testing "Q-Z2 B: a target that names both halves of one laser is drawn twice, once in each"
+  (testing "a target that names both halves of one laser is drawn twice, once in each"
     (let [r (routing (rig-state 1))
           both [(join (fit A L1) (fit A R1)) 2]]
       (is (= both (draws [(cue {[:auto/left :auto/right] A})] r :p1)) "one key on both halves: in :L and in :R")
       (is (= 68 (count (first (draws [(cue {[:auto/left :auto/right] A})] r :p1)))) "2P + 2 points")
       (is (= both (draws [(cue {[:auto/even :auto/odd] A})] r :p1)) "Odd and Even, the same halves")
       (is (= {:L [A] :whole [] :R [A]} (compose/cue-plan {[:auto/left :auto/right] A} r :p1 false))
-          "§7.1: the plan holds the picture in each half"))))
+          "the plan holds the picture in each half"))))
 
 (deftest example-d-two-keys-two-pictures-overlay-test
   (let [r (routing (rig-state 1 :groups {1 [:graphics]}))
@@ -79,7 +79,7 @@
 
 (deftest example-e-one-key-through-two-groups-is-drawn-once-test
   (let [r (routing (rig-state 1 :groups {1 [:graphics]}))]
-    (is (= [A 0] (draws [(cue {[:all :graphics] A})] r :p1)) "33 points, where two keys holding it sent 68 (probe v22)")))
+    (is (= [A 0] (draws [(cue {[:all :graphics] A})] r :p1)) "33 points, where two keys holding it sent 68")))
 
 (deftest example-f-split-middle-laser-test
   (let [r (routing (rig-state 3))
@@ -96,7 +96,7 @@
         cues [(cue {:auto/left A :auto/right B})]
         {:keys [L R]} (get-in r [:outputs :p2 :regions])]
     (is (= [A 0] (draws cues r :p1)))
-    (is (= [(join (fit A L) (fit B R)) 2] (draws cues r :p2)) "two different pictures, one each side: it splits (D-27)")
+    (is (= [(join (fit A L) (fit B R)) 2] (draws cues r :p2)) "two different pictures, one each side: it splits")
     (is (= [B 0] (draws cues r :p3)))))
 
 (deftest example-h-both-middle-with-one-side-stays-whole-test
@@ -107,7 +107,7 @@
     (is (nil? (draws cues r :p3)))))
 
 (deftest both-middle-splits-across-two-cues-test
-  (testing "one cue on Left, another on Right: the middle laser splits (S-1, Q-Z3-1 A)"
+  (testing "one cue on Left, another on Right: the middle laser splits"
     (let [r (routing (rig-state 3 :middle :both))
           {:keys [L R]} (get-in r [:outputs :p2 :regions])
           cues [(cue [0 0] {:auto/left A}) (cue [1 0] {:auto/right B})]]
@@ -116,7 +116,7 @@
       (is (false? (compose/split-sides? [(first cues)] r :p2)) "one side alone doesn't"))))
 
 (deftest example-j-groups-with-no-laser-are-dark-test
-  (testing "spec 01 §6.2 j: four places lit, Left, Right, and Crowd and Graphics, which no laser is in"
+  (testing "four places lit, Left, Right, and Crowd and Graphics, which no laser is in"
     (let [C (circle 12) D (circle 9)
           zone-frames {:auto/left A :auto/right B :crowd C :graphics D}]
       (testing "two lasers: A alone on Left, B alone on Right"
@@ -161,7 +161,7 @@
           "Right's B alone is tagged: both whole, the single key first"))))
 
 (deftest split-middle-draws-both-halves-test
-  (testing "Q-ZV5 A: three lasers, the middle split; Left and Right at once"
+  (testing "three lasers, the middle split; Left and Right at once"
     (let [r (routing (rig-state 3))
           {:keys [L R]} (get-in r [:outputs :p2 :regions])
           cues [(cue {[:auto/left :auto/right] A})]]
@@ -175,7 +175,7 @@
       (is (= [A 0] (draws [(cue {[:auto/left :auto/right] A})] r :p2))))))
 
 (deftest whole-entry-wins-test
-  (testing "a whole entry among a key's halves: the picture once, whole (§7.1)"
+  (testing "a whole entry among a key's halves: the picture once, whole"
     (let [r (routing (rig-state 1))]
       (is (= [A 0] (draws [(cue {[:all :auto/left] A})] r :p1)) "All and Left")
       (is (= [A 0] (draws [(cue {[:all :auto/left :auto/right] A})] r :p1)) "All and both halves")
@@ -189,7 +189,7 @@
       (is (= [(join (fit A L1) B (fit A R1)) 2] (draws [(cue {:all B [:auto/left :auto/right] A})] r :p1))))))
 
 (deftest both-middle-stays-whole-test
-  (testing "a :both middle is in Left and in Right whole: a key on both draws once, whole (§7.1)"
+  (testing "a :both middle is in Left and in Right whole: a key on both draws once, whole"
     (let [r (routing (rig-state 3 :middle :both))]
       (is (= [A 0] (draws [(cue {[:auto/left :auto/right] A})] r :p2)))
       (is (= [{:keys [[:auto/left :auto/right]] :frame A :region nil :side nil}]
@@ -271,7 +271,7 @@
   (is (= [] (compose/fit-region [] [0.0 0.0 1.0]))))
 
 (deftest degenerate-safe-area-draws-no-halves-test
-  (testing "one laser with a safe area 0.04 wide: no halves (S-9), its whole content still drawn"
+  (testing "one laser with a safe area 0.04 wide: no halves, its whole content still drawn"
     (let [r (routing (rig-state 1 :limits {1 [0.0 -1.0 0.04 1.0]}))]
       (is (nil? (get-in r [:outputs :p1 :regions])))
       (is (= {:frame A :regions 0 :no-room? true}
@@ -343,7 +343,7 @@
 (deftest old-show-draws-the-same-points-test
   (let [state (rig-state 3 :groups {1 [:graphics] 2 [:graphics :crowd] 3 [:crowd :graphics]} :excluded #{3})
         r (routing state)]
-    (testing "each cue reaching a laser through one key: the very same frame (S-4)"
+    (testing "each cue reaching a laser through one key: the very same frame"
       (let [cues [(cue [0 0] {:all A}) (cue [1 0] {:graphics B}) (cue [2 0] {:crowd A})]]
         (doseq [p [:p1 :p2 :p3]]
           (is (= (old-frame state cues p) (:frame (compose/projector-frame cues r p))) (name p)))))
@@ -486,7 +486,7 @@
       (is (not (contains? (get (compose/cue-warnings [(cue (with-meta frames nil))] r) [0 0]) :item))))))
 
 (deftest cue-warnings-count-a-decimated-cue-at-its-budget-test
-  (testing "Q-D-2 B: a laser whose calibration chain has Decimate counts a cue at no more than Decimate's budget"
+  (testing "a laser whose calibration chain has Decimate counts a cue at no more than Decimate's budget"
     (let [decimate (fn [& {:as params}] {:id (random-uuid) :effect-id :decimate :enabled? true
                                          :params (merge {:kpps 25 :fps 30} params)})
           state (rig-state 2)
@@ -501,7 +501,7 @@
       (is (= {} (compose/cue-warnings [heavy] (on {:p1 [(decimate)] :p2 [(decimate)]}))) "both do: no ⚠")
       (is (= {[0 0] {:projector :p1 :points 1666 :fps (/ 25000.0 1666) :min-fps 20 :scan-rate 25000 :decimate {:fps 20}}}
              (compose/cue-warnings [heavy] (on {:p1 [(decimate :fps 15)] :p2 [(decimate)]})))
-          "a target under the laser's minimum: counted at its 1,666 points, still too heavy, and Decimate's fps is why (Q-D-4 B)")
+          "a target under the laser's minimum: counted at its 1,666 points, still too heavy, and Decimate's fps is why")
       (is (= :p1 (get-in (compose/cue-warnings [heavy] (on {:p1 [(assoc (decimate) :enabled? false)]})) [[0 0] :projector]))
           "a disabled Decimate counts for nothing")
       (testing "a cue under the budget counts as it is"
@@ -513,7 +513,7 @@
               "Decimate takes it to 833, its 30 fps"))))))
 
 (deftest cue-warnings-say-which-decimate-setting-to-change-test
-  (testing "Q-D-4 B: when a laser's Decimate is what keeps the cue's count, :decimate is what to set it to so the laser reaches its minimum"
+  (testing "when a laser's Decimate is what keeps the cue's count, :decimate is what to set it to so the laser reaches its minimum"
     (let [decimate (fn [kpps fps] {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps kpps :fps fps}})
           warning (fn [scan-rate chain n]
                     (get (compose/cue-warnings [(cue {:all (circle n)})]
@@ -607,7 +607,7 @@
         (range 1 (inc n))))
 
 (deftest example-a-alternate-on-one-laser-test
-  (testing "spec §6.2 a: the All picture alternating Left ⇄ Right on one laser draws in its left half, then its right"
+  (testing "the All picture alternating Left ⇄ Right on one laser draws in its left half, then its right"
     (let [r (routing (rig-state 1))
           alternate {:style :alternate :zones [:auto/left :auto/right]}]
       (is (= {:auto/left A} (stage {:all A} alternate 0.0 r)))
@@ -661,7 +661,7 @@
       (is (= {:p2 :whole} (where-drawn (stage {:all A} two-wide 1.0 r) r 2)) "Crowd has no laser"))))
 
 (deftest copy-is-drawn-once-per-laser-test
-  (testing "07 §8.4: three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
+  (testing "three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
     (let [r (routing (rig-state 3))
           X (circle 33) P (into [] (circle 33))
           frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right)} 0.0 r)]

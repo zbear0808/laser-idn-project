@@ -21,7 +21,7 @@
 (defn counted-request
   "state asking the show clock for kind once, with id [t n]: the event's
    time and the kind's next count, so the same state, event and time give the
-   same result (the vibe fuzz's invariant 11)."
+   same result."
   [state kind t]
   (let [id (get-in state [:playback :requests kind :id])
         n (if (vector? id) (long (second id)) 0)]

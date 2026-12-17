@@ -1,5 +1,5 @@
 (ns laser-show.events.recording-handlers-test
-  "The :recording/* events (02-record.md §8 R1.4) through the real
+  "The :recording/* events through the real
    pipeline, with :show-clock/read answered from a clock given to run and
    what an event dispatches run inline, as the app runs them."
   (:require [clojure.string :as str]
@@ -159,7 +159,7 @@
         (let [s (record playing (assoc stopped-clock :runs {run {:accumulated-beats 12.0}}))]
           (is (= [16.0 24.0] (get-in s [:recording :session :punch])))
           (is (= 16.0 (get-in s [:recording :session :start :punch-in])))))))
-  (testing "the cursor before the brace: Record starts, and the pass waits for the brace (02 §7.3)"
+  (testing "the cursor before the brace: Record starts, and the pass waits for the brace"
     (let [s (record (rh-punch {:enabled? false :start 16.0 :duration 8.0} 8.0))]
       (is (nil? (notice s)))
       (is (= [16.0 24.0] (get-in s [:recording :session :punch])))
@@ -259,7 +259,7 @@
 (deftest record-while-show-locked-test
   (let [locked (assoc-in (rh-world) [:ui :show-lock?] true)
         s (record locked {:beats 0.0 :running? false})]
-    (is (some? (get-in s [:recording :session])) "Record goes through the lock (Q-R3)")
+    (is (some? (get-in s [:recording :session])) "Record goes through the lock")
     (let [[_ report] (hit-pass)
           s (-> s
                 (rh-run {:event/type :vibe/press :role :hit :input-time 100500} 100500 stopped-clock)
@@ -442,7 +442,7 @@
     (is (= (set (map :id (:items folder))) (get-in s [:recording :armed s1])) "all armed")
     (is (= ["Add Performance Tracks"] (pipeline/undo-labels s)) "one undo step")
     (is (= ["#E67E22" "#9B59B6" "#D9B84A" "#2EAD8F" "#D9577A"] (mapv :color (:items folder)))
-        "each role its own palette colour (02 §0's HIT orange), not the next ones after the show's two tracks")))
+        "each role its own palette colour, not the next ones after the show's two tracks")))
 
 (deftest clear-record-control-test
   (let [bound (-> (rh-world) (assoc-in [:config :input :trigger-map {:source :osc :id :record}] {:type :record}) history/mark-clean)
@@ -546,7 +546,7 @@
     (is (= (:vibe-runtime before) (:vibe-runtime s)))
     (is (= (:timing before) (:timing s)) "nor changes the BPM")
     (is (= (get-in before [:chains :shows s1 :items]) (get-in (rh-run s {:event/type :edit/undo}) [:chains :shows s1 :items]))
-        "Undo takes it back (the takes shown stay shown: a live field, 03 §13)")))
+        "Undo takes it back (the takes shown stay shown: a live field)")))
 
 (deftest capture-playing-at-the-shows-beat-test
   (let [run #uuid "00000000-0000-4000-8000-0000000000c1"

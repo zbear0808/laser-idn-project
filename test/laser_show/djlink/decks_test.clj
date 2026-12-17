@@ -1,6 +1,6 @@
 (ns laser-show.djlink.decks-test
-  "The CDJ decks as data (rekordbox plan R4): the deck rule (00-overview
-   §7), capabilities from what a deck sends (RK-14), and a deck's position
+  "The CDJ decks as data: the deck rule, capabilities from what a deck
+   sends, and a deck's position
    between updates."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.djlink.decks :as decks]
@@ -174,7 +174,7 @@
 
 (deftest position-at-interpolates-with-pitch-test
   (let [t 1000000000]
-    (testing "the §7 row: 100 ms after the update at +6 %"
+    (testing "100 ms after the update at +6 %"
       (is (< (Math/abs (- 60226.0 (decks/position-at {:ms 60120 :at-ns t :pitch 1.06 :playing? true}
                                                      (+ t 100000000))))
              1e-6)))

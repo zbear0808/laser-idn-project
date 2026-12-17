@@ -49,7 +49,7 @@
   (model/normalize-timeline-cue (merge {:editor-type :timeline :tracks [{:id :t :type :track}] :items items} more)))
 
 (deftest a-show-with-nothing-recorded-has-no-index-test
-  (testing "R-6: a show with no press, :fx, :automation or :blackout item and no recorded clip has no index"
+  (testing "a show with no press, :fx, :automation or :blackout item and no recorded clip has no index"
     (let [plain (show [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                       :timeline/start 0.0 :timeline/duration 4.0}])]
       (is (nil? (index-of plain)))
@@ -60,7 +60,7 @@
 
 (deftest pulses-at-a-beat-test
   (let [idx (index-of (fixture))]
-    (testing "§7.3's first table"
+    (testing "the presses' pulses of F at each beat, a muted track's left out"
       (is (= {} (at idx 0.5)) "nothing yet: c0 pulses nothing, and no clip's origin")
       (is (close? {:count 1 :beats 0.1 :ms 50.0 :held? true :since-release nil :recent [0.1]} (:hit (at idx 1.1))))
       (is (close? {:count 1 :beats 0.1 :ms 50.0 :held? false :since-release nil :recent [0.1]} (:cue (at idx 1.1))))
@@ -321,7 +321,7 @@
     (is (= ["B3"] (names nil)))))
 
 (deftest automation-at-a-beat-test
-  (testing "§7.6's table on F: a1, a2 (offset 2) and a3 (later, over a1)"
+  (testing "F's fader curves at each beat: a1, a2 (offset 2) and a3 (later, over a1)"
     (let [idx (index-of (fixture))]
       (is (= #{:slider-1 :slider-2} (:slots idx)))
       (doseq [[beat want] [[0.0 {:slider-1 1.0}]
@@ -397,7 +397,7 @@
     (reduce max 0.0 (map (fn [[b v]] (Math/abs (- (double v) (double (:slider-1 (replay/automation-at idx b)))))) samples))))
 
 (deftest thin-keeps-every-sample-within-epsilon-test
-  (testing "invariant 14: the first and the last kept, every sample within ε in value of the thinned curve (REPLAY_FUZZ_SEED)"
+  (testing "the first and the last kept, every sample within ε in value of the thinned curve (REPLAY_FUZZ_SEED)"
     (doseq [seed fuzz-seeds]
       (let [samples (fader-moves seed)
             points (replay/thin samples 0.004)
@@ -444,7 +444,7 @@
         (is (= [[0.0 1.0] [2.0 0.5] [4.0 0.5]] (:points item)))))))
 
 (deftest automation-items-from-samples-test
-  (testing "§7.8: own beats, :recorded {:session :pass}, no item for a fader that didn't move"
+  (testing "own beats, :recorded {:session :pass}, no item for a fader that didn't move"
     (let [items (replay/automation-items {:slider-1 [[4.0 1.0] [4.0167 0.98] [6.0 0.5] [12.0 0.6] [20.0 0.6]]
                                           :slider-2 [[4.0 0.5] [20.0 0.5]]}
                                          {:span [4.0 20.0] :session :rec-1 :pass 2})
@@ -477,7 +477,7 @@
     (mapv #(golden-row idx (* 0.25 %)) (range 65))))
 
 (deftest replay-golden-test
-  (testing "the built code at 0, 1/4 … 16 beats of F, as recorded once (P1.2); the tables of §7 are the oracle"
+  (testing "the built code at 0, 1/4 … 16 beats of F, as recorded once; the hand-worked tables above are the oracle"
     (let [f (io/file golden-file)]
       (if (.exists f)
         (is (= (edn/read-string (slurp f)) (golden-rows)))
@@ -539,7 +539,7 @@
 (deftest index-stays-nil-for-a-param-only-show-test
   (let [cue (param-show [(param-curve :a3 :e7 :hue 0 32 [[0.0 0.0] [32.0 1.0]])])
         playing (model/playing-items cue {})]
-    (is (nil? (replay/index cue playing)) "R-6: the replay index stays nil")
+    (is (nil? (replay/index cue playing)) "the replay index stays nil")
     (is (some? (replay/param-index cue playing)))
     (is (nil? (replay/param-index (param-show []) [])) "nothing to drive: nil")))
 

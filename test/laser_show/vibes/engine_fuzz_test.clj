@@ -41,12 +41,12 @@
           :items [{:type :preset :preset-id :square :timeline/start 0.0 :timeline/duration 4.0}]}})
 
 (def ^:private extra-vibes
-  {:vibe-3 {:id :vibe-3 :name "Crowd" :color "#E67E22" :energy 3 :allow-audience? false
+  {:vibe-3 {:id :vibe-3 :name "Crowd" :color "#E67E22" :allow-audience? false
             :hit {:cells [(tg/ck 2 1) (tg/ck 3 1) (tg/ck 0 0) (tg/ck 5 1)] :select :shuffle :mode :decay :beats 0.5}
             :accent {:cells [(tg/ck 4 1)] :select :shuffle :mode :decay :beats 2.0}
             :flash {:cue (tg/ck 2 1) :fx [] :solo? true}
             :bed nil :fx []}
-   :vibe-4 {:id :vibe-4 :name "Allowed" :color "#D94A4A" :energy 4 :allow-audience? true
+   :vibe-4 {:id :vibe-4 :name "Allowed" :color "#D94A4A" :allow-audience? true
             :hit {:cells [(tg/ck 2 1) (tg/ck 5 0) (tg/ck 5 1)] :select :shuffle :mode :gate :beats 1.0}
             :accent {:cells [(tg/ck 1 1)] :select :sequence :mode :sustain :beats 1.0}
             :flash {:cue (tg/ck 2 1) :fx [(tg/fk 2 3)] :solo? true}
