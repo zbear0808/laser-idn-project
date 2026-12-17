@@ -1,7 +1,7 @@
 # Low latency on every output: engines ask for the frame they need
 
 **Status:** Proposed (2026-12-17)   **Last verified against:** `5ad5a88d` (host); laser-show-pangolin-addon `ac3bb0f`, laser-show-ildawave-addon `17e7d23`
-**Depends on:** 2026-12-17-latency-bench (the harness, `dev/laser_show/latency_bench.clj`)   **Supersedes:** none   **Related findings:** latency-bench report §5.1, §5.2, §5.3
+**Depends on:** 2026-12-17-latency-bench (the harness, `dev/laser_show/latency_bench.clj`, not on master: P1-bench brings it back from `c35526f1`, with its add-on and mock deps pinned so `encoder-wire-test/one-receiver-in-every-alias-test` holds)   **Supersedes:** none   **Related findings:** latency-bench report §5.1, §5.2, §5.3
 
 Tier 2: it changes how the engines and the show clock meet (the driver and engine lifecycle), and what a buffered driver's `:buffer-state` means (`docs/OUTPUT_DRIVERS.md` §1.6a).
 
