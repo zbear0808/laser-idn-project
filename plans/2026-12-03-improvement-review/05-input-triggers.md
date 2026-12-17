@@ -46,7 +46,7 @@ From `plans/2026-11-07-improvement-review/05-input-triggers.md@e842569c` and its
 
 ### 2.2 Open plans in this area, at HEAD
 
-`plans/2026-12-02-cdj-follow-gaps.md` (Proposed, tier 1) is 116 commits behind its `639000ae`, but none of those commits touched its files (`git diff 639000ae..HEAD` on `input/djlink.clj`, `events/handlers/djlink.clj`, `djlink/decks.clj`, `animation/show_time.clj`, `input/djlink_sim.clj` is empty). Its line numbers hold.
+`plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` (Proposed, tier 1) is 116 commits behind its `639000ae`, but none of those commits touched its files (`git diff 639000ae..HEAD` on `input/djlink.clj`, `events/handlers/djlink.clj`, `djlink/decks.clj`, `animation/show_time.clj`, `input/djlink_sim.clj` is empty). Its line numbers hold.
 
 | Item | At HEAD | What would sharpen it |
 |---|---|---|
@@ -79,7 +79,7 @@ Ordered as `next-plan` ranks: safety and data loss first, then correctness, UX, 
 **Severity** Med · **Verified** (ran: probe D2; the frame path read) · **Headless** yes · **Prior** new
 - BLACKOUT stops the voices and the transport (`vibes/engine.clj:485-490`), then ignores the other vibe keys (`:506-507`). A key bound to a cell still sends `:grid/trigger-cell`, which starts the transport again. Probe D2: after BLACKOUT, the cue's key gave `:playing? true`, with A1 active and `[:vibe-runtime :blackout?]` still true.
 - The engine draws the show whenever the tick plays (`backend/multi_engine.clj:204-211`). BLACKOUT darkens only the test pattern there. So the lasers light while the Perform tab says BLACKOUT is on.
-- The README promises "everything dark, the other keys ignored" and "the one sure way to dark" (`README.md:183`, `:202`). It also says grid clicks always work (`:203`). The plugins plan lists grid cues during BLACKOUT as "by design" (`plans/2026-11-24-plugins/00-overview.md` §1). This needs the owner's call (L1), not a quiet fix.
+- The README promises "everything dark, the other keys ignored" and "the one sure way to dark" (`README.md:183`, `:202`). It also says grid clicks always work (`:203`). The plugins plan lists grid cues during BLACKOUT as "by design" (`plans/2026-11-24-plugins/00-overview.md@5257d6b5` §1). This needs the owner's call (L1), not a quiet fix.
 
 **4. The stuck-key watchdog runs on the wall clock.**
 **Severity** Med · **Verified** (ran: probe A3) · **Headless** yes · **Prior** continues overview row 12 and F18
@@ -269,7 +269,7 @@ I also ran `clj -M:mac-arm:test` on `triggers-test`, `osc-test`, `watchdog-test`
   5. Rewrite the four tests that write `[:triggers :definitions]` (listed in #16) to use the trigger map, and the ones that assert the deleted keys (`test/laser_show/events/handlers/triggers_test.clj:18-32`, `:108-109`, `:325`, `:365`, `:689`).
 - **Files:** as listed.
 - **Tests:** the rewritten ones; `laser-show.ui-test.settings-test` still lists the overridden shortcuts.
-- **Effort** S · **Risk** Low: nothing in `src` writes the path, and it isn't saved. The plugins plan lists `:triggers` as a root plugins may read (`plans/2026-11-24-plugins/01-plugin-api.md:253`). · **Tier** 1. It edits `state/persistent.clj`'s session reset, not its mapping.
+- **Effort** S · **Risk** Low: nothing in `src` writes the path, and it isn't saved. The plugins plan lists `:triggers` as a root plugins may read (`plans/2026-11-24-plugins/01-plugin-api.md@5257d6b5:253`). · **Tier** 1. It edits `state/persistent.clj`'s session reset, not its mapping.
 
 **QW6. Tidy the router, schema and event model.** Fixes #17 and #18.
 - **Steps:**
@@ -406,12 +406,12 @@ I also ran `clj -M:mac-arm:test` on `triggers-test`, `osc-test`, `watchdog-test`
 - **M1:** R1 uses OSC's `/record` (`input/osc.clj:60`; its §1 "Dead keys" row). A mapped trigger keeps press and release; a `/record` with no arguments becomes a tap, which is what a Record button wants.
 - **QW1:** a bang becomes a press and a release at the same time, so two log entries (`02a` §2) and a press item of minimum length.
 
-**The plugins plan:** QW5 deletes the `:triggers` root that `plans/2026-11-24-plugins/01-plugin-api.md:253` lists.
+**The plugins plan:** QW5 deletes the `:triggers` root that `plans/2026-11-24-plugins/01-plugin-api.md@5257d6b5:253` lists.
 
 **Plan hygiene:**
 - `plans/2026-11-07-improvement-review/00-overview.md@e842569c:39` (row 21) says only `triggers.matcher` is used; `:41` and `:131` keep "adopt or delete" open. Both have been stale since `9177b1e3`.
 - `plans/2026-11-07-improvement-review/05-input-triggers.md@e842569c` has no `**Status:**` line (`:1-7`), so `plans_check.clj` doesn't list it.
-- `plans/2026-12-02-cdj-follow-gaps.md` is 116 commits behind, but no change touched its files.
+- `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` is 116 commits behind, but no change touched its files.
 
 **Candidate plans:**
 

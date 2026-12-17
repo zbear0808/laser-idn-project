@@ -79,7 +79,7 @@ These are listed in the phase that needs each one:
   - P1's, P4's and P5's checks.
 - **Other files:**
   - `LICENSE` and `README.md` (Q-PR-5-b, in `p5b`);
-  - `plans/2026-12-03-audition/00-plan.md`: a note on the shared single-cue render.
+  - `plans/2026-12-03-audition/00-plan.md@5257d6b5`: a note on the shared single-cue render.
 - **Noticed, outside this roadmap:** AGENTS.md still says C-1…C-11, but the contract is C-1…C-12 since F-5.
 
 ## Final decision list

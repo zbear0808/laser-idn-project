@@ -5,7 +5,7 @@ Shared context for the read-only reviewers that check what's left of the 2026-12
 ## Where
 
 - Worktree: `/Users/zubair/Documents/github/laser-idn-worktrees/tech-debt-status`, branch `tech-debt/status`, at `origin/master` `e842569c`. Read every file there, using absolute paths or `git -C <worktree>`. The main checkout's master is 259 commits behind, so don't read code from it.
-- The plans were verified at `70b87435` (2026-12-04). Since then, 1,039 commits have landed: consolidation waves 1–3 (`plans/2026-12-07-consolidation-review/`, its `as-built-*.md` and `review-*.md`), repo-deslop, the dead-code passes, learn menus, text cues, ILDA import, performance-recording phases, frame-copying phases, and others. Some of these did parts of the tech-debt plans, often without updating them.
+- The plans were verified at `70b87435` (2026-12-04). Since then, 1,039 commits have landed: consolidation waves 1–3 (`plans/2026-12-07-consolidation-review/@5257d6b5`, its `as-built-*.md` and `review-*.md`), repo-deslop, the dead-code passes, learn menus, text cues, ILDA import, performance-recording phases, frame-copying phases, and others. Some of these did parts of the tech-debt plans, often without updating them.
 
 ## The task, per plan you're given
 
@@ -19,7 +19,7 @@ Check each phase and each finding or item of your plan against the code at HEAD,
 
 Also check:
 - the plan's **Depends on** items and wave-3 blockers (`performance-recording` Q1/T1/Q2/T2/R1/build, `frame-copying/2` and `/4`, `cdj-follow-gaps` G1, `improvement-review` items): landed or not, with evidence;
-- overlap with the consolidation review's open items (`plans/2026-12-07-consolidation-review/00-overview.md` § 3, the `10-dead-*.md`, `12-dead-code-plan.md` and `13-features-*.md` files): has it taken an item, or does it contradict this plan?
+- overlap with the consolidation review's open items (`plans/2026-12-07-consolidation-review/00-overview.md@5257d6b5` § 3, the `10-dead-*.md`, `12-dead-code-plan.md` and `13-features-*.md` files): has it taken an item, or does it contradict this plan?
 - whether the owner already answered the plan's decisions (search `plans/`, commit messages with `git log --grep`, and AGENTS.md). Otherwise they're still open;
 - the counts the plan's gates use (hex literals, header lines, sleeps, ids, kondo infos, reflection): recount them only when a grep or `clj -M:kondo --lint <paths>` makes that cheap.
 
