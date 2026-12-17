@@ -126,19 +126,6 @@
               "--enable-native-access=ALL-UNNAMED"]
    :main-opts ["-m" "laser-show.probe"]}
 
-  ;; Output latency on loopback (dev/laser_show/latency_bench.clj): the add-ons and
-  ;; the mocks checked out beside this repo, idn-mock-receiver with its unit kinds:
-  ;;   clj -M:mac-arm:dev:latency-bench [seconds] [reps] [path ...]
-  :latency-bench
-  {:extra-paths ["../laser-show-ildawave-addon/test" "../idn-mock-pangolin-addon/interop"]
-   :extra-deps {io.github.zbear0808/idn-mock-receiver {:local/root "../idn-mock-receiver"}
-                ildawave/ilw {:local/root "../laser-show-ildawave-addon"}
-                pangolin/flashback {:local/root "../laser-show-pangolin-addon"}
-                flashback-mock/flashback-mock {:local/root "../idn-mock-pangolin-addon"}}
-   :jvm-opts ["--enable-native-access=ALL-UNNAMED" "-Djava.awt.headless=true"
-              "-XX:+UseZGC" "-XX:NewRatio=1" "-XX:CompileThresholdScaling=0.1"]
-   :main-opts ["-m" "laser-show.latency-bench"]}
-
   ;; Screenshots of every screen for UI audits (dev/laser_show/ui_gallery.clj),
   ;; with dev mode off, as users see the app:
   ;;   clj -M:mac-arm:dev:test-ui-headless:ui-gallery [out-dir]
