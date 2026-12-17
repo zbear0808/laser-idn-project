@@ -90,7 +90,7 @@
 (defn rekordbox-import-rows
   "One row per track of the picked playlist: {:index :number :title :artist
    :bpm :length :options :selected :status :tempo :sync}. :tempo when the show's
-   locked tempo isn't the track's (RK-6)."
+   locked tempo isn't the track's."
   [context]
   (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)
         library (fx/sub-val context get-in [:chains :shows])

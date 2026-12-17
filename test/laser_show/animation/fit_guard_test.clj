@@ -9,7 +9,7 @@
 
 (deftest settings-are-clamped-test
   (is (= {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5} (fit-guard/settings nil))
-      "no :fit: the defaults (D-18)")
+      "no :fit: the defaults")
   (is (= fit-guard/defaults (fit-guard/settings {})))
   (is (= (assoc fit-guard/defaults :min-fps 30 :dim? true :dim-floor 0.7)
          (fit-guard/settings {:min-fps 30 :dim? true :dim-floor 0.7 :colour "red"}))
@@ -49,7 +49,7 @@
 
 (deftest budget-and-target-points-test
   (is (= 1250 (fit-guard/budget 25000 20)))
-  (is (= 1304 (fit-guard/budget 30000 23)) "the floor, not the ceiling (S-5)")
+  (is (= 1304 (fit-guard/budget 30000 23)) "the floor, not the ceiling")
   (is (= 1250 (fit-guard/target-points 2000 1250 fit-guard/defaults)))
   (is (= 1800 (fit-guard/target-points 3000 1250 fit-guard/defaults)) "never under 60% of the points")
   (is (= 7 (fit-guard/target-points 10 1 (assoc fit-guard/defaults :point-floor 0.7))) "⌈0.7 · 10⌉ is 7, though 0.7 · 10 is 7.000000000000001")
@@ -74,14 +74,14 @@
           (is (close? (* 100 (- 1 (/ (/ 25000.0 1800) 20))) (:dim-pct fit)))
           (is (= 31 (Math/round (double (:dim-pct fit)))))
           (is (every? #(close? (/ (/ 25000.0 1800) 20) (% 2)) frame))))))
-  (testing "3,000 all dark: every point kept, and it says so (S-14)"
+  (testing "3,000 all dark: every point kept, and it says so"
     (let [frame (vec (repeat 3000 (dark 0.1 0.1)))
           {out :frame fit :fit} (guarded frame 25000)]
       (is (identical? frame out))
       (is (= 3000 (:points fit)))
       (is (true? (:dark? fit)))
       (is (zero? (:reduced-pct fit)))))
-  (testing "S-5: at 30,000 pts/s and a minimum of 23, 2,000 points thin to 1,304, which isn't low"
+  (testing "at 30,000 pts/s and a minimum of 23, 2,000 points thin to 1,304, which isn't low"
     (let [{:keys [frame fit]} (guarded (points/lit-circle 2000) 30000 :min-fps 23)]
       (is (= 1304 (count frame)))
       (is (< 23.0 (:guard-fps fit) 23.01))
@@ -206,7 +206,7 @@
         (is (every? #(or (:low? %) (<= 21.0 (:guard-fps %))) after) "cleared only at 21")))))
 
 (deftest dark-frames-leave-low-as-it-was-test
-  (testing "lit frames at the minimum, every other one dark (a Strobe): never low (S-14)"
+  (testing "lit frames at the minimum, every other one dark (a Strobe): never low"
     (let [rs (rest (smoothed (take 200 (cycle [(record 20.0) (record 8.3 :dark? true)]))))]
       (is (not-any? :low? rs))
       (is (every? #(close? 20.0 (:guard-fps %)) rs) "the dark ones leave the average alone")
@@ -227,23 +227,23 @@
   (let [{fit :fit} (guarded (points/lit-circle 3000) 25000)
         after (fit-guard/recount fit 833)]
     (is (identical? fit (fit-guard/recount fit 1800)) "the count the guard left: its own record")
-    (is (not (contains? fit :effect-points)) "so the load meter counts what the laser is asked for (Q-Z3-4 A)")
-    (testing "what an effect after the guard left (Decimate, zones plan 12), counted against what it was asked for"
+    (is (not (contains? fit :effect-points)) "so the load meter counts what the laser is asked for")
+    (testing "what an effect after the guard left (Decimate), counted against what it was asked for"
       (is (= [3000 833] ((juxt :points-in :points) after)))
       (is (close? (/ 25000.0 833) (:guard-fps after)))
       (is (close? (* 100.0 (/ 2167 3000.0)) (:reduced-pct after)))
-      (is (= 833 (:effect-points after)) "the load meter counts it too: what the laser draws (Q-D-1 B)")
+      (is (= 833 (:effect-points after)) "the load meter counts it too: what the laser draws")
       (is (= (dissoc fit :points :guard-fps :reduced-pct) (dissoc after :points :guard-fps :reduced-pct :effect-points))
           "the budget, the minimum, the dimming and the fps before the guard stay the guard's")
       (is (false? (:low? (fit-guard/smooth nil after))) "30 fps: not low"))
-    (testing "none left: dark, so it leaves the low flag as it was (S-14)"
+    (testing "none left: dark, so it leaves the low flag as it was"
       (let [none (fit-guard/recount fit 0)]
         (is (= [0 nil true] ((juxt :points :guard-fps :dark?) none)))
         (is (true? (:low? (fit-guard/smooth (fit-guard/smooth nil fit) none))))
         (is (not (contains? (fit-guard/smooth (fit-guard/smooth nil fit) none) :effect-points)) "and the meter as it was")))))
 
 (deftest dark-frames-leave-the-meter-as-it-was-test
-  (testing "lit frames Decimate thinned, every other one dark (a Strobe), which it can't thin: the meter keeps what it left (S-14)"
+  (testing "lit frames Decimate thinned, every other one dark (a Strobe), which it can't thin: the meter keeps what it left"
     (let [thinned (assoc (record 30.0) :points 833 :effect-points 833)
           rs (rest (smoothed (take 20 (cycle [thinned (record 8.3 :dark? true)]))))]
       (is (every? #(= 833 (:effect-points %)) rs))
@@ -255,12 +255,12 @@
       (is (not (contains? (fit-guard/smooth (fit-guard/smooth nil thinned) (record 30.0)) :effect-points))))))
 
 (deftest drawn-meters-what-the-laser-draws-test
-  (testing "Q-D-3 B: a laser whose chain has Decimate meters its points, whether or not Decimate cut any"
+  (testing "a laser whose chain has Decimate meters its points, whether or not Decimate cut any"
     (let [{fit :fit} (guarded (points/lit-circle 2700) 25000)]
       (is (= [2700 1620 1620] ((juxt :points-in :points :effect-points) (fit-guard/drawn fit))) "the guard's 1,620, not the 2,700")
       (is (= (dissoc (fit-guard/drawn fit) :effect-points) fit) "and nothing else changes")
       (is (= (fit-guard/recount fit 1500) (fit-guard/drawn (fit-guard/recount fit 1500))) "a frame the effects recounted: as it was")))
-  (testing "a dark one, which Decimate can't thin, still leaves the meter as it was (S-14)"
+  (testing "a dark one, which Decimate can't thin, still leaves the meter as it was"
     (let [lit (fit-guard/drawn (assoc (record 30.0) :points 833))
           dark (fit-guard/drawn (record 8.3 :dark? true))]
       (is (= 833 (:effect-points (fit-guard/smooth (fit-guard/smooth nil lit) dark)))))))

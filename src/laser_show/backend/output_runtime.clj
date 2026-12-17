@@ -240,6 +240,16 @@
 (defn- engine-status [e errors id]
   (projector-status (observe e) errors id (System/nanoTime)))
 
+(defn status-errors
+  "errors, output-errors' snapshot, with what laser id's settings in state say
+   keeps it dark (multi-engine/config-errors) where errors has nothing under
+   that key, so the laser reads as an error whether or not a frame is drawn."
+  [state errors id]
+  (merge (me/config-errors (get-in state [:projectors id :safety])
+                           (get-in state [:chains :projector-effects id :items])
+                           id)
+         errors))
+
 (defn status
   "Pure-data status, or nil when stopped with nothing running: {:engines :wanted :pending?
    :projectors {id {:state :fps :scan-limited? :warning :error :kind :busy? :low? :load
@@ -249,14 +259,15 @@
         {:keys [wanted failed busy?]} @!intent
         pending? (boolean (or busy? (seq @!queue)))]
     (when (or wanted (seq registry) pending?)
-      (let [errors (output-errors/snapshot)]
+      (let [errors (output-errors/snapshot)
+            state (state/get-raw-state)]
         {:engines (count registry)
          :wanted (count wanted)
          :pending? pending?
          :projectors (into {}
                            (map (fn [id]
                                   [id (if-let [e (get-in registry [id :engine])]
-                                        (engine-status e errors id)
+                                        (engine-status e (status-errors state errors id) id)
                                         (if-let [message (get failed id)]
                                           {:state :error :error message}
                                           {:state :starting}))]))

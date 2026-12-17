@@ -71,7 +71,7 @@
     (testing "an audience laser off the air given a larger zone"
       (is (= (assoc sbd-none :audience-growing [:aud])
              (guard/light-changes sbd-rig (assoc-in sbd-rig [:projectors :aud :safety] safety/default-safety)))))
-    (testing "a live zone grown: :growing is growing's (invariant 4)"
+    (testing "a live zone grown: :growing is growing's"
       (let [grown (assoc-in sbd-rig [:projectors :s2 :safety] safety/default-safety)]
         (is (= (assoc sbd-none :growing [:s2]) (guard/light-changes sbd-rig grown)))
         (is (= (guard/growing sbd-rig grown) (:growing (guard/light-changes sbd-rig grown))))))

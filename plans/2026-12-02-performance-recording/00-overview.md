@@ -1,7 +1,7 @@
 # Performance recording: record the vibe pads into a show, with takes, comping and quantize
 
 **Status:** Future (Q1–Q4, T1–T2, R1–R2 and P1–P2 are done: merged as `31ba1f0d`, 2026-12-04, with R1's growing clips, count-in blink and Records ▸ Fader 1 and Fader 2 on `performance-recording/r1-ui`, 2026-12-05); T3, R3 and P3 wait for the owner's yes; the phase plans 01–04 were deleted once done (2026-12-09) and read at `e842569c`, as this folder's table pins them   **Last verified against:** `8f45affe`
-**Depends on:** none   **Supersedes:** none   **Related findings:** research r08 #15 "record and re-time loops", r07 #9 gesture record and #10 layered looping (`plans/2026-11-21-live-performance-ux/research/`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md`)
+**Depends on:** none   **Supersedes:** none   **Related findings:** research r08 #15 "record and re-time loops", r07 #9 gesture record and #10 layered looping (`plans/2026-11-21-live-performance-ux/research/@5257d6b5`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md@5257d6b5`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Ids in the EDN examples are uuids in the app; here they are written as short names (`t-hit`, `k1`).
 

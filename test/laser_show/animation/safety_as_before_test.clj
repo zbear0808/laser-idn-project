@@ -9,7 +9,7 @@
    clips-as-before-test runs 20,000 seeded zones and frames a seed, and in
    each zone five moves for intervals and five points for inside?:
    SAFETY_PIN_SEED=<seed> runs one seed, SAFETY_PIN_SEEDS=<n> seeds 1 to n
-   (walk/seeds); 200 run by hand before a merge (§8.5). Coordinates sit on a
+   (walk/seeds); 200 run by hand before a merge. Coordinates sit on a
    zone's edges, a float step from them, or a step from them either side of
    eps, min-blocked and min-allowed; there are NaN, infinite and odd points,
    nil and false points that end a frame, zones normalize can't read, and
@@ -20,7 +20,7 @@
 
    intervals and inside? are compared on zones whose rectangles are four
    numbers each: given anything else they throw, where the old ones could
-   answer when they didn't reach the bad value (§7, invariant 7). Only these
+   answer when they didn't reach the bad value. Only these
    tests and safety-test call them directly.
 
    This is a safety test (AGENTS.md, Safety Stage): when it fails, fix the

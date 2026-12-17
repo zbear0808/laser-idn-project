@@ -44,7 +44,7 @@ The tour ran in dev mode, so the status bar also carries the frame times (`statu
 - Also `app.clj` and `resources/logback.xml`.
 
 **Prior work checked:**
-- `plans/2026-11-21-live-performance-ux/` (P6, P8, and the design language's status band and honest tiles).
+- `plans/2026-11-21-live-performance-ux/@5257d6b5` (P6, P8, and the design language's status band and honest tiles).
 - `plans/2026-11-07-improvement-review/@e842569c` 01, 02 and 04.
 - `plans/2026-11-25-manual-checks.md` (H1, H11).
 - `plans/2026-11-19-zones-needs/08-rig-setup-ux-future.md@5ad5a88d` (P-6, R-4).

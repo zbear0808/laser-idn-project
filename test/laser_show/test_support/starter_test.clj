@@ -68,7 +68,7 @@
                                                                :global-ctx c})]))))
 
 (deftest master-cell-is-identity-until-the-fader-moves-test
-  (testing "invariant 2: the Master on and its fader never moved: the frames as they were"
+  (testing "the Master on and its fader never moved: the frames as they were"
     (let [plain (render nil {})
           mastered (render (faders/master-cell) {})]
       (is (seq (mapcat vals (vals plain))) "the starter cues draw something")
@@ -95,13 +95,13 @@
         at (fn [v] (render master {[:macro :slider-1] v}))]
     (is (< (points/max-diff (points/scaled plain 0.25 :rgb? true) (at 0.25)) 1e-9) "a quarter of the way up: a quarter as bright")
     (is (< (points/max-diff plain (at 1.0)) 1e-9) "all the way up: full")
-    (testing "invariant 3: at 0 the show is dark"
+    (testing "at 0 the show is dark"
       (is (every? zero? (for [[_ zones] (at 0.0) [_ frame] zones [_ _ r g b] frame v [r g b]] v))))))
 
 (deftest morph-templates-are-neutral-until-moved-test
   (let [plain (render nil {})]
     (is (= [:size :spin :colour] (mapv :kind faders/morph-templates)))
-    (testing "within 1e-9 of the frames without them: Colour's Hue Shift goes through HSV (probe v17)"
+    (testing "within 1e-9 of the frames without them: Colour's Hue Shift goes through HSV"
       (doseq [{:keys [kind]} faders/morph-templates]
         (is (< (points/max-diff plain (render (faders/morph-cell kind nil) {})) 1e-9) (name kind))))
     (testing "and they move with fader 2, not fader 1"
@@ -113,7 +113,7 @@
         (is (< (points/max-diff plain (at :size :slider-1 1.0)) 1e-9) "fader 1 is the Master's")))))
 
 (deftest starter-cues-inherit-test
-  (testing "zones plan Z4: the starter cues set no target, so each follows its column and the show, then All"
+  (testing "the starter cues set no target, so each follows its column and the show, then All"
     (let [cues (starter/create-starter-cue-chains)]
       (is (= 8 (count cues)))
       (is (not-any? #(contains? % :target) (vals cues)))
@@ -123,7 +123,7 @@
           "they all draw on All"))))
 
 (deftest new-project-has-no-shows-test
-  (testing "timeline shows plan 04 §4.11: no starter show, so a new project's library is empty"
+  (testing "no starter show, so a new project's library is empty"
     (let [show-id #uuid "00000000-0000-0000-0000-000000000001"
           busy (assoc-in (domains/build-initial-state) [:chains :shows show-id] {:name "Old" :editor-type :timeline})
           fresh (persistent/default-show-state busy)]

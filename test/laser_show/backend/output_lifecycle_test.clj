@@ -272,7 +272,7 @@
   (let [ports (senders-lately)]
     (dispatch! {:event/type :projectors/toggle-zone-group :projector-id :a :zone-group-id :left})
     (dispatch! {:event/type :projectors/update-settings :projector-id :a :updates {:name "Renamed"}})
-    (testing "zones plan Z3: nor do the fit guard, the safety limit or the rig's order"
+    (testing "nor do the fit guard, the safety limit or the rig's order"
       (dispatch! {:event/type :projectors/set-fit :projector-id :a :key :min-fps :value 30})
       (dispatch! {:event/type :projectors/set-safety-coordinate :projector-id :a :path [:limit 0] :value -0.5})
       (dispatch! {:event/type :rig/move-projector :projector-id :a :target :b :side :before}))
@@ -366,7 +366,7 @@
         (is (stop-streaming!))))))
 
 (deftest status-carries-each-lasers-load-test
-  (testing "zones plan Z3: each laser's load, rounded, and whether it is low"
+  (testing "each laser's load, rounded, and whether it is low"
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
@@ -396,7 +396,7 @@
                                       :est-fps ##Inf :guard-fps ##-Inf :reduced-pct 39.6 :dim-pct ##NaN})))))
 
 (deftest status-load-counts-what-decimate-left-test
-  (testing "Q-D-1 B: with Decimate in a laser's calibration chain, its meter counts what Decimate left; without, what the laser is asked for"
+  (testing "with Decimate in a laser's calibration chain, its meter counts what Decimate left; without, what the laser is asked for"
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
@@ -417,7 +417,7 @@
           (is (= 67 (load-warning/load-percent (:load (status :a)))) "833 of its 1,250, green")
           (is (false? (:low? (status :a))) "30 fps")
           (is (not (contains? (:load (status :b)) :effect-points)))
-          (is (= 240 (load-warning/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before (Q-Z3-4 A)")
+          (is (= 240 (load-warning/load-percent (:load (status :b)))) "without Decimate: the 3,000 it is asked for, as before")
           (is (stop-streaming!)))))))
 
 (deftest safety-error-shows-in-status-test
@@ -743,7 +743,7 @@
     (is (stop-streaming!))))
 
 (deftest one-bad-projector-starts-the-others-test
-  (testing "04 #6: a projector whose engine can't be built fails alone, and says why"
+  (testing "a projector whose engine can't be built fails alone, and says why"
     (let [rec (rd/recording-driver {:id :test/odd-config})
           create me/create-engine-for-projector]
       (with-driver rec
@@ -765,14 +765,14 @@
           (let [status (:projectors (output-runtime/status))]
             (is (= {:state :error :error "IDN colour bit depth must be 8 or 16, not 12"} (:a status)))
             (is (= {:state :error :error "Output driver :test/odd-config's settings must be a map, not \"port=1\""} (:c status))
-                "lane B review fix 7: a :driver-config that isn't a map is refused in words")
+                "a :driver-config that isn't a map is refused in words")
             (is (= {:state :error :error "java.lang.IllegalStateException: test: no engine for D"} (:d status))
                 "any other throwable: its class and message"))
           (is (not-any? #(= :open (first %)) @(:calls rec)) "C's driver is never opened")
           (is (stop-streaming!)))))))
 
 (deftest unknown-bit-depth-is-reported-test
-  (testing "04 #15: an IDN bit depth that isn't 8 or 16 is a message, not an assertion, and says which"
+  (testing "an IDN bit depth that isn't 8 or 16 is a message, not an assertion, and says which"
     (doseq [[output-config message] [[{:color-bit-depth 12 :xy-bit-depth 16} "IDN colour bit depth must be 8 or 16, not 12"]
                                      [{:color-bit-depth 8 :xy-bit-depth 12} "IDN XY bit depth must be 8 or 16, not 12"]]]
       (let [error (try (driver/projector-config {:host "10.0.0.5" :output-config output-config}) nil
@@ -1008,7 +1008,7 @@
           (is (output-runtime/submit-sync! projectors))
           (is (rx/wait-for! #(<= 3 (count (lit-frames))) 2000) "the frames arrive")
           (is (= [[0 0 0 0 0] [0 0 65535 65535 65535] [16384 0 65535 0 0]] (:points (last (lit-frames))))
-              "after sanitize-frame (a dark point in front), as 01 §3's points")
+              "after sanitize-frame (a dark point in front), as 16-bit points")
           (is (= 80 (:duration-us (last (lit-frames)))) "(3 - 1) / 25 000 s")
           (is (dac/wait-for! #(= :streaming (get-in (output-runtime/status) [:projectors :bridge :state])) 2000))
           (is (some #(= "output-streaming-bridge" (.getName ^Thread %)) (keys (Thread/getAllStackTraces)))

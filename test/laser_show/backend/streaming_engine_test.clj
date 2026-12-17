@@ -175,7 +175,7 @@
             (recur))))))
 
 (deftest stats-keep-the-frames-fit-record-test
-  (testing "zones plan Z3: the fit guard's record rides on the frame (:fit), and the stats keep the last one sent"
+  (testing "the fit guard's record rides on the frame (:fit), and the stats keep the last one sent"
     (let [fake (dac/start!)
           record {:points-in 3000 :points 1800 :guard-fps 13.9 :low? true}
           frame (atom (with-meta [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]] {:fit record}))
@@ -615,7 +615,7 @@
   (assoc show-time/frame-signal :tick #(reset! woken ((:tick show-time/frame-signal)))))
 
 (deftest device-paced-driver-waits-for-ready-test
-  (testing "01 §1.3 case B: not ready twice, then ready: that tick's frame goes out then"
+  (testing "not ready twice, then ready: that tick's frame goes out then"
     (let [woken-for (atom nil)
           slow-tick (atom nil)
           polls (atom 0)
@@ -640,7 +640,7 @@
               (is (zero? (:frames-skipped (se/get-stats engine)))))))))))
 
 (deftest device-paced-driver-skips-a-tick-test
-  (testing "01 §1.3 case C: not ready for a whole interval: nothing is sent for that tick, it
+  (testing "not ready for a whole interval: nothing is sent for that tick, it
             counts as skipped and as seen, so the engine waits for the next one"
     (let [woken-for (atom nil)
           blocked-tick (atom nil)
@@ -667,7 +667,7 @@
         engine (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :rec)
         three [[0.0 0.0 0.0 0.0 0.0] [0.5 -0.5 1.0 0.0 0.0] [1.0 1.0 0.0 0.0 1.0]]
         warnings (atom 0)]
-    (testing "01 §1.2: as given"
+    (testing "as given"
       (is (= [5 23960] (frame-result engine three {:transfers 5 :duration-us 23960}))))
     (testing "nil, or a key missing: 1 transfer, the frame's duration at the scan rate"
       (is (= [1 80] (frame-result engine three nil)) "(3 - 1) / 25 000 s")

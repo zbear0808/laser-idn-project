@@ -1,6 +1,6 @@
 (ns laser-show.animation.abstraction
   "The Abstraction preset: BEYOND's TAbsList generator as the proj-beyond-fb
-   probe measured it (native-measurements §8). Point i of N at s = i/N runs
+   probe measured it. Point i of N at s = i/N runs
    three banks of X, Y, Z generators and a MOD oscillator, then turns in 3-D
    and gains mirror copies, drawn as x, y; times are clock seconds."
   (:require [laser-show.animation.cue-timing :as cue-timing]

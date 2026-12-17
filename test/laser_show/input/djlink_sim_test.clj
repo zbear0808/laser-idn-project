@@ -1,5 +1,5 @@
 (ns laser-show.input.djlink-sim-test
-  "The simulated CDJs (laser-show.input.djlink-sim, rekordbox plan RK-15):
+  "The simulated CDJs (laser-show.input.djlink-sim):
    the same events and position entries as the real owner's, for any
    capabilities, and never alongside the real connection."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]

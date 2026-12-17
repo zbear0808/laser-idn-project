@@ -70,7 +70,7 @@
       (testing label
         (let [s (streaming-state)
               effects (run s event)]
-          (is (identical? (:projectors s) (get-in effects [:state :projectors])) "the rig stays (D-30)")
+          (is (identical? (:projectors s) (get-in effects [:state :projectors])) "the rig stays")
           (is (nil? (refresh effects)) "so no engine restarts while streaming"))))))
 
 (deftest name-or-zone-change-requests-nothing-test
@@ -88,7 +88,7 @@
                          ["enable all with no match" {:event/type :projectors/enable-all-by-ip
                                                       :address "10.9.9.9"}]
                          ["content" {:event/type :timing/set-bpm :bpm 128.0}]
-                         ["a fit setting (zones plan Z3)" {:event/type :projectors/set-fit :projector-id :a
+                         ["a fit setting" {:event/type :projectors/set-fit :projector-id :a
                                                            :key :min-fps :value 30}]
                          ["the safety limit" {:event/type :projectors/set-safety-coordinate :projector-id :a
                                               :path [:limit 0] :value -0.5}]

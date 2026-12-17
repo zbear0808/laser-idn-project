@@ -2,7 +2,7 @@
   "Timecode maths for timelines: beats <-> seconds at a tempo, and seconds <->
    SMPTE timecode (24, 25, 29.97 drop-frame, 30 fps). Pure.
    
-   Used by the editor ruler and readout, the inspector, and (Phase 5) the MTC
+   Used by the editor ruler and readout, the inspector, and the MTC
    chase."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 

@@ -30,7 +30,7 @@ Reviewer b, read-only, at `e842569c` (worktree `tech-debt-status`). Verdicts are
 | Depends on | Landed? | Evidence |
 |---|---|---|
 | performance-recording Q1, T1, Q2 (and build) | Yes | `31ba1f0d`, merged 2026-12-04. The performance-recording overview says Q1–Q4, T1–T2, R1–R2 and P1–P2 are done. Follow-ups: `ebd7d643`. |
-| cdj-follow-gaps G1 | No | `plans/2026-12-02-cdj-follow-gaps.md` is still Proposed, and `sync-connection` (`djlink.clj:104-122`) has no retry or `:dispatch-later`. |
+| cdj-follow-gaps G1 | No | `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` is still Proposed, and `sync-connection` (`djlink.clj:104-122`) has no retry or `:dispatch-later`. |
 | tech-debt/10 (P7 only) | No | See plan 10 below. |
 | Wave ordering (overview § 4.4): 09 P1 first, and 05 `05-routing-debug` before P3 | 09 P1 partly (`test_support/wait.clj`, `517d4ba1`; no `run-event`). 05 routing-debug: no | The debug atoms are still in `routing/zone_effects.clj:8-20`, not in `dev-config`. |
 | tech-debt/04 (where P3's effects go) | No | Every effect is still in `events/core.clj` (`effect-*` `:211-698`, `effects` map `~:940`). |

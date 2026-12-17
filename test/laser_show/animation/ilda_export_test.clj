@@ -53,7 +53,7 @@
       (is (= (count theirs) (count mine)))
       (is (every? true? (map (fn [t m] (Arrays/equals (format-0-as-format-1 (records-of data t)) (records-of ours m)))
                              theirs mine)))))
-  (testing "laser-dac-test.ild (format 5): x, y and colours byte for byte; status as §5.2.4 says, which the file doesn't set"
+  (testing "laser-dac-test.ild (format 5): x, y and colours byte for byte; status as IDTF §5.2.4 says, which the file doesn't set"
     (let [data (ilda-support/fixture-bytes "laser-dac-test.ild")
           ours (ilda/encode (decoded data) {:format 5 :name "Volst"})
           theirs (:frames (ilda/index data))

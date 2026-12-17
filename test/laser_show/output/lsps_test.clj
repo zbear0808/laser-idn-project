@@ -82,7 +82,7 @@
          (get (driver/descriptors) :lsps)))
   (is (= [:lsps {:host "h" :port 7266 :max-packet-bytes 1400 :listen-replies? false}]
          (driver/projector-config {:driver :lsps :driver-config {:host "h" :port 7266}}))
-      "01 §5.2's row: the field defaults filled in")
+      "the projector's config: the field defaults filled in")
   (is (= {:port 7266 :max-packet-bytes 1400 :listen-replies? false} (driver/field-defaults (:fields lsps/driver))))
   (is (= "127.0.0.1:7266" ((:describe lsps/driver) {:host "127.0.0.1" :port 7266})))
   (is (= "bridge.local:7266" ((:describe lsps/driver) {:host "bridge.local"})) "the default port"))
@@ -100,7 +100,7 @@
                               "4000 C000 FFFF 0000 0000"
                               "7FFF 7FFF 0000 0000 FFFF"))]
              (rx/raw receiver))
-          "§3.3 example 1, byte for byte: one 54-byte packet, pushed, so present in 0 µs"))))
+          "three points, byte for byte: one 54-byte packet, pushed, so present in 0 µs"))))
 
 (deftest large-frame-splits-test
   (with-receiver [receiver (rx/start!)]
@@ -110,7 +110,7 @@
         (let [packets (rx/wait-for-packets! receiver 5)]
           (is (= [[0x00 0 137] [0x00 137 137] [0x00 274 137] [0x00 411 137] [0x01 548 52]]
                  (mapv (juxt :flags :index :count) packets))
-              "01 §3 example 2")
+              "600 points in five packets of at most 137")
           (is (every? #(= [600 23960 0] ((juxt :total :duration-us :frame) %)) packets))
           (is (= [0 1 2 3 4] (map :sequence packets)))
           (is (= [1394 1394 1394 1394 544] (map :size packets)))
@@ -120,7 +120,7 @@
                                   "4C 53 50 53 01 00 00 03 00 00 02 58 01 9B 00 89 00 00 5D 98 00 00 00 00"
                                   "4C 53 50 53 01 01 00 04 00 00 02 58 02 24 00 34 00 00 5D 98 00 00 00 00"])
                  (mapv #(subvec % 0 24) (rx/raw receiver)))
-              "§3.3 example 2's headers, byte for byte")
+              "the five headers, byte for byte")
           (is (= (hex->ints (str "0000 0000 0000 0000 0000"
                                  "4000 C000 FFFF 0000 0000"
                                  "7FFF 7FFF 0000 0000 FFFF"
@@ -128,7 +128,7 @@
                                  "2000 E000 3333 0000 0000"
                                  "7FFF 8001 FFFF 0000 0000"))
                  (subvec (first (rx/raw receiver)) 24 84))
-              "§3.2's points: round half away from zero, clamped")
+              "the points: round half away from zero, clamped")
           (is (= [] (rx/violations packets 1400)))
           (is (= [{:frame 0 :total 600 :duration-us 23960 :points (hand-wire 600)}]
                  (rx/frames packets))
@@ -142,9 +142,9 @@
         (is (= 1 (count packets)))
         (is (= {:flags 0x01 :total 0 :index 0 :count 0 :duration-us 16666 :size 24 :points [] :frame 0}
                (select-keys p [:flags :total :index :count :duration-us :size :points :frame]))
-            "01 §3 example 3: go dark, lasting a frame interval at 60 fps")
+            "an empty frame: go dark, lasting a frame interval at 60 fps")
         (is (= [(hex->ints "4C 53 50 53 01 01 00 00 00 00 00 00 00 00 00 00 00 00 41 1A 00 00 00 00")] (rx/raw receiver))
-            "§3.3 example 3, byte for byte"))))
+            "the empty frame, byte for byte"))))
   (with-receiver [receiver (rx/start!)]
     (with-session [session (open! receiver {} {:fps 30})]
       (is (= {:transfers 1 :duration-us 33333} (send! session [])) "at 30 fps"))))
@@ -154,7 +154,7 @@
     (close! (open! receiver))
     (rx/wait-for-packets! receiver 1)
     (is (= [(hex->ints "4C 53 50 53 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00")] (rx/raw receiver))
-        "§3.3 example 4, byte for byte: a stream that sent nothing else")))
+        "the CLOSE packet, byte for byte: a stream that sent nothing else")))
 
 (deftest stop-sends-close-test
   (with-receiver [receiver (rx/start!)]
@@ -168,7 +168,7 @@
         (is (= {:flags 0x02 :close? true :last? false :sequence 2 :frame 0 :total 0 :index 0 :count 0
                 :duration-us 0 :size 24}
                (select-keys p [:flags :close? :last? :sequence :frame :total :index :count :duration-us :size]))
-            "01 §3 example 4, numbered after the frames")
+            "the CLOSE packet, numbered after the frames")
         (is (= [] (rx/violations packets 1400))))
       (is (.isClosed ^DatagramSocket (:socket session)) "then the socket is closed")
       (is (thrown? Exception (send! session (frame-of 3))) "nothing is sent after close!")
@@ -428,7 +428,7 @@
   (is (= (hex->ints "4C 53 50 52 01 00 00 00 00 00 04 B0 00 00 10 00 00 00 75 30 00 00 00 07")
          (mapv #(bit-and (long %) 0xFF)
                (rx/reply-bytes {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :frame 7})))
-      "§3.7's reply example, byte for byte"))
+      "a reply of 1,200 queued of 4,096 at 30,000 pps for frame 7, byte for byte"))
 
 (deftest reply-drives-buffer-state-test
   (with-receiver [receiver (rx/start!)]

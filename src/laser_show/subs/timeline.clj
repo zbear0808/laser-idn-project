@@ -130,7 +130,7 @@
 
 (defn recorded-audience-clips
   "The ids of show-id's recorded voice clips whose vibe didn't allow the
-   audience but which reach it now (Q-R9): the editor marks them. #{} at once
+   audience but which reach it now: the editor marks them. #{} at once
    without such a clip."
   [context show-id]
   (let [items (fx/sub-val context get-in [:chains :shows show-id :items])]

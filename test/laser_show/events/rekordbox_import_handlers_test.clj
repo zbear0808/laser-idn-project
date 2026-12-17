@@ -196,7 +196,7 @@
       (is (= :warning (get-in s1 [:ui :notice :level]))))
     (is (= :mtc (get-in (by-name "Strobe (Original Mix)") [1 :timeline/chase])) "the others get theirs")
     (is (= long-show (get library w)) "the show outside the import keeps its place")
-    (is (= [] (shows/invariant-violations library)) "TS-6 holds after the import"))
+    (is (= [] (shows/invariant-violations library)) "no two timecode shows overlap after the import"))
   (testing "a timecode the pure core let through is refused by the library's rule (enforce-ts6)"
     (let [w #uuid "00000000-0000-0000-0000-0000000000a9"
           s0 (opened-on-xml (assoc-in (base) [:chains :shows] {w long-show}) "Friday")]

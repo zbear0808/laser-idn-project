@@ -152,7 +152,7 @@
     (is (= 1000 (scan-rate {:scan-rate 10})) "clamped to the range")))
 
 (deftest engine-scan-rate-keeps-to-its-drivers-range-test
-  (testing "04 #3: a driver whose scan rate goes up to 30,000, and a projector of it set to 60,000 (P4)"
+  (testing "a driver whose scan rate goes up to 30,000, and a projector of it set to 60,000 (P4)"
     (let [opened (promise)
           rec (rd/recording-driver {:id :test/slow-dac :on-open (fn [_ _ ctx] (deliver opened ctx))})
           p {:name "Slow" :driver :test/slow-dac :driver-config {} :enabled? true :scan-rate 60000}]
@@ -177,7 +177,7 @@
             (is (= {:scan-rate 30000 :budget 1500}
                    (select-keys (:fit (meta (#'me/projector-frame :p tick))) [:scan-rate :budget]))
                 "1,500 points a frame at 20 fps, not 3,000")))
-        (testing "review fix 1 and decision 32: the engine and the routing agree, inside 1,000-100,000, whatever the driver's range; only its finite maximum counts"
+        (testing "the engine and the routing agree, inside 1,000-100,000, whatever the driver's range; only its finite maximum counts"
           (doseq [[caps stored expected] [[{:min 120000 :max 200000} 60000 60000]
                                           [{:min 100 :max 500} 60000 1000]
                                           [{:min ##Inf :max 1e30} 60000 60000]
@@ -242,7 +242,7 @@
     (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []
                                              :exclude-from-all? false})
     (is (= all-frame (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all all-frame}}])))
-        "every enabled projector plays All, with nothing ticked (D-20)")))
+        "every enabled projector plays All, with nothing ticked")))
 
 (deftest excluded-projector-skips-all-test
   (let [all-frame [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
@@ -251,7 +251,7 @@
     (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups [:graphics]
                                              :exclude-from-all? true})
     (is (nil? (frame {:all all-frame})) "Exclude from All: All's content isn't drawn")
-    (is (nil? (frame {:auto/left all-frame :auto/odd all-frame})) "nor Left's or Odd's (D-33)")
+    (is (nil? (frame {:auto/left all-frame :auto/odd all-frame})) "nor Left's or Odd's")
     (is (= graphics (frame {:all all-frame :graphics graphics})) "its own groups still are")
     (is (= graphics (frame {:auto.laser/p graphics})) "and the group of its own")))
 
@@ -287,7 +287,7 @@
           (is (not (some #{right-first-point} combined)))
           (is (not (some #{right-last-point} combined)))))
       
-      (testing ":left and :center content IS included, in the spec's key order: Center before Left (S-4)"
+      (testing ":left and :center content IS included, in the spec's key order: Center before Left"
         (is (= [0.5 0.5 0.0 1.0 0.0] (first combined)))
         (is (= [0.1 0.0 1.0 0.0 0.0] (last combined)))
         (is (= (frames/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
@@ -381,7 +381,7 @@
       (is (= direct engine)))))
 
 (deftest one-laser-draws-left-and-right-halves-test
-  (testing "spec §6.2 b through the clock: one laser, a circle to Left and a wave to Right, each in its half"
+  (testing "through the clock: one laser, a circle to Left and a wave to Right, each in its half"
     (state/swap-state! #(-> %
                             (tg/with-cue [0 0] {:items [(assoc (preset :circle) :target :auto/left)
                                                (assoc (preset :wave) :target :auto/right)]})
@@ -722,7 +722,7 @@
         (is (= 1800 (count out)))
         (is (= [3000 1800] ((juxt :points-in :points) (:fit (meta out)))))
         (is (not (contains? (:fit (meta out)) :effect-points))
-            "a chain that keeps the count: the load meter counts what the laser is asked for (Q-Z3-4 A)")))))
+            "a chain that keeps the count: the load meter counts what the laser is asked for")))))
 
 (deftest frame-carries-its-fit-record-test
   (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []})
@@ -750,7 +750,7 @@
   (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all heavy}}]))]
     (is (< 300 (count out)) "the pattern, not the 3,000 points")
     (is (= 1 (:tick (meta out))))
-    (is (not (contains? (meta out) :fit)) "it skips composition and the guard: no load while it shows (S-13)")))
+    (is (not (contains? (meta out) :fit)) "it skips composition and the guard: no load while it shows")))
 
 (deftest provider-smooths-and-resets-fit-test
   (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []})
@@ -789,7 +789,7 @@
         fit (:fit (meta out))]
     (is (= 833 (count out)) "the guard's 1,800 points, then Decimate's 833")
     (is (= [3000 833] ((juxt :points-in :points) fit)) "the record counts what Decimate left")
-    (is (= 833 (:effect-points fit)) "and so does the load meter: 833 of its 1,250 (Q-D-1 B)")
+    (is (= 833 (:effect-points fit)) "and so does the load meter: 833 of its 1,250")
     (is (<= 30.0 (:guard-fps fit)) "25,000 / 833: 30 fps")
     (is (< 72.2 (:reduced-pct fit) 72.3) "2,167 of the 3,000 points cut")
     (is (= [1250 20 0.0 (/ 25000.0 3000)] ((juxt :budget :min-fps :dim-pct :est-fps) fit)) "the rest is the guard's")
@@ -799,7 +799,7 @@
         (let [frame (provider)]
           (is (= 833 (count frame) (:points (:fit (meta frame))) (:effect-points (:fit (meta frame)))))
           (is (false? (:low? (:fit (meta frame))))))
-        (testing "and a dark frame (a Strobe's dark half), which Decimate can't thin, leaves its meter as it was (S-14)"
+        (testing "and a dark frame (a Strobe's dark half), which Decimate can't thin, leaves its meter as it was"
           (show-time/publish! (snapshot [{:cell [0 0] :zone-frames {:all (mapv #(assoc % 2 0.0 3 0.0 4 0.0) heavy)}}]))
           (let [fit (:fit (meta (provider)))]
             (is (true? (:dark? fit)))
@@ -816,7 +816,7 @@
          (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
 
 (deftest decimate-that-changes-nothing-still-meters-what-the-laser-draws-test
-  (testing "Q-D-3 B: Decimate at 15 fps (1,666 points) on a laser at 25 kpps with a minimum of 20"
+  (testing "Decimate at 15 fps (1,666 points) on a laser at 25 kpps with a minimum of 20"
     (state/swap-state! #(-> %
                             (assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups [] :scan-rate 25000})
                             (assoc-in [:chains :projector-effects :p :items] [(assoc-in decimate [:params :fps] 15)])))
@@ -826,7 +826,7 @@
       (is (= [2800 1666 1666] ((juxt :points-in :points :effect-points) (fit-of 2800)))
           "2,800: Decimate cuts the guard's 1,680 to 1,666, 133%: a heavier cue no longer reads lower")
       (is (= [500 500] ((juxt :points :effect-points) (fit-of 500))) "under every budget: what it draws is what it is asked for")
-      (testing "a disabled Decimate, or none: what the laser is asked for, as before (Q-Z3-4 A)"
+      (testing "a disabled Decimate, or none: what the laser is asked for, as before"
         (state/swap-state! assoc-in [:chains :projector-effects :p :items] [(assoc decimate :enabled? false)])
         (is (= [2700 1620] ((juxt :points-in :points) (fit-of 2700))))
         (is (not (contains? (fit-of 2700) :effect-points)))

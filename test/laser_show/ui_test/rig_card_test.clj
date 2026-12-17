@@ -101,7 +101,7 @@
     (ui/assert-text! "#rig-card-return-a" "Not streaming")
     (is (= "Not streaming" (said "#rig-card-thumbnail-a")))
     (is (empty? (lit-columns "#rig-card-thumbnail-a")) "nothing drawn but its outline")
-    (is (not (meter-shown?)) "and no meter (Q-Z3-2 A)")
+    (is (not (meter-shown?)) "and no meter")
     (testing "streaming, then stopped: it says so again, with its outline only and no meter"
       (fixtures/play! [7 3] (fixtures/circle-cue 200))
       (fixtures/with-clock
@@ -328,7 +328,7 @@
         (ui/wait-for! #(= "−38% pts" (ui/node-text "#rig-card-load-note-a")))
         (is (= "160%" (ui/node-text "#rig-card-load-pct-a")) "2,000 points over its 1,250")
         (is (not (ui/has-style-class? "#rig-card-a" "rig-card-low"))
-            "thinned back up to its minimum: not low (Q-Z3-5 A)")
+            "thinned back up to its minimum: not low")
         (is (not (ui/visible? "#low-fps-chip")) "and no chip")))))
 
 (deftest decimated-laser-meters-what-it-draws-test
@@ -344,7 +344,7 @@
         (stream! robot)
         (ui/wait-for! #(= "67%" (ui/node-text "#rig-card-load-pct-a")))
         (is (not-any? #(ui/has-style-class? "#rig-card-load-a .load-meter" %) ["load-meter-near" "load-meter-over"])
-            "green: the 833 points Decimate left, of its 1,250, not the 3,000 it is asked for (Q-D-1 B)")
+            "green: the 833 points Decimate left, of its 1,250, not the 3,000 it is asked for")
         (is (= "−72% pts" (ui/node-text "#rig-card-load-note-a")) "the whole cut, the guard's and Decimate's")
         (is (not (ui/has-style-class? "#rig-card-a" "rig-card-low")) "30 fps: not low")
         (is (false? (:low? (status))))))))

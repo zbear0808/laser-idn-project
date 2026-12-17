@@ -74,7 +74,7 @@ Every shipped `hardware.edn` holds `:virtual-projectors {}`: `resources/default-
   - zones-needs called them "half built" (`plans/2026-11-19-zones-needs/04-core-features.md@5ad5a88d:14`). It planned them as P-3 and R-11 (`08-rig-setup-ux-future.md:25`, `:107-111`), and you answered Q4 "Not now: automatic split only" (`09-questions.md:135-141`).
   - safe-by-default P5 made the audience switch read them (`plans/2026-12-03-safe-by-default/00-plan.md@5ad5a88d:123`, `:174`).
   - ux-review keeps P-3 open (`plans/2026-12-03-ux-review/05-rig-and-safety.md:45`).
-  - ui-consolidation asks Q-U6, "drop their UI, keep the data" ★ (`plans/2026-12-14-ui-consolidation-review/07-ux-remove.md:95-97`, `:143`). That's unanswered.
+  - ui-consolidation asks Q-U6, "drop their UI, keep the data" ★ (`plans/2026-12-14-ui-consolidation-review/07-ux-remove.md@5257d6b5:95-97`, `:143`). That's unanswered.
 - **The one way a laser draws in two places today** is split halves. `rig/region-fits` (`rig.clj:359-374`) fits a left and a right half into the safety limit's box, and compose places a picture in one by a scale and an offset. Halves last only while a cue needs them, and they have no geometry of their own.
 
 ### 1.6 BEYOND, for comparison (not the requirement)

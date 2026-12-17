@@ -48,4 +48,4 @@ Not re-verified here (from 12-07, status unknown): pattern-pad vs zone-map-pad h
 
 ## 4. Order and dependencies
 
-Q1 before M1/Q2 (they need the shared home). Q3 touches `animation/` → frame contact sheet not needed (no frame change) but run `fit_guard_test`. Q5/M4 conflict with any test-area lane (03/06/07 perspectives) — give test helpers to one lane. M2 touches `output/` and handlers; coordinate with the output-tooling perspective. Stale-ish: `plans/2026-12-07-consolidation-review/00-overview.md` row 35 lists items now partly done; update its status when Q1/M1/M2 land.
+Q1 before M1/Q2 (they need the shared home). Q3 touches `animation/` → frame contact sheet not needed (no frame change) but run `fit_guard_test`. Q5/M4 conflict with any test-area lane (03/06/07 perspectives) — give test helpers to one lane. M2 touches `output/` and handlers; coordinate with the output-tooling perspective. Stale-ish: `plans/2026-12-07-consolidation-review/00-overview.md@5257d6b5` row 35 lists items now partly done; update its status when Q1/M1/M2 land.
