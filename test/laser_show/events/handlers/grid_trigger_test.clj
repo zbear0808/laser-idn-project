@@ -83,7 +83,7 @@
       (is (= [1 2] (get-in st [:grid :selected-cell])))
       (is (empty? (get-in st [:playback :active-cues])))))
 
-  (testing "a cell filled after it was shown: its preset, stored in a disabled group, plays and stops (plan 10 §7.2)"
+  (testing "a cell filled after it was shown: its preset, stored in a disabled group, plays and stops"
     (let [s0 (show {A {:items [{:type :group :enabled? false :items [P]}]}})]
       (doseq [[source press] (presses A)]
         (testing (name source)
@@ -96,7 +96,7 @@
                    (grid-outcome (pressed s1 press)))
                 "the second press stops it, and doesn't pulse"))))))
 
-  (testing "a name and an empty group aren't a cue: a press only selects the cell (plan 10 §7.3)"
+  (testing "a name and an empty group aren't a cue: a press only selects the cell"
     (let [s0 (show {A {:name "Draft" :items [{:type :group :items []}]}})]
       (doseq [[source press] (presses A)]
         (testing (name source)
@@ -104,7 +104,7 @@
       (is (= s0 (pressed s0 {:event/type :grid/activate-key :key (tg/ck 2 1)}))
           "a momentary press leaves even the selection as it was")))
 
-  (testing "a timeline without clips is a cue: the show's :retrigger restarts it over its own :toggle (plan 10 §7.4)"
+  (testing "a timeline without clips is a cue: the show's :retrigger restarts it over its own :toggle"
     (doseq [[what cue] [["explicit" {:editor-type :timeline :items [] :trigger-mode :toggle}]
                         ["from its tracks" {:tracks [{:id :t :type :track}] :items [] :trigger-mode :toggle}]]
             [source press] (presses A)]
@@ -120,7 +120,7 @@
                   :active-cell K :playing? true :pulse {:id 5}}
                  (grid-outcome s1)))))))
 
-  (testing "a timeline following MIDI timecode: a press selects it, and the timecode starts it (plan 10 §7.4)"
+  (testing "a timeline following MIDI timecode: a press selects it, and the timecode starts it"
     (let [s0 (show {A {:editor-type :timeline :timeline/chase :mtc :items []}})]
       (doseq [[source press] (presses A)]
         (testing (name source)

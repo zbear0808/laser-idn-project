@@ -14,6 +14,10 @@
   "The two faders: 1 Intensity, 2 Morph."
   [:slider-1 :slider-2])
 
+(def slot-names
+  "Each fader's name as Perform's meters write it."
+  {:slider-1 "Intensity" :slider-2 "Morph"})
+
 (def ^:private slot-keys (mapv #(vector :macro %) slots))
 
 (defn fader-values

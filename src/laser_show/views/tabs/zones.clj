@@ -90,7 +90,7 @@
                                                       :style-class ["label-hint"]}]))}}]}))
 
 (defn group-explanation
-  "The sentence under a group's lasers, saying why they are in it (04 §7).
+  "The sentence under a group's lasers, saying why they are in it.
    rig is projector-subs/rig-settings ({:n :middle :split-width}); middle-name the
    middle laser's name when there is one."
   [{:keys [id kind description] group-name :name} {:keys [n middle split-width]} middle-name]

@@ -148,7 +148,7 @@
         (is (= expected (driver/frame-limit idn-driver/driver config)) (str colour "-bit colour, " xy "-bit XY"))))))
 
 (deftest projector-config-test
-  (testing "IDN (01 §5.2), even with no :idn driver registered"
+  (testing "IDN, even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 1 :channel-id 1
                     :output-config (output-config/make-config 8 16)}]
@@ -190,7 +190,7 @@
 
 (deftest config-that-cant-be-built-says-why-test
   (let [error-of #(try (driver/projector-config %) nil (catch clojure.lang.ExceptionInfo e e))]
-    (testing "lane B review fix 7: a :driver-config that isn't a map, refused in words, not merge's ClassCastException"
+    (testing "a :driver-config that isn't a map, refused in words, not merge's ClassCastException"
       (doseq [config ["port=1" [:port 1] 5]]
         (let [error (error-of {:driver :test/stream :driver-config config})]
           (is (= (str "Output driver :test/stream's settings must be a map, not " (pr-str config)) (ex-message error)))
@@ -292,7 +292,7 @@
 (def ^:private host-spec {:key :host :label "Host" :type :host :required? true :summary? true})
 
 (deftest coerce-field-test
-  (testing "01 §5.4's table"
+  (testing "each field type's text read to {:ok v} or {:error sentence}"
     (is (= {:ok 7266} (driver/coerce-field port-spec "7266")))
     (is (= {:error "Port must be 1–65535"} (driver/coerce-field port-spec "99999")))
     (is (= {:error "Host is required"} (driver/coerce-field host-spec "  ")))
@@ -349,7 +349,7 @@
 (deftest clamp-scan-rate-test
   (let [narrow {:capabilities {:scan-rate {:min 5000 :max 30000 :default 40000}}}]
     (is (= [5000 30000 20000 20000] (mapv #(scan-rate/clamp-to-range narrow %) [2000 40000 20000 20000.4]))
-        "an edit is kept in the whole range, its minimum too, as on master: decision 32 leaves edits alone")
+        "an edit is kept in the whole range, its minimum too, as before: an edit is never clamped to the driver's range")
     (is (= [1000 100000] (mapv #(scan-rate/clamp-to-range nil %) [500 200000])) "without one, the core's range")
     (is (= 29999 (scan-rate/clamp-to-range {:capabilities {:scan-rate {:max 29999.7}}} 60000))
         "a fractional bound truncated, as on master, so never above it")

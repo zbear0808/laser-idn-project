@@ -70,7 +70,7 @@
       (is (wired? s :vibe-1 :slider-1))
       (is (wired? s :vibe-2 :slider-1))
       (is (wired? s nil :slider-1)))
-    (testing "invariant 6: fader 2 is wired by nothing until a vibe wires it"
+    (testing "fader 2 is wired by nothing until a vibe wires it"
       (is (not (wired? s :vibe-1 :slider-2)))
       (let [morphed (-> s
                         (tg/with-fx [1 3] size-cell)
@@ -130,7 +130,7 @@
       (is (identical? values (faders/with-faders values {})) "nothing to derive: the same map, no garbage a tick"))))
 
 (deftest tick-inputs-share-one-lookup-test
-  (testing "reactivity plan 27 §7 cases 4 and 5: the meters' levels and the modulators' input values, together"
+  (testing "the meters' levels and the modulators' input values, together"
     (is (= {:faders {:slider-1 0.75}
             :input-values {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.75}}
            (faders/tick-inputs {[:gamepad 0 :trigger-left] 0.75} {[:gamepad 0 :trigger-left] :slider-1})))

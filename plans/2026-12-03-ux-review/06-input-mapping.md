@@ -284,7 +284,7 @@ Kai sets up at home, plays in the dark, and expects the hardware to say what eac
   - **OSC mappings** get Add and Edit, a list that grows with the card, and a Load Defaults that merges instead of replacing.
 - **Size:** M.
 - **Tier:** 2 (a new saved file).
-- **Related:** 05 F20 and M2 (the worker is built, persistence isn't); `plans/2026-12-02-cdj-follow-gaps.md` G1 (the same "retry and say why" pattern).
+- **Related:** 05 F20 and M2 (the worker is built, persistence isn't); `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5` G1 (the same "retry and say why" pattern).
 
 **4. Turn a knob and it moves the parameter: a learnable Control modulator** (IN-3, IN-15, part of IN-13)
 - **Problem:** binding a knob to an effect parameter means typing a channel and CC that Identify reported. The channel is then read off by one, and a fader or knob jumps when it takes over.

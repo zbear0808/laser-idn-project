@@ -102,12 +102,10 @@
         :-fx-padding "2 8"}
 
        ".button.vibe-back-to-show"
-       (assoc header-button :-fx-border-color border-default)
-
-       ".button.vibe-back-to-show.vibe-back-to-show-lit"
-       {:-fx-background-color orange
-        :-fx-border-color text-primary
-        :-fx-text-fill bg-base}
+       (assoc header-button
+              :-fx-background-color orange
+              :-fx-border-color text-primary
+              :-fx-text-fill bg-base)
 
        ".vibe-pad-audience"
        {:-fx-text-fill orange
@@ -202,10 +200,17 @@
        ".vibe-meter"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 10
-        :-fx-padding "8 12"}
+        :-fx-border-color "transparent"
+        :-fx-border-width 3
+        :-fx-border-radius 10
+        :-fx-padding "5 9"}
 
        ".vibe-meter.vibe-meter-off"
        {:-fx-opacity 0.45}
+
+       ".vibe-meter.vibe-meter-learning"
+       {:-fx-border-color orange
+        :-fx-opacity 1}
 
        ".vibe-meter-text"
        {:-fx-text-fill text-primary
@@ -232,6 +237,19 @@
 
        ".vibe-check.vibe-check-done"
        {:-fx-text-fill text-primary}
+
+       ".vibe-add"
+       {:-fx-background-color "transparent"
+        " > .label" {:-fx-background-color green
+                     :-fx-background-radius "4 0 0 4"
+                     :-fx-text-fill text-primary
+                     :-fx-padding "6 14"}
+        " > .arrow-button" {:-fx-background-color green
+                            :-fx-background-radius "0 4 4 0"
+                            :-fx-border-color bg-base
+                            :-fx-border-width "0 0 0 1"
+                            :-fx-padding "6 8"}
+        " > .arrow-button > .arrow" {:-fx-background-color text-primary}}
 
        ".vibe-card"
        {:-fx-background-color bg-interactive
@@ -260,18 +278,6 @@
        ".vibe-swatch.vibe-swatch-selected"
        {:-fx-border-color text-primary
         :-fx-border-width 2}
-
-       ".vibe-energy"
-       {:-fx-background-color "transparent"
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-padding "0 1"
-        :-fx-cursor "hand"}
-
-       ".vibe-editor-now"
-       {:-fx-text-fill blue
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}
 
        ".vibe-check-box"
        {:-fx-text-fill text-primary
@@ -333,35 +339,4 @@
        {:-fx-text-fill red}
 
        ".vibe-lint-mark.vibe-lint-warn"
-       {:-fx-text-fill orange}
-
-       ".vibe-rules"
-       {" > .title" {:-fx-background-color bg-interactive}
-        " > .title > .text" {:-fx-fill text-secondary}
-        " > .content" {:-fx-background-color "transparent"
-                       :-fx-border-color border-default}}
-
-       ".vibe-rule"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 12}
-
-       ".vibe-control-role"
-       {:-fx-text-fill text-primary
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}
-
-       ".vibe-control-keys"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 11}
-
-       ".vibe-control-keys.vibe-control-waiting"
-       {:-fx-text-fill orange
-        :-fx-font-weight "bold"}
-
-       "#vibe-add-morph"
-       {:-fx-padding "2 6"}
-
-       ".vibe-wizard-status"
-       {:-fx-text-fill orange
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}})))
+       {:-fx-text-fill orange}})))

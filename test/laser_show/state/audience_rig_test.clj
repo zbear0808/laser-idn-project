@@ -69,8 +69,8 @@
 (def ^:private golden-file "test/laser_show/state/audience_rig_golden.edn")
 
 (defn record-golden!
-  "Write audience_rig_golden.edn from today's routing. Run once, on the
-   safe-by-default plan's P1 base; no later phase rewrites it."
+  "Write audience_rig_golden.edn from today's routing. Run once; no later
+   change rewrites it."
   []
   (binding [*print-namespace-maps* false]
     (spit golden-file (str (pr-str (audience-rig-now)) "\n"))))

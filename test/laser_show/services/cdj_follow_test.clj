@@ -1,5 +1,5 @@
 (ns laser-show.services.cdj-follow-test
-  "Shows follow the CDJs, end to end (rekordbox plan R5): simulated decks
+  "Shows follow the CDJs, end to end: simulated decks
    (input.djlink-sim) send their events into app state and write their
    positions, the show clock ticks by hand (show-clock/tick!), and its
    published snapshot says which show plays, at which beat, driven by
@@ -78,7 +78,7 @@
   (sim/start! {:dispatch events/event-handler})
   (sim/add-deck! 1 {:track strobe :bpm 128.0 :master? true})
   (is (= sa (get-in (state/get-raw-state) [:backend :djlink :decks 1 :show-id])) "the track found its show")
-  (testing "loaded, paused: dark (Q-6)"
+  (testing "loaded, paused: dark"
     (let [snap (tick-after! 1 0)]
       (is (= {} (:chase-sources snap)))
       (is (empty? (drawn snap)))))
@@ -104,7 +104,7 @@
           p1 (show-time/cue-beats (tick-after! 1 1000) SA)]
       (is (close? (/ (* 1000.0 128.0) 60000.0) (- b1 b0)) "1 s at 0 %: 2.133 beats")
       (is (close? (* 1.06 (- b1 b0)) (- p1 p0)) "1 s at +6 %: 6 % more")))
-  (testing "the master moves to deck 2: its show plays, the first goes dark (Q-1)"
+  (testing "the master moves to deck 2: its show plays, the first goes dark"
     (sim/add-deck! 2 {:track opus :bpm 128.0})
     (sim/seek! 2 30120)
     (sim/play! 2)

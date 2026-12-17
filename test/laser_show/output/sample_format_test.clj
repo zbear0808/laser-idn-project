@@ -68,7 +68,7 @@
   (is (= 0 (sf/scale-xy -1.5 :u12)))
   (is (= 255 (sf/scale-color 3.0 :u8)))
   (is (= 0 (sf/scale-color -0.5 :u16)))
-  (is (= 32767 (encode-one (pt 2.0 0.0) [:x :s16])) "x 2.0 :s16 (01 §2)")
+  (is (= 32767 (encode-one (pt 2.0 0.0) [:x :s16])) "x 2.0 :s16")
   (is (= 65535 (encode-one (pt 0.0 0.0 0.0 1.2 0.0) [:g :u16])))
   (is (= 0 (encode-one (pt 0.0 0.0 0.0 -1.0 0.0) [:g :u16])))
   (testing "E-4: nothing finite throws"
@@ -80,7 +80,7 @@
           (str v)))))
 
 (deftest intensity-is-the-largest-channel-test
-  (is (= 230 (encode-one [0 0 0.2 0.9 0.1] [:i :u8])) "01 §2's example")
+  (is (= 230 (encode-one [0 0 0.2 0.9 0.1] [:i :u8])) "intensity is the largest of r, g and b: 0.9 is 230")
   (is (= 255 (encode-one [0 0 1.0 0.0 0.0] [:i :u8])))
   (is (= 255 (encode-one [0 0 0.0 0.0 2.0] [:i :u8])) "clamped, as the colours are")
   (is (= 32768 (encode-one [0 0 0.1 0.5 0.3] [:i :u16])))
@@ -122,7 +122,7 @@
                 :fields [[:x :u12] [:y :u12] [:r :u8] [:g :u8] [:b :u8] [:i :u8]]}]
     (is (= 8 (sf/bytes-per-point (sf/compile-layout layout))))
     (is (= [0x00 0x08 0xFF 0x0F 0x33 0xE6 0x1A 0xE6] (encode layout [[0.0 1.0 0.2 0.9 0.1]]))
-        "01 §2's frame example"))
+        "12-bit x and y, then r, g, b and i, little-endian"))
   (testing "the same point, big-endian"
     (is (= [0x08 0x00 0x0F 0xFF 0x33 0xE6 0x1A 0xE6]
            (encode {:byte-order :big :fields [[:x :u12] [:y :u12] [:r :u8] [:g :u8] [:b :u8] [:i :u8]]}
@@ -152,7 +152,7 @@
   (let [problems (fn [layout]
                    (try (sf/compile-layout layout) nil
                         (catch clojure.lang.ExceptionInfo e (ex-data e))))]
-    (is (= {:problems ["colour :r can't be signed"]} (problems {:byte-order :big :fields [[:r :s16]]})) "01 §2")
+    (is (= {:problems ["colour :r can't be signed"]} (problems {:byte-order :big :fields [[:r :s16]]})) "a colour is unsigned")
     (is (= {:problems ["colour :g can't be signed" "colour :i can't be signed"]}
            (problems {:byte-order :big :fields [[:x :s16] [:g :s8] [:i :s16]]}))
         "every problem, in order")

@@ -55,9 +55,9 @@
            :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan :projectors/check}
          (set (keys events/effects))))
   (is (not-any? #(contains? events/effects %) [:clipboard/copy-effects :clipboard/paste-effects])
-      "no effect copies or pastes behind the clipboard's handlers (keyboard plan Step 4a)")
+      "no effect copies or pastes behind the clipboard's handlers")
   (is (not (contains? events/effects :clipboard/paste-projector-effects))
-      "a projector chain pastes through the list editor's own clipboard (zones Z0)")
+      "a projector chain pastes through the list editor's own clipboard")
   (is (not (contains? events/effects :timing/calculate-bpm)) "a tap sets the BPM in its own handler's state"))
 
 (deftest gesture-alarm-replacement-and-retirement-test
@@ -760,7 +760,7 @@
 
 (deftest lost-update-check-has-no-exemptions-test
   (testing "the show clock writes app state only through events now, so a write to what
-            its mirror wrote is a lost update like any other (show clock 03 §7, invariant 3)"
+            its mirror wrote is a lost update like any other"
     (isolation/with-system-properties {"laser-show.dev" "true"}
       (fn []
         (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
@@ -785,7 +785,7 @@
   ((#'events/with-fx-event identity) event))
 
 (deftest fx-event-placeholder-test
-  (testing "what the handler sees (UX plan 00 §3, Phase 0)"
+  (testing "what the handler sees"
     (is (= {:name "Balcony"}
            (:updates (seen-by-handler {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
                                        :updates {:name :fx/event} :fx/event "Balcony"}))))

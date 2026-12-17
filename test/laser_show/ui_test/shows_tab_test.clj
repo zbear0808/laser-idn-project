@@ -259,7 +259,7 @@
       (ui/press! robot KeyCode/ENTER)
       (ui/wait-for! #(some? (get-in (st) [:playback :active-cues (shows/play-key one-more)])))
       (ui/wait-for! #(= "▶" (ui/node-text (str "#shows-status-" one-more)))))
-    (testing "Space pauses and resumes the show, not the transport (07 §4.9)"
+    (testing "Space pauses and resumes the show, not the transport"
       (ui/wait-for! #(true? (get-in (st) [:playback :playing?])))
       (ui/press! robot KeyCode/SPACE)
       (ui/wait-for! #(true? (get-in (st) [:playback :active-cues (shows/play-key one-more) :paused?])))

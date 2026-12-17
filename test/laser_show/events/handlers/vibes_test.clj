@@ -29,7 +29,7 @@
       (is (= {} (handlers/handle-event {:event/type :trigger-group/toggle-lock :group-id :g :state s0}))))))
 
 (deftest document-roots-stay-identical-test
-  (testing "invariant 7: HIT and ACCENT leave every document root as it was"
+  (testing "HIT and ACCENT leave every document root as it was"
     (reduce (fn [s event]
               (let [s' (pipeline/run-event s event)]
                 (is (history/document-roots-identical? s s') (pr-str event))
@@ -106,7 +106,7 @@
         s1 (pipeline/run-event s0 (assoc gap :time 50000))]
     (is (= [:vibe-2 :active 50000] [(rt s1 :current) (rt s1 :rotation) (rt s1 :entered-at)])
         "the next vibe, its 45 s from now")
-    (is (= s1 (pipeline/run-event s1 (assoc gap :time 50250))) "invariant 2: the report again, its :from is stale")
+    (is (= s1 (pipeline/run-event s1 (assoc gap :time 50250))) "the report again, its :from is stale")
     (let [three (-> s0
                     (assoc-in [:config :vibes :library :vibe-3]
                               (assoc (get-in s0 [:config :vibes :library :vibe-2]) :id :vibe-3 :name "Build"))
@@ -192,7 +192,7 @@
         s2 (pipeline/run-event s1 {:event/type :vibe/set-auto :auto? false})]
     (is (= [true false] [(rt s1 :auto?) (rt s2 :auto?)]))
     (doseq [s [s1 s2]]
-      (is (history/document-roots-identical? s0 s) "invariant 4: no document root changes")
+      (is (history/document-roots-identical? s0 s) "no document root changes")
       (is (= 0 (pipeline/undo-depth s)) "and there is no undo step")
       (is (false? (get-in s [:project :dirty?]))))
     (testing "New and Open forget it: the saved :mode again"
@@ -262,7 +262,7 @@
                        s0 times)
         by-button (reduce #(pipeline/run-event %1 {:event/type :timing/tap-tempo :time %2}) s0 times)]
     (is (= 120.0 (get-in by-hit [:timing :bpm]) (get-in by-button [:timing :bpm]))
-        "invariant 6: one algorithm, which leaves out the bounce at 1505 for both")
+        "one algorithm, which leaves out the bounce at 1505 for both")
     (is (= (get-in by-button [:timing :tap]) (get-in by-hit [:timing :tap])))))
 
 (defn- mouse
@@ -393,10 +393,10 @@
    [{:event/type :vibe/move :vibe :vibe-2 :to 0} "Reorder Vibes"]
    [{:event/type :vibe/rename :vibe :vibe-1 :name "Calm"} "Rename Vibe"]
    [{:event/type :vibe/set-color :vibe :vibe-1 :color "#1ABC9C"} "Change Vibe"]
-   [{:event/type :vibe/set-energy :vibe :vibe-1 :energy 4} "Change Vibe"]
    [{:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :col 7 :row 0} "Edit Vibe Cues"]
    [{:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :col 0 :row 3} "Edit Vibe Effects"]
    [{:event/type :vibe/set-option :vibe :vibe-1 :role :hit :key :mode :value :gate} "Change Vibe Option"]
+   [{:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :decay :beats 4.0} "Change Vibe Option"]
    [{:event/type :vibe/make-from-rows} "Make Vibes From Rows"]])
 
 (deftest every-edit-event-is-one-undo-step-test
@@ -409,7 +409,7 @@
           (is (= 1 (pipeline/undo-depth s1)))
           (is (= label (history/undo-label (:history s1))))
           (is (true? (get-in s1 [:project :dirty?])))
-          (is (= (get-in s0 [:config :vibes]) (get-in s2 [:config :vibes])) "invariant 1: undo restores the vibes exactly")
+          (is (= (get-in s0 [:config :vibes]) (get-in s2 [:config :vibes])) "undo restores the vibes exactly")
           (is (false? (get-in s2 [:project :dirty?]))))))))
 
 (deftest selection-events-are-not-undoable-test
@@ -420,7 +420,7 @@
     (is (= {:selected :vibe-2 :slot :bed} (get-in s1 [:ui :vibes])))
     (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))
-    (is (history/document-roots-identical? s0 s1) "invariant 1: clicking around the editor makes no undo step")
+    (is (history/document-roots-identical? s0 s1) "clicking around the editor makes no undo step")
     (testing "an unknown vibe or slot changes nothing"
       (is (= s1 (-> s1
                     (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :gone})
@@ -449,7 +449,7 @@
     (is (= (tg/ck 0 0) (get-in (pipeline/run-event s0 {:event/type :vibe/toggle-cell :vibe :vibe-2 :slot :bed :cell [0 0]})
                          [:config :vibes :library :vibe-2 :bed]))
         "or given as :cell")
-    (testing "an effect cell by what it stores: a disabled tree goes in, a named cell with no items doesn't (plan 11 §6)"
+    (testing "an effect cell by what it stores: a disabled tree goes in, a named cell with no items doesn't"
       (let [s (-> s0
                   (tg/with-fx [5 3] {:active? false :items [{:type :group :enabled? false :items [{:effect-id :scale :enabled? false}]}]})
                   (tg/with-fx [6 3] {:name "Old" :items []}))
@@ -600,7 +600,7 @@
           "and Perform's status line, when the vibe switches its FX set on")
       (is (false? (:active? (new-cell (re-entered s1)))))
       (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}))))
-          "Allow audience cells: on at once"))))
+          "Allow audience cues: on at once"))))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -709,7 +709,7 @@
         (is (= (:chains s) (:chains (pipeline/run-event s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
 
 (deftest clear-control-lets-go-of-a-held-role-test
-  (testing "the key that holds HIT is cleared: its release would reach nothing, so HIT lets go now (04 §11)"
+  (testing "the key that holds HIT is cleared: its release would reach nothing, so HIT lets go now"
     (let [hit {:source :midi :channel 0 :note 36}
           accent {:source :midi :channel 0 :note 37}
           s0 (-> (starter)
@@ -729,7 +729,7 @@
           (is (= :pad (rt (pipeline/run-event pad {:event/type :vibe/clear-control :role :hit}) :held :hit :src))))))))
 
 (deftest unticking-allow-audience-stops-what-plays-test
-  (testing "Allow audience cells unticked: an audience cue stops at once, whichever role plays it (03 §10)"
+  (testing "Allow audience cues unticked: an audience cue stops at once, whichever role plays it"
     (let [crowd {:items [{:type :preset :preset-id :circle}] :target :crowd}
           s0 (-> (starter)
                  (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
@@ -979,7 +979,7 @@
         (is (= #{} (let-go undone)) "its release switches B off")))))
 
 (deftest an-operator-press-writes-the-look-touch-test
-  (testing "04 §7.7 with the owner's #30: a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"
+  (testing "a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"
     (let [s0 (pipeline/run-event (starter) {:event/type :vibe/select :vibe :vibe-1})
           touch #(get-in % [:playback :requests :look-touch :id])
           touched? (fn [state event] (not= (touch state) (touch (pipeline/run-event state event))))]

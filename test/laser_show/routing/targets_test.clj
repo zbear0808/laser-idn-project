@@ -1,5 +1,5 @@
 (ns laser-show.routing.targets-test
-  "Targets (zones plan Z4, 06 §4.1, §8.2, §8.5; spec 01 §1, §2): the normal
+  "Targets: the normal
    form, inheriting with where it came from, the tracks' folders, the refs
    a cue can draw to, and what the UI says of a target."
   (:require [clojure.java.io :as io]
@@ -180,7 +180,7 @@
     (is (= #{} (targets/cue-refs {:target :auto/left :items []} nil nil)) "no preset: nowhere")))
 
 (deftest badge-test
-  (testing "06 §8.5's table: each target by short name, a union joined by +, the targets by /"
+  (testing "each target by short name, a union joined by +, the targets by /"
     (doseq [[ts badge tooltip] [[#{:all} nil nil]
                                 [#{:auto/left} {:text "L"} "Left"]
                                 [#{:auto/left :auto/right} {:text "L/R"} "Left · Right"]
@@ -208,7 +208,7 @@
   (is (= "Front (missing)" (targets/ref-name names :front)) "one the show no longer has")
   (testing "a target's text"
     (is (= "Left" (targets/target-text names :auto/left)))
-    (is (= "Left + Right" (targets/target-text names [:auto/left :auto/right])) "§7.3: a union names each ref")
+    (is (= "Left + Right" (targets/target-text names [:auto/left :auto/right])) "a union names each ref")
     (is (= "Left + Graphics" (targets/target-text names [:auto/left :graphics])))
     (is (nil? (targets/target-text names nil)))))
 
@@ -225,7 +225,7 @@
         "a clip beside it still counts")))
 
 (deftest no-zone-refs-in-src-test
-  (testing "invariant 1 of the zone maps removal: no ref in src/ is a zone (:zone/<letter>)"
+  (testing "no ref in src/ is a zone (:zone/<letter>)"
     (let [hits (for [f (file-seq (io/file "src"))
                      :when (.isFile ^java.io.File f)
                      [i line] (map-indexed vector (str/split-lines (slurp f)))
@@ -242,9 +242,9 @@
   (is (= {:target :auto/right :from :steps} (targets/cue-fallback nil :graphics :beams 2 :auto/right))
       "the step's target is the cue's own, before the column's and the show's")
   (is (= {:target nil :from :steps :rest? true} (targets/cue-fallback nil :graphics :beams 2 targets/rest-step))
-      "a rest has no target and doesn't fall through (invariant 4)")
+      "a rest has no target and doesn't fall through")
   (is (= {:target :graphics :from :column :via 2} (targets/cue-fallback nil :graphics :beams 2 nil)) "no steps: as before")
-  (testing "resolve-item passes a rest on, and an item's own target wins over it (invariant 3)"
+  (testing "resolve-item passes a rest on, and an item's own target wins over it"
     (let [rest (targets/cue-fallback nil nil nil nil targets/rest-step)]
       (is (identical? rest (targets/resolve-item nil nil nil rest)))
       (is (= {:target :auto.laser/p2 :from :item} (targets/resolve-item :auto.laser/p2 nil nil rest)))
@@ -257,7 +257,7 @@
                      {:type :preset :id :own :preset-id :square :target :auto.laser/p2}]
              :target-steps stepping}]
     (is (= #{:auto/left :auto/right :auto.laser/p2} (targets/cue-refs cue :graphics :beams))
-        "cue-refs: every row some step lights, on every step, and never the column's or show's (invariant 6)")
+        "cue-refs: every row some step lights, on every step, and never the column's or show's")
     (is (= #{:auto/left :auto/right} (targets/cue-refs (update cue :items pop) nil nil)) "Beams is a row no step lights")
     (is (= #{:crowd :auto.laser/p2} (targets/cue-refs {:items [{:type :preset :id :own :preset-id :square :target :auto.laser/p2}]
                                                        :target-steps {:rows [:crowd] :steps [[] [:crowd]]}}

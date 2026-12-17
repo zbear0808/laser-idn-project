@@ -1,6 +1,6 @@
 (ns laser-show.routing.rig-check
   "Check rig: what to look at before a show, one row per laser and problem,
-   with a fix on each (safe-by-default P4). Pure: problems reads the
+   with a fix on each. Pure: problems reads the
    projectors, the rig order, the test pattern, which lasers were looked at
    this session and whether Stream is on."
   (:require [laser-show.animation.safety :as safety]

@@ -1,6 +1,6 @@
 (ns laser-show.events.safety-guard
   "When an edit may let a live projector's light reach somewhere new, ask
-   first (zones plan Z1, D-28). Shared by the safety zone events and Undo and
+   first. Shared by the safety zone events and Undo and
    Redo.
 
    A projector is outputting while streaming is on and the engines are built

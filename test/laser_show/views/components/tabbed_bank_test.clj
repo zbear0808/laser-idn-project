@@ -22,7 +22,7 @@
                         :item-id :square}}
            (item-button props)
            (item-button (assoc props :drag-kind nil)))))
-  (testing "the click carries the item's id, not its definition: the handler reads that (reactivity plan 17)"
+  (testing "the click carries the item's id, not its definition: the handler reads that"
     (is (not (contains? (:on-action (item-button props)) :item))))
   (testing "with :drag-kind the click event is the same and the button is a drag source"
     (let [b (item-button (assoc props :drag-kind :preset))]

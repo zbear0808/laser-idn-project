@@ -1,11 +1,11 @@
 (ns laser-show.routing.pad-timing-test
-  "When a live press lands (06 §8.4): the window after a beat, and a learned
+  "When a live press lands: the window after a beat, and a learned
    key's press dated by its input."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.pad-timing :as pad-timing]))
 
 (deftest switch-at-test
-  (testing "06 §8.4 at 120 BPM: the window is 0.1 beat, 0.025 bar"
+  (testing "at 120 BPM: the window is 0.1 beat, 0.025 bar"
     (doseq [[beats bar? at] [[16.04 false nil]
                              [16.50 false 17.0]
                              [16.93 false 17.0]

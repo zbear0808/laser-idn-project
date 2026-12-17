@@ -198,7 +198,7 @@
     (midi-clock/reset-decoder!)))
 
 (deftest mmc-command-test
-  (testing "plan §7.5: midi-clj's :data, the bytes after F0, sent to all-call 7F"
+  (testing "midi-clj's :data, the bytes after F0, sent to all-call 7F"
     (doseq [[data commands] [[[0x7F 0x7F 0x06 0x02 0xF7] [:play]]
                              [[0x7F 0x7F 0x06 0x01 0xF7] [:stop]]
                              [[0x7F 0x7F 0x06 0x09 0xF7] [:pause]]
@@ -229,7 +229,7 @@
     (is (nil? (midi/mmc-commands [0x7F 0x7F 0x06 0x02 0x00 0xF7] nil)) "a lone extension prefix")))
 
 (deftest mmc-answers-its-own-id-and-all-call-test
-  (testing "RP-013 §2 Device Identification: a command's device_ID is its destination; 7F is all-call (Q-PR-2-f)"
+  (testing "RP-013 §2 Device Identification: a command's device_ID is its destination; 7F is all-call"
     (is (nil? (midi/mmc-commands [0x7F 0x10 0x06 0x01 0xF7] nil)) "another device's command, with no ID set")
     (is (= [:stop] (midi/mmc-commands [0x7F 0x10 0x06 0x01 0xF7] 0x10)) "this app's configured ID")
     (is (nil? (midi/mmc-commands [0x7F 0x11 0x06 0x01 0xF7] 0x10)) "another ID")
@@ -262,7 +262,7 @@
   (mtc/reset-decoder!))
 
 (deftest mtc-from-the-chosen-input-only-test
-  (testing "Q-PR-2-e: with an MTC input chosen, only its quarter-frames and full-frames reach the decoder"
+  (testing "with an MTC input chosen, only its quarter-frames and full-frames reach the decoder"
     (mtc/reset-decoder!)
     (let [state (atom {:enabled? true :channel-filter nil :connected-devices #{"A" "B"} :mtc-input "B"})
           from-a (midi/create-midi-handler "A" (fn [_]) #(deref state))
@@ -287,7 +287,7 @@
       (mtc/reset-decoder!))))
 
 (deftest clock-from-the-chosen-input-only-test
-  (testing "Q-PR-2-i: with a MIDI Clock input chosen, another input's ticks and commands don't interleave"
+  (testing "with a MIDI Clock input chosen, another input's ticks and commands don't interleave"
     (midi-clock/reset-decoder!)
     (let [state (atom {:enabled? true :channel-filter nil :connected-devices #{"A" "B"} :clock-input "A"})
           from-a (midi/create-midi-handler "A" (fn [_]) #(deref state))

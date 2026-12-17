@@ -1,7 +1,8 @@
 (ns laser-show.timeline.takes-walk-test
   "A seeded walk over a show with takes: passes, comps, splits, moves, trims,
-   deletes and take edits; after every step the show is normalized and R-4,
-   R-5, S-1, span cover and envelope keeping hold (numbered in the checks).
+   deletes and take edits; after every step the show is normalized, lane items
+   stay in their lanes, main-lane content stays backed, a copy keeps its
+   source's target, every lane item is in a span, and envelopes are kept.
    TAKES_FUZZ_SEED=<n> for one seed, TAKES_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is]]
             [clojure.walk :as cwalk]

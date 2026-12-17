@@ -471,7 +471,7 @@
     (is (true? (history/undoable-changed? (doc s) (doc edited))))
     (is (true? (history/persisted-changed? (doc s) (doc edited))))
     (is (= (:vibes (:config s)) (:vibes (:config (history/restore-document edited (doc s))))) "undo brings it back")
-    (testing "what the engine is doing is not a document root (probe v3)"
+    (testing "what the engine is doing is not a document root"
       (is (history/document-roots-identical? s (assoc-in s [:vibe-runtime :current] :vibe-1))))))
 
 (deftest column-targets-are-undoable-test

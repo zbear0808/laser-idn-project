@@ -1,7 +1,6 @@
 (ns laser-show.animation.param-curves-test
   "What a parameter automation curve's points are worth at a beat, and the
-   values of a declared range they stand for (plan
-   2026-12-04-param-automation §7.2, §7.3)."
+   values of a declared range they stand for."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.param-curves :as curves]))

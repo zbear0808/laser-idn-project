@@ -1,7 +1,7 @@
 # Space-time modulation: waves that travel along a shape, Reveal, knobs on a modulator's settings, a delay per laser
 
 **Status:** In progress: S1–S4 landed (S1 `f206ddb9`, S2 `347ec31a`, S3 `8876005e`, S4 `b2778f0b`, deslop `ebc57bf6`); S5 open and unblocked (target-steps P1 is on master, `3ef376a3`)   **Last verified against:** 5ad5a88d
-**Depends on:** none (target-steps P1, which S5 followed, is on master: `3ef376a3`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md:225-231`)
+**Depends on:** none (target-steps P1, which S5 followed, is on master: `3ef376a3`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md@5257d6b5:225-231`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
 

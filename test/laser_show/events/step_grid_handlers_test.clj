@@ -189,7 +189,7 @@
         (is (= (alternate [:graphics :auto/left :auto/right]) (:steps ts)) "8 steps of Alternate")
         (is (= 2.0 (:rate ts)))
         (is (= [0.0 :clock :cue :own] ((juxt :offset :step-on :clock :restart-on) ts)))
-        (is (not (contains? (tg/cue-at s a1) :target)) ":target gone (invariant 1)")
+        (is (not (contains? (tg/cue-at s a1) :target)) ":target gone")
         (is (= "Add Steps" (undo-label s)))
         (is (= 1 (pipeline/undo-depth s)))
         (is (= {:open? true :cue-key a1 :cursor [0 0]} (select-keys (dialog s) [:open? :cue-key :cursor])) "the window opens on them")

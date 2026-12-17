@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.midi-clock-settings-test
-  "Settings → MIDI Clock (protocols plan P2, C3): the three switches and
+  "Settings → MIDI Clock: the three switches and
    the clock's readout. No MIDI input: the readout comes from a written
    [:backend :input :midi :clock], as the show clock's status writes it."
   (:require [clojure.test :refer [deftest is use-fixtures]]

@@ -38,7 +38,7 @@
 
 (defn zone-effect?
   "Is effect-def, a registered effect or a descriptor (registries, without
-   its functions), of :category :zone, a zone-stage effect's (vibe Phase 8)?
+   its functions), of :category :zone, a zone-stage effect's?
    Read from data, so a bank item or a descriptor answers too."
   [effect-def]
   (let [c (:category effect-def)]
@@ -482,7 +482,7 @@
 
 (defn point-effects
   "items without their zone-stage effects (in groups too): the zone stage
-   runs those (zones plan Z5), so the point chain gains no identity stage,
+   runs those, so the point chain gains no identity stage,
    and a replayed look (timeline.replay) never holds one."
   [items]
   (into []

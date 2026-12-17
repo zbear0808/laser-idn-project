@@ -182,7 +182,7 @@
       (is (= {[3 3] (tg/cid 3 3)} (get-in new-state [:grid :cues])))
       (is (= {} (get-in new-state [:chains :effect-chains])))
       (is (= #{:all} (set (keys (:zone-groups new-state))))))
-    (testing "the projectors stay this machine's rig's (D-30): the show had none"
+    (testing "the projectors stay this machine's rig's: the show had none"
       (is (identical? (:projectors current) (:projectors new-state))))
     (testing "session state pointing at the old document is reset"
       (is (= {} (get-in new-state [:playback :active-cues])))
@@ -410,7 +410,7 @@
     (testing "File > New: the notice was about the project that went"
       (is (nil? (get-in (menu/handle {:event/type :file/new-project :force? true :state noticed})
                         [:state :ui :notice]))))
-    (testing "File > Open: the same, and no notice about safety zones: Open never touches them (D-30)"
+    (testing "File > Open: the same, and no notice about safety zones: Open never touches them"
       (is (nil? (get-in (menu/handle {:event/type :file/project-loaded
                                       :file-path test-file
                                       :contents (zip-contents-of document-state)

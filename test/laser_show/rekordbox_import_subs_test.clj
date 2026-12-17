@@ -46,7 +46,7 @@
         [r0 r1] (fx/sub-ctx ctx rekordbox-subs/rekordbox-import-rows)]
     (is (= ["128.00" "10:37" "Matched by ISRC" :matched] [(:bpm r0) (:length r0) (get-in r0 [:status :text]) (get-in r0 [:status :kind])]))
     (is (= {:choice {:show-id u} :name "Strobe"} (:selected r0)))
-    (is (= {:show-bpm 126.0 :track-bpm 128.0} (:tempo r0)) "RK-6: the difference is shown")
+    (is (= {:show-bpm 126.0 :track-bpm 128.0} (:tempo r0)) "the difference is shown")
     (is (= "01:00:00:00" (get-in r0 [:sync :text])))
     (testing "an ambiguous row: no pick, and no show another row has"
       (is (nil? (:selected r1)))

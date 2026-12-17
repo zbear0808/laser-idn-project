@@ -1,10 +1,15 @@
 (ns laser-show.views.tabs.perform-test
-  "The Perform tab's ● REC texts per recording state and count-in, and as descriptions
-   the STEPS row and the playing vibe's audience marks."
+  "The Perform tab's ● REC texts per recording state and count-in, the learn prompt,
+   a meter's menu, and as descriptions the STEPS row and the playing vibe's
+   audience marks."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.test-support.desc :as desc]
             [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
+            [laser-show.views.components.slider-meters :as slider-meters]
+            [laser-show.views.harness :as harness]
             [laser-show.views.tabs.perform :as perform]))
 
 (deftest rec-texts-test
@@ -59,7 +64,7 @@
                (tg/with-cue [0 1] {:items [{:type :preset :preset-id :circle}] :target :crowd})
                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0) (tg/ck 0 1)]))
         allowed (desc/run s0 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})]
-    (testing "Shapes doesn't allow audience cells: its HIT pool's crowd cue never plays"
+    (testing "Shapes doesn't allow audience cues: its HIT pool's crowd cue never plays"
       (let [tree (perform-tab s0)]
         (is (not (desc/visible? tree "vibe-header-audience")))
         (is (not (desc/visible? tree "vibe-pad-hit-audience")))))
@@ -73,3 +78,38 @@
       (let [tree (perform-tab (desc/run allowed {:event/type :vibe/select :vibe :vibe-2}))]
         (is (not (desc/visible? tree "vibe-header-audience")))
         (is (not (desc/visible? tree "vibe-pad-hit-audience")))))))
+
+(deftest learn-prompt-text-test
+  (is (nil? (perform/learn-prompt-text nil nil)) "nothing learning: no prompt")
+  (is (= "Press the key for HIT" (perform/learn-prompt-text {:role :hit} nil)))
+  (is (= "Press the key for ACCENT (2 of 5)"
+         (perform/learn-prompt-text {:role :accent} {:role :accent :step 2 :of 5 :refused nil})))
+  (is (= "Press the key for FLASH (3 of 5) · that key is HIT's already"
+         (perform/learn-prompt-text {:role :flash} {:role :flash :step 3 :of 5 :refused :hit})))
+  (is (= "Move the fader for INTENSITY" (perform/learn-prompt-text {:slot :slider-1} nil)))
+  (is (= "Move the fader for MORPH" (perform/learn-prompt-text {:slot :slider-2} nil))))
+
+(deftest meter-menus-learn-and-add-test
+  (let [state (starter/apply-starter-effects (vibe-starter/state))]
+    (is (= [["vibe-meter-slider-1-learn" "Learn Fader…" false]
+            ["vibe-meter-slider-1-cancel-learn" "Cancel Learning" true]
+            ["vibe-meter-slider-1-clear" "Clear Fader" true]
+            [nil nil false]
+            ["vibe-add-master" "Add master intensity" true]]
+           (harness/context-menu-items state {:fx/type slider-meters/meter :slot :slider-1}))
+        "a new project has its Master: nothing to add")
+    (is (= [["vibe-meter-slider-2-learn" "Learn Fader…" false]
+            ["vibe-meter-slider-2-cancel-learn" "Cancel Learning" true]
+            ["vibe-meter-slider-2-clear" "Clear Fader (MIDI Ch 1 CC 7)" false]
+            [nil nil false]
+            ["vibe-add-morph" "Add Morph to Shapes" false]]
+           (harness/context-menu-items (assoc-in state [:config :input :macro-map] {[:midi 0 7] :slider-2})
+                                       {:fx/type slider-meters/meter :slot :slider-2}))
+        "Morph goes to the vibe that plays")))
+
+(deftest midi-text-test
+  (is (= ["MIDI: APC40 mkII ✓" false] (perform/midi-text {:devices ["APC40 mkII"] :midi-bound? false})))
+  (is (= ["MIDI: A, B ✓" false] (perform/midi-text {:devices ["A" "B"] :midi-bound? true})))
+  (is (= ["MIDI: none connected" true] (perform/midi-text {:devices [] :midi-bound? true}))
+      "something learned from MIDI, and no controller: a warning")
+  (is (nil? (perform/midi-text {:devices [] :midi-bound? false})) "no MIDI wanted: nothing said"))

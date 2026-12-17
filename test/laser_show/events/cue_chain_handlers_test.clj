@@ -298,7 +298,7 @@
         set-target #(get-in (cue-chain/handle (merge {:event/type :cue-chain/set-target :col 0 :row 0 :state stepping} %))
                             [:state :chains :cue-chains (tg/cid 0 0)])]
     (is (= :auto/right (:target (set-target {:target :auto/right}))))
-    (is (not (contains? (set-target {:target :auto/right}) :target-steps)) "a target: the steps go (invariant 1)")
+    (is (not (contains? (set-target {:target :auto/right}) :target-steps)) "a target: the steps go")
     (let [inherit (set-target {:fx/event {:id :inherit :name "Inherit"}})]
       (is (not (contains? inherit :target-steps)) "Inherit too: the cue goes back to inheriting")
       (is (not (contains? inherit :target))))))

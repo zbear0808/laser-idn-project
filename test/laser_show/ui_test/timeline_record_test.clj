@@ -542,7 +542,7 @@
                                       [:value :audience-ids])))]
       (ui/wait-for! #(contains? (canvas-ids) (:id clip)))
       (is (= #{(:id clip)} (ids) (canvas-ids))
-          "a recorded clip whose vibe kept to the lasers but whose target now reaches the crowd is marked (Q-R9), on the lanes canvas"))))
+          "a recorded clip whose vibe kept to the lasers but whose target now reaches the crowd is marked, on the lanes canvas"))))
 
 (deftest ^:os-specific f9-records-test
   (let [robot (ui/robot)

@@ -298,7 +298,7 @@
     (ui/wait-for! #(true? (excluded? :b)))
     (ui/wait-for! #(= "×" (mark "all" :b)))
     (is (= "–" (ui/node-text "#rig-card-number-b")) "no place among the lasers in All")
-    (is (= ["■" "×" "·"] (mapv #(mark "auto-left" %) [:a :b :c])) "the other two fold without it (D-33)")
+    (is (= ["■" "×" "·"] (mapv #(mark "auto-left" %) [:a :b :c])) "the other two fold without it")
     (is (= "■" (mark "each-laser" :b)) "it keeps its own group")
     (ui/click! robot "#rig-cell-all-b")
     (ui/wait-for! #(false? (excluded? :b)))

@@ -146,7 +146,7 @@
       (is (points/numbers-within? 1e-9 [1.0 -1.0] (subvec (first out) 0 2)))
       (is (points/numbers-within? 1e-9 [1.0 1.0] (subvec (peek out) 0 2)))
       (is (< (apply min xs) 0.9) "the middle pulled in: a pincushion pre-warp")
-      (is (points/numbers-within? 1e-3 [0.8846] [(apply min xs)]) "the edge's midpoint, where § 7.1 puts (1, 0)"))))
+      (is (points/numbers-within? 1e-3 [0.8846] [(apply min xs)]) "the edge's midpoint, where the lens puts (1, 0)"))))
 
 (deftest lens-keeps-colours-and-blanks-test
   (let [out (pg-chain pg-frame :lens {:amount -0.15})
@@ -155,7 +155,7 @@
       (is (= (map #(subvec % 2) pg-frame) (dedupe colours))))
     (testing "a blanked point stays blanked, and only lit points are added"
       (is (= 2 (count (filter #(= [0.0 0.0 0.0] %) colours)))))
-    (testing "(1, 1) moved as § 7.1 says, the centre kept"
+    (testing "(1, 1) moved to (0.8235, 0.8235), the centre kept"
       (is (points/numbers-within? 1e-4 [0.8235 0.8235] (subvec (last (filter #(= [0.0 1.0 0.0] (subvec % 2)) out)) 0 2)))
       (is (= [0.0 0.0 0.0 0.0 0.0] (first out))))))
 
@@ -204,7 +204,7 @@
 (deftest grid-warp-moves-points-by-its-mesh-test
   (let [mesh {:cols 3 :rows 3
               :points [[-1.0 -1.0] [0.0 -1.0] [1.0 -1.0] [-1.0 0.0] [0.2 0.0] [1.0 0.0] [-1.0 1.0] [0.0 1.0] [1.0 1.0]]}]
-    (testing "§ 7.4, one point each"
+    (testing "the centre node moved to (0.2, 0): one point each"
       (doseq [[in out] [[[0.0 0.0] [0.2 0.0]] [[0.5 0.5] [0.55 0.5]] [[-0.5 0.0] [-0.4 0.0]]]]
         (is (points/numbers-within? 1e-12 out (subvec (first (pg-chain [(conj in 1.0 1.0 1.0)] :grid-warp {:mesh mesh})) 0 2)))))
     (testing "a long lit line is subdivided, so it bends at the moved node"

@@ -97,16 +97,22 @@
     (doseq [role ["hit" "accent" "flash" "vibe" "blackout"]]
       (ui/assert-visible! (str "#vibe-pad-" role)))
     (ui/assert-text! "#vibe-header-name" "SHAPES")
-    (ui/assert-text! "#vibe-header-energy" "energy ●●○○")
+    (is (nil? (ui/query "#vibe-header-energy")) "no energy dots")
+    (is (nil? (ui/query "#vibe-output")) "the toolbar says whether it streams")
+    (is (not (ui/visible? "#vibe-midi")) "nothing learned from MIDI, no controller: no MIDI line")
+    (is (not (ui/visible? "#re-enable-automation")) "nothing overridden: no Back to show")
     (is (ui/has-style-class? "#vibe-chip-vibe-1" "vibe-chip-current"))
     (ui/assert-visible! "#vibe-chip-vibe-2")
     (ui/assert-text! "#vibe-pad-vibe-now" "→ Lines")
     (ui/assert-text! "#vibe-pad-hit-now" "–")
-    (ui/assert-text! "#vibe-pad-hit-keys" "Right-click to learn a control")
+    (is (not (ui/visible? "#vibe-pad-hit-keys")) "no hint on a pad with no control")
+    (ui/assert-count! ".vibe-pad-keys" 5)
+    (ui/assert-text! "#vibe-learn-hint" "Right-click a pad or fader to learn a control")
+    (ui/assert-visible! "#vibe-learn-all")
     (is (not (ui/visible? "#vibe-banner")))
     (ui/assert-visible! "#preview-panel")
     (is (not-any? #(.isFocusTraversable ^Node %) (ui/query-all ".vibe-pad"))
-        "invariant 7: Space or Enter can never press a pad")))
+        "Space or Enter can never press a pad")))
 
 (deftest hit-pad-hold-plays-then-release-cuts-test
   (let [robot (ui/robot)]
@@ -273,7 +279,7 @@
     (notify-focus! false)
     (is (false? (.isFocused (ui/main-window))))
     (ui/wait-for! #(nil? (rt :held :hit)))
-    (is (= :input (rt :held :accent :src)) "invariant 2: a MIDI hold doesn't end on focus loss")
+    (is (= :input (rt :held :accent :src)) "a MIDI hold doesn't end on focus loss")
     (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
     (is (ui/has-style-class? "#vibe-pad-accent" "vibe-pad-held"))
     (testing "the mouse's late release doesn't let go of a key's hold"
@@ -440,7 +446,7 @@
       (tick!)
       (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity –")
       (ui/assert-text! "#vibe-meter-slider-2-text" "Morph – · not wired")
-      (is (ui/has-style-class? "#vibe-meter-slider-2" "vibe-meter-off") "invariant 6: dimmed, and says so")
+      (is (ui/has-style-class? "#vibe-meter-slider-2" "vibe-meter-off") "dimmed, and says so")
       (is (not (ui/has-style-class? "#vibe-meter-slider-1" "vibe-meter-off")) "a new project's Master wires Intensity")
       (testing "a learned control's value, through the input mapper, drawn from the next tick"
         (fader! :slider-1 0.45)
@@ -448,7 +454,7 @@
         (is (< (Math/abs (- 0.45 (progress "#vibe-meter-slider-1-bar"))) 1e-9))
         (fader! :slider-1 0.0)
         (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 0 %")
-        (is (= 0.0 (progress "#vibe-meter-slider-1-bar")) "invariant 3: dark, and Perform says so"))
+        (is (= 0.0 (progress "#vibe-meter-slider-1-bar")) "dark, and Perform says so"))
       (testing "a Morph in the vibe that plays wires fader 2"
         (events/dispatch! {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size})
         (ui/wait-for! #(not (ui/has-style-class? "#vibe-meter-slider-2" "vibe-meter-off")))
@@ -462,6 +468,29 @@
         (ui/assert-text! "#vibe-meter-slider-2-text" "Morph 100 % · not wired"))
       (finally
         (store/clear-continuous-values!)))))
+
+(defn- pc-bar-fills-meter?
+  [slot]
+  (let [^Region meter (ui/query (str "#vibe-meter-" (name slot)))
+        ^Region bar (ui/query (str "#vibe-meter-" (name slot) "-bar"))]
+    (ui/on-fx-thread #(let [inner (- (.getWidth meter) (.snappedLeftInset meter) (.snappedRightInset meter))]
+                        (and (< 100.0 inner) (< (Math/abs (- inner (.getWidth bar))) 1.0))))))
+
+(deftest meter-bar-fills-its-width-without-a-clock-test
+  (testing "no show clock ticks: the bar follows the meter's width by layout alone"
+    (open-perform! (ui/robot))
+    (ui/set-size! (ui/main-window) 1200 800)
+    (ui/wait-for! #(and (pc-bar-fills-meter? :slider-1) (pc-bar-fills-meter? :slider-2)))
+    (ui/set-size! (ui/main-window) 1500 800)
+    (ui/wait-for! #(and (pc-bar-fills-meter? :slider-1) (pc-bar-fills-meter? :slider-2)))
+    (testing "learning: only its border's colour changes, so the bar keeps its width"
+      (let [width #(ui/on-fx-thread (fn [] (.getWidth ^Region (ui/query "#vibe-meter-slider-1-bar"))))
+            before (width)]
+        (events/dispatch! {:event/type :input/start-learn :target-action {:type :macro :slot :slider-1} :capture :continuous
+                           :document-id (get-in (state/get-raw-state) [:project :document-id])})
+        (ui/wait-for! #(ui/has-style-class? "#vibe-meter-slider-1" "vibe-meter-learning"))
+        (ui/sync-fx!)
+        (is (= before (width)))))))
 
 (deftest meters-say-a-dash-for-an-unbound-slot-test
   (let [robot (ui/robot)
@@ -521,7 +550,7 @@
     (ui/mouse-click! robot "#vibe-pad-hit")
     (ui/wait-for! #(some? (rt :voices :hit)))
     (ui/assert-text! "#vibe-no-output" "NO OUTPUT: press Stream")
-    (is (some? (intent (rt :voices :hit :cell))) "invariant 6: the press plays, into nothing")
+    (is (some? (intent (rt :voices :hit :cell))) "the press plays, into nothing")
     (try
       (testing "Stream with no projector enabled: the banner and the toolbar agree"
         (ui/click! robot "#stream-btn")
@@ -557,7 +586,7 @@
     (ui/assert-text! "#vibe-pad-hit-reactions" "Energy size")
     (is (not (ui/visible? "#vibe-pad-hit-audience")) "Shapes never plays its cue: no badge")
     (is (not (ui/visible? "#vibe-header-audience")))
-    (testing "Allow audience cells ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
+    (testing "Allow audience cues ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
       (fixtures/open-vibes! robot)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(true? (allowed?)))
@@ -615,7 +644,7 @@
     (ui/on-fx-thread #(do (.applyCss button) (str (.getTextFill button))))))
 
 (deftest re-enable-automation-button-test
-  (testing "performance recording 04 §7.7: a FLASH press while a show plays its recorded look lights Back to show; a click puts the show's look back"
+  (testing "a FLASH press while a show plays its recorded look lights Back to show; a click puts the show's look back"
     (let [robot (ui/robot)
           tick! (meter-ticks)
           show-id #uuid "00000000-0000-4000-8000-0000000005f1"
@@ -626,23 +655,22 @@
       (events/dispatch! {:event/type :timeline/play :show-id show-id})
       (open-perform! robot)
       (dotimes [_ 3] (tick!))
+      (is (not (ui/visible? "#re-enable-automation")) "nothing handed back yet: hidden")
+      (ui/press-node! robot "#vibe-pad-flash")
+      (ui/release-node! robot "#vibe-pad-flash")
+      (ui/wait-for! #(do (tick!) (overridden?)))
+      (ui/wait-for! #(ui/visible? "#re-enable-automation"))
       (ui/assert-text! "#re-enable-automation" "Back to show")
-      (is (not (ui/enabled? "#re-enable-automation")) "nothing handed back yet")
-      (let [unlit (back-to-show-fills)]
-        (ui/press-node! robot "#vibe-pad-flash")
-        (ui/release-node! robot "#vibe-pad-flash")
-        (ui/wait-for! #(do (tick!) (overridden?)))
-        (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
-        (ui/wait-for! #(not= unlit (back-to-show-fills)))
-        (is (= (str (Color/web (:bg-base theme/base-colors))) (back-to-show-text-fill))
-            "its text dark on the orange, readable from two metres, as an armed track's on red")
-        (ui/click! robot "#re-enable-automation")
-        (ui/wait-for! #(do (tick!) (not (overridden?))))
-        (ui/wait-for! #(not (ui/enabled? "#re-enable-automation")))
-        (ui/wait-for! #(= unlit (back-to-show-fills)))))))
+      (is (ui/enabled? "#re-enable-automation"))
+      (is (= [(str (Color/web (:orange theme/base-colors)))] (back-to-show-fills)) "lit orange")
+      (is (= (str (Color/web (:bg-base theme/base-colors))) (back-to-show-text-fill))
+          "its text dark on the orange, readable from two metres, as an armed track's on red")
+      (ui/click! robot "#re-enable-automation")
+      (ui/wait-for! #(do (tick!) (not (overridden?))))
+      (ui/wait-for! #(not (ui/visible? "#re-enable-automation"))))))
 
 (deftest meter-says-the-show-value-test
-  (testing "performance recording 04 §7.6: while a playing show's curve drives fader 1, its meter says the show's value; a fader move hands it back"
+  (testing "while a playing show's curve drives fader 1, its meter says the show's value; a fader move hands it back"
     (let [robot (ui/robot)
           tick! (meter-ticks)
           show-id #uuid "00000000-0000-4000-8000-0000000005f1"
@@ -665,7 +693,7 @@
         (fader! 0.6)
         (ui/wait-for! #(do (tick!) (seq (get-in (state/get-raw-state) [:playback :automation]))))
         (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 60 %")
-        (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
+        (ui/wait-for! #(ui/visible? "#re-enable-automation"))
         (finally
           (store/clear-continuous-values!))))))
 
