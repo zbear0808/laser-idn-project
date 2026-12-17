@@ -1,5 +1,5 @@
 (ns laser-show.input.learn-attempt
-  "The learn attempt as plain data (reactivity plan 24): what waits to be
+  "The learn attempt as plain data: what waits to be
    learned ([:ui :input-learn :active]), what it binds, and whether
    Settings can identify a source now. Pure reads, for views and
    subscriptions as well as handlers/input.clj, which writes the attempt;
@@ -39,7 +39,7 @@
 
 (defn source-available?
   "Can Settings identify an input of source (:midi, :osc) now, by the
-   status the device worker reports (reactivity plan 25): MIDI on with an
+   status the device worker reports: MIDI on with an
    input connected, OSC on with its server listening?"
   [state source]
   (case source

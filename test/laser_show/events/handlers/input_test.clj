@@ -73,7 +73,7 @@
       (testing "Stop Server does both the other way: the messages stop at once, then the server"
         (is (= {:request-id (get-in stop [:state :backend :input :osc :requests :server])} (:input/osc-stop stop)))
         (is (= {:event/type :trigger/retire :source :osc} (:dispatch stop))
-            "and what OSC keys hold lets go, as their releases can't come in (reactivity plan 26)")
+            "and what OSC keys hold lets go, as their releases can't come in")
         (is (= {:server-running? true :enabled? false} (select-keys (osc-of (:state stop)) [:server-running? :enabled?])))
         (is (= {:server-running? false :listening-port nil :enabled? false}
                (select-keys (osc-of (:state stopped)) [:server-running? :listening-port :enabled?])))))
@@ -320,7 +320,7 @@
                                        :connected-devices #{}})]
         (is (some? (active (:state asked))) "until the worker says so")
         (is (nil? (active (:state gone))))
-        (is (= {:event/type :trigger/retire :source :midi} (:dispatch gone)) "and its keys still let go (reactivity plan 26)")))
+        (is (= {:event/type :trigger/retire :source :midi} (:dispatch gone)) "and its keys still let go")))
     (testing "OSC stopping ends OSC's only"
       (is (nil? (active (piped osc {:event/type :input/osc-stop-server}))))
       (is (= :midi (:source (active (piped midi {:event/type :input/osc-stop-server}))))))
@@ -364,7 +364,7 @@
              (dissoc (active learning-hit) :learn-id)))
       (let [s1 (captured learning-hit (note 50))]
         (is (= {(note-key 50) hit (note-key 37) accent} (trigger-map s1))
-            "invariant 6: exactly one key bound to HIT, and ACCENT keeps its own")
+            "exactly one key bound to HIT, and ACCENT keeps its own")
         (is (nil? (active s1))))
       (testing "HIT's capture, once ACCENT's learn has started, is another attempt's: nothing"
         (is (= {} (pipe (learning learning-hit accent) (caught learning-hit (note 50))))))
@@ -441,7 +441,7 @@
              (map (comp :done wizard) (butlast (rest steps)))))
       (is (= (zipmap (map note-key [36 37 38 39 40]) (map #(hash-map :type :vibe :role %) [:hit :accent :flash :vibe :blackout]))
              (trigger-map done)))
-      (is (nil? (active done)) "invariant 8: it ends after BLACKOUT, nothing left learning")
+      (is (nil? (active done)) "it ends after BLACKOUT, nothing left learning")
       (is (= ["Learn Control"] (distinct (map :description (get-in done [:history :undo-stack])))))
       (is (= 5 (count (get-in done [:history :undo-stack]))) "one undo step a key")
       (testing "Undo takes a binding back, never an attempt"
@@ -458,7 +458,7 @@
           refused (pipe s1 (caught s1 (note 36)))
           s2 (:state refused)
           s3 (press-key s2 37)]
-      (is (= accent-role (learning-target s2)) "invariant 7: HIT's key pressed for ACCENT: the step waits for another key")
+      (is (= accent-role (learning-target s2)) "HIT's key pressed for ACCENT: the step waits for another key")
       (is (= :hit (:refused (wizard s2))) "and says it is HIT's already")
       (is (= (:queue (wizard s1)) (:queue (wizard s2))) "the same queue")
       (is (not= (:learn-id (active s1)) (:learn-id (active s2))) "a fresh attempt for the same step")
@@ -485,7 +485,7 @@
           s1 (-> s0 (piped (learn-all s0)) (press-key 36))]
       (testing "Cancel, for the attempt it shows"
         (let [s (piped s1 (assoc (cancelled s1) :event/type :vibe/wizard-cancel))]
-          (is (nil? (active s)) "invariant 8")
+          (is (nil? (active s)) "it ends, nothing left learning")
           (is (= {(note-key 36) hit-role} (trigger-map s)) "what was learned stays")
           (testing "and the capture of the cancelled step, if it comes late, binds nothing and starts nothing"
             (is (= {} (pipe s (caught s1 (note 37))))))))
@@ -558,7 +558,7 @@
         (move! 0 1 0.10)
         (move! 0 1 0.31)
         (is (= [:midi 0 1] (:store-key (taken p)))
-            "invariant 9: the first input taken is CC 1's move, not CC 7's wiggle (less than 0.08)")
+            "the first input taken is CC 1's move, not CC 7's wiggle (less than 0.08)")
         (is (= 0.31 (:value (taken p))) "nor CC 1's first value: no movement")
         (is (= (select-keys (active s) [:learn-id :document-id]) (select-keys (sent p) [:learn-id :document-id]))
             "sent with the attempt's identity")
@@ -596,7 +596,7 @@
       (is (= "Learn Fader" (history/undo-label (:history s1))) "one undo step")
       (is (true? (get-in s1 [:project :dirty?])) "a saved, undoable edit")
       (is (= {} (trigger-map s1)) "the trigger map isn't touched")
-      (testing "learning slider-1 again on CC 9 removes CC 1: one source per slot (invariant 5)"
+      (testing "learning slider-1 again on CC 9 removes CC 1: one source per slot"
         (is (= {[:midi 0 9] :slider-1} (macro-map (fader-learned s1 slider-1 9 0.9 0.5)))))
       (testing "slider-2 gets its own; then learned on slider-1's CC, it takes it: a key has one slot"
         (let [s2 (fader-learned s1 slider-2 2 0.0 1.0)]
@@ -660,7 +660,7 @@
       (router/dispatch! (input-events/trigger :gamepad [0 :a] :pressed))
       (router/dispatch! (input-events/note-on :midi 0 37 0.2))
       (move! 0 1 0.1 0.5)
-      (is (= :control-change (:type (taken p))) "invariant 8: notes and buttons never bind a fader; the CC after them does")
+      (is (= :control-change (:type (taken p))) "notes and buttons never bind a fader; the CC after them does")
       (testing "and a note handed to a fader's learn binds nothing, and ends it, saying so"
         (let [s' (captured s (note 36))]
           (is (empty? (macro-map s')))
@@ -679,7 +679,7 @@
           [s p] (armed s0 (start-learn s0 hit-role))]
       (move! 0 1 0.1 0.9 0.0 1.0)
       (router/dispatch! (input-events/note-on :midi 0 36 1.0))
-      (is (= :note-on (:type (taken p))) "probe v6, now pinned: a CC never captures a role's learn; the note after it does")
+      (is (= :note-on (:type (taken p))) "a CC never captures a role's learn; the note after it does")
       (testing "and a CC handed to a role's learn binds nothing, even caught as a fader's learn catches one"
         (let [f0 (shown)
               [fs fp] (armed f0 (start-learn f0 hit-role :capture :continuous))]
@@ -756,7 +756,7 @@
               (is (false? (get-in s [:playback :pulses :hit :held?])))
               (is (= :pad (get-in s [:vibe-runtime :held :accent :src])) "a pad's hold stays: its release still comes")
               (is (= :input (get-in s [:vibe-runtime :held :flash :src]))
-                  "so does a keyboard key's: only MIDI's keys can't let go (reactivity plan 26)"))))))))
+                  "so does a keyboard key's: only MIDI's keys can't let go"))))))))
 
 (deftest a-key-that-loses-its-role-lets-go-test
   (try
@@ -768,7 +768,7 @@
                    (piped {:event/type :vibe/press :role :accent :input-time 1000 :time 1000}))
           cell (get-in held [:vibe-runtime :voices :hit :cell])]
       (is (some? (get-in held [:playback :active-cues cell])))
-      (testing "a learn moves HIT to another key: the key that holds it lets go now (04 §11)"
+      (testing "a learn moves HIT to another key: the key that holds it lets go now"
         (let [s (press-key (learning held hit) 50)]
           (is (= {(note-key 50) hit (note-key 37) accent} (trigger-map s)))
           (is (nil? (get-in s [:vibe-runtime :held :hit])))

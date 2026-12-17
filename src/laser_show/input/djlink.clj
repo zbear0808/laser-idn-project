@@ -24,7 +24,7 @@
   5000)
 
 (def coalesce-ms
-  "How often the worker sends what changed: at most 4 times a second (RK-12)."
+  "How often the worker sends what changed: at most 4 times a second."
   250)
 
 (def players

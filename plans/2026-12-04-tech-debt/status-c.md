@@ -84,7 +84,7 @@ P1's pin commit (`mapper-sends-todays-events-test`, green on today's code), then
 
 | Depends on | Landed? | Evidence |
 |---|---|---|
-| cdj-follow-gaps G1 (phase D only) | **No** | `plans/2026-12-02-cdj-follow-gaps.md`: Status Proposed, As built "Nothing yet"; no retry in `events/handlers/djlink.clj` (grep `dispatch-later`/`retry`: none) |
+| cdj-follow-gaps G1 (phase D only) | **No** | `plans/2026-12-02-cdj-follow-gaps.md@5257d6b5`: Status Proposed, As built "Nothing yet"; no retry in `events/handlers/djlink.clj` (grep `dispatch-later`/`retry`: none) |
 | honest-status P2 (sentences in `devices.clj:146-148`) and P5 (MIDI poll) | No | `plans/2026-12-03-honest-status/00-plan.md` Status Proposed; `devices.clj:107`, `:147` unchanged |
 | item 2.5 (05 M3, the MIDI unplug watch) | No | no commit names 05 M3 or item 2.5 |
 | consolidation 04 #17 (`worker/submit!`) | Not built. It says it belongs "inside plan 08" (`04-timeline-vibes-input.md:208`) | this is what's left of phase A |

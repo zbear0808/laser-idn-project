@@ -1,5 +1,5 @@
 (ns laser-show.routing.target-steps-test
-  "A cue's target steps (target steps plan § 4, § 7): the step clock, the
+  "A cue's target steps: the step clock, the
    cue's own target at a step and its rests, the reach, Fill with…, and the
    words."
   (:require [clojure.string :as str]
@@ -39,7 +39,7 @@
   (target-steps/step ts {:beats {:cue beat :global 99.0} :pulses nil}))
 
 (deftest step-test
-  (is (= [0 1 2 3 4] (mapv #(at-beats plan-steps %) [0.0 0.5 1.0 1.5 2.0])) "§ 7: 2 a beat from the cue's start")
+  (is (= [0 1 2 3 4] (mapv #(at-beats plan-steps %) [0.0 0.5 1.0 1.5 2.0])) "2 a beat from the cue's start")
   (is (= [0 1 1] (mapv #(at-beats (assoc plan-steps :rate 1.0) %) [0.0 1.0 1.5])) "rate 1")
   (is (= 4 (at-beats (assoc plan-steps :offset 4.0) 0.0)) "the offset is steps at the start")
   (is (= -1 (at-beats (assoc plan-steps :rate -2.0) 0.5)) "backwards: negative, target-at wraps it")
@@ -80,7 +80,7 @@
 (deftest target-at-test
   (is (= [:auto/left :auto/right targets/rest-step [:auto/left :auto/right] :auto/left]
          (mapv #(target-steps/target-at plan-steps (at-beats plan-steps %)) [0.0 0.5 1.0 1.5 2.0]))
-      "§ 7 at cue beats 0, 0.5, 1, 1.5, 2: Left, Right, a rest, Left + Right, Left")
+      "at cue beats 0, 0.5, 1, 1.5, 2: Left, Right, a rest, Left + Right, Left")
   (is (= [:auto/left :auto/right] (target-steps/target-at {:rows [:auto/right :auto/left] :steps [[:auto/right :auto/left]]} 0))
       "a step's refs in normal form, whatever the row order")
   (is (= [targets/rest-step [:auto/left :auto/right]] (mapv #(target-steps/target-at plan-steps %) [-2 -1]))
@@ -106,9 +106,9 @@
       (is (= 4 @calls) "new steps: worked out again"))))
 
 (deftest rest-is-rest-test
-  (is (= targets/rest-step (target-steps/target-at plan-steps 2)) "§ 7 step 2 is []: a rest, not nil")
+  (is (= targets/rest-step (target-steps/target-at plan-steps 2)) "step 2 is []: a rest, not nil")
   (is (= {:target nil :from :steps :rest? true} (targets/cue-fallback :all :auto/left :auto/right 0 targets/rest-step))
-      "a rest doesn't fall through to the cue's, the column's or the show's target (invariant 4)")
+      "a rest doesn't fall through to the cue's, the column's or the show's target")
   (is (= {:target :auto/right :from :steps} (targets/cue-fallback :all :auto/left nil 0 :auto/right))
       "a lit step is the cue's own target")
   (is (= {:target :all :from :cue} (targets/cue-fallback :all :auto/left nil 0 nil)) "no steps: as before"))
@@ -118,7 +118,7 @@
   (is (= [:auto/right] (targets/steps-reach {:rows [:auto/left :auto/right :crowd] :steps [[:auto/right] []]}))
       "a row no step lights is no reach")
   (is (= [:crowd] (targets/steps-reach {:rows [:auto/left :crowd] :steps [[] [] [] [:crowd]]}))
-      "one step on the crowd is reach, as on every step (invariant 6)")
+      "one step on the crowd is reach, as on every step")
   (is (= [] (targets/steps-reach {:rows [:auto/left] :steps "x"})) "no steps: none")
   (is (= [] (targets/steps-reach {:rows [] :steps [[:crowd]]})) "a ref that isn't a row never lights"))
 
@@ -222,8 +222,8 @@
 (deftest scatter-sequence-test
   (is (= [:group/c :auto/left :group/c :auto/right :group/d :group/c]
          (mapv #(nth abcd (target-steps/scatter-index % 4 0)) (range 6)))
-      "07 §8.2: C A C B D C for four zones")
-  (testing "Phase 4a's Step :scatter, at step + seed"
+      "C A C B D C for four zones")
+  (testing "Step's :scatter, at step + seed"
     (doseq [n [3 4 5 9 16] seed [0 3 7] k (range 50)]
       (is (= (pulses/step-index :scatter n (+ k seed)) (target-steps/scatter-index k n seed)))))
   (is (= [1 0 1 0] (mapv #(target-steps/scatter-index % 2 1) (range 4))) "two: (step + seed) mod 2")

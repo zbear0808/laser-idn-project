@@ -1,5 +1,5 @@
 (ns laser-show.views.components.target-control-test
-  "The Target menu's rows (zones plan Z4, 06 §7.1), as data: what each scope
+  "The Target menu's rows, as data: what each scope
    offers, which row is ticked, and what each sets."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.targets :as targets]
@@ -38,7 +38,7 @@
     (testing "Inherit says what it inherits and from where, ticked while the level sets nothing"
       (is (= {:kind :inherit :text "Inherit (Left · from column 3)" :checked? true :target nil}
              (first rows))))
-    (testing "the groups in Z2's order, the audience marked; All on its own row"
+    (testing "the groups in the rig's order, the audience marked; All on its own row"
       (is (= {:kind :ref :ref :all :text "All" :checked? false :target :all} (second rows)))
       (is (= "GROUPS" (:text (nth rows 2))))
       (is (= ["Left" "Right" "Center" "Odd" "Even" "Laser 1" "Laser 2" "Crowd Scanning" "Graphics"]

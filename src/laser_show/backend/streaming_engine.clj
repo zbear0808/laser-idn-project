@@ -21,17 +21,17 @@
 (def ^:const DEFAULT_FPS 60)
 
 (def ^:const READY_POLL_US
-  "How often a device-paced driver's :ready? is asked again (01 §1.3)."
+  "How often a device-paced driver's :ready? is asked again."
   500)
 
 (def REOPEN_MS
   "How long the streaming thread waits before it tries a driver's :open
-   again after it threw (01 §1.1)."
+   again after it threw."
   1000)
 
 (def CLOSE_MS
   "How long stopping an engine waits for its driver's :close!, which runs on
-   its own thread (01 §1.1). One that takes longer is logged and left behind."
+   its own thread. One that takes longer is logged and left behind."
   500)
 
 (def ^:const DARK_FRAMES
@@ -83,7 +83,7 @@
 
 (def ^:const PULL_MIN_GAP_MS
   "The least time between two sends to a buffered driver whose queue is
-   known (§1.6a)."
+   known."
   1)
 
 (defn- max-gap-ns
@@ -95,7 +95,7 @@
 (defn create-driver-engine
   "An unstarted engine sending frame-provider's frames through driver. opts:
    :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms, §1.6a)."
+   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]

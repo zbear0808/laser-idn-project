@@ -17,7 +17,7 @@
 (deftest merge-notice-examples-test
   (let [s {:chains {:shows {}} :ui {:notice nil}}
         notice {:id n :text text :level :warning}]
-    (testing "07 §4.1"
+    (testing "a notice merged into a handler's effects: the notice, its timer, and the effects it had"
       (is (= {:state (assoc-in s [:ui :notice] notice) :dispatch-later (clear n)}
              (merged {:state s} s))
           "only state: the notice and its timer")

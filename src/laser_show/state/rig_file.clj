@@ -1,5 +1,5 @@
 (ns laser-show.state.rig-file
-  "The rig as a document of its own (D-30): the projectors, their order,
+  "The rig as a document of its own: the projectors, their order,
    safety zones, calibration and group membership belong to the machine, the
    show is the art. Pure; the file is state.rig-store's. It holds the rig paths
    (rig-paths) and a copy of the groups the rig's lasers are in (group-copy)."
@@ -16,7 +16,7 @@
 
 (def rig-paths
   "The rig's paths in state, domains/document-paths' :owner :rig: what the
-   rig file holds. A show's zip still carries a copy of them (Q-ZR-2)."
+   rig file holds. A show's zip still carries a copy of them."
   (mapv :path rig-rows))
 
 (defn- listed-groups
@@ -28,7 +28,7 @@
 (defn group-copy
   "The rig's copy of the groups its lasers are in: fallback (the previous
    copy) with the show's definitions over it, kept to the groups some laser
-   lists. Membership is the rig's, definitions the show's (spec 01 §12)."
+   lists. Membership is the rig's, definitions the show's."
   ([state] (group-copy state (get-in state [:rig-file :group-copy])))
   ([state fallback]
    (select-keys (merge fallback (:zone-groups state)) (listed-groups state))))
@@ -44,7 +44,7 @@
        (assoc-in state [:rig-file :group-copy] copy)))))
 
 (defn rig-document
-  "The rig file's contents for state (09 §8): {:projectors :virtual-projectors
+  "The rig file's contents for state: {:projectors :virtual-projectors
    :rig :chains {:projector-effects} :zone-groups (the group copy)}."
   [state]
   (reduce (fn [doc path] (assoc-in doc path (get-in state path)))
@@ -88,7 +88,7 @@
 (defn rename-pins
   "state with every pin to one of a show's lasers naming its id here
    (pin-map), wherever refs/replace-refs finds one, so pins follow units, not
-   addresses (S-ZR-5). identical? when nothing is renamed."
+   addresses. identical? when nothing is renamed."
   [state hardware]
   (refs/replace-refs state (into {}
                                  (keep (fn [[s r]] (when (not= s r) [(rig/laser-ref s) (rig/laser-ref r)])))
@@ -178,7 +178,7 @@
                  (:virtual-projectors hardware)))))
 
 (defn set-up-from-show
-  "state with a show's rig as this rig (Set up rig, 09 §7): its lasers at
+  "state with a show's rig as this rig (Set up rig): its lasers at
    pin-map's ids (a new one off, one here keeping its On), its order, middle
    laser and split width; pins-then pins follow. chains: its calibration."
   [state hardware chains pins-then]
@@ -264,7 +264,7 @@
 
 (defn match-report
   "What doesn't fit when a show (hardware.edn, calibration chains) is open
-   on this rig (09 §8): {:file :show-lasers :rig-lasers :groups-without-lasers
+   on this rig: {:file :show-lasers :rig-lasers :groups-without-lasers
    :missing-pins :rig-groups-not-in-show :setup-differs :matched-by-ip :new-lasers}."
   [state hardware chains]
   (let [pins (pin-map state hardware)

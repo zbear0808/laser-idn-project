@@ -38,7 +38,7 @@
 (deftest rig-document-holds-only-rig-paths-test
   (let [state (rigged)
         doc (rig-file/rig-document state)]
-    (testing "the rig file's shape: the four rig paths and the group copy"
+    (testing "the four rig paths and the group copy"
       (is (= #{:projectors :virtual-projectors :rig :chains :zone-groups} (set (keys doc))))
       (is (= (:projectors state) (:projectors doc)))
       (is (= (:virtual-projectors state) (:virtual-projectors doc)))

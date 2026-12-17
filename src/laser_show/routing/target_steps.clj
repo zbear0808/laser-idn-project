@@ -19,7 +19,7 @@
    :step-on :clock :clock :cue :restart-on :own})
 
 (def min-length "The fewest steps." 1)
-(def max-length "The most steps (Z6-Q4 A)." 64)
+(def max-length "The most steps." 64)
 
 (def fill-styles
   "What Fill with… lights: the styles that light places, then Center-out and
@@ -96,7 +96,7 @@
   (cue-timing/finite-in (:offset ts) offset-min offset-max (:offset defaults)))
 
 (defn step-index
-  "The step at t: ⌊offset + rate·t + 1e-9⌋ (vibe Phase 8: the allowance
+  "The step at t: ⌊offset + rate·t + 1e-9⌋ (the allowance
    keeps a Step's 2.9999999999 on step 3). Negative for a backwards rate
    before t's start."
   ^long [offset rate t]

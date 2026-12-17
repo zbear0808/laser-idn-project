@@ -1,7 +1,6 @@
 (ns laser-show.input.djlink-fixtures
   "Data shaped like what the CDJ network owner (laser-show.input.djlink)
-   makes of beat-link's reports, for tests without CDJs (rekordbox plan R4,
-   RK-15): a player's status map, a track's metadata, an !positions entry,
+   makes of beat-link's reports, for tests without CDJs: a player's status map, a track's metadata, an !positions entry,
    a deck as the app keeps it, and the events the owner sends."
   (:require [laser-show.djlink.decks :as decks]
             [laser-show.input.djlink :as djlink]))

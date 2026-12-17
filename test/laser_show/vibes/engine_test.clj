@@ -373,9 +373,9 @@
                  (assoc-in [:vibe-runtime :last-hit-at] 1000)
                  (assoc-in [:playback :pulses :hit] {:id 1 :held? true :src :input}))
              s2)
-          "nothing changes but :problem, HIT's pulse (Phase 4) and :last-hit-at (Phase 6: the phrase gap): nothing plays, the engine holds nothing")
+          "nothing changes but :problem, HIT's pulse and :last-hit-at (the phrase gap): nothing plays, the engine holds nothing")
       (is (= {:event/type :timing/tap-tempo :input-time 1000} (:dispatch (engine/press empty {:role :hit :time 1000})))
-          "and HIT still taps the tempo (Phase 4, V3)")
+          "and HIT still taps the tempo")
       (is (nil? (rt (press s2 :accent 1100) :problem)) "until the next good press"))
     (testing "a flash with neither a cue nor effect cells"
       (is (= {:role :flash :why :empty-pool}
@@ -634,7 +634,7 @@
     (is (and (fx-on? s0 (tg/fk 0 3)) (some? (intent s0 (tg/ck 0 1)))) "vibe-1's look: its FX set and its bed")
     (is (not (fx-on? s1 (tg/fk 0 3))) "its FX set goes off")
     (is (nil? (intent s1 (tg/ck 0 1))) "its bed stops")
-    (is (= [:vibe-2 2000] [(rt s1 :current) (rt s1 :entered-at)]) "the first of :order takes over (01 invariant 9)")
+    (is (= [:vibe-2 2000] [(rt s1 :current) (rt s1 :entered-at)]) "the first of :order takes over")
     (is (and (fx-on? s1 (tg/fk 1 3)) (= (tg/ck 1 1) (rt s1 :voices :bed :cell))) "with its look")
     (is (= (:run hit) (:run (intent s1 (:cell hit)))) "a decaying HIT plays out, as after a switch")
     (testing "the last vibe: its look goes, and nothing is current"
@@ -707,7 +707,7 @@
         (is (not= (:run bed) (:run (intent taken (tg/ck 0 1)))))
         (is (= (intent taken (tg/ck 0 1)) (intent s (tg/ck 0 1))))
         (is (= (tg/ck 1 1) (rt s :voices :bed :cell)))))
-    (testing "Allow audience cells: an audience bed plays only while the vibe allows it"
+    (testing "Allow audience cues: an audience bed plays only while the vibe allows it"
       (let [crowd (-> s0
                       (tg/assoc-cue-in (tg/ck 1 1) [:target] :crowd)
                       (edited 2000 library/set-single :vibe-1 :bed (tg/ck 1 1)))
@@ -802,7 +802,7 @@
       (is (= (update-vals (get-in s0 [:playback :pulses]) :id) (update-vals (get-in state [:playback :pulses]) :id))
           (str role " is no press"))
       (is (not-any? #(:held? (pulse state %)) [:hit :accent :flash]) "it lets go of every hold, as of the engine's")))
-  (testing "invariant 9: no press pulses during E-STOP, nor a vibe change"
+  (testing "no press pulses during E-STOP, nor a vibe change"
     (let [state (press (-> (starter) (tap :accent 900)) :estop 1200)
           s (-> state (press :hit 1300) (press :flash 1310) (press :vibe 1320) (release :vibe 1330)
                 (#(:state (engine/select % {:vibe :vibe-2 :time 1340}))))]
@@ -840,7 +840,7 @@
   (let [linked (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)
         {:keys [state dispatch]} (engine/press linked {:role :hit :time 1000})
         button (fn [s t] (:state (handlers/handle-event {:event/type :timing/tap-tempo :time t :state s})))]
-    (is (nil? dispatch) "invariant 8: with Link sync on the tempo is Link's, not the hits'")
+    (is (nil? dispatch) "with Link sync on the tempo is Link's, not the hits'")
     (is (= :timing/tap-tempo
            (get-in (engine/press (assoc-in linked [:backend :link :link-enabled?] false)
                                  {:role :hit :time 1000}) [:dispatch :event/type]))

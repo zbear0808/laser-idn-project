@@ -210,7 +210,7 @@
     (is (false? (get-in (state/get-raw-state) [:playback :playing?])))))
 
 (deftest vibe-report-is-sent-once-per-interval-test
-  (testing "auto-advance's reports go out with the others (vibe 06 §4): armed with the gap
+  (testing "auto-advance's reports go out with the others: armed with the gap
             past, a tick sends :vibe/advance, at most every 250 ms"
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc-in [:timing :bpm] 120.0)
@@ -293,7 +293,7 @@
               (is (= 10 @renders) (str n " projector(s)")))))))))
 
 (deftest engines-read-no-app-state-test
-  (testing "no engine thread reads app state, whatever its driver: the tick brings everything a frame takes (state integrity 01, invariant 2)"
+  (testing "no engine thread reads app state, whatever its driver: the tick brings everything a frame takes"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
     (let [rec (rd/recording-driver)
@@ -365,7 +365,7 @@
       (is (= [[:p1 nil nil] [:p2 nil nil]] (rig/resolve-ref (:routing s) :all)))
       (is (= [[:p1 nil nil]] (rig/resolve-ref (:routing s) :auto/left)))
       (is (= {:index 1 :scan-rate 25000} (select-keys (get-in s [:routing :outputs :p2]) [:index :scan-rate])))
-      (is (not (contains? (:routing s) :map)) "no map (invariant 2)"))))
+      (is (not (contains? (:routing s) :map)) "no map"))))
 
 (deftest engines-and-preview-compose-each-laser-once-a-tick-test
   (init! {[0 0] (cue :circle)})
@@ -438,7 +438,7 @@
             (is (<= before (or (:wall-ms inputs) -1) after) "the wall clock as the tick was made")))))))
 
 (deftest routing-is-made-before-the-render-test
-  (testing "spec §5's order (Z5 S-3): the routing comes from the tick's state before the render, which finds it made"
+  (testing "the routing comes from the tick's state before the render, which finds it made"
     (init! {[0 0] (cue :circle)})
     (two-lasers!)
     (trigger! 0 0)
@@ -481,7 +481,7 @@
       (is (= [[:p2 nil nil]] (rig/resolve-ref (:routing (show-clock/tick! 33333334)) :auto/left))))))
 
 (deftest column-default-reaches-its-cues-test
-  (testing "zones plan Z4: a cue in a column with a default target draws there, one elsewhere doesn't"
+  (testing "a cue in a column with a default target draws there, one elsewhere doesn't"
     (init! {[2 0] (cue :circle) [3 0] (cue :square)})
     (state/swap-state! #(-> %
                             (assoc-in [:grid :column-targets] {2 :auto/left})
@@ -618,8 +618,7 @@
 
 (deftest app-state-is-quiet-while-a-cue-plays-test
   (testing "2 s of ticks with one cue at 120 BPM, no timecode and no cue too heavy, write app
-            state not once: the beat and the frame stats are in the snapshot (editor-fps A2;
-            61 writes a second before show clock Phase 1, 30 before Phase 3, about 6 before A2)"
+            state not once: the beat and the frame stats are in the snapshot"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
     (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
@@ -689,7 +688,7 @@
 (defn- cue-warnings [] (get-in (state/get-raw-state) [:backend :streaming :cue-warnings]))
 
 (deftest cue-warnings-reach-app-state-test
-  (testing "zones plan Z3: a playing cue too heavy for a laser, at most 4 times a second, rounded"
+  (testing "a playing cue too heavy for a laser, at most 4 times a second, rounded"
     (init! {[0 0] (heavy-cue) [1 0] (cue :circle)})
     (two-lasers!)
     (trigger! 0 0)
@@ -702,7 +701,7 @@
                        :min-fps 20 :scan-rate 25000}}
                (cue-warnings))
             "the heavy cue at its worst laser (both draw it; p1 has the lower index), the light one not at all")
-        (testing "gone once the cue stops (Q-Z3-3 A: while it plays)"
+        (testing "gone once the cue stops"
           (trigger! 0 0)
           (ticks! 20 50000000)
           (is (nil? (cue-warnings))))))))
@@ -748,7 +747,7 @@
   {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}})
 
 (deftest decimate-put-in-a-calibration-chain-moves-the-warning-test
-  (testing "Q-D-2 B: the next warnings count the cue at Decimate's budget on a laser that has one in its calibration chain"
+  (testing "the next warnings count the cue at Decimate's budget on a laser that has one in its calibration chain"
     (init! {[0 0] (heavy-cue)})
     (two-lasers!)
     (trigger! 0 0)
@@ -790,7 +789,7 @@
 
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of
-            cues, zones and global effects (04 §7, invariant 2)"
+            cues, zones and global effects"
     (init! {[0 0] (cue :circle)
             [1 0] (assoc (cue :square) :target :left)
             [2 0] (cue :triangle)})
@@ -850,7 +849,7 @@
                 "and are back at rest a beat later")))))))
 
 (deftest projector-effects-never-see-pulses-test
-  (testing "invariant 4: calibration runs at the first cue's timing with the input values, and no presses"
+  (testing "calibration runs at the first cue's timing with the input values, and no presses"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
     (state/swap-state! assoc-in [:playback :pulses] {:hit {:id 3 :held? false} :vibe {:id 1} :cue {:id 1}})
@@ -1086,7 +1085,7 @@
         (is (= #{:auto/right} (drawn-keys one)))
         (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "Left and Right: one frame under both")
         (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
-      (testing "steps edited while they play show from the next tick (08 invariant 8)"
+      (testing "steps edited while they play show from the next tick"
         (events/event-handler {:event/type :step-grid/open :cue-key (tg/ck 0 0)})
         (events/event-handler {:event/type :step-grid/toggle :cue-key (tg/ck 0 0) :row :auto/right :step 0})
         (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667)))))))))
@@ -1203,7 +1202,7 @@
         (is (pos? full))
         (is (= {} (:faders ref)))
         (is (= once ref-calls)))
-      (testing "§7 case 4: at 0.75, the meter and the cue have it in the same tick"
+      (testing "at 0.75, the meter and the cue have it in the same tick"
         (let [[s calls] (counted-tick! 16666667 raw)]
           (is (= {:slider-1 0.75} (:faders s)) "the meter")
           (is (close? (* 0.75 full) (points/snapshot-brightness s)) "the cue at 0.75 of full")
@@ -1229,7 +1228,7 @@
               [ref] (counted-tick! (next-ns) {})
               full (points/snapshot-brightness ref)]
           (is (pos? full))
-          (testing "§7 case 5: a new show, nothing learned, the store with a stale slot at 0"
+          (testing "a new show, nothing learned, the store with a stale slot at 0"
             (let [[s calls] (counted-tick! (next-ns) stale)]
               (is (close? full (points/snapshot-brightness s)) "the Master at its default: full")
               (is (= [{} "Intensity –"] [(:faders s) (meter s)]) "no fader value: –, not 100 %")

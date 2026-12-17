@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.safety-editor-test
-  "The safety zone editor in the projector panel (zones plan Z1): drag the
+  "The safety zone editor in the projector panel: drag the
    limit, add and remove blocked areas, type the numbers, ask before growing
    a live projector's area, and Identify's reason when it can't run."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -75,7 +75,7 @@
   (is (= [-0.8 -0.8] (subvec (:limit (zone)) 0 2)) "the other edges stayed")
   (testing "the field shows it"
     (ui/wait-for! #(= (format "%.2f" (get-in (zone) [:limit 2])) (ui/node-text "#safety-limit-x1"))))
-  (testing "the drag is one press, one step: Undo puts the edge back, Redo drags it in again (reactivity plan 16)"
+  (testing "the drag is one press, one step: Undo puts the edge back, Redo drags it in again"
     (ui/wait-for! #(nil? (get-in (app-state) [:history :transaction])))
     (is (= ["Change Safety Zone"] (mapv :description (get-in (app-state) [:history :undo-stack]))))
     (let [dragged (get-in (zone) [:limit 2])]

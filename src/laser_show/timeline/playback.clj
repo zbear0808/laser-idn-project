@@ -62,7 +62,7 @@
   (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
 
 (defn chases-djlink?
-  "Does this cue follow the CDJs (rekordbox plan RK-8): the driving deck's
+  "Does this cue follow the CDJs: the driving deck's
    track position when that deck plays its track?"
   [cue]
   (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))

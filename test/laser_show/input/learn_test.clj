@@ -13,7 +13,7 @@
     (doseq [[label attempt event expected]
             [["a note on, for a press" press (input-events/note-on :midi 0 36 1.0) true]
              ["a button, for a press" press (input-events/trigger :gamepad [0 :a] :pressed) true]
-             ["a CC never captures a role's or a pad's learn (probe v6)" press (cc 1 0.9) false]
+             ["a CC never captures a role's or a pad's learn" press (cc 1 0.9) false]
              ["a note off isn't a press" press (input-events/note-off :midi 0 36) false]
              ["a button let go isn't a press" press (input-events/trigger :osc "/hit" :released) false]
              ["observe takes anything from its source" observe (cc 1 0.9) true]
@@ -26,7 +26,7 @@
   (rest (reductions (fn [{:keys [seen]} e] (learn/fader-step seen e)) {:seen {}} events)))
 
 (deftest fader-step-needs-movement-from-a-first-value-test
-  (testing "the doc's example: CC 7 at 0.50, then 0.52, 0.47, 0.55: nothing; CC 1 at 0.10, then 0.31: caught (invariant 9)"
+  (testing "the doc's example: CC 7 at 0.50, then 0.52, 0.47, 0.55: nothing; CC 1 at 0.10, then 0.31: caught"
     (let [results (steps [(cc 7 0.50) (cc 7 0.52) (cc 7 0.47) (cc 7 0.55) (cc 1 0.10) (cc 1 0.31)])]
       (is (= [nil nil nil nil nil [:midi 0 1]] (map :store-key results)))
       (is (= {[:midi 0 7] 0.50 [:midi 0 1] 0.10} (:seen (last results))) "each control's first value, kept")))
@@ -38,7 +38,7 @@
   (testing "an OSC fader on its address and its channel and control: the first key that moved"
     (let [osc #(assoc (input-events/control-change :osc 0 5 %) :path "/fader/1")]
       (is (= [nil [:osc "/fader/1"]] (map :store-key (steps [(osc 0.2) (osc 0.5)]))))))
-  (testing "notes and buttons write no store key, so they never bind a fader (invariant 8)"
+  (testing "notes and buttons write no store key, so they never bind a fader"
     (doseq [e [(input-events/note-on :midi 0 36 1.0) (input-events/note-off :midi 0 36)
                (input-events/trigger :osc "/hit" :pressed) (input-events/trigger :gamepad [0 :a] :pressed)]]
       (is (= {:seen {[:midi 0 1] 0.1} :store-key nil} (learn/fader-step {[:midi 0 1] 0.1} e)) (str (:type e))))))

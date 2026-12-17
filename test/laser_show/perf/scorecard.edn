@@ -1,5 +1,5 @@
-;; The allocation scorecard's baseline (laser-show.perf.scorecard-test, agent
-;; practices review 16 §5): bytes per call, counted in a JVM with escape
+;; The allocation scorecard's baseline (laser-show.perf.scorecard-test):
+;; bytes per call, counted in a JVM with escape
 ;; analysis off, so every run of the same code counts the same. These were
 ;; the same to the byte on macOS arm64 (Homebrew 25.0.5) and Linux x86-64
 ;; (Temurin 25.0.5.1), 2026-12-01, but :calibration and the three
@@ -41,9 +41,8 @@
                   ;; phase 4: the encode-garbage plan's changes)
                   :encode 22554
                   :tick 2910637
-                  ;; One show of four tracks and 200 clips, no takes
-                  ;; (performance recording PR-T §9): counted on macOS arm64
-                  ;; only, 2026-12-04, before T1 changed anything
+                  ;; One show of four tracks and 200 clips, no takes:
+                  ;; counted on macOS arm64 only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
@@ -56,26 +55,26 @@
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (807,915 -> 325,885)
                   :tick-show-param-curves 325885
-                  ;; The same show with three takes a track (PR-T §9): counted
+                  ;; The same show with three takes a track: counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (742,625 -> 650,237: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (640,616 -> 244,284)
                   :tick-show-takes 244284
-                  ;; The plain show with a recording session open (PR-R 02a
-                  ;; §7): counted on macOS arm64 only, 2026-12-04, in the
+                  ;; The plain show with a recording session open:
+                  ;; counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,140,028 -> 792,592: its effects and generators box less)
-                  ;; Lowered by the performance recording audit (R #7),
+                  ;; Lowered by the performance recording audit,
                   ;; 2026-12-05 (792,592 -> 784,517): a quiet recording tick
                   ;; changes only its runtime's :last
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (774,300 -> 476,911)
                   :tick-recording 476911
                   ;; A recorded show replaying, its presses and look under
-                  ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
+                  ;; an FX set: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
                   ;; Raised in P2 (2026-12-04, Apple M1, macOS arm64): the
                   ;; show gains both fader curves, fader 1 below 1.0, so
@@ -88,7 +87,7 @@
                   ;; (1,999,053 -> 743,211: its effects and generators box less)
                   :tick-show 731554
                   ;; The plain show with no session and a 2,000-entry
-                  ;; always-on log (PR-R R2): counted on macOS arm64 only,
+                  ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (719,640 -> 626,485: its effects and generators box less)

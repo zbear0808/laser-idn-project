@@ -517,7 +517,7 @@
     (let [loaded (open (assoc-in saved [:projectors :p :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
                        test-project-file)]
       (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (get-in loaded [:projectors :p :safety]))
-          "and Open never puts it back over this machine's (D-30)"))))
+          "and Open never puts it back over this machine's"))))
 
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 
@@ -608,7 +608,7 @@
 (deftest save-still-writes-the-rig-copy-test
   (let [here (on-a-rig)
         files (persistent/project-files here)]
-    (is (= (:projectors here) (get-in files ["hardware.edn" :projectors])) "the set-up question and the match report read it (Q-ZR-2)")
+    (is (= (:projectors here) (get-in files ["hardware.edn" :projectors])) "the set-up question and the match report read it")
     (is (= (:virtual-projectors here) (get-in files ["hardware.edn" :virtual-projectors])))
     (is (= (:rig here) (get-in files ["hardware.edn" :rig])))
     (is (= (get-in here [:chains :projector-effects]) (get-in files ["content.edn" :chains :projector-effects])))))

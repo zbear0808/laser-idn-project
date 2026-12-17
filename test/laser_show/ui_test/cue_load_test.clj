@@ -44,7 +44,7 @@
         (is (not (ui/visible? "#grid-cell-warning-6-3")))))))
 
 (deftest decimate-that-keeps-the-count-is-named-test
-  (testing "Q-D-4 B: Decimate at its 25 kpps in a 12 kpps laser's calibration chain keeps the cue at 833 points, 14 fps"
+  (testing "Decimate at its 25 kpps in a 12 kpps laser's calibration chain keeps the cue at 833 points, 14 fps"
     (laser!)
     (events/write-state! #(-> %
                               (assoc-in [:projectors :a :scan-rate] 12000)

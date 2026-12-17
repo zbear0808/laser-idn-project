@@ -1,6 +1,6 @@
 # Improvement review 2026-12-03 · 01 · Views, UI and CSS
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
-**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/01-views-ui.md@e842569c` F1–F26; live-performance UX P1–P8 (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md`)
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/01-views-ui.md@e842569c` F1–F26; live-performance UX P1–P8 (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md@5257d6b5`)
 
 Reviewer 01 of six. Scope: `src/laser_show/views/**`, `src/laser_show/css/**`, and how views read `src/laser_show/subs.clj`. Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. Nothing in the repo was changed but this file.
 
@@ -79,7 +79,7 @@ Ordered as `next-plan` ranks: safety and data loss, then bugs with evidence, the
 - A laser's own ref (`:auto.laser/<id>`) already shows what that laser draws, and the cell's picker offers it (`preview.clj:385-423`), but nobody is told. The rig cards' honest thumbnails (`preview.clj:184-331`) are only on the Projectors tab.
 
 **5. The live-performance pain points at HEAD: P1, P2, P4, P6 and P8 unchanged since 2026-11-21**
-**Severity** Med · **Verified** (ran probes 1–3: screenshots at 1000 × 860 and 1200 × 800, compared with `plans/2026-11-21-live-performance-ux/mockups/today/`) · **Headless** yes for every slice below but P1's "next" · **Prior** P1–P8
+**Severity** Med · **Verified** (ran probes 1–3: screenshots at 1000 × 860 and 1200 × 800, compared with `plans/2026-11-21-live-performance-ux/mockups/today/@5257d6b5`) · **Headless** yes for every slice below but P1's "next" · **Prior** P1–P8
 Perform changed in two commits since `979c6c8`, neither visible (`2af0c18f`, `0fe3f454`).
 
 | | At `426648c2` | Smallest slice that eases it (design doc) | Tier |

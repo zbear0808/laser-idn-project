@@ -497,7 +497,7 @@
              [[:macos] mac-x86 true]
              [[:windows [:macos :aarch64]] mac-arm true]]]
       (is (= supported? (addons/supports-platform? platforms platform)) (pr-str platforms platform))))
-  (testing "01 §4.4's table, loaded"
+  (testing "the platform a jar supports, loaded: nil, or the sentence that says where it runs"
     (doseq [[platforms platform error]
             [[nil mac-arm nil]
              [nil windows nil]

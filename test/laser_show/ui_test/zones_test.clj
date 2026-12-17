@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.zones-test
-  "The one Target control (zones plan Z4, 06 §7): the Target chip in the
+  "The one Target control: the Target chip in the
    editors, the grid's badges and column targets, the show's default on the
    Zone Groups tab. What a chip says for a state (where an inherited target
    comes from, the cue editor's footer) is laser-show.views.zones-desc-test's."

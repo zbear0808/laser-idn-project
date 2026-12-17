@@ -35,7 +35,7 @@
 
 (defn decode
   "One datagram as a packet map, `:points` as the wire's integers. A datagram
-   §3.2 can't read (`:short`, `:magic`, `:version`, or `:length` when it isn't
+   LSPS can't read (`:short`, `:magic`, `:version`, or `:length` when it isn't
    24 + 10 × count bytes) has a `:violation` and no `:points`; nothing throws."
   [^bytes b]
   (let [size (alength b)]
@@ -73,7 +73,7 @@
 
 (defn frames
   "The complete frames in `packets` (`{:frame :total :duration-us :points}`), as
-   §3.4's bridge draws them: a frame with a packet lost, out of order or
+   an LSPS bridge draws them: a frame with a packet lost, out of order or
    unreadable is dropped, and CLOSE ends the session."
   [packets]
   (:out
@@ -180,9 +180,9 @@
           (assoc-in st [:building :next] reached))))))
 
 (defn violations
-  "`[{:rule :packet :detail}]` for each way `packets` break §3 on loopback
-   (nothing lost or reordered): L-1 to L-4, the flags, the close packet, and a
-   frame's number, total and duration; `[]` for a clean stream."
+  "`[{:rule :packet :detail}]` for each way `packets` break LSPS on loopback:
+   a packet's size, sequence, header, points and flags, the close packet, and
+   a frame's number, total and duration; `[]` for a clean stream."
   [packets max-packet-bytes]
   (let [max-packet-bytes (long max-packet-bytes)]
     (:out
@@ -213,7 +213,7 @@
       (map-indexed vector packets)))))
 
 (defn reply-bytes
-  "A §3.7 reply: `\"LSPR\"`, version 1, flags 0, two pad bytes, then queued
+  "An LSPS reply: `\"LSPR\"`, version 1, flags 0, two pad bytes, then queued
    points, capacity, scan rate and the last frame number, each a u32."
   ^bytes [{:keys [queued-points capacity-points scan-rate frame]}]
   (let [b (ByteBuffer/allocate 24)]

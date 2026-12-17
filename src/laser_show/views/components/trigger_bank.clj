@@ -33,12 +33,26 @@
       :name "While held (momentary)"
       :description "The cue plays while the control is held down."}]))
 
+(defn fader-label
+  "An input store key learned for a fader as the user knows the control:
+   \"APC40 mkII · Ch 1 CC 7\", \"MIDI Ch 1 CC 7\" (any input), \"OSC /fader/1\",
+   \"OSC CC 5\" (a mapped address), \"Gamepad 1 trigger left\", or the key itself."
+  [[source a b c :as store-key]]
+  (cond
+    (and (= :midi source) (string? a) (number? b)) (str a " · Ch " (inc (long b)) " CC " c)
+    (and (= :midi source) (number? a)) (str "MIDI Ch " (inc (long a)) " CC " b)
+    (and (= :osc source) (string? a)) (str "OSC " a)
+    (= :osc source) (str "OSC CC " b)
+    (and (= :gamepad source) (number? a)) (str "Gamepad " (inc (long a)) " " (str/replace (name b) "-" " "))
+    :else (str store-key)))
+
 (defn binding-label
-  "A trigger-map key as the user knows the control: \"APC40 mkII · Ch 1
-   Note 36\" (\"MIDI Ch 1 Note 36\" for a key with no input), \"OSC /x\",
-   \"Key Space\", or the key itself."
+  "A trigger-map key as the user knows the control: \"APC40 mkII · Ch 1 Note 36\"
+   (\"MIDI Ch 1 Note 36\" with no input), \"OSC /x\", \"Key Space\", a store key
+   (a vector) as fader-label names it, or the key itself."
   [trigger-key]
-  (case (:source trigger-key)
+  (case (when (map? trigger-key) (:source trigger-key))
+    nil (if (vector? trigger-key) (fader-label trigger-key) (str trigger-key))
     :midi (str (if-let [device (:device trigger-key)] (str device " · ") "MIDI ")
                "Ch " (inc (or (:channel trigger-key) 0))
                " Note " (:note trigger-key))
@@ -47,12 +61,10 @@
     (str trigger-key)))
 
 (defn bindings-text
-  "A pad's controls, \"MIDI Ch 1 Note 36 · Key Space\", or empty-hint
-   while it has none."
-  [bindings empty-hint]
-  (if (seq bindings)
-    (str/join " · " (map binding-label bindings))
-    empty-hint))
+  "A control's bindings as the user knows them, \"MIDI Ch 1 Note 36 · Key Space\";
+   \"\" for none."
+  [bindings]
+  (str/join " · " (map binding-label bindings)))
 
 (defn target-bindings
   "A subscription: the trigger-map keys bound to target (learn-attempt/
@@ -64,16 +76,17 @@
        vec))
 
 (defn learn-menu-items
-  "A control's Learn, Cancel Learning and Clear items for target (ids id-prefix-learn,
-   -cancel-learn, -clear): Learn into the open show, Cancel the learn waiting for
-   target, Clear named with its bindings. Every learn menu uses it."
-  [context {:keys [id-prefix noun target bindings clear]}]
+  "Every learn menu's Learn, Cancel Learning and Clear items for target (ids
+   id-prefix-learn, -cancel-learn, -clear): Learn into the open show (with :capture,
+   :continuous for a fader, when given), Cancel target's learn, Clear naming bindings."
+  [context {:keys [id-prefix noun target capture bindings clear]}]
   (let [learn (fx/sub-ctx context input-subs/learn-for-target target)
         document-id (fx/sub-ctx context subs/document-id)]
   [{:fx/type :menu-item
     :id (str id-prefix "-learn")
     :text (str "Learn " noun "…")
-    :on-action {:event/type :input/start-learn :target-action target :document-id document-id}}
+    :on-action (cond-> {:event/type :input/start-learn :target-action target :document-id document-id}
+                 capture (assoc :capture capture))}
    {:fx/type :menu-item
     :id (str id-prefix "-cancel-learn")
     :text "Cancel Learning"
@@ -113,19 +126,6 @@
                  :text "Remove"
                  :style-class "button-danger"
                  :on-action {:event/type :input/remove-trigger :trigger-key trigger-key}}]}))
-
-(defn fader-label
-  "An input store key learned for a fader as the user knows the control:
-   \"APC40 mkII · Ch 1 CC 7\", \"MIDI Ch 1 CC 7\" (any input), \"OSC /fader/1\",
-   \"OSC CC 5\" (a mapped address), \"Gamepad 1 trigger left\", or the key itself."
-  [[source a b c :as store-key]]
-  (cond
-    (and (= :midi source) (string? a) (number? b)) (str a " · Ch " (inc (long b)) " CC " c)
-    (and (= :midi source) (number? a)) (str "MIDI Ch " (inc (long a)) " CC " b)
-    (and (= :osc source) (string? a)) (str "OSC " a)
-    (= :osc source) (str "OSC CC " b)
-    (and (= :gamepad source) (number? a)) (str "Gamepad " (inc (long a)) " " (str/replace (name b) "-" " "))
-    :else (str store-key)))
 
 (defn trigger-bank
   "The Controls dialog's list of a cell's learned controls, its Behavior picker

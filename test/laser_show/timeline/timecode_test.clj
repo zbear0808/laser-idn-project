@@ -5,7 +5,7 @@
 (deftest timecode-examples-test
   (is (= 32.0 (tc/beats->seconds 64.0 120.0)))
   (is (= 64.0 (tc/seconds->beats 32.0 120.0)))
-  (testing "plan §7.3"
+  (testing "seconds as timecode, with drop frames at 29.97"
     (is (= {:h 1 :m 0 :s 5 :f 12 :drop? false} (tc/seconds->tc 3605.5 25)))
     (is (= "01:00:05:12" (tc/format-tc (tc/seconds->tc 3605.5 25))))
     (is (= "00:01:00;02" (tc/format-tc (tc/seconds->tc (/ 1800 29.97) 29.97)))
@@ -39,7 +39,7 @@
       (is (< (Math/abs (- secs (tc/tc->seconds (tc/seconds->tc secs fps) fps))) 1e-6)))))
 
 (deftest seconds->tc-ceil-test
-  (testing "07 §8"
+  (testing "the ceiling: the first frame at or after the time"
     (is (= "00:00:30:00" (tc/format-tc (tc/seconds->tc-ceil 30.0 30))) "a boundary is its own ceiling")
     (is (= "01:05:20:20" (tc/format-tc (tc/seconds->tc-ceil 3920.78 25))))
     (is (= "01:05:20:19" (tc/format-tc (tc/seconds->tc 3920.78 25))) "where the floor stops")

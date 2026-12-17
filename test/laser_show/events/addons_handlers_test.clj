@@ -3,7 +3,7 @@
    puts the drivers' descriptors and the add-ons' statuses into app state,
    which is never saved, undone or counted as an unsaved change; Install
    add-on… (the chooser, the install effect, its notice and the pending
-   list) and Open add-ons folder (02 § D3)."
+   list) and Open add-ons folder."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]

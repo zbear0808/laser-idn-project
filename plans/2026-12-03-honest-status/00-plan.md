@@ -505,7 +505,7 @@ A laser pane's label: "Balcony ▾ · Can't find host" in red, with a dashed bor
 | Settings → MIDI, a lost input's row | ● APC40 [Disconnect] | ● APC40 · Lost [Reconnect] [Forget] (P5) |
 | status bar notice | "Could no…" | at least 360 px: "ux-tour-broken.zip couldn't be opened: it isn't a zip file…" (P2) |
 
-Mockups, styled with the live-performance kit (`plans/2026-11-21-live-performance-ux/mockups/kit.css`): `mockups/h1-grid-degraded-1280.png`, the Grid at 1280 × 800 with the band DEGRADED, both chips, the strip, a failing laser's pane and the notice echo; `mockups/h2-band-states.png`, every band state, the Perform size, the problems list open, the tiles, the empty-scan header and the Controllers line.
+Mockups, styled with the live-performance kit (`plans/2026-11-21-live-performance-ux/mockups/kit.css@5257d6b5`): `mockups/h1-grid-degraded-1280.png`, the Grid at 1280 × 800 with the band DEGRADED, both chips, the strip, a failing laser's pane and the notice echo; `mockups/h2-band-states.png`, every band state, the Perform size, the problems list open, the tiles, the empty-scan header and the Controllers line.
 
 ## 11. Lanes and merge order
 

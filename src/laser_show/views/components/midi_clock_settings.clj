@@ -1,5 +1,5 @@
 (ns laser-show.views.components.midi-clock-settings
-  "Settings' MIDI Clock card (protocols plan P2, Q-PR-0-c): Follow MIDI
+  "Settings' MIDI Clock card: Follow MIDI
    Clock (the BPM follows the incoming clock; it and Link sync exclude each
    other), MIDI Clock transport (Start and Continue play, Stop stops) and
    MMC (Play plays, Stop and Pause stop), all off by default, and what the

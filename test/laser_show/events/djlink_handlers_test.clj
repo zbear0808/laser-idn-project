@@ -1,6 +1,5 @@
 (ns laser-show.events.djlink-handlers-test
-  "The CDJ network's events (events/handlers/djlink.clj, rekordbox plan
-   R4): the switch and its session, what an old session sends, the decks
+  "The CDJ network's events (events/handlers/djlink.clj): the switch and its session, what an old session sends, the decks
    and the deck that drives."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]

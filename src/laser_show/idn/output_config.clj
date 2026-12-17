@@ -54,7 +54,7 @@
     (if (odd? raw) (inc raw) raw)))
 
 (defn normalized->output-xy
-  "A normalized coordinate (-1..1) as a signed output value (§3.4.7):
+  "A normalized coordinate (-1..1) as a signed output value (IDN-Stream §3.4.7):
    ±32767 at 16 bits, ±127 at 8. NaN gives 0. Primitive in and out, so the
    encoder boxes nothing."
   ^long [^double value bit-depth]

@@ -769,7 +769,7 @@
                         :keyframes [{:position 0.0 :params {k v}} {:position 1.0 :params {k v}}]}})
 
 (deftest automated-param-table-test
-  (testing "what a parameter gets"
+  (testing "what a parameter gets: the curve, over a modulator, or its own value"
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7)) clip-ctx))))
     (is (close? 0.5 (:x-scale (params-got (scale-fx {:x-scale {:type :sine :min 0.5 :max 2.0 :period 4}} (envelope :x-scale 0.55))
                                           clip-ctx)))

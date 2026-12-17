@@ -1,0 +1,129 @@
+(ns laser-show.backend.calibration-dark-test
+  "A laser whose calibration or safety zone can't be applied stays dark, and
+   says so: the calibration's output errors, the test pattern, a throw while
+   reporting them, and the status the card shows."
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.calibration]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.backend.multi-engine :as me]
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.routing.rig :as rig]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]))
+
+(defn- calibration-dark-fixture
+  [f]
+  (state/init-state! (domains/build-initial-state))
+  (show-time/reset-runtime!)
+  (output-errors/clear!)
+  (try (f)
+       (finally
+         (output-errors/clear!)
+         (show-time/reset-runtime!))))
+
+(use-fixtures :each calibration-dark-fixture)
+
+(def ^:private dark-frame
+  [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
+
+(def ^:private unknown-item
+  {:id #uuid "00000000-0000-0000-0000-0000000000d1" :effect-id :acme/keystone :enabled? true :params {}})
+
+(def ^:private unknown-message
+  "Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark")
+
+(defn- error-message
+  [k id]
+  (get-in (output-errors/snapshot) [[k id] :message]))
+
+(defn- dark-snapshot
+  [& {:keys [playing?]}]
+  (let [s (state/get-raw-state)]
+    {:tick 1 :at-ns (System/nanoTime) :playing? playing?
+     :cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]]}}]
+     :projector-ctx nil :preview (delay nil)
+     :routing (rig/routing (rig/routing-inputs s))
+     :engine-inputs (me/engine-inputs s (System/currentTimeMillis))}))
+
+(defn- lit-count
+  [frame]
+  (count (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) frame)))
+
+(deftest emptying-the-chain-clears-its-errors-test
+  (let [apply-projector-effects #'me/apply-projector-effects]
+    (is (= [] (apply-projector-effects dark-frame :proj-a [unknown-item] {:time-ms 0 :bpm 120.0})))
+    (is (= unknown-message (error-message :projector-effects :proj-a)))
+    (output-errors/report! [:calibration :proj-a] "Corner pin skipped")
+    (testing "the unknown effect deleted, the chain empty: drawn, and neither error stays"
+      (is (= dark-frame (apply-projector-effects dark-frame :proj-a [] {:time-ms 0 :bpm 120.0})))
+      (is (nil? (error-message :projector-effects :proj-a)))
+      (is (nil? (error-message :calibration :proj-a))))))
+
+(deftest an-unknown-calibration-effect-darkens-the-test-pattern-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {})
+                          (assoc-in [:projector-ui :calibrating-projector-id] :p)))
+  (is (pos? (lit-count (me/projector-frame :p (dark-snapshot)))) "the pattern lights with no calibration")
+  (state/swap-state! assoc-in [:chains :projector-effects :p :items] [unknown-item])
+  (let [out (me/projector-frame :p (dark-snapshot))]
+    (is (zero? (count out)) "neither its content nor its zone outline lights")
+    (is (= unknown-message (error-message :projector-effects :p)))))
+
+(deftest a-throw-while-reporting-goes-dark-test
+  (state/swap-state! assoc-in [:projectors :p] {})
+  (with-redefs-fn {#'me/report-skips! (fn [_ _] (throw (ex-info "report failed" {})))}
+    (fn []
+      (testing "the show"
+        (is (= [] (me/projector-frame :p (dark-snapshot :playing? true))))
+        (is (= "report failed" (error-message :safety :p))))
+      (output-errors/clear!)
+      (testing "the test pattern"
+        (state/swap-state! assoc-in [:projector-ui :calibrating-projector-id] :p)
+        (is (= [] (me/projector-frame :p (dark-snapshot))))
+        (is (= "report failed" (error-message :safety :p)))))))
+
+(deftest a-skipped-effect-without-a-name-is-named-by-its-id-test
+  (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters []
+                             :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "fails" {})))))})
+  (swap! effects/!effect-registry update :test-nameless-fails dissoc :name)
+  (try
+    (#'me/apply-projector-effects dark-frame :proj-a
+                                  [{:id (random-uuid) :effect-id :test-nameless-fails :enabled? true :params {}}]
+                                  {:time-ms 0 :bpm 120.0})
+    (is (= "test-nameless-fails skipped" (error-message :calibration :proj-a)))
+    (finally
+      (swap! effects/!effect-registry dissoc :test-nameless-fails))))
+
+(deftest config-errors-test
+  (testing "nothing that keeps it dark"
+    (is (= {} (me/config-errors nil nil :p)))
+    (is (= {} (me/config-errors {:limit [-0.5 -0.5 0.5 0.5]} [] :p))))
+  (testing "a zone that can't be read"
+    (is (= [[:safety :p]] (keys (me/config-errors {:limit [-0.5 -0.5 0.5 0.5] :blocks []} nil :p))))
+    (is (string? (get-in (me/config-errors {:limit [0.5 0.5 0.5 0.5]} nil :p) [[:safety :p] :message]))))
+  (testing "an enabled unknown calibration effect"
+    (is (= {[:projector-effects :p] {:message unknown-message}}
+           (me/config-errors nil [unknown-item] :p))))
+  (testing "a disabled one, alone or in a disabled group, plays nothing and keeps nothing dark"
+    (is (= {} (me/config-errors nil [(assoc unknown-item :enabled? false)] :p)))
+    (is (= {} (me/config-errors nil [{:type :group :enabled? false :items [unknown-item]}] :p))))
+  (testing "both"
+    (is (= #{[:safety :p] [:projector-effects :p]}
+           (set (keys (me/config-errors {:blocked :all} [unknown-item] :p)))))))
+
+(deftest status-reads-what-keeps-a-laser-dark-from-its-settings-test
+  (let [state {:projectors {:p {:safety {:limit [0.5 0.5 0.5 0.5]}} :q {}}
+               :chains {:projector-effects {:q {:items [unknown-item]}}}}
+        streamed {:stats {:frames-sent 0 :draw-fps 0.0 :last-attempt-ns 0 :opening-since-ns nil}
+                  :driver-status nil :busy? false :running? true :thread :alive}
+        status (fn [id errors]
+                 (output-runtime/projector-status streamed (output-runtime/status-errors state errors id) id 0))]
+    (testing "idle, no frame drawn: still an error"
+      (is (= {:state :error :kind :safety} (select-keys (status :p {}) [:state :kind])))
+      (is (= {:state :error :error unknown-message} (status :q {}))))
+    (testing "an error the engine reported comes first"
+      (is (= "drawn" (:detail (status :p {[:safety :p] {:message "drawn"}})))))
+    (testing "a laser whose settings are fine"
+      (is (= {:state :starting} (status :r {}))))))

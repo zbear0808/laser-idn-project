@@ -1,5 +1,5 @@
 (ns laser-show.views.components.djlink-settings
-  "Settings' CDJ network (Pro DJ Link) section (rekordbox plan R4): the
+  "Settings' CDJ network (Pro DJ Link) section: the
    switch, the connection's status and what went wrong, the decks on the
    network, and the latency setting. The connection is
    laser-show.input.djlink's; this shows [:config :djlink] and
