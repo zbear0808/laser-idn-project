@@ -1,12 +1,12 @@
 # Buffered output: a pull engine for FIFO DACs
 
-**Status:** In progress: Phases 0-1 built on `buffered-output/engine` (2026-12-16)   **Last verified against:** 416d1619
+**Status:** Done for the host side: Phases 0-4 built (2026-12-16); hardware checks open   **Last verified against:** 1bace63d
 **Depends on:** none   **Supersedes:** none   **Related findings:** brief-plans.md (reviewer reports, 2026-12-15)
 
 The two add-on plans (FB4/FB3, ILW) follow the contract in §7.1. This plan owns it.
 
 ## Start here
-Phases 0 and 1 are built (see "As built (Phases 0-1)" at the end). Next: Phase 2 (lane `lead`: `:lead-ms` in the projector doc, read live by the engine) and Phase 3 (lane `lsps`), in parallel, then Phase 4 (lane `lifecycle`: the walk steps §8.3 and the TLA+ model §8.4, which the new `:buffer-state`/`:session-info` calls now make due).
+Nothing is left to build on the host side: Phases 0-3 are on master, and Phase 4 is the §8.3 walk steps (on master) and the §8.4 model (branch `buffered-output/lifecycle`; see "As built (Phase 4)"). The add-ons that follow §7.1 landed in their repos: pangolin ac3bb0f, ildawave 17e7d23. What needs hardware stays in their checklists and `plans/2026-11-25-manual-checks.md`. The model's new findings (FV3's and FV4's new paths, FV11, FV12) are tier-2 fixes of their own, each starting from its replay; none is in this plan.
 
 ## 1. Current behaviour (file:line)
 
@@ -324,3 +324,11 @@ Branch `buffered-output/lead`, from 4a0afb5c.
 
 ## As built (integration: walk C-13 race)
 - An interrupt during `stop-all!` no longer ends an engine's join: `join-within` waits to its bounded deadline and the interrupt is set again after, so no session closes under its dark tail (walk seeds 157, 178, 78, 79, 86, 196). `pull-underrun-counts-each-drain-once-test` keeps the fake queue non-empty outside its forced window (10 of 10 runs green). `OUTPUT_WALK_SEEDS=200` green.
+
+## As built (Phase 4)
+Branch `buffered-output/lifecycle`, from 1bace63d. The §8.3 walk steps (`:c` on a FIFO, `throw-`/`block-`/`nan-buffer-state`, `edit-lead`) were already on master; this lane did §8.4.
+- `OutputEngine.tla` describes `pull-loop`: `PullSeesRunning`, `LoopBufferState` and its return or throw, `BufferStateReturns` choosing a send or a park (`pull-step`, the room skip and its drain park, an unknown queue paced like push, the keepalive); `:session-info` once after `:open`; `send-provided!`'s `@running?` before each send (`SendSeesRunning`, `SendSkipped`) in both loops. The tail asks nothing first, so `DarkReady` has no pull twin. Driver kinds: push, device-paced or buffered, each with or without `:session-info`.
+- Deviation: `LoopReady`, `OnError` and `DarkReady` are now split into start and return. With the send guarded, the fused calls' pre-states gave a shortest P2a trace the code can't take (a `:ready?` starting after the close). `SendRecovery` and `StatusCall` stay fused (Left out).
+- New invariants `DarkAfterBufferStateThrew`, `NoSessionInfoAfterClose`, `NoBufferStateAfterClose`. `clj -M:tlc .agents/skills/verify-output-lifecycle` exits 1, every row as recorded. Before the change it was 1 too, on a model that no longer matched the code.
+- Recorded cells moved, each one replayed (`clj -M:mac-arm:test:fv-replay`): the P1 rows and P2d gain the new steps (same findings). P2a: 44cf96d0 closed the lit-send path, and the next path is a slow `:on-error` followed by `recover!`'s `[]` after `:close!` (FV3, `replays/fv3.clj`). P2b: a slow tail `:ready?` followed by `[]` after `:close!` (FV4). New findings: FV11 (`:session-info` after `:close!` when `:open` returns as the join runs out, since cb1b9d37) and FV12 (FV9 for `:buffer-state`). `NoBufferStateAfterClose` holds, and turns red in 12 steps once a park comes before the call.
+- Sync moved to cee7a22c, in a commit of its own. `docs-test` and `comments-test` are green, and kondo is clean.
