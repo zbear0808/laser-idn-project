@@ -4,6 +4,7 @@
    ops, no JavaFX."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.timeline.model :as model]
+[laser-show.timeline.takes :as takes]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]))
 
 (def ^:private show-id :s1)
@@ -44,7 +45,7 @@
       (is (nil? (sent desc id typed)) (str id " sends nothing for " (pr-str typed))))
     (is (nil? (sent timeline "timeline-tempo-bpm" "120")) "the value it shows already")
     (is (= {:op :set-loop :start 0.0} (:op (sent timeline "timeline-loop-start" "-3"))) "below its floor: the floor")
-    (is (= {:op :set-loop :duration model/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
+    (is (= {:op :set-loop :duration takes/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
     (is (= {:op :set-length :beats 24.0 :snap? false} (:op (sent timeline "timeline-length" "24"))))
     (is (= {:op :set-tempo :bpm 128.0} (:op (sent timeline "timeline-tempo-bpm" "128"))))))
 
@@ -61,8 +62,8 @@
         :items [{:id :p :type :press :role :hit :track-id :t1 :timeline/start 9.0 :timeline/duration 0.5}
                 {:id :c :type :automation :slot :slider-1 :name "Intensity" :track-id :t1 :timeline/start 9.0 :timeline/duration 4.0}
                 {:id :b :type :blackout :track-id :t1 :timeline/start 9.0 :timeline/duration 1.0}]})
-      (model/add-take :t1 {:id :k1 :span [0.0 8.0]
-                           :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]})))
+      (model/apply-op {:op :add-take :track-id :t1 :take {:id :k1 :span [0.0 8.0]
+                           :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]}})))
 
 (deftest selection-target-kinds-test
   (doseq [[id kind] [[:p :press] [:c :automation] [:b :blackout] [:v1 :clip]]]

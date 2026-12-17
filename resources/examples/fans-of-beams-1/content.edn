@@ -1,0 +1,64 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {#uuid "63756500-0000-0000-0000-000000001773"
+   {:items
+    [{:id #uuid "cf553015-e590-3db7-b5a6-3a8b69abd03a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "59cd25c1-c6fd-3269-b015-339af9452d0e",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max -0.0,
+          :period 8.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "f6da93e2-2545-3720-b3c9-86eaab143e0b",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.00392156862745098, :green 0.0, :blue 0.0},
+        :keyframe-modulator
+        {:repeats 3.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.8999999761581421,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:red 0.9999999999990039,
+            :green 0.999999999999,
+            :blue 0.999999999999}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :point-index}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.3799999988078707,
+       :num-points 201}}],
+    :name "Spinning Dash"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}

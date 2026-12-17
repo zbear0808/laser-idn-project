@@ -6,7 +6,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -17,9 +17,12 @@
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.visual-editors.timeline.drop :as drop])
-  (:import [javafx.css PseudoClass]
+  (:import [javafx.application Platform]
+           [javafx.beans.value ChangeListener]
+           [javafx.css PseudoClass]
            [javafx.event EventHandler EventType]
            [javafx.scene Node]
+           [javafx.scene.control TextField]
            [javafx.scene.input DragEvent KeyCode KeyEvent MouseButton MouseEvent TransferMode]
            [javafx.scene.layout Region]
            [javafx.scene.shape Rectangle]))
@@ -141,20 +144,54 @@
               (conj {:fx/type :separator-menu-item}
                     (delete-item show-id r)))}))
 
+(defn- rename-done!
+  [^TextField field]
+  (.put (.getProperties field) ::done true))
+
+(defn- rename-commit!
+  [^TextField field]
+  (rename-done! field)
+  (let [{:keys [commit! close!]} (.getUserData field)]
+    (commit! (.getText field))
+    (close!)))
+
+(defn- rename-cancel!
+  [^TextField field]
+  (rename-done! field)
+  ((:close! (.getUserData field))))
+
+(defn- rename-blur!
+  [^TextField field]
+  (when-not (.get (.getProperties field) ::done)
+    (if (= (.getText field) (:text (.getUserData field)))
+      (rename-cancel! field)
+      (rename-commit! field))))
+
 (defn- rename-field
   [id text swap-state commit!]
-  {:fx/type :text-field
-   :id id
-   :text text
-   :style-class ["text-field" "tl-header-name-input"]
+  {:fx/type fx/ext-on-instance-lifecycle
    :h-box/hgrow :always
-   :on-action (fn [^javafx.event.ActionEvent e]
-                (commit! (.getText ^javafx.scene.control.TextField (.getSource e)))
-                (swap-state assoc :renaming-id nil))
-   :on-key-pressed (fn [^KeyEvent e]
-                     (when (= KeyCode/ESCAPE (.getCode e))
-                       (.consume e)
-                       (swap-state assoc :renaming-id nil)))})
+   :on-created (fn [^TextField field]
+                 (Platform/runLater
+                   (fn []
+                     (.requestFocus field)
+                     (Platform/runLater #(.selectAll field))))
+                 (.addListener (.focusedProperty field)
+                   (reify ChangeListener
+                     (changed [_ _ _ focused?]
+                       (when-not focused?
+                         (rename-blur! field))))))
+   :desc {:fx/type :text-field
+          :id id
+          :text text
+          :style-class ["text-field" "tl-header-name-input"]
+          :user-data {:text text :commit! commit! :close! #(swap-state assoc :renaming-id nil)}
+          :on-action (fn [^javafx.event.ActionEvent e]
+                       (rename-commit! (.getSource e)))
+          :on-key-pressed (fn [^KeyEvent e]
+                            (when (= KeyCode/ESCAPE (.getCode e))
+                              (.consume e)
+                              (rename-cancel! (.getSource e))))}})
 
 (defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
@@ -263,9 +300,7 @@
    :h-box/hgrow :always
    :min-width 0})
 
-(defn re-enable-button
-  "A Re-Enable Automation button, lit (.tl-re-enable-lit) while lit?, else disabled, so
-   a refused click leaves it as the state says."
+(defn- re-enable-button
   [{:keys [id lit? style-class size tooltip on-action]}]
   {:fx/type :button
    :id id
@@ -282,7 +317,7 @@
    of the show's effects a hand moves, a track armed or not. Session state, kept over
    New and Open, never saved."
   [{:keys [fx/context]}]
-  (let [on? (boolean (:automation-arm? (fx/sub-ctx context subs/recording-settings)))]
+  (let [on? (boolean (:automation-arm? (fx/sub-ctx context timeline-subs/recording-settings)))]
     {:fx/type :toggle-button
      :id "timeline-automation-arm"
      :style-class ["toggle-button" "tl-toggle" "tl-automation-arm"]
@@ -510,8 +545,8 @@
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
                      :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
                      :menu-ctx (target-control/menu-context context)
-                     :armed (fx/sub-ctx context subs/armed-tracks show-id)
-                     :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]
+                     :armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
+                     :recording? (= show-id (:show-id (fx/sub-ctx context timeline-subs/recording-status))))]
     {:fx/type :v-box
      :style-class "tl-header-column"
      :children
@@ -520,7 +555,7 @@
        :children [{:fx/type :label :text "TRACKS" :style-class "tl-section-label"}
                   {:fx/type :region :h-box/hgrow :always}
                   {:fx/type automation-arm-toggle}
-                  (let [overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))]
+                  (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
                     (re-enable-button
                      {:id "timeline-re-enable-automation" :lit? overridden?
                       :style-class ["button" "tl-icon-button"] :size 11

@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.drag-preview-test
   "A visual editor's drag preview is what its event's handler stores: the
-   canvas draws the drag at once (editor-fps B2), and the value it shows is
+   canvas draws the drag at once, and the value it shows is
    the value the edit commits. Each canvas's on-drag is called as
    interactive-canvas would, then its :dispatch runs through the event
    pipeline."
@@ -9,12 +9,14 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.test-support.grid :as tg]
+            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
-            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas])
+            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene.input MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000b2")
@@ -62,7 +64,9 @@
   (testing "scale, uniform: both axes, as stored, clamped where the handle passes the centre"
     (let [opts (opts-of scale-canvas/scale-canvas {:width 280 :height 280 :margin 30 :pick-radius 15
                                                    :x-scale 1.0 :y-scale 1.0 :uniform? true
-                                                   :on-scale-change (assoc address :event/type :chain/update-scale-params)})
+                                                   :on-scale-change (assoc address :event/type :chain/update-spatial-params
+                                                                           :point-id :scale
+                                                                           :param-map {:scale {:x :x-scale :y :y-scale}})})
           s (state-with {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0 :uniform? true}})
           handle (first (for [x (range 0 280 2) y (range 0 280 2)
                               :let [p ((:on-press opts) x y MouseButton/PRIMARY (:value opts) {})]
@@ -73,6 +77,31 @@
         (let [{:keys [preview-value dispatch]} (drag opts handle to)
               {:keys [x-scale y-scale]} (:params (stored s dispatch))]
           (is (= preview-value {:x x-scale :y y-scale}) (str to))))))
+  (testing "bend: the amount and squareness it shows are the ones stored, clamped past their ranges"
+    (let [opts (opts-of bend-canvas/bend-canvas {:width 280 :height 280 :pick-radius 15 :amount 0.5 :squareness 0.0
+                                                 :bounds {:amount [-2.0 2.0] :squareness [-1.0 1.0]}
+                                                 :on-bend-change (assoc address :event/type :chain/update-spatial-params
+                                                                        :point-id :bend
+                                                                        :param-map {:bend {:x :squareness :y :amount}})})
+          s (state-with {:effect-id :bend :params {:amount 0.5 :squareness 0.0}})
+          k (/ 140.0 1.3)
+          px (fn [[wx wy]] [(+ 140.0 (* wx k)) (- 140.0 (* wy k))])]
+      (doseq [[from to] [[[0.0 0.5] [0.0 0.9]] [[0.0 0.5] [0.0 -3.0]] [[0.5 0.375] [0.6 0.375]] [[-0.5 0.375] [-1.2 0.0]]]]
+        (let [{:keys [preview-value dispatch]} (drag opts (px from) (px to))]
+          (is (= preview-value (select-keys (:params (stored s dispatch)) [:amount :squareness])) (str from " to " to))))))
+  (testing "clip: the corner it shows is the bounds stored, held to -2..2"
+    (let [opts (opts-of spatial-canvas/spatial-canvas {:width 280 :height 280
+                                                       :bounds {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0}
+                                                       :points [{:id :min :x -1.0 :y -1.0} {:id :max :x 1.0 :y 1.0}]
+                                                       :rect {:corners [:min :max] :keep :inside}
+                                                       :on-point-drag (assoc address :event/type :chain/update-spatial-params
+                                                                             :param-map {:min {:x :x-min :y :y-min}
+                                                                                         :max {:x :x-max :y :y-max}})})
+          s (state-with {:effect-id :clip :params {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}})]
+      (doseq [to [[175.0 122.5] [300.0 -20.0] [10.0 270.0]]]
+        (let [{:keys [preview-value dispatch]} (drag opts [210.0 70.0] to)
+              shown (first (filter #(= :max (:id %)) preview-value))]
+          (is (= [(:x shown) (:y shown)] ((juxt :x-max :y-max) (:params (stored s dispatch)))) (str to))))))
   (testing "curve: point 1 dragged past point 2 in one event, a corner keeps its x"
     (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
           opts (opts-of curve-canvas/curve-canvas {:width 280 :height 280 :padding 25 :labels? true :color "#FF5555"

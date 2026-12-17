@@ -1,11 +1,11 @@
 (ns laser-show.events.handlers.triggers
   "Trigger inputs resolved and translated into the domain events (vibe roles
-   → :vibe/*, pattern pads → :pattern-pads/*). A press keeps what it played as
+   → :vibe/*, the Zone step key → :zone-step/press). A press keeps what it played as
    its key's activation in [:trigger-runtime :activations]; the key's release
    ends that. A source that can't send releases any more retires its keys'
-   (:trigger/retire); New and Open forget every one."
-  (:require [laser-show.backend.dark-latch :as dark-latch]
-            [laser-show.common.util :as u]
+   (:trigger/retire; the pads' on the window's blur); New and Open forget every one."
+  (:require [laser-show.common.util :as u]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
@@ -33,7 +33,7 @@
   #{:vibe :vibe-select})
 
 (def ^:private quiet-action?
-  #{:vibe :vibe-select :pattern-pad :zone-step :record :capture})
+  #{:vibe :vibe-select :zone-step :record :capture})
 
 (defn- vibe-event
   [{:keys [type role vibe]} input-event]
@@ -54,13 +54,9 @@
       (vibe-action? type)
       (vibe-event action input-event)
 
-      (= :pattern-pad type)
-      (when (bindings/pressed? input-event)
-        {:event/type :pattern-pads/press :pad target :src :input :input-time (:timestamp input-event)})
-
       (= :zone-step type)
       (when (bindings/pressed? input-event)
-        {:event/type :pattern-pads/step :src :input :input-time (:timestamp input-event)})
+        {:event/type :zone-step/press :src :input :input-time (:timestamp input-event)})
 
       (= :record type)
       (when (bindings/pressed? input-event)
@@ -82,7 +78,6 @@
         :trigger-effect (when (grid/fx-key? target)
                           {:event/type :effects/toggle-key
                            :key target})
-        :stop-all {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
         :toggle-show (when-let [id (shows/key-show-id target)]
                        {:event/type :shows/toggle-run :show-id id})
@@ -105,7 +100,7 @@
                      (update-runtime state input-event))]
     (if-let [event (and action (action-event action input-event))]
       {:state next-state
-       :dispatch (dark-latch/carry-stamp (assoc event :source-trigger action :source-input input-event) trigger)}
+       :dispatch (assoc event :source-trigger action :source-input input-event)}
       {:state next-state})))
 
 (defn- still-holds?
@@ -113,16 +108,23 @@
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
     (case type
-      :vibe (or (= :blackout role) (engine/holds? state role :input))
+      :vibe (engine/holds? state role :input)
       :trigger-cue (and momentary? (grid/cue-key? target) (playing? target))
       :trigger-effect (and momentary? (grid/fx-key? target) (true? (:active? (grid/chain state target))))
       :toggle-show (and momentary? (some? (shows/key-show-id target)) (playing? target))
       false)))
 
+(defn- as-held
+  [state {:keys [type target behavior] :as action}]
+  (if (and (= :trigger-cue type) (not= :momentary behavior) (grid/cue-key? target)
+           (= :held (ex/trigger-mode state (grid/chain state target))))
+    (assoc action :behavior :momentary)
+    action))
+
 (defn handle-input
-  "A press plays what its key is bound to now and keeps it as the key's
-   activation; its release ends that. A press whose activation still holds (a
-   repeat) plays nothing; any other plays as new, replacing a stale one."
+  "A press plays what its key is bound to now, a :held cue as momentary, and keeps
+   it as the key's activation; its release ends that. A repeat (its activation
+   still holds) plays nothing; any other press plays as new, replacing a stale one."
   [{:keys [state input-event] :as trigger}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
@@ -137,7 +139,7 @@
       {}
 
       :else
-      (let [action (bindings/configured-action state input-event)]
+      (let [action (some->> (bindings/configured-action state input-event) (as-held state))]
         (run-action (cond
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
@@ -177,9 +179,17 @@
         (cond-> {:state (assoc state :trigger-runtime forgotten)}
           (seq events) (assoc :dispatch-n events))))))
 
+(defn- handle-window-focus
+  [{focused? :fx/event :as event}]
+  (if (false? focused?)
+    (update (handle-retire (assoc event :source :pad))
+            :dispatch-n (fnil conj []) {:event/type :vibe/release-all :only :pad})
+    {}))
+
 (defn handle
   [{:keys [event/type] :as event}]
   (case type
     :trigger/input (handle-input event)
     :trigger/retire (handle-retire event)
+    :trigger/window-focus (handle-window-focus event)
     {}))

@@ -6,7 +6,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.zone-groups :as zone-groups]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
@@ -91,7 +91,7 @@
 (defn- handle-write-failed
   [{:keys [path seq error state]}]
   (if (this-file? state path)
-    (h/show-notice (-> state
+    (notice/show-notice (-> state
                        (answered seq)
                        (update :rig-file assoc :status :write-failed :error error))
                    (str "Rig not saved: " error)
@@ -107,7 +107,7 @@
 (defn- handle-startup-notice
   [{:keys [text level state]}]
   (if (string? text)
-    (h/show-notice state text (or level :warning))
+    (notice/show-notice state text (or level :warning))
     {:state state}))
 
 (defn- opened-show
@@ -150,7 +150,7 @@
                  (and (= zones (guard/growth closed after))
                       (not (guard/lets-light-out? (dissoc changes :growing))))))
         {:state after}
-        (h/show-notice closed guard/zone-changed-text :warning)))
+        (notice/show-notice closed guard/zone-changed-text :warning)))
     {:state state}))
 
 (defn- set-up-after
@@ -214,7 +214,7 @@
       (let [after (-> (rig-file/import-new-lasers state hardware chains pins)
                       (assoc-in [:ui :dialogs :rig-report :pins] (rig-file/pin-map state hardware)))]
         (if-let [text (imported-text state after file)]
-          (h/show-notice after text :info)
+          (notice/show-notice after text :info)
           {:state after}))
       {:state state})))
 

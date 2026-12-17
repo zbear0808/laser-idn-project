@@ -9,7 +9,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.recording :as recording])
+            [laser-show.timeline.recording-takes :as recording-takes])
   (:import [java.util SplittableRandom]))
 
 (def ^:private seeds (walk/seeds "RECORD_S1_FUZZ" [1 2 3]))
@@ -52,7 +52,7 @@
         entry {:cue cue :cell [0 0] :role :hit :voice :hit :vibe :v :vibe-name "V"
                :target (:target (targets/cue-fallback cue-target column show-default))}
         b (+ (double offset) (double b))
-        clip (-> (recording/voice-clip entry start (+ start 64.0) offset {:session :s :pass 1})
+        clip (-> (recording-takes/voice-clip entry start (+ start 64.0) offset {:session :s :pass 1})
                  (assoc :track-id :t))
         show (model/normalize-timeline-cue
               (cond-> {:editor-type :timeline

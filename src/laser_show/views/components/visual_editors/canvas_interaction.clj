@@ -1,8 +1,7 @@
 (ns laser-show.views.components.visual-editors.canvas-interaction
   "interactive-canvas: a visual editor canvas's mouse, keys and drawing, its interaction
    state view-local (an atom in the Canvas's userData, FX thread only, never the event
-   queue). A drag is one press, one undo step (gesture/capture!). The contract,
-   including :pump? and live edits, is in docs/VISUAL_EDITORS.md."
+   queue). A drag is one press, one undo step (gesture/capture!)."
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events]
@@ -392,8 +391,7 @@
 
 (defn interactive-canvas
   "A canvas drawing :value (or a drag's preview) with (render! canvas value drag-info)
-   and turning its input into events through the :on-* callbacks; its options are listed
-   in docs/VISUAL_EDITORS.md."
+   and turning its input into events through the :on-* callbacks."
   [{:keys [width height value render! draw-key
            on-press on-drag on-release on-hover on-key on-context-menu
            on-drag-over on-drag-exited on-drag-dropped

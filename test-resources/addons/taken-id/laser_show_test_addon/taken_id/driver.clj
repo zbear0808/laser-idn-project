@@ -10,7 +10,7 @@
    :transport :other
    :fields []
    :open (fn [_config _ctx] {})
-   :send-frame! (fn [_session _frame] nil)
+   :send-frame! (fn [_session _frame _ctx] nil)
    :close! (fn [_session] nil)})
 
 (def taken (assoc fresh :id :test/sample-stream :name "Taken driver"))

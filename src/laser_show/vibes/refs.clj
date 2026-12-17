@@ -37,10 +37,24 @@
                  acc))
              m m))
 
+(defn- update-held
+  [state action-type f]
+  (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
+    (let [activations' (reduce-kv (fn [m k {:keys [type target] :as action}]
+                                    (if (and (= action-type type) (vector? target))
+                                      (let [target' (f target)]
+                                        (cond-> m (not= target target') (assoc k (assoc action :target target'))))
+                                      m))
+                                  activations activations)]
+      (if (identical? activations activations')
+        state
+        (assoc-in state [:trigger-runtime :activations] activations')))
+    state))
+
 (defn remove-cue
-  "state after the cue key cell was cleared: no pool names it, a flash cue or
-   bed that was it is nil, and a solo flash won't start it again. A voice
-   that played it is forgotten once its run is gone (laser-show.vibes.engine)."
+  "state after the cue key cell was cleared: no pool, flash or bed names it, a
+   solo flash won't start it again, and a held key's or pad's release stops
+   nothing there (a voice that played it goes with its run, vibes.engine)."
   [state cell]
   (-> state
       (update-vibes (fn [vibe]
@@ -49,7 +63,8 @@
                           (update-some [:accent :cells] without cell)
                           (update-some [:flash :cue] #(when (not= cell %) %))
                           (update-some [:bed] #(when (not= cell %) %)))))
-      (update-runtime #(update-some % [:duck] update-cells (fn [c] (when (not= cell c) c))))))
+      (update-runtime #(update-some % [:duck] update-cells (fn [c] (when (not= cell c) c))))
+      (update-held :trigger-cue #(when (not= cell %) %))))
 
 (defn- update-problem-cell
   [state f]
@@ -59,20 +74,6 @@
         (= cell cell') state
         (nil? cell') (assoc-in state [:vibe-runtime :problem] nil)
         :else (assoc-in state [:vibe-runtime :problem :cell] cell')))
-    state))
-
-(defn- update-held-fx
-  [state f]
-  (if-let [activations (not-empty (get-in state [:trigger-runtime :activations]))]
-    (let [activations' (reduce-kv (fn [m k {:keys [type target] :as action}]
-                                    (if (and (= :trigger-effect type) (vector? target))
-                                      (let [target' (f target)]
-                                        (cond-> m (not= target target') (assoc k (assoc action :target target'))))
-                                      m))
-                                  activations activations)]
-      (if (identical? activations activations')
-        state
-        (assoc-in state [:trigger-runtime :activations] activations')))
     state))
 
 (defn remove-fx
@@ -92,7 +93,7 @@
                               (update-some [:voices :flash :fx] without cell)
                               (update-some [:voices :flash :fx-on] without cell))))
         (update-problem-cell gone)
-        (update-held-fx gone))))
+        (update-held :trigger-effect gone))))
 
 (defn- restored
   [cells sources]
@@ -109,7 +110,7 @@
   "Who owns the effect cells that are on, kept with each undo step for
    restore-fx; nil when nothing owns any."
   [state]
-  (let [{:keys [fx-on current entered-at blackout? voices held]} (:vibe-runtime state)
+  (let [{:keys [fx-on current entered-at estop? voices held]} (:vibe-runtime state)
         flash (:flash voices)
         holds (into {}
                     (keep (fn [[k {:keys [type target]}]]
@@ -118,15 +119,15 @@
     (not-empty
      (cond-> {}
        (seq fx-on) (assoc :fx-on (vec fx-on))
-       (and current (not blackout?)) (assoc :look [current entered-at])
+       (and current (not estop?)) (assoc :look [current entered-at])
        flash (assoc :flash {:fx (vec (:fx flash)) :fx-on (vec (:fx-on flash)) :press (get-in held [:flash :at])})
        (seq holds) (assoc :holds holds)))))
 
 (defn- give-back
   [state cell {:keys [fx-on look flash holds]}]
-  (let [{:keys [current entered-at blackout? held] :as rt} (:vibe-runtime state)
+  (let [{:keys [current entered-at estop? held] :as rt} (:vibe-runtime state)
         in? (fn [cells] (boolean (some #{cell} cells)))
-        fx? (and (in? fx-on) (some? look) (not blackout?) (= look [current entered-at]))
+        fx? (and (in? fx-on) (some? look) (not estop?) (= look [current entered-at]))
         press? (and (some? (:press flash)) (some? (get-in rt [:voices :flash]))
                     (= (:press flash) (get-in held [:flash :at])))
         key (some (fn [[k target]]
@@ -158,7 +159,7 @@
                                          (update-some [:voices :flash :fx] restored sources)
                                          (update-some [:voices :flash :fx-on] restored sources))))
                    (update-problem-cell #(restored-cell sources %))
-                   (update-held-fx #(restored-cell sources %)))]
+                   (update-held :trigger-effect #(restored-cell sources %)))]
      (reduce #(give-back %1 %2 owners) state (sort replaced)))))
 
 (defn remove-trigger-targets

@@ -1,5 +1,5 @@
 (ns laser-show.views.components.show-table
-  "The Shows tab's TableView of subs/visible-show-rows, filtered and sorted by the app:
+  "The Shows tab's TableView of show-subs/visible-show-rows, filtered and sorted by the app:
    a header click only reports the sort. ext-with-sort, ext-with-rows and
    ext-with-selection put the state back on the table in render; only the cell being
    edited holds a text field (its draft in [:ui :shows :editing]), and
@@ -14,6 +14,8 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.shows :as show-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.show-sync :as show-sync]
@@ -231,13 +233,13 @@
 
 (defn- edit-field
   [{:keys [fx/context show-id column]}]
-  (let [{:keys [invalid? select? refused]} (fx/sub-ctx context subs/show-editing)]
+  (let [{:keys [invalid? select? refused]} (fx/sub-ctx context show-subs/show-editing)]
     {:fx/type fx/ext-on-instance-lifecycle
      :on-created edit-field-created!
      :desc {:fx/type ext-with-refusals
             :props {:refused refused}
             :desc {:fx/type ext-with-draft-text
-                   :props {:draft-text (fx/sub-ctx context subs/show-edit-draft)}
+                   :props {:draft-text (fx/sub-ctx context show-subs/show-edit-draft)}
                    :desc {:fx/type :text-field
                           :id "shows-edit-field"
                           :style-class (cond-> ["text-field" "text-field-dark" "shows-edit-field"]
@@ -279,16 +281,16 @@
 
 (defn- status-cell
   [{:keys [fx/context show-id]}]
-  (let [status (get (fx/sub-ctx context subs/show-row-status) show-id)
-        deck (fx/sub-ctx context subs/show-cdj-deck show-id)
-        cdj? (= :djlink (fx/sub-ctx context subs/show-sync show-id))
+  (let [status (get (fx/sub-ctx context show-subs/show-row-status) show-id)
+        deck (fx/sub-ctx context show-subs/show-cdj-deck show-id)
+        cdj? (= :djlink (fx/sub-ctx context show-subs/show-sync show-id))
         chip (fn [text tip]
                {:fx/type :label :id (str "shows-status-" show-id) :text text
                 :min-width Region/USE_PREF_SIZE
                 :style-class ["label" "shows-tc-chip" "shows-tc-running"]
                 :tooltip {:fx/type :tooltip :text tip}})]
     (cond
-      (fx/sub-ctx context subs/learn-for-target (learn-target show-id))
+      (fx/sub-ctx context input-subs/learn-for-target (learn-target show-id))
       {:fx/type :label :id (str "shows-learn-" show-id) :text "LEARN"
        :style (trigger-bank/learn-prompt-style)
        :tooltip {:fx/type :tooltip :text "Press the control for this show"}}
@@ -312,7 +314,7 @@
 
 (defn- tc-problem
   [{:keys [fx/context show-id]}]
-  (if-let [problem (fx/sub-ctx context subs/show-timecode-problem show-id)]
+  (if-let [problem (fx/sub-ctx context show-subs/show-timecode-problem show-id)]
     (let [with-title (when-let [w (:with problem)]
                        (shows/title (fx/sub-val context get-in [:chains :shows w])))]
       {:fx/type :label
@@ -329,13 +331,13 @@
 
 (defn- sync-problem
   [{:keys [fx/context show-id]}]
-  (if-let [problem (fx/sub-ctx context subs/show-cdj-problem show-id)]
+  (if-let [problem (fx/sub-ctx context show-subs/show-cdj-problem show-id)]
     {:fx/type :label
      :id (str "shows-cdj-problem-" show-id)
      :text "⚠"
      :style-class ["label" "shows-tc-problem"]
      :tooltip {:fx/type :tooltip :text (cdj-problem-text problem)}}
-    (if (= :djlink (fx/sub-ctx context subs/show-sync show-id))
+    (if (= :djlink (fx/sub-ctx context show-subs/show-sync show-id))
       {:fx/type :region}
       {:fx/type tc-problem :show-id show-id})))
 
@@ -351,7 +353,7 @@
    :spacing 2
    :children [{:fx/type show-sync/sync-segments
                :show-id show-id
-               :sync (fx/sub-ctx context subs/show-sync show-id)
+               :sync (fx/sub-ctx context show-subs/show-sync show-id)
                :ids {nil (str "shows-sync-off-" show-id)
                      :mtc (str "shows-sync-tc-" show-id)
                      :djlink (str "shows-sync-cdj-" show-id)}
@@ -525,16 +527,16 @@
 
 (defn- table-items
   [context]
-  (let [rows (fx/sub-ctx context subs/visible-show-rows)
-        {:keys [show-id column]} (fx/sub-ctx context subs/show-editing)]
+  (let [rows (fx/sub-ctx context show-subs/visible-show-rows)
+        {:keys [show-id column]} (fx/sub-ctx context show-subs/show-editing)]
     (if (some? show-id)
       (mapv #(if (= show-id (:id %)) (assoc % ::editing column) %) rows)
       rows)))
 
 (defn- placeholder
   [{:keys [fx/context]}]
-  (let [{:keys [total]} (fx/sub-ctx context subs/show-table-status)
-        {:keys [query]} (fx/sub-ctx context subs/show-table-ui)]
+  (let [{:keys [total]} (fx/sub-ctx context show-subs/show-table-status)
+        {:keys [query]} (fx/sub-ctx context show-subs/show-table-ui)]
     (if (zero? total)
       {:fx/type :v-box
        :alignment :center
@@ -559,8 +561,8 @@
 (defn show-table
   [{:keys [fx/context]}]
   (let [items (fx/sub-ctx context table-items)
-        selected (fx/sub-ctx context subs/show-selection)
-        {sort-spec :sort} (fx/sub-ctx context subs/show-table-ui)]
+        selected (fx/sub-ctx context show-subs/show-selection)
+        {sort-spec :sort} (fx/sub-ctx context show-subs/show-table-ui)]
     {:fx/type fx/ext-let-refs
      :refs column-descs
      :desc {:fx/type fx.ext.table-view/with-selection-props

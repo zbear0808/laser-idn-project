@@ -16,7 +16,7 @@ Feature-wise the app is broad, wider than most hobby tools: a cue grid, an effec
 - **Severity:** alpha-blocker. *Read, plus grep (Ran).*
 
 ### F2 · A Stop/BLACKOUT that stays dark, on every tab, is unbuilt (alpha-blocker)
-- **Where:** `events/handlers/timing.clj:63-72`: `handle-transport-stop` only sets `[:playback :playing?]` false and requests a restart. It doesn't touch the test pattern or identify, and held cues stay held. BLACKOUT exists only in the vibe layer (Perform). Escape is Stop (`views/components/title_bar.clj:146`, `keyboard_settings.clj:57`). The plan is plans/2026-12-03-dark-means-dark/00-plan.md: **Ready**, owner answered all ★ on 2026-12-12, and no `dark-means-dark/p*` commit is on master (`git log`).
+- **Where:** `events/handlers/timing.clj:63-72`: `handle-transport-stop` only sets `[:playback :playing?]` false and requests a restart. It doesn't touch the test pattern or identify, and held cues stay held. BLACKOUT exists only in the vibe layer (Perform). Escape is Stop (`views/components/title_bar.clj:146`, `keyboard_settings.clj:57`). The plan is plans/2026-12-03-dark-means-dark/00-plan.md@5ad5a88d: **Ready**, owner answered all ★ on 2026-12-12, and no `dark-means-dark/p*` commit is on master (`git log`).
 - **What's wrong:** every laser tool has an e-stop or blackout that holds. Here the next grid click, key or pad brings back every held cue at once (LV-1, Critical); a test pattern survives Stop (RS-4); and a timecode or CDJ show can take over during a stop (decision 4, R11).
 - **Why it matters:** "light going somewhere, or at some time, the operator didn't ask for" is in the brief's blocker class. Strangers will treat Esc or ■ as the panic button.
 - **Fix:** build dark-means-dark P1–P3 (its P4 wording can be a known issue). **M.**
@@ -79,6 +79,7 @@ Feature-wise the app is broad, wider than most hobby tools: a cue grid, an effec
 - **Where:** `animation/effects/shape.clj:219-225`: `:lens-distortion` has `:category :shape`, so it can't go in a projector's calibration chain. Pincushion from a projection surface has to be fixed in each cue. There's no multi-point warp (Beyond has one).
 - **Fix:** register a calibration-category copy (or let the category list hold both). **S.**
 - **Severity:** later. *Read.*
+- **Since:** Lens Distortion is deleted (bend-effect, 2026-12-15); a calibration warp would be new.
 
 ### F13 · Audio-locked timeline is a non-goal; say how to work around it (later)
 - **Where:** README.md:329-342 (no audio playback or FFT). LaserOS and QuickShow build timelines against a song file.
@@ -86,7 +87,7 @@ Feature-wise the app is broad, wider than most hobby tools: a cue grid, an effec
 - **Severity:** later. *Read.*
 
 ### Cross-references, not new findings
-- **"Lasers that never start unasked":** plans/2026-12-03-safe-by-default is **Proposed** and awaits the owner (RS-1 and FR-1 are Critical in ux-review). The safety reviewer should rank it. From this lens, an alpha needs at least its "never start unasked" part.
+- **"Lasers that never start unasked":** plans/2026-12-03-safe-by-default@5ad5a88d is **Proposed** and awaits the owner (RS-1 and FR-1 are Critical in ux-review). The safety reviewer should rank it. From this lens, an alpha needs at least its "never start unasked" part.
 - **No obvious path to light, and no first-run guide:** plans/2026-12-12-simple-ux-review S1 (planned only in part). Help → Documentation only opens a URL (`events/handlers/menu.clj:395-401`).
 
 ## 3. Alpha cut line

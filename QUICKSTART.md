@@ -40,8 +40,8 @@ clj -M:linux:laser-show
 This launches a graphical interface. Read [Laser safety](README.md#laser-safety) before you connect a laser.
 
 **Usage:**
-1. The **Grid** tab is the performer's screen: 8 × 4 pads, one cue each (a new project starts with a row of shapes). Click a pad to play it and again to stop it; the preview beside the grid shows what goes out.
-2. Double-click a pad, or right-click it and choose Edit Cue... (Create Cue on an empty pad), to pick its presets and effects. Drag a pad onto another to move it.
+1. The **Grid** tab is the performer's screen: 8 × 4 pads, one cue each (a new project starts with 32 cues converted from BEYOND's stock workspace: statics, moving shapes, rings and lines, a row each; **File > Open Example** opens whole BEYOND pages). Click a pad to play it and again to stop it; the preview beside the grid shows what goes out.
+2. Double-click a pad, or right-click it and choose Edit Cue... (Create Cue on an empty pad), to pick its presets and effects. Drag a pad onto another to move it. **Browser** above the grid lists the show's folder, folders you pin and the examples: drag a cue or an effect from it onto a cell, or a cell into a folder to keep it.
 3. In **Projectors**, click **Scan** to find the IDN projectors on your network and tick **On** on the cards of the outputs to use (found and added ones start off; turning one on before its zone is drawn asks first), or **Add Manual...** to type one's address. Drag the cards into the order the lasers stand in, left to right: Left, Right, Center and the other automatic groups follow that order. Then select a card and draw its **Safety Zone**: drag the green limit and add red blocked areas where the light must never go; with Stream on, **Show test pattern** draws the zone on the laser so you can check it.
 4. Click **Stream** in the toolbar to send the show to the enabled projectors. **Stop** blacks the output out and keeps the cues; **Play** brings them back. Space is the default Play/Stop shortcut unless you've bound it to another action.
 
@@ -49,7 +49,7 @@ The **Perform** tab has five big pads for playing vibe mode from across the room
 
 ### Vibe mode in ten minutes
 
-Vibe mode plays your cues with five keys and two faders (see [Vibe Mode](README.md#vibe-mode) in the README). A new project already has two vibes over the starter shapes, so you can try the Perform tab's pads at once. To set up your own, follow the checklist at the top of the **Vibes** tab:
+Vibe mode plays your cues with five keys and two faders (see [Vibe Mode](README.md#vibe-mode) in the README). A new project already has three vibes over its cues (Shapes, Lines and Rings), so you can try the Perform tab's pads at once. To set up your own, follow the checklist at the top of the **Vibes** tab:
 
 1. **Make cues on the Grid tab.**
 2. **Add a vibe** on the Vibes tab (**New vibe**), or click **One per grid row** for a vibe from each row of the grid that has cues. Name it after a feel, and pick its colour and energy.

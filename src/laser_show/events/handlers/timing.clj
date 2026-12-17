@@ -6,11 +6,12 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
             [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
@@ -39,7 +40,7 @@
 
 (defn- handle-timing-tap-tempo
   [{:keys [state] :as event}]
-  (let [now (or (:input-time event) (h/current-time-ms event))
+  (let [now (timing/event-time event)
         taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
     {:state (if (or (ex/tempo-followed? state) (identical? taps taps'))
@@ -51,16 +52,10 @@
 
 (defn- handle-transport-play
   [{:keys [state]}]
-  (if (ex/blackout? state)
-    (h/show-notice state h/blackout-hint :info)
+  (if (ex/estop? state)
+    (notice/show-notice state notice/estop-hint :info)
     (do (ze/reset-zone-debug!)
         {:state (assoc-in state [:playback :playing?] true)})))
-
-(defn- commit-pending-style
-  [state]
-  (if-let [pending (get-in state [:pattern-pads :pending])]
-    (zone-patterns/commit-style state (:style pending))
-    state))
 
 (defn- handle-transport-stop
   [{:keys [state reason]}]
@@ -71,26 +66,25 @@
                                          (nil? (get-in state [:recording :session :stop])))
                                   {:keep :all}
                                   {}))
-              (commit-pending-style)
               (update :projector-ui assoc :calibrating-projector-id nil :identify {}))})
 
-(defn wrap-blackout
-  "handler whose :state, while BLACKOUT is on, never plays: an opener that
-   didn't ask (timecode taking a show over, or one added later) leaves the
-   transport stopped and its intent held. Innermost in the pipeline."
+(defn wrap-dark
+  "handler whose :state never plays while E-STOP is on: an opener that didn't ask (timecode taking a
+   show over, or one added later) leaves the transport stopped and its intent held. Else a :state that
+   plays ends BLACKOUT ([:vibe-runtime :blackout?]). Innermost in the pipeline."
   [handler]
   (fn [event]
     (let [result (handler event)
           s (:state result)]
-      (if (and (ex/blackout? s) (true? (get-in s [:playback :playing?])))
-        (assoc-in result [:state :playback :playing?] false)
-        result))))
+      (cond
+        (not (true? (get-in s [:playback :playing?]))) result
+        (ex/estop? s) (assoc-in result [:state :playback :playing?] false)
+        (ex/blackout? s) (assoc-in result [:state :vibe-runtime :blackout?] false)
+        :else result))))
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
-  {:state (-> state
-              (request :restart)
-              (commit-pending-style))})
+  {:state (request state :restart)})
 
 (defn- follow-link-tempo [state bpm]
   (if (link/should-follow-bpm? state bpm)
@@ -127,7 +121,7 @@
              (not= command (:command old-clock))
              (true? (get-in state [:config :midi (command-switch kind)])))
       (case kind
-        (:start :continue :mmc-play) (if (or playing? (true? (get-in state [:vibe-runtime :blackout?])))
+        (:start :continue :mmc-play) (if (or playing? (ex/estop? state))
                                        state
                                        (cond-> (:state (handle-transport-play {:state state}))
                                          (= :start kind) (request :align)))
@@ -254,12 +248,6 @@
 
       :else {})))
 
-(defn- handle-show-clock-pattern-due
-  [{:keys [id state]}]
-  {:state (if (and (some? id) (= id (get-in state [:pattern-pads :pending :id])))
-            (zone-patterns/commit-style state (get-in state [:pattern-pads :pending :style]))
-            state)})
-
 (defn- handle-show-clock-status
   [{:keys [status state]}]
   {:state (reduce-kv (fn [s k path] (assoc-in s path (get status k)))
@@ -320,7 +308,7 @@
                                             :carabiner-connected? false :link-enabled? false
                                             :link-bpm nil :link-peers 0))]
     (if (and (not connected?) (= :manual asked))
-      (h/show-notice state "Could not connect to Carabiner" :warning)
+      (notice/show-notice state "Could not connect to Carabiner" :warning)
       {:state state})))
 
 (defn- handle-timing-set-global-trigger-mode
@@ -348,8 +336,7 @@
     :show-clock/apply-chase (handle-show-clock-apply-chase event)
     :show-clock/status (handle-show-clock-status event)
 
-    :automation/re-enable {:state (counted-request (:state event) :re-enable (h/current-time-ms event))}
-    :show-clock/pattern-due (handle-show-clock-pattern-due event)
+    :automation/re-enable {:state (counted-request (:state event) :re-enable (timing/current-time-ms event))}
     :show-clock/run-failed (handle-show-clock-run-failed event)
     
     :timing/toggle-link-sync (handle-timing-toggle-link-sync event)

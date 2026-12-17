@@ -1,5 +1,5 @@
 (ns ^:os-specific laser-show.ui-test.rig-report-test
-  "The rig file on screen (plans/2026-11-19-zones/09@e842569c §7): the Projectors
+  "The rig file on screen: the Projectors
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
    own for its rig file, so none reaches the user's app folder."
@@ -192,19 +192,19 @@
                                        :gone (laser "Balcony" "10.0.0.66")}
                         {}
                         :effects {[2 1] {:active? false
-                                         :items [{:id (random-uuid) :effect-id :zone-pattern :enabled? true
-                                                  :params {:zones [:auto/even :auto.laser/gone]}
+                                         :items [{:id (random-uuid) :effect-id :reroute :enabled? true
+                                                  :params {:table {:auto/even :auto.laser/gone}}
                                                   :keyframe-modulator {:enabled? true
                                                                        :keyframes [{:position 0.0
-                                                                                    :params {:steps [[:auto/center] [:auto.laser/gone] []]}}]}}]}})]
+                                                                                    :params {:table {:auto.laser/gone :auto/center}}}]}}]}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-title" "balcony.zip on this rig")
     (ui/assert-text! "#rig-report-pin-gone" "⚠ Balcony, which isn't on this rig, is referenced by 1 effect cell.")
     (ui/click! robot "#rig-report-pin-to-gone")
     (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
-    (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
-    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :items 0 :params :zones))))
+    (ui/wait-for! #(= [{:position 0.0 :params {:table {:auto.laser/projector-10-0-0-5-1 :auto/center}}}] (keyframes)))
+    (is (= {:auto/even :auto.laser/projector-10-0-0-5-1} (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :items 0 :params :table))))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
     (is (false? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :active?))) "repinned, not switched on")
     (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")))

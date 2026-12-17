@@ -6,9 +6,13 @@
    virtual projectors, connection status and test patterns."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.idn.stream :as stream]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects.curves :as curves]
@@ -18,6 +22,7 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.safety-guard :as guard]
             [laser-show.output.driver :as driver]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
@@ -38,9 +43,7 @@
     :params shape/corner-pin-identity}])
 
 (defn- make-projector-config
-  [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?
-           driver driver-config]
-    :or {zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
+  [{:keys [name host port service-id service-name unit-id stable-id scan-rate driver driver-config]}]
   {:pre [(or (and (keyword? driver) (not= :idn driver) (vector? stable-id))
              (rig/idn-host? host))]}
   (if (and driver (not= :idn driver))
@@ -48,11 +51,12 @@
      :driver driver
      :driver-config driver-config
      :stable-id stable-id
-     :zone-groups zone-groups
+     :zone-groups []
      :exclude-from-all? false
-     :tags tags
-     :enabled? enabled?
-     :scan-rate scan-rate}
+     :tags #{}
+     :enabled? false
+     :scan-rate scan-rate
+     :lead-ms (:default fields/lead-ms)}
     {:name name
      :host host
      :port (or port stream/IDN_PORT)
@@ -60,11 +64,12 @@
      :service-name service-name
      :unit-id unit-id
      :stable-id (or stable-id (rig/stable-id {:unit-id unit-id :service-id service-id :host host}))
-     :zone-groups zone-groups
+     :zone-groups []
      :exclude-from-all? false
-     :tags tags
-     :enabled? enabled?
-     :scan-rate scan-rate
+     :tags #{}
+     :enabled? false
+     :scan-rate stream/DEFAULT_SCAN_RATE
+     :lead-ms (:default fields/lead-ms)
      :output-config {:color-bit-depth 8
                      :xy-bit-depth 16}}))
 
@@ -103,8 +108,7 @@
        :driver driver
        :driver-config (:driver-config output)
        :stable-id stable-id
-       :scan-rate (driver/default-scan-rate descriptor)
-       :enabled? false})))
+       :scan-rate (driver/default-scan-rate descriptor)})))
 
 (defn- discovered-idn-projector
   [device service stable-id]
@@ -120,8 +124,7 @@
        :service-id service-id
        :service-name service-name
        :unit-id unit-id
-       :stable-id stable-id
-       :enabled? false})))
+       :stable-id stable-id})))
 
 (defn- discovered-projector
   [state {:keys [device service stable-id] :as found}]
@@ -166,13 +169,13 @@
                         (scan-over)
                         (assoc-in [:projector-ui :discovered-devices] (vec devices))
                         (assoc-in [:rig-ui :scanned?] true)
-                        (assoc-in [:rig-ui :last-scan] {:at-ms (h/current-time-ms event) :failed? false
+                        (assoc-in [:rig-ui :last-scan] {:at-ms (timing/current-time-ms event) :failed? false
                                                         :found (output-count (filter #(or (not (rig/idn? %)) (:address %)) devices))
                                                         :new (count new-projectors) :moved (count moves)
                                                         :timeout-ms timeout-ms :networks (vec networks) :os os}))]
       (cond-> (cond
-                (seq warnings) (h/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
-                (seq notices) (h/show-notice new-state (str/join " " notices) :info)
+                (seq warnings) (notice/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
+                (seq notices) (notice/show-notice new-state (str/join " " notices) :info)
                 :else {:state new-state})
         (or (seq new-projectors) (seq moves) (seq upgrades))
         (assoc :history/backfill found)))))
@@ -183,8 +186,8 @@
     (do (log/info "Ignoring the failure of a scan that is over or was replaced:" error)
         {})
     (do (log/warn "Network scan failed:" error)
-        (h/show-notice (assoc-in (scan-over state) [:rig-ui :last-scan]
-                                 {:at-ms (h/current-time-ms event) :failed? true :error error :os os})
+        (notice/show-notice (assoc-in (scan-over state) [:rig-ui :last-scan]
+                                 {:at-ms (timing/current-time-ms event) :failed? true :error error :os os})
                        (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
                        :error))))
 
@@ -262,7 +265,7 @@
     (let [ids (turning-on closed (on-ids closed intent))]
       (if (and (not stale?) (seq ids) (= (set (keys zones)) (set (never-set closed ids))))
         {:state (switched-on closed ids)}
-        (h/show-notice closed guard/zone-changed-text :warning)))
+        (notice/show-notice closed guard/zone-changed-text :warning)))
     {:state state}))
 
 (defn- handle-turn-on
@@ -290,7 +293,7 @@
 (defn- handle-projectors-add-manual
   [{:keys [name host port driver driver-config state] :as event}]
   (let [projector-id (rig/unique-projector-id (:projectors state)
-                                              (keyword (str "projector-" (h/current-time-ms event))))]
+                                              (keyword (str "projector-" (timing/current-time-ms event))))]
     (if (and driver (not= :idn driver))
       (let [descriptor (descriptor-of state driver)
             {:keys [config errors]} (driver/coerce-config (:fields descriptor) driver-config)]
@@ -301,8 +304,7 @@
                              :driver driver
                              :driver-config (merge (driver/field-defaults (:fields descriptor)) config)
                              :stable-id (rig/manual-stable-id driver projector-id)
-                             :scan-rate (driver/default-scan-rate descriptor)
-                             :enabled? false})
+                             :scan-rate (driver/default-scan-rate descriptor)})
                 projector (cond-> projector
                             (or (not (string? name)) (str/blank? name))
                             (assoc :name (driver/default-projector-name (:projectors state) descriptor driver)))]
@@ -311,8 +313,7 @@
             projector-config (make-projector-config
                                {:name proj-name
                                 :host host
-                                :port port
-                                :enabled? false})]
+                                :port port})]
         (h/with-checks {:state (added state projector-id projector-config)} [projector-id] nil)))))
 
 (def ^:private manual-dialog-path [:ui :dialogs :add-projector-manual])
@@ -356,15 +357,17 @@
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
-(defn- valid-port?
-  [port]
-  (and (int? port) (<= 1 port 65535)))
-
 (defn- clamp-scan-rate-update
   [updates descriptor]
   (if-let [rate (scan-rate/clamp-to-range descriptor (:scan-rate updates))]
     (assoc updates :scan-rate rate)
     (dissoc updates :scan-rate)))
+
+(defn- clamp-lead-update
+  [updates]
+  (if-let [lead (fields/clamp-lead-ms (:lead-ms updates))]
+    (assoc updates :lead-ms lead)
+    (dissoc updates :lead-ms)))
 
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
@@ -375,11 +378,14 @@
                                  (not (str/blank? (:host updates))))))
                   (dissoc :host)
 
-                  (and (contains? updates :port) (not (valid-port? (:port updates))))
+                  (and (contains? updates :port) (not (fields/whole-in-range fields/port (:port updates))))
                   (dissoc :port)
 
                   (contains? updates :scan-rate)
-                  (clamp-scan-rate-update descriptor))
+                  (clamp-scan-rate-update descriptor)
+
+                  (contains? updates :lead-ms)
+                  clamp-lead-update)
         follow-host (fn [p]
                       (let [[kind _ s] (:stable-id p)]
                         (if (and (contains? updates :host) (= :host kind))
@@ -420,7 +426,7 @@
                (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map first silent))
                     ". They may not get the show: check their cables, or a firewall."))]
     {:state (assoc-in state [:ui :notice] {:id id :text text :level :warning})
-     :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms h/notice-ms}}))
+     :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms notice/notice-ms}}))
 
 (defn- handle-projectors-check-result
   [{:keys [projector-id check-id reach os networks state] :as event}]
@@ -429,7 +435,7 @@
     (if (and p (some? check-id) (= check-id (:check-id current)))
       (let [missing (missing-output p reach)
             reach (cond-> (merge (select-keys current [:check-id :batch :host :port]) reach
-                                 {:at-ms (h/current-time-ms event) :os os :networks networks})
+                                 {:at-ms (timing/current-time-ms event) :os os :networks networks})
                     missing (assoc :missing-output missing))
             new-state (assoc-in state [:rig-ui :reach projector-id] reach)]
         (if (and (:batch reach) (#{:silent :failed} (:state reach)) (get-in state [:backend :streaming :running?]))
@@ -492,7 +498,7 @@
   [key value]
   (case key
     (:reduce-points? :dim?) (boolean? value)
-    (:min-fps :point-floor :dim-floor) (h/finite-number? value)
+    (:min-fps :point-floor :dim-floor) (some? (cue-timing/finite value))
     false))
 
 (defn- handle-projectors-set-fit
@@ -568,7 +574,7 @@
   [{:keys [projector-id state] :as event}]
   (if-let [p (get-in state [:projectors projector-id])]
     (let [pin (rig/laser-ref projector-id)
-          owners (apply zone-groups/owners-text (map count (zone-groups/ref-users state pin)))
+          owners (apply phrases/owners-text (map count (zone-groups/ref-users state pin)))
           target (zone-groups/retarget-value state pin event)
           removed (-> state
                       (cond-> (not= :keep target) (refs/replace-refs {pin target}))
@@ -582,7 +588,7 @@
                       (h/prune-projector-ui)
                       (update-in [:projector-ui :discovered-devices] drop-discovered-output p))]
       (if owners
-        (h/show-notice removed
+        (notice/show-notice removed
                        (str "Removed " (rig/projector-name state projector-id) " · "
                             (zone-groups/replaced-text state owners target))
                        :info)
@@ -596,7 +602,7 @@
 (defn- handle-projectors-identify
   [{:keys [projector-id confirmed? state] :as event}]
   (cond
-    (or (ex/blackout? state) (not (guard/outputting? state projector-id))) {:state state}
+    (or (ex/estop? state) (not (guard/outputting? state projector-id))) {:state state}
 
     (and (show-playing? state) (not confirmed?))
     {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
@@ -605,7 +611,7 @@
                               :event event})}
 
     :else
-    (let [until (+ (h/current-time-ms event) test-pattern/identify-ms)]
+    (let [until (+ (timing/current-time-ms event) test-pattern/identify-ms)]
       {:state (-> state
                   (assoc-in [:projector-ui :identify projector-id] until)
                   (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))
@@ -651,7 +657,7 @@
       (let [{:keys [projector-id after same?] :as proposal}
             (when-not stale? (guard/zone-edit-proposal closed intent))]
         (cond
-          stale? (h/show-notice closed guard/zone-changed-text :warning)
+          stale? (notice/show-notice closed guard/zone-changed-text :warning)
           (and proposal (not same?)) (write-zone closed projector-id after nil nil)
           :else {:state closed}))
       {:state state})
@@ -695,7 +701,7 @@
       (let [after (:after (guard/copy-proposal closed intent))]
         (if (and after (not stale?) (= zones (guard/light-zones after (copy-changes closed after))))
           {:state after}
-          (h/show-notice closed guard/zone-changed-text :warning)))
+          (notice/show-notice closed guard/zone-changed-text :warning)))
       {:state state})
     (let [intent (select-keys event [:event/type :from :to :mirror?])
           after (when (rig/zone-set? (get-in state [:projectors (:from event)]))
@@ -717,7 +723,7 @@
   [{:keys [projector-id state]}]
   (let [current (get-in state [:projector-ui :calibrating-projector-id])]
     (cond
-      (or (= current projector-id) (ex/blackout? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
+      (or (= current projector-id) (ex/estop? state)) {:state (assoc-in state [:projector-ui :calibrating-projector-id] nil)}
       (contains? (:projectors state) projector-id)
       {:state (cond-> (assoc-in state [:projector-ui :calibrating-projector-id] projector-id)
                 (guard/outputting? state projector-id) (update-in [:rig-ui :looked-at] (fnil conj #{}) projector-id))}

@@ -6,10 +6,8 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
@@ -18,8 +16,7 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
-            [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
+            [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]))
 
 (def ^:private native-controls
   #{:check-box :radio-button :toggle-button :combo-box :choice-box :slider :spinner :color-picker
@@ -113,9 +110,6 @@
                   (is (refused? state e) "the lock refuses its edit")
                   (is (and (seq now) (every? #(shown? (:value %)) now)) "unlocked, the edit applies"))))))))))
 
-(def ^:private pattern-id
-  #uuid "00000000-0000-0000-0000-0000000000c1")
-
 (defn- lasers
   [state]
   (assoc state :projectors
@@ -123,26 +117,6 @@
                     [id {:name (str "Laser " (str/upper-case (name id))) :host (str "10.0.0." n) :port 7255
                          :service-id 1 :enabled? true :zone-groups [] :exclude-from-all? false
                          :output-config {:color-bit-depth 8 :xy-bit-depth 16}}]))))
-
-(defn- pattern-window
-  [pattern mode]
-  (cond-> (-> (desc/starter-state)
-              (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc pattern :id pattern-id)])
-              (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}}))
-    (= :numeric mode) (desc/run {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0]
-                                 :effect-instance-id pattern-id :mode :numeric})))
-
-(def ^:private alternate
-  (zone-patterns/preset-instance :alternate :cue))
-
-(def ^:private wave
-  {:type :triangle :active? true :min -2.0 :max 2.0 :period 2.0})
-
-(def ^:private keyframed
-  (assoc alternate :keyframe-modulator
-         {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :selected-keyframe 1
-          :keyframes [{:position 0.0 :params (:params alternate) :interpolation :linear}
-                      {:position 1.0 :params (assoc (:params alternate) :rate 2.0) :interpolation :linear}]}))
 
 (defn- row-maps [vs] (mapv #(zipmap [:id :address :value :edit :event] %) vs))
 
@@ -188,7 +162,7 @@
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}
             {:key :fast :label "Fast" :type :boolean}]
-   :open (fn [_ _] {}) :send-frame! (fn [_ _]) :close! (fn [_])})
+   :open (fn [_ _] {}) :send-frame! (fn [_ _ _]) :close! (fn [_])})
 
 (deftest driver-fields-test
   (driver/register! choice-descriptor)
@@ -246,52 +220,6 @@
       :state (assoc-in state [:ui :vibes :slot] :flash-cue)
       :tab :vibes
       :rows (row-maps [["vibe-solo" [:vibe-1 :flash :solo?] true false :vibe/set-option]])})))
-
-(deftest pattern-window-test
-  (let [dialog {:fx/type zone-pattern-dialog/zone-pattern-editor-dialog}]
-    (check-view!
-     {:view "the pattern window, Visual: Follows the pattern pads, Moves"
-      :state (pattern-window alternate :visual)
-      :desc dialog
-      :rows (row-maps [["zone-pattern-follow-pads" nil true false :chain/update-param]
-                      ["zone-pattern-source-picture" nil false true :chain/update-param]
-                      ["choice-style" nil :alternate :chase :chain/update-param]])})
-    (check-view!
-     {:view "the pattern window, Numeric"
-      :state (pattern-window alternate :numeric)
-      :desc dialog
-      :rows (row-maps [["param-follow-pads-check" nil true false :chain/update-param]
-                      ["param-rate-slider" nil 1.0 3.0 :chain/update-param]
-                      ["param-step-on-choice" nil :clock :hit :chain/update-param]
-                      ["choice-path" nil :loop :bounce :chain/update-param]
-                      ["modulate-rate" nil false true :modulator/toggle]])})
-    (check-view!
-     {:view "a modulator's fields and its type"
-      :state (pattern-window (assoc-in alternate [:params :offset] wave) :numeric)
-      :desc dialog
-      :rows (conj (row-maps [["modulate-offset" nil true false :modulator/toggle]
-                             ["modulator-offset-period" nil 2.0 3.0 :modulator/update-param]
-                             ["modulator-offset-time-unit" nil :beats :seconds :modulator/update-param]])
-                  {:id "modulator-type-offset" :value #(= :triangle (:id %)) :edit {:id :sine}
-                   :shows #(= :sine (:id %)) :event :modulator/set-type})})
-    (check-view!
-     {:view "the keyframe settings, and the selected keyframe's value"
-      :state (pattern-window keyframed :numeric)
-      :desc dialog
-      :rows (row-maps [["keyframe-period" nil 4.0 4.25 :keyframe/update-setting]
-                      ["keyframe-restart-on" nil :own :hit :keyframe/update-setting]
-                      ["keyframe-interp" nil :linear :exp-grow :keyframe/set-interpolation]
-                      ["param-rate-slider" nil 2.0 3.0 :keyframe/update-param]
-                      ["keyframe-enabled" nil true false :keyframe/toggle-enabled]])})))
-
-(deftest pad-bars-test
-  (let [state (-> (desc/starter-state) lasers
-                  (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc alternate :id pattern-id)]))]
-    (check-view!
-     {:view "the grid's pad strip: Switch on the bar, on a pattern pad"
-      :state state
-      :tab :grid
-      :rows (row-maps [["pattern-chip-chase-bar" [:pattern-pad :chase :bar?] false true :pattern-pads/set-pad-bar]])})))
 
 (deftest targets-test
   (let [state (-> (desc/starter-state)
@@ -360,18 +288,11 @@
       :desc (cell state :sync show-id)
       :rows (row-maps [[(str "shows-sync-tc-" show-id) [:show show-id :sync :mtc] false true :shows/set-sync]])})))
 
-(defn- shown-grid
-  [state event]
-  (dissoc ((step-grid-handlers/wrap-step-grid-control-target identity) (assoc event :state state)) :state))
-
 (deftest step-grid-window-test
   (check-view!
-   {:view "the step grid window: its length, Rate, Moves, Follows the pattern pads"
-    :state (desc/run (desc/starter-state)
-                     {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0)} :create-first? true})
+   {:view "the steps window: its length, Rate, Step on"
+    :state (desc/run (desc/starter-state) {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
     :desc {:fx/type step-grid-dialog/step-grid-editor-dialog}
-    :place shown-grid
-    :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :chain/update-param]
-                           ["zone-pattern-source-picture" nil false true :chain/update-param]
-                           ["step-grid-follow-pads" nil false true :chain/update-param]])
+    :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :step-grid/set-setting]
+                           ["param-step-on-choice" nil :clock :hit :step-grid/set-setting]])
                 {:commit true :id "step-grid-length" :value "8" :edit "16" :event :step-grid/set-length})}))

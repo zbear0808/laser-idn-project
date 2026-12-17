@@ -1,5 +1,5 @@
 (ns laser-show.state.rig-file-test
-  "The rig as a document of its own (plans/2026-11-19-zones/09@e842569c): what the
+  "The rig as a document of its own: what the
    rig file holds, and how a show's lasers and groups are matched onto this
    rig. Pure."
   (:require [clojure.test :refer [deftest is testing]]
@@ -38,7 +38,7 @@
 (deftest rig-document-holds-only-rig-paths-test
   (let [state (rigged)
         doc (rig-file/rig-document state)]
-    (testing "§8's shape: the four rig paths and the group copy"
+    (testing "the rig file's shape: the four rig paths and the group copy"
       (is (= #{:projectors :virtual-projectors :rig :chains :zone-groups} (set (keys doc))))
       (is (= (:projectors state) (:projectors doc)))
       (is (= (:virtual-projectors state) (:virtual-projectors doc)))
@@ -72,7 +72,17 @@
       (let [applied (rig-file/apply-rig-document (rigged) {:rig {:order [:p]}})]
         (is (= {} (:projectors applied)))
         (is (= {} (get-in applied [:chains :projector-effects])))
-        (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))))))
+        (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))
+        (is (= {} (get-in applied [:rig-file :group-copy])) "no groups in the file: an empty copy")))))
+
+(deftest a-show-without-lasers-matches-nothing-test
+  (let [here (rigged)]
+    (doseq [hardware [nil {} {:rig {:order [:gone]}}]]
+      (testing (pr-str hardware)
+        (is (= {} (rig-file/pin-map here hardware)))
+        (is (nil? (rig-file/set-up-question here hardware)))
+        (is (= (select-keys here [:projectors :virtual-projectors])
+               (select-keys (rig-file/set-up-from-show here hardware {} {}) [:projectors :virtual-projectors])))))))
 
 (deftest valid-rig-document-checks-shape-only-test
   (testing "a map with :projectors, a map for each projector, and maps or nothing at the rig's other paths and its group copy"
@@ -124,7 +134,7 @@
                           ["the definition of a group Laser L is in" #(assoc-in % [:zone-groups :graphics :name] "Gfx")]
                           ["that group's colour" #(assoc-in % [:zone-groups :graphics :color] "#000000")]]]
       (is (true? (rig-file/rig-changed? s (edit s))) label)))
-  (testing "the copy's own definitions (reactivity plan 23): only one of a group a laser is in that the show doesn't define"
+  (testing "the copy's own definitions: only one of a group a laser is in that the show doesn't define"
     (let [s (-> (rigged)
                 (assoc-in [:projectors :projector-10-0-0-5-1 :zone-groups] [:graphics :group-balcony])
                 (assoc-in [:rig-file :group-copy] {:group-balcony {:id :group-balcony :name "Balcony" :description "House"}
@@ -170,7 +180,7 @@
                                                                                        {:editor-type :timeline :tracks [{:id "t1" :type :track :target :auto.laser/projector-10-0-0-5-1}] :items []})
                                                                              hardware)
                                                       [:chains :shows #uuid "00000000-0000-0000-0000-0000000000aa" :tracks 0 :target]))
-        "and a show's track (plans/2026-11-25-timeline-shows@f4086ea1 04 §4.6)")
+        "and a show's track")
     (is (= :auto.laser/projector-10-0-0-7-1 (target renamed [1 0])) "Laser R has the same id here")
     (is (= :auto.laser/projector-10-0-0-9-1 (target renamed [2 0])) "a laser that isn't here keeps its id, which reaches nothing")
     (is (= :graphics (target renamed [4 0])) "groups are left alone")
@@ -200,7 +210,7 @@
 
 (def ^:private friday-hardware
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :unit-id unit-l
-                                       :stable-id [:unit unit-l 1] :enabled? true :scan-rate 30000
+                                       :stable-id [:unit unit-l 1] :enabled? true :scan-rate 30000 :lead-ms 80
                                        :zone-groups [:graphics] :exclude-from-all? false :tags #{:graphics}
                                        :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked [[-0.2 -0.2 0.2 0.2]]}}
                 :projector-10-0-0-9-1 {:name "SR Beam" :host "10.0.0.9" :port 7255 :service-id 1
@@ -237,9 +247,9 @@
     (testing "a laser already here keeps its id, address and On, and takes everything else from the show"
       (is (= {:host "10.0.0.57" :port 7300 :service-id 1 :stable-id [:unit unit-l 1]}
              (select-keys laser [:host :port :service-id :stable-id])))
-      (is (= {:name "Laser L" :enabled? false :scan-rate 30000 :zone-groups [:graphics] :tags #{:graphics}
+      (is (= {:name "Laser L" :enabled? false :scan-rate 30000 :lead-ms 80 :zone-groups [:graphics] :tags #{:graphics}
               :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked [[-0.2 -0.2 0.2 0.2]]}}
-             (select-keys laser [:name :enabled? :scan-rate :zone-groups :tags :safety])))
+             (select-keys laser [:name :enabled? :scan-rate :lead-ms :zone-groups :tags :safety])))
       (is (= [:corner-pin] (mapv :effect-id (get-in set-up [:chains :projector-effects :projector-10-0-0-57-1 :items])))
           "and its calibration"))
     (testing "matched by address: the same"
@@ -327,8 +337,8 @@
 (deftest report-lists-groups-without-lasers-test
   (let [report (rig-file/match-report (rig-here) friday-on-a-bigger-rig friday-calibration)]
     (is (= "friday.zip" (:file report)))
-    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1}
-            {:group-id :graphics :name "Graphics" :cues 2 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}]
+    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 0}
+            {:group-id :graphics :name "Graphics" :cues 2 :effect-cells 0 :shows 0 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}]
            (:groups-without-lasers report))
         "the show's groups its cues use that no laser here is in, by name")
     (is (= 3 (rig-file/warning-count report)) "two groups and one pinned laser")
@@ -348,36 +358,34 @@
 
 (deftest report-lists-missing-pins-test
   (let [report (rig-file/match-report (rig-here) friday-on-a-bigger-rig friday-calibration)]
-    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2}] (:missing-pins report))
+    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :effect-cells 0 :shows 0}] (:missing-pins report))
         "named as in the show, with the cues pinned to it; Laser L's pin found its unit")
     (is (= [:projector-10-0-0-9-1 :projector-10-0-0-10-1] (:new-lasers report)) "the show's lasers that aren't here")
     (is (= {:show-lasers 4 :rig-lasers 2} (select-keys report [:show-lasers :rig-lasers])))))
 
-(defn- patterned
+(defn- stepped
   [s a b]
   (-> s
       (tg/with-cue [6 1] {:items [{:id "i61" :type :preset :preset-id :circle}]
-                                             :zone-patterns [{:effect-id :zone-pattern :enabled? false
-                                                              :params {:style :steps :from a :zones [a b]
-                                                                       :steps [[b] [] [a]]}}]})
+                          :target-steps {:rows [a b] :steps [[b] [] [a]]}})
       (tg/with-fx [6 1] {:active? false
-                                                :items [{:effect-id :zone-pattern
-                                                         :params {:from b}
-                                                         :keyframe-modulator {:enabled? false
-                                                                              :keyframes [{:position 0.0 :params {:zones [a]}}
-                                                                                          {:position 1.0 :params {:steps [[b] []]}}]}}]})))
+                         :items [{:effect-id :reroute
+                                  :params {:table {b :all}}
+                                  :keyframe-modulator {:enabled? false
+                                                       :keyframes [{:position 0.0 :params {:table {:auto/left a}}}
+                                                                   {:position 1.0 :params {:table {b :auto/right}}}]}}]})))
 
-(defn- pattern-fields [s]
-  [(get-in s (tg/cue-path s [6 1] :zone-patterns 0 :params))
+(defn- pinned-fields [s]
+  [(get-in s (tg/cue-path s [6 1] :target-steps))
    (get-in s (tg/fx-path s [6 1] :items 0 :params))
    (mapv :params (get-in s (tg/fx-path s [6 1] :items 0 :keyframe-modulator :keyframes)))])
 
 (defn- expected-fields [a b]
-  [{:style :steps :from a :zones [a b] :steps [[b] [] [a]]}
-   {:from b}
-   [{:zones [a]} {:steps [[b] []]}]])
+  [{:rows [a b] :steps [[b] [] [a]]}
+   {:table {b :all}}
+   [{:table {:auto/left a}} {:table {b :auto/right}}]])
 
-(deftest pattern-pins-follow-collisions-and-late-matches-test
+(deftest steps-and-reroute-pins-follow-collisions-and-late-matches-test
   (testing "a show's laser that isn't here, whose id is another laser's here, gets a free pin: never the one here"
     (let [here (assoc (domains/build-initial-state)
                       :projectors {:projector-10-0-0-5-1 {:name "Someone else" :host "10.0.0.5" :service-id 1 :stable-id [:unit "99 99" 1]}
@@ -385,10 +393,10 @@
           hardware {:rig {:order []}
                     :projectors {:projector-10-0-0-5-1 {:name "Gone" :host "10.0.0.5" :service-id 1 :stable-id [:unit "AB CD" 1]}
                                  :projector-10-0-0-6-1 {:name "Laser L" :host "10.0.0.6" :service-id 1 :stable-id [:unit unit-l 1]}}}
-          renamed (rig-file/rename-pins (patterned here :auto.laser/projector-10-0-0-5-1 :auto.laser/projector-10-0-0-6-1) hardware)]
-      (is (= (expected-fields :auto.laser/projector-10-0-0-5-1-2 :auto.laser/projector-10-0-0-57-1) (pattern-fields renamed))
+          renamed (rig-file/rename-pins (stepped here :auto.laser/projector-10-0-0-5-1 :auto.laser/projector-10-0-0-6-1) hardware)]
+      (is (= (expected-fields :auto.laser/projector-10-0-0-5-1-2 :auto.laser/projector-10-0-0-57-1) (pinned-fields renamed))
           "the missing unit's pin goes free, the matched unit's follows it to .57, in both grids and every keyframe")
-      (is (= [{:ref :auto.laser/projector-10-0-0-5-1-2 :name "Gone" :cues 1 :effect-cells 1}]
+      (is (= [{:ref :auto.laser/projector-10-0-0-5-1-2 :name "Gone" :cues 1 :effect-cells 1 :shows 0}]
              (:missing-pins (rig-file/match-report renamed hardware {})))
           "and the report names it, by the show's name")))
   (testing "two lasers found since the show was opened, each at the other's id: set-up and import swap their pins once"
@@ -397,44 +405,43 @@
           hardware {:rig {:order [:projector-10-0-0-5-1 :projector-10-0-0-6-1]}
                     :projectors {:projector-10-0-0-5-1 {:name "Laser X" :host "10.0.0.5" :service-id 1 :stable-id [:unit "AA 01" 1] :enabled? true}
                                  :projector-10-0-0-6-1 {:name "Laser Y" :host "10.0.0.6" :service-id 1 :stable-id [:unit "BB 02" 1] :enabled? true}}}
-          opened (patterned (domains/build-initial-state) pin-5 pin-6)
+          opened (stepped (domains/build-initial-state) pin-5 pin-6)
           pins-then (rig-file/pin-map opened hardware)
           later (assoc opened :projectors {:projector-10-0-0-6-1 {:name "Head 6" :host "10.0.0.6" :service-id 1 :stable-id [:unit "AA 01" 1] :enabled? false}
                                            :projector-10-0-0-5-1 {:name "Head 5" :host "10.0.0.5" :service-id 1 :stable-id [:unit "BB 02" 1] :enabled? false}})]
       (is (= {:projector-10-0-0-5-1 :projector-10-0-0-5-1 :projector-10-0-0-6-1 :projector-10-0-0-6-1} pins-then)
           "neither unit was here when the show was opened")
       (is (identical? opened (rig-file/rename-pins opened hardware)) "so Open renamed nothing")
-      (is (= (expected-fields pin-6 pin-5) (pattern-fields (rig-file/set-up-from-show later hardware {} pins-then)))
+      (is (= (expected-fields pin-6 pin-5) (pinned-fields (rig-file/set-up-from-show later hardware {} pins-then)))
           "Set up rig: X's pins on .6, Y's on .5, once (twice would swap them back)")
-      (is (= (expected-fields pin-6 pin-5) (pattern-fields (rig-file/import-new-lasers later hardware {} pins-then)))
+      (is (= (expected-fields pin-6 pin-5) (pinned-fields (rig-file/import-new-lasers later hardware {} pins-then)))
           "Import: no laser to bring, the same pins, once"))))
 
-(deftest report-counts-pattern-owners-once-per-grid-test
+(deftest report-counts-reroute-owners-once-per-grid-test
   (let [hardware (assoc-in friday-on-a-bigger-rig [:projectors :gone]
                            {:name "Balcony" :host "10.0.0.66" :service-id 1 :stable-id [:host "10.0.0.66" 1] :enabled? true :zone-groups []})
         gone :auto.laser/gone
-        many {:effect-id :zone-pattern
-              :params {:from :group-upstage :zones [:auto/even gone :group-upstage]
-                       :steps [[gone] [:group-upstage gone] []]}
+        many {:effect-id :reroute
+              :params {:table {:group-upstage gone :auto/even gone gone :group-upstage}}
               :keyframe-modulator {:enabled? true
-                                   :keyframes [{:position 0.0 :params {:zones [gone]}}
-                                               {:position 1.0 :params {:steps [[:group-upstage] [gone]]}}]}}
+                                   :keyframes [{:position 0.0 :params {:table {gone :all}}}
+                                               {:position 1.0 :params {:table {:group-upstage gone}}}]}}
         s (-> (rig-here)
               (assoc-in [:zone-groups :group-upstage] {:id :group-upstage :name "Upstage" :color "#333333"})
               (tg/set-fxs {[2 1] {:active? false :items [many]}
-                                                  [3 1] {:active? false :items [{:effect-id :zone-pattern :params {:zones [gone :group-undefined]}}]}
-                                                  [4 1] {:active? false :items [{:effect-id :zone-pattern
-                                                                                 :params {:zones [:auto.laser/projector-10-0-0-57-1]}}]}})
+                           [3 1] {:active? false :items [{:effect-id :reroute :params {:table {gone :group-undefined}}}]}
+                           [4 1] {:active? false :items [{:effect-id :reroute
+                                                          :params {:table {:auto.laser/projector-10-0-0-57-1 :all}}}]}})
               (tg/with-cue [6 0] {:items [{:id "i60" :type :preset :preset-id :circle :target :auto/left}]
-                                                     :zone-patterns [{:effect-id :zone-pattern :params {:from :group-upstage}}]}))
+                                  :reroutes [{:effect-id :reroute :params {:table {:group-upstage :auto/left}}}]}))
         report (rig-file/match-report s hardware friday-calibration)]
-    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1}
-            {:group-id :graphics :name "Graphics" :cues 2 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}
-            {:group-id :group-upstage :name "Upstage" :cues 1 :effect-cells 1}]
+    (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 0}
+            {:group-id :graphics :name "Graphics" :cues 2 :effect-cells 0 :shows 0 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}
+            {:group-id :group-upstage :name "Upstage" :cues 1 :effect-cells 1 :shows 0}]
            (:groups-without-lasers report))
-        "Upstage: a cue's pattern source and one effect cell, however often it names it; the cue-only rows as they were")
-    (is (= [{:ref gone :name "Balcony" :cues 0 :effect-cells 2}
-            {:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2}]
+        "Upstage: a cue's Reroute and one effect cell, however often it names it; the cue-only rows as they were")
+    (is (= [{:ref gone :name "Balcony" :cues 0 :effect-cells 2 :shows 0}
+            {:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :effect-cells 0 :shows 0}]
            (:missing-pins report))
         "one row per pin: two effect cells and no cue; a group the show doesn't define, or a laser that is here, is none")
     (is (= 5 (rig-file/warning-count report)))))
@@ -446,13 +453,13 @@
                      :tracks [{:id "t1" :type :track :target :auto.laser/projector-10-0-0-9-1}]
                      :items [{:id "c" :type :preset :preset-id :circle :track-id "t1"}]})
         report (rig-file/match-report s friday-on-a-bigger-rig friday-calibration)]
-    (is (= {:group-id :crowd :name "Crowd Scanning" :cues 1 :shows 1} (first (:groups-without-lasers report))))
-    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :shows 1}] (:missing-pins report)))
+    (is (= {:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 1} (first (:groups-without-lasers report))))
+    (is (= [{:ref :auto.laser/projector-10-0-0-9-1 :name "SR Beam" :cues 2 :effect-cells 0 :shows 1}] (:missing-pins report)))
     (is (= 3 (rig-file/warning-count report)) "one row per ref, as before")
     (testing "a group only a show names is a row"
       (let [s (assoc-in s [:chains :shows id :target] :group-show-only)
             s (assoc-in s [:zone-groups :group-show-only] {:id :group-show-only :name "Show only"})]
-        (is (some #{{:group-id :group-show-only :name "Show only" :cues 0 :shows 1}}
+        (is (some #{{:group-id :group-show-only :name "Show only" :cues 0 :effect-cells 0 :shows 1}}
                   (:groups-without-lasers (rig-file/match-report s friday-on-a-bigger-rig {}))))))))
 
 (deftest report-is-empty-on-the-same-rig-test

@@ -146,8 +146,8 @@
       (plan-of ps (get-in routing [:outputs pid :regions]) split?))))
 
 (defn plan-points
-  "How many points build makes of plan, from the counts: every frame's
-   points and 2 per join (frames/concatenate-frames' blanking jump)."
+  "How many points projector-frame draws of plan, from the counts: every
+   frame's points and 2 per join (frames/concatenate-frames' blanking jump)."
   [plan]
   (let [buckets [(:L plan) (:whole plan) (:R plan)]
         n (transduce (map count) + 0 buckets)]
@@ -174,13 +174,6 @@
     (:whole plan)
     (let [half (fn [k] (when-let [fit (get fits k)] (mapv #(fit-region % fit) (get plan k))))]
       (into (or (half :L) []) cat [(:whole plan) (half :R)]))))
-
-(defn build
-  "plan's frame: each bucket joined, :L and :R fitted into fits' halves
-   ({:L [cx cy s] :R …}), then :L, whole and :R joined. A half with no fit
-   is left out. nil when nothing is left."
-  [plan fits]
-  (frames/concatenate-frames (pieces plan fits)))
 
 (defn projector-frame
   "{:frame :regions} pid draws of the tick's cues, before its projector

@@ -16,8 +16,7 @@
             :tap {:taps [100 600] :bpm 120.0 :last-tap 600}}
    :playback {:playing? true
               :active-cues {(tg/ck 0 0) {:trigger-time 100}}}
-   :grid {:size [8 4]
-          :selected-cell [0 0]
+   :grid {:selected-cell [0 0]
           :column-targets {}}
    :ui {:active-tab :grid
         :preview {:frame {:points []}}}
@@ -48,7 +47,6 @@
       (is (= {:trigger-mode :default} (get-in d [:config :cue])))
       (is (not (contains? (:config d) :osc)) "this machine's settings are none of the document")
       (is (= 120.0 (get-in d [:timing :bpm])))
-      (is (= [8 4] (get-in d [:grid :size])))
       (is (= "Main" (get-in d [:projectors :proj-1 :name])))
       (is (= 1 (count (get-in d (tg/cue-path d [0 0] :items)))))
       (is (not (contains? d :playback)))
@@ -66,7 +64,7 @@
       (is (false? (history/document-roots-identical? with-rig (edit with-rig))))
       (is (true? (history/undoable-changed? (doc with-rig) (doc (edit with-rig)))) "undoable")
       (is (false? (history/persisted-changed? (doc with-rig) (doc (edit with-rig))))
-          "but not an unsaved change: the rig file saves itself (zones plan ZR)"))))
+          "but not an unsaved change: the rig file saves itself"))))
 
 (deftest rig-edit-is-undoable-but-not-unsaved-test
   (let [clean (history/mark-clean sample-state)]
@@ -86,7 +84,7 @@
     (doseq [[label edit] [["a cue" edit-content]
                           ["an effect cell" #(tg/assoc-fx-in % [1 0] [:items] [])]
                           ["a group's definition" #(assoc-in % [:zone-groups :all :name] "Everything")]
-                          ["the grid" #(assoc-in % [:grid :size] [4 4])]
+                          ["a column's target" #(assoc-in % [:grid :column-targets] {1 :auto/left})]
                           ["a learned control" #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}})]]]
       (testing label
         (is (true? (history/undoable-changed? (doc clean) (doc (edit clean)))))
@@ -124,7 +122,6 @@
     (testing "content changes are undoable"
       (is (true? (changed? edit-content)))
       (is (true? (changed? #(assoc-in % [:projectors :proj-1 :enabled?] false))))
-      (is (true? (changed? #(assoc-in % [:grid :size] [4 4]))))
       (is (true? (changed? #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}}))))
       (is (true? (changed? #(update-in % [:chains :cue-chains] dissoc (tg/cid 0 0))))))
     (testing "selected keyframe is live once a keyframe modulator exists"
@@ -429,8 +426,8 @@
            (:effect-owners (history/make-snapshot {:state owned :description "Move"}))))
     (is (not (contains? (:document-state (history/make-snapshot {:state owned})) :effect-owners)) "not the document's")
     (is (not (contains? (history/make-snapshot {:state sample-state}) :effect-owners)) "none, nothing owned")
-    (testing "during blackout the FX set has no look to come back to"
-      (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :blackout?] true)}))))))))
+    (testing "during E-STOP the FX set has no look to come back to"
+      (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :estop?] true)}))))))))
 
 (deftest restore-clamps-selected-keyframe-test
   (let [kf (fn [n sel] {:enabled? true :selected-keyframe sel
@@ -478,7 +475,7 @@
       (is (history/document-roots-identical? s (assoc-in s [:vibe-runtime :current] :vibe-1))))))
 
 (deftest column-targets-are-undoable-test
-  (testing "zones plan Z4: a grid column's default target and the show's are show content"
+  (testing "a grid column's default target and the show's are show content"
     (let [clean (history/mark-clean sample-state)]
       (doseq [[label edit] [["a column's default" #(assoc-in % [:grid :column-targets] {2 :auto/left})]
                             ["the show default" #(assoc-in % [:config :default-target] :auto/right)]]]
@@ -486,29 +483,21 @@
           (is (true? (history/undoable-changed? (doc clean) (doc (edit clean)))) "undoable")
           (is (true? (history/persisted-changed? (doc clean) (doc (edit clean)))) "unsaved")
           (is (true? (history/derive-dirty clean (edit clean))))))
-      (testing "the column defaults sit in the document beside the grid's size, and undo puts them back"
+      (testing "the column defaults sit in the document, and undo puts them back"
         (let [edited (assoc-in clean [:grid :column-targets] {2 :auto/left})]
-          (is (= {:size [8 4] :column-targets {2 :auto/left} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc edited))))
-          (is (= {:size [8 4] :column-targets {} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc clean))) "none is {}")
+          (is (= {:column-targets {2 :auto/left} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc edited))))
+          (is (= {:column-targets {} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc clean))) "none is {}")
           (is (= {} (get-in (history/restore-document edited (doc clean)) [:grid :column-targets])))
           (is (= {2 :auto/left} (get-in (history/restore-document clean (doc edited)) [:grid :column-targets])))
           (is (= [0 0] (get-in (history/restore-document edited (doc clean)) [:grid :selected-cell]))
               "the selection isn't the document's"))))))
 
-(deftest pattern-switch-is-not-undoable-test
-  (testing "zones plan Z5: the pattern pads' style and the Zone step key's presses are live"
+(deftest zone-step-press-is-not-undoable-test
+  (testing "the Zone step key's presses are live"
     (let [clean (history/mark-clean sample-state)
-          edits [["a pad's switch" (assoc clean :pattern-pads {:style :chase :pending nil})]
-                 ["a waiting one" (assoc clean :pattern-pads {:style nil :pending {:id 1 :style :off :at-beat 4.0 :bar? false}})]
-                 ["a STEP press" (assoc-in clean [:playback :pulses :zone-step] {:id 3})]]]
-      (doseq [[label edit] edits]
-        (testing label
-          (is (true? (history/document-roots-identical? clean edit)))
-          (is (false? (history/derive-dirty clean edit)))))
-      (testing "a pad's Switch on the bar is the show's: undoable, unsaved"
-        (let [edit (assoc-in clean [:config :pattern-pads :random :bar?] true)]
-          (is (true? (history/undoable-changed? (doc clean) (doc edit))))
-          (is (true? (history/derive-dirty clean edit))))))))
+          edit (assoc-in clean [:playback :pulses :zone-step] {:id 3})]
+      (is (true? (history/document-roots-identical? clean edit)))
+      (is (false? (history/derive-dirty clean edit))))))
 
 (def ^:private show-id #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private track-id #uuid "00000000-0000-0000-0000-0000000000f1")

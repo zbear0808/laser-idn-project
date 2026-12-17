@@ -1,0 +1,62 @@
+;; The `:or` defaults (one entry a defaulted key) and `(or (:k m) <literal>)`
+;; forms in src/laser_show/{animation,routing,timeline,vibes}, per file, as
+;; [top-level form, site] (laser-show.or-defaults-test says what counts).
+;; The test fails on a site not listed here and on one listed that is gone:
+;; delete an entry in the commit that removes its default, and a file's key
+;; when it has none. Never add one. Delete this file when it is empty.
+{
+"src/laser_show/animation/cue_chains.clj"
+ [["create-preset-instance" "{:or {effects []}}"]
+  ["create-preset-instance" "{:or {enabled? true}}"]
+  ["create-preset-instance" "{:or {params {}}}"]]
+"src/laser_show/animation/fit_guard.clj"
+ [["smooth" "(or (:samples prev) 0)"]]
+"src/laser_show/animation/modulation.clj"
+ [["make-base-context" "{:or {accumulated-beats 0.0}}"]
+  ["make-base-context" "{:or {accumulated-ms 0.0}}"]
+  ["make-base-context" "{:or {input-values {}}}"]
+  ["make-base-context" "{:or {phase-offset 0.0}}"]
+  ["make-context" "{:or {accumulated-beats 0.0}}"]
+  ["make-context" "{:or {accumulated-ms 0.0}}"]
+  ["make-context" "{:or {input-values {}}}"]
+  ["make-context" "{:or {phase-offset 0.0}}"]]
+"src/laser_show/animation/modulator_evaluators.clj"
+ [["eval-midi" "(or (get input-values (store/store-key :midi ch cc)) 0.0)"]
+  ["eval-osc" "(or (get input-values [:osc path]) (when (some? control) (get input-values (store/store-key :osc channel control))) 0.0)"]
+  ["eval-random" "(or (:pulse-count context) 0)"]]
+"src/laser_show/animation/modulator_registry.clj"
+ [["get-params" "(or (:params (get (clojure.core/deref !modulators) id)) [])"]
+  ["register-modulator!" "{:or {icon-style :solid}}"]
+  ["register-modulator!" "{:or {per-point? false}}"]
+  ["register-modulator!" "{:or {retrigger? false}}"]]
+"src/laser_show/animation/pulses.clj"
+ [["join-source" "(or (:count live) 0)"]
+  ["join-source" "(or (:count show) 0)"]
+  ["press-stamp" "(or (:count stamp) 0)"]
+  ["stamp-one" "(or (:id stamp) 0)"]
+  ["step-value" "(or (:beats pulse) 0.0)"]
+  ["step-value" "(or (:count pulse) 0)"]]
+"src/laser_show/animation/show_time.clj"
+ [["apply-request" "(or (:offset request) 0.0)"]
+  ["newest-tick" "(or (:tick (clojure.core/deref !snapshot)) 0)"]
+  ["run-for" "(or (:start-beat intent) 0.0)"]]
+"src/laser_show/timeline/model.clj"
+ [["apply-op*" "(or (:params o) {})"]
+  ["apply-op*" "(or (:start o) 0.0)"]]
+"src/laser_show/timeline/recording.clj"
+ [["fader-value" "(or (get faders slot) 0.0)"]
+  ["open-pass" "(or (:nil-stamps rec) {})"]]
+"src/laser_show/timeline/recording_capture.clj"
+ [["capture-entries" "(or (get-in pa [:pulses r :src]) (:src event) :input)"]
+  ["vibe-src" "(or (:src event) :input)"]]
+"src/laser_show/timeline/recording_takes.clj"
+ [["draw-passes" "(or (:seq (peek log)) 0)"]
+  ["draw-passes" "(or (:stamped-to rec) (:limit cache) 0)"]
+  ["voice-name" "(or (:vibe-name entry) \"Vibe\")"]]
+"src/laser_show/timeline/takes.clj"
+ [["clip-offset" "(or (:timeline/offset item) 0.0)"]]
+"src/laser_show/vibes/engine.clj"
+ [["press" "(or (:src event) :input)"]]
+"src/laser_show/vibes/library.clj"
+ [["take-id" "(or (:next-id vibes) 1)"]]
+}

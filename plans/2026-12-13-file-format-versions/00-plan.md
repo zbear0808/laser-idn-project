@@ -1,6 +1,6 @@
 # File format versions: stamps on saved files, `:api 1` for add-ons, opaque frames
 
-**Status:** In progress: P3–P5 built on `file-format-versions/p3-p5` (`a97df6b8`…`91d7c16f`, `as-built-p3-p5.md`); P1, P2, P6 not started (owner: all ★, 2026-12-13)   **Last verified against:** ae55a75c
+**Status:** In progress: P4 and P5 built on `alpha/integration3` (`94f5ab27`, merged with master there), not on master; P3 landed there without its version (the add-on API's opaque frame stays; `:api`, `api/api-version`, the `api2` fixture and the version check are removed); P1, P2 and P6 **Dropped** (owner, 2026-12-18: "i don't want api version numbers"; AGENTS.md § No Users Yet stands)   **Last verified against:** the `alpha/integration3` merge of origin/master (2026-12-17; the plan's citations are ae55a75c's)
 **Depends on:** 2026-12-13-diagnostics/P1 (`common.build-info/version`)   **Supersedes:** none   **Related findings:** alpha-readiness 03 A1, A2, A3, A7; 02 F8 (and F2, F4); 01 F8; frame-copying Q8 (phase 6); 2026-12-13-machine-settings (its `settings.edn`, § Ordering)
 
 Tier 2 (planning guide: saved files 1, outside APIs 3, safety 5). Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `resources/`. The contract is `01-contract.md`. NEW marks anything that doesn't exist yet.
@@ -9,13 +9,15 @@ Tier 2 (planning guide: saved files 1, outside APIs 3, safety 5). Paths are unde
 
 **Owner (2026-12-13):** every question in this plan is answered ★. 
 
-Nothing is built. The owner answered (2026-12-13) that the alpha ends "No Users Yet" for saved files and the add-on API: from the alpha on, each carries a version, and a change keeps a reader for the version before it. This plan builds that, in six phases, and proposes the AGENTS.md and planning-guide text (§9.1, §9.2; the session doesn't edit either until Q1 is answered).
+**Owner (2026-12-18):** no version numbers anywhere: no stamp on a saved file, no add-on `:api`, no `api-version` var, no version check. AGENTS.md § No Users Yet stands as it is. So P1 (the stamps and the gate), P2 (newer files in the UI) and P6 (the AGENTS.md and planning-guide rewrite, §9.1, §9.2) are **Dropped**, and P3 keeps only its opaque frame: the add-on reads a frame through `laser-show.output.api`'s accessors, and its descriptor carries no API number.
 
-**Next is** the owner's answers to Q1–Q6 (end of this file). Then P1 (after diagnostics/P1, which adds the version reader), P3 and P4 can run in parallel; P2 follows P1; P5 waits for Q5's yes.
+What is left, built on `alpha/integration3` (merged with origin/master on that branch, not landed): P3 without its version (frames opaque), P4 (an effect this build doesn't have darkens its chain, and Open names it) and P5 (a safety zone with a key this build doesn't know throws, so it goes dark: a safety-stage change, which needs formal verification, several reviewers through different lenses and a performance check before it lands).
+
+**Next is** landing `alpha/integration3` after P5's safety review; then delete this plan (rule 11). The sections below are the plan as written on 2026-12-13; read P1, P2, P6, §9.1 and §9.2 as history.
 
 Read first: `01-contract.md` §1 (the stamp and the status table), then §1 here.
 
-**What to tell the owner before P1 lands:** the owner's own `~/LaserShowProjects/rig.edn` and saved shows carry no stamp, so the first start of a P1 build keeps `rig.edn` aside (as it does any unreadable rig) and refuses the shows. To keep the rig, add `:file/format 1` at the top of its map by hand before that start. This is a manual step, not a migration (AGENTS.md § No Users Yet still holds until the alpha's tag).
+**(Dropped with P1.) What to tell the owner before P1 lands:** the owner's own `~/LaserShowProjects/rig.edn` and saved shows carry no stamp, so the first start of a P1 build keeps `rig.edn` aside (as it does any unreadable rig) and refuses the shows. To keep the rig, add `:file/format 1` at the top of its map by hand before that start. This is a manual step, not a migration (AGENTS.md § No Users Yet still holds until the alpha's tag).
 
 ### Claims from the reports, checked at HEAD
 

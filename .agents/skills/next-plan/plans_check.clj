@@ -120,8 +120,8 @@
                      (filter #(.isFile ^java.io.File %))
                      (map #(.getName ^java.io.File %))
                      sort)]
-      (some->> (or (first (filter #(re-matches #"00-.*\.md" %) names))
-                   (first (filter #{"README.md"} names)))
+      (some->> (or (some (set names) ["00-overview.md" "00-README.md" "README.md"])
+                   (first (filter #(re-matches #"00-.*\.md" %) names)))
                (str entry "/")))))
 
 (defn- read-docs

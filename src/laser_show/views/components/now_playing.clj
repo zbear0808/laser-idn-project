@@ -9,6 +9,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.shows :as show-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
@@ -111,17 +112,17 @@
    :on-action on-action})
 
 (defn now-playing-bar
-  "The bar (subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
+  "The bar (show-subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
    the first selected show; a TC or CDJ n chip and the nudges while a chase drives it."
   [{:keys [fx/context]}]
-  (let [{:keys [show-id title artist source state held? deck approx? bpm] :as np} (fx/sub-ctx context subs/now-playing)
+  (let [{:keys [show-id title artist source state held? deck approx? bpm] :as np} (fx/sub-ctx context show-subs/now-playing)
         tc? (= :timecode source)
         cdj? (= :djlink source)
         chased? (or tc? cdj?)
         tc-tip "Timecode drives this show"
         cdj-tip "Follows the CDJs"
         chase-tip (if cdj? cdj-tip tc-tip)
-        dark? (:on? (fx/sub-ctx context subs/blackout-control))]
+        estop? (fx/sub-ctx context subs/estop-on?)]
     {:fx/type :h-box
      :id "now-playing"
      :style-class "tl-toolbar"
@@ -184,9 +185,9 @@
                :style-class "output-held-chip"
                :text "HELD"
                :tooltip {:fx/type :tooltip
-                         :text (if dark?
-                                 "BLACKOUT holds it: hold BLACKOUT 1 s to bring it back."
-                                 "Stopped: ▶ resumes it.")}
+                         :text (if estop?
+                                 "E-STOP holds it, and lets it go when E-STOP clears."
+                                 "Stopped: Space resumes it.")}
                :visible (boolean held?)
                :managed (boolean held?)}
               (icon-button {:id "now-playing-edit" :icon :pen

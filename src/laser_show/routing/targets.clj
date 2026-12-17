@@ -2,8 +2,8 @@
   "Targets: where content goes and where that came from. Pure; it requires
    only timeline.takes. A target is nil (inherit), a ref, or a sorted vector
    of 2 or more refs (normalize-target). An item inherits its own, its
-   track's, its group's, then the cue's, column's, show's and All
-   (resolve-item), each {:target :from :via}."
+   track's, its group's, then the cue's (or its step's), column's, show's and
+   All (resolve-item), each {:target :from :via}."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.timeline.takes :as takes]))
@@ -44,23 +44,68 @@
 (def ^:private default-resolution
   {:target :all :from :default})
 
+(def rest-step
+  "What routing.target-steps/target-at gives for a step that lights no row:
+   a rest."
+  ::rest)
+
+(def ^:private rest-resolution
+  {:target nil :from :steps :rest? true})
+
+(defn cue-steps
+  "The target steps of cue: its :target-steps when that is a map, else
+   nil (no steps, and the cue plays its :target). Every reader of whether a
+   cue has steps asks here."
+  [cue]
+  (when (map? cue)
+    (let [ts (:target-steps cue)]
+      (when (map? ts) ts))))
+
+(defn steps-rows
+  "The rows of target steps ts, top to bottom: its :rows' refs, each once."
+  [ts]
+  (let [rows (:rows ts)]
+    (if (sequential? rows) (vec (distinct (filter keyword? rows))) [])))
+
+(defn steps-reach
+  "Every row of target steps ts that some step lights, in row order: where
+   a cue with steps can draw, on every step (target steps invariant 6)."
+  [ts]
+  (let [steps (:steps ts)
+        lit (into #{} (comp (filter sequential?) cat) (when (sequential? steps) steps))]
+    (filterv lit (steps-rows ts))))
+
 (defn cue-fallback
-  "{:target :from} of a cue: its own (:cue), its column's default (:column,
-   :via col), the show's (:show), else :all (:default); an empty one is unset."
+  "{:target :from} of a cue: step-target (:steps; rest-step is {:target nil
+   :rest? true}, which falls through to nothing), else its own (:cue), its
+   column's (:column, :via col), the show's, else :all; empty is unset."
   ([cue-target column-target show-target]
-   (cue-fallback cue-target column-target show-target nil))
+   (cue-fallback cue-target column-target show-target nil nil))
   ([cue-target column-target show-target col]
-   (if-let [t (normalize-target cue-target)]
-     {:target t :from :cue}
-     (if-let [t (normalize-target column-target)]
-       (cond-> {:target t :from :column} (some? col) (assoc :via col))
-       (if-let [t (normalize-target show-target)]
-         {:target t :from :show}
-         default-resolution)))))
+   (cue-fallback cue-target column-target show-target col nil))
+  ([cue-target column-target show-target col step-target]
+   (cond
+     (= rest-step step-target) rest-resolution
+     (some? step-target) {:target step-target :from :steps}
+     :else
+     (if-let [t (normalize-target cue-target)]
+       {:target t :from :cue}
+       (if-let [t (normalize-target column-target)]
+         (cond-> {:target t :from :column} (some? col) (assoc :via col))
+         (if-let [t (normalize-target show-target)]
+           {:target t :from :show}
+           default-resolution))))))
+
+(defn- static-fallback
+  [cue col-target show-target col]
+  (if-let [ts (cue-steps cue)]
+    (cue-fallback nil nil nil col (if-let [t (normalize-target (steps-reach ts))] t rest-step))
+    (cue-fallback (:target cue) col-target show-target col)))
 
 (defn resolve-item
   "{:target :from :via} of one item: its own, its track's, its parent's as a
-   child sees it, else fallback; :target in normal form, never nil."
+   child sees it, else fallback; :target in normal form, nil only for a
+   rest (:rest? true), which draws nothing."
   [own track parent fallback]
   (if-let [t (normalize-target own)]
     {:target t :from :item}
@@ -143,12 +188,12 @@
 
 (defn explain-cue
   "{:cue :items :tracks :item-inherits :track-inherits} of how each level of
-   cue resolves, and what each would inherit with its own target cleared:
-   what the editors' chips say."
+   cue resolves (a cue's steps to every row they light), and what each would
+   inherit with its own target cleared: what the editors' chips say."
   ([cue col-target show-target]
    (explain-cue cue col-target show-target nil))
   ([cue col-target show-target col]
-   (let [fallback (cue-fallback (:target cue) col-target show-target col)
+   (let [fallback (static-fallback cue col-target show-target col)
          tracks (:tracks cue)
          by-track (track-targets tracks)
          tracks-by-id (track-names tracks)
@@ -183,11 +228,11 @@
                             (keys tracks-by-id))})))
 
 (defn cue-refs
-  "Every ref cue's presets can draw to, at any depth, on or off and muted,
-   its column's and the show's defaults included; #{} without a preset. What
-   \"used by\" and the audience rule count."
+  "Every ref cue's presets can draw to, on or off, muted, defaults included,
+   and every row its steps light, on every step, a :target saved beside them
+   too; #{} without a preset. What \"used by\" and the audience rule count."
   [cue col-target show-target]
-  (let [fallback (cue-fallback (:target cue) col-target show-target)
+  (let [fallback (static-fallback cue col-target show-target nil)
         by-track (track-targets (:tracks cue))]
     (letfn [(refs [parent nodes]
               (mapcat (fn [node]
@@ -197,7 +242,11 @@
                               (refs (inherited res (:id node)) (:items node))
                               (key-refs (:target res))))))
                       nodes))]
-      (set (refs nil (:items cue))))))
+      (let [drawn (set (refs nil (:items cue)))
+            ts (cue-steps cue)]
+        (if (and (seq drawn) ts)
+          (into drawn (concat (steps-reach ts) (target-refs (:target cue))))
+          drawn)))))
 
 (defn names
   "What the text functions read: {:groups {ref group} (Z2's target-groups,
@@ -236,6 +285,7 @@
   (case from
     :column (if (some? via) (str "from column " (inc (long via))) "from the column")
     :cue "from the cue"
+    :steps "from the cue's steps"
     :show "from the show default"
     :group (str "from group " (or via-name "…"))
     :track (str "from " (if via-folder? "folder " "track ") (or via-name "…"))
@@ -279,7 +329,7 @@
   ([cue col-target show-target]
    (content-resolutions cue col-target show-target nil))
   ([cue col-target show-target col]
-   (let [fallback (cue-fallback (:target cue) col-target show-target col)
+   (let [fallback (static-fallback cue col-target show-target col)
          by-track (track-targets (:tracks cue))]
      (letfn [(walk [parent nodes]
                (mapcat (fn [node]

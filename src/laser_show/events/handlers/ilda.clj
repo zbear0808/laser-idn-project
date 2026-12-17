@@ -1,12 +1,14 @@
 (ns laser-show.events.handlers.ilda
-  "ILDA import and export. :ilda/import (a chooser) or :ilda/import-built-in
-   reads a file (:ilda/read effect) and :ilda/imported adds an :ilda preset by
-   the bank's own add event. :ilda/export… opens the dialog, a Save chooser,
+  "ILDA import and export. :ilda/import (a chooser of .ild and .svg files) or
+   :ilda/import-built-in reads a file (:ilda/read effect) and :ilda/imported
+   adds an :ilda preset by the bank's own add event, with a warning for an
+   SVG's notes. :ilda/export… opens the dialog, a Save chooser,
    and renders and writes the file (:ilda/write effect). Neither edits the show."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.events.helpers :as h]
+            [laser-show.animation.svg :as svg]
+            [laser-show.common.notice :as notice]
             [laser-show.routing.rig :as rig]
             [laser-show.state.grid :as grid]
             [laser-show.state.ilda-files :as ilda-files]
@@ -15,10 +17,11 @@
 (defn- handle-import
   [{:keys [state then]}]
   {:state state
-   :fx/show-file-chooser {:title "Import an ILDA file"
+   :fx/show-file-chooser {:title "Import an ILDA or SVG file"
                           :mode :open
                           :initial-directory (System/getProperty "user.home")
-                          :extension-filters [{:description "ILDA files (.ild)" :extensions ["*.ild" "*.ILD"]}]
+                          :extension-filters [{:description "ILDA or SVG files (.ild, .svg)"
+                                               :extensions ["*.ild" "*.ILD" "*.svg" "*.SVG"]}]
                           :on-result {:event/type :ilda/chosen :then then}}})
 
 (defn- handle-chosen
@@ -40,12 +43,15 @@
        projector "'s, not " (str/join " or " (sort skipped-projectors)) "'s."))
 
 (defn- handle-imported
-  [{:keys [state then file error projector skipped-projectors]}]
+  [{:keys [state then file error projector skipped-projectors notes]}]
   (if (string? error)
-    (h/show-notice state error :error)
-    (cond-> {:state state
-             :dispatch (assoc then :item-id :ilda :params (ilda/clip-params file))}
-      (seq skipped-projectors) (merge (h/show-notice state (skipped-text file projector skipped-projectors) :warning)))))
+    (notice/show-notice state error :error)
+    (let [warnings (cond-> []
+                     (seq skipped-projectors) (conj (skipped-text file projector skipped-projectors))
+                     (seq notes) (conj (svg/notes-text (:name file) notes)))]
+      (cond-> {:state state
+               :dispatch (assoc then :item-id :ilda :params (ilda/clip-params file))}
+        (seq warnings) (merge (notice/show-notice state (str/join " " warnings) :warning))))))
 
 (def ^:private export-beats-range [0.25 4096.0])
 
@@ -73,7 +79,7 @@
         chosen (get-in state (conj dialog-path :projector))]
     (cond
       (nil? (shows/cue-at state k)) {:state state}
-      (empty? lasers) (h/show-notice state "No laser is on: turn one on to export what it is sent." :warning)
+      (empty? lasers) (notice/show-notice state "No laser is on: turn one on to export what it is sent." :warning)
       :else {:state (update-in state dialog-path assoc
                                :open? true
                                :key k
@@ -119,10 +125,10 @@
   (let [{k :key fmt :format :keys [projector beats]} (get-in state dialog-path)]
     (cond
       (not (string? file-path)) {:state state}
-      (nil? (shows/cue-at state k)) (h/show-notice state "The cue to export is gone: nothing was written." :error)
-      (not (exportable? state projector)) (h/show-notice state "The laser to export is off or gone: nothing was written." :error)
+      (nil? (shows/cue-at state k)) (notice/show-notice state "The cue to export is gone: nothing was written." :error)
+      (not (exportable? state projector)) (notice/show-notice state "The laser to export is off or gone: nothing was written." :error)
       :else (let [path (ild-path file-path)]
-              (-> (h/show-notice (assoc-in state (conj dialog-path :open?) false)
+              (-> (notice/show-notice (assoc-in state (conj dialog-path :open?) false)
                                  (str "Exporting " (ilda-files/file-name path) "…") :info)
                   (assoc :ilda/write {:path path
                                       :state state
@@ -133,8 +139,8 @@
 (defn- handle-exported
   [{:keys [state path error]}]
   (if (string? error)
-    (h/show-notice state error :error)
-    (h/show-notice state (str "Exported " (ilda-files/file-name path) ".") :info)))
+    (notice/show-notice state error :error)
+    (notice/show-notice state (str "Exported " (ilda-files/file-name path) ".") :info)))
 
 (defn handle
   "Dispatch :ilda/* events."

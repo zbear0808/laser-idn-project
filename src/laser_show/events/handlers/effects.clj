@@ -1,13 +1,17 @@
 (ns laser-show.events.handlers.effects
   "Effects grid cell events (:effects/*): toggle, clear, copy, paste and
-   move a cell, and make an empty one a tap reaction. A cell is placed by
-   state.grid; effect-level edits are :chain/* events with {:domain
-   :effect-chains} and the cell's id."
+   move a cell, make an empty one a tap reaction, and effect files
+   (state.cell-file): a cell saved to one, one loaded into a cell, off. A
+   cell is placed by state.grid; effect-level edits are :chain/* events with
+   {:domain :effect-chains} and the cell's id."
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
+           [laser-show.common.notice :as notice]
+           [laser-show.common.timing :as timing]
            [laser-show.events.helpers :as h]
            [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
+           [laser-show.state.extractors :as ex]
            [laser-show.state.grid :as grid]
            [laser-show.vibes.reactions :as reactions]))
 
@@ -36,7 +40,7 @@
 (defn- handle-effects-copy-cell
   [{:keys [col row state] :as event}]
   (if-let [k (grid/key-at state :effects [col row])]
-    (h/handle-copy-to-clipboard state (grid/path k) :effects-cell (h/current-time-ms event))
+    (h/handle-copy-to-clipboard state (grid/path k) :effects-cell (timing/current-time-ms event))
     {:state state}))
 
 (defn- handle-effects-paste-cell
@@ -63,6 +67,58 @@
                                      (assoc :active? (not= :flash-fx (:into (reactions/template kind)))))))
                 (assoc-in [:effects :selected-cell] [col row]))}
     {:state state}))
+
+(defn- effects-content?
+  [state col row]
+  (:has-content? (chains/stored-effect-content (:items (grid/chain-at state :effects [col row])))))
+
+(defn- save-effects
+  [state col row folder]
+  (if (effects-content? state col row)
+    {:state state
+     :cell-file/write {:kind :effect
+                       :folder folder
+                       :cell (grid/chain-at state :effects [col row])
+                       :on-result {:event/type :browser/file-saved}}}
+    {:state state}))
+
+(defn- handle-effects-save-to-project
+  [{:keys [col row state]}]
+  (if-let [folder (ex/project-folder state)]
+    (save-effects state col row folder)
+    (notice/show-notice state "Save the show first: a cell is saved in the show's folder." :info)))
+
+(defn- handle-effects-save-file
+  [{:keys [col row folder state]}]
+  (if (string? folder)
+    (save-effects state col row folder)
+    {:state state}))
+
+(defn- loaded
+  [state col row cell]
+  (first (grid/put state :effects [col row] (assoc (chains/fresh-ids cell) :active? false))))
+
+(defn- handle-effects-drop-file
+  [{:keys [col row path kind example-cell state]}]
+  (if (and (string? path) (grid/slot? [col row]))
+    (case kind
+      :effect {:state state
+               :cell-file/read {:kind :effect
+                                :path path
+                                :on-result (h/for-document {:event/type :effects/file-read :col col :row row} state)}}
+      :example-effect (if-let [cell (:effects (ex/browser-example state path :example-effect example-cell))]
+                        {:state (loaded state col row cell)}
+                        {:state state})
+      {:state state})
+    {:state state}))
+
+(defn- handle-effects-file-read
+  [{:keys [col row cell error state] :as event}]
+  (cond
+    (not (h/same-document? state event)) {:state state}
+    (string? error) (notice/show-notice state error :error)
+    (and (map? cell) (grid/slot? [col row])) {:state (loaded state col row cell)}
+    :else {:state state}))
 
 (defn- handle-effect-chain-open-editor
   [{:keys [col row state]}]
@@ -109,6 +165,10 @@
     :effects/paste-cell (handle-effects-paste-cell event)
     :effects/move-cell (handle-effects-move-cell event)
     :effects/new-reaction (handle-effects-new-reaction event)
+    :effects/save-to-project (handle-effects-save-to-project event)
+    :effects/save-file (handle-effects-save-file event)
+    :effects/drop-file (handle-effects-drop-file event)
+    :effects/file-read (handle-effects-file-read event)
 
     :effect-chain/open-editor (handle-effect-chain-open-editor event)
     :effect-chain/set-name (handle-effect-chain-set-name event)

@@ -5,16 +5,20 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
-  (:import [javafx.scene.input MouseEvent MouseButton]))
+  (:import [javafx.scene Node]
+           [javafx.scene.input DragEvent MouseEvent MouseButton TouchEvent TransferMode]))
 
 (defn- build-style-classes
   [cell-type {:keys [active? held? has-content? selected? learning? has-trigger?]}]
@@ -26,19 +30,6 @@
     (not has-content?) (conj "grid-cell-empty")
     has-trigger? (conj "grid-cell-has-trigger")
     learning? (conj "grid-cell-learning")))
-
-(defn cell-label
-  "A cue cell's text: its name, else its first preset's (its :first-label when it has
-   one), else the preset count; 'Timeline' for a timeline cue an Open couldn't move."
-  [{:keys [name first-preset-id first-label preset-count timeline?]}]
-  (let [first-text (if (some? first-label)
-                     first-label
-                     (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
-    (cond
-      (seq name) name
-      (nil? first-preset-id) (if timeline? "Timeline" "")
-      (= preset-count 1) first-text
-      :else (str first-text " +" (dec preset-count)))))
 
 (defn- effect-text
   [effect-id]
@@ -61,11 +52,35 @@
     (seq effect-lines) (str/join "\n" effect-lines)
     (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
 
+(def ^:private file-drops
+  {:grid {:drag-type dd/file-drag-type :valid? dd/file-payload? :event :grid/drop-file}
+   :effects {:drag-type dd/effect-file-drag-type :valid? dd/effect-file-payload? :event :effects/drop-file}})
+
+(defn- file-drag-over
+  [cell-over {:keys [drag-type]}]
+  (fn [^DragEvent e]
+    (if (dd/has-payload? (.getDragboard e) drag-type)
+      (do (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY]))
+          (.consume e))
+      (cell-over e))))
+
+(defn- file-drag-dropped
+  [cell-dropped {:keys [drag-type valid? event]} col row]
+  (fn [^DragEvent e]
+    (if (dd/has-payload? (.getDragboard e) drag-type)
+      (do (if-let [payload (dd/read-payload e drag-type valid?)]
+            (do (events/dispatch! (merge (select-keys payload [:path :kind :example-cell])
+                                         {:event/type event :col col :row row}))
+                (.setDropCompleted e true))
+            (.setDropCompleted e false))
+          (.consume e))
+      (cell-dropped e))))
+
 (defn generic-grid-cell
-  "A grid cell. :on-click and :on-right-click get only :col and :row (the handler reads
-   what the cell holds); without :drag-config it has no drag handlers;
-   :context-menu-items show only while it is empty."
-  [{:keys [col row cell-type display-data on-click on-right-click
+  "A grid cell. :on-click, :on-right-click, :on-pointer (presses and releases) and
+   :on-drag-end (its drag ended) get only :col and :row (the handler reads the cell);
+   without :drag-config no drag handlers; :context-menu-items show only while it is empty."
+  [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
         [width height] (or size [80 60])
@@ -145,14 +160,26 @@
                                           :col col
                                           :row row
                                           :has-content? has-content?})
-                      :on-drag-done (dd/make-drag-done-handler)
+                      :on-drag-done (if on-drag-end
+                                      (dd/make-drag-done-handler drag-type on-drag-end)
+                                      (dd/make-drag-done-handler))
                       :on-drag-over (dd/make-drag-over-handler
                                      {:drag-type drag-type})
                       :on-drag-dropped (dd/make-drag-dropped-handler
                                         {:drag-type drag-type
                                          :col col
                                          :row row
-                                         :on-drop on-drop})))]
+                                         :on-drop on-drop}))
+               on-pointer
+               (merge (let [pointer (assoc on-pointer :col col :row row)]
+                        {:on-mouse-pressed pointer
+                         :on-mouse-released pointer
+                         :on-touch-pressed pointer
+                         :on-touch-released pointer}))
+               (:file-drop? drag-config)
+               (update :on-drag-over file-drag-over (file-drops cell-type))
+               (:file-drop? drag-config)
+               (update :on-drag-dropped file-drag-dropped (file-drops cell-type) col row))]
     (if has-context-menu?
       (cond-> {:fx/type :label
                :content-display :graphic-only
@@ -164,32 +191,52 @@
       node)))
 
 (defn- cue-tooltip
-  [{:keys [warning badge-line pattern-line]}]
-  (some->> [(load-warning/cue-warning-text warning) badge-line pattern-line]
+  [{:keys [warning badge-line steps-line]}]
+  (some->> [(load-warning/cue-warning-text warning) badge-line steps-line]
            (remove str/blank?)
            seq
            (str/join "\n")))
 
+(defn- open-steps!
+  [^MouseEvent e]
+  (when (= MouseButton/PRIMARY (.getButton e))
+    (.consume e)
+    (events/dispatch! {:event/type :step-grid/open :cue-key (.getUserData ^Node (.getSource e))})))
+
+(defn- keep-press!
+  [^MouseEvent e]
+  (when (= MouseButton/PRIMARY (.getButton e))
+    (.consume e)))
+
+(defn- keep-touch!
+  [^TouchEvent e]
+  (.consume e))
+
 (defn- target-badge
-  [col row {:keys [text inherited? pattern?]}]
+  [col row cue-key {:keys [text inherited? steps?]}]
   {:fx/type :h-box
    :id (format "grid-cell-badge-%d-%d" col row)
    :stack-pane/alignment :top-right
    :stack-pane/margin 3
    :max-width :use-pref-size
    :max-height :use-pref-size
-   :mouse-transparent true
+   :pick-on-bounds false
    :alignment :center
    :spacing 2
    :style-class (cond-> ["grid-cell-target-badge"] inherited? (conj "grid-cell-target-badge-inherited"))
    :children (cond-> []
-               text (conj {:fx/type :label :text text :style-class ["label" "grid-cell-target-badge-text"]})
-               pattern? (conj {:fx/type :label :id (format "grid-cell-pattern-%d-%d" col row) :text "⇄"
-                               :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
+               text (conj {:fx/type :label :text text :mouse-transparent true
+                           :style-class ["label" "grid-cell-target-badge-text"]})
+               steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
+                             :user-data cue-key
+                             :on-mouse-pressed keep-press!
+                             :on-touch-pressed keep-touch!
+                             :on-mouse-clicked open-steps!
+                             :style-class ["label" "grid-cell-target-badge-text" "grid-cell-steps-glyph"]}))})
 
 (defn- cell-learn-items
   [context cell-type action-type col row]
-  (let [target (fx/sub-ctx context subs/cell-target action-type col row)]
+  (let [target (fx/sub-ctx context input-subs/cell-target action-type col row)]
     (trigger-bank/learn-menu-items
      context
      {:id-prefix (format "%s-cell-%d-%d" (name cell-type) col row) :noun "Control" :target target
@@ -197,29 +244,27 @@
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
 (defn grid-cell
-  "A cue cell: a click plays it (or selects it when empty), a double-click opens its cue
-   chain editor, a right-click its menu; it drags and drops its content."
+  "A cue cell: a click plays it (or selects it when empty), a While-held cue from the
+   press to its release; a double-click opens its cue chain editor, a right-click its
+   menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         cue-key (fx/sub-ctx context subs/cue-key-at col row)
         has-content? (:has-content? display-data)
-        has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-cue col row)
-        learning? (fx/sub-ctx context subs/cell-learning? :trigger-cue col row)
+        has-trigger? (fx/sub-ctx context input-subs/cell-has-trigger? :trigger-cue col row)
+        learning? (fx/sub-ctx context input-subs/cell-learning? :trigger-cue col row)
         held? (and (:active? display-data) (fx/sub-ctx context subs/output-held?))
         warning (fx/sub-ctx context subs/cue-warning col row)
-        badge (fx/sub-ctx context subs/cell-target-badge col row)
-        pattern (when cue-key (fx/sub-ctx context subs/cue-zone-pattern cue-key))
-        pattern? (and pattern (not (false? (:enabled? pattern))))
+        badge (fx/sub-ctx context routing-subs/cell-target-badge col row)
+        steps-text (when cue-key (fx/sub-ctx context routing-subs/cue-steps-text cue-key))
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
                                  :held? held?
                                  :has-trigger? has-trigger?
                                  :learning? learning?
                                  :warning warning
-                                 :badge-line (when badge (fx/sub-ctx context subs/cell-target-tooltip col row))
-                                 :pattern-line (when pattern?
-                                                 (str "Zone pattern: "
-                                                      (zone-pattern-editor/chip-text pattern (fx/sub-ctx context subs/names-ctx)))))
+                                 :badge-line (when badge (fx/sub-ctx context routing-subs/cell-target-tooltip col row))
+                                 :steps-line (when steps-text (str steps-text ". Click ⇄ to edit them")))
         open-editor-event {:event/type :cue-chain/open-editor}
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
@@ -237,6 +282,11 @@
                             :id "export-ild-menu-item"
                             :text "Export .ild…"
                             :on-action {:event/type :ilda/export :key cue-key}}
+                           {:fx/type :menu-item
+                            :id "save-cue-to-project-menu-item"
+                            :text "Save to Project Folder"
+                            :disable (nil? (fx/sub-ctx context subs/project-folder))
+                            :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
                            {:fx/type :separator-menu-item}
                            {:fx/type :menu-item
                             :text "Clear Cell"
@@ -266,12 +316,15 @@
      :cell-type :grid
      :display-data cell-display-data
      :on-click {:event/type :grid/trigger-cell}
+     :on-pointer {:event/type :grid/pointer}
+     :on-drag-end {:event/type :grid/pad-release}
      :on-right-click open-editor-event
      :drag-config {:drag-type :grid-cell
+                   :file-drop? true
                    :on-drop {:event/type :grid/move-cell}}
-     :label-fn cell-label
+     :label-fn cue-chains/label
      :tooltip-fn cue-tooltip
-     :badge (when (or badge pattern?) (target-badge col row (assoc badge :pattern? pattern?)))
+     :badge (when (or badge steps-text) (target-badge col row cue-key (assoc badge :steps? (some? steps-text))))
      :context-menu-items (into base-menu-items trigger-menu-items)}))
 
 (def ^:private reaction-groups
@@ -296,32 +349,21 @@
                       cat)
                 reactions/templates)})
 
-(defn- new-zone-pattern-menu
+(defn- new-reroute-item
   [col row]
-  {:fx/type :menu
-   :id "new-zone-pattern-menu"
-   :text "New zone pattern"
-   :items (conj (mapv (fn [style]
-                        {:fx/type :menu-item
-                         :id (str "new-zone-pattern-" (name style))
-                         :text (zone-patterns/style-names style)
-                         :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
-                      zone-patterns/rule-styles)
-                {:fx/type :separator-menu-item}
-                {:fx/type :menu-item
-                 :id "new-zone-pattern-reroute"
-                 :text "New Reroute cell"
-                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :reroute}})})
+  {:fx/type :menu-item
+   :id "new-reroute-cell"
+   :text "New Reroute cell"
+   :on-action {:event/type :reroute/new-cell :col col :row row}})
 
 (defn- effect-lines
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
-    (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
-      (let [names (fx/sub-ctx context subs/names-ctx)]
+    (when (some #(contains? reroute/zone-stage-ids (:effect-id %)) effects)
+      (let [names (fx/sub-ctx context routing-subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
                 (case effect-id
-                  :zone-pattern (zone-pattern-editor/cell-tooltip params names)
-                  :reroute (zone-pattern-editor/reroute-cell-tooltip params names)
+                  :reroute (reroute-editor/reroute-cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
 
@@ -332,8 +374,8 @@
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
         has-effects? (:has-effects? display-data)
         has-content? (:has-content? display-data)
-        has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-effect col row)
-        learning? (fx/sub-ctx context subs/cell-learning? :trigger-effect col row)
+        has-trigger? (fx/sub-ctx context input-subs/cell-has-trigger? :trigger-effect col row)
+        learning? (fx/sub-ctx context input-subs/cell-learning? :trigger-effect col row)
         adapted-data {:active? (:active? display-data)
                       :selected? (:selected? display-data)
                       :has-content? has-content?
@@ -356,10 +398,16 @@
                                            {:fx/type :menu-item
                                             :text "Edit Effect Chain..."
                                             :on-action {:event/type :effect-chain/open-editor :col col :row row}}
+                                           (when has-content?
+                                             {:fx/type :menu-item
+                                              :id "save-effects-to-project-menu-item"
+                                              :text "Save to Project Folder"
+                                              :disable (nil? (fx/sub-ctx context subs/project-folder))
+                                              :on-action {:event/type :effects/save-to-project :col col :row row}})
                                            (when-not has-content?
                                              (new-reaction-menu col row))
                                            (when-not has-content?
-                                             (new-zone-pattern-menu col row))
+                                             (new-reroute-item col row))
                                            {:fx/type :separator-menu-item}])
                                  (concat (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item
@@ -383,6 +431,7 @@
      :on-click {:event/type :effects/toggle-cell}
      :on-right-click {:event/type :effect-chain/open-editor}
      :drag-config {:drag-type :effects-cell
+                   :file-drop? true
                    :on-drop {:event/type :effects/move-cell}}
      :label-fn effects-label
      :tooltip-fn effects-tooltip

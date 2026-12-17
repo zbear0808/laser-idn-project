@@ -1,5 +1,5 @@
 (ns laser-show.events.rig-handlers-test
-  "The rig strip's events (plans/2026-11-19-zones/04@e842569c §6): moving a card,
+  "The rig strip's events: moving a card,
    the middle laser and the split width. Undoable, never an unsaved change
    (the rig file saves itself, 09), and never an engine restart. And where
    the divider below the strip is left (13): UI state, for the session."
@@ -326,15 +326,15 @@
                       :rig/request-use-show-setup :rig/open-report :rig/choose-lasers]]
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
 
-(deftest repin-patterns-is-one-show-edit-test
+(deftest repin-reroutes-is-one-show-edit-test
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
                                       :stable-id [:host "10.0.0.66" 0]}}
                   :rig {:order [:gone]}}
-        pattern {:id "zp" :effect-id :zone-pattern :enabled? true
-                 :params {:zones [:auto/even :auto.laser/gone]}
-                 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/gone] []]}}]}}
+        reroute {:id "rr" :effect-id :reroute :enabled? true
+                 :params {:table {:auto/even :auto.laser/gone}}
+                 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:table {:auto.laser/gone :auto/center}}}]}}
         s (-> (rig-state)
-              (tg/with-fx [2 1] {:active? false :items [pattern]})
+              (tg/with-fx [2 1] {:active? false :items [reroute]})
               (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
               (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
                                                     :hardware hardware :chains {} :pins {:gone :gone}})
@@ -346,9 +346,9 @@
         repinned (:state effects)
         undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
         redone (:state (pipeline/event-effects undone {:event/type :edit/redo}))]
-    (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1}] (missing s)))
-    (testing "Pin it to… B: the lane and the keyframe, in one undo step, an unsaved show edit and no rig write"
-      (is (= [{:zones [:auto/even :auto.laser/b]} {:steps [[:auto/center] [:auto.laser/b] []]}] (fields repinned)))
+    (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1 :shows 0}] (missing s)))
+    (testing "Pin it to… B: the table and the keyframe, in one undo step, an unsaved show edit and no rig write"
+      (is (= [{:table {:auto/even :auto.laser/b}} {:table {:auto.laser/b :auto/center}}] (fields repinned)))
       (is (empty? (missing repinned)) "the row goes")
       (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
       (is (true? (get-in repinned [:project :dirty?])))

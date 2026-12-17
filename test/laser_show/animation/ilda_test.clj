@@ -1,10 +1,15 @@
 (ns laser-show.animation.ilda-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
+            [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]
+            [laser-show.services.offline-render :as offline-render]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.walk :as walk])
   (:import [java.io ByteArrayOutputStream]
            [java.nio ByteBuffer]
@@ -77,7 +82,7 @@
           (is (= [[0.0 0.0] [0.5 -0.5]] (mapv #(subvec % 0 2) frame)))
           (is (= [1.0 (if (#{0 1} fmt) (/ 16.0 255.0) 0.0) 0.0] (subvec (first frame) 2 5))
               "true colour is b g r in the file; index 1 is Appendix A's [255 16 0]"))))
-    (testing "the plan's format-5 example"
+    (testing "a format-5 example"
       (is (= [[[0.0 0.0 1.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0]]]
              (decode-all (ilda-file-bytes [{:fmt 5 :records [{:x 0 :y 0 :status 0 :r 255 :g 0 :b 0}
                                                              {:x 16384 :y -16384 :status 0x40 :r 0 :g 255 :b 0}]}])))))
@@ -185,6 +190,13 @@
     (is (= 3 (at {:playback :loop :timing :fps :fps 30.0} 4100.0 0.0)))
     (is (nil? (at {:playback :once :timing :fps :fps 30.0} 4100.0 0.0)))
     (is (= 119 (at {:playback :once :timing :fps :fps 30.0} 3999.0 0.0)))
+    (is (= 30 (at {:playback :hold :timing :fps :fps 30.0} 1000.0 0.0)) "hold plays as once")
+    (doseq [ms [3999.0 4100.0 1.0e7]]
+      (is (= 119 (at {:playback :hold :timing :fps :fps 30.0} ms 0.0)) "then holds the last frame"))
+    (is (nil? (at {:playback :hold :timing :fps :fps 30.0} -1.0 0.0)) "hold before the start")
+    (is (= 3 (at {:playback :sideways :timing :fps :fps 30.0} 4100.0 0.0)) "a playback that isn't one loops")
+    (is (= 60 (at {:playback :loop :timing :beats :beats 150.0} 0.0 75.0)) "a 150-beat loop")
+    (is (= 46 (at {:timing :beats :beats 256.0} 0.0 100.0) (at {:timing :beats :beats 300.0} 0.0 100.0)) "256 beats at most")
     (is (= 115 (at {:playback :bounce :timing :fps :fps 30.0} 4100.0 0.0)))
     (is (= 60 (at {:playback :loop :timing :beats :beats 4.0} 0.0 6.0)))
     (is (= 30 (at {:playback :loop :timing :fps :fps ##NaN} 1000.0 0.0)) "a bad rate is 30")
@@ -193,7 +205,9 @@
     (is (nil? (at {:playback :once :timing :fps :fps 30.0} -1.0 0.0)) "before the start")
     (doseq [ms [0.0 999.0 1.0e7]]
       (is (zero? (ilda/frame-index 1 {:playback :loop} {:time-ms ms :effective-beats 0.0}))))
-    (is (nil? (ilda/frame-index 1 {:playback :once} {:time-ms 1000.0 :effective-beats 0.0})))))
+    (is (nil? (ilda/frame-index 1 {:playback :once} {:time-ms 1000.0 :effective-beats 0.0})))
+    (is (zero? (ilda/frame-index 1 {:playback :hold} {:time-ms 1000.0 :effective-beats 0.0})))
+    (is (nil? (ilda/frame-index 1 {:playback :hold} {:time-ms -1.0 :effective-beats 0.0})))))
 
 (deftest play-beats-test
   (is (< (Math/abs (- 61.0667 (ilda/play-beats 916 {:timing :fps :fps 30.0} 120.0))) 1.0e-3))
@@ -213,6 +227,43 @@
     (is (= [(/ 100.0 32768.0)]
            (mapv first (ilda/ilda-frame {:file {:sha "abc"} :fps 30.0} {:time-ms 40.0 :effective-beats 0.0}))))
     (is (= [] (ilda/ilda-frame {:file {:sha "abc"} :playback :once :fps 30.0} {:time-ms 100.0 :effective-beats 0.0})))))
+
+(deftest hold-draws-the-last-frame-test
+  (let [pt (fn [x] {:x x :y 0 :status 0 :r 255})
+        data (ilda-file-bytes [{:fmt 5 :records [(pt 0)]} {:fmt 5 :records [(pt 100)]} {:fmt 5 :records [(pt 200)]}])]
+    (store/put! "abc" "three.ild" data (ilda/index data))
+    (doseq [ms [100.0 1.0e6]]
+      (is (= [(/ 200.0 32768.0)]
+             (mapv first (ilda/ilda-frame {:file {:sha "abc"} :playback :hold :fps 30.0} {:time-ms ms :effective-beats 0.0})))))))
+
+(defn- hold-export-frames [playback]
+  (let [file (ilda-support/load-fixture! "GHOST.ild")
+        state (-> (rig-shows/open-show "item-zones")
+                  (assoc-in [:timing :bpm] 120.0)
+                  (tg/assoc-cue-in [0 0] [:items]
+                                   [(cue-chains/create-preset-instance
+                                     :ilda {:params {:file file :playback playback :timing :beats :beats 0.25}})]))
+        out (ByteArrayOutputStream.)]
+    (offline-render/ilda-export! state {:key (tg/key-at state [0 0]) :projector :p2 :beats 2.0 :format 5 :name "Hold"} {}
+                                 (fn [^bytes chunk] (.write out chunk)))
+    (decode-all (.toByteArray out))))
+
+(deftest a-hold-cue-exports-its-last-frame-test
+  (let [held (hold-export-frames :hold)
+        once (hold-export-frames :once)]
+    (is (= 30 (count held) (count once)) "2 beats at 120 BPM, 30 frames a second")
+    (is (= (take 4 held) (take 4 once)) "the one play, a quarter beat, is the same")
+    (is (every? #(every? t/blanked? %) (drop 4 once)) "once is dark after it")
+    (is (some (complement t/blanked?) (last held)) "hold is lit after it")
+    (is (apply = (drop 4 held)) "on the last frame")))
+
+(deftest ilda-preset-choices-test
+  (let [param (fn [k] (some #(when (= k (:key %)) %) (:parameters (presets/presets-by-id :ilda))))
+        playback (param :playback)
+        beats (param :beats)]
+    (is (= [:loop :once :hold :bounce] (:choices playback)))
+    (is (= {:loop "Loop" :once "Once" :hold "Once, then hold" :bounce "Bounce"} (:labels playback)))
+    (is (= [0.25 256.0] [(:min beats) (:max beats)]))))
 
 (deftest import-texts-test
   (is (= "GHOST.ild · 916 frames" (ilda/file-text {:sha "a" :name "GHOST.ild" :frames 916})))

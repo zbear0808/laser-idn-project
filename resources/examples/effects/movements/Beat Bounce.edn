@@ -1,0 +1,71 @@
+{:type :effects-cell,
+ :name "Beat Bounce",
+ :data
+ {:name "Beat Bounce",
+  :items
+  [{:id #uuid "949cf08d-761b-3035-9a75-c123e506ea8e",
+    :type :effect,
+    :effect-id :scale,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x-scale 0.6, :y-scale 0.6, :uniform? false, :smart? false}}
+   {:id #uuid "ba6d81b9-396d-351f-ac07-965e5f862279",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:y 0.0, :x -0.5},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :step, :params {:y 0.0, :x -0.5}}
+      {:position 0.25,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.1666666666666667}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:y 0.0, :x 0.16666666666666657}}
+      {:position 0.75, :interpolation :step, :params {:y 0.0, :x 0.5}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:y 0.0, :x -0.5}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :time}}
+   {:id #uuid "3c575cf7-3f62-3d02-a017-8d216f180649",
+    :type :effect,
+    :effect-id :rotation,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:angle
+     {:type :triangle,
+      :min -60.0,
+      :max 60.0,
+      :period 12.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}
+   {:id #uuid "3884880f-e837-337d-a184-ea633a7c1657",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x
+     {:type :triangle,
+      :min 0.3,
+      :max -0.3,
+      :period 2.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y 0.0}}]}}

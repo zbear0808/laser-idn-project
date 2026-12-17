@@ -3,11 +3,10 @@
    the input router and mapper, and the actions the musician actually plays."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
@@ -119,12 +118,9 @@
     (is (empty? @*key-edges*) "unbound Space reaches Play/Stop without entering the router")))
 
 (deftest bound-space-overrides-play-stop-test
-  (bind! :space {:type :pattern-pad :target :chase})
-  (events/write-state! tg/assoc-cue-in [0 0] [:zone-patterns] [(zone-patterns/preset-instance :alternate :cue)])
-  (ui/assert-text! "#pattern-chip-as-set" "● As set")
+  (bind! :space {:type :zone-step})
   (ui/press! (main-robot!) KeyCode/SPACE)
-  (ui/wait-for! #(= :chase (at :pattern-pads :style)))
-  (ui/assert-text! "#pattern-chip-chase" "● Chase")
+  (ui/wait-for! #(= 1 (at :playback :pulses :zone-step :id)))
   (is (events/flush!))
   (is (not (playing?)) "the same Space did not run Play"))
 
@@ -142,10 +138,10 @@
 (deftest escape-always-stops-test
   (bind! :escape {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)
-        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
+        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))]
     (doseq [selector ["#main-layout" "#bpm-input"]]
       (testing selector
-        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+        (events/write-state! assoc-in [:vibe-runtime :estop?] false)
         (events/dispatch! {:event/type :transport/play})
         (ui/wait-for! playing?)
         (ui/focus! robot selector)
@@ -229,7 +225,7 @@
     (ui/wait-for! #(nil? (learning-target)))
     (is (events/flush!))
     (is (playing?) "Escape cancels only the learn (dark-means-dark R5)")
-    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and turns no BLACKOUT on")
+    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))) "and turns no E-STOP on")
     (is (nil? (binding-for :escape)))
     (is (empty? @*key-edges*) "without becoming a trigger")))
 
@@ -296,11 +292,9 @@
 
 (deftest focused-step-grid-keeps-its-space-test
   (bind! :space {:type :trigger-cue :target (tg/ck 1 0)})
-  (events/dispatch! {:event/type :step-grid/open
-                     :target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0)}
-                     :create-first? true})
+  (events/dispatch! {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
   (let [robot (ui/focus! (ui/robot) "#step-grid-body")
-        first-step #(at :chains :cue-chains (tg/cid 0 0) :zone-patterns 0 :params :steps 0)]
+        first-step #(at :chains :cue-chains (tg/cid 0 0) :target-steps :steps 0)]
     (ui/wait-for! #(= [:auto/left] (first-step)))
     (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(= [] (first-step)))
@@ -331,17 +325,14 @@
 
 (deftest command-modifier-is-reserved-but-shift-plays-the-bound-key-test
   (let [robot (main-robot!)]
-    (bind! :p {:type :pattern-pad :target :chase})
-    (events/write-state! tg/assoc-cue-in [0 0] [:zone-patterns]
-                         [(zone-patterns/preset-instance :alternate :cue)])
+    (bind! :p {:type :zone-step})
     (ui/assert-visible! "#preview-panel")
     (ui/press! robot KeyCode/SHORTCUT KeyCode/P)
     (ui/wait-for! #(not (ui/visible? "#preview-panel")))
-    (is (nil? (at :pattern-pads :style)) "Shortcut+P toggled the preview instead of the pattern")
+    (is (nil? (at :playback :pulses :zone-step)) "Shortcut+P toggled the preview instead of stepping")
     (is (empty? @*key-edges*))
     (ui/press! robot KeyCode/SHIFT KeyCode/P)
-    (ui/wait-for! #(= :chase (at :pattern-pads :style)))
-    (ui/assert-text! "#pattern-chip-chase" "● Chase")
+    (ui/wait-for! #(= 1 (at :playback :pulses :zone-step :id)))
     (is (= [[:p :pressed] [:p :released]] @*key-edges*) "Shift+P still plays the P binding")))
 
 (deftest disabling-keyboard-triggers-restores-the-command-test

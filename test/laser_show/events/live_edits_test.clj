@@ -34,8 +34,8 @@
                                                :selected-keyframe 1 :keyframes kfs}}
                          {:id #uuid "00000000-0000-0000-0000-0000000000b7" :effect-id :translate :enabled? true
                           :params {:x 0.0 :y 0.0}}]})
-      (tg/with-fx [0 1] {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :zone-pattern
-                                        :enabled? true :params {:rate 1.0}}]})
+      (tg/with-fx [0 1] {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :reroute
+                                        :enabled? true :params {:table {} :rate 1.0}}]})
       (assoc-in [:project :document-id] doc)
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
@@ -54,7 +54,8 @@
 (def ^:private drag-events
   [(tagged (assoc (address 0 fx-id) :event/type :chain/update-param :param-key :angle :value 42.0))
    (tagged (assoc (address 1 #uuid "00000000-0000-0000-0000-0000000000b5")
-                  :event/type :chain/update-scale-params :x-scale 1.5 :y-scale 0.5))
+                  :event/type :chain/update-spatial-params :point-id :scale :x 1.5 :y 0.5
+                  :param-map {:scale {:x :x-scale :y :y-scale}}))
    (tagged (assoc (address 2 #uuid "00000000-0000-0000-0000-0000000000b6")
                   :event/type :keyframe/move :keyframe (nth kfs 1) :new-position 0.7))
    (tagged (assoc (address 3 #uuid "00000000-0000-0000-0000-0000000000b7")
@@ -87,17 +88,17 @@
     (is (identical? s (:state (live-edits/render-state s {} 1000))))))
 
 (deftest show-lock-refuses-a-live-edit-test
-  (let [pattern-edit (tagged {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 1)
+  (let [reroute-edit (tagged {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 1)
                               :effect-path [0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000000b8"
                               :param-key :rate :value 2.0})
         rate #(get-in % (tg/fx-path % [0 1] :items 0 :params :rate))
-        render #(:state (live-edits/render-state % {[:canvas :c1] (entry [pattern-edit] 1)} 1000))]
-    (testing "without the lock a zone pattern's edit renders"
+        render #(:state (live-edits/render-state % {[:canvas :c1] (entry [reroute-edit] 1)} 1000))]
+    (testing "without the lock a Reroute's edit renders"
       (is (= 2.0 (rate (render (pressed))))))
     (testing "with it, the edit the lock refuses renders as app state holds it, as its release would leave it"
       (let [s (assoc-in (pressed) [:ui :show-lock?] true)]
         (is (= 1.0 (rate (render s))))
-        (is (= 1.0 (rate (pipeline/run-event s pattern-edit))))))
+        (is (= 1.0 (rate (pipeline/run-event s reroute-edit))))))
     (testing "an effect edit the lock lets through renders"
       (let [s (assoc-in (pressed) [:ui :show-lock?] true)
             {rendered :state} (live-edits/render-state s {[:canvas :c1] (entry [(first drag-events)] 1)} 1000)]

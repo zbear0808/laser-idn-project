@@ -1,5 +1,5 @@
 (ns laser-show.output.driver
-  "The output driver registry (docs/OUTPUT_DRIVERS.md §1): a runtime atom
+  "The output driver registry: a runtime atom
    {driver-id driver}, a driver a map of data and fns that sends frames to
    one kind of device. The built-ins register at the end of this namespace,
    add-ons at startup. descriptors is the fn-free copy app state holds; the
@@ -10,6 +10,7 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.fields :as fields]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
@@ -27,7 +28,7 @@
   [:open :send-frame! :close!])
 
 (def ^:private optional-fns
-  [:ready? :on-error :discover :describe :status])
+  [:ready? :on-error :discover :describe :status :buffer-state :session-info])
 
 (defonce ^:private !drivers
   (atom {}))
@@ -58,7 +59,7 @@
               (str "field " k " appears " n " times"))))))
 
 (defn validate
-  "What's wrong with driver against the contract (01 §1, §5.4): a vector
+  "What's wrong with driver against the driver contract: a vector
    of problem strings, empty when it is valid."
   [driver]
   (if-not (map? driver)
@@ -81,6 +82,9 @@
 
         (has? :fields)
         (into (fields-problems (:fields driver)))
+
+        (and (has? :ready?) (has? :buffer-state))
+        (conj ":ready? and :buffer-state exclude each other")
 
         true
         (into (for [k (concat required-fns optional-fns)
@@ -137,12 +141,13 @@
            :fields (:fields driver)
            :capabilities (:capabilities driver)
            :discover? (fn? (:discover driver))
+           :buffered? (fn? (:buffer-state driver))
            :addon (::addon driver)}
     (:short-name driver) (assoc :short-name (:short-name driver))))
 
 (defn descriptors
   "{id {:id :name :short-name :transport :fields :capabilities :discover?
-   :addon}} of every registered driver, without fns, for app state. :addon
+   :buffered? :addon}} of every registered driver, without fns, for app state. :addon
    is the add-on that brought it, nil for a built-in."
   []
   (update-vals @!drivers descriptor))
@@ -221,7 +226,7 @@
     min (str " must be at least " min)
     :else (str " must be at most " max)))
 
-(defn- coerce-int [{:keys [label min max]} input]
+(defn- coerce-int [{:keys [label min max] :as spec} input]
   (let [n (cond
             (integer? input) (long input)
             (string? input) (when (re-matches #"[+-]?\d{1,18}" (str/trim input))
@@ -229,7 +234,7 @@
             :else nil)]
     (cond
       (nil? n) {:error (str label " must be a whole number")}
-      (or (and (number? min) (< n (long min))) (and (number? max) (> n (long max))))
+      (nil? (fields/whole-in-range spec n))
       {:error (str label (range-text min max))}
       :else {:ok n})))
 
@@ -276,6 +281,12 @@
                 :else acc)))
           {:config {} :errors {}}
           fields))
+
+(defn addon-title
+  "An add-on's title, \"Acme DAC 1.2\": its :name, else its :id, else
+   fallback (the jar's file name, or nil for none), then its :version."
+  [{:keys [id name version]} fallback]
+  (str/join " " (remove str/blank? [(some #(when-not (str/blank? %) %) [name (some-> id str) fallback]) version])))
 
 (defn- display-name
   [descriptor id]
@@ -388,6 +399,36 @@
                    (and (string? message) (not (str/blank? message))) (assoc :message (cut-status-string message))
                    (and (map? info) (seq info)) (assoc :info info))]
       (not-empty result))))
+
+(defn- whole
+  [x lowest]
+  (when-let [n (cue-timing/finite x)]
+    (let [n (long (Math/floor (Math/min (double n) (double Long/MAX_VALUE))))]
+      (when (<= (long lowest) n) n))))
+
+(defn sanitize-buffer-state
+  "A driver's :buffer-state result (§1.6a) as {:queued-points :capacity-points :scan-rate
+   :measured?}, counts whole: nil (unknown) unless :queued-points ≥ 0 and :capacity-points > 0
+   are finite; a bad :scan-rate or :measured? is left out."
+  [x]
+  (when (map? x)
+    (let [queued (whole (:queued-points x) 0)
+          capacity (whole (:capacity-points x) 1)
+          rate (whole (:scan-rate x) 1)
+          measured (:measured? x)]
+      (when (and queued capacity)
+        (cond-> {:queued-points queued :capacity-points capacity}
+          rate (assoc :scan-rate rate)
+          (boolean? measured) (assoc :measured? measured))))))
+
+(defn sanitize-session-info
+  "A driver's :session-info result as {:scan-rate :max-points-per-frame
+   :points-multiple}, each whole and positive, the others left out; nil when
+   none is."
+  [x]
+  (when (map? x)
+    (not-empty (into {} (keep (fn [k] (when-let [n (whole (get x k) 1)] [k n])))
+                     [:scan-rate :max-points-per-frame :points-multiple]))))
 
 (defn with-loader
   "(f) with driver's own classloader (::loader, an add-on's) as the thread's

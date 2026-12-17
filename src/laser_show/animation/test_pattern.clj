@@ -23,8 +23,7 @@
 (defn clamp-brightness
   "brightness, a number, held to min-brightness-max-brightness. The handler
    that sets it and the engines that draw the pattern both clamp, so a
-   brightness written around the handler can't make the pattern brighter
-   (agent practices 20 §5.3)."
+   brightness written around the handler can't make the pattern brighter."
   [brightness]
   (max min-brightness (min max-brightness (double brightness))))
 

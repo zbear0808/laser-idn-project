@@ -8,6 +8,8 @@
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
+            [laser-show.common.text :as phrases]
+            [laser-show.common.notice :as notice]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.presets :as presets]
@@ -353,7 +355,7 @@
         snap-to (fn [b] (max 0.0 (if (false? snap?) (double b) (model/snap b (snap-opts state)))))]
     (if (and track on-lane? (number? start) (number? end))
       (let [[a b] (sort [(snap-to start) (snap-to end)])]
-        (if (>= (- (double b) (double a)) model/min-clip-length)
+        (if (>= (- (double b) (double a)) takes/min-clip-length)
           {:state (-> state
                       (view-assoc show-id :range {:track-id track-id :take-id take-id :start a :end b})
                       (set-selection show-id #{}))}
@@ -462,7 +464,7 @@
 (defn- clip-length
   [state show-id preset-id params]
   (some->> (presets/clip-beats preset-id params (playback/cue-bpm (shows/show-at state show-id) (ex/bpm state)))
-           (max model/min-clip-length)))
+           (max takes/min-clip-length)))
 
 (defn- handle-add-preset-to-track
   [{:keys [show-id item-id track-id take-id start params state]}]
@@ -489,7 +491,7 @@
 (defn- clip-param-value
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
-    (h/parse-number-text text (:min event) (:max event) (:is-int? event))
+    (phrases/parse-number-text text (:min event) (:max event) (:is-int? event))
     (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
 
 (defn- show-clip [state show-id clip-id]
@@ -564,7 +566,7 @@
     {:state
      (if (nil? (active-timing state show-id))
        (update state :playback cue-timing/activate-cue k (random-uuid)
-               {:timeline? true :start-beat (start-beat state show-id from) :dark? (ex/blackout? state)})
+               (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
        (update-in state [:playback :active-cues k]
                   (fn [i]
                     (cond-> (assoc i :paused? false :timeline? true)
@@ -747,7 +749,7 @@
                          (djlink-handlers/rematch-decks (get-in before [:chains :shows])))
               effects' (if (identical? after' after) effects (assoc effects :state after'))]
           (if (seq off)
-            (h/merge-notice effects' before (turn-off-text library off) :warning)
+            (notice/merge-notice effects' before (turn-off-text library off) :warning)
             effects'))))))
 
 (def ^:private show-handlers

@@ -6,15 +6,8 @@
    the layout. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.state.extractors :as ex]
             [laser-show.vibes.refs :as refs]))
-
-(def max-cols
-  "The most columns a grid has."
-  16)
-
-(def max-rows
-  "The most rows a grid has."
-  16)
 
 (def ^:private grids
   {:cues {:layout [:grid :cues] :chains [:chains :cue-chains] :tag :cue :trigger :trigger-cue
@@ -79,11 +72,12 @@
   (when (key-grid k) (nth k 1)))
 
 (defn slot?
-  "Is x a grid slot, [col row] of naturals below max-cols and max-rows?"
+  "Is x a grid slot, [col row] of naturals below the grid's columns and
+   extractors/max-cue-rows?"
   [x]
   (and (vector? x) (= 2 (count x))
-       (nat-int? (nth x 0)) (< (long (nth x 0)) max-cols)
-       (nat-int? (nth x 1)) (< (long (nth x 1)) max-rows)))
+       (nat-int? (nth x 0)) (< (long (nth x 0)) (long ex/grid-cols))
+       (nat-int? (nth x 1)) (< (long (nth x 1)) (long ex/max-cue-rows))))
 
 (defn path
   "Where the chain key k names lives, then ks inside it; nil for a k that
@@ -212,22 +206,6 @@
         (update-in (layout-path grid) dissoc from)
         (place grid to id))
     state))
-
-(defn size?
-  "Is x a grid size, [cols rows] of integers from 1 to max-cols and
-   max-rows?"
-  [x]
-  (and (vector? x) (= 2 (count x))
-       (int? (nth x 0)) (<= 1 (long (nth x 0)) max-cols)
-       (int? (nth x 1)) (<= 1 (long (nth x 1)) max-rows)))
-
-(defn extent
-  "[cols rows] the layouts of state reach, at least [1 1]: one past the
-   furthest column and row any cue or effect cell sits at."
-  [state]
-  (reduce (fn [[c r] [col row]] [(max c (inc col)) (max r (inc row))])
-          [1 1]
-          (mapcat #(keys (layout state %)) (keys grids))))
 
 (defn- empty-chain?
   [chain]

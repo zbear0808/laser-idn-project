@@ -38,15 +38,15 @@ Use these in every finding:
 2. Each agent measures its files: lines, public vars, requires in and out, and cross-directory edges. The var call graph gives these without reading every file: `clj -M:callgraph callers|callees '<ns/var>' --depth n`, `ns-single` for namespaces with one user, `dead` for what the app can't reach, and `graph` for the whole graph as EDN (`scripts/callgraph.clj`). Check the edges against AGENTS.md's dependency rule and the ns-groups in `.clj-kondo/config.edn`. An edge the rule implies but kondo doesn't enforce is a finding, with a kondo rule as its fix.
 3. Look for:
    - one concept spread over several namespaces;
-   - a pure dir or `subs.clj` requiring `events.handlers.*`;
+   - a pure dir or `subs.clj`/`subs/**` requiring `events.handlers.*`;
    - a fn public only so a test or another dir can reach it;
    - a module that can't be tested through its own interface.
 
 ## The call graph
 
-`scripts/callgraph.clj` builds it from clj-kondo's analysis. A node is a var (`ns/name`) or a namespace's top-level forms (`ns/<load>`), each with its file, line and origin (`:src`, `:dev` or `:test`). An edge says its from node uses its to node: `:call`, `:ref`, `:quoted` (a quoted symbol, as `requiring-resolve` takes), `:require` (a namespace loads another) or `:in-ns` (a var needs its namespace loaded, so its top-level forms run). Recursion makes cycles.
+`scripts/callgraph.clj` builds it from clj-kondo's analysis. A node is a var (`ns/name`) or a namespace's top-level forms (`ns/<load>`), each with its file, line and origin (`:src`, `:dev` or `:test`). An edge says its from node uses its to node: `:call`, `:ref`, `:quoted` (a quoted symbol, as `requiring-resolve` takes), `:require` (a namespace loads another), `:in-ns` (a var needs its namespace loaded, so its top-level forms run) or `:constructs` (a `deftype` or `defrecord`'s constructor reaches the type, to which kondo gives its methods' uses; a `reify`'s uses are its holder's). Recursion makes cycles.
 
-The app's roots are `scripts/callgraph.edn`'s `:roots` and `:keep` vars, the public vars a `:keep-regex` matches, the top-level forms of its `:root-namespaces`, the defs a `:root-macros` call makes, and the public vars of its `:api-namespaces`; every dev or test node is a root of its origin. `dead` lists the src vars no app root reaches (`none`, or `dev-only`/`test-only` when only that origin's roots do; `direct` when no src code uses it, `transitive` when only dead src code does), then the internal ones: public fns and macros only their own namespace uses, less what `:keep-public` names (a var a macro or an `:inline` expansion calls, which the graph doesn't see). Every command but `graph` builds the graph afresh, or reads one `graph` wrote with `--graph target/callgraph/callgraph.edn`.
+The app's roots are `scripts/callgraph.edn`'s `:roots` and `:keep` vars, the public vars a `:keep-regex` matches, the top-level forms of its `:root-namespaces`, the defs a `:root-macros` call makes, and the public vars of its `:api-namespaces`; every dev or test node is a root of its origin. `dead` lists the src vars no app root reaches (`none`, or `dev-only`/`test-only` when only that origin's roots do; `direct` when no src code uses it, `transitive` when only dead src code does), then the internal ones: public fns and macros only their own namespace uses, less what `:keep-public` names (a var a macro or an `:inline` expansion calls, which the graph doesn't see). Code built before its caller is named in `:staged`, each pattern with the plan step that wires it: `dead` leaves it out and says how many it left out. `callgraph-test/the-repo-has-no-src-var-without-a-caller` fails on any `none` row. Every command but `graph` builds the graph afresh, or reads one `graph` wrote with `--graph target/callgraph/callgraph.edn`.
 
 ## Agents
 
@@ -54,7 +54,7 @@ Use three `reviewer` agents, not review-plan's six. Give each one this file and 
 
 | # | Perspective | File | Scope |
 |---|---|---|---|
-| 01 | UI read side | `OUT/01-ui-read-side.md` | `subs.clj`, `views/**`, `css/**` |
+| 01 | UI read side | `OUT/01-ui-read-side.md` | `subs.clj`, `subs/**`, `views/**`, `css/**` |
 | 02 | Events and state | `OUT/02-events-state.md` | `events/**`, `state/**`, `app.clj`, `common/**` |
 | 03 | Pure dirs and their edges | `OUT/03-pure-dirs.md` | `animation/`, `routing/`, `timeline/`, `vibes/`, `triggers/`, `djlink/`, and what they require |
 

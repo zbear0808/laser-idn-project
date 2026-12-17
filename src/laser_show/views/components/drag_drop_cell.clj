@@ -31,8 +31,40 @@
                  (try (boolean (valid? data)) (catch Exception _ false)))
         data))))
 
-(defn- cell-coords? [{:keys [col row]}]
+(defn cell-coords?
+  "Is p a cell drag's payload: {:col :row}, both naturals?"
+  [{:keys [col row]}]
   (and (nat-int? col) (nat-int? row)))
+
+(def file-drag-type
+  "The drag type of a file a cue cell takes, dragged out of the file browser: {:path :kind},
+   :kind :cue, :ilda or :svg, or an example's cue, {:path its example's folder :kind
+   :example-cue :example-cell [col row]}."
+  :browser-file)
+
+(def effect-file-drag-type
+  "The drag type of a file an effects cell takes, dragged out of the file browser: {:path
+   :kind :effect}, or an example's, {:path its folder :kind :example-effect :example-cell [col row]}."
+  :browser-effect-file)
+
+(defn- browser-payload?
+  [files example p]
+  (and (string? (:path p))
+       (cond
+         (contains? files (:kind p)) true
+         (= example (:kind p)) (let [[col row :as cell] (:example-cell p)]
+                                 (and (vector? cell) (= 2 (count cell)) (nat-int? col) (nat-int? row)))
+         :else false)))
+
+(defn file-payload?
+  "Is p a file drag's payload a cue cell takes (file-drag-type)?"
+  [p]
+  (browser-payload? #{:cue :ilda :svg} :example-cue p))
+
+(defn effect-file-payload?
+  "Is p a file drag's payload an effects cell takes (effect-file-drag-type)?"
+  [p]
+  (browser-payload? #{:effect} :example-effect p))
 
 (defonce ^:private !formats (atom {}))
 
@@ -179,11 +211,21 @@
   (end-drag! (.getSource e))
   (.consume e))
 
+(def ^:private drag-done-sending
+  (memoize
+   (fn [drag-type on-end]
+     (fn [^DragEvent e]
+       (when-let [{:keys [col row]} (some-> (origin-drag (.getSource e) drag-type) :encoded
+                                            (parse-drag-payload drag-type cell-coords?))]
+         (events/dispatch! (assoc on-end :col col :row row)))
+       (drag-done e)))))
+
 (defn make-drag-done-handler
-  "The drag-done handler of the node a drag starts from: it ends that node's drag
-   however it ended. The same fn each time."
-  []
-  drag-done)
+  "The drag-done handler of the node a drag starts from, ending its drag; given
+   a cell's drag-type and on-end, it first dispatches on-end with the dragged
+   cell's :col and :row. The same fn for the same arguments."
+  ([] drag-done)
+  ([drag-type on-end] (drag-done-sending drag-type on-end)))
 
 (defn make-drag-over-handler
   "A drag-over handler that accepts only drags of drag-type."

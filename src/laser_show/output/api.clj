@@ -1,9 +1,9 @@
 (ns laser-show.output.api
-  "Output API 1 for add-on drivers: the only namespace an add-on may use
-   (docs/OUTPUT_DRIVERS.md). A frame is opaque, read only with point-count,
-   x y r g b, blanked-at?, the point encoder and cut-frame; its Clojure type
-   can change in any release. The rest re-export the namespaces behind
-   them; nothing here reaches app state or events."
+  "The output API for add-on drivers: the only namespace an add-on may
+   use. A frame is opaque, read only with point-count, x y r g b,
+   blanked-at?, the point encoder and cut-frame; its Clojure type can change
+   in any release. The rest re-export the namespaces behind them; nothing
+   here reaches app state or events."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
@@ -11,10 +11,6 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
-
-(def api-version
-  "The output API this app has: an add-on's descriptor :api must be it."
-  1)
 
 (defn point-count
   "How many points frame has."
@@ -55,7 +51,7 @@
 
 (defn compile-layout
   "Check a sample layout {:byte-order :fields [[source type] …]} and ready
-   it for encode-points! (docs/OUTPUT_DRIVERS.md §2). Throws an ex-info with
+   it for encode-points!. Throws an ex-info with
    {:problems [...]} listing every problem."
   [layout]
   (sf/compile-layout layout))
@@ -103,7 +99,7 @@
 (defn log
   "Write message to the app's log at level (:trace :debug :info :warn
    :error; another throws) under the add-on's own logger-name, with
-   throwable's stack when given (docs/OUTPUT_DRIVERS.md §1.11). nil."
+   throwable's stack when given. nil."
   ([level logger-name message]
    (log level logger-name nil message))
   ([level logger-name throwable message]

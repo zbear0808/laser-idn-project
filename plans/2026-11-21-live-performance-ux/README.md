@@ -2,6 +2,7 @@
 
 **Written:** 2026-11-21, against `master` at `979c6c8`. Vibe Phases 1–8 and zones Z0–Z6 have landed.
 **Status:** Design exploration, for you to choose from. Nothing is built, and nothing here is a plan yet. Once a direction is picked, it gets a plan in the usual format (`.agents/rules/planning-guide.md`). **Round 1** (§1–§5) works inside the existing app. **Rounds 2 and 3** (after §5) invent new ways of playing light, based on how music is perceived and felt. Three instruments remain: F, G and L.
+**Stale citations (checked at 5ad5a88d):** E-STOP replaced the BLACKOUT hold (`cfb93621`), so designs that rely on a held BLACKOUT are out of date; refresh before building.
 
 ## Start here
 
@@ -120,7 +121,7 @@ In this mix, A's **Tune mode** is dropped in favour of C's Set view, so a vibe h
 3. **One vibe editor: C's Set view or A's Tune?** Tune edits in place on Perform; the Set view shows the whole set. Keeping both is the main way the designs could drift apart.
 4. **Fader 2:** keep Morph (V5), make it a NOW→NEXT transition fader (B), or make it Energy (D)?
 5. **Should BLACKOUT stay one control?** The HCI note (r04 §10) asks whether the creative BLACKOUT pad should be separate from a true safety stop tied to the hardware interlock. Laser rules ask for an immediate, always-reachable terminate control.
-6. **How many lasers do you usually run, and how are they laid out?** Answered as zones Q1 on 2026-12-03: anything from 1 or 2 lasers to over 100 (`plans/2026-12-03-zones-revisions.md`). It decides how much of E is worth building: one or two lasers barely need a stage picture, while six or more plus audience scanners need it badly.
+6. **How many lasers do you usually run, and how are they laid out?** Answered as zones Q1 on 2026-12-03: anything from 1 or 2 lasers to over 100 (`plans/2026-12-03-zones-revisions.md@5ad5a88d`). It decides how much of E is worth building: one or two lasers barely need a stage picture, while six or more plus audience scanners need it badly.
 
 ---
 

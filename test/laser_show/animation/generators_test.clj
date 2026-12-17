@@ -1,6 +1,7 @@
 (ns laser-show.animation.generators-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.generators :as gen]
+            [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]
             [laser-show.test-support.points :as points]))
 
@@ -19,3 +20,9 @@
         (is (every? points/finite-point? frame))
         (is (<= 3 (count frame)) "a dark point and at least 2 wave points")
         (is (t/blanked? (first frame)))))))
+
+(deftest a-shape-with-no-params-draws-its-presets-defaults-test
+  (doseq [id [:circle :square :triangle :spiral :star :wave :beam-fan :horizontal-line]]
+    (testing (name id)
+      (is (= (presets/generate-frame id {})
+             ((:generator (presets/presets-by-id id)) {}))))))

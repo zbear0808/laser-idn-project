@@ -1,6 +1,5 @@
 (ns laser-show.output.driver-test
-  "The output driver registry and its checks (plans/2026-11-19-output-drivers/01@639000ae
-   §1, §5.2, §5.4): validation, registering, the pure-data descriptors, the
+  "The output driver registry and its checks: validation, registering, the pure-data descriptors, the
    config a projector's driver opens with, and the context classloader."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.walk :as cwalk]
@@ -21,7 +20,7 @@
                     {:key :port :label "Port" :type :int :min 1 :max 65535 :default 7266}
                     {:key :max-packet-bytes :label "Packet size" :type :int :min 120 :max 65507 :default 1400}]
            :open (fn [config _ctx] {:config config})
-           :send-frame! (fn [_session _frame] nil)
+           :send-frame! (fn [_session _frame _ctx] nil)
            :close! (fn [_session] nil)}
           overrides)))
 
@@ -113,10 +112,10 @@
       (let [all (driver/descriptors)]
         (is (= {:id :acme/nova :name "Acme Nova" :transport :usb :fields (:fields d)
                 :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}
-                :discover? true :addon :acme/nova-bridge}
+                :discover? true :buffered? false :addon :acme/nova-bridge}
                (get all :acme/nova)))
         (is (= {:id :test/stream :name "Test point stream" :transport :network :fields (:fields (test-driver))
-                :capabilities nil :discover? false :addon nil}
+                :capabilities nil :discover? false :buffered? false :addon nil}
                (get all :test/stream))
             "a built-in has no add-on, and no :discover")
         (let [impure (atom [])]
@@ -367,3 +366,43 @@
   (is (= [] (driver/validate (test-driver {:short-name "TPS"}))))
   (is (= "LSPS" (get-in (driver/descriptors) [:lsps :short-name])))
   (is (= "IDN" (get-in (driver/descriptors) [:idn :short-name]))))
+
+(deftest addon-title-test
+  (is (= "Acme DAC 1.2" (driver/addon-title {:id :acme/dac :name "Acme DAC" :version "1.2"} "acme.jar")))
+  (is (= ":acme/dac 1.2" (driver/addon-title {:id :acme/dac :version "1.2"} "acme.jar")) "no :name: its :id")
+  (is (= "acme.jar" (driver/addon-title {} "acme.jar")) "neither: the fallback")
+  (is (= "" (driver/addon-title {} nil)))
+  (is (= ":acme/dac 1.2" (driver/addon-title {:id :acme/dac :name "" :version "1.2"} nil)) "a blank :name: its :id"))
+
+(deftest buffer-state-and-ready-exclude-test
+  (is (= [] (driver/validate (test-driver {:buffer-state (fn [_ _] nil) :session-info (fn [_] nil)}))))
+  (is (= [":ready? and :buffer-state exclude each other"]
+         (driver/validate (test-driver {:ready? (fn [_] true) :buffer-state (fn [_ _] nil)}))))
+  (is (= [":buffer-state must be a function" ":session-info must be a function"]
+         (driver/validate (test-driver {:buffer-state 1 :session-info "x"})))))
+
+(deftest descriptor-says-buffered-test
+  (driver/register! (test-driver {:id :test/fifo :buffer-state (fn [_ _] nil)}))
+  (try
+    (is (true? (get-in (driver/descriptors) [:test/fifo :buffered?])))
+    (is (false? (get-in (driver/descriptors) [:test/stream :buffered?])))
+    (finally
+      (driver/unregister! :test/fifo))))
+
+(deftest sanitize-buffer-state-rejects-nan-test
+  (is (= {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :measured? false}
+         (driver/sanitize-buffer-state {:queued-points 1200 :capacity-points 4096 :scan-rate 30000 :measured? false})))
+  (is (= {:queued-points 1200 :capacity-points 4096}
+         (driver/sanitize-buffer-state {:queued-points 1200.7 :capacity-points 4096 :scan-rate ##NaN}))
+      "rounded down; a bad optional number is dropped")
+  (doseq [bad [nil "x" {} {:queued-points ##NaN :capacity-points 4096} {:queued-points 10 :capacity-points "4096"}
+               {:queued-points -1 :capacity-points 4096} {:queued-points 10 :capacity-points 0}
+               {:queued-points ##Inf :capacity-points 4096}]]
+    (is (nil? (driver/sanitize-buffer-state bad)) (pr-str bad))))
+
+(deftest sanitize-session-info-test
+  (is (= {:scan-rate 29970 :max-points-per-frame 4096 :points-multiple 383}
+         (driver/sanitize-session-info {:scan-rate 29970 :max-points-per-frame 4096 :points-multiple 383 :other 1})))
+  (is (= {:scan-rate 29970} (driver/sanitize-session-info {:scan-rate 29970.4 :max-points-per-frame ##NaN :points-multiple 0})))
+  (doseq [bad [nil "x" {} {:scan-rate "fast"}]]
+    (is (nil? (driver/sanitize-session-info bad)) (pr-str bad))))

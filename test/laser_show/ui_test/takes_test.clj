@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.takes-test
-  "Take lanes in the timeline editor
-   (plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c §9 T2): a show copied from the cue at [0 0], its
-   main lane emptied and given three takes by model/add-take, each a replace
+  "Take lanes in the timeline editor:
+   a show copied from the cue at [0 0], its
+   main lane emptied and given three takes by model/apply-op's :add-take, each a replace
    pass of one clip: Take 1's at beat 1, Take 2's at 3, Take 3's at 5 (its
    copy on the main lane). 50 px a beat, no scroll."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -55,7 +55,7 @@
     (reset! !ctx {:show show :track t :takes ks :items ids})
     (events/write-state! update-in (shows/show-path show)
                          (fn [c]
-                           (cond-> (reduce (fn [c [kid id s]] (model/add-take c t {:id kid :span [0.0 8.0] :items [(clip id s)]}))
+                           (cond-> (reduce (fn [c [kid id s]] (model/apply-op c {:op :add-take :track-id t :take {:id kid :span [0.0 8.0] :items [(clip id s)]}}))
                                            (assoc c :items [])
                                            (map vector ks ids [1.0 3.0 5.0]))
                              shown? (model/apply-op {:op :show-takes :track-id t :shown? true}))))
@@ -107,6 +107,22 @@
     (ui/wait-for! #(= "Verse" (:name (second (:takes (track))))))
     (ui/wait-for! #(nil? (ui/query "#timeline-take-rename")))
     (is (= "Rename Take" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack])))))))
+
+(deftest a-take-rename-takes-the-focus-and-commits-on-blur-test
+  (let [robot (ui/robot)]
+    (setup-takes! true)
+    (ui/wait-for! #(some? (ui/query (lane-header 1))))
+    (.doubleClickOn ^org.testfx.api.FxRobotInterface robot ^javafx.scene.Node (ui/query (lane-header 1))
+                    (into-array MouseButton [MouseButton/PRIMARY]))
+    (ui/wait-for! #(some? (ui/query "#timeline-take-rename")))
+    (let [^javafx.scene.control.TextField field (ui/query "#timeline-take-rename")]
+      (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused field) (= (.getText field) (.getSelectedText field)))))))
+    (.write robot "Chorus")
+    (ui/wait-for! #(= "Chorus" (ui/node-text "#timeline-take-rename")))
+    (let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
+      (ui/on-fx-thread #(.requestFocus canvas)))
+    (ui/wait-for! #(= "Chorus" (:name (second (:takes (track))))))
+    (ui/wait-for! #(nil? (ui/query "#timeline-take-rename")))))
 
 (deftest audition-take-test
   (let [robot (ui/robot)]

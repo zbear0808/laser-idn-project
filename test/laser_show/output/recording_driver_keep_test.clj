@@ -1,7 +1,7 @@
 (ns laser-show.output.recording-driver-keep-test
-  "The recording driver's :keep cap (agent practices 10 §5.3): with
-   {:keep n} :frames holds only the last n frames sent, while :calls still
-   records every send; without it, :frames holds them all."
+  "The recording driver's :keep cap:
+   with {:keep n} :frames holds only the last n frames sent, while
+   :calls still records every send; without it, :frames holds them all."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.output.recording-driver :as rd]))
 
@@ -13,7 +13,7 @@
   [{:keys [driver]} n]
   (let [session ((:open driver) {} {})]
     (doseq [i (range n)]
-      ((:send-frame! driver) session (frame i)))))
+      ((:send-frame! driver) session (frame i) nil))))
 
 (defn- sends [{:keys [calls]}]
   (count (filter #(= :send (first %)) @calls)))

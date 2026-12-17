@@ -44,6 +44,6 @@
     (is (= "Clear Controls (MIDI Ch 1 Note 36, Key Space)"
            (nth (texts {:bindings [{:source :midi :channel 0 :note 36} {:source :keyboard :id :space}]}) 2))
         "two or more controls: plural")
-    (is (= {:event/type :pattern-pads/clear-control :pad :chase}
-           (:on-action (nth (items {:clear {:event/type :pattern-pads/clear-control :pad :chase}}) 2)))
+    (is (= {:event/type :zone-step/clear-control}
+           (:on-action (nth (items {:clear {:event/type :zone-step/clear-control}}) 2)))
         "Clear sends the caller's event")))

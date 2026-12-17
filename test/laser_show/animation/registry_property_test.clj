@@ -15,6 +15,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.services.frame-service]
             [laser-show.test-support.walk :as walk])
@@ -26,15 +27,17 @@
   60)
 
 (def ^:private kept-at-default
-  {:ref-list "a zone pattern's zones: the zone stage reads them"
-   :step-list "a step grid's steps: the zone stage reads them"
-   :ref "a zone pattern's From: the zone stage reads it"
-   :ref-table "a Reroute's table: the zone stage reads it"
+  {:ref-table "a Reroute's table: the zone stage reads it"
    :text "an OSC path: it names an input (a Text preset's text is made by random-text)"
    :ilda-file "an ILDA preset's file: the draws test gives it GHOST.ild"})
 
 (def ^:private point-count-exemptions
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
+
+(def ^:private adds-lit-points
+  {:lens "adds points along long lit lines while it bends them (warp/subdivide)"
+   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide)"
+   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide)"})
 
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
@@ -64,10 +67,17 @@
   [^SplittableRandom rng]
   (case (.nextInt rng 6)
     0 ""
-    1 "café “OK” – ß…"
+    1 "café “OK” – ß… Москва Ελλάδα Phở"
     2 "A😀B\tC𠀡🏴󠁧󠁢󠁥󠁮󠁧󠁿"
     3 (apply str (repeat 100 "W"))
     (apply str (repeatedly (.nextInt rng 20) #(char (+ 32 (.nextInt rng 95)))))))
+
+(defn- pg-near-identity-mesh
+  [^SplittableRandom rng]
+  (let [mesh (warp/identity-mesh (+ 2 (.nextInt rng 8)) (+ 2 (.nextInt rng 8)))]
+    (if (zero? (.nextInt rng 4))
+      mesh
+      (update mesh :points (fn [nodes] (mapv (fn [[x y]] [(+ (double x) (uniform rng -0.2 0.2)) (+ (double y) (uniform rng -0.2 0.2))]) nodes))))))
 
 (defn- param-value
   [^SplittableRandom rng {:keys [type default min max choices max-length]}]
@@ -79,10 +89,11 @@
     :choice (one-of rng choices)
     :curve-points (curve-points rng)
     :number-list (vec (repeatedly (.nextInt rng 5) #(in-range rng -10.0 10.0)))
+    :mesh (pg-near-identity-mesh rng)
     default))
 
 (def ^:private generated-types
-  #{:float :int :bool :boolean :choice :curve-points :number-list})
+  #{:float :int :bool :boolean :choice :curve-points :number-list :mesh})
 
 (defn- random-params [rng defs]
   (into {} (map (juxt :key #(param-value rng %))) defs))
@@ -91,12 +102,25 @@
   []
   (sort-by :id (remove #(= :internal (:category %)) (vals @reg/!modulators))))
 
+(defn- stm-random-knob
+  [^SplittableRandom rng {:keys [min max]}]
+  (let [{:keys [id params]} (one-of rng (filter #(contains? mod/setting-categories (:category %)) (user-modulators)))]
+    (assoc (random-params rng params) :type id :active? true
+           :min (in-range rng min max) :max (in-range rng min max))))
+
+(defn- stm-with-knobs
+  [^SplittableRandom rng config params]
+  (reduce (fn [c {:keys [key knob?] :as p}]
+            (if (and knob? (zero? (.nextInt rng 4))) (assoc c key (stm-random-knob rng p)) c))
+          config
+          params))
+
 (defn- random-modulator
   [^SplittableRandom rng]
   (let [{:keys [id params]} (one-of rng (user-modulators))
-        config (assoc (random-params rng params) :type id :active? true)]
+        config (stm-with-knobs rng (assoc (random-params rng params) :type id :active? true) params)]
     (if (zero? (.nextInt rng 6))
-      (assoc config :active? false :value (/ (+ (double (:min config 0.0)) (double (:max config 1.0))) 2.0))
+      (assoc config :active? false :value (reg/get-static-value (assoc config :value nil) 0.5))
       config)))
 
 (defn- modulatable? [{:keys [type]}] (contains? #{:float :int} type))
@@ -153,7 +177,8 @@
 
 (defn- configs-in
   [params]
-  (filter mod/modulator-config? (vals params)))
+  (mapcat (fn [c] (cons c (filter mod/knob? (vals c))))
+          (filter mod/modulator-config? (vals params))))
 
 (defn- finite? [x] (and (number? x) (Double/isFinite (double x))))
 
@@ -167,6 +192,21 @@
 
 (defn- points-problem [out]
   (first (keep-indexed (fn [i pt] (when-let [p (point-problem pt)] (str "point " i " " (pr-str pt) " " p))) out)))
+
+(def ^:private cuts-lit-lines
+  {:clip "adds a point where a lit line crosses its rectangle's edge, and darkens what it hides"})
+
+(defn- kept-in-place?
+  [in out]
+  (loop [in (seq in) out (seq out)]
+    (cond
+      (nil? in) true
+      (nil? out) false
+      (= (subvec (first in) 0 2) (subvec (first out) 0 2))
+      (let [[a b] [(first in) (first out)]]
+        (and (or (= a b) (t/blanked? b))
+             (recur (next in) (next out))))
+      :else (recur in (next out)))))
 
 (defn- subsequence? [out in]
   (loop [out (seq out) in (seq in)]
@@ -187,13 +227,22 @@
                                                     (str "lit the blanked point " i " " (pr-str pt) ": " (pr-str (nth out i)))))
                                        in)))
         :thinned (when-not (subsequence? out in) "isn't a subsequence of its input")
+        :cut (or (when (< (count out) (count in)) (str (count out) " points out of " (count in)))
+                 (when-not (kept-in-place? in out) "moved, dropped or recoloured a point it kept"))
+        :added (or (when (< (count out) (count in)) (str (count out) " points out of " (count in)))
+                   (when (not= (dark-count out) (dark-count in))
+                     (str (dark-count out) " dark points out of " (dark-count in) " that came in")))
         :thinned-chain (when (< (dark-count out) (dark-count in))
                          (str (dark-count out) " dark points out of " (dark-count in) " that came in")))))
 
 (defn- effect-problem [{:keys [effect-id params frame ctx]}]
   (try
     (when-let [p (frame-problem frame (points/run-effect effect-id params frame ctx)
-                                (if (contains? point-count-exemptions effect-id) :thinned :kept))]
+                                (cond
+                                  (contains? point-count-exemptions effect-id) :thinned
+                                  (contains? adds-lit-points effect-id) :added
+                                  (contains? cuts-lit-lines effect-id) :cut
+                                  :else :kept))]
       {:problem (str effect-id ": " p)})
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
 
@@ -201,7 +250,7 @@
   (output-errors/clear!)
   (try
     (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
-          p (frame-problem frame out (if (some (comp point-count-exemptions :effect-id) chain) :thinned-chain :kept))]
+          p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points cuts-lit-lines) :effect-id) chain) :thinned-chain :kept))]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
         p {:problem (str "the chain " (mapv :effect-id chain) ": " p)}))
@@ -233,7 +282,7 @@
           v (mod/evaluate-modulator config (mod/make-context ctx))
           [lo hi] (value-range (merge (into {} (map (juxt :key :default)) (reg/get-params (:type config))) config))
           compiled (when (and point-count (pos? (long point-count)))
-                     (mod/compile-per-point-modulator config point-count))
+                     (mod/compile-per-point-modulator config point-count (mod/make-base-context ctx)))
           cv (when compiled (compiled (double x) (double y) (long point-index)))]
       (when-let [p (cond
                      (not (finite? v)) (str "gave " v)
@@ -317,7 +366,7 @@
       (is (nil? failure) (when failure (report what seed failure))))))
 
 (deftest every-registered-thing-is-checked-test
-  (is (<= 20 (count (effects/list-effects))) "every effect namespace loaded")
+  (is (<= 19 (count (effects/list-effects))) "every effect namespace loaded")
   (is (seq presets/all-presets))
   (is (<= 10 (count (user-modulators))))
   (testing "every parameter type has a generator or a reason to stay at its default"
@@ -327,7 +376,7 @@
           (str id " " key " is a " type ": give param-value a generator, or list the type in kept-at-default")))))
 
 (deftest exemptions-are-current-test
-  (doseq [id (keys point-count-exemptions)]
+  (doseq [id (concat (keys point-count-exemptions) (keys adds-lit-points))]
     (is (some? (effects/get-effect id)) (str id " is exempt but not registered")))
   (doseq [[id k] (keys range-exemptions)]
     (is (some #(= k (:key %)) (reg/get-params id)) (str [id k] " is exempt but no longer a parameter"))))
@@ -392,7 +441,7 @@
                          config (assoc (random-params rng params) :type id :active? true)]
                      {:config config
                       :ctx (cond-> (timing-ctx rng [config])
-                             per-point? (assoc :x x :y y :point-index (.nextInt rng n) :point-count n))}))
+                             (or per-point? (mod/spreads? config)) (assoc :x x :y y :point-index (.nextInt rng n) :point-count n))}))
                  modulator-problem))))
 
 (deftest the-checks-catch-what-they-are-for-test

@@ -23,7 +23,6 @@
           :curve-padding 25.0
           :spacing 8.0
           :padding 8.0
-          :row-height 26.0
           :readout-gap 12.0
           :settings-gap 15.0
           :actions-gap 10.0
@@ -47,7 +46,6 @@
              :curve-padding (scaled 25.0)
              :spacing 4.0
              :padding 4.0
-             :row-height 20.0
              :readout-gap 4.0
              :settings-gap 4.0
              :actions-gap 4.0
@@ -63,8 +61,7 @@
              :canvas-labels? false}})
 
 (defn dims
-  "The sizes, layout gaps and chrome flags of size (:compact for nil), as listed in
-   docs/VISUAL_EDITORS.md; throws for any other size."
+  "The sizes, layout gaps and chrome flags of size (:compact for nil); throws for any other size."
   [size]
   (case size
     (nil :compact) (:compact by-size)

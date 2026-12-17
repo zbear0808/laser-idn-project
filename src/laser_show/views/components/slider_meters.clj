@@ -4,7 +4,7 @@
    percentage, \"–\" before the fader moves or while nothing is learned, \"not wired\"
    while the playing vibe follows neither."
   (:require [cljfx.api :as fx]
-            [laser-show.subs :as subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.views.components.clock-view :as clock-view])
   (:import [javafx.scene Node]
            [javafx.scene.control Label ProgressBar]))
@@ -31,7 +31,7 @@
 
 (defn- meter
   [{:keys [fx/context slot]}]
-  (let [{:keys [wired?] :as data} (fx/sub-ctx context subs/vibe-meter slot)
+  (let [{:keys [wired?] :as data} (fx/sub-ctx context vibe-subs/vibe-meter slot)
         id (str "vibe-meter-" (name slot))]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-meter!

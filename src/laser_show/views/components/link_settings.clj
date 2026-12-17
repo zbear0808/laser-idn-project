@@ -4,7 +4,7 @@
    Auto-connect, and the latency (how far aligned beats run ahead)."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
-            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.status-dot :as status-dot]))
 
@@ -112,7 +112,7 @@
 (defn link-settings-section
   "Ableton Link configuration section for settings tab."
   [{:keys [fx/context]}]
-  (let [link-state (fx/sub-ctx context subs/link-status)
+  (let [link-state (fx/sub-ctx context input-subs/link-status)
         {:keys [carabiner-connected? connecting link-enabled? sync-enabled? beat-sync?
                 auto-connect? latency-ms link-bpm link-peers]} link-state]
     (settings-card/card {} "Ableton Link"

@@ -6,9 +6,10 @@
    can't press it again."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.views.components.clock-view :as clock-view]
-            [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene Node]))
@@ -29,15 +30,15 @@
 
 (defn now-text
   "What a pad says it plays now: the watchdog's or role's problem, then VIBE's next vibe
-   or BLACKOUT's ON (and how to bring the light back), then its playing cue's label."
+   or BLACKOUT's ON, then its playing cue's label."
   [{:keys [role playing problem next on? effects-only?]} cue-label]
   (cond
     (= :stuck-key problem) "Stuck key released"
     effects-only? "Effects only"
     problem "Nothing to play"
     (= :vibe role) (if next (str "→ " next) "–")
-    (= :blackout role) (if on? "ON · hold 1 s" "")
-    playing (grid-cell/cell-label cue-label)
+    (= :blackout role) (if on? "ON" "")
+    playing (cue-chains/label cue-label)
     :else "–"))
 
 (defn- badge-text [{:keys [role learning? locked?]}]
@@ -49,8 +50,8 @@
   "One pad (:role), whose children never change or take the mouse, so a press and
    release reach the pad; AUDIENCE while a press may reach the crowd."
   [{:keys [fx/context role]}]
-  (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context subs/vibe-pad role)
-        audience? (fx/sub-ctx context subs/vibe-pad-audience? role)
+  (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context vibe-subs/vibe-pad role)
+        audience? (fx/sub-ctx context vibe-subs/vibe-pad-audience? role)
         id (str "vibe-pad-" (name role))
         pointer {:event/type :vibe/pointer :role role}
         badge (badge-text data)]

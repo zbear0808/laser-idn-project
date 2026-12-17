@@ -52,3 +52,8 @@
   (is (= 5000000 (timing/ms->nanos 5)))
   (is (= 5 (timing/nanos->ms 5999999)))
   (is (= 0 (timing/nanos->ms 999999))))
+
+(deftest event-time-test
+  (is (= 5 (timing/event-time {:input-time 5 :time 9})))
+  (is (= 9 (timing/event-time {:time 9})))
+  (is (int? (timing/event-time {}))))

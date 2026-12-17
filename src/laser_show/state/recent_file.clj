@@ -1,6 +1,6 @@
 (ns laser-show.state.recent-file
   "The shows opened or saved last, newest first: recent.edn beside the rig
-   file, which start reopens the first of (plans/2026-12-04-default-project.md)
+   file, which start reopens the first of
    and File > Open Recent lists.
    A file of the machine's, like the rig's (state.rig-store), never a show's.
 

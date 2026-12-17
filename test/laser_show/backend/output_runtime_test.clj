@@ -31,7 +31,7 @@
   {:message message})
 
 (deftest timings-are-the-contracts-test
-  (testing "docs/OUTPUT_DRIVERS.md's values, which the app runs with"
+  (testing "the driver contract's values, which the app runs with"
     (is (= 1000 se/REOPEN_MS))
     (is (= 500 se/CLOSE_MS))
     (is (= 1000 se/STOP_JOIN_MS))
@@ -93,6 +93,9 @@
       (is (= {:state :error :error "E-stop active"}
              (status (streamed {:thread :ended :driver-status {:level :error :message "E-stop active"}}) {}))
           "the driver's :error level before an ended thread"))
+    (testing "but not the ended thread of an engine being stopped: stop-all! ends its run before it closes its session"
+      (is (not= :error (:state (status (streamed {:running? false :thread :ended}) {}))))
+      (is (not= :error (:state (status (merge (with-stats {:frames-sent 0}) {:running? false :thread :ended}) {})))))
     (testing "then no frame sent yet: starting, with the driver's :info"
       (is (= {:state :starting} (status (with-stats {:frames-sent 0}) {})))
       (is (= {:state :starting :driver-info {:n 1}}

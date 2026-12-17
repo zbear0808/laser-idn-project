@@ -11,7 +11,6 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.recording :as recording-handlers]
-            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :as domains]
@@ -23,9 +22,10 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-capture :as recording-capture]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes]
-            [laser-show.vibes.engine :as engine])
+            [laser-show.timeline.takes :as takes])
   (:import [java.util SplittableRandom]))
 
 (def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
@@ -36,7 +36,6 @@
 
 (def ^:private tick (/ 1000.0 60))
 
-(def ^:private hold-ticks (long (Math/ceil (/ (inc engine/restore-hold-ms) tick))))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
 (def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005e2")
@@ -73,7 +72,6 @@
       (tg/with-cue [1 1] shape)
       (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1))
       (assoc-in [:config :vibes :library :vibe-2 :bed] (tg/ck 1 1))
-      (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
       (assoc-in [:chains :shows s1] (w-show "S1" [{:id t-hit :type :track :record {:input #{:hit :accent :flash}}
                                                    :effects [{:id e-walk :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
                                                   {:id t-vibe :type :track :record {:input #{:vibe}}}
@@ -99,7 +97,6 @@
   (-> handlers/handle-event
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
-      step-grid-handlers/wrap-step-grid-control-target
       timeline-handlers/wrap-normalize-timelines))
 
 (defn- capture-problem
@@ -120,7 +117,7 @@
       (:show-clock/read effects)
       (let [[s' p] (w-run s (assoc (get-in effects [:show-clock/read :on-read])
                                    :clock (if (get-in effects [:show-clock/read :capture?])
-                                            (assoc (recording/capture-clock rt) :now-ms t)
+                                            (assoc (recording-capture/capture-clock rt) :now-ms t)
                                             {:beats (show-time/global-beats rt) :running? true :now-ms t}))
                           t rt)]
         [s' (or problem p)])
@@ -176,9 +173,8 @@
       (< r 56) [:blackout]
       (< r 60) [:record]
       (< r 63) [:tick (inc (.nextInt rnd 30))]
-      (< r 65) [:stop]
-      (< r 67) [:play]
-      (< r 68) [:binding-stop]
+      (< r 66) [:stop]
+      (< r 68) [:play]
       (< r 70) [:select (if (zero? (.nextInt rnd 2)) :vibe-1 :vibe-2)]
       (< r 72) [:seek (* 2.0 (.nextInt rnd 12))]
       (< r 74) [:loop]
@@ -210,7 +206,6 @@
     :record {:event/type :recording/toggle}
     :stop {:event/type :transport/stop}
     :play {:event/type :transport/play}
-    :binding-stop {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp t}}
     :select {:event/type :vibe/select :vibe a}
     :seek {:event/type :timeline/seek :beat a}
     :loop {:event/type :timeline/toggle-loop}
@@ -327,8 +322,8 @@
                                      log)
                      end (or (some #(when (and (= :voice-end (:kind %)) (= (:run v) (:run %))) (stamp %)) log) e)]
                :when (and (not-any? #(> (double (stamp %)) (double b)) earlier)
-                          (not (< (- (double end) (double b)) model/min-clip-length))
-                          (recording/voice-clip v b end 0.0 {}))
+                          (not (< (- (double end) (double b)) takes/min-clip-length))
+                          (recording-takes/voice-clip v b end 0.0 {}))
                t (get-in sess [:routes (:role v)])
                :when (contains? leaves t)
                :let [lane (filter #(and (= t (:track-id %)) (:take-id %)
@@ -531,7 +526,7 @@
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
       :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout-restore]])
       :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout-restore]))
-      :blackout-restore (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick hold-ticks] [:blackout-up]])
+      :blackout-restore (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick 2] [:blackout-up] [:play]])
       :pause (cond-> w (get-in (:state w) [:playback :active-cues (shows/play-key (show-of (:state w)))]) (run-step [:toggle-play]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :touch (let [[_ kind v target] step

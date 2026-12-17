@@ -240,8 +240,10 @@
     (testing "and another projector's chain takes it"
       (events/dispatch! {:event/type :projectors/select-projector :projector-id b})
       (ui/wait-for! #(= "CONFIGURE: Fake 2" (ui/node-text "#projector-config-title")))
-      (ui/wait-for! #(not (disabled? chain-paste)))
-      (ui/click! robot chain-paste)
+      (let [b-paste (str "#list-editor-projector-effects-" (name b) " #chain-paste-items")]
+        (ui/wait-for! #(not (disabled? b-paste)))
+        (flush!)
+        (ui/click! robot b-paste))
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
       (ui/click-node! robot (ui/first-node (str "#list-editor-projector-effects-" (name b) " .chain-item")))
@@ -466,21 +468,20 @@
       (is (= [:square] (mapv :preset-id (:items (slot)))) "and the clip stays"))))
 
 (deftest step-grid-paste-follows-the-one-clipboard-test
-  (let [target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0)}]
-    (set-os-text! "")
-    (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
-                       :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
-    (events/dispatch! (copy-event))
-    (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (events/dispatch! {:event/type :step-grid/open :target target :create-first? true})
-    (ui/wait-for! #(some? (ui/first-node "#step-grid-paste")))
-    (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
-    (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (ui/first-node "#step-grid-copy")))
-    (ui/wait-for! #(= :step-grid (:type (slot))))
-    (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) (tg/cue-path (raw) [0 0] :zone-patterns 0 :params :steps))))
-    (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
-    (ui/wait-for! #(not (disabled? "#step-grid-paste")))
-    (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own")))
+  (set-os-text! "")
+  (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
+                     :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+  (events/dispatch! (copy-event))
+  (ui/wait-for! #(= :cue-chain-items (:type (slot))))
+  (events/dispatch! {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
+  (ui/wait-for! #(some? (ui/first-node "#step-grid-paste")))
+  (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
+  (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (ui/first-node "#step-grid-copy")))
+  (ui/wait-for! #(= :step-grid (:type (slot))))
+  (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) (tg/cue-path (raw) [0 0] :target-steps :steps))))
+  (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
+  (ui/wait-for! #(not (disabled? "#step-grid-paste")))
+  (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own"))
 
 (deftest the-toolkit-fixture-puts-back-all-of-the-clipboard-test
   (let [take-all #'fixtures/os-clipboard

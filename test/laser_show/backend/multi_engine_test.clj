@@ -676,21 +676,21 @@
       (doseq [b [##Inf ##NaN nil "0.3"]]
         (is (zero? (count (colours b))) (pr-str b))))))
 
-(deftest blackout-hides-the-test-pattern-test
+(deftest estop-hides-the-test-pattern-test
   (state/swap-state! #(-> %
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)
-                          (assoc-in [:vibe-runtime :blackout?] true)))
+                          (assoc-in [:vibe-runtime :estop?] true)))
   (let [out (#'me/projector-frame :p (snapshot [] :playing? false))]
     (is (= [] out))
     (is (= {:tick 1} (select-keys (meta out) [:tick])))))
 
-(deftest blackout-leaves-a-grid-cue-alone-test
+(deftest estop-leaves-a-grid-cue-alone-test
   (state/swap-state! #(-> %
                           (assoc-in [:projectors :p] {})
-                          (assoc-in [:vibe-runtime :blackout?] true)))
+                          (assoc-in [:vibe-runtime :estop?] true)))
   (is (= lit-line (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])))
-      "the render masks only the test pattern during BLACKOUT; the transport keeps the show dark (dark-means-dark R8)"))
+      "the render masks only the test pattern during E-STOP; the transport keeps the show dark (R8)"))
 
 (deftest identify-flashes-then-stops-test
   (state/swap-state! #(assoc-in % [:projectors :p] {}))
@@ -840,14 +840,14 @@
                :chains {:projector-effects {:p1 {:items [identity-curves double-size-pin decimate]}
                                             :p2 {:items [identity-curves double-size-pin]}}}
                :projector-ui {:calibrating-projector-id :p2 :calibration-brightness 0.1 :identify {:p1 1763686500000}}
-               :vibe-runtime {:blackout? false}}
+               :vibe-runtime {:estop? false}}
         inputs (me/engine-inputs state 1763686498000)]
     (is (= {:projectors (:projectors state)
             :projector-effects (get-in state [:chains :projector-effects])
             :calibrating :p2
             :brightness 0.1
             :identify {:p1 1763686500000}
-            :blackout? false
+            :estop? false
             :wall-ms 1763686498000}
            inputs))
     (testing "the state's own maps, not copies"
@@ -855,12 +855,12 @@
       (is (identical? (get-in state [:chains :projector-effects]) (:projector-effects inputs)))
       (is (identical? (:projector-effects (rig/routing-inputs state)) (:projector-effects inputs))
           "the chains the routing's Decimate budgets come from"))
-    (testing "a state with no test pattern, Identify or BLACKOUT"
-      (is (= {:calibrating nil :brightness 0.1 :identify nil :blackout? false}
-             (select-keys (me/engine-inputs {:projectors {}} 5) [:calibrating :brightness :identify :blackout?]))))
-    (testing "the calibration brightness and BLACKOUT as set"
-      (is (= [0.4 true] ((juxt :brightness :blackout?)
-                         (me/engine-inputs {:projector-ui {:calibration-brightness 0.4} :vibe-runtime {:blackout? :yes}} 5)))))))
+    (testing "a state with no test pattern, Identify or E-STOP"
+      (is (= {:calibrating nil :brightness 0.1 :identify nil :estop? false}
+             (select-keys (me/engine-inputs {:projectors {}} 5) [:calibrating :brightness :identify :estop?]))))
+    (testing "the calibration brightness and E-STOP as set"
+      (is (= [0.4 true] ((juxt :brightness :estop?)
+                         (me/engine-inputs {:projector-ui {:calibration-brightness 0.4} :vibe-runtime {:estop? :yes}} 5)))))))
 
 (deftest calibration-brightness-reads-the-same-for-bad-values-test
   (let [brightness (fn [b] (:brightness (me/engine-inputs {:projector-ui {:calibration-brightness b}} 5)))]
@@ -976,15 +976,15 @@
       (is (= 64 (count (lit-points out))))
       (is (inside-limit? [-0.3 -0.3 0.3 0.3] out) "and clips to it"))))
 
-(deftest blackout-and-test-pattern-wait-for-the-next-tick-test
+(deftest estop-and-test-pattern-wait-for-the-next-tick-test
   (state/swap-state! assoc-in [:projectors :p] (laser "10.0.0.5"))
-  (testing "BLACKOUT pressed after the tick, the test pattern on"
+  (testing "E-STOP pressed after the tick, the test pattern on"
     (state/swap-state! assoc-in [:projector-ui :calibrating-projector-id] :p)
     (let [snap (snapshot [] :playing? false)]
-      (state/swap-state! assoc-in [:vibe-runtime :blackout?] true)
+      (state/swap-state! assoc-in [:vibe-runtime :estop?] true)
       (is (= 537 (count (#'me/projector-frame :p snap))) "the tick's frame is the pattern")
       (is (= [] (#'me/projector-frame :p (snapshot [] :playing? false))) "the next tick's is dark"))
-    (state/swap-state! #(-> % (assoc-in [:vibe-runtime :blackout?] false)
+    (state/swap-state! #(-> % (assoc-in [:vibe-runtime :estop?] false)
                             (assoc-in [:projector-ui :calibrating-projector-id] nil))))
   (testing "the test pattern turned on after the tick"
     (let [cues [{:cell [0 0] :zone-frames {:all line-to-08}}]
@@ -1045,10 +1045,10 @@
     (case! "Identify, dark" (snapshot cues :wall-ms 7300))
     (state/swap-state! #(-> % (update :projector-ui dissoc :identify)
                             (assoc-in [:projector-ui :calibrating-projector-id] :p)
-                            (assoc-in [:vibe-runtime :blackout?] true)))
-    (case! "BLACKOUT on the pattern" (snapshot [] :playing? false))
+                            (assoc-in [:vibe-runtime :estop?] true)))
+    (case! "E-STOP on the pattern" (snapshot [] :playing? false))
     (state/swap-state! #(-> % (assoc-in [:projector-ui :calibrating-projector-id] nil)
-                            (assoc-in [:vibe-runtime :blackout?] false)))
+                            (assoc-in [:vibe-runtime :estop?] false)))
     (case! "nothing playing" (snapshot [] :playing? false))
     (state/swap-state! assoc-in [:projectors :p :safety] {:limit [0.0 0.0]})
     (case! "an unreadable zone" (snapshot cues))
@@ -1087,3 +1087,37 @@
       (let [resent (provider)]
         (is (near? 0.8 (reach first-frame)))
         (is (= first-frame resent) "a keepalive resend of the same tick, with the pin edited and Identify started since")))))
+
+(deftest budget-fill-runs-before-safety-zone-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:safety {:limit [-0.5 -0.5 0.5 0.5]}})
+                          (assoc-in [:chains :projector-effects :p :items] [double-size-pin])))
+  (let [snap (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])
+        one (me/projector-frame :p snap)
+        out (me/projector-frame :p snap {:point-budget 10 :present-at-ns 42 :max-points 100})]
+    (is (seq one))
+    (is (= (* 5 (count one)) (count out)) "repeated whole until it has the budget's 10 points")
+    (is (= (apply concat (repeat 5 one)) out) "every copy clipped by the zone, as the single frame is")
+    (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))
+    (is (= {:tick 1 :present-at-ns 42 :point-budget 10} (select-keys (meta out) [:tick :present-at-ns :point-budget]))))
+  (testing "a test pattern is filled too, inside the zone"
+    (state/swap-state! #(assoc-in % [:projector-ui :calibrating-projector-id] :p))
+    (let [snap (snapshot [] :playing? false)
+          one (me/projector-frame :p snap)
+          out (me/projector-frame :p snap {:point-budget (* 2 (count one)) :present-at-ns 1 :max-points 100000})]
+      (is (<= (* 2 (count one)) (count out)) "the budget counts points before the zone adds its own")
+      (is (= (apply concat (repeat (quot (count out) (count one)) one)) out))
+      (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))))
+  (testing "no request: as before"
+    (is (= (me/projector-frame :p (snapshot [] :playing? false))
+           (me/projector-frame :p (snapshot [] :playing? false) nil)))))
+
+(deftest lead-ms-of-reads-the-newest-snapshot-test
+  (let [lead (me/lead-ms-of :p1)
+        publish! #(show-time/publish! {:engine-inputs {:projectors {:p1 {:lead-ms %}}}})]
+    (show-time/reset-runtime!)
+    (is (= 30 (lead)) "no snapshot yet: the default")
+    (doseq [[saved expected] [[80 80] [1 5] [900 250] [##NaN 30] ["40" 30] [nil 30]]]
+      (publish! saved)
+      (is (= expected (lead)) (pr-str saved)))
+    (show-time/reset-runtime!)))

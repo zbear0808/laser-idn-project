@@ -791,6 +791,27 @@
   (let [before-close (vec (take-while #(not= [:close] %) calls))]
     (subvec before-close (max 0 (- (count before-close) 4)))))
 
+(deftest stop-all-interrupted-still-joins-each-engine-test
+  (testing "C-13: an interrupt during stop-all! ends no engine's join early, and stays set"
+    (let [rec-a (rd/recording-driver)
+          rec-b (rd/recording-driver)
+          engines [(start-driver-engine! rec-a (constantly lit-frame))
+                   (start-driver-engine! rec-b (constantly lit-frame) :id :rec-b)]
+          interrupted-after (promise)
+          stopper (Thread. (fn []
+                             (se/stop-all! engines)
+                             (deliver interrupted-after (Thread/interrupted))))]
+      (is (dac/wait-for! #(and (<= 3 (count (calls-of :send @(:calls rec-a))))
+                               (<= 3 (count (calls-of :send @(:calls rec-b))))) 2000))
+      (.start stopper)
+      (LockSupport/parkNanos 5000000)
+      (.interrupt stopper)
+      (.join stopper 3000)
+      (is (true? (deref interrupted-after 0 nil)))
+      (doseq [rec [rec-a rec-b]]
+        (is (= [[:send 0] [:send 0] [:send 0]] (subvec (dark-tail-lane-tail @(:calls rec)) 1)))
+        (is (= [:close] (peek @(:calls rec))))))))
+
 (deftest stop-sends-a-dark-tail-before-the-close-test
   (testing "C-13: Stop sends [] DARK_FRAMES times, an interval apart, on the streaming thread, then closes"
     (let [rec (rd/recording-driver)
@@ -979,3 +1000,30 @@
     (is (= 7 (count (calls-of :status @(:calls rec)))) "asked each time")
     (is (= 1 (count @warnings)) (str "any throwable, an Error too, logged once: " (pr-str @warnings)))
     (is (nil? (get (output-errors/snapshot) [:engine :polled])) "and not an error of the engine")))
+
+(deftest push-driver-unchanged-by-pull-test
+  (testing "a push driver: the provider is called with no request, each tick's frame goes out
+            once and in order, as the provider made it, and the driver is asked nothing else"
+    (let [provider-args (atom #{})
+          rec (rd/recording-driver)
+          provider (fn [& args] (swap! provider-args conj (count args)) (tick-provider))]
+      (show-time/reset-runtime!)
+      (show-time/set-clock-running! true)
+      (let [engine (start-driver-engine! rec provider :frame-signal show-time/frame-signal)]
+        (try
+          (let [t0 (System/nanoTime)
+                published (vec (for [k (range 10)]
+                                 (do (park-until! (+ t0 (* k 16666667)))
+                                     (let [tick (publish!)]
+                                       (dac/wait-for! #(some #{(mod tick 1000)} (sent-ticks rec)) 1000)
+                                       tick))))]
+            (is (= (mapv #(mod % 1000) published) (vec (dedupe (sent-ticks rec))))
+                "every tick, in order")
+            (is (every? #(= (tick-frame (tick-of %)) %) (filter seq @(:frames rec))))
+            (is (zero? (:frames-skipped (se/get-stats engine)))))
+          (finally
+            (test-engines/stop! engine)
+            (show-time/set-clock-running! false)
+            (show-time/reset-runtime!))))
+      (is (= #{0} @provider-args) "provider called with no request")
+      (is (= #{:open :send :close} (set (map first @(:calls rec))))))))

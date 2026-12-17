@@ -1,0 +1,400 @@
+(ns laser-show.subs.routing-test
+  (:require
+   [cljfx.api :as fx]
+   [clojure.test :refer [deftest is testing]]
+   [laser-show.animation.chains :as chains]
+   [laser-show.animation.effects.calibration]
+   [laser-show.animation.effects.color]
+   [laser-show.animation.effects.intensity]
+   [laser-show.animation.effects.points]
+   [laser-show.animation.effects.shape]
+   [laser-show.animation.effects.zone]
+   [laser-show.output.driver]
+   [laser-show.routing.rig :as rig]
+   [laser-show.routing.targets :as targets]
+   [laser-show.routing.target-steps :as target-steps]
+   [laser-show.state.domains :as domains]
+   [laser-show.state.grid :as grid-layout]
+   [laser-show.subs :as subs]
+   [laser-show.subs.routing :as routing-subs]
+   [laser-show.test-support.grid :as tg]
+   [laser-show.test-support.starter :as starter]
+   [laser-show.test-support.subs :refer [base-state context waiting-to-learn dialog-u1 counted-calls edit-steps runs-per-edit]]
+   [laser-show.timeline.shows :as shows]))
+
+(deftest grid-content-selectors-read-only-the-cells-that-change-test
+  (let [runs (atom {})
+        walks (atom 0)
+        counted (fn [k v] (let [f @v] (fn [& args] (swap! runs update k (fnil inc 0)) (apply f args))))
+        stored-effect-content chains/stored-effect-content]
+    (with-redefs-fn {#'subs/effects-grid-empty? (counted :empty? #'subs/effects-grid-empty?)
+                     #'routing-subs/steps-in-use? (counted :steps? #'routing-subs/steps-in-use?)
+                     #'chains/stored-effect-content (fn [items] (swap! walks inc) (stored-effect-content items))}
+      #(let [s (-> (starter/apply-starter-effects (domains/build-initial-state))
+                   (tg/with-fx [1 0] {:active? true :items [{:id :sc :effect-id :scale :enabled? true
+                                                                                    :params {:x-scale 1.0}}]})
+                   (tg/with-cue [0 0] {:name "Intro" :items [{:id :c :type :preset :preset-id :circle}]}))
+             shown (fn [ctx] [(fx/sub-ctx ctx subs/effects-grid-empty?)
+                              (fx/sub-ctx ctx routing-subs/steps-in-use?)])
+             step (fn [ctx f]
+                    (reset! runs {})
+                    (reset! walks 0)
+                    (let [ctx' (fx/swap-context ctx f)]
+                      [ctx' {:shown (shown ctx') :runs @runs :walks @walks}]))
+             ctx0 (context s)
+             _ (is (= [false false] (shown ctx0)) "an effect stored, no steps")
+             [ctx1 switched] (step ctx0 (fn [s] (tg/assoc-fx-in s [1 0] [:active?] false)))
+             [ctx2 tuned] (step ctx1 (fn [s] (tg/assoc-fx-in s [1 0] [:items 0 :params :x-scale] 1.5)))
+             [ctx3 renamed] (step ctx2 (fn [s] (tg/assoc-cue-in s [0 0] [:name] "Verse")))
+             [ctx4 stepped] (step ctx3 (fn [s] (tg/assoc-cue-in s [0 0] [:target-steps] {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})))
+             [_ emptied] (step ctx4 (fn [s] (tg/without-fx s [1 0])))]
+         (testing "a cell switched off: no selector runs, no cell is walked"
+           (is (= {:shown [false false] :runs {} :walks 0} switched)))
+         (testing "an effect's parameter: that cell walked again, no selector runs"
+           (is (= {:shown [false false] :runs {} :walks 1} tuned)))
+         (testing "a cue renamed: nothing"
+           (is (= {:shown [false false] :runs {} :walks 0} renamed)))
+         (testing "what the grids store still counts, on or off"
+           (is (= [false true] (:shown stepped)) "a cue's steps: the STEP pad shows")
+           (is (= [true true] (:shown emptied)) "the Master alone left among the effects; the STEP pad shows for the cue's steps"))))))
+
+(deftest steps-that-arent-a-map-are-no-steps-in-the-subs-test
+  (let [s (tg/with-cue base-state [0 0] {:items [{:id :c :type :preset :preset-id :circle}]
+                                                            :target :auto/right :target-steps "x"})
+        ctx (context s)]
+    (is (nil? (fx/sub-ctx ctx routing-subs/cue-steps (tg/ck 0 0))) "no steps")
+    (is (nil? (fx/sub-ctx ctx routing-subs/cue-steps-text (tg/ck 0 0))) "no steps text")
+    (is (false? (fx/sub-ctx ctx routing-subs/steps-in-use?)) "no STEP pad")
+    (is (= {:target :auto/right :from :cue} (:cue (fx/sub-ctx ctx routing-subs/target-explain (tg/ck 0 0))))
+        "the chip says the cue's target, as it plays")))
+
+(deftest show-key-target-explain-has-no-column-test
+  (let [s0 (-> base-state
+               (assoc-in [:grid :column-targets 0] :auto/right)
+               (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []}))
+        cue-of #(:cue (fx/sub-ctx (context %) routing-subs/target-explain (shows/play-key dialog-u1)))]
+    (is (= {:target :all :from :default} (cue-of s0)) "no show default: All, never column 0's")
+    (is (= {:target :auto/left :from :show} (cue-of (assoc-in s0 [:config :default-target] :auto/left))))
+    (is (= {:target :auto/center :from :cue} (cue-of (assoc-in s0 [:chains :shows dialog-u1 :target] :auto/center))))
+    (is (not-any? #(= :column (:from %)) (map cue-of [s0 (assoc-in s0 [:config :default-target] :auto/left)])))))
+
+(defn- fold-state
+  []
+  (-> (domains/build-initial-state)
+      (assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups [] :scan-rate 25000}})
+      (update :zone-groups dissoc :graphics)
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]
+                          :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}})))
+
+(deftest steps-fold-keys-on-rows-and-display-routing-test
+  (let [fold-text target-steps/fold-text
+        expected (fn [s rows] (fold-text s {:rows rows} (targets/names (rig/target-groups s))))
+        [folds counted] (counted-calls #'target-steps/fold-text)
+        steps-path (tg/cue-path (fold-state) [0 0] :target-steps)
+        others [[:auto.laser/p1 :graphics]]
+        shown (fn [ctx]
+                (let [lane (fx/sub-val ctx get-in (conj steps-path :rows))]
+                  {:lane lane
+                   :texts (mapv #(fx/sub-ctx ctx routing-subs/steps-fold %) (cons lane others))
+                   :folds @folds}))
+        all (inc (count others))
+        steps (concat
+               (for [i (range 1 65)]
+                 [(str "a rate of " (* 0.125 i)) #(assoc-in % (conj steps-path :rate) (* 0.125 i)) 0])
+               [["a key learned for Zone step" #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step}) 0]
+                ["the steps" #(assoc-in % (conj steps-path :steps) [[:auto/left] [] [:auto/right]]) 0]
+                ["the laser's scan rate" #(assoc-in % [:projectors :p1 :scan-rate] 30000) 0]
+                ["the show clock's status and the grid's selection"
+                 #(-> % (assoc-in [:backend :timecode :at-ms] 9) (assoc-in [:grid :selected-cell] [0 0])) 0]
+                ["the rows reversed" #(assoc-in % (conj steps-path :rows) [:auto/right :auto/left]) 1]
+                ["the laser renamed" #(assoc-in % [:projectors :p1 :name] "Front") all]
+                ["a second laser" #(assoc-in % [:projectors :p2] {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}) all]
+                ["the rig's order" #(assoc-in % [:rig :order] [:p2 :p1]) all]
+                ["a group defined" #(assoc-in % [:zone-groups :graphics] {:name "Graphics"}) all]
+                ["a laser in it" #(assoc-in % [:projectors :p2 :zone-groups] [:graphics]) all]
+                ["the group renamed" #(assoc-in % [:zone-groups :graphics :name] "Gfx") all]
+                ["the group's colour" #(assoc-in % [:zone-groups :graphics :color] "#123456") 0]
+                ["no laser on" #(-> % (assoc-in [:projectors :p1 :enabled?] false) (assoc-in [:projectors :p2 :enabled?] false)) all]])]
+    (with-redefs [target-steps/fold-text counted]
+      (testing "64 rates over the same rows, asked on one context: one fold"
+        (let [ctx (context (fold-state))
+              params (get-in (fold-state) steps-path)
+              texts (mapv #(fx/sub-ctx ctx routing-subs/steps-fold (:rows (assoc params :rate (* 0.125 %)))) (range 1 65))]
+          (is (= 1 @folds))
+          (is (= #{"This rig (1 laser): Left is its left half, Right its right half."} (set texts)))))
+      (reset! folds 0)
+      (testing "successive states: one fold for each row list and each change to what the line reads, the full state's text"
+        (let [walk (edit-steps (fold-state) shown (map second steps))
+              [_ _ start] (first walk)
+              text-after (fn [what] (some (fn [[[w] [_ _ {:keys [texts]}]]] (when (= w what) (first texts))) (map vector steps (rest walk))))]
+          (is (= all (:folds start)) "one a row list")
+          (is (= (mapv #(expected (fold-state) %) (cons [:auto/left :auto/right] others)) (:texts start)))
+          (is (= "This rig (1 laser): Left is its left half, Right its right half." (first (:texts start))))
+          (doseq [[[what _ cost] [_ _ before] [s _ after]] (map vector steps walk (rest walk))]
+            (is (= cost (- (:folds after) (:folds before))) what)
+            (is (= (mapv #(expected s %) (cons (:lane after) others)) (:texts after)) what))
+          (is (= "This rig (1 laser): Right is its right half, Left its left half." (text-after "the rows reversed")))
+          (is (= "No laser is on, so these steps have nowhere to send anything." (text-after "no laser on"))))))))
+
+(deftest target-groups-order-test
+  (let [s (-> base-state
+              (assoc :projectors {:r {:name "Laser R" :host "10.0.0.7"}
+                                  :l {:name "Laser L" :host "10.0.0.5"}
+                                  :off {:name "Spare" :host "10.0.0.9" :enabled? false}})
+              (assoc :zone-groups {:graphics {:name "Graphics" :color "#9B59B6"}
+                                   :group-balcony {:name "Balcony" :color "#123456"}
+                                   :left {:name "Left (manual)" :color "#4A90D9"}}))
+        groups (fx/sub-ctx (context s) routing-subs/target-groups)]
+    (is (= [:all :auto/left :auto/right :auto/center :auto/odd :auto/even
+            :auto.laser/l :auto.laser/r :auto.laser/off
+            :group-balcony :graphics :left]
+           (mapv :id groups))
+        "All; the automatic groups; the lasers in rig order; your groups by name")
+    (is (= [:all :auto :auto :auto :auto :auto :laser :laser :laser :custom :custom :custom] (mapv :kind groups)))
+    (is (= ["All" "Left" "Right" "Center" "Odd" "Even" "Laser L" "Laser R" "Spare (off)" "Balcony" "Graphics" "Left (manual)"]
+           (mapv :name groups))
+        "a laser that is off says so")
+    (is (= {:id :auto/left :name "Left" :color "#4A90D9" :kind :auto} (select-keys (second groups) [:id :name :color :kind])))
+    (is (= "#4A6FA5" (:color (nth groups 6))))
+    (is (= (nth groups 6) (get (fx/sub-ctx (context s) routing-subs/target-groups-by-id) :auto.laser/l)))
+    (testing "a show that still stores All lists it once, as the built-in"
+      (is (= 1 (count (filter #(= :all (:id %))
+                              (fx/sub-ctx (context (assoc-in s [:zone-groups :all] {:name "All"})) routing-subs/target-groups)))))))
+  (testing "the pickers' All is the built-in one, listed once"
+    (is (= [:all] (mapv :id (take 1 (fx/sub-ctx (context base-state) routing-subs/target-groups)))))))
+
+(deftest zone-groups-tab-counts-derived-refs-test
+  (let [s (assoc base-state :projectors {:a {:name "A" :host "10.0.0.1"} :b {:name "B" :host "10.0.0.2"}
+                                         :off {:name "Off" :host "10.0.0.3" :enabled? false :zone-groups [:graphics]}})]
+    (testing "the tab's list counts the lasers each group reaches"
+      (is (= {:all 2 :auto/left 1 :auto/center 2 :auto.laser/a 1 :auto.laser/off 0 :graphics 0 :crowd 0}
+             (select-keys (into {} (map (juxt :id :count)) (fx/sub-ctx (context s) routing-subs/zone-groups-tab-list))
+                          [:all :auto/left :auto/center :auto.laser/a :auto.laser/off :graphics :crowd]))
+          "Graphics' one member is off"))
+    (testing "the lasers of a group, in rig order, with their marks"
+      (is (= [[:a 1 :whole] [:b 2 :not-in] [:off nil :off]]
+             (mapv (juxt :id :position :mark) (:lasers (fx/sub-ctx (context s) routing-subs/group-members :auto/left)))))
+      (is (= [:not-member :not-member :member]
+             (mapv :mark (:lasers (fx/sub-ctx (context s) routing-subs/group-members :graphics))))))))
+
+(def ^:private badge-state
+  (-> (domains/build-initial-state)
+      (tg/set-cues
+                {[0 0] {:items [{:type :preset :id :p1 :preset-id :circle :target :auto/odd}
+                                {:type :preset :id :p2 :preset-id :wave :target :auto/even}]}
+                 [1 0] {:items [{:type :preset :id :p3 :preset-id :circle :target :auto/left}
+                                {:type :preset :id :p4 :preset-id :star :target :auto/right}]}
+                 [2 0] {:items [{:type :preset :id :p5 :preset-id :circle}]}
+                 [3 0] {:items [{:type :preset :id :p6 :preset-id :circle}
+                                {:type :preset :id :p7 :preset-id :wave :target :auto/center :enabled? false}]}
+                 [4 0] {:items [{:type :group :id :g :target [:auto/odd :auto/even]
+                                 :items [{:type :preset :id :p8 :preset-id :circle}]}]}
+                 [5 0] {:items [{:type :group :id :off :enabled? false :target :crowd
+                                 :items [{:type :preset :id :p9 :preset-id :circle}]}
+                                {:type :preset :id :p10 :preset-id :wave :target :auto/odd}
+                                {:type :preset :id :p11 :preset-id :star :target :graphics}]}})
+      (assoc-in [:grid :column-targets] {2 :auto/odd})))
+
+(defn- badge-of [ctx col row]
+  (some-> (fx/sub-ctx ctx routing-subs/cell-target-badge col row) (select-keys [:text :inherited? :from])))
+
+(deftest cell-badge-sub-test
+  (let [ctx (context badge-state)
+        tip #(fx/sub-ctx ctx routing-subs/cell-target-tooltip %1 %2)]
+    (testing "each target by short name; the tooltip names each"
+      (is (= {:text "Even/Odd" :inherited? false} (badge-of ctx 0 0)))
+      (is (= "Even · Odd" (tip 0 0)))
+      (is (= {:text "L/R" :inherited? false} (badge-of ctx 1 0)))
+      (is (= "Left · Right" (tip 1 0))))
+    (testing "all of it inherited from its column: dim, and the tooltip says from where"
+      (is (= {:text "Odd" :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
+      (is (= "Odd · from column 3" (tip 2 0))))
+    (testing "All: no badge; a switched-off item doesn't count"
+      (is (nil? (badge-of ctx 3 0)))
+      (is (nil? (tip 3 0))))
+    (testing "a union"
+      (is (= {:text "Even+Odd" :inherited? false} (badge-of ctx 4 0)))
+      (is (= "Even + Odd" (tip 4 0))))
+    (testing "two targets; a switched-off group's content doesn't count"
+      (is (= {:text "Odd/Graph…" :inherited? false} (badge-of ctx 5 0)))
+      (is (= "Odd · Graphics" (tip 5 0))))
+    (testing "an empty cell"
+      (is (nil? (badge-of ctx 6 0)))
+      (is (nil? (tip 6 0))))))
+
+(deftest step-pad-sub-test
+  (let [key41 {:source :midi :channel 0 :note 41}
+        s (assoc-in (domains/build-initial-state) [:config :input :trigger-map key41] {:type :zone-step})
+        ctx (context s)]
+    (testing "STEP: its keys, and learning one"
+      (is (= {:bindings [key41] :learning? false} (fx/sub-ctx ctx routing-subs/step-pad)))
+      (is (:learning? (fx/sub-ctx (context (waiting-to-learn s {:type :zone-step})) routing-subs/step-pad))))))
+
+(deftest steps-in-use-test
+  (let [s (domains/build-initial-state)
+        in-use? #(fx/sub-ctx (context %) routing-subs/steps-in-use?)]
+    (is (false? (in-use? s)) "a new show has none")
+    (is (true? (in-use? (tg/with-cue s [0 0] {:items [] :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}}))) "a cue's")
+    (is (false? (in-use? (tg/with-cue s [0 0] {:items [] :reroutes [{:effect-id :reroute :params {:table {}}}]})))
+        "a cue's Reroute alone: nothing steps")))
+
+(deftest effect-ref-inputs-ignore-switching-test
+  (let [s (-> (domains/build-initial-state)
+              (tg/with-fx [2 1] {:active? false
+                                 :items [{:effect-id :reroute :enabled? true
+                                                                 :params {:table {:auto/odd :auto.laser/gone}}}]})
+              (tg/with-fx [3 1] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]}))
+        ctx (context s)
+        inputs (fx/sub-ctx ctx routing-subs/effect-ref-inputs)
+        ctx' (fx/swap-context ctx tg/assoc-fx-in [2 1] [:active?] true)]
+    (testing "switching the cell on or off isn't a structural edit"
+      (is (= {(tg/fid 2 1) {:items (get-in s (tg/fx-path s [2 1] :items))}
+              (tg/fid 3 1) {:items (get-in s (tg/fx-path s [3 1] :items))}}
+             inputs))
+      (is (= inputs (fx/sub-ctx ctx' routing-subs/effect-ref-inputs))))))
+
+(defn- reference-ref-usage
+  [s ref]
+  {:cues (count (filter (fn [[id cue]]
+                          (let [[col _] (grid-layout/slot-of s (grid-layout/cue-key id))]
+                            (and cue (contains? (targets/cue-refs cue (get-in s [:grid :column-targets col]) (get-in s [:config :default-target]))
+                                                ref))))
+                        (get-in s [:chains :cue-chains])))
+   :shows 0})
+
+(def ^:private named-everywhere
+  (-> (domains/build-initial-state)
+      (starter/apply-starter-cue-chains)
+      (tg/assoc-cue-in [2 0] [:target] :auto/left)
+      (tg/assoc-cue-in [3 0] [:target] [:auto/right :graphics])
+      (tg/assoc-cue-in [4 0] [:items 0 :target] :auto/center)
+      (tg/with-cue [6 3] {:editor-type :timeline
+                                             :tracks [{:id :t1 :type :track :name "T" :target :auto/odd}]
+                                             :items [{:type :preset :id :c1 :preset-id :circle :track-id :t1
+                                                      :timeline/start 0.0 :timeline/duration 4.0}]})
+      (tg/with-fx [2 1] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]})
+      (assoc-in [:grid :column-targets] {6 :auto/even 7 :graphics})
+      (assoc-in [:config :default-target] :crowd)))
+
+(deftest ref-usage-reads-each-cue-on-its-own-test
+  (testing "the same usage as the whole-grid rule"
+    (doseq [s [named-everywhere
+               (update named-everywhere :grid dissoc :column-targets)
+               (assoc-in named-everywhere [:config :default-target] nil)
+               (grid-layout/delete named-everywhere :cues [6 3])
+               (tg/with-cue named-everywhere [0 1] nil)
+               (domains/build-initial-state)]]
+      (let [ctx (context s)]
+        (doseq [ref [:all :graphics :crowd :auto/left :auto/right :auto/odd :auto/even :auto/center]]
+          (is (= (reference-ref-usage s ref) (fx/sub-ctx ctx routing-subs/ref-usage ref)) (str ref))))))
+  (testing "an edit to one cue walks that cue alone, and runs the usage list only when what it draws to changes"
+    (is (= [{:draw-walks 1} {:draw-walks 1} {} {} {:cue-ref-sets 1 :draw-walks 1}]
+           (runs-per-edit {#'routing-subs/cue-ref-sets :cue-ref-sets #'targets/cue-refs :draw-walks}
+                          named-everywhere
+                          #(fx/sub-ctx % routing-subs/ref-usage :graphics)
+                          [#(tg/assoc-cue-in % [7 0] [:items 0 :params :length] 0.9)
+                           #(tg/assoc-cue-in % [1 0] [:name] "Box")
+                           #(tg/assoc-fx-in % [2 1] [:items 0 :params :x-scale] 1.2)
+                           #(tg/update-fx-in % [2 1] [:active?] not)
+                           #(tg/assoc-cue-in % [1 0] [:target] :beams)]))
+        "a preset's parameter, a cue's name, an effect's parameter, a cell's switch; then a new target: it runs")))
+
+(deftest shows-count-in-the-zone-subs-test
+  (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
+        s (-> (domains/build-initial-state)
+              (tg/set-cues {})
+              (assoc-in [:grid :column-targets] {0 :auto/right}))
+        show {:editor-type :timeline
+              :tracks [{:id "t1" :type :track :target :auto/odd}]
+              :items [{:type :preset :id "c1" :preset-id :circle :track-id "t1"
+                       :timeline/start 0.0 :timeline/duration 4.0}]}
+        with-show (assoc-in s [:chains :shows id] show)
+        ctx (context with-show)]
+    (is (= {:cues 0 :shows 1} (fx/sub-ctx ctx routing-subs/ref-usage :auto/odd)) "the show draws there")
+    (is (= {:cues 0 :shows 0} (fx/sub-ctx ctx routing-subs/ref-usage :auto/right)) "no column: column 1's default is not the show's")
+    (is (false? (fx/sub-ctx ctx routing-subs/steps-in-use?)))
+    (is (true? (fx/sub-ctx (context (assoc-in with-show [:chains :shows id :target-steps] {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}))
+                           routing-subs/steps-in-use?))
+        "a show's steps show the STEP pad")
+    (is (false? (fx/sub-ctx (context (assoc-in s [:chains :shows] nil)) routing-subs/steps-in-use?)) "no shows: fine")))
+
+(deftest ref-usage-counts-cues-test
+  (let [cue (fn [t] {:items [{:type :preset :preset-id :circle :target t}]})
+        cells (concat (for [c (range 3)] [[c 0] (cue :auto/left)])
+                      (for [c (range 3 8)] [[c 0] (cue :auto/odd)]))
+        s (tg/set-cues (domains/build-initial-state) (into {} cells))
+        usage #(fx/sub-ctx (context %1) routing-subs/ref-usage %2)]
+    (is (= {:cues 3 :shows 0} (usage s :auto/left)))
+    (is (= {:cues 0 :shows 0} (usage s :auto/even)))
+    (testing "a cue that names it twice counts once"
+      (is (= {:cues 4 :shows 0}
+             (usage (tg/with-cue s [6 1] {:items [{:type :preset :preset-id :circle :target :auto/left}
+                                                                     {:type :preset :preset-id :wave :target [:auto/left :auto/odd]}]})
+                    :auto/left))))
+    (testing "a column's default counts"
+      (is (= {:cues 1 :shows 0}
+             (usage (-> s
+                        (tg/with-cue [7 3] {:items [{:type :preset :preset-id :circle}]})
+                        (assoc-in [:grid :column-targets 7] :auto/right))
+                    :auto/right))))))
+
+(deftest step-grid-sub-test
+  (let [ts {:rows [:auto/left :auto/right :auto/center :graphics]
+            :steps [[:auto/left] [] [:auto/right :auto/center] [:graphics]]
+            :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}
+        s (-> (domains/build-initial-state)
+              (assoc :projectors {})
+              (tg/with-cue [0 0] {:items [] :target-steps ts})
+              (assoc :zone-groups {:graphics {:name "Graphics"}})
+              (assoc-in [:ui :dialogs :step-grid-editor] {:open? true :cue-key (tg/ck 0 0) :cursor [1 2]}))
+        ctx (context s)
+        sg (fx/sub-ctx ctx routing-subs/step-grid (tg/ck 0 0))]
+    (testing "rows by name"
+      (is (= [{:ref :auto/left :text "Left"} {:ref :auto/right :text "Right"} {:ref :auto/center :text "Center"}
+              {:ref :graphics :text "Graphics"}]
+             (:rows sg))))
+    (testing "what + Row adds: Left and Right are rows and no laser is on, so nothing"
+      (is (nil? (:next-row sg)))
+      (is (= :auto.laser/p1 (:next-row (fx/sub-ctx (fx/swap-context ctx assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}})
+                                                   routing-subs/step-grid (tg/ck 0 0)))))
+      (is (= :auto/right (:next-row (fx/sub-ctx (fx/swap-context ctx tg/assoc-cue-in [0 0] [:target-steps :rows] [:auto/left])
+                                                routing-subs/step-grid (tg/ck 0 0))))))
+    (is (= (tg/ck 0 0) (:cue-key sg)) "the cue's key, for the playhead")
+    (is (= ts (:params sg)) "in normal form already")
+    (is (= 4 (:length sg)))
+    (is (= [#{:auto/left} #{} #{:auto/right :auto/center} #{:graphics}] (:lit sg)) "the refs each step lights")
+    (is (= [1 2] (:cursor sg)))
+    (is (false? (:locked? sg)))
+    (is (= [] (:warnings sg)))
+    (testing "the show lock"
+      (is (true? (:locked? (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :show-lock?] true) routing-subs/step-grid (tg/ck 0 0))))))
+    (testing "the cursor is the window's cue's only"
+      (is (= [0 0] (:cursor (fx/sub-ctx (fx/swap-context ctx tg/with-cue [1 0] {:items [] :target-steps ts})
+                                        routing-subs/step-grid (tg/ck 1 0))))))
+    (testing "a show's steps"
+      (let [id #uuid "00000000-0000-0000-0000-0000000013c1"
+            c (fx/swap-context ctx assoc-in [:chains :shows id] {:editor-type :timeline :items [] :target-steps ts})]
+        (is (= (:lit sg) (:lit (fx/sub-ctx c routing-subs/step-grid [:show id]))))))
+    (testing "a gone group: a warning"
+      (is (= [{:level :warn :text "These steps list Gone, which no longer exists"}]
+             (:warnings (fx/sub-ctx (fx/swap-context ctx tg/assoc-cue-in [0 0] [:target-steps :rows] [:auto/left :group/gone])
+                                    routing-subs/step-grid (tg/ck 0 0))))))
+    (testing "the chip's line"
+      (is (= "Steps · 4 · Left Right Center Graphics · 2 a beat" (fx/sub-ctx ctx routing-subs/cue-steps-text (tg/ck 0 0)))))
+    (testing "no steps, no cue, no key: nothing"
+      (is (nil? (fx/sub-ctx (fx/swap-context ctx tg/update-cue-in [0 0] [] dissoc :target-steps) routing-subs/step-grid (tg/ck 0 0))))
+      (is (nil? (fx/sub-ctx ctx routing-subs/step-grid (tg/ck 5 0))))
+      (is (nil? (fx/sub-ctx ctx routing-subs/step-grid nil)))
+      (is (nil? (fx/sub-ctx ctx routing-subs/cue-steps-text (tg/ck 5 0)))))))
+
+(deftest ref-usage-counts-shows-apart-test
+  (let [id #uuid "00000000-0000-0000-0000-0000000000ab"
+        s (-> (domains/build-initial-state)
+              (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle :target :auto/odd}]}})
+              (assoc-in [:chains :shows id] {:editor-type :timeline
+                                             :tracks [{:id "t1" :type :track :target :auto/odd}]
+                                             :items [{:type :preset :id "c1" :preset-id :circle :track-id "t1"
+                                                      :timeline/start 0.0 :timeline/duration 4.0}]}))]
+    (is (= {:cues 1 :shows 1} (fx/sub-ctx (context s) routing-subs/ref-usage :auto/odd)))
+    (is (= {:cues 1 :shows 0} (fx/sub-ctx (context (assoc-in s [:chains :shows] {})) routing-subs/ref-usage :auto/odd))
+        "no show: none")))

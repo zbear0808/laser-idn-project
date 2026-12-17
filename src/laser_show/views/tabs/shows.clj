@@ -1,5 +1,5 @@
 (ns laser-show.views.tabs.shows
-  "The Shows tab (plans/2026-11-25-timeline-shows@f4086ea1 01 §7, 06 §4.5): the header
+  "The Shows tab: the header
    (+ New Show, the search and its scope, the count, incoming MIDI
    timecode) over the table (views/components/show_table.clj). The preview
    stays beside it (views/root.clj). ⌘F goes to the search; ⌘N stays File >
@@ -11,7 +11,8 @@
             [cljfx.prop :as prop]
             [clojure.string :as str]
             [laser-show.events.core :as events]
-            [laser-show.subs :as subs]
+            [laser-show.subs.shows :as show-subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.now-playing :as now-playing]
             [laser-show.views.components.show-table :as show-table])
@@ -47,7 +48,7 @@
 
 (defn- scope-change [scope] {:event/type :shows/set-scope :scope scope})
 
-(defn- count-text
+(defn- summary-text
   [{:keys [total visible on-tc selected-visible]}]
   (str (if (= total visible) total (str visible " of " total))
        (if (= 1 total) " show" " shows")
@@ -56,7 +57,7 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text tooltip]} (fx/sub-ctx context subs/timecode-chip)]
+  (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "shows-mtc-chip"
      :style-class ["label" "shows-tc-chip" (str "shows-tc-" (name state))]
@@ -65,8 +66,8 @@
 
 (defn- header
   [{:keys [fx/context]}]
-  (let [{:keys [query scope]} (fx/sub-ctx context subs/show-table-ui)
-        status (fx/sub-ctx context subs/show-table-status)]
+  (let [{:keys [query scope]} (fx/sub-ctx context show-subs/show-table-ui)
+        status (fx/sub-ctx context show-subs/show-table-status)]
     {:fx/type :h-box
      :style-class "shows-header"
      :alignment :center-left
@@ -110,7 +111,7 @@
                 {:fx/type :label
                  :id "shows-count"
                  :style-class "text-count"
-                 :text (count-text status)}
+                 :text (summary-text status)}
                 {:fx/type mtc-chip}]}))
 
 (defn- tab-key-filter

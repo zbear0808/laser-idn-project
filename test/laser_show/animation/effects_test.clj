@@ -16,7 +16,7 @@
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.reroute :as reroute]
             [laser-show.routing.zone-remap :as zone-remap]))
 
 (defn make-test-frame
@@ -262,10 +262,19 @@
                 (subvec pt 0 2)))]
     (doseq [[stage next-stage] [[(offset 0.75) (offset -0.75)]
                                 [{:effect-id :corner-pin :params {:tl-x -2.0 :tr-x 2.0 :bl-x -2.0 :br-x 2.0}}
-                                 (scale 0.5)]
-                                [{:effect-id :lens-distortion :params {:k1 1.0}} (scale 0.5)]]]
+                                 (scale 0.5)]]]
       (let [[x] (run 0.75 0.0 [(assoc stage :clamp-after? false) next-stage])]
         (is (> x (first (run 0.75 0.0 [stage next-stage]))) (str (:effect-id stage)))))
+    (let [bend {:effect-id :bend :params {:amount 1.0}}
+          halve-y {:effect-id :scale :params {:y-scale 0.5}}]
+      (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc bend :clamp-after? false) halve-y]))
+                         (second (run 0.0 0.5 [bend halve-y]))])
+          "a Bend past the top clamps at once unless asked not to")
+      (let [stretch {:effect-id :scale :clamp-after? false :params {:y-scale 4.0}}
+            at-rest {:effect-id :bend :params {}}]
+        (is (= [1.0 0.5] [(second (run 0.0 0.5 [stretch (assoc at-rest :clamp-after? false) halve-y]))
+                          (second (run 0.0 0.5 [stretch at-rest halve-y]))])
+            "and so does one at rest, which moves no point")))
     (let [rotate {:effect-id :rotation :params {:angle 45.0}}
           back (assoc-in rotate [:params :angle] -45.0)
           xy (run 0.9 0.9 [(assoc rotate :clamp-after? false) back])]
@@ -383,6 +392,18 @@
           (is (= {} (output-errors/snapshot))))))
     (finally (output-errors/clear!))))
 
+(deftest nan-inside-a-knob-is-reported-test
+  (output-errors/clear!)
+  (try
+    (log-test/with-log
+      (effects/apply-effect-chain [[0.0 0.0 1.0 1.0 1.0]]
+                                  {:effects [{:id :k :effect-id :intensity :enabled? true
+                                              :params {:amount {:type :sine :min 0.0 :period 1.0
+                                                                :max {:type :midi :channel 1 :cc 21 :min ##NaN :max 1.0}}}}]})
+      (is (= #{[:effect-params :k]} (set (keys (output-errors/snapshot))))
+          "a NaN in the knob on a modulator's Max is the parameter's, reported as one"))
+    (finally (output-errors/clear!))))
+
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
     (let [frame (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
@@ -426,7 +447,7 @@
 
 (deftest one-context-per-chain-test
   (let [frame (make-test-frame [-0.5 0.0 0.5])]
-    (testing "three modulated parameters share the chain's one context (04 §7, invariant 3)"
+    (testing "three modulated parameters share the chain's one context"
       (is (= {:make-context 1 :make-base-context 0}
              (contexts-built #(effects/apply-effect-chain frame three-modulated-params half-a-beat-in)))))
     (testing "per-point parameters without a compiled form share one base context"
@@ -480,29 +501,26 @@
         (is (not= frame (effects/apply-effect-chain frame shift)))))))
 
 (deftest resolve-effect-params-keyframes-then-params-test
-  (let [pattern {:effect-id :zone-pattern :enabled? true
-                 :params {:style :chase :zones [:lane/lasers] :offset (sine 0.0 2.0 4.0)}}
+  (let [scale {:effect-id :scale :enabled? true
+               :params {:uniform? true :x-scale (sine 0.0 2.0 4.0)}}
         at (fn [instance timing-ctx] (effects/resolve-effect-params instance timing-ctx))]
     (testing "the params, the defaults under them, modulators read at the context's time"
-      (let [p (at pattern half-a-beat-in)]
-        (is (= :chase (:style p)))
-        (is (= [:lane/lasers] (:zones p)))
-        (is (= 1.0 (:rate p)) "a default")
-        (is (= :all (:from p)) "a default")
-        (is (number? (:offset p)) "the sine, resolved")
-        (is (= (mod/resolve-param (sine 0.0 2.0 4.0) (mod/make-context half-a-beat-in)) (:offset p)))))
+      (let [p (at scale half-a-beat-in)]
+        (is (true? (:uniform? p)))
+        (is (= 1.0 (:y-scale p)) "a default")
+        (is (number? (:x-scale p)) "the sine, resolved")
+        (is (= (mod/resolve-param (sine 0.0 2.0 4.0) (mod/make-context half-a-beat-in)) (:x-scale p)))))
     (testing "an enabled keyframe animation wins over the params"
-      (let [keyed (assoc pattern :keyframe-modulator
+      (let [keyed (assoc scale :keyframe-modulator
                          {:enabled? true :period 4.0 :time-unit :beats
-                          :keyframes [{:position 0.0 :params {:style :shift :offset 0.0 :zones [:auto/left :auto/right]} :interpolation :linear}
-                                      {:position 1.0 :params {:style :swap :offset 4.0 :zones [:auto/left :auto/right]} :interpolation :linear}]})
+                          :keyframes [{:position 0.0 :params {:uniform? false :x-scale 0.0} :interpolation :linear}
+                                      {:position 1.0 :params {:uniform? true :x-scale 4.0} :interpolation :linear}]})
             p (at keyed {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000.0 :bpm 120.0})]
-        (is (= :shift (:style p)) "a choice holds the earlier keyframe's")
-        (is (= [:auto/left :auto/right] (:zones p)))
-        (is (< 1.9 (double (:offset p)) 2.1) "numbers between keyframes interpolate: half way")
-        (is (= 1.0 (:rate p)) "what no keyframe sets is the default")
-        (is (= (:offset (at pattern half-a-beat-in))
-               (:offset (at (assoc-in keyed [:keyframe-modulator :enabled?] false) half-a-beat-in)))
+        (is (false? (:uniform? p)) "a switch holds the earlier keyframe's")
+        (is (< 1.9 (double (:x-scale p)) 2.1) "numbers between keyframes interpolate: half way")
+        (is (= 1.0 (:y-scale p)) "what no keyframe sets is the default")
+        (is (= (:x-scale (at scale half-a-beat-in))
+               (:x-scale (at (assoc-in keyed [:keyframe-modulator :enabled?] false) half-a-beat-in)))
             "a disabled one is ignored")))
     (testing "an unknown effect: its params as they are"
       (is (= {:x 1} (at {:effect-id :nope :params {:x 1}} half-a-beat-in))))))
@@ -524,29 +542,6 @@
                                       {:position 1.0 :params {:table {:auto/right :all}} :interpolation :linear}]})]
         (is (identical? table (:table (effects/resolve-effect-params keyed mid))))
         (is (= {} (:table (effects/resolve-effect-params (update keyed :params dissoc :table) mid))) "no table of its own: the default")))))
-
-(deftest modulated-choice-picks-by-index-test
-  (testing "choice-at: the index ⌊v + 1e-9⌋, clamped"
-    (let [choices [:alternate :chase :ping-pong :random :shift :swap]]
-      (is (= [:alternate :chase :ping-pong :random] (mapv #(effects/choice-at choices %) [0.0 1.2 2.5 2.9999999999])))
-      (is (= [:alternate :swap :swap] (mapv #(effects/choice-at choices %) [-3.0 5.0 99.0])) "clamped to the list")
-      (is (nil? (effects/choice-at [] 1.0)))))
-  (testing "a Step on Style following HIT moves to the next style on each press (07 §8.3)"
-    (let [step {:type :step :active? true :source :hit :min 0.0 :max 5.0 :steps 6 :order :up :wrap? false :glide 0.0 :values []}
-          pattern {:effect-id :zone-pattern :enabled? true :params {:style step}}
-          after (fn [n] (:style (effects/resolve-effect-params pattern (assoc half-a-beat-in :pulses (when (pos? n) {:hit {:count n :beats 0.1}})))))]
-      (is (= [:alternate :chase :ping-pong :random :shift :swap :alternate] (mapv after [0 1 2 3 4 5 6])))))
-  (testing "Moves and Path follow one too; a choice that doesn't say so keeps its value"
-    (let [p (effects/resolve-effect-params {:effect-id :zone-pattern
-                                            :params {:source {:type :sine :active? false :value 1.0}
-                                                     :path {:type :sine :active? false :value 1.0}
-                                                     :step-on :hit}}
-                                           half-a-beat-in)]
-      (is (= :picture (:source p)))
-      (is (= :bounce (:path p)))
-      (is (= :hit (:step-on p)))))
-  (testing "a static choice is its own value"
-    (is (= :swap (:style (effects/resolve-effect-params {:effect-id :zone-pattern :params {:style :swap}} half-a-beat-in))))))
 
 (def ^:private cc-7-up
   {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
@@ -584,8 +579,8 @@
       (is (close-to? 0.5 (scaled-x 1.0 :keyframes (keyframes :pos-x))))))
   (testing "a static 8 is the user's: as it is"
     (is (close-to? 0.8 (scaled-x 8.0))))
-  (testing "the zone stage's parameters too: a pattern's Rate runs -8 to 8"
-    (is (= 8.0 (:rate (effects/resolve-effect-params {:effect-id :zone-pattern :params {:rate (cc-7 0.0 20.0)}} cc-7-up))))))
+  (testing "resolved once too: a Scale's X Scale runs -5 to 5"
+    (is (= 5.0 (:x-scale (effects/resolve-effect-params {:effect-id :scale :params {:x-scale (cc-7 0.0 20.0)}} cc-7-up))))))
 
 (deftest a-step-gliding-round-stays-inside-its-parameter-test
   (let [at (fn [effect-id k step pulse]
@@ -679,27 +674,26 @@
         (output-errors/clear!)))))
 
 (deftest zone-stage-effects-register-test
-  (let [pattern (effects/get-effect :zone-pattern)
+  (let [reroute (effects/get-effect :reroute)
         frame [[0.1 0.2 1.0 0.5 0.0] [0.3 0.4 0.0 1.0 1.0]]]
-    (is (= "Zone pattern" (:name pattern)))
-    (is (= :zone (:category pattern)))
-    (is (= #{:global} (:scope pattern)) "offered on the effects grid only")
-    (is (effects/zone-stage-effect? pattern))
-    (is (= frame (into [] ((:apply-transducer pattern) 0.0 120.0 {} {:point-count 2}) frame))
+    (is (= "Reroute" (:name reroute)))
+    (is (= :zone (:category reroute)))
+    (is (= #{:global} (:scope reroute)) "offered on the effects grid only")
+    (is (effects/zone-stage-effect? reroute))
+    (is (= frame (into [] ((:apply-transducer reroute) 0.0 120.0 {} {:point-count 2}) frame))
         "as a point effect it is identity: nothing reads it there")
-    (is (= zone-patterns/pattern-parameters (:parameters pattern)))
-    (is (= zone-remap/run-pattern (:run-zones pattern)) "the stage runs it")
-    (is (= {:renderer :zone-pattern} (:ui-hints pattern)))
+    (is (= reroute/parameters (:parameters reroute)))
+    (is (= zone-remap/run-reroute (:run-zones reroute)) "the stage runs it")
+    (is (= {:renderer :reroute} (:ui-hints reroute)))
+    (is (= [:reroute] (mapv :id (filter effects/zone-stage-effect? (effects/list-effects)))) "the zone stage's one effect")
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
     (is (not (effects/zone-stage-effect? nil)))))
 
 (deftest zone-stage-effects-register-their-reach-test
   (let [state {:projectors {:p1 {:name "P1" :host "10.0.0.1"} :p2 {:name "P2" :host "10.0.0.2"}}
                :zone-groups {:crowd {:name "Crowd"}}}
-        pattern {:style :chase :zones [:lane/lasers :crowd :group/gone] :from :auto/left}
         table {:table {:auto/left :crowd :crowd :auto/right}}]
-    (is (= (zone-patterns/reach state pattern) ((:reach (effects/get-effect :zone-pattern)) state pattern)))
-    (is (= (zone-patterns/reroute-reach table) ((:reach (effects/get-effect :reroute)) state table)))
+    (is (= (reroute/reach table) ((:reach (effects/get-effect :reroute)) state table)))
     (is (every? (comp fn? :reach) (filter effects/zone-stage-effect? (effects/list-effects)))
         "every zone-stage effect says where it can send pictures")
     (is (not-any? :reach (remove effects/zone-stage-effect? (effects/list-effects))) "a point effect sends none anywhere")))
@@ -735,7 +729,7 @@
   (let [scale (effects/get-effect :scale)]
     (try
       (is (= (effects/default-params scale) (effects/get-default-params :scale)))
-      (is (= {:x-scale 1.5 :y-scale 1.0 :uniform? false} (effects/merge-with-defaults :scale {:x-scale 1.5})))
+      (is (= {:x-scale 1.5 :y-scale 1.0 :uniform? false :smart? false} (effects/merge-with-defaults :scale {:x-scale 1.5})))
       (let [bigger (assoc-in scale [:parameters 0 :default] 7.0)]
         (effects/register-effect! bigger)
         (is (= 7.0 (:x-scale (effects/get-default-params :scale))) "registered again: the new defaults")
@@ -775,7 +769,7 @@
                         :keyframes [{:position 0.0 :params {k v}} {:position 1.0 :params {k v}}]}})
 
 (deftest automated-param-table-test
-  (testing "plan §7.2: what a parameter gets"
+  (testing "what a parameter gets"
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7)) clip-ctx))))
     (is (close? 0.5 (:x-scale (params-got (scale-fx {:x-scale {:type :sine :min 0.5 :max 2.0 :period 4}} (envelope :x-scale 0.55))
                                           clip-ctx)))
@@ -813,17 +807,16 @@
         "curves for another effect")))
 
 (deftest resolve-effect-params-ignores-automation-test
-  (let [fx {:id e1 :effect-id :zone-pattern :enabled? true :params (:params (zone-patterns/preset-instance :random :cue))}
-        driven (assoc fx :automation {:rate [[0.0 1.0]] :width [[0.0 1.0]]})
-        ctx (assoc clip-ctx :param-automation {e1 {:rate 1.0 :width 1.0}})]
+  (let [fx {:id e1 :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
+        driven (assoc fx :automation {:table [[0.0 1.0]]})
+        ctx (assoc clip-ctx :param-automation {e1 {:table 1.0}})]
     (is (= (effects/resolve-effect-params fx clip-ctx) (effects/resolve-effect-params driven ctx)))))
 
 (deftest zone-stage-effects-are-never-automated-test
-  (doseq [id [:zone-pattern :reroute]]
-    (is (= {} (effects/number-specs id)) (str id ": nothing to drive")))
-  (let [fx {:id e1 :effect-id :zone-pattern :enabled? true :params (:params (zone-patterns/preset-instance :random :cue))}
-        ctx (assoc clip-ctx :param-automation {e1 {:rate 1.0}})]
-    (is (= (params-got fx clip-ctx) (params-got (assoc fx :automation {:rate [[0.0 1.0]]}) ctx)))))
+  (is (= {} (effects/number-specs :reroute)) "a Reroute: nothing to drive")
+  (let [fx {:id e1 :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
+        ctx (assoc clip-ctx :param-automation {e1 {:table 1.0}})]
+    (is (= (params-got fx clip-ctx) (params-got (assoc fx :automation {:table [[0.0 1.0]]}) ctx)))))
 
 (deftest envelope-outside-a-clip-chain-is-inert-test
   (let [fx (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
@@ -863,3 +856,10 @@
   (testing "another effect's touch changes nothing"
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
                                           (assoc clip-ctx :automation-touch {e7 #{:x-scale}})))))))
+
+(deftest constant-zero-resolvers-test
+  (let [r #(effects/make-param-resolver :a {:a %} 0.0 120.0 {:point-count 4})]
+    (is (every? effects/constant-zero? (map r [0 0.0 -0.0])) "a static 0")
+    (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
+    (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
+        "a number that isn't 0, and a per-point modulator")))

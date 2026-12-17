@@ -1,11 +1,13 @@
 (ns laser-show.ui-test.cue-chain-list-test
   "The grouped list through the cue chain editor: selection, grouping, drag and drop;
    its keys, clicks and drops go to the list it shows now; its rows follow their items,
-   and another cell's edit renders nothing in it."
+   another cell's edit renders nothing in it, and a grouped preset's effect, clicked,
+   opens its editor."
   (:require [cljfx.lifecycle :as lifecycle]
             [clojure.core.cache :as cache]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.presets :as presets]
             [laser-show.app :as app]
@@ -614,3 +616,22 @@
     (ui/wait-for! #(nil? (ui/query rename-field)))
     (events/flush!)
     (is (= (inc before) (sr-undo-count)) "one undo step")))
+
+(deftest a-grouped-presets-keyframed-effect-opens-its-editor-test
+  (let [robot (ui/robot)
+        corners (fn [x] {:tl-x x :bl-x x :tl-y 0.0 :bl-y 0.0 :tr-x 0.5 :br-x 0.5 :tr-y 0.0 :br-y 0.0})
+        pin {:id (random-uuid) :type :effect :effect-id :corner-pin :enabled? true :params (corners -0.75)
+             :keyframe-modulator {:enabled? true :driver :time :period 16.0 :time-unit :beats :loop-mode :loop
+                                  :edge-behavior :clamp :normalize? true
+                                  :keyframes [{:position 0 :interpolation :linear :params (corners -0.75)}
+                                              {:position 1.0 :interpolation :linear :params (corners -0.25)}]}}
+        line (cue-chains/create-preset-instance :horizontal-line {:effects [pin]})]
+    (events/write-state! tg/assoc-cue-in [0 0] [:items] [(chains/create-group [line])])
+    (open-cue-chain-editor!)
+    (ui/click-node! robot (first (cue-list-rows)))
+    (ui/wait-for! #(= 1 (count (item-effect-rows))))
+    (ui/click-node! robot (first (item-effect-rows)))
+    (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (ui/node-text ".keyframe-panel-actions .label-secondary")))
+        "a keyframe saved at 0, as the shipped examples hold it, shows where it is")
+    (is (ui/wait-for! #(= "TL: (-0.75, 0.00)" (ui/node-text ".visual-editor-coord-tl")))
+        "and the corner pin's canvas shows that keyframe's corners")))

@@ -73,8 +73,8 @@
    with its stable id (rig/settled-ids); one not here keeps its id while free,
    else gets a free one, so its pins reach nothing here."
   [state hardware]
-  (let [show (or (:projectors hardware) {})
-        here (or (:projectors state) {})
+  (let [show (:projectors hardware)
+        here (:projectors state)
         here-by-sid (into {} (map (fn [[id sid]] [sid id])) (rig/settled-ids here))
         matched (into {} (keep (fn [[id sid]] (when-let [r (get here-by-sid sid)] [id r]))) (rig/settled-ids show))]
     (reduce (fn [m [id p]]
@@ -103,7 +103,7 @@
 
 (defn- show-lasers
   [hardware]
-  (rig/enabled-order (or (:projectors hardware) {}) (get-in hardware [:rig :order])))
+  (rig/enabled-order (:projectors hardware) (get-in hardware [:rig :order])))
 
 (defn- readable-zone
   [zone]
@@ -175,7 +175,7 @@
                      (assoc-in s [:virtual-projectors vp-id] (update vp :parent-projector-id #(get pins % %)))
                      s))
                  s
-                 (or (:virtual-projectors hardware) {})))))
+                 (:virtual-projectors hardware)))))
 
 (defn set-up-from-show
   "state with a show's rig as this rig (Set up rig, 09 §7): its lasers at
@@ -208,9 +208,7 @@
 (defn- owner-counts
   [usage ref]
   (let [{:keys [cues effect-cells shows]} (get usage ref)]
-    (cond-> {:cues (count cues)}
-      (seq effect-cells) (assoc :effect-cells (count effect-cells))
-      (seq shows) (assoc :shows (count shows)))))
+    {:cues (count cues) :effect-cells (count effect-cells) :shows (count shows)}))
 
 (defn- by-name [k]
   (fn [row] [(or (name-key (:name row)) "") (str (get row k))]))
@@ -387,5 +385,5 @@
                   (assoc-in s path (domains/loaded-value row (get-in initial path) (get-in doc path))))
                 state
                 rig-rows)
-        (assoc-in [:rig-file :group-copy] (or (:zone-groups doc) {}))
+        (assoc-in [:rig-file :group-copy] (domains/loaded-value {} (get-in initial [:rig-file :group-copy]) (:zone-groups doc)))
         (update-in [:chains :projector-effects] kf/filled))))

@@ -1,8 +1,8 @@
 (ns laser-show.views.tabs.perform-test
   "The Perform tab's ● REC texts per recording state and count-in, and as descriptions
-   the ZONE PATTERN row and the playing vibe's audience marks."
+   the STEPS row and the playing vibe's audience marks."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.step-grid :as step-grid]
             [laser-show.test-support.desc :as desc]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.tabs.perform :as perform]))
@@ -36,26 +36,30 @@
 
 (defn- rows-in-order
   [tree]
-  (filterv #{"vibe-meter-row" "pattern-row" "vibe-status"} (keep :id (desc/showing tree))))
+  (filterv #{"vibe-meter-row" "step-row" "vibe-status"} (keep :id (desc/showing tree))))
 
-(deftest pattern-row-shows-when-patterns-are-used-test
-  (let [s0 (desc/starter-state)]
-    (testing "no zone pattern anywhere: no ZONE PATTERN row"
-      (is (not (desc/visible? (perform-tab s0) "pattern-row"))))
-    (testing "a cue's pattern: the row, under the meters, over the status line"
-      (let [tree (perform-tab (tg/assoc-cue-in s0 [0 0] [:zone-patterns] [(zone-patterns/preset-instance :alternate :cue)]))]
-        (is (= 9 (count (desc/with-class (desc/by-id tree "pattern-row") "pattern-pad"))))
-        (is (= ["vibe-meter-row" "pattern-row" "vibe-status"] (rows-in-order tree)))))
-    (testing "a cell's, off, counts too"
-      (is (desc/visible? (perform-tab (tg/with-fx s0 [1 1] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]}))
-                         "pattern-row")))))
+(deftest step-row-shows-when-steps-are-used-test
+  (let [s0 (desc/starter-state)
+        steps (step-grid/from-target nil)]
+    (testing "no cue has steps: no STEPS row"
+      (is (not (desc/visible? (perform-tab s0) "step-row"))))
+    (testing "a cue's steps: the STEP pad, under the meters, over the status line"
+      (let [tree (perform-tab (tg/assoc-cue-in s0 [0 0] [:target-steps] steps))]
+        (is (desc/visible? tree "step-pad"))
+        (is (= {:event/type :zone-step/pointer} (:on-mouse-pressed (desc/by-id tree "step-pad"))))
+        (is (= ["vibe-meter-row" "step-row" "vibe-status"] (rows-in-order tree)))))
+    (testing "a library show's counts too"
+      (let [u #uuid "6f1c0000-0000-0000-0000-0000000000b1"]
+        (is (desc/visible? (perform-tab (assoc-in s0 [:chains :shows u] {:editor-type :timeline :items [] :name "Intro"
+                                                                          :target-steps steps}))
+                           "step-row"))))))
 
 (deftest audience-badge-and-pad-mark-test
   (let [s0 (-> (desc/starter-state)
                (tg/with-cue [0 1] {:items [{:type :preset :preset-id :circle}] :target :crowd})
                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0) (tg/ck 0 1)]))
         allowed (desc/run s0 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})]
-    (testing "Shapes doesn't allow audience cells: its HIT pool's crowd cue never plays (V6)"
+    (testing "Shapes doesn't allow audience cells: its HIT pool's crowd cue never plays"
       (let [tree (perform-tab s0)]
         (is (not (desc/visible? tree "vibe-header-audience")))
         (is (not (desc/visible? tree "vibe-pad-hit-audience")))))

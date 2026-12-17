@@ -9,7 +9,8 @@
    [laser-show.events.handlers.recovery :as recovery]
    [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
-   [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
+   [laser-show.events.handlers.reroute :as reroute-handlers]
+   [laser-show.events.handlers.zone-step :as zone-step]
    [laser-show.events.handlers.step-grid :as step-grid-handlers]
    [laser-show.events.handlers.timecode :as timecode]
    [laser-show.events.handlers.timing :as timing]
@@ -33,7 +34,8 @@
    [laser-show.events.handlers.history :as history-handlers]
    [laser-show.events.handlers.addons :as addons]
    [laser-show.events.handlers.registries :as registries]
-   [laser-show.events.handlers.dev :as dev]))
+   [laser-show.events.handlers.dev :as dev]
+   [laser-show.events.handlers.browser :as browser]))
 
 (defn handle-event
   "The pure event router: event (with its :state and :time co-effects) to
@@ -42,6 +44,7 @@
   (let [domain (namespace type)]
     (case domain
       "grid" (grid/handle event)
+      "browser" (browser/handle event)
       "effects" (effects-handlers/handle event)
       "effect-chain" (effects-handlers/handle event)
       "cue-chain" (cue-chain/handle event)
@@ -49,9 +52,10 @@
       "rig" (rig-handlers/handle event)
       "recovery" (recovery/handle event)
       "zone-groups" (zone-groups/handle event)
-      "zone-patterns" (zone-patterns-handlers/handle event)
-      "pattern-pads" (zone-patterns-handlers/handle event)
+      "reroute" (reroute-handlers/handle event)
+      "zone-step" (zone-step/handle event)
       "step-grid" (step-grid-handlers/handle event)
+      "target-steps" (step-grid-handlers/handle event)
       "timing" (timing/handle event)
       "timecode" (timecode/handle event)
       "transport" (timing/handle event)

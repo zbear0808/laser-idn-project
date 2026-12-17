@@ -9,7 +9,7 @@ There are two built-in drivers:
 
 Other drivers come from **add-on jars** (§4).
 
-This document is for people writing a driver or a bridge. You don't need to know the rest of the app's code. This is output API 1 (`laser-show.output.api/api-version`), and an add-on's descriptor says which API it was built for (`:api`, §4.2). From the alpha on, a change that breaks an API 1 add-on raises the number, and the app keeps loading API 1 add-ons; until the alpha, API 1 may still change outright.
+This document is for people writing a driver or a bridge. You don't need to know the rest of the app's code. The output API has no version number: when it changes, it changes outright. An add-on built against an older one usually fails to load with what no longer fits (§4.6); a change in what a call means (what `:send-frame!` returns, the keys of its context) is not caught at load.
 
 **Status:** the contract, the point encoder, the LSPS driver, the streaming core that calls every driver this way, add-on jars (loaded at startup, listed in Settings → Add-ons, installed with Install add-on…), and the projector model and UI are in: **Add Manual…** has a Type picker listing every installed driver (the add-ons' among them), a projector's settings show its driver's fields, and its card shows what the driver says (§1.9). **Scan** runs every driver's `:discover` next to IDN's own discovery, and each output it finds becomes a card on the rig strip (§1.12).
 
@@ -32,7 +32,7 @@ A **point** has five numbers, `x y r g b`:
 - `r`, `g` and `b` are normalized to 0.0 … 1.0;
 - a point is **dark** (blanked) when all three colours are below 1e-6. There is no separate blanking or intensity value.
 
-A **frame** is its points, drawn in order. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `encode-points!` (§2) and `cut-frame`. Its Clojure type can change in any release without a new API number.
+A **frame** is its points, drawn in order. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `encode-points!` (§2) and `cut-frame`. Its Clojure type can change in any release.
 
 ### 1.2 The driver map
 
@@ -47,9 +47,11 @@ A driver is a plain Clojure map. It is not a protocol and not a Java interface. 
 | `:fields` | yes | A vector of field specs (§1.3). The app builds the driver's settings from them. `[]` is allowed |
 | `:capabilities` | no | `{:scan-rate {:min :max :default} :max-points-per-frame n-or-nil}`. The projector's scan-rate setting is clamped into `:scan-rate`'s `:min`–`:max` when it is edited. It streams, and `:open`'s `ctx` gets, its stored rate lowered to a finite `:max`; a rate stored under `:min` (a rig file's) is used as it is. The app's own 1,000–100,000 pts/s wins over either bound. `:max-points-per-frame` is the most points your device takes in one frame: the app cuts a longer frame to it before `:send-frame!`, ending dark (C-12). `nil`, or anything but a positive number, is no limit; a number is rounded down, and 1 counts as 2 |
 | `:open` | yes | `(fn [config ctx] session)`. Opens the device and returns your session, any value you like but not `nil`. `config` is the projector's driver settings (§1.3). `ctx` is `{:id projector-id :scan-rate pts-per-s :fps 60 :cancelled? f}`; `(f)` turns true once the projector is stopping (§1.4). It runs on the projector's own streaming thread, so it may block (DNS, USB, a native SDK). Throw if the device can't be opened: the exception's message becomes the projector's status (an `ex-info`'s message as it is, any other exception's after its class name), and the app tries again every second. `ex-data` with `:busy?` says another program has the device (§1.8) |
-| `:send-frame!` | yes | `(fn [session frame] result)`. Sends one frame. `result` is `nil` or `{:transfers n :duration-us d}` (§1.5). Throw with `ex-data` `{:reopen? true}` when the session is dead and must be opened again (§1.8) |
+| `:send-frame!` | yes | `(fn [session frame ctx] result)`. Sends one frame. `ctx` is `{:tick n :rendered-at-ns t :present-at-ns t :point-budget n}`: the show clock's tick the frame was drawn for (or `nil`), when it was drawn, when its first point should play, and the points the app asked for. A push driver gets `:point-budget nil` and `:present-at-ns` = `:rendered-at-ns`; a buffered one (§1.6a) gets the budget its queue asked for. `result` is `nil` or `{:transfers n :duration-us d}` (§1.5). Throw with `ex-data` `{:reopen? true}` when the session is dead and must be opened again (§1.8) |
 | `:close!` | yes | `(fn [session] _)`. Leaves the beam dark and releases everything |
-| `:ready?` | no | `(fn [session] bool)`, for device-paced DACs (§1.6). It may throw `{:reopen? true}` too |
+| `:ready?` | no | `(fn [session] bool)`, for device-paced DACs (§1.6). It may throw `{:reopen? true}` too. A driver can't have both `:ready?` and `:buffer-state` |
+| `:buffer-state` | no | `(fn [session now-ns] {:queued-points n :capacity-points n :scan-rate pts-per-s :measured? bool})`, for FIFO DACs (§1.6a): how many points the device still has queued. It returns at once from what the session knows, and may throw `{:reopen? true}` |
+| `:session-info` | no | `(fn [session] {:scan-rate pts-per-s :max-points-per-frame n :points-multiple n})`: what the opened device really runs at, asked once right after `:open` returns. Any key may be missing |
 | `:on-error` | no | `(fn [session throwable] _)`. Called after a failed frame, before the blanking frame. IDN uses it to forget its cached address |
 | `:discover` | no | `(fn [{:keys [timeout-ms broadcast-address broadcast-addresses]}] [device …])`. Lists the devices it can reach, for **Scan** (§1.12) |
 | `:describe` | no | `(fn [config] "127.0.0.1:7266")`, for the logs (the UI builds its line from `:summary?` fields, §1.3) |
@@ -90,7 +92,8 @@ The `config` your `:open` gets is the projector's stored settings over the field
 |---|---|---|
 | start | the output lifecycle thread | starts the projector's streaming thread. It never calls into your driver |
 | open | the projector's own streaming thread, `output-streaming-<id>` (`idn-streaming-<id>` for IDN) | the thread's first job: `:open`. If it throws (or returns `nil`), the projector's status shows the error and the thread tries again `REOPEN_MS` = 1000 ms later, for as long as the projector runs. Nothing is sent without a session |
-| each frame | the same | waits for the show clock's next tick (or a deadline, or the keepalive below) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) and cuts it to `:max-points-per-frame` (C-12) → `:send-frame!` → statistics |
+| each frame | the same | a push driver waits for the show clock's next tick (or a deadline, or the keepalive below) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) and cuts it to `:max-points-per-frame` (C-12) → `:send-frame!` → statistics |
+| each frame, buffered | the same | `:buffer-state` (§1.6a) → when the queue is under the lead, builds a frame of at least the missing points (zones, projector effects, the frame repeated whole up to the budget, the safety zone) → cleans and cuts it → `:send-frame!` with that budget and when it will play → statistics |
 | error | the same | reports the error, calls `:on-error`, then `:send-frame!` with `[]` |
 | reopen | the same | an error whose `ex-data` has `:reopen?` (§1.8): reports it, calls `:close!` on `output-close-<id>` (as stop does), then `:open` again `REOPEN_MS` later. No `:on-error` and no `[]` for the dead session |
 | status | the output status thread, `output-status` | every `STATUS_INTERVAL_MS` = 250 ms, `:status` for each running projector that has a session (§1.9) |
@@ -132,23 +135,52 @@ At 60 fps (16.7 ms a frame):
 | D | no `:ready?` | — | frames go out on the clock |
 | E | `:ready?` throws | — | handled like a failed send (§1.4, error) |
 
+### 1.6a Buffered drivers (`:buffer-state`)
+
+A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give its driver a `:buffer-state`, and the app pulls instead of pushing: it keeps the queue about `:lead-ms` of points deep (the projector's Lead, 30 ms by default), and sends only what is missing.
+
+- **Target.** `⌈scan-rate × lead-ms / 1000⌉` points. The scan rate is `:buffer-state`'s, else `:session-info`'s, else the projector's.
+- **Budget.** While the queue is under the target, the next frame asks for `target − queued` points, rounded up to a multiple of `:points-multiple`, then down when that passes the room left (`capacity − queued`) or the frame limit (the smaller of `:max-points-per-frame` in `:capabilities` and in `:session-info`). The frame provider repeats the whole frame until it has at least that many points, never more than the limit, before the safety zone; an empty frame stays empty.
+- **When it plays.** `ctx`'s `:present-at-ns` is now plus the queue's time: `queued / scan-rate`.
+- **When it asks again.** At once after a send. With the queue full enough, when it will have drained to 1 ms under the target, at least 1 ms later and at most one frame interval. Never more than one send a millisecond.
+- **Unknown.** A result that is `nil`, not a map, or whose numbers aren't finite counts as unknown: the app then paces the projector as it would a push driver (§1.4), one frame a frame interval with no point budget (`ctx`'s `:point-budget` nil), and asks again before each.
+- **Keepalive.** A send still comes at least every `MAX_GAP_MS` = 200 ms (§1.4), with a budget of one `:points-multiple`, so C-5 and the device's own timeouts hold. Filling never shortens a frame, so when the frame is longer than the room left (`capacity − queued`), the keepalive is `[]` instead.
+- **Room.** While the queue is known, the engine never sends more than the room: a frame longer than `capacity − queued` (the safety zone's blanking can make it longer than its budget) isn't sent; the engine waits until the queue will have drained by the overflow at the scan rate (at least 1 ms, at most until the keepalive is due), asks `:buffer-state` again and makes the frame anew. The frame limit is also capped at `capacity`, so a frame that could never fit is cut as any frame past the limit is.
+- **Underruns.** `:underruns` counts each time the queue is found empty after it was not, so an empty queue over several asks is one underrun.
+- **No timeout.** `:buffer-state` and `:session-info` have no timeout, like `:send-frame!`: one that blocks holds the projector's thread (C-5 then says so). Return at once from what the session knows.
+
+At 30,000 pts/s, a lead of 30 ms (a target of 900 points) and a capacity of 4,096:
+
+| queued | budget | `:present-at-ns` | next ask |
+|---|---|---|---|
+| 900 | 0 (no send) | — | in 1 ms |
+| 300 | 600 | now + 10 ms | at once |
+| 0 (underrun) | 900, `:underruns` + 1 | now | at once |
+| 4,000 | 0 | — | in one frame interval (104 ms would be later) |
+| 300, `:points-multiple` 383 | 766 | now + 10 ms | at once |
+
+The statistics add `:queued-points`, `:lead-us` (the queue's time at the last ask) and `:underruns`.
+
 ### 1.7 Guarantees and rules
 
 What the app guarantees, and what your driver must do:
 
-- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step: finite values, either no points or at least two with a dark first point. Values are **not** guaranteed to be in range, so clamp them (the point encoder, §2, does). A frame is opaque: read it only with `laser-show.output.api` (`point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `encode-points!`, `cut-frame`). Its Clojure type can change in any release without a new API number.
+- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step (a buffered driver's frame is repeated to its budget before the safety zone, §1.6a): finite values, either no points or at least two with a dark first point. Values are **not** guaranteed to be in range, so clamp them (the point encoder, §2, does). A frame is opaque: read it only with `laser-show.output.api` (`point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `encode-points!`, `cut-frame`). Its Clojure type can change in any release.
 - **C-2.** `[]` means "dark now". Blank the beam as soon as you can.
-- **C-3.** `:send-frame!` and `:ready?` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
+- **C-3.** `:send-frame!`, `:ready?`, `:buffer-state` and `:session-info` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
 - **C-4.** `:close!` is called at most once per session. It must work even while a `:send-frame!` is still stuck on the streaming thread (the app gave up waiting for it), for example by closing the socket or handle, which ends the stuck call.
 - **C-5.** If a running projector's last attempt to send is more than `STUCK_MS` = 1000 ms old, or its `:open` has run for more than `STUCK_MS`, its status says "The output driver is not responding". The other projectors keep streaming.
 - **C-6.** Drivers get no access to the app's state or events. `laser-show.output.api` has none.
-- **C-7.** The app calls `:open`, `:ready?`, `:send-frame!`, `:on-error` and `:describe` on the projector's streaming thread, `:close!` on its `output-close-<id>` thread, and `:status` on the `output-status` thread. Never on the output lifecycle thread.
+- **C-7.** The app calls `:open`, `:session-info`, `:ready?`, `:buffer-state`, `:send-frame!`, `:on-error` and `:describe` on the projector's streaming thread, `:close!` on its `output-close-<id>` thread, and `:status` on the `output-status` thread. Never on the output lifecycle thread.
 - **C-8.** After a `{:reopen? true}` error, that session gets nothing but its `:close!` (once, C-4); the next one comes from a new `:open`.
 - **C-9.** `:status` is only called while the projector runs and has a session. It may run while `:send-frame!` or `:ready?` is running on the streaming thread, so read the session's state in a thread-safe way (atoms). What it returns is cleaned before the app keeps it, and a `:status` that throws is ignored.
 - **C-10.** `(:cancelled? ctx)` is false while the projector runs and true once it is stopping, and it never turns false again.
 - **C-11.** Threads of your own (§1.10) never make light: only frames from `:send-frame!` may be lit.
 - **C-12.** A frame never has more points than its driver's `:max-points-per-frame` (§1.2). One cut to fit is the frame's start, ending on dark copies of its last kept point (as many as the safety zone's `edge-dwell`, 1 today), or on its last kept point when that is dark already, so the beam is held still, dark, before it jumps back to the frame's first point: taking only the first n points can end a frame lit, and the jump back can then cross what the safety zone blocked. A driver that cuts a frame itself cuts it with `api/cut-frame`, as LSPS does at 65,535 points. IDN's frames are cut to what fits one message with its configuration (Stream §2.1).
-- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval.
+- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval; a buffered driver's tail asks nothing first. A buffered driver's `:close!` must blank the beam itself: lit points still queued in the device play after the tail's `[]` unless the close clears or blanks them.
+- **C-14.** A driver with `:buffer-state` gets frames only when its queue is below the target (§1.6a), at the keepalive, and once a frame interval while its queue is unknown; while the queue is known, the engine never sends more than the room (`capacity − queued`). Every frame still went through calibration → budget fill → safety zone → cleaning → cut (C-1, C-12), in that order.
+
+A change to the order of the lifecycle's steps behind these rules (§1.4) changes its TLA+ model as well: [When the model has to change](FORMAL_VERIFICATION.md#when-the-model-has-to-change).
 
 ### 1.8 Errors that say more: `:reopen?` and `:busy?`
 
@@ -298,7 +330,7 @@ An illustrative driver for a made-up USB DAC (`acme.nova.sdk` stands for your de
    :scan-rate scan-rate
    :buf (ByteBuffer/allocateDirect (* max-points (api/bytes-per-point layout)))})
 
-(defn- send-frame! [{:keys [device scan-rate ^ByteBuffer buf]} frame]
+(defn- send-frame! [{:keys [device scan-rate ^ByteBuffer buf]} frame _ctx]
   (if (zero? (api/point-count frame))
     (do (sdk/blank! device) nil)         ; nil: the app fills in the defaults
     (let [frame (api/cut-frame frame max-points) ; the app already cut it to :max-points-per-frame
@@ -427,7 +459,7 @@ A frame example with an illustrative little-endian layout (not any real DAC's fo
 
 ## 3. LSPS v1: the Laser Show Point Stream
 
-LSPS is a one-way UDP protocol: Laser Show sends, your program (a *bridge*) receives. Everything is **big-endian**. There is one stream per projector: each LSPS projector in Laser Show has its own host, port and socket. There's no handshake, no reply and no discovery: you add an LSPS projector by hand (Add Manual → Type: LSPS) with your bridge's host and port.
+LSPS is a UDP protocol: Laser Show sends, your program (a *bridge*) receives, and may reply with how full its queue is (§3.7). Everything is **big-endian**. There is one stream per projector: each LSPS projector in Laser Show has its own host, port and socket. There's no handshake and no discovery: you add an LSPS projector by hand (Add Manual → Type: LSPS) with your bridge's host and port.
 
 ### 3.1 Settings
 
@@ -436,12 +468,13 @@ LSPS is a one-way UDP protocol: Laser Show sends, your program (a *bridge*) rece
 | `:host` | host name or IP address, required | — |
 | `:port` | 1–65535 | **7266** |
 | `:max-packet-bytes` | 120–65507 | 1400 |
+| `:listen-replies?` | boolean: read the bridge's replies (§3.7) | false |
 
 The host is looked up once, when the stream starts. If it can't be found, the projector shows an error and doesn't start.
 
 ### 3.2 Packets
 
-Each datagram is a 20-byte header followed by points: exactly `20 + 10 × count` bytes, nothing after the last point.
+Each datagram is a 24-byte header followed by points: exactly `24 + 10 × count` bytes, nothing after the last point.
 
 **Header:**
 
@@ -456,8 +489,9 @@ Each datagram is a 20-byte header followed by points: exactly `20 + 10 × count`
 | 12 | 2 | index of this packet's first point in the frame |
 | 14 | 2 | points in this packet |
 | 16 | 4 | frame duration, µs: how long the whole frame takes to draw |
+| 20 | 4 | present in, µs, unsigned: from the frame's first packet's send to when the frame's first point should play. 0 for a frame sent without a point budget (§1.6a), for an empty frame, for a frame already late, and for close |
 
-Both counters start at 0 each time the stream starts, so the first packet after a close has sequence 0 and frame number 0. Each stream has a socket of its own, so a new stream usually comes from a new source port (the OS picks it). Each number is taken just before its packet or frame is sent and never used again: a send that fails (the network is down, or Laser Show closed a stuck socket) leaves a gap, as a lost packet does. No packet is resent: a frame sent again gets new numbers. The sender sends in order (the network may not). Every packet of a frame has the same frame number, total and duration.
+Both counters start at 0 each time the stream starts, so the first packet after a close has sequence 0 and frame number 0. Each stream has a socket of its own, so a new stream usually comes from a new source port (the OS picks it). Each number is taken just before its packet or frame is sent and never used again: a send that fails (the network is down, or Laser Show closed a stuck socket) leaves a gap, as a lost packet does. No packet is resent: a frame sent again gets new numbers. The sender sends in order (the network may not). Every packet of a frame has the same frame number, total, duration and present-in.
 
 **Points**, 10 bytes each:
 
@@ -471,7 +505,7 @@ Both counters start at 0 each time the stream starts, so the first packet after 
 
 This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s16] [:r :u16] [:g :u16] [:b :u16]]}` (§2), so x and y are `round(v × 32767)` and colours `round(c × 65535)`, clamped, rounded half away from zero: x and y are never −32768. A point with all three colours 0 is dark.
 
-**Splitting a frame.** Each packet carries up to `floor((max-packet-bytes − 20) / 10)` points: 138 at the default of 1400, and at least 10 at the minimum of 120. A frame's packets go out in order, with contiguous indexes from 0, and each but the last carries that many. Only an empty frame has a packet of 0 points. A frame longer than 65,535 points is cut to 65,535 that end dark (C-12), and its duration counts only those. The same bounds hold for an IPv6 host: 65,507, IPv4's largest UDP payload, fits IPv6's too.
+**Splitting a frame.** Each packet carries up to `floor((max-packet-bytes − 24) / 10)` points: 137 at the default of 1400, and at least 9 at the minimum of 120. A frame's packets go out in order, with contiguous indexes from 0, and each but the last carries that many. Only an empty frame has a packet of 0 points. A frame longer than 65,535 points is cut to 65,535 that end dark (C-12), and its duration counts only those. The same bounds hold for an IPv6 host: 65,507, IPv4's largest UDP payload, fits IPv6's too.
 
 **Duration.** For a frame of n points at the projector's scan rate, `round(10^6 × (n − 1) / scan-rate)` µs (the first point isn't timed), at least 1, with no cap below the field's 32 bits (65,534,000 µs for 65,535 points at 1,000 pts/s). For an empty frame, it is one frame interval at the projector's frame rate, `floor(10^6 / fps)`: 16,666 µs at 60 fps.
 
@@ -484,10 +518,11 @@ Laser Show sends frames at its frame rate (60 fps by default), and sends the new
 
 ### 3.3 Examples
 
-**1.** The frame `[[0 0 0 0 0] [0.5 -0.5 1 0 0] [1 1 0 0 1]]` with sequence 41, frame 7, at 25,000 pts/s (duration (3 − 1) / 25000 s = 80 µs). This is one 50-byte packet:
+**1.** The frame `[[0 0 0 0 0] [0.5 -0.5 1 0 0] [1 1 0 0 1]]` with sequence 41, frame 7, at 25,000 pts/s (duration (3 − 1) / 25000 s = 80 µs). This is one 54-byte packet:
 
 ```
-4C 53 50 53 01 01 00 29 00 07 00 03 00 00 00 03 00 00 00 50     header: LAST, seq 41, frame 7, total 3, index 0, count 3, 80 µs
+4C 53 50 53 01 01 00 29 00 07 00 03 00 00 00 03 00 00 00 50 00 00 00 00
+                                                                 header: LAST, seq 41, frame 7, total 3, index 0, count 3, 80 µs, present in 0
 0000 0000 0000 0000 0000                                         ( 0.0,  0.0) dark
 4000 C000 FFFF 0000 0000                                         ( 0.5, -0.5) red
 7FFF 7FFF 0000 0000 FFFF                                         ( 1.0,  1.0) blue
@@ -497,17 +532,18 @@ Laser Show sends frames at its frame rate (60 fps by default), and sends the new
 
 | Packet | flags | first index | count | size |
 |---|---|---|---|---|
-| 1–4 | 0x00 | 0, 138, 276, 414 | 138 each | 1400 bytes |
-| 5 | 0x01 | 552 | 48 | 500 bytes |
+| 1–4 | 0x00 | 0, 137, 274, 411 | 137 each | 1394 bytes |
+| 5 | 0x01 | 548 | 52 | 544 bytes |
 
 Each one says total 600 and duration 23,960 µs (599 / 25000 s).
 
-**3.** `[]`: one 20-byte packet, flags 0x01, total 0, count 0, duration 16,666 µs at 60 fps. For the receiver this means **go dark**.
+**3.** `[]`: one 24-byte packet, flags 0x01, total 0, count 0, duration 16,666 µs at 60 fps. For the receiver this means **go dark**.
 
-**4.** Stop: one 20-byte packet, flags 0x02, frame number, total, index, count and duration all 0. For a stream that sent nothing else:
+**4.** Stop: one 24-byte packet, flags 0x02, frame number, total, index, count, duration and present-in all 0. For a stream that sent nothing else:
 
 ```
-4C 53 50 53 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00     header: CLOSE, seq 0
+4C 53 50 53 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                                                                 header: CLOSE, seq 0
 ```
 
 ### 3.4 Receiver rules
@@ -515,7 +551,7 @@ Each one says total 600 and duration 23,960 µs (599 / 25000 s).
 - Draw a frame only once all of its packets have arrived. A frame with a missing packet is dropped, and the previous one keeps drawing.
 - Frame numbers may skip: a frame whose packets were all lost, or whose send failed, leaves a gap. Otherwise each frame's number is the last one's + 1.
 - With no packet for more than 1 s, or on `CLOSE`, go dark.
-- Ignore a packet whose magic or version you don't know, and a datagram that isn't exactly `20 + 10 × count` bytes.
+- Ignore a packet whose magic or version you don't know, and a datagram that isn't exactly `24 + 10 × count` bytes.
 - Ignore a flag bit you don't know (all but `LAST` and `CLOSE`), not the packet: a later version may add flags.
 - A sender that dies without `CLOSE` goes quiet: the 1 s rule above makes the bridge go dark.
 
@@ -534,7 +570,7 @@ A minimal bridge loop, to show the rules. `draw` and `go_dark` stand for your ha
 import socket
 import struct
 
-HEADER = struct.Struct(">4sBBHHHHHI")   # 20 bytes
+HEADER = struct.Struct(">4sBBHHHHHII")  # 24 bytes
 POINT = struct.Struct(">hhHHH")         # 10 bytes: x, y, r, g, b
 
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -550,7 +586,7 @@ while True:
         continue
     if len(data) < HEADER.size:
         continue
-    magic, version, flags, seq, frame, total, index, count, duration_us = HEADER.unpack_from(data)
+    magic, version, flags, seq, frame, total, index, count, duration_us, present_in_us = HEADER.unpack_from(data)
     if magic != b"LSPS" or version != 1:
         continue
     if len(data) != HEADER.size + POINT.size * count:
@@ -577,6 +613,29 @@ while True:
 - The socket isn't connected, so Laser Show keeps sending while your bridge isn't running yet, and the bridge can start or restart at any time.
 - The sender doesn't use `:on-error`: the address it looked up at the start is kept until the stream stops.
 - When Laser Show stops the stream it sends the close packet first, then closes its socket. If a send is still stuck at that point, it waits at most 100 ms for it, then closes the socket (which ends the stuck send) and sends the close packet from a short-lived socket of its own.
+- With `:listen-replies?` on, a daemon thread `lsps-replies-<host>:<port>` reads replies on the stream's socket and ends when it is closed (§1.10).
+
+### 3.7 Replies
+
+A bridge that plays from a queue may tell Laser Show how full it is: one datagram back to the source address and port of the packets it receives, at most one every 5 ms. Laser Show reads them only when the projector's `:listen-replies?` is on, and only from the stream's host.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `"LSPR"` (`4C 53 50 52`) |
+| 4 | 1 | version, `1` |
+| 5 | 1 | flags, 0 |
+| 6 | 2 | 0 |
+| 8 | 4 | queued points |
+| 12 | 4 | capacity, points |
+| 16 | 4 | scan rate, pts/s |
+| 20 | 4 | the last frame number received (in the low 16 bits) |
+
+Exactly 24 bytes; anything else is ignored. From the latest reply, the driver's queue (`lsps/buffer-state`) is the queued points less what played since at its scan rate, plus the points of every frame sent after the one it names, at most the capacity. A reply older than `REPLY_STALE_MS` = 1000 ms, one with scan rate 0, or one naming a frame no longer among those recently sent, leaves the queue unknown (`nil`). `lsps/session-info` gives a fresh reply's scan rate, and `nil` for a stale one. The `:lsps` driver has both, so a bridge that replies gets frames paced by its queue (§1.6a), and one that doesn't (or stops replying for a second) gets them paced as from a push driver.
+
+```
+4C 53 50 52 01 00 00 00 00 00 04 B0 00 00 10 00 00 00 75 30 00 00 00 07
+                                         1,200 queued of 4,096 at 30,000 pts/s, last frame 7
+```
 
 ---
 
@@ -609,13 +668,11 @@ acme-nova-0.3.0.jar
 {:id :acme/nova-bridge                      ; required: a qualified keyword, unique across add-ons
  :name "Acme Nova output"                   ; shown in Settings → Add-ons
  :version "0.3.0"                           ; shown there too
- :api 1                                     ; required: the output API it was built for
  :drivers [acme.nova.driver/driver]         ; required: the vars that hold its driver maps
  :platforms [:windows [:macos :aarch64]]}   ; optional (§4.3); absent means every platform
 ```
 
 - It is read as EDN (UTF-8, LF or CRLF), never evaluated: reader tricks such as `#=(…)` make it fail.
-- `:api` must be `1`, this app's `laser-show.output.api/api-version`. An add-on built for another API isn't loaded at all: none of its code runs. A driver map has no `:api`: the descriptor is the one place.
 - `:drivers` is a vector of qualified symbols. For each one the app `require`s its namespace, with your jar's classloader as the thread's context classloader, then reads the var. Each value must be a valid driver map (§1.2) with a **qualified** `:id` (`:acme/nova`) that no built-in and no other add-on has taken.
 - An add-on loads **all or nothing**: if any of its drivers is wrong, none of them is registered.
 - `:id` is the add-on's own id, not a driver's. Two jars with the same `:id` can't both load: the second one fails. Jars for different platforms (§4.3) may share an id, since only one of them loads on each machine.
@@ -637,7 +694,7 @@ A skipped add-on isn't opened beyond its descriptor: none of its code runs. The 
 ### 4.4 Dependencies and namespaces
 
 - **Provided by the app, never bundled:** Clojure and Laser Show itself. A jar that contains `clojure/core__init.class` fails ("acme-nova.jar bundles Clojure; build it with Clojure as a provided dependency"), and so does one with any file under `laser_show/`.
-- **The only Laser Show namespace you may use is `laser-show.output.api`** (`api-version`, the frame accessors `point-count`, `x` `y` `r` `g` `b` and `blanked-at?`, the point encoder, `cut-frame`, `scan-duration-us`, `log`). Everything else in the app can change at any time.
+- **The only Laser Show namespace you may use is `laser-show.output.api`** (the frame accessors `point-count`, `x` `y` `r` `g` `b` and `blanked-at?`, the point encoder, `cut-frame`, `scan-duration-us`, `log`). Everything else in the app can change at any time.
 - **Your namespaces have a root of your own**: `acme.nova.driver`, `com.example.nova.driver`. They must not start with `laser-show.`: the loader refuses any jar with a file under `laser_show/` ("acme-nova.jar has files under laser_show/: add-on namespaces must not start with laser-show., and laser-show must be a provided dependency, not bundled"). A root that only begins with the same letters, such as `laser-show-acme`, is fine.
 - **Anything else your code needs goes into the jar**, under its own package or namespace names: a USB or device library, a small Java helper, native libraries. Clojure namespaces are global to the app, so two add-ons that bundle the same library at different versions would clash; prefer libraries that are already in your own namespace, or none.
 
@@ -669,7 +726,7 @@ It is `addons` in the app folder (README § Where your files are), made when Las
 
 **Installing.** Either:
 
-- **Settings → Add-ons → Install add-on…**, and pick the `.jar`. The app checks the jar the way it checks it at startup (it can be read, has a valid descriptor for API 1 with known platforms, and bundles neither Clojure nor Laser Show), then copies it into the folder as `<name>.jar.new`. The notice says "Installed Acme Nova output 0.3.0. Restart Laser Show to load it." ("Replaced …" when a jar of that name is already there), and Settings lists it as "Installed, loads at next start". A jar it refuses is not copied, and the notice says why ("Could not install acme-nova.jar: Unknown platform :beos");
+- **Settings → Add-ons → Install add-on…**, and pick the `.jar`. The app checks the jar the way it checks it at startup (it can be read, has a valid descriptor with known platforms, and bundles neither Clojure nor Laser Show), then copies it into the folder as `<name>.jar.new`. The notice says "Installed Acme Nova output 0.3.0. Restart Laser Show to load it." ("Replaced …" when a jar of that name is already there), and Settings lists it as "Installed, loads at next start". A jar it refuses is not copied, and the notice says why ("Could not install acme-nova.jar: Unknown platform :beos");
 - or quit Laser Show and copy the `.jar` into the folder yourself.
 
 Then **restart Laser Show**: add-ons only load at startup. At the start, each `<name>.jar.new` first replaces its `<name>.jar` (a loaded jar can't be replaced while the app runs on Windows, which is why Install writes `.new`), then the jars load in file-name order.
@@ -695,8 +752,7 @@ The reasons a jar fails, in the order they are checked:
 | The jar can't be read | `Can't read acme-nova.jar: zip END header not found` |
 | No descriptor | `No laser-show-addon.edn in acme-nova.jar` |
 | The descriptor isn't EDN, or is empty | `Can't read laser-show-addon.edn in acme-nova.jar: …`, `Bad laser-show-addon.edn in acme-nova.jar: it is empty` |
-| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:api` that isn't a positive integer, `:drivers` that isn't a vector of qualified symbols, `:platforms` that isn't a vector) |
-| Another API | `Built for output API 2; this app has API 1` |
+| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, `:platforms` that isn't a vector) |
 | An unknown platform | `Unknown platform :beos` |
 | It bundles Clojure or Laser Show | see §4.4 |
 | Its `:id` already loaded | `Add-on :acme/nova-bridge is already loaded from …/acme-nova-old.jar` |
@@ -706,7 +762,7 @@ The reasons a jar fails, in the order they are checked:
 | A driver id that is taken | `Driver id :acme/nova is already taken by :other/addon`, `Driver id :idn is already taken by a built-in driver`, `Driver id :acme/nova appears twice in this add-on` |
 | A `.jar.new` that can't replace its jar | `Can't install acme-nova.jar.new: …` (the old jar loads) |
 
-Until the alpha, API 1 can still change outright, and an add-on built against an earlier API 1 fails with what no longer fits: a var the API no longer has is a namespace that throws while it loads (`Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`), and a key the contract now needs is a driver that breaks it (`Driver :acme/nova: missing :fields`).
+An add-on built against an older output API fails with one of these reasons: a var the API no longer has is a namespace that throws while it loads (`Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`), and a key the contract now needs is a driver that breaks it (`Driver :acme/nova: missing :fields`).
 
 A failed or skipped add-on never stops the app from starting, and never stops the other add-ons from loading. The app's log has the same lines, and each loaded add-on's load time.
 

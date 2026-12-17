@@ -1,0 +1,31 @@
+{:type :effects-cell,
+ :name "Violet White",
+ :data
+ {:name "Violet White",
+  :items
+  [{:id #uuid "1ff226a8-d588-3630-a99a-211b41739ba7",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.5019607843137255, :green 0.0, :blue 1.0},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :step,
+       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+      {:position 0.5,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}
+      {:position 1.0,
+       :interpolation :step,
+       :params {:red 1.0, :green 1.0, :blue 1.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

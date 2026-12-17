@@ -6,7 +6,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.quantize :as quantize]
@@ -81,7 +81,7 @@
   [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
   (let [[bbs timecode] (readout-texts cue cursor-beat global-bpm)
         approx? (nil? (cue-timing/tempo (:timeline/tempo-bpm cue)))
-        {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
+        {:keys [session-id count-in-at]} (fx/sub-ctx context timeline-subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-readout!
      :desc {:fx/type :h-box
@@ -134,7 +134,7 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text tooltip]} (fx/sub-ctx context subs/timecode-chip)]
+  (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "timeline-mtc-chip"
      :style-class ["label" "tl-mtc-chip" (str "tl-mtc-" (name state))]
@@ -250,8 +250,14 @@
           :tooltip {:fx/type :tooltip :text "The controls that don't fit"}
           :items (overflow-items units)}})
 
+(defn- chase-tooltip
+  [context cue]
+  (if (playback/chases-djlink? cue)
+    "Follows the CDJs"
+    (fx/sub-ctx context timeline-subs/timecode-tip)))
+
 (defn- toolbar-units
-  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
+  [{:keys [fx/context show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
            cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
@@ -259,9 +265,8 @@
         locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         bpm-text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))
         playing? (= :playing transport)
-        cdj? (playback/chases-djlink? cue)
         chasing? (playback/chases? cue)
-        chase-tip (if cdj? "Follows the CDJs" "Following MIDI timecode")
+        chase-tip (when chasing? (chase-tooltip context cue))
         time-ruler? (= :time (:mode ruler-opts))
         lock-tempo {:event/type :timeline/apply-op :show-id show-id
                     :op {:op :set-tempo :bpm (when-not locked global-bpm)}}

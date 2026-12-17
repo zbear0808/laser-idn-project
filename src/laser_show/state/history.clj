@@ -299,7 +299,6 @@
         restored-config (merge (:config state) (apply dissoc config prefs-config-keys))]
     (-> state
         (assoc :config restored-config)
-        (assoc-in [:grid :size] (:size grid))
         (assoc-in [:grid :column-targets] (:column-targets grid))
         (assoc-in [:grid :cues] (:cues grid))
         (assoc-in [:grid :effects] (:effects grid))

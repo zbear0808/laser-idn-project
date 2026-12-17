@@ -2,10 +2,11 @@
   "The gamepad input switch."
   (:require [cljfx.api :as fx]
             [laser-show.css.core :as css]
-            [laser-show.subs :as subs]))
+            [laser-show.subs.input :as input-subs]
+            [laser-show.views.components.applied-value :as applied-value]))
 
 (defn gamepad-settings-section [{:keys [fx/context]}]
-  (let [enabled? (fx/sub-ctx context subs/gamepad-enabled?)]
+  (let [enabled? (fx/sub-ctx context input-subs/gamepad-enabled?)]
     {:fx/type :v-box
      :id "gamepad-settings"
      :style-class "card"
@@ -17,10 +18,13 @@
                  :alignment :center-left
                  :children [{:fx/type :label :text "Gamepad" :style-class "header-primary"}
                             {:fx/type :region :h-box/hgrow :always}
-                            {:fx/type :check-box
-                             :id "gamepad-enabled"
-                             :text "Enable gamepad input"
-                             :style (str "-fx-text-fill: " (css/text-secondary) ";")
-                             :selected enabled?
-                             :tooltip {:fx/type :tooltip :text "Off: the app stops reading gamepads, and any held button lets go."}
-                             :on-action {:event/type (if enabled? :input/gamepad-disable :input/gamepad-enable)}}]}]}))
+                            {:fx/type applied-value/applied-control
+                             :property :selected
+                             :address [:backend :input :gamepad :enabled?]
+                             :value (boolean enabled?)
+                             :on-change (fn [on?] {:event/type (if on? :input/gamepad-enable :input/gamepad-disable)})
+                             :desc {:fx/type :check-box
+                                    :id "gamepad-enabled"
+                                    :text "Enable gamepad input"
+                                    :style (str "-fx-text-fill: " (css/text-secondary) ";")
+                                    :tooltip {:fx/type :tooltip :text "Off: the app stops reading gamepads, and any held button lets go."}}}]}]}))

@@ -25,7 +25,7 @@
 
 (def ^:const beats-per-bar
   "Beats in a bar, counted from beat 0: the timeline's ruler, the beat
-   squares, a pattern pad's bar step, Record's count-in and the step grid's
+   squares, Record's count-in and the step grid's
    bar marks."
   4)
 
@@ -44,14 +44,29 @@
       (when (Double/isFinite d)
         (if (instance? Double x) x d)))))
 
+(defn finite-or
+  "x as a double when it is a finite number, else default: (or (finite x)
+   default) with nothing boxed, for a read on every tick."
+  ^double [x ^double default]
+  (if (number? x)
+    (let [d (double x)]
+      (if (Double/isFinite d) d default))
+    default))
+
 (defn finite-in
   "x clamped to [lo, hi] (Math/clamp) when it is a finite number, else
    default (not clamped): how a saved or asked-for number with a range is
-   read."
+   read. Nothing is boxed."
   ^double [x ^double lo ^double hi ^double default]
-  (if-let [v (finite x)]
-    (Math/clamp (double v) lo hi)
-    default))
+  (let [d (finite-or x Double/NaN)]
+    (if (Double/isNaN d)
+      default
+      (Math/clamp d lo hi))))
+
+(defn finite-in-spec
+  "x read as finite-in reads it, by a param spec's :min, :max and :default."
+  ^double [x {:keys [min max default]}]
+  (finite-in x (double min) (double max) (double default)))
 
 (defn positive
   "x as a double when it is a finite number above 0, else nil."
@@ -266,12 +281,19 @@
              playback
              (dissoc (:active-cues playback) cell)))
 
+(defn let-go-all
+  "playback with every intent let go (a chased one stopped for its episode)
+   and the transport stopped: E-STOP's."
+  [playback]
+  (-> (let-go-of-held playback nil)
+      (assoc :playing? false :active-cell nil)))
+
 (defn activate-cue
-  "playback with cell's run-id started (opts :start-beat :decay-beats :hold? :at-global-beat
-   :dark?) and :playing? set, a stopped transport's held intents let go (a chased one stopped
-   for its episode); :dark? (BLACKOUT): it joins the held ones and :playing? stays."
-  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark?]}]
-  (-> (if (or dark? (true? (:playing? playback)))
+  "playback with cell's run-id started (opts :start-beat :decay-beats :hold? :at-global-beat :dark?
+   :resume?) and :playing? set, a stopped transport's held intents let go (a chased one stopped for its
+   episode); :dark? (E-STOP): it joins them and :playing? stays; :resume? (BLACKOUT): they play with it."
+  [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark? resume?]}]
+  (-> (if (or dark? resume? (true? (:playing? playback)))
         playback
         (let-go-of-held playback cell))
       (assoc-in [:active-cues cell] (cond-> {:run run-id}

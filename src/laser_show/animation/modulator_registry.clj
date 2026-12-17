@@ -41,6 +41,10 @@
   [params]
   (u/filter-vals (u/map-into :key :default params) some?))
 
+(defn- param-knob-fields
+  [params]
+  (not-empty (into [] (comp (filter :knob?) (map :key)) params)))
+
 (defn register-modulator!
   "Register modulator {:id :name :icon|:icon-name :category :evaluator :params},
    optional :icon-style (:solid) :per-point? :retrigger? :description, its
@@ -68,7 +72,9 @@
                                       :per-point? per-point?
                                       :retrigger? retrigger?)
                          icon-style (assoc :icon-style icon-style))]
-    (swap! !modulators assoc id (vary-meta full-modulator assoc ::defaults (param-defaults params)))
+    (swap! !modulators assoc id (vary-meta full-modulator assoc
+                                           ::defaults (param-defaults params)
+                                           ::knob-fields (param-knob-fields params)))
     full-modulator))
 
 (defn get-modulator
@@ -102,6 +108,13 @@
   [id]
   (::defaults (meta (get @!modulators id))))
 
+(defn knob-fields
+  "[key …] of a modulator type's settings that may follow a knob or a time
+   wave (:knob? true), as cached when it was registered; nil for none or a
+   type not registered."
+  [id]
+  (::knob-fields (meta (get @!modulators id))))
+
 (defn valid-modulator-type?
   "Check if the given id is a registered modulator type."
   [id]
@@ -117,15 +130,27 @@
        (contains? value :type)
        (keyword? (:type value))))
 
+(declare get-static-value)
+
+(defn- static-field
+  [v]
+  (if (map? v)
+    (let [s (get-static-value v nil)]
+      (when (number? s) s))
+    v))
+
 (defn get-static-value
   "value's static value: a modulator's :value, else the midpoint of its
-   :min and :max, else default, else 0.0; any other value as it is."
+   :min and :max (a knob in either at its own static value), else default,
+   else 0.0; any other value as it is."
   [value default]
   (if (modulated? value)
-    (let [{:keys [min max value]} value]
+    (let [{:keys [min max value]} value
+          lo (static-field min)
+          hi (static-field max)]
       (or value
-          (when (and min max)
-            (/ (+ (double min) (double max)) 2.0))
+          (when (and (number? lo) (number? hi))
+            (/ (+ (double lo) (double hi)) 2.0))
           default
           0.0))
     (or value default 0.0)))

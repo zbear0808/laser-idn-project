@@ -1,20 +1,19 @@
 (ns laser-show.animation.chain-paths
   "Where each chain domain keeps its items in app state, and its editor's UI
    state. Pure."
-  (:require [laser-show.state.grid :as grid]
-            [laser-show.timeline.shows :as shows]))
+  (:require [laser-show.timeline.shows :as shows]))
 
 (defn chain-config
   "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain at
    entity-key: an effect cell's id, a cue's id, a projector, or inside a cue
-   by playback key (:timeline-items, :timeline-tracks, :cue-zone-patterns)."
+   by playback key (:timeline-items, :timeline-tracks, :cue-reroutes)."
   [domain entity-key]
   (let [base-path (case domain
-                    (:timeline-items :timeline-tracks :cue-zone-patterns) (shows/cue-path entity-key)
+                    (:timeline-items :timeline-tracks :cue-reroutes) (shows/cue-path entity-key)
                     [:chains domain entity-key])]
     {:items-path (conj base-path (case domain
                                    :timeline-tracks :tracks
-                                   :cue-zone-patterns :zone-patterns
+                                   :cue-reroutes :reroutes
                                    :items))
      :metadata-path base-path
      :ui-path (case domain
@@ -23,7 +22,7 @@
                 :projector-effects [:ui :projector-effect-ui-state entity-key]
                 :timeline-items [:ui :dialogs :timeline-cue-editor :effect-ui :items]
                 :timeline-tracks [:ui :dialogs :timeline-cue-editor :effect-ui :tracks]
-                :cue-zone-patterns [:ui :dialogs :zone-pattern-editor])
+                :cue-reroutes [:ui :dialogs :reroute-editor])
      :domain domain
      :entity-key entity-key}))
 
@@ -34,13 +33,3 @@
   [domain entity-key]
   (when (#{:timeline-items :timeline-tracks} domain)
     (shows/key-show-id entity-key)))
-
-(defn zone-pattern-items-path
-  "The vector a step grid looks its zone pattern up in: a cue's
-   :zone-patterns for :cue-zone-patterns, an effects cell's :items for
-   :effect-chains; nil for any other domain or entity-key shape."
-  [domain entity-key]
-  (when (or (and (= :effect-chains domain) (uuid? entity-key))
-            (and (= :cue-zone-patterns domain)
-                 (or (grid/cue-key? entity-key) (shows/play-key? entity-key))))
-    (:items-path (chain-config domain entity-key))))

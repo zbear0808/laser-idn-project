@@ -7,10 +7,13 @@
    every cue, effect and preview reference to it (routing.refs)."
   (:require [clojure.string :as str]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
+            [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]))
 
 (defn- handle-zone-groups-select
@@ -30,12 +33,11 @@
   [{:keys [state]}]
   {:state (-> state
               (update-in [:ui :dialogs :zone-group-editor] merge
-                         {:open? true
-                          :editing? false
-                          :group-id nil
-                          :name ""
-                          :description ""
-                          :color "#808080"}))})
+                         (assoc domains/new-zone-group
+                                :open? true
+                                :editing? false
+                                :group-id nil
+                                :name "")))})
 
 (defn unique-group-id
   "A new group's id from its name: :group- and the name lower-cased, each run
@@ -51,18 +53,24 @@
          (remove taken?)
          first)))
 
+(defn- saved-fields
+  [state editing?]
+  (let [{:keys [open? name] :as fields} (get-in state [:ui :dialogs :zone-group-editor])]
+    (when (and open? (= editing? (:editing? fields)) (not (str/blank? name)))
+      fields)))
+
 (defn- handle-zone-groups-create-new
-  [{:keys [name description color state]
-    :or {description "" color "#808080"}}]
-  (let [group-id (unique-group-id state name)
-        new-group {:id group-id
-                   :name name
-                   :description description
-                   :color color}]
-    {:state (-> state
-                (assoc-in [:zone-groups group-id] new-group)
-                (assoc-in [:zone-group-ui :selected-group] group-id)
-                (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}))
+  [{:keys [state]}]
+  (if-let [{:keys [name] :as fields} (saved-fields state false)]
+    (let [group-id (unique-group-id state name)
+          new-group (merge domains/new-zone-group
+                           (select-keys fields [:description :color])
+                           {:id group-id :name name})]
+      {:state (-> state
+                  (assoc-in [:zone-groups group-id] new-group)
+                  (assoc-in [:zone-group-ui :selected-group] group-id)
+                  (assoc-in [:ui :dialogs :zone-group-editor :open?] false))})
+    {:state state}))
 
 (defn- strip-membership
   [state group-id]
@@ -77,9 +85,6 @@
     (-> state
         (update :projectors strip)
         (update :virtual-projectors strip))))
-
-(defn- plural [n one many]
-  (str n " " (if (= 1 n) one many)))
 
 (defn cue-list-text
   "The cues as their cells and names, \"A1 Intro · C2 Drop\": at most six, then
@@ -110,20 +115,6 @@
    :label "Replace references with:"
    :options (retarget-options state ref)})
 
-(defn owners-text
-  "\"2 cues\", \"1 effect cell\", \"2 cues and 1 effect cell\", \"2 cues, 1
-   effect cell and 1 show\": the cues, the effect cells and the shows that
-   store a reference; nil for none."
-  ([cue-count cell-count]
-   (owners-text cue-count cell-count 0))
-  ([cue-count cell-count show-count]
-   (let [parts (cond-> []
-                 (pos? cue-count) (conj (plural cue-count "cue" "cues"))
-                 (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
-                 (pos? show-count) (conj (plural show-count "show" "shows")))]
-     (when (seq parts)
-       (u/and-list parts)))))
-
 (defn ref-users
   "[cues cells shows]: the sorted sets of grid cells, effect cells and show
    ids whose content names ref (routing.refs' cues-using and the rest)."
@@ -141,8 +132,8 @@
   ([cue-count cell-count show-count]
    (let [n (+ cue-count cell-count show-count)]
      (cond
-       (pos? cell-count) (str (owners-text cue-count cell-count show-count) (if (= 1 n) " refers" " refer") " to it.")
-       (pos? n) (str (owners-text cue-count 0 show-count) (if (= 1 n) " is" " are") " pinned to it.")))))
+       (pos? cell-count) (str (phrases/owners-text cue-count cell-count show-count) (if (= 1 n) " refers" " refer") " to it.")
+       (pos? n) (str (phrases/owners-text cue-count 0 show-count) (if (= 1 n) " is" " are") " pinned to it.")))))
 
 (defn replaced-text
   "What a notice says became of the references owners had to a group or
@@ -150,7 +141,7 @@
    \"… stay pinned to it: they draw nowhere\", for nil \"… cleared\"."
   [state owners target]
   (case target
-    nil (str "references in " owners " cleared: targets inherit, patterns drop it")
+    nil (str "references in " owners " cleared: targets inherit, steps and Reroutes drop it")
     :keep (str "references in " owners " stay pinned to it: they draw nowhere")
     (str "references in " owners " now name " (rig/ref-name state target))))
 
@@ -162,14 +153,14 @@
 (defn- uses-text
   [cue-count cell-count show-count cols default? outputs]
   (let [parts (cond-> []
-                (pos? cue-count) (conj (plural cue-count "cue" "cues"))
-                (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
-                (pos? show-count) (conj (plural show-count "show" "shows"))
+                (pos? cue-count) (conj (phrases/count-text cue-count "cue" "cues"))
+                (pos? cell-count) (conj (phrases/count-text cell-count "effect cell" "effect cells"))
+                (pos? show-count) (conj (phrases/count-text show-count "show" "shows"))
                 (seq cols) (conj (if (next cols)
                                    (str "columns " (u/and-list (map #(str (inc %)) cols)))
                                    (str "column " (inc (first cols)))))
                 default? (conj "the show default")
-                (pos? outputs) (conj (plural outputs "projector" "projectors")))
+                (pos? outputs) (conj (phrases/count-text outputs "projector" "projectors")))
         one? (and (= 1 (count parts))
                   (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 outputs)))]
     (if (empty? parts)
@@ -221,7 +212,7 @@
   (if (or (contains? built-in-groups group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [target (retarget-value state group-id event)
-          owners (apply owners-text (map count (ref-users state group-id)))
+          owners (apply phrases/owners-text (map count (ref-users state group-id)))
           deleted-name (rig/ref-name state group-id)
           selected (get-in state [:zone-group-ui :selected-group])
           new-state (-> state
@@ -231,7 +222,7 @@
                         (assoc-in [:zone-group-ui :selected-group] (when-not (= selected group-id) selected)))
           notice (str "Deleted " deleted-name
                       (when owners (str " · " (replaced-text state owners target))))]
-      (h/show-notice new-state notice :info))))
+      (notice/show-notice new-state notice :info))))
 
 (defn- handle-zone-groups-edit
   [{:keys [group-id state]}]
@@ -244,19 +235,18 @@
                               :editing? true
                               :group-id group-id
                               :name (:name group "")
-                              :description (:description group "")
-                              :color (:color group "#808080")}))})))
+                              :description (:description group (:description domains/new-zone-group))
+                              :color (:color group (:color domains/new-zone-group))}))})))
 
 (defn- handle-zone-groups-save-edit
-  [{:keys [group-id name description color state]}]
-  (if (rig/derived-ref? group-id)
-    {:state state}
-    {:state (-> state
-                (update-in [:zone-groups group-id] merge
-                           {:name name
-                            :description description
-                            :color color})
-                (assoc-in [:ui :dialogs :zone-group-editor :open?] false))}))
+  [{:keys [state]}]
+  (let [{:keys [group-id] :as fields} (saved-fields state true)
+        close #(assoc-in % [:ui :dialogs :zone-group-editor :open?] false)]
+    (cond
+      (contains? (:zone-groups state) group-id)
+      {:state (close (update-in state [:zone-groups group-id] merge (select-keys fields [:name :description :color])))}
+      fields {:state (close state)}
+      :else {:state state})))
 
 (defn- handle-zone-groups-set-editor-color
   [{:keys [color state]}]

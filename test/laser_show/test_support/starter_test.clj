@@ -118,7 +118,7 @@
       (is (= 8 (count cues)))
       (is (not-any? #(contains? % :target) (vals cues)))
       (is (not-any? #(contains? % :target) (mapcat :items (vals cues))))
-      (is (= #{:all} (into #{} (mapcat #(keys (frame-service/generate-frames-by-zone % {:effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0})))
+      (is (= #{:all} (into #{} (mapcat #(keys (frame-service/generate-frames-by-zone % {:effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0} {})))
                            (vals cues)))
           "they all draw on All"))))
 

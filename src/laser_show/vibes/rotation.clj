@@ -3,7 +3,8 @@
    :armed, and moves to the next at a phrase gap or a FLASH release; a VIBE
    hold locks it. Pure: the show clock asks due each tick and reports it at
    most every report-interval-ms; the engine asks again before it acts."
-  (:require [laser-show.vibes.library :as library]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.vibes.library :as library]))
 
 (def ^:private defaults (get-in library/empty-library [:settings :rotation]))
 
@@ -18,8 +19,7 @@
 
 (defn- setting
   ^double [rotation-settings k]
-  (let [v (get rotation-settings k)]
-    (if (and (number? v) (Double/isFinite (double v))) (double v) (double (get defaults k)))))
+  (cue-timing/finite-or (get rotation-settings k) (get defaults k)))
 
 (defn seconds
   "How long a vibe plays before the rotation is armed, in seconds."
@@ -36,10 +36,11 @@
 
 (defn- turning?
   [state]
-  (let [{:keys [current entered-at rotation blackout?]} (:vibe-runtime state)
+  (let [{:keys [current entered-at rotation estop? blackout?]} (:vibe-runtime state)
         vibes (-> state :config :vibes)]
     (and (some? current)
          (number? entered-at)
+         (not estop?)
          (not blackout?)
          (not (identical? :locked rotation))
          (some? (get (:library vibes) current))

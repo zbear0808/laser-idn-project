@@ -1,0 +1,352 @@
+{:type :effects-cell,
+ :name "Hopping",
+ :data
+ {:name "Hopping",
+  :items
+  [{:id #uuid "6e226800-9336-3c76-8103-7be9cf9e1f99",
+    :type :effect,
+    :effect-id :scale,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x-scale 0.5, :y-scale 0.5, :uniform? false, :smart? false}}
+   {:id #uuid "d35a191c-e647-3730-b2de-552cc69ae93d",
+    :type :effect,
+    :effect-id :rotation,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:angle 0.0},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0, :interpolation :linear, :params {:angle 0.0}}
+      {:position 0.015625,
+       :interpolation :linear,
+       :params {:angle 11.162109375}}
+      {:position 0.03125,
+       :interpolation :linear,
+       :params {:angle 22.1484375}}
+      {:position 0.046875,
+       :interpolation :linear,
+       :params {:angle 32.958984375}}
+      {:position 0.0625,
+       :interpolation :linear,
+       :params {:angle 43.59375}}
+      {:position 0.078125,
+       :interpolation :linear,
+       :params {:angle 54.052734375}}
+      {:position 0.09375,
+       :interpolation :linear,
+       :params {:angle 64.3359375}}
+      {:position 0.109375,
+       :interpolation :linear,
+       :params {:angle 74.443359375}}
+      {:position 0.125,
+       :interpolation :linear,
+       :params {:angle 84.375}}
+      {:position 0.140625,
+       :interpolation :linear,
+       :params {:angle 94.130859375}}
+      {:position 0.15625,
+       :interpolation :linear,
+       :params {:angle 103.7109375}}
+      {:position 0.171875,
+       :interpolation :linear,
+       :params {:angle 113.115234375}}
+      {:position 0.1875,
+       :interpolation :linear,
+       :params {:angle 122.34375}}
+      {:position 0.203125,
+       :interpolation :linear,
+       :params {:angle 131.396484375}}
+      {:position 0.21875,
+       :interpolation :linear,
+       :params {:angle 140.2734375}}
+      {:position 0.234375,
+       :interpolation :linear,
+       :params {:angle 148.974609375}}
+      {:position 0.25, :interpolation :linear, :params {:angle 157.5}}
+      {:position 0.265625,
+       :interpolation :linear,
+       :params {:angle 165.849609375}}
+      {:position 0.28125,
+       :interpolation :linear,
+       :params {:angle 174.0234375}}
+      {:position 0.296875,
+       :interpolation :linear,
+       :params {:angle 182.021484375}}
+      {:position 0.3125,
+       :interpolation :linear,
+       :params {:angle 189.84375}}
+      {:position 0.328125,
+       :interpolation :linear,
+       :params {:angle 197.490234375}}
+      {:position 0.34375,
+       :interpolation :linear,
+       :params {:angle 204.9609375}}
+      {:position 0.359375,
+       :interpolation :linear,
+       :params {:angle 212.255859375}}
+      {:position 0.375,
+       :interpolation :linear,
+       :params {:angle 219.375}}
+      {:position 0.390625,
+       :interpolation :linear,
+       :params {:angle 226.318359375}}
+      {:position 0.40625,
+       :interpolation :linear,
+       :params {:angle 233.0859375}}
+      {:position 0.421875,
+       :interpolation :linear,
+       :params {:angle 239.677734375}}
+      {:position 0.4375,
+       :interpolation :linear,
+       :params {:angle 246.09375}}
+      {:position 0.453125,
+       :interpolation :linear,
+       :params {:angle 252.333984375}}
+      {:position 0.46875,
+       :interpolation :linear,
+       :params {:angle 258.3984375}}
+      {:position 0.484375,
+       :interpolation :linear,
+       :params {:angle 264.287109375}}
+      {:position 0.499999999,
+       :interpolation :linear,
+       :params {:angle 269.99999963999994}}
+      {:position 0.5, :interpolation :linear, :params {:angle 270.0}}
+      {:position 0.515625,
+       :interpolation :linear,
+       :params {:angle 275.537109375}}
+      {:position 0.53125,
+       :interpolation :linear,
+       :params {:angle 280.8984375}}
+      {:position 0.546875,
+       :interpolation :linear,
+       :params {:angle 286.083984375}}
+      {:position 0.5625,
+       :interpolation :linear,
+       :params {:angle 291.09375}}
+      {:position 0.578125,
+       :interpolation :linear,
+       :params {:angle 295.927734375}}
+      {:position 0.59375,
+       :interpolation :linear,
+       :params {:angle 300.5859375}}
+      {:position 0.609375,
+       :interpolation :linear,
+       :params {:angle 305.068359375}}
+      {:position 0.625,
+       :interpolation :linear,
+       :params {:angle 309.375}}
+      {:position 0.640625,
+       :interpolation :linear,
+       :params {:angle 313.505859375}}
+      {:position 0.65625,
+       :interpolation :linear,
+       :params {:angle 317.4609375}}
+      {:position 0.671875,
+       :interpolation :linear,
+       :params {:angle 321.240234375}}
+      {:position 0.6875,
+       :interpolation :linear,
+       :params {:angle 324.84375}}
+      {:position 0.703125,
+       :interpolation :linear,
+       :params {:angle 328.271484375}}
+      {:position 0.71875,
+       :interpolation :linear,
+       :params {:angle 331.5234375}}
+      {:position 0.734375,
+       :interpolation :linear,
+       :params {:angle 334.599609375}}
+      {:position 0.75, :interpolation :linear, :params {:angle 337.5}}
+      {:position 0.765625,
+       :interpolation :linear,
+       :params {:angle 340.224609375}}
+      {:position 0.78125,
+       :interpolation :linear,
+       :params {:angle 342.7734375}}
+      {:position 0.796875,
+       :interpolation :linear,
+       :params {:angle 345.146484375}}
+      {:position 0.8125,
+       :interpolation :linear,
+       :params {:angle 347.34375}}
+      {:position 0.828125,
+       :interpolation :linear,
+       :params {:angle 349.365234375}}
+      {:position 0.84375,
+       :interpolation :linear,
+       :params {:angle 351.2109375}}
+      {:position 0.859375,
+       :interpolation :linear,
+       :params {:angle 352.880859375}}
+      {:position 0.875,
+       :interpolation :linear,
+       :params {:angle 354.375}}
+      {:position 0.890625,
+       :interpolation :linear,
+       :params {:angle 355.693359375}}
+      {:position 0.90625,
+       :interpolation :linear,
+       :params {:angle 356.8359375}}
+      {:position 0.921875,
+       :interpolation :linear,
+       :params {:angle 357.802734375}}
+      {:position 0.9375,
+       :interpolation :linear,
+       :params {:angle 358.59375}}
+      {:position 0.953125,
+       :interpolation :linear,
+       :params {:angle 359.208984375}}
+      {:position 0.96875,
+       :interpolation :linear,
+       :params {:angle 359.6484375}}
+      {:position 0.984375,
+       :interpolation :linear,
+       :params {:angle 359.912109375}}
+      {:position 0.999999999,
+       :interpolation :linear,
+       :params {:angle 360.0}}
+      {:position 1.0, :interpolation :linear, :params {:angle 0.0}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :time}}
+   {:id #uuid "6ede3ea4-7ad1-3d6a-ba4d-61094beed866",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:x 0.0, :y -0.6},
+    :keyframe-modulator
+    {:repeats 1.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.6}}
+      {:position 0.009375,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.4546875}}
+      {:position 0.01875,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.31875}}
+      {:position 0.028124999999999997,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.1921875}}
+      {:position 0.0375,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.075}}
+      {:position 0.046875,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.0328125}}
+      {:position 0.056249999999999994,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.13125}}
+      {:position 0.065625,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.2203125}}
+      {:position 0.075,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.3}}
+      {:position 0.08437499999999999,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.3703125}}
+      {:position 0.09375,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.43125}}
+      {:position 0.103125,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.4828125}}
+      {:position 0.11249999999999999,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.525}}
+      {:position 0.121875,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.5578125}}
+      {:position 0.13125,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.58125}}
+      {:position 0.140625,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.5953125}}
+      {:position 0.15,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.6}}
+      {:position 0.203125,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.5953125}}
+      {:position 0.25625,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.58125}}
+      {:position 0.30937499999999996,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.5578125}}
+      {:position 0.3625,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.525}}
+      {:position 0.415625,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.4828125}}
+      {:position 0.46875,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.43125}}
+      {:position 0.521875,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.3703125}}
+      {:position 0.575,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.3}}
+      {:position 0.6281249999999999,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.2203125}}
+      {:position 0.68125,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.13125}}
+      {:position 0.734375,
+       :interpolation :linear,
+       :params {:x 0.0, :y 0.0328125}}
+      {:position 0.7875,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.075}}
+      {:position 0.840625,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.1921875}}
+      {:position 0.89375,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.31875}}
+      {:position 0.946875,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.4546875}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:x 0.0, :y -0.6}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :time}}
+   {:id #uuid "9bf90c04-1cf7-3ccc-8bb9-71c6827f7f8c",
+    :type :effect,
+    :effect-id :translate,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x
+     {:type :triangle,
+      :min 0.6,
+      :max -0.6,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y 0.0}}]}}

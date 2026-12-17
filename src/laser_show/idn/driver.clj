@@ -9,7 +9,8 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.idn.stream :as stream])
+            [laser-show.idn.stream :as stream]
+            [laser-show.output.fields :as fields])
   (:import [java.net DatagramSocket InetAddress]))
 
 (def ^:const DEFAULT_CHANNEL_ID 0)
@@ -161,12 +162,12 @@
    :short-name "IDN"
    :transport :network
    :fields [{:key :host :label "Host" :type :host :required? true}
-            {:key :port :label "Port" :type :int :min 1 :max 65535 :default stream/IDN_PORT}
+            (assoc fields/port :default stream/IDN_PORT)
             {:key :service-id :label "Service" :type :int :min 0 :max 255 :default 0}]
    :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))
-   :send-frame! (fn [session frame] (send-frame! session frame))
+   :send-frame! (fn [session frame _ctx] (send-frame! session frame))
    :close! (fn [session] (close! session))
    :on-error (fn [session throwable] (on-error session throwable))
    :describe (fn [config] (describe config))})

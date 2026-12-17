@@ -6,7 +6,7 @@
    :input/learn-captured or :input/learn-ended; retired, it sends nothing."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.store :as store]
             [laser-show.input.events :as input-events]
             [laser-show.input.router :as router]))
 
@@ -53,7 +53,7 @@
    store key's first value (0..1), store-key the first that moved
    fader-travel from it, else nil."
   [seen event]
-  (let [ks (input-mapper/store-keys event)]
+  (let [ks (store/store-keys event)]
     (if (empty? ks)
       {:seen seen :store-key nil}
       (let [v (Math/clamp (double (:value event)) 0.0 1.0)

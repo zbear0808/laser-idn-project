@@ -13,7 +13,7 @@
 (defn read-config
   "The config at path: :paths (each linted path's origin), :config-dir, the
   roots (:roots, :root-namespaces, :root-macros, :api-namespaces), and :keep,
-  :keep-regex and :keep-public, each with the reason it stays."
+  :keep-regex, :keep-public and :staged, each with the reason it stays."
   [path]
   (edn/read-string (slurp path)))
 
@@ -103,10 +103,13 @@
           held
           (or (held-by u) (load-id (:from u))))))))
 
+(def ^:private type-defs
+  '#{clojure.core/deftype clojure.core/defrecord})
+
 (defn graph
-  "The graph of analysis a over the files under root: :nodes by id, :edges
-  sorted by from and to (kinds, origin, sites), and :roots: :main (the
-  config's :roots), :app and each origin's but src."
+  "The graph of analysis a under root: :nodes by id, :edges sorted by from
+  and to (kinds, origin, sites), and :roots (:main, :app, each origin's but
+  src). A type's constructors reach the type, which holds its methods' uses."
   [root config a]
   (let [rel #(relative root %)
         origin #(origin-of (:paths config) (rel %))
@@ -141,7 +144,13 @@
                      :when (load-nodes (load-id (:to u)))]
                  (site u (load-id (:from u)) (load-id (:to u)) :require))
                (for [[id n] var-nodes]
-                 {:from id :to (load-id (:ns n)) :kind :in-ns :file (:file n) :line (:line n)}))
+                 {:from id :to (load-id (:ns n)) :kind :in-ns :file (:file n) :line (:line n)})
+               (for [[_ n] var-nodes
+                     :when (type-defs (:defined-by n))
+                     :let [[_ type-name] (re-matches #"(?:map)?->(.+)" (str (:name n)))
+                           t (some->> type-name (var-id (:ns n)))]
+                     :when (var-nodes t)]
+                 {:from (var-id (:ns n) (:name n)) :to t :kind :constructs :file (:file n) :line (:line n)}))
         edges (->> sites
                    (filter #(and (nodes (:from %)) (not= (:from %) (:to %))))
                    (group-by (juxt :from :to))
@@ -167,11 +176,12 @@
 
 (def all-kinds
   "Every kind of edge."
-  #{:call :ref :quoted :require :in-ns})
+  #{:call :ref :quoted :require :in-ns :constructs})
 
 (def use-kinds
-  "The kinds of edge that a var's body or a top-level form makes."
-  #{:call :ref :quoted})
+  "The kinds of edge that a var's body or a top-level form makes, and a
+  type's constructor makes to the type."
+  #{:call :ref :quoted :constructs})
 
 (defn adjacency
   "Each node's successors along g's edges of kinds."
@@ -232,14 +242,10 @@
           (root-classes g))))
 
 (defn- structural? [n]
-  (or (#{'clojure.core/defrecord 'clojure.core/deftype} (:defined-by n))
+  (or (type-defs (:defined-by n))
       (= '-main (:name n))))
 
-(defn dead
-  "The src vars no app root reaches, in file order, as maps of :var, :file,
-  :line, :class (none, dev-only, test-only), :how (direct, transitive) and
-  :test-callers; records' vars and -main are left out."
-  [g]
+(defn- unreached [g]
   (let [nodes (:nodes g)
         adj (adjacency g all-kinds)
         rev (reverse-adjacency g use-kinds)
@@ -254,6 +260,28 @@
        :class (cond (dev id) "dev-only" (tst id) "test-only" :else "none")
        :how (if (some #(= :src (origin-of-node %)) callers) "transitive" "direct")
        :test-callers (count (filter #(= :test (origin-of-node %)) callers))})))
+
+(defn- staged? [config]
+  (let [patterns (map re-pattern (keys (:staged config)))]
+    (fn [{id :var}] (some #(re-matches % (str id)) patterns))))
+
+(defn dead
+  "The src vars no app root reaches, in file order, as maps of :var, :file,
+  :line, :class (none, dev-only, test-only), :how (direct, transitive) and
+  :test-callers; records' vars, -main and what :staged matches are left out."
+  [config g]
+  (remove (staged? config) (unreached g)))
+
+(defn uncalled
+  "dead's rows of class none: src vars no root of any origin reaches."
+  [config g]
+  (filter #(= "none" (:class %)) (dead config g)))
+
+(defn staged
+  "The unreached src vars that config's :staged matches, as dead's maps: code
+  built before its caller, each pattern with the plan step that wires it."
+  [config g]
+  (filter (staged? config) (unreached g)))
 
 (defn internal
   "The public src fns and macros the app reaches that only their own namespace
@@ -372,8 +400,11 @@
                 (with-open [w (io/writer (io/file dir "callgraph.edn"))] (write-edn w g))
                 (when (:dot opts) (spit (io/file dir "callgraph.dot") (->dot g nil)))
                 (println (str "Wrote " (count (:nodes g)) " nodes and " (count (:edges g)) " edges to " (.getPath ^File dir))))
-      "dead" (print-rows (map (juxt :class :how file-line :var :test-callers)
-                              (concat (dead g) (internal (read-config (:config opts)) g))))
+      "dead" (let [config (read-config (:config opts))]
+               (print-rows (map (juxt :class :how file-line :var :test-callers)
+                                (concat (dead config g) (internal config g))))
+               (binding [*out* *err*]
+                 (println (str (count (staged config g)) " staged vars left out (:staged in " (:config opts) ")"))))
       "why" (do (known! g target)
                 (if-let [[c p] (why g target)]
                   (println (str (name c) " root " (str/join "\n  -> " p)))

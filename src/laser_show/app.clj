@@ -35,7 +35,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.input.devices :as devices]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.learn :as learn]

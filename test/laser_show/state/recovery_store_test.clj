@@ -1,5 +1,5 @@
 (ns laser-show.state.recovery-store-test
-  "The show's recovery copy (plans/2026-12-13-show-recovery/01-contract.md § 2):
+  "The show's recovery copy:
    written quiet-ms after the last submit and within max-wait-ms of the first,
    the newest files only; a clear after a write in flight leaves nothing;
    offered at start unless its source was saved since; a declined copy kept,

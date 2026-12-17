@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.menu
-  "Menu commands: File (New, Open, Open Recent, Save, Save As, Exit,
+  "Menu commands: File (New, Open, Open Recent, Open Example, Save, Save As, Exit,
    :project/mark-clean), Edit (Undo, Redo, Copy, Paste, Clear), View (Preview,
    Fullscreen) and Help (docs, About, logging and debug)."
   (:require [clojure.string :as str]
@@ -10,10 +10,13 @@
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
+            [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.grid :as grid-layout]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -41,7 +44,7 @@
 
 (defn- parked-request
   [event]
-  (select-keys event [:event/type :file-path]))
+  (select-keys event [:event/type :file-path :example]))
 
 (defn- ask-first
   [state event]
@@ -106,7 +109,7 @@
   (some? (get-in state [:recording :session])))
 
 (defn- wait-for-recording [state]
-  (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
+  (notice/show-notice state "Stop recording first: the take isn't written yet." :warning))
 
 (defn new-project
   "File > New's effects once nothing waits or asks: state on the default
@@ -116,7 +119,7 @@
   (let [fresh (persistent/default-show-state state contents)]
     (if contents
       {:state fresh}
-      (h/show-notice fresh persistent/default-show-unreadable-text :error))))
+      (notice/show-notice fresh persistent/default-show-unreadable-text :error))))
 
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
@@ -127,6 +130,30 @@
     (do
       (log/info "File > New Project")
       (new-project state @persistent/default-show))))
+
+(defn- handle-file-open-example
+  [{:keys [state example] :as event}]
+  (cond
+    (nil? (examples/example example)) (do (log/error "No example" example) {})
+    (recording-waits? state) (wait-for-recording state)
+    (guard-needed? state event) (ask-first state event)
+    :else
+    (do
+      (log/info "File > Open Example" example)
+      {:example/load {:example example
+                      :on-loaded {:event/type :file/example-loaded}
+                      :on-failed {:event/type :file/example-load-failed}}})))
+
+(defn- handle-file-example-loaded
+  [{:keys [state contents]}]
+  (if (recording-waits? state)
+    (wait-for-recording state)
+    (new-project state contents)))
+
+(defn- handle-file-example-load-failed
+  [{:keys [state example]}]
+  (log/error "Could not read the example" example)
+  (notice/show-notice state (str "Could not open the example " (:name (examples/example example))) :error))
 
 (defn- handle-file-open
   [{:keys [state] :as event}]
@@ -222,7 +249,7 @@
       (if opened
         (do (log/info "Project loaded:" file-path)
             (h/remember-recent (if-let [text (unknown-effects-text opened)]
-                                 (h/show-notice opened text :warning)
+                                 (notice/show-notice opened text :warning)
                                  {:state opened})
                                state file-path))
         {:dispatch {:event/type :file/project-load-failed :file-path file-path :reason reason}}))))
@@ -234,7 +261,7 @@
 (defn- handle-file-project-load-failed
   [{:keys [file-path reason state]}]
   (log/error "Failed to open project:" file-path)
-  (h/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
+  (notice/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
 
 (defn- save-to
   [{:keys [state then]} file-path]
@@ -258,11 +285,11 @@
 (defn- handle-file-save-failed
   [{:keys [state file-path reason]}]
   (log/error "Failed to save project:" file-path)
-  (h/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
+  (notice/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
 
 (defn- handle-project-mark-clean
   [{:keys [state file-path then] :as event}]
-  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (h/current-time-ms event))}
+  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (timing/current-time-ms event))}
                              state file-path)
     then (assoc :dispatch then)))
 
@@ -427,7 +454,7 @@
 
 (defn- handle-help-open-log-folder-failed
   [{:keys [path state]}]
-  (h/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
+  (notice/show-notice state (str "Couldn't open the log folder. It is at " path) :info))
 
 (defn- handle-help-about
   [{:keys [state]}]
@@ -475,8 +502,8 @@
 (defn- handle-help-state-debug-saved
   [{:keys [state path error]}]
   (if path
-    (h/show-notice state (str "State saved to " path) :info)
-    (h/show-notice state (str "Could not save the state: " error) :error)))
+    (notice/show-notice state (str "State saved to " path) :info)
+    (notice/show-notice state (str "Could not save the state: " error) :error)))
 
 (defn handle
   "Dispatch menu events to their handlers.
@@ -488,6 +515,9 @@
     :file/open (handle-file-open event)
     :file/open-result (handle-file-open-result event)
     :file/open-recent (handle-file-open-recent event)
+    :file/open-example (handle-file-open-example event)
+    :file/example-loaded (handle-file-example-loaded event)
+    :file/example-load-failed (handle-file-example-load-failed event)
     :file/recent-refresh (handle-file-recent-refresh event)
     :file/recent-loaded (handle-file-recent-loaded event)
     :file/project-loaded (handle-file-project-loaded event)

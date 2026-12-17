@@ -13,7 +13,7 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
@@ -77,10 +77,9 @@
 (defn- tick
   [state runtime inputs now-ms]
   (let [pulses (show-time/pulse-view runtime)
-        beats (show-time/global-beats runtime)
         global (:global runtime)
         routing (rig/routing (rig/routing-inputs state))
-        zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
+        zone-ctx (zone-remap/routing-ctx routing)
         {:keys [cues] :as rendered} (render state inputs global (show-time/active-runs state runtime) pulses zone-ctx
                                              (:recording runtime))
         composed (frame-service/laser-frames cues routing)]
@@ -116,7 +115,7 @@
            [b & more] (seq (tick-beats beats ms))]
       (when (some? b)
         (let [now-ms (* (double b) ms)
-              runtime (:runtime (show-time/step runtime playing nil now-ms))]
+              runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
           (when (contains? wanted b)
             (f b (tick playing runtime inputs now-ms)))
           (recur runtime more))))))

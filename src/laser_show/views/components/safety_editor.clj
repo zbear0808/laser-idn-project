@@ -13,6 +13,7 @@
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
@@ -246,7 +247,7 @@
                                   :projectors {projector-id projector}}
                                  projector-id)
         asking? (fx/sub-ctx context subs/dialog-open? :confirm)
-        others (filterv #(not= projector-id (:id %)) (fx/sub-ctx context subs/projectors-list))
+        others (filterv #(not= projector-id (:id %)) (fx/sub-ctx context projector-subs/projectors-list))
         full? (>= (count (:blocked zone)) 8)
         never-set? (boolean (and projector (not (rig/zone-set? projector))))]
     {:fx/type :v-box

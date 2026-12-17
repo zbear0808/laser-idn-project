@@ -1,7 +1,6 @@
 (ns laser-show.animation.safety-as-before-test
-  "The pin of the safety stage's clip on primitive locals
-   (plans/2026-12-04-frame-copying §4.3 phase 3 and §8.5, the owner's yes in
-   §11 Q1): apply-safety, intervals and inside? against their copies as they
+  "The pin of the safety stage's clip on primitive locals:
+   apply-safety, intervals and inside? against their copies as they
    were (laser-show.animation.safety-as-before), compared strictly. The same
    class, count and metadata; every number the same bits (.equals: -0.0 is
    not 0.0, NaN is NaN); the same input points kept, by identity; the frame

@@ -5,7 +5,7 @@
    dialog's. :apply writes [:chains :shows] (rekordbox.apply), TS-6 checked;
    the show lock refuses it."
   (:require [clojure.string :as str]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.rekordbox.match :as match]
             [laser-show.rekordbox.timecode :as rtc]
@@ -134,7 +134,7 @@
       (and (contains? event :fx/event) (nil? (:fx/event event))) {:state state}
       (not (or (nil? choice) (#{:new :skip} choice) (and k (contains? (library-shows state) k)))) {:state state}
       (and claimer (not= claimer index))
-      (h/show-notice state (str "Track " (inc claimer) " already has '" (shows/title (get (library-shows state) k))
+      (notice/show-notice state (str "Track " (inc claimer) " already has '" (shows/title (get (library-shows state) k))
                                 "'. A show goes with one track.")
                      :warning)
       :else {:state (assoc-in state (into dialog-path [:rows index :choice]) choice)})))
@@ -160,7 +160,7 @@
         n (count (get-in preview [:timecode :assignments]))]
     (if (str/blank? text)
       {:state state}
-      (assoc (h/show-notice state (str "Offset list copied: " n (if (= 1 n) " track." " tracks.")) :info)
+      (assoc (notice/show-notice state (str "Offset list copied: " n (if (= 1 n) " track." " tracks.")) :info)
              :clipboard/write text))))
 
 (def ^:private timecode-keys [:timeline/tc-start :timeline/chase :timeline/tc-fps])
@@ -214,7 +214,7 @@
                        (reset-dialog false)
                        (assoc-in [:ui :active-tab] :shows)
                        (cond-> (seq chosen) (assoc-in [:ui :shows :selected] chosen)))]
-        (assoc (h/show-notice state' (notice-text (:counts result) refused rows (:scheme timecode))
+        (assoc (notice/show-notice state' (notice-text (:counts result) refused rows (:scheme timecode))
                               (if (seq refused) :warning :info))
                :history/description "Import Set List")))))
 

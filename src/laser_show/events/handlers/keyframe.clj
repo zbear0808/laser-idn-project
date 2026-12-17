@@ -1,17 +1,19 @@
 (ns laser-show.events.handlers.keyframe
   "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
-   :driver :period :time-unit :loop-mode :edge-behavior :normalize?
+   :driver :period :time-unit :loop-mode :edge-behavior :normalize? :repeats
    :selected-keyframe :keyframes [{:position :params}]} drives all its params
    at once. Events find the chain by :domain :entity-key and the effect by
    :effect-path; a colour edit names it by instance."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
+   [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]))
@@ -57,9 +59,10 @@
 
 (defn- normalize-param-value
   [value default]
-  (if (reg/modulated? value)
-    (reg/get-static-value value default)
-    (or value default)))
+  (cond
+    (reg/modulated? value) (reg/get-static-value value default)
+    (nil? value) default
+    :else value))
 
 (defn- normalize-params-for-keyframes
   [params]
@@ -101,11 +104,13 @@
             (update-keyframe-modulator config effect-path assoc :enabled? enabled?))))))
 
 (defn handle-update-setting
-  "Update a single keyframe modulator setting.
-   setting-key is one of :period, :time-unit, :loop-mode."
+  "Sets one keyframe modulator setting (:period, :time-unit, :loop-mode,
+   :restart-on, :repeats, :scroll, :moves); state as it is for a value
+   keyframes/valid-setting? refuses."
   [state config effect-path setting-key value]
-  (-> state
-      (update-keyframe-modulator config effect-path assoc setting-key value)))
+  (if (kf/valid-setting? setting-key value)
+    (update-keyframe-modulator state config effect-path assoc setting-key value)
+    state))
 
 (defn handle-select-keyframe
   "Select a keyframe for editing."
@@ -207,11 +212,11 @@
 (defn- update-param-value
   [state config {:keys [effect-path keyframe-idx param-key] :as event}]
   (if (contains? event :text)
-    (some-> (h/parse-number-text (:text event) (:min event) (:max event) (:is-int? event)) vector)
+    (some-> (phrases/parse-number-text (:text event) (:min event) (:max event) (:is-int? event)) vector)
     (let [value (h/first-some (:value event) (:fx/event event))]
       (when-not (or (instance? javafx.event.Event value)
                     (and (numeric-param? state config effect-path keyframe-idx param-key)
-                         (not (h/finite-number? value))))
+                         (nil? (cue-timing/finite value))))
         [(params/param-value (params/param-spec state config effect-path param-key) value)]))))
 
 (defn- interpolation-mode

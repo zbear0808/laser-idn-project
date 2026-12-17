@@ -66,7 +66,7 @@ Open a screenshot with the `read` tool to see it.
 
 ## Helpers
 
-`helpers.clj` defines these in the `user` namespace. A target is a node, or a plorer selector that matches exactly one node in the open windows, such as `"#play-btn"`. When a selector matches no node or several, the helper throws and lists any matches.
+`helpers.clj` defines these in the `user` namespace. A target is a node, or a plorer selector that matches exactly one node in the open windows, such as `"#retrigger-btn"`. When a selector matches no node or several, the helper throws and lists any matches.
 
 | Helper | What it does |
 |---|---|

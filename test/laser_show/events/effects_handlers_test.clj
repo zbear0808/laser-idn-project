@@ -5,7 +5,9 @@
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.shape]
    [laser-show.events.handlers.effects :as effects-handlers]
-   [laser-show.state.domains :refer [build-initial-state]]))
+   [laser-show.events.show-lock :as show-lock]
+   [laser-show.state.domains :refer [build-initial-state]]
+   [laser-show.state.history :as history]))
 
 (defn make-effect
   "Create a test effect with an ID."
@@ -103,7 +105,7 @@
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
             [added & more] (get-in state (tg/fx-path state [2 1] :items))]
         (is (= :scale (:effect-id added)))
-        (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false} (:params added))
+        (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
         (is (uuid? (:id added)))
@@ -133,3 +135,62 @@
         "its binding goes with it; the moved cell's stays as it was")
     (is (= [[(tg/fk 0 0)] []] [(get-in after [:config :vibes :library :v :fx]) (get-in after [:config :vibes :library :v :flash :fx])])
         "and so do the vibes' names of it")))
+
+(def ^:private eh-doc-id #uuid "00000000-0000-4000-8000-0000000000e1")
+
+(def ^:private eh-saved-show
+  (-> sample-state
+      (assoc-in [:project :current-file] "/shows/Club/Club.zip")
+      (assoc-in [:project :document-id] eh-doc-id)))
+
+(deftest save-effects-to-project-test
+  (testing "a show with a file: the cell goes to its folder"
+    (is (= {:kind :effect :folder "/shows/Club" :cell {:items sample-effects :active? true}
+            :on-result {:event/type :browser/file-saved}}
+           (:cell-file/write (effects-handlers/handle {:event/type :effects/save-to-project :col 0 :row 0 :state eh-saved-show})))))
+  (testing "a show with no file: nothing written, a notice says why"
+    (let [r (effects-handlers/handle {:event/type :effects/save-to-project :col 0 :row 0 :state sample-state})]
+      (is (nil? (:cell-file/write r)))
+      (is (re-find #"Save the show first" (get-in r [:state :ui :notice :text])))))
+  (testing "an empty cell saves nothing"
+    (is (nil? (:cell-file/write (effects-handlers/handle {:event/type :effects/save-to-project :col 4 :row 2 :state eh-saved-show})))))
+  (testing "into a folder named by the event"
+    (is (= "/elsewhere" (get-in (effects-handlers/handle {:event/type :effects/save-file :col 0 :row 0 :folder "/elsewhere" :state eh-saved-show})
+                                [:cell-file/write :folder])))))
+
+(deftest load-effect-file-replaces-undoably-and-off-test
+  (let [asked (effects-handlers/handle {:event/type :effects/drop-file :kind :effect :path "/shows/Club/Red.edn" :col 2 :row 1 :state eh-saved-show})
+        on-result (get-in asked [:cell-file/read :on-result])
+        cell {:name "Red" :active? false :items [(make-effect "9" :scale)]}]
+    (is (= {:kind :effect :path "/shows/Club/Red.edn"} (select-keys (:cell-file/read asked) [:kind :path])))
+    (is (= {:event/type :effects/file-read :col 2 :row 1 :document-id eh-doc-id} on-result))
+    (testing "read: it replaces the cell, with new ids, off, as one undoable edit"
+      (let [after (:state (effects-handlers/handle (assoc on-result :cell (assoc cell :active? true) :name "Red" :state eh-saved-show)))
+            loaded (tg/fx-at after [2 1])]
+        (is (= ["Red" false :scale] [(:name loaded) (:active? loaded) (get-in loaded [:items 0 :effect-id])]))
+        (is (not= (get-in cell [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
+        (is (true? (history/undoable-changed? (history/extract-document-state eh-saved-show) (history/extract-document-state after))))))
+    (testing "the show was replaced while it read: nothing changes"
+      (let [other (assoc-in eh-saved-show [:project :document-id] (random-uuid))]
+        (is (= other (:state (effects-handlers/handle (assoc on-result :cell cell :state other)))))))
+    (testing "a file that doesn't read: the cell stays, a notice says why"
+      (let [r (effects-handlers/handle (assoc on-result :error "Red.edn holds a cue: drop it on the cue grid." :state eh-saved-show))]
+        (is (= (get-in eh-saved-show [:chains :effect-chains]) (get-in r [:state :chains :effect-chains])))
+        (is (= "Red.edn holds a cue: drop it on the cue grid." (get-in r [:state :ui :notice :text])))))
+    (testing "a cue file's kind isn't read onto an effects cell"
+      (is (nil? (:cell-file/read (effects-handlers/handle {:event/type :effects/drop-file :kind :cue :path "/a.edn" :col 0 :row 0 :state eh-saved-show})))))
+    (testing "the show lock refuses both"
+      (is (contains? show-lock/blocked-events :effects/drop-file))
+      (is (contains? show-lock/blocked-events :effects/file-read)))))
+
+(deftest drop-example-effect-copies-it-off-test
+  (let [fx {:name "Red" :active? false :items [(make-effect "8" :scale)]}
+        listed (assoc-in eh-saved-show [:ui :browser :listings "examples/effects/color-1/"]
+                         {:entries [{:kind :example-effect :path "examples/effects/color-1/" :cell [0 0] :effects fx :name "Red"}]})
+        drop #(effects-handlers/handle (merge {:event/type :effects/drop-file :kind :example-effect :path "examples/effects/color-1/"
+                                               :example-cell [0 0] :col 3 :row 2 :state listed} %))
+        loaded (tg/fx-at (:state (drop {})) [3 2])]
+    (is (= ["Red" false] [(:name loaded) (:active? loaded)]))
+    (is (not= (get-in fx [:items 0 :id]) (get-in loaded [:items 0 :id])))
+    (testing "one its listing doesn't hold: nothing changes"
+      (is (= listed (:state (drop {:example-cell [5 5]})))))))

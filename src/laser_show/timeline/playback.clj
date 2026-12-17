@@ -79,13 +79,13 @@
    cue-timing/activate-cue's) and, unless :dark?, a :cue pulse; a timeline
    from its top, one following timecode not at all."
   ([state k] (start-cue state k {}))
-  ([state k {:keys [decay-beats hold? run dark?]}]
+  ([state k {:keys [decay-beats hold? run dark? resume?]}]
    (let [cue (shows/cue-at state k)]
      (if (chases? cue)
        state
        (cond-> (update state :playback cue-timing/activate-cue k (or run (random-uuid))
                        {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
-                        :decay-beats decay-beats :hold? hold? :dark? dark?})
+                        :decay-beats decay-beats :hold? hold? :dark? dark? :resume? resume?})
          (not dark?) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
 
 (defn source-version

@@ -127,10 +127,11 @@
     (open-timeline!)
     (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks))))
           take-id (random-uuid)]
-      (events/write-state! update-in (show-path) model/add-take track-id
-                           {:id take-id :span [0.0 8.0] :mode :overdub
-                            :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []
-                                     :timeline/start 1.0 :timeline/duration 2.0}]})
+      (events/write-state! update-in (show-path) model/apply-op
+                           {:op :add-take :track-id track-id
+                            :take {:id take-id :span [0.0 8.0] :mode :overdub
+                                   :items [{:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []
+                                            :timeline/start 1.0 :timeline/duration 2.0}]}})
       (let [lane-items #(filterv :take-id (get-in (state/get-raw-state) (show-path :items)))
             before (lane-items)]
         (is (seq before))
@@ -390,8 +391,8 @@
       (check! 100.0)
       (testing "with take lanes shown under the first track: track rows keep their ids"
         (let [t (:id (model/first-leaf-track (:tracks (cue))))]
-          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
-          (events/write-state! update-in (show-path) model/add-take t {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []})
+          (events/write-state! update-in (show-path) model/apply-op {:op :add-take :track-id t :take {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []}})
+          (events/write-state! update-in (show-path) model/apply-op {:op :add-take :track-id t :take {:id (random-uuid) :span [0.0 8.0] :mode :overdub :items []}})
           (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :show-takes :track-id t :shown? true}})
           (ui/wait-for! #(some? (ui/query "#timeline-take-header-1-1")))
           (scroll! 0.0)
@@ -715,7 +716,7 @@
         (ui/wait-for! #(= "TRACK PROPERTIES" (ui/node-text "#timeline-inspector-title")))))
     (testing "zone effects don't go on tracks"
       (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-track-header-1")
-                                          (bank-content :effect :zone-pattern :zone) 100 10)))))
+                                          (bank-content :effect :reroute :zone) 100 10)))))
     (testing "an effect dropped on a clip in the lanes goes on the clip and selects it"
       (let [fx-count (fn [] (into {} (map (juxt :id #(count (:effects %)))) (items)))
             before (fx-count)]
@@ -920,8 +921,33 @@
       (ui/press! robot javafx.scene.input.KeyCode/DELETE)
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
       (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
-      (is (= before (track-name)))
+      (is (events/flush!))
+      (is (= before (track-name)) "the blur after Esc commits nothing")
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
+
+(defn- rename-field-ready?
+  [selector]
+  (let [^javafx.scene.control.TextField f (ui/query selector)]
+    (ui/on-fx-thread #(and (some? f) (.isFocused f) (seq (.getText f)) (= (.getText f) (.getSelectedText f))))))
+
+(deftest a-track-rename-takes-the-focus-and-commits-on-blur-test
+  (let [robot (ui/robot)
+        track-name #(:name (first (get-in (state/get-raw-state) (show-path :tracks))))]
+    (open-timeline!)
+    (ui/wait-for! #(some? (ui/query "#timeline-track-header-0")))
+    (.doubleClickOn ^org.testfx.api.FxRobotInterface robot ^javafx.scene.Node (ui/query "#timeline-track-header-0")
+                    (into-array javafx.scene.input.MouseButton [javafx.scene.input.MouseButton/PRIMARY]))
+    (ui/wait-for! #(some? (ui/query "#timeline-track-rename")))
+    (testing "the field has the focus, its text all selected"
+      (ui/wait-for! #(rename-field-ready? "#timeline-track-rename")))
+    (testing "typing replaces the name, and focus moving away commits it"
+      (.write robot "Lead")
+      (ui/wait-for! #(= "Lead" (ui/node-text "#timeline-track-rename")))
+      (let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
+        (ui/on-fx-thread #(.requestFocus canvas)))
+      (ui/wait-for! #(= "Lead" (track-name)))
+      (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
+      (is (= "Rename Track" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack]))))))))
 
 (deftest deleted-show-shows-placeholder-test
   (open-timeline!)
@@ -964,7 +990,7 @@
       (ui/on-fx-thread #(.fire ^javafx.scene.control.MenuItem item))
       (ui/sync-fx!))))
 
-(deftest footer-target-and-pattern-on-a-show-test
+(deftest footer-target-and-steps-on-a-show-test
   (open-timeline!)
   (events/write-state! #(-> %
                             (assoc-in [:grid :column-targets] {0 :auto/left})
@@ -973,8 +999,8 @@
     (ui/wait-for! #(some? (ui/query "#target-chip-cue")))
     (ui/wait-for! #(= "(Graphics)" (ui/node-text "#target-chip-cue")))
     (ui/assert-text! "#target-from-cue" "from the show default"))
-  (testing "Pattern: the show's chip is there"
-    (is (ui/visible? "#pattern-chip-cue")))
+  (testing "no Pattern chip: a show's steps are its Target menu's"
+    (is (nil? (ui/query "#pattern-chip-cue"))))
   (testing "no trigger mode and no way to the cue chain editor"
     (let [texts (into [] (mapcat #(labeled-texts (str ".dialog-footer " %)))
                       [".label" ".button" ".button-primary" ".button-secondary"])]
@@ -990,7 +1016,18 @@
   (testing "Inherit takes it away again"
     (fire-chip-item! "#target-chip-cue" "Inherit (Graphics · from the show default)")
     (ui/wait-for! #(not (contains? (get-in (state/get-raw-state) (show-path)) :target)))
-    (ui/wait-for! #(= "(Graphics)" (ui/node-text "#target-chip-cue")))))
+    (ui/wait-for! #(= "(Graphics)" (ui/node-text "#target-chip-cue"))))
+  (testing "Steps… gives the show steps, and opens them in their window"
+    (fire-chip-item! "#target-chip-cue" "Steps…")
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) (show-path :target-steps))))
+    (is (= [:auto/left :auto/right] (get-in (state/get-raw-state) (show-path :target-steps :rows))))
+    (is (= "Add Steps" (undo-label)))
+    (ui/wait-for! #(ui/window-showing? "Steps — Show \"Untitled\""))
+    (ui/wait-for! #(some? (ui/query "#step-grid-body")))
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :step-grid-editor})
+    (ui/wait-for! #(not (ui/window-showing? "Steps — Show \"Untitled\"")))
+    (ui/wait-for! #(= "Steps · 8 · Left Right · 2 a beat" (ui/node-text "#target-chip-cue")))
+    (is (empty? (ui/query-all "#target-from-cue")) "steps are the show's own: no from")))
 
 (deftest name-field-renames-the-show-test
   (open-timeline!)

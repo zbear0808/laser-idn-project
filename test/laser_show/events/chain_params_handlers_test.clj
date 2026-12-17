@@ -7,6 +7,8 @@
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects.intensity]
    [laser-show.animation.effects.points]
+   [laser-show.animation.effects.calibration]
+   [laser-show.animation.warp :as warp]
    [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.chain.params :as params]
@@ -31,19 +33,6 @@
   (is (false? (h/first-some nil false)))
   (is (= 1 (h/first-some nil 1 2)))
   (is (nil? (h/first-some nil nil))))
-
-(deftest parse-number-text-test
-  (is (= 0.42 (h/parse-number-text "0.42" 0.0 1.0 false)))
-  (is (= 1000.0 (h/parse-number-text " 1e3 " nil nil false)) "spaces and exponents, as Double/parseDouble reads them")
-  (is (= 1.0 (h/parse-number-text "7" 0.0 1.0 false)) "clamped to max")
-  (is (= -2.0 (h/parse-number-text "-5" -2.0 2.0 false)) "and to min")
-  (testing "a whole number for an :int parameter"
-    (is (= 3 (h/parse-number-text "2.6" 1 8 true)))
-    (is (instance? Long (h/parse-number-text "2.6" 1 8 true)))
-    (is (= 8 (h/parse-number-text "12" 1 8 true))))
-  (testing "nothing for text that isn't a finite number, or isn't text"
-    (doseq [text ["abc" "" "  " "NaN" "Infinity" "-Infinity" "0,42" nil (ActionEvent.)]]
-      (is (nil? (h/parse-number-text text 0.0 1.0 false)) (pr-str text)))))
 
 (deftest update-param-from-text-test
   (let [commit (fn [event]
@@ -289,3 +278,68 @@
       (is (= [[0.0 0.2] [0.3 0.3] [0.6 0.6] [1.0 1.0]] (points-of (move s :point [0.0 0.0] :x 0.5 :y 0.2)))))
     (testing "without :point, the index, as before"
       (is (= [[0.0 0.0] [0.6 0.6] [0.7 0.4] [1.0 1.0]] (points-of (move s :point-idx 1 :x 0.7 :y 0.4)))))))
+
+(def ^:private pg-warp-id #uuid "cccccccc-0000-0000-0000-0000000000f5")
+
+(defn- pg-grid-warp-state
+  [mesh]
+  (calibration [(curves c1) {:id pg-warp-id :effect-id :grid-warp :enabled? true :params {:mesh mesh}}]))
+
+(defn- pg-mesh-event
+  [type & {:as more}]
+  (merge {:event/type type :domain :projector-effects :entity-key :p1 :effect-path [1]
+          :effect-instance-id pg-warp-id :param-key :mesh}
+         more))
+
+(defn- pg-mesh-of [s]
+  (get-in s [:chains :projector-effects :p1 :items 1 :params :mesh]))
+
+(deftest update-mesh-node-reads-finite-test
+  (let [s (pg-grid-warp-state (warp/identity-mesh 3 3))
+        move #(pg-mesh-of (pipeline/run-event s (pg-mesh-event :chain/update-mesh-node :point-id %1 :x %2 :y %3)))]
+    (testing "node [i j] is column i of row j, from the bottom: [1 1] is the centre"
+      (is (= (assoc-in (warp/identity-mesh 3 3) [:points 4] [0.2 0.0]) (move [1 1] 0.2 0.0)))
+      (is (= (assoc-in (warp/identity-mesh 3 3) [:points 5] [0.9 0.1]) (move [2 1] 0.9 0.1))))
+    (testing "held to -1..1"
+      (is (= [1.0 -1.0] (nth (:points (move [0 0] 3.0 -7)) 0))))
+    (testing "a coordinate that isn't finite, or a node not in the mesh, changes nothing"
+      (doseq [[node x y] [[[1 1] ##NaN 0.0] [[1 1] 0.0 ##Inf] [[1 1] "0.2" 0.0] [[1 1] nil 0.0]
+                          [[3 0] 0.0 0.0] [[0 -1] 0.0 0.0] [nil 0.0 0.0] [[1] 0.0 0.0] [[1.0 1] 0.2 0.0]]]
+        (is (= (warp/identity-mesh 3 3) (move node x y)) (pr-str [node x y])))))
+  (testing "a bad saved mesh is read as the identity, then moved"
+    (is (= (assoc-in (warp/identity-mesh 3 3) [:points 4] [0.2 0.0])
+           (pg-mesh-of (pipeline/run-event (pg-grid-warp-state {:cols 3 :rows 3 :points [[0 0]]})
+                                           (pg-mesh-event :chain/update-mesh-node :point-id [1 1] :x 0.2 :y 0.0))))))
+  (testing "one undo step, and undo brings the node back"
+    (let [s (pg-grid-warp-state (warp/identity-mesh 3 3))
+          after (pipeline/run-event s (pg-mesh-event :chain/update-mesh-node :point-id [1 1] :x 0.2 :y 0.0))]
+      (is (= 1 (count (get-in after [:history :undo-stack]))))
+      (is (= (warp/identity-mesh 3 3) (pg-mesh-of (pipeline/run-event after {:event/type :edit/undo})))))))
+
+(deftest set-mesh-size-resamples-test
+  (let [moved (assoc-in (warp/identity-mesh 3 3) [:points 4] [0.2 0.0])
+        s (pg-grid-warp-state moved)
+        resize #(pg-mesh-of (pipeline/run-event s (pg-mesh-event :chain/set-mesh-size :axis %1 :fx/event %2)))]
+    (testing "5 columns: the warp kept, the node at (0.5, 0) at (0.6, 0)"
+      (let [m (resize :cols 5)]
+        (is (= [5 3 15] [(:cols m) (:rows m) (count (:points m))]))
+        (is (= [0.6 0.0] (mapv #(/ (Math/round (* 1e9 (double %))) 1e9) (nth (:points m) (+ 5 3)))))))
+    (testing "rows too, a spinner's Integer"
+      (is (= [3 4] ((juxt :cols :rows) (resize :rows (Integer/valueOf 4))))))
+    (testing "held to 2..9"
+      (is (= [9 3] ((juxt :cols :rows) (resize :cols 40))))
+      (is (= [3 2] ((juxt :cols :rows) (resize :rows 1)))))
+    (testing "the same size, a size that isn't a finite number, or no axis: nothing changes"
+      (doseq [[axis v] [[:cols 3] [:cols ##NaN] [:rows "4"] [:rows nil] [:depth 4] [nil 4]]]
+        (is (= moved (resize axis v)) (pr-str [axis v]))))))
+
+(deftest text-keeps-what-was-typed-test
+  (let [cfg (chain-paths/chain-config :cue-chains (tg/cid 0 0))
+        st {:chains {:cue-chains {(tg/cid 0 0) {:items [{:type :preset :preset-id :text :id #uuid "7e000000-0000-4000-8000-000000000001"
+                                                   :params {:text "LASER" :font :simplex}}]}}}}
+        set-text (fn [v] (get-in (params/handle-update-param st cfg {:effect-path [0] :param-key :text :value v})
+                                 [:chains :cue-chains (tg/cid 0 0) :items 0 :params :text]))]
+    (is (= "Café Москва" (set-text "Café Москва")) "kept as typed, though Simplex draws only \"Cafe \"")
+    (is (= "A B" (set-text "A\tB")))
+    (is (= (apply str (repeat 64 "A")) (set-text (apply str (repeat 70 "A")))))
+    (is (= "LASER" (set-text 42)) "a non-string changes nothing")))

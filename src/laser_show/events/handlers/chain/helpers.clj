@@ -23,7 +23,7 @@
     (handler event)))
 
 (def ^:private direct-domains
-  #{:effect-chains :cue-zone-patterns :projector-effects})
+  #{:effect-chains :cue-reroutes :projector-effects})
 
 (def ^:private owned-domains
   #{:cue-chains :timeline-items :timeline-tracks})

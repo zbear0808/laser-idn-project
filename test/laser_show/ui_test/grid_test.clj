@@ -8,15 +8,17 @@
             [laser-show.events.core :as events]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.drag-drop-cell :as dd])
+            [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.shortcuts :as shortcuts])
   (:import [javafx.scene Group Node Scene]
-           [javafx.scene.control Labeled MenuItem SplitPane]
+           [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
+           [java.io File]
            [javafx.stage Stage]
            [org.testfx.api FxRobot FxRobotInterface]
            [org.testfx.robot Motion]))
@@ -171,7 +173,7 @@
         click {:event/type :grid/trigger-cell :col 2 :row 1}
         cue #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) A))]
     (ui/assert-visible! cell)
-    (testing "shown empty, filled before the click is handled: the click plays the cue there (§7 case 2)"
+    (testing "shown empty, filled before the click is handled: the click plays the cue there"
       (ui/wait-for! #(ui/has-style-class? cell "grid-cell-empty"))
       (let [clicks (recorded-click! robot cell)
             items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]]
@@ -187,7 +189,7 @@
         (testing "the same click again stops it"
           (apply handled! clicks)
           (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active"))))))
-    (testing "shown with a cue, cleared before the click is handled: the click only selects the cell (§7 case 1)"
+    (testing "shown with a cue, cleared before the click is handled: the click only selects the cell"
       (events/write-state! tg/with-cue A {:items [circle]})
       (handled! {:event/type :grid/trigger-cell :col 0 :row 0})
       (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-content")
@@ -201,6 +203,54 @@
                             (ui/has-style-class? cell "grid-cell-empty")))
         (is (not (ui/has-style-class? cell "grid-cell-active")))
         (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
+
+(def ^:private !native-starts
+  (atom 0))
+
+(defn- start!
+  ([node] (start! node :ok))
+  ([node how]
+   (with-redefs-fn {#'dd/open-dragboard!
+                    (fn [_ modes]
+                      (swap! !native-starts inc)
+                      (case how
+                        :ok (ui/test-dragboard {} modes)
+                        :refuse (ui/test-dragboard {} modes :put? false)
+                        :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
+     #(ui/fire-drag-detected! node))))
+
+(deftest held-cue-plays-while-the-pad-is-held-test
+  (let [robot (ui/robot)
+        A [2 1]
+        cell "#grid-cell-2-1"
+        circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
+        playing? #(contains? (get-in (state/get-raw-state) [:playback :active-cues]) (tg/k A))]
+    (events/write-state! tg/with-cue A {:items [circle]})
+    (testing "the cue editor's Trigger picker offers While held"
+      (events/dispatch! {:event/type :cue-chain/open-editor :col 2 :row 1})
+      (ui/wait-for! #(some? (ui/query "#cue-trigger-mode")))
+      (ui/select! robot "#cue-trigger-mode" "While held")
+      (ui/wait-for! #(= :held (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) A :trigger-mode))))
+      (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}))
+    (testing "the pad's press plays it, its release stops it, the click after plays nothing"
+      (ui/press-node! robot cell)
+      (ui/wait-for! #(and (playing?) (ui/has-style-class? cell "grid-cell-active")))
+      (ui/release-node! robot cell)
+      (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active")))
+      (is (events/flush!))
+      (is (not (playing?)))
+      (is (= A (get-in (state/get-raw-state) [:grid :selected-cell]))))
+    (testing "a drag from the pad: the drag's end stops it"
+      (ui/press-node! robot cell)
+      (ui/wait-for! playing?)
+      (start! (ui/first-node cell))
+      (ui/fire-drag-done! (ui/first-node cell) TransferMode/MOVE)
+      (ui/wait-for! #(not (playing?)))
+      (ui/release-node! robot cell))
+    (testing "set back to Toggle: the click toggles it on"
+      (handled! {:event/type :cue-chain/set-trigger-mode :col 2 :row 1 :fx/event {:id :toggle}})
+      (ui/mouse-click! robot cell)
+      (ui/wait-for! playing?))))
 
 (defn- menu-texts [selector] (ui/menu-texts (holder selector)))
 
@@ -345,7 +395,7 @@
   (ui/sync-fx!))
 
 (deftest new-tap-reaction-on-an-effects-cell-test
-  (testing "an empty effects cell's menu makes it a tap reaction, on: no vibes needed (plans/2026-11-18-vibe-mode/04@f4139d43)"
+  (testing "an empty effects cell's menu makes it a tap reaction, on: no vibes needed"
     (let [robot (ui/robot)
           cell #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1]))]
       (ui/click! robot "#effects-tab")
@@ -353,10 +403,10 @@
       (ui/right-click-node! robot (ui/first-node "#effects-cell-2-1"))
       (ui/click! robot "#new-reaction-menu")
       (ui/wait-for! #(ui/visible? "#new-reaction-punch-size"))
-      (is (= 14 (count (filter #(let [id (str (.getId ^Node %))]
+      (is (= 10 (count (filter #(let [id (str (.getId ^Node %))]
                                   (and (.startsWith id "new-reaction-") (not= "new-reaction-menu" id)))
                                (ui/query-all ".menu-item"))))
-          "the fourteen templates, the four zone reactions too, under their roles")
+          "the ten templates, under their roles")
       (click-in-submenu! robot "#new-reaction-punch-size")
       (ui/wait-for! #(= "Punch size" (:name (cell))))
       (is (true? (:active? (cell))))
@@ -389,11 +439,12 @@
 
 (deftest ^:os-specific disabled-effect-cell-keeps-menu-and-drag-in-sync-test
   (let [robot (ui/robot)
-        pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "88888888-0000-0000-0000-000000000003")
+        reroute {:id #uuid "88888888-0000-0000-0000-000000000003" :effect-id :reroute :enabled? true
+                 :params {:table {:auto/left :auto/right}}}
         tree {:active? false
               :items [{:id #uuid "88888888-0000-0000-0000-000000000001" :type :group :name "Outer"
                        :items [{:id #uuid "88888888-0000-0000-0000-000000000002" :type :group :name "Off" :enabled? false
-                                :items [pattern
+                                :items [reroute
                                         {:id #uuid "88888888-0000-0000-0000-000000000004" :effect-id :scale
                                          :enabled? true :params {}}]}]}]}
         effects-cell #(tg/fx-at (state/get-raw-state) [%1 %2])
@@ -408,16 +459,16 @@
     (ui/assert-visible! source)
     (testing "it looks filled, named by what it stores, both effects in its tooltip"
       (ui/wait-for! #(ui/has-style-class? source "grid-cell-content"))
-      (ui/wait-for! #(= "zone pattern +1" (label-text (str source " .grid-cell-label"))))
-      (is (= "Zone pattern: Chase across every laser, 1 step a beat (show beats)\nscale" (cell-tooltip source))))
+      (ui/wait-for! #(= "reroute +1" (label-text (str source " .grid-cell-label"))))
+      (is (= "Reroute: Left → Right\nscale" (cell-tooltip source))))
     (testing "it offers no New menu: it isn't empty; the empty cell beside it offers both"
-      (is (not-any? #{"new-reaction-menu" "new-zone-pattern-menu"} (menu-ids source)))
+      (is (not-any? #{"new-reaction-menu" "new-reroute-cell"} (menu-ids source)))
       (is (ui/has-style-class? neighbour "grid-cell-empty"))
-      (is (every? (set (menu-ids neighbour)) ["new-reaction-menu" "new-zone-pattern-menu"])))
+      (is (every? (set (menu-ids neighbour)) ["new-reaction-menu" "new-reroute-cell"])))
     (testing "Edit opens the tree it stores"
       (fire-menu-item! source "Edit Effect Chain...")
       (ui/wait-for! #(= [true 2 1] ((juxt :open? :col :row) (get-in (state/get-raw-state) [:ui :dialogs :effect-chain-editor]))))
-      (ui/wait-for! #(= ["Zone pattern" "Scale"] (ui/texts ".chain-item-name")))
+      (ui/wait-for! #(= ["Reroute" "Scale"] (ui/texts ".chain-item-name")))
       (is (= ["Outer" "Off"] (ui/texts ".group-name-label")))
       (is (= tree (effects-cell 2 1)))
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
@@ -431,21 +482,21 @@
             (is (:completed? (ui/fire-drop! (ui/first-node neighbour) (dd/drag-content drag-type payload) 20 20
                                             :mode TransferMode/MOVE)))
             (ui/wait-for! #(and (nil? (effects-cell 2 1)) (= tree (effects-cell 3 1))))
-            (ui/wait-for! #(= "zone pattern +1" (label-text (str neighbour " .grid-cell-label"))))
+            (ui/wait-for! #(= "reroute +1" (label-text (str neighbour " .grid-cell-label"))))
             (ui/wait-for! #(and (= "" (label-text (str source " .grid-cell-label")))
                                 (ui/has-style-class? source "grid-cell-empty")))
             (is (ui/has-style-class? neighbour "grid-cell-content"))))))
     (testing "a cell of groups only is occupied too: filled, named so, no New menu, and it can be dragged"
       (ui/wait-for! #(= "Groups only" (label-text (str groups " .grid-cell-label"))))
       (is (ui/has-style-class? groups "grid-cell-content"))
-      (is (not-any? #{"new-reaction-menu" "new-zone-pattern-menu"} (menu-ids groups)))
+      (is (not-any? #{"new-reaction-menu" "new-reroute-cell"} (menu-ids groups)))
       (is (= [[:effects-cell {:col 4 :row 1} [TransferMode/MOVE]]] (drags-started groups))))
     (testing "the Vibes picker's effect cells say the same"
       (ui/click! robot "#vibes-tab")
       (ui/wait-for! #(= :vibes (get-in (state/get-raw-state) [:ui :active-tab])))
       (ui/click! robot "#vibe-slot-fx")
       (ui/wait-for! #(= "Groups only" (label-text "#pick-fx-cell-4-1 .grid-cell-label")))
-      (is (= "zone pattern +1" (label-text "#pick-fx-cell-3-1 .grid-cell-label")))
+      (is (= "reroute +1" (label-text "#pick-fx-cell-3-1 .grid-cell-label")))
       (is (ui/has-style-class? "#pick-fx-cell-3-1" "grid-cell-content"))
       (is (ui/has-style-class? "#pick-fx-cell-2-1" "grid-cell-empty")))))
 
@@ -523,21 +574,6 @@
   [drag-type v]
   (doto (ClipboardContent.) (.put (format-of drag-type) v)))
 
-(def ^:private !native-starts
-  (atom 0))
-
-(defn- start!
-  ([node] (start! node :ok))
-  ([node how]
-   (with-redefs-fn {#'dd/open-dragboard!
-                    (fn [_ modes]
-                      (swap! !native-starts inc)
-                      (case how
-                        :ok (ui/test-dragboard {} modes)
-                        :refuse (ui/test-dragboard {} modes :put? false)
-                        :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
-     #(ui/fire-drag-detected! node))))
-
 (defn- main-scene ^Scene [] (.getScene (ui/main-window)))
 
 (defn- kept
@@ -592,14 +628,14 @@
           (let [A (cell 2 1)]
             (start! A)
             (is (= {:source A :drag-type drag-type} (kept (main-scene))) "A's drag, kept on its scene")
-            (testing " hidden, from no origin or another node, or not this grid's: nothing (§7 case 3)"
+            (testing " hidden, from no origin or another node, or not this grid's: nothing"
               (let [before (doc chains)]
                 (is (= refused (drop! [7 3] (hidden drag-type))) "no gesture source: a drag from outside")
                 (is (= refused (drop! [7 3] (hidden drag-type) :gesture-source (cell 0 1))) "another cell")
                 (is (= ignored (drop! [7 3] (dd/drag-content other {:col 2 :row 1}) :gesture-source A))
                     "the other grid's")
                 (is (= before (doc chains)))))
-            (testing " a readable board is the payload, whatever A's drag keeps (§7 case 2)"
+            (testing " a readable board is the payload, whatever A's drag keeps"
               (let [before (doc chains)]
                 (is (= refused (drop! [7 3] (native drag-type "{") :gesture-source A)))
                 (is (= before (doc chains)) "an unreadable one is none: never A's")
@@ -607,7 +643,7 @@
                 (let [after (doc chains)]
                   (is (= [b nil a] (map (:cells after) [[7 3] [5 0] [2 1]])) "the board's cell moved, not A")
                   (is (= [(inc (:undo before)) true] [(:undo after) (:dirty? after)]) "one undo step, unsaved"))))
-            (testing " hidden, from A itself: A's cell moves once; A's done ends it (§7 case 1)"
+            (testing " hidden, from A itself: A's cell moves once; A's done ends it"
               (let [before (doc chains)]
                 (is (= moved (drop! [6 3] (hidden drag-type) :gesture-source A)))
                 (let [after (doc chains)]
@@ -654,7 +690,7 @@
         (is (= {:source A :drag-type :grid-cell} (kept scene)))
         (ui/fire-drag-done! A nil)
         (is (not (fixtures/drag-kept? scene)))))
-    (testing "§7 case 4: B's drag after A's of the same type; A's cleanup again leaves B's alone"
+    (testing "B's drag after A's of the same type; A's cleanup again leaves B's alone"
       (let [A (cell 2 1) B (cell 4 2)]
         (start! A)
         (ui/fire-drag-done! A nil)
@@ -741,10 +777,11 @@
         (testing (str "the " prefix " grid:")
           (let [sel (fn [col row] (format "#%s-cell-%d-%d" prefix col row))
                 cell (fn [col row] (ui/first-node (sel col row)))
-                at (fn [col row] (get-in (state/get-raw-state) [:chains chains [col row]]))]
-            (events/write-state! #(-> %
-                                      (assoc-in [:chains chains [2 1]] a)
-                                      (update-in [:chains chains] dissoc [7 3])))
+                at (fn [col row] (grid-layout/chain-at (state/get-raw-state) (if (= :cue-chains chains) :cues :effects) [col row]))]
+            (events/write-state! #(let [[with layout] (if (= :cue-chains chains) [tg/with-cue :cues] [tg/with-fx :effects])]
+                                    (-> %
+                                        (with [2 1] a)
+                                        (grid-layout/delete layout [7 3]))))
             (ui/click! robot tab)
             (ui/wait-for! #(ui/has-style-class? (sel 2 1) "grid-cell-content"))
             (testing " a drop moves the cell, and the source's done ends its drag"
@@ -762,3 +799,62 @@
                 (ui/drag-node-to! robot (cell 7 3) (ui/first-node "#grid-hint") 5 5)
                 (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))))))))
+
+(defn- grid-scrolls? []
+  (let [^ScrollPane pane (ui/first-node "#grid-scroll")]
+    (ui/on-fx-thread #(> (.getHeight (.getLayoutBounds (.getContent pane)))
+                         (inc (.getHeight (.getViewportBounds pane)))))))
+
+(defn- row-count []
+  (count (take-while #(ui/first-node (str "#grid-row-letter-" %)) (range 27))))
+
+(deftest grid-grows-downward-test
+  (ui/assert-visible! "#grid-cell-0-0")
+  (testing "a new show: 4 rows, nothing to scroll"
+    (is (= 4 (row-count)))
+    (is (false? (grid-scrolls?))))
+  (testing "a cue pasted on the bottom row opens an empty row E under it"
+    (fire-menu-item! "#grid-cell-0-0" (str "Copy Cue (" (shortcuts/shortcut-text :c) ")"))
+    (fire-menu-item! "#grid-cell-3-3" (str "Paste Cue (" (shortcuts/shortcut-text :v) ")"))
+    (ui/wait-for! #(= 5 (row-count)))
+    (is (= "E" (label-text "#grid-row-letter-4")))
+    (is (= 40 (count (ui/query-all ".grid-cell")))))
+  (testing "a cue pasted on row E opens row F"
+    (fire-menu-item! "#grid-cell-7-4" (str "Paste Cue (" (shortcuts/shortcut-text :v) ")"))
+    (ui/wait-for! #(= 6 (row-count))))
+  (testing "more rows than the tab holds scroll, and the cells keep their size"
+    (let [before (size-of "#grid-cell-0-0")]
+      (fire-menu-item! "#grid-cell-7-5" (str "Paste Cue (" (shortcuts/shortcut-text :v) ")"))
+      (doseq [row (range 6 13)]
+        (fire-menu-item! (str "#grid-cell-0-" row) (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")))
+      (ui/wait-for! #(= 14 (row-count)))
+      (ui/wait-for! grid-scrolls?)
+      (is (= before (size-of "#grid-cell-0-0")))
+      (ui/scroll-into-view! "#grid-cell-7-13")
+      (ui/wait-for! #(ui/visible? "#grid-cell-7-13"))))
+  (testing "undo takes the rows away again"
+    (dotimes [_ 10] (events/dispatch! {:event/type :edit/undo}))
+    (ui/wait-for! #(= 4 (row-count)))
+    (ui/wait-for! #(false? (grid-scrolls?)))))
+
+(defn- save-to-project-disabled? []
+  (let [^MenuItem item (ui/menu-item (holder "#grid-cell-0-0") {:id "save-cue-to-project-menu-item"})]
+    (ui/on-fx-thread #(.isDisable item))))
+
+(deftest save-cue-to-project-folder-test
+  (ui/assert-visible! "#grid-cell-0-0")
+  (testing "a show with no file has no folder to save into"
+    (is (true? (save-to-project-disabled?))))
+  (test-files/with-temp-dir "grid-save-cue"
+    (fn [^File dir]
+      (events/write-state! assoc-in [:project :current-file] (str (File. dir "Club.zip")))
+      (ui/wait-for! #(false? (save-to-project-disabled?)))
+      (fire-menu-item! "#grid-cell-0-0" "Save to Project Folder")
+      (ui/wait-for! #(.isFile (File. dir "circle.edn")))
+      (ui/wait-for! #(= (str "Saved circle as circle.edn in " (.getName dir) ".")
+                        (get-in (state/get-raw-state) [:ui :notice :text])))
+      (testing "the file loads back onto another cell"
+        (events/dispatch! {:event/type :grid/drop-file :kind :cue :path (str (File. dir "circle.edn")) :col 4 :row 3})
+        (ui/wait-for! #(ui/has-style-class? "#grid-cell-4-3" "grid-cell-content"))
+        (is (= "circle" (label-text "#grid-cell-4-3 .grid-cell-label")))
+        (ui/wait-for! #(= 5 (row-count)))))))
