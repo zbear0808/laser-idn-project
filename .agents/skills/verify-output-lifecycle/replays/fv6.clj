@@ -32,11 +32,11 @@
           (r/report t0 rec e))))))
 
 (defn replay []
-  (status-before-drop "\n== FV6, NoCallAfterReopen (8 steps): a device-paced :ready? throws {:reopen? true}, then :status before drop-session!"
+  (status-before-drop "\n== FV6, NoCallAfterReopen (9 steps): a device-paced :ready? throws {:reopen? true}, then :status before drop-session!"
                       (fn [reopen] {:ready (constantly true) :fail-ready? reopen})
-                      "5. LoopReadyThrows {:reopen? true}: the loop ended; held before drop-session!"))
+                      "5-6. LoopReady, LoopReadyThrows {:reopen? true}: the loop ended; held before drop-session!"))
 
 (defn replay-send []
-  (status-before-drop "\n== FV6 by :send-frame! (9 steps): a send throws {:reopen? true}, then :status before drop-session!"
+  (status-before-drop "\n== FV6 by :send-frame! (10 steps): a send throws {:reopen? true}, then :status before drop-session!"
                       (fn [reopen] {:fail-send? reopen})
-                      "5-6. SendLit, SendThrowsReopen: the loop ended; held before drop-session!"))
+                      "5-7. SendSeesRunning, SendLit, SendThrowsReopen: the loop ended; held before drop-session!"))
