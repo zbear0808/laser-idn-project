@@ -150,6 +150,7 @@ The safety stage decides where light may go and what reaches the wire. Stay bold
 - **Needs the owner's yes:** a limit's value (the scan-rate bounds, the test pattern's 50 % ceiling, `edge-dwell`); a safety test's expected value, tolerance or seed count; deleting a safety test; moving a stage; anything that lets light reach somewhere new.
 - When a safety test fails: fix the code, or stop and report.
 - An approved change carries a `Safety-reviewed: <reason>` commit trailer (CI warns without one).
+- **Before any change to the safety stage lands** (the owner, 2026-12-18), even an approved one or a tightening: model-check it (a `verify-<area>` skill run with `clj -M:tlc`, made with the `create-formal-verification-skill` skill when none covers it); have it reviewed by several `reviewer` agents, each through a different lens (correctness, light reaching somewhere new, failure and fail-dark paths, concurrency, structure); and show its cost on the per-frame path with the allocation scorecard and a timing probe on a quiet machine. A text-only change (docstrings, strings) needs none of these.
 
 ## Outside Oracles
 

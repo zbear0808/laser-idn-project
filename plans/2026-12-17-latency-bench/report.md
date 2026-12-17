@@ -5,7 +5,7 @@
 
 ## Start here
 
-The owner asked for the latency of frames through IDN, ILDAWave (ILW), FlashBack 4 and FlashBack 3. No hardware here, so everything runs on loopback, in one JVM, through the real streaming engine (`backend/streaming_engine.clj`: the push loop for IDN, the pull loop for the three buffered drivers) and the real drivers, into the fakes and mocks of each device. The harness is `dev/laser_show/latency_bench.clj`; `results.edn` beside this file has every run.
+The owner asked for the latency of frames through IDN, ILDAWave (ILW), FlashBack 4 and FlashBack 3. No hardware here, so everything runs on loopback, in one JVM, through the real streaming engine (`backend/streaming_engine.clj`: the push loop for IDN, the pull loop for the three buffered drivers) and the real drivers, into the fakes and mocks of each device. The harness is `dev/laser_show/latency_bench.clj`; Every run's raw numbers were in `results.edn`, read with `git show c35526f1:plans/2026-12-17-latency-bench/results.edn`; the harness now writes them to `test-results/latency-bench/results.edn`.
 
 ```bash
 clj -M:mac-arm:dev:latency-bench 15 3            # every path, 15 s runs, 3 reps (about 20 min)

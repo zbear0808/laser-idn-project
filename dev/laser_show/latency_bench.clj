@@ -4,7 +4,8 @@
    A marker in each frame's first point finds its arrival; its play time is
    the device's queue at arrival (plans/2026-12-17-latency-bench/report.md).
    clj -M:mac-arm:dev:latency-bench [seconds] [reps] [path ...]"
-  (:require [clojure.pprint :as pprint]
+  (:require [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
             [clojure.string :as str]
             [flashback-mock.fb3.device :as fb3-device-model]
             [flashback-mock.fb3.unit :as fb3-unit]
@@ -481,7 +482,7 @@
 (defn -main
   "Run each config (or the named paths') reps times for seconds, reps
    interleaved, again when the machine was busy; print tables of the merged
-   runs, and write them to plans/2026-12-17-latency-bench/results.edn."
+   runs, and write them to test-results/latency-bench/results.edn."
   [& args]
   (let [[secs reps & paths] args
         secs (if secs (parse-long secs) 15)
@@ -505,7 +506,8 @@
           merged (mapv #(flatten-p50 (merge-reps (get groups %))) (filter groups chosen))]
       (println (str "Machine: " (machine/describe)))
       (println (table merged))
-      (spit "plans/2026-12-17-latency-bench/results.edn"
+      (io/make-parents "test-results/latency-bench/results.edn")
+      (spit "test-results/latency-bench/results.edn"
             (with-out-str (pprint/pprint {:machine (machine/describe) :secs secs :reps reps
                                           :runs runs :merged merged})))
       (shutdown-agents)
