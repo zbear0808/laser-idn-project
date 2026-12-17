@@ -5,8 +5,9 @@
             [laser-show.css.core :as css]
             [laser-show.input.events :as input-events]
             [laser-show.input.keyboard :as keyboard]
-            [laser-show.subs :as subs]
-            [laser-show.triggers.bindings :as bindings])
+            [laser-show.subs.input :as input-subs]
+            [laser-show.triggers.bindings :as bindings]
+            [laser-show.views.components.applied-value :as applied-value])
   (:import [javafx.scene.input KeyCode]))
 
 (def ^:private shortcuts
@@ -17,7 +18,7 @@
     [id (str (keyboard/label id) " (" label ")")]))
 
 (defn- overridden-shortcuts [context]
-  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}}]
+  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context input-subs/input-trigger-map)}}}]
     (sort (for [[id description] shortcuts
                 :when (bindings/bound? trigger-state (input-events/trigger :keyboard id :pressed))]
             description))))
@@ -36,13 +37,16 @@
                  :alignment :center-left
                  :children [{:fx/type :label :text "Keyboard" :style-class "header-primary"}
                             {:fx/type :region :h-box/hgrow :always}
-                            {:fx/type :check-box
-                             :id "keyboard-enabled"
-                             :text "Enable keyboard controls"
-                             :style (str "-fx-text-fill: " (css/text-secondary) ";")
-                             :selected enabled?
-                             :tooltip {:fx/type :tooltip :text "Use Learn on a cue, effect or pad to assign a key."}
-                             :on-action {:event/type (if enabled? :input/keyboard-disable :input/keyboard-enable)}}]}
+                            {:fx/type applied-value/applied-control
+                             :property :selected
+                             :address [:backend :input :keyboard :enabled?]
+                             :value (boolean enabled?)
+                             :on-change (fn [on?] {:event/type (if on? :input/keyboard-enable :input/keyboard-disable)})
+                             :desc {:fx/type :check-box
+                                    :id "keyboard-enabled"
+                                    :text "Enable keyboard controls"
+                                    :style (str "-fx-text-fill: " (css/text-secondary) ";")
+                                    :tooltip {:fx/type :tooltip :text "Use Learn on a cue, effect or pad to assign a key."}}}]}
                 {:fx/type :v-box
                  :spacing 4
                  :children [{:fx/type :label
@@ -54,5 +58,5 @@
                              :wrap-text true}
                             {:fx/type :label
                              :id "keyboard-reserved"
-                             :text "Escape is reserved for BLACKOUT."
+                             :text "Escape is reserved for E-STOP."
                              :style-class "label-secondary"}]}]}))

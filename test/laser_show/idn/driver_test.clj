@@ -1,6 +1,5 @@
 (ns laser-show.idn.driver-test
-  "The :idn driver's configuration cadence (Stream §2.2; the timelines of
-   plans/2026-12-02-idn-conformance/00-overview.md@40257272, C2) on a fake clock:
+  "The :idn driver's configuration cadence (IDN-Stream §2.2) on a fake clock:
    timing/nanotime is redefined, so each message's timestamp is exactly when
    the test sends its frame. The driver sends to a fake DAC on loopback, and
    idn-mock.wire/check measures from one configuration to the next."
@@ -30,7 +29,7 @@
           (try
             (doseq [t times-ms]
               (reset! clock (Math/round (* (double t) 1e6)))
-              (send-frame! session (frame-at t)))
+              (send-frame! session (frame-at t) nil))
             (finally
               (close! session)))))
       (let [n (+ 2 (count times-ms))]
@@ -127,8 +126,8 @@
                             {:id :driver-test :scan-rate 25000 :fps 60})]
           (reset! (:sequence-counter session) 65534)
           (try
-            (send-frame! session lit)
-            (send-frame! session lit)
+            (send-frame! session lit nil)
+            (send-frame! session lit nil)
             (finally
               (close! session))))
         (dac/wait-for! #(= 4 (count @(:received fake))) 2000)

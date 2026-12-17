@@ -1,12 +1,12 @@
 (ns laser-show.routing.refs
   "Every place a zone-group id is stored (ref-places): cue, item, track and
-   show targets, the preview's cells, the column and show defaults, and the
+   show targets, a cue's target steps, the preview's cells, the column and show defaults, and the
    zone-stage effects' fields; not membership lists. Rewrites keep the
    identity of everything they don't change."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-patterns :as zone-patterns]))
+            [laser-show.routing.reroute :as reroute]))
 
 (defn- replaced
   [smap id]
@@ -47,13 +47,10 @@
   (concat (targets/target-refs (:target node))
           (mapcat node-refs (:items node))))
 
-(def ^:private pattern-tokens
-  #{:lane/lasers :any})
+(defn- stored-ref? [x]
+  (keyword? x))
 
-(defn- pattern-ref? [x]
-  (and (keyword? x) (not (contains? pattern-tokens x))))
-
-(defn- pattern-params
+(defn- stage-params
   [items]
   (letfn [(walk [prefix items]
             (when (sequential? items)
@@ -62,7 +59,7 @@
                           (cond
                             (not (map? item)) nil
                             (chains/group? item) (walk (conj at :items) (:items item))
-                            (contains? zone-patterns/zone-stage-ids (:effect-id item))
+                            (contains? reroute/zone-stage-ids (:effect-id item))
                             (concat
                              (when (map? (:params item)) [[(conj at :params) (:params item)]])
                              (let [kfs (get-in item [:keyframe-modulator :keyframes])]
@@ -75,44 +72,27 @@
                       (range) items)))]
     (vec (walk [] items))))
 
-(defn- param-sites
-  [{:keys [zones from steps table]}]
-  (concat
-   (when (map? table)
-     (mapcat (fn [[f t]]
-               (when (pattern-ref? f)
-                 (cons {:path [:table f] :role :table-from :ref f}
-                       (when (pattern-ref? t) [{:path [:table f] :role :table-to :ref t}]))))
-             table))
-   (when (sequential? zones)
-     (keep-indexed (fn [i r] (when (pattern-ref? r) {:path [:zones i] :role :lane :ref r})) zones))
-   (when (pattern-ref? from)
-     [{:path [:from] :role :source :ref from}])
-   (when (sequential? steps)
-     (apply concat (keep-indexed (fn [s step]
-                                   (when (sequential? step)
-                                     (keep-indexed (fn [j r] (when (pattern-ref? r) {:path [:steps s j] :role :lit :ref r})) step)))
-                                 steps)))))
+(defn- table-refs
+  [{:keys [table]}]
+  (when (map? table)
+    (mapcat (fn [[f t]]
+              (when (stored-ref? f)
+                (cons f (when (stored-ref? t) [t]))))
+            table)))
 
-(defn- pattern-ref-sites
+(defn- stage-refs
   [items]
-  (into []
-        (mapcat (fn [[path params]] (map #(update % :path (partial into path)) (param-sites params))))
-        (pattern-params items)))
-
-(defn- pattern-refs
-  [items]
-  (into #{} (map :ref) (pattern-ref-sites items)))
+  (into #{} (mapcat (comp table-refs second)) (stage-params items)))
 
 (defn- re-pointed
   [replacements ref]
-  (if (and (pattern-ref? ref) (contains? replacements ref))
+  (if (and (stored-ref? ref) (contains? replacements ref))
     (let [new (get replacements ref)]
       (if (nil? new) ::cleared new))
     ref))
 
 (defn- moves? [replacements ref]
-  (and (pattern-ref? ref) (contains? replacements ref) (not= ref (get replacements ref))))
+  (and (stored-ref? ref) (contains? replacements ref) (not= ref (get replacements ref))))
 
 (defn- in-form
   [coll xs]
@@ -127,7 +107,7 @@
 (defn- each-ref-once
   [xs]
   (let [seen (volatile! #{})]
-    (filterv #(or (not (pattern-ref? %))
+    (filterv #(or (not (stored-ref? %))
                   (when-not (contains? @seen %) (vswap! seen conj %)))
              xs)))
 
@@ -150,26 +130,40 @@
               (sort-by key renamed)))
     table))
 
-(defn- rewrite-params
+(defn- rewrite-rows-and-steps
   [params replacements]
-  (let [{:keys [zones steps from table]} params
-        table' (rewrite-table table replacements)
-        zones' (if (sequential? zones) (re-pointed-seq zones replacements) zones)
-        rank (when-not (identical? zones zones')
-               (zipmap (filter pattern-ref? zones') (range)))
+  (let [rows (:rows params)
+        steps (:steps params)
+        rows' (if (sequential? rows) (re-pointed-seq rows replacements) rows)
+        rank (when-not (identical? rows rows')
+               (zipmap (filter stored-ref? rows') (range)))
         step' (fn [step]
                 (if (sequential? step)
                   (let [s (re-pointed-seq step replacements)]
                     (if rank (same-elements-or step (sort-by #(get rank % Long/MAX_VALUE) s)) s))
                   step))
-        steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)
-        from' (re-pointed replacements from)]
+        steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)]
     (cond-> params
-      (not (identical? table table')) (assoc :table table')
-      (not (identical? zones zones')) (assoc :zones zones')
-      (not (identical? steps steps')) (assoc :steps steps')
-      (= ::cleared from') (dissoc :from)
-      (not (or (= ::cleared from') (identical? from from'))) (assoc :from from'))))
+      (not (identical? rows rows')) (assoc :rows rows')
+      (not (identical? steps steps')) (assoc :steps steps'))))
+
+(defn- rewrite-params
+  [params replacements]
+  (let [table (:table params)
+        table' (rewrite-table table replacements)]
+    (cond-> params
+      (not (identical? table table')) (assoc :table table'))))
+
+(defn- rewrite-target-steps
+  [cue replacements]
+  (if (and (targets/cue-steps cue) (seq replacements))
+    (u/update-same cue :target-steps #(rewrite-rows-and-steps % replacements))
+    cue))
+
+(defn- target-steps-refs
+  [{:keys [rows steps]}]
+  (filter stored-ref? (concat (when (sequential? rows) rows)
+                               (when (sequential? steps) (mapcat #(when (sequential? %) %) steps)))))
 
 (defn- assoc-at
   [coll k v]
@@ -182,7 +176,7 @@
     (assoc-at coll k (assoc-path (if (or (map? coll) (vector? coll)) (get coll k) (nth coll k)) ks v))
     (assoc-at coll k v)))
 
-(defn- map-pattern-refs
+(defn- map-stage-refs
   [items replacements]
   (if (empty? replacements)
     items
@@ -190,18 +184,19 @@
               (let [params' (rewrite-params params replacements)]
                 (if (identical? params params') items (assoc-path items path params'))))
             items
-            (pattern-params items))))
+            (stage-params items))))
 
 (defn cue-refs
-  "The set of refs cue's own data names, its zone patterns' too; :all for a
-   cue with no target of its own (targets/cue-refs is where it can draw)."
+  "The set of refs cue's own data names, its target steps' and Reroutes'
+   too; :all for a cue with neither a target nor steps of its own
+   (targets/cue-refs is where it can draw)."
   [cue]
-  (let [own (targets/target-refs (:target cue))]
+  (let [own (concat (targets/target-refs (:target cue)) (target-steps-refs (targets/cue-steps cue)))]
     (into (if (seq own) (set own) #{:all})
           (remove nil?)
           (concat (mapcat node-refs (:items cue))
                   (mapcat node-refs (:tracks cue))
-                  (pattern-refs (:zone-patterns cue))))))
+                  (stage-refs (:reroutes cue))))))
 
 (defn cues-using
   "The sorted set of slots [col row] whose cue names ref: cue-chains {id cue}
@@ -215,13 +210,13 @@
         layout))
 
 (defn effect-cells-using
-  "The sorted set of slots [col row] whose effect cell's zone patterns store
-   ref: effect-chains {id chain} placed by layout, cues-using's effects grid."
+  "The sorted set of slots [col row] whose effect cell's Reroutes store ref:
+   effect-chains {id chain} placed by layout, cues-using's effects grid."
   [effect-chains layout ref]
   (into (sorted-set)
         (keep (fn [[slot id]]
                 (let [chain (get effect-chains id)]
-                  (when (and (map? chain) (contains? (pattern-refs (:items chain)) ref)) slot))))
+                  (when (and (map? chain) (contains? (stage-refs (:items chain)) ref)) slot))))
         layout))
 
 (defn- ref-usage
@@ -232,7 +227,7 @@
                      (fn [usage id cue] (if (map? cue) (add usage k id (cue-refs cue)) usage)))
         usage (reduce-kv (cue-owners :cues) {} cue-chains)
         usage (reduce-kv (cue-owners :shows) usage shows)]
-    (reduce-kv (fn [usage cell chain] (if (map? chain) (add usage :effect-cells cell (pattern-refs (:items chain))) usage))
+    (reduce-kv (fn [usage cell chain] (if (map? chain) (add usage :effect-cells cell (stage-refs (:items chain))) usage))
                usage
                effect-chains)))
 
@@ -258,7 +253,8 @@
       (rewrite-target-key :target smap)
       (u/update-same :items #(rewrite-nodes % smap))
       (u/update-same :tracks #(rewrite-nodes % smap))
-      (u/update-same :zone-patterns #(map-pattern-refs % smap))))
+      (u/update-same :reroutes #(map-stage-refs % smap))
+      (rewrite-target-steps smap)))
 
 (defn- update-in-same [m path f]
   (if (seq path)
@@ -279,7 +275,7 @@
    {:kind :effect-chains
     :replace (fn [state smap]
                (update-in-same state [:chains :effect-chains]
-                               #(u/update-vals-same % (fn [cell] (if (map? cell) (u/update-same cell :items (fn [items] (map-pattern-refs items smap))) cell)))))}
+                               #(u/update-vals-same % (fn [cell] (if (map? cell) (u/update-same cell :items (fn [items] (map-stage-refs items smap))) cell)))))}
    {:kind :preview-cells
     :replace (fn [state smap]
                (update-in-same state [:config :preview :grid-cells]

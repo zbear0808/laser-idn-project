@@ -1,6 +1,7 @@
 # A Controls map, and learning that can't hurt a show
 
 **Status:** Ready (2026-12-03; the owner answered all ★ 2026-12-12: "go with all your recommendations")   **Last verified against:** 426648c2
+**Stale citations (checked at 5ad5a88d):** `routing/zone_maps.clj`, `routing/zone_patterns.clj` and `events/handlers/input_mapper.clj` are deleted (the mapper is `input/mapper.clj`), and E-STOP replaced the BLACKOUT hold (`cfb93621`); refresh before building.
 **Depends on:** none (interfaces with honest-status and dark-means-dark in §10)   **Supersedes:** none
 **Related findings:** 06 IN-1, IN-5, IN-6, IN-9, IN-10, IN-12, IN-17, IN-19 (§5 features 1–2, §8 Q1–Q4, Q6); 04 LV-12; 09 TA-4, task 17 (§5 feature 3); 07 HX-3 (the binding words); overview Q4, Q10, Q14
 

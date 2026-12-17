@@ -6,6 +6,8 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.state.core :as state]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -15,11 +17,11 @@
             [laser-show.views.toolbar :as toolbar]))
 
 (def ^:private watched
-  {#'subs/vibe-lint :lint
-   #'subs/connection-status :connection
-   #'subs/low-fps-projectors :low-fps
+  {#'vibe-subs/vibe-lint :lint
+   #'projector-subs/connection-status :connection
+   #'projector-subs/low-fps-projectors :low-fps
    #'subs/playing-cues :playing-cues
-   #'subs/vibes-tab-label :tab-label})
+   #'vibe-subs/vibes-tab-label :tab-label})
 
 (defn- streaming
   [fps]
@@ -79,6 +81,6 @@
         (chrome-runs [#(assoc-in % [:projectors :p1 :safety :limit] [-0.85 -0.9 0.9 0.9])
                       #(tg/assoc-cue-in % [0 0] [:items 0 :params :radius] 0.6)])]
     (is (= {:views 0 :selectors {:lint 1 :connection 1 :low-fps 1 :playing-cues 0 :tab-label 0}} dragged)
-        "a step of a safety-zone drag runs the lint once (W1), and what reads the projectors' names; no view")
+        "a step of a safety-zone drag runs the lint once, and what reads the projectors' names; no view")
     (is (= {:views 0 :selectors {:lint 1 :connection 0 :low-fps 0 :playing-cues 0 :tab-label 0}} slid)
-        "a parameter of a cue Shapes hits runs the lint once (W2); no view")))
+        "a parameter of a cue Shapes hits runs the lint once; no view")))

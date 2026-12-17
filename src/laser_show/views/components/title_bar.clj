@@ -7,6 +7,7 @@
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
             [cljfx.fx.region :as fx.region]
+            [laser-show.state.examples :as examples]
             [laser-show.subs :as subs]
             [clojure.java.io :as io])
   (:import [javafx.scene.layout HeaderBar]
@@ -44,6 +45,13 @@
    :disable (not there?)
    :on-action {:event/type :file/open-recent :file-path file-path}})
 
+(defn- example-item
+  [{:keys [id name]}]
+  {:fx/type :menu-item
+   :id (str "menu-open-example-" (clojure.core/name id))
+   :text name
+   :on-action {:event/type :file/open-example :example id}})
+
 (defn- file-menu-items
   [context]
   (let [dirty? (fx/sub-ctx context subs/project-dirty?)
@@ -64,6 +72,11 @@
       :disable (empty? recent)
       :items (into [] (map-indexed recent-item) recent)}
      
+     {:fx/type :menu
+      :id "menu-open-example"
+      :text "Open Example"
+      :items (mapv example-item examples/examples)}
+
      {:fx/type :separator-menu-item}
      
      {:fx/type :menu-item
@@ -135,18 +148,18 @@
 (defn- transport-menu-items
   [context]
   (let [playing? (fx/sub-ctx context subs/playing?)
-        dark? (:on? (fx/sub-ctx context subs/blackout-control))]
+        estop? (fx/sub-ctx context subs/estop-on?)]
     [{:fx/type :menu-item
       :text (if playing? "Stop" "Play")
       :accelerator [:space]
       :on-action {:event/type (if playing? :transport/stop :transport/play)}}
      
      {:fx/type :menu-item
-      :id "transport-blackout-item"
-      :text (if dark? "BLACKOUT is on" "BLACKOUT")
+      :id "transport-estop-item"
+      :text (if estop? "E-STOP is on" "E-STOP")
       :accelerator [:escape]
-      :disable dark?
-      :on-action {:event/type :vibe/blackout-on}}
+      :disable estop?
+      :on-action {:event/type :vibe/estop-on}}
      
      {:fx/type :menu-item
       :text "Retrigger"

@@ -2,7 +2,9 @@
   "The shape presets: each a name, category, parameter specs and a
    :generator of params, or a :timed-generator of params and the item's
    timing context; :clip-beats is a new timeline clip's length."
-  (:require [laser-show.animation.generators :as gen]
+  (:require [laser-show.animation.abstraction :as abstraction]
+            [laser-show.animation.fonts :as fonts]
+            [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.text :as text]
             [laser-show.common.util :as u]))
@@ -103,7 +105,8 @@
    :name "ILDA file"
    :category :ilda
    :parameters [{:key :file :label "File" :type :ilda-file :default nil}
-                {:key :playback :label "Playback" :type :choice :choices [:loop :once :bounce] :default :loop}
+                {:key :playback :label "Playback" :type :choice :choices [:loop :once :hold :bounce]
+                 :labels {:loop "Loop" :once "Once" :hold "Once, then hold" :bounce "Bounce"} :default :loop}
                 {:key :timing :label "Timing" :type :choice :choices [:fps :beats]
                  :labels {:fps "Frame rate" :beats "Beats"} :default :fps}
                 (float-param :fps "Frame rate" ilda/default-fps (first ilda/fps-range) (second ilda/fps-range))
@@ -119,7 +122,10 @@
   {:id :text
    :name "Text"
    :category :text
-   :parameters (into [{:key :text :label "Text" :type :text :default text/default-text :max-length text/max-length}]
+   :parameters (into [{:key :text :label "Text" :type :text :default text/default-text :max-length text/max-length}
+                      {:key :font :label "Font" :type :choice :choices fonts/font-ids
+                       :labels (into {} (map (fn [id] [id (:name (fonts/font-of id))])) fonts/font-ids)
+                       :default fonts/default-font}]
                      (concat (color-params "Color" [1.0 1.0 1.0])
                              [(text-number :size "Size")
                               (text-number :letter-spacing "Spacing")
@@ -133,6 +139,22 @@
                               (text-number :point-spacing "Detail")]))
    :timed-generator text/text-frame})
 
+(def preset-abstract
+  {:id :abstract
+   :name "Abstract"
+   :category :abstract
+   :parameters (into (color-params "Color" [1.0 1.0 1.0])
+                     gen/abstract-parameters)
+   :timed-generator gen/abstract-frame})
+
+(def preset-abstraction
+  {:id :abstraction
+   :name "Abstraction"
+   :category :abstract
+   :parameters (into (color-params "Color" [1.0 1.0 1.0])
+                     abstraction/parameters)
+   :timed-generator abstraction/abstraction-frame})
+
 (def all-presets
   "Vector of all available presets."
   [preset-circle
@@ -144,7 +166,9 @@
    preset-beam-fan
    preset-horizontal-line
    preset-ilda
-   preset-text])
+   preset-text
+   preset-abstract
+   preset-abstraction])
 
 (def presets-by-id
   "Map of preset ID to preset definition."
@@ -185,12 +209,12 @@
 (defn item-label
   "What a preset item (a cue's, or a timeline clip) shows in place of its
    preset's name: an ILDA clip's file name (ilda/clip-file), a Text item's
-   text as it draws it (text/shown-text) in quotes (“DROP”); else nil."
+   text as its font draws it (text/shown-text) in quotes (“DROP”); else nil."
   [item]
   (let [file (ilda/clip-file item)]
     (cond
       (some? file) (str (:name file))
-      (and (= :preset (:type item)) (= :text (:preset-id item))) (str "“" (text/shown-text (get-in item [:params :text])) "”"))))
+      (and (= :preset (:type item)) (= :text (:preset-id item))) (str "“" (text/shown-text (get-in item [:params :text]) (get-in item [:params :font])) "”"))))
 
 (defn item-name
   "The name a preset item shows: its item-label, else its preset's name;

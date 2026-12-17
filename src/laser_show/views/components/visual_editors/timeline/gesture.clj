@@ -2,13 +2,13 @@
   "The timeline canvas's gestures as a pure state machine: a press over a clip, an edge,
    the loop brace or a lane starts one, the pointer moves it, and its release yields at
    most one edit op (timeline.model/apply-op) or a selection change, nothing sent while
-   dragging. The rules for automation lanes, take lanes and draw mode are in
-   docs/VISUAL_EDITORS.md."
+   dragging. Automation lanes, take lanes and draw mode have rules of their own."
   (:refer-clojure :exclude [update])
   (:require [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+[laser-show.timeline.takes :as takes]
             [laser-show.timeline.replay :as replay]))
 
 (def drag-threshold-px
@@ -169,8 +169,7 @@
 
 (defn start
   "The gesture a press on hit starts, or nil. A press on a selected clip keeps the
-   selection for a multi-drag; otherwise :press-select applies at once. Automation lane
-   and take lane rules: docs/VISUAL_EDITORS.md."
+   selection for a multi-drag; otherwise :press-select applies at once."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
         selection (:selection view)
@@ -377,7 +376,7 @@
           :loop-move (assoc g :op {:op :move-loop :delta delta :snap? snap?})
           :loop-trim-start (assoc g :op {:op :trim-loop-start :to (+ (:original g) delta) :snap? snap?})
           :loop-trim-end (assoc g :op {:op :trim-loop-end :to (+ (:original g) delta) :snap? snap?})
-          :end (assoc g :op {:op :set-length :beats (max model/min-clip-length (+ (:original g) delta)) :snap? snap?})
+          :end (assoc g :op {:op :set-length :beats (max takes/min-clip-length (+ (:original g) delta)) :snap? snap?})
           (:point :add-point) (if (:samples g) (draw-step g pointer view) (point-step g pointer view))
           :segment (segment-step g pointer view)
           :time-select (time-select-step g pointer view)

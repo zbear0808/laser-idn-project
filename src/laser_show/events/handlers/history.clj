@@ -1,11 +1,11 @@
 (ns laser-show.events.handlers.history
   "Undo, redo and transaction events, and two middlewares: wrap-history
-   (snapshots for undoable edits) and wrap-dirty ([:project :dirty?]). The
-   meta keys and gesture rules: docs/CLJFX_STATE_MANAGEMENT.md § Undo history."
+   (snapshots for undoable edits) and wrap-dirty ([:project :dirty?])."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
@@ -64,9 +64,7 @@
       (history/stale-transaction? h now) {:state (assoc state :history (history/commit-transaction h state))}
       :else {:history/gesture-alarm {:arm {:gesture-id id :delay-ms (- (history/transaction-deadline h) now)}}})))
 
-(defn handle-keep-gesture-open
-  "The open press's activity while none of its edits reach app state: its
-   deadline moves to stale-transaction-ms from now, no step. Another press: {}."
+(defn- handle-keep-gesture-open
   [{:keys [state time] id :history/gesture-id}]
   (let [h (:history state)]
     (if (and (some? id) (= id (history/gesture-id h)))
@@ -115,7 +113,7 @@
         parts (keep identity [(on-text after (filterv #(on? after %) switched) true)
                               (on-text after (filterv #(not (on? after %)) switched) false)])]
     (if (seq parts)
-      (h/show-notice after (str verb ": " (str/join ", " parts) ".") :info)
+      (notice/show-notice after (str verb ": " (str/join ", " parts) ".") :info)
       result)))
 
 (defn- ask-first-if-it-lets-light-out
@@ -128,7 +126,7 @@
                  (= zones (guard/light-zones after changes))
                  (or (not (contains? intent :changes)) (= (:changes intent) changes)))
           (update result :state assoc-in [:ui :dialogs :confirm] {:open? false})
-          (h/show-notice closed guard/zone-changed-text :warning))
+          (notice/show-notice closed guard/zone-changed-text :warning))
         {:state state})
       (cond
         (not (guard/lets-light-out? changes)) (restore-notice state result verb)
@@ -152,7 +150,7 @@
 (defn- nothing-to-restore
   [state event]
   (if-let [{:keys [closed]} (guard/review-answer state event)]
-    (h/show-notice closed guard/zone-changed-text :warning)
+    (notice/show-notice closed guard/zone-changed-text :warning)
     {:state state}))
 
 (defn handle-undo
@@ -192,7 +190,10 @@
     :file/new-project
     :file/open
     :file/open-result
-    :file/project-loaded})
+    :file/project-loaded
+    :file/open-recent
+    :file/open-example
+    :file/example-loaded})
 
 (def gesture-begin-events
   "The events that begin a press's gesture: their :history/gesture-id is the
@@ -207,6 +208,11 @@
   {:grid/clear-cell "Clear Cell"
    :grid/move-cell "Move Cell"
    :grid/paste-cell "Paste Cell"
+   :grid/cue-file-read "Load Cue"
+   :grid/drop-file "Load Cue"
+   :grid/ilda-dropped "Load ILDA File"
+   :effects/drop-file "Load Effects"
+   :effects/file-read "Load Effects"
    :grid/set-column-target "Change Column Target"
    :chain/set-items "Modify Chain"
    :chain/edit-ref-table "Edit Reroute"
@@ -216,6 +222,7 @@
    :cue-chain/set-name "Rename Cue"
    :cue-chain/set-target "Change Cue Target"
    :cue-chain/set-item-target "Change Target"
+   :cue-chain/set-speed "Change Cue Speed"
    :cue-chain/update-preset-param "Edit Preset"
    :cue-chain/update-preset-param-from-text "Edit Preset"
    :cue-chain/update-preset-color "Change Preset Color"
@@ -268,13 +275,10 @@
    :zone-groups/save-edit "Edit Zone Group"
    :zone-groups/remove "Delete Zone Group"
    :zone-groups/set-default-target "Change Show Target"
-   :zone-patterns/set-cue-pattern "Change Zone Pattern"
-   :zone-patterns/new-cell "New Zone Pattern"
-   :zone-patterns/add-cue-reroute "Add Reroute"
-   :zone-patterns/remove-cue-reroute "Remove Reroute"
-   :pattern-pads/set-pad-bar "Change Pad Timing"
-   :pattern-pads/clear-control "Clear Control"
-   :step-grid/open "Edit Step Grid"
+   :reroute/new-cell "New Reroute"
+   :reroute/add-to-cue "Add Reroute"
+   :reroute/remove-from-cue "Remove Reroute"
+   :zone-step/clear-control "Clear Control"
    :step-grid/toggle "Edit Step Grid"
    :step-grid/paint-start "Edit Step Grid"
    :step-grid/paint "Edit Step Grid"
@@ -291,6 +295,9 @@
    :step-grid/rotate "Edit Step Grid"
    :step-grid/start-from "Edit Step Grid"
    :step-grid/paste "Edit Step Grid"
+   :step-grid/set-setting "Edit Step Grid"
+   :target-steps/add "Add Steps"
+   :target-steps/remove "Remove Steps"
    :vibe/clear-control "Clear Control"
    :vibe/add-master "Add Master Intensity"
    :vibe/add-morph "Add Morph"

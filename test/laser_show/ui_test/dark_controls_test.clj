@@ -1,13 +1,15 @@
 (ns laser-show.ui-test.dark-controls-test
-  "Stop and BLACKOUT through the controls a performer uses
-   (plans/2026-12-03-dark-means-dark): what a start lights after Stop, that
-   nothing lights during BLACKOUT, the toolbar's BLACKOUT on every tab and its
-   hold, and Escape."
-  (:require [laser-show.state.grid :as grid-layout]
-            [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
+  "Stop, E-STOP and BLACKOUT through the controls a performer uses:
+   what a start lights after Stop and
+   after BLACKOUT, that nothing lights during E-STOP, the toolbar's E-STOP and
+   BLACKOUT on every tab, E-STOP's hold, and Escape."
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.state.core :as state]
+            [laser-show.state.grid :as grid-layout]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.root :as root])
@@ -21,14 +23,15 @@
   []
   (let [s (state/get-raw-state)]
     (set (keep #(grid-layout/slot-of s %) (keys (get-in s [:playback :active-cues]))))))
-(defn- dark-controls-dark? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
+(defn- dark-controls-estop? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
+(defn- dark-controls-blackout? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
 
 (deftest start-after-stop-plays-alone-test
   (let [robot (ui/robot)]
     (ui/click! robot "#grid-cell-0-0")
     (ui/click! robot "#grid-cell-1-0")
     (ui/wait-for! #(= #{[0 0] [1 0]} (dark-controls-cues)))
-    (ui/click! robot "#stop-btn")
+    (events/dispatch! {:event/type :transport/stop})
     (ui/wait-for! #(not (dark-controls-playing?)))
     (ui/wait-for! #(ui/has-style-class? "#grid-cell-0-0" "grid-cell-held"))
     (testing "a cell started after Stop plays alone: the held cues are let go (R3)"
@@ -40,102 +43,134 @@
                                ["#grid-cell-0-0" "#grid-cell-1-0"]))
       (ui/wait-for! #(not (ui/visible? "#output-held-chip"))))))
 
-(deftest grid-click-during-blackout-waits-held-test
+(deftest grid-click-during-estop-waits-held-test
   (let [robot (ui/robot)]
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! dark-controls-playing?)
-    (events/dispatch! {:event/type :vibe/press :role :blackout :src :pad})
-    (ui/wait-for! dark-controls-dark?)
-    (testing "a click during BLACKOUT joins the held cues, and nothing lights (R8)"
+    (events/dispatch! {:event/type :vibe/press :role :estop :src :pad})
+    (ui/wait-for! #(and (dark-controls-estop?) (empty? (dark-controls-cues))))
+    (testing "a click during E-STOP joins the held cues, and nothing lights (R8)"
       (ui/click! robot "#grid-cell-1-0")
-      (ui/wait-for! #(= #{[0 0] [1 0]} (dark-controls-cues)))
+      (ui/wait-for! #(= #{[1 0]} (dark-controls-cues)))
       (is (not (dark-controls-playing?)))
-      (ui/wait-for! #(every? (fn [cell] (ui/has-style-class? cell "grid-cell-held")) ["#grid-cell-0-0" "#grid-cell-1-0"])))
+      (ui/wait-for! #(ui/has-style-class? "#grid-cell-1-0" "grid-cell-held")))
     (testing "Play is refused, with the notice (R9)"
-      (ui/click! robot "#play-btn")
-      (ui/wait-for! #(= h/blackout-hint (get-in (state/get-raw-state) [:ui :notice :text])))
+      (events/dispatch! {:event/type :transport/play})
+      (ui/wait-for! #(= notice/estop-hint (get-in (state/get-raw-state) [:ui :notice :text])))
       (is (not (dark-controls-playing?)))
-      (is (dark-controls-dark?)))))
+      (is (dark-controls-estop?)))))
 
 (defn- dark-controls-hold!
   [robot ms]
-  (ui/press-node! robot "#blackout-btn")
-  (let [kept-dark? (ui/holds-for! ms dark-controls-dark?)]
-    (ui/release-node! robot "#blackout-btn")
-    kept-dark?))
+  (ui/press-node! robot "#estop-btn")
+  (let [kept? (ui/holds-for! ms dark-controls-estop?)]
+    (ui/release-node! robot "#estop-btn")
+    kept?))
+
+(deftest toolbar-estop-goes-dark-on-every-tab-test
+  (let [robot (ui/robot)]
+    (doseq [{:keys [id]} root/main-tabs]
+      (testing (name id)
+        (events/write-state! assoc-in [:vibe-runtime :estop?] false)
+        (events/dispatch! {:event/type :ui/set-active-tab :tab-id id})
+        (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
+        (ui/wait-for! #(and (dark-controls-playing?) (= id (get-in (state/get-raw-state) [:ui :active-tab]))))
+        (ui/assert-text! "#estop-btn" "E-STOP")
+        (ui/mouse-click! robot "#estop-btn")
+        (ui/wait-for! #(and (dark-controls-estop?) (not (dark-controls-playing?)) (empty? (dark-controls-cues))))
+        (ui/assert-text! "#estop-btn" "E-STOP ON · hold 1 s")
+        (ui/wait-for! #(ui/has-style-class? "#estop-btn" "estop-btn-on"))
+        (ui/assert-text! "#output-held-chip" "E-STOP")))))
 
 (deftest toolbar-blackout-goes-dark-on-every-tab-test
   (let [robot (ui/robot)]
     (doseq [{:keys [id]} root/main-tabs]
       (testing (name id)
-        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
         (events/dispatch! {:event/type :ui/set-active-tab :tab-id id})
         (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
         (ui/wait-for! #(and (dark-controls-playing?) (= id (get-in (state/get-raw-state) [:ui :active-tab]))))
-        (ui/assert-text! "#blackout-btn" "BLACKOUT")
+        (ui/wait-for! #(not (ui/has-style-class? "#blackout-btn" "blackout-btn-on")))
         (ui/mouse-click! robot "#blackout-btn")
-        (ui/wait-for! #(and (dark-controls-dark?) (not (dark-controls-playing?))))
-        (ui/assert-text! "#blackout-btn" "BLACKOUT ON · hold 1 s")
+        (ui/wait-for! #(and (dark-controls-blackout?) (not (dark-controls-playing?))))
         (ui/wait-for! #(ui/has-style-class? "#blackout-btn" "blackout-btn-on"))
-        (ui/assert-text! "#output-held-chip" "BLACKOUT · 1 cue held")))))
+        (ui/assert-text! "#output-held-chip" "BLACKOUT · 1 cue held")
+        (events/dispatch! {:event/type :transport/play})
+        (ui/wait-for! #(and (dark-controls-playing?) (not (dark-controls-blackout?))))
+        (events/write-state! update :playback assoc :active-cues {} :playing? false)))))
 
-(deftest toolbar-blackout-hold-brings-the-light-back-test
+(deftest blackout-stays-dark-until-something-starts-test
   (let [robot (ui/robot)]
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! dark-controls-playing?)
     (ui/mouse-click! robot "#blackout-btn")
-    (ui/wait-for! dark-controls-dark?)
-    (testing "a 0.3 s press: still dark, and the notice says how"
-      (is (dark-controls-hold! robot 300))
-      (ui/wait-for! #(= h/blackout-hint (get-in (state/get-raw-state) [:ui :notice :text])))
+    (ui/wait-for! #(and (dark-controls-blackout?) (not (dark-controls-playing?))))
+    (testing "a second press: still dark"
+      (ui/mouse-click! robot "#blackout-btn")
       (is (events/flush!))
-      (is (dark-controls-dark?))
-      (is (not (dark-controls-playing?))))
-    (testing "held 1.2 s, the hold bar shows and nothing lights until the release"
-      (ui/press-node! robot "#blackout-btn")
-      (ui/wait-for! #(ui/visible? "#blackout-hold-bar"))
-      (ui/wait-for! #(ui/has-style-class? "#blackout-btn" "blackout-btn-held"))
-      (is (ui/holds-for! 1200 #(and (dark-controls-dark?) (not (dark-controls-playing?)))))
-      (ui/release-node! robot "#blackout-btn")
-      (ui/wait-for! #(and (not (dark-controls-dark?)) (dark-controls-playing?)))
-      (is (= #{[0 0]} (dark-controls-cues)) "the held cue comes back")
-      (ui/assert-text! "#blackout-btn" "BLACKOUT")
-      (ui/wait-for! #(not (ui/visible? "#blackout-hold-bar"))))))
+      (is (ui/holds-for! 300 #(and (dark-controls-blackout?) (not (dark-controls-playing?)))))
+      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))
+    (testing "a cell started after it brings the held cue back with it, and BLACKOUT is over"
+      (ui/click! robot "#grid-cell-1-0")
+      (ui/wait-for! #(and (dark-controls-playing?) (= #{[0 0] [1 0]} (dark-controls-cues))))
+      (ui/wait-for! #(not (dark-controls-blackout?)))
+      (ui/wait-for! #(not (ui/has-style-class? "#blackout-btn" "blackout-btn-on"))))))
 
-(deftest focus-loss-during-the-hold-never-restores-test
+(deftest toolbar-estop-hold-clears-it-test
   (let [robot (ui/robot)]
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! dark-controls-playing?)
-    (ui/mouse-click! robot "#blackout-btn")
-    (ui/wait-for! dark-controls-dark?)
-    (ui/press-node! robot "#blackout-btn")
-    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:vibe-runtime :held :blackout])))
-    (events/dispatch! {:event/type :vibe/window-focus :fx/event false})
-    (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:vibe-runtime :held :blackout])))
-    (is (ui/holds-for! 1100 dark-controls-dark?))
-    (ui/release-node! robot "#blackout-btn")
-    (is (events/flush!))
-    (is (dark-controls-dark?) "the hold went with the focus: its release brings nothing back")
-    (is (not (dark-controls-playing?)))))
+    (ui/mouse-click! robot "#estop-btn")
+    (ui/wait-for! dark-controls-estop?)
+    (testing "a 0.3 s press: still on, and the notice says how"
+      (is (dark-controls-hold! robot 300))
+      (ui/wait-for! #(= notice/estop-hint (get-in (state/get-raw-state) [:ui :notice :text])))
+      (is (events/flush!))
+      (is (dark-controls-estop?))
+      (is (not (dark-controls-playing?))))
+    (testing "held 1.2 s, the hold bar shows; the release clears it and brings nothing back"
+      (ui/press-node! robot "#estop-btn")
+      (ui/wait-for! #(ui/visible? "#estop-hold-bar"))
+      (ui/wait-for! #(ui/has-style-class? "#estop-btn" "estop-btn-held"))
+      (is (ui/holds-for! 1200 #(and (dark-controls-estop?) (not (dark-controls-playing?)))))
+      (ui/release-node! robot "#estop-btn")
+      (ui/wait-for! #(not (dark-controls-estop?)))
+      (is (events/flush!))
+      (is (not (dark-controls-playing?)))
+      (is (= #{} (dark-controls-cues)) "every cue was let go")
+      (ui/assert-text! "#estop-btn" "E-STOP")
+      (ui/wait-for! #(not (ui/visible? "#estop-hold-bar"))))))
 
-(deftest ^:os-specific escape-turns-blackout-on-test
+(deftest focus-loss-during-the-hold-never-clears-test
+  (let [robot (ui/robot)]
+    (ui/mouse-click! robot "#estop-btn")
+    (ui/wait-for! dark-controls-estop?)
+    (ui/press-node! robot "#estop-btn")
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:vibe-runtime :held :estop])))
+    (events/dispatch! {:event/type :trigger/window-focus :fx/event false})
+    (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:vibe-runtime :held :estop])))
+    (is (ui/holds-for! 1100 dark-controls-estop?))
+    (ui/release-node! robot "#estop-btn")
+    (is (events/flush!))
+    (is (dark-controls-estop?) "the hold went with the focus: its release clears nothing")))
+
+(deftest ^:os-specific escape-turns-estop-on-test
   (let [robot (ui/robot)]
     (testing "with nothing playing"
       (ui/focus! robot "#main-layout")
       (ui/press! robot KeyCode/ESCAPE)
-      (ui/wait-for! dark-controls-dark?))
+      (ui/wait-for! dark-controls-estop?))
     (testing "and never off"
       (ui/press! robot KeyCode/ESCAPE)
       (is (events/flush!))
-      (is (ui/holds-for! 200 dark-controls-dark?)))
+      (is (ui/holds-for! 200 dark-controls-estop?)))
     (testing "while playing"
-      (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+      (events/write-state! assoc-in [:vibe-runtime :estop?] false)
       (ui/click! robot "#grid-cell-0-0")
       (ui/wait-for! dark-controls-playing?)
       (ui/focus! robot "#main-layout")
       (ui/press! robot KeyCode/ESCAPE)
-      (ui/wait-for! #(and (dark-controls-dark?) (not (dark-controls-playing?))))
-      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))))
+      (ui/wait-for! #(and (dark-controls-estop?) (not (dark-controls-playing?))))
+      (is (= #{} (dark-controls-cues)) "the cue is let go"))))
 
 (deftest ^:os-specific escape-during-a-learn-only-cancels-it-test
   (fixtures/with-input-mapper
@@ -152,7 +187,7 @@
        (ui/wait-for! #(nil? (learning)))
        (is (events/flush!))
        (is (dark-controls-playing?) "the learn is cancelled and nothing else")
-       (is (not (dark-controls-dark?)))
-       (testing "the next Escape is BLACKOUT"
+       (is (not (dark-controls-estop?)))
+       (testing "the next Escape is E-STOP"
          (ui/press! robot KeyCode/ESCAPE)
-         (ui/wait-for! #(and (dark-controls-dark?) (not (dark-controls-playing?)))))))))
+         (ui/wait-for! #(and (dark-controls-estop?) (not (dark-controls-playing?)))))))))

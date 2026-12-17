@@ -16,11 +16,13 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
 
@@ -32,7 +34,7 @@
    tick's one read (show-clock/tick!), and wall-ms, the tick's wall clock:
    {:projectors (each laser's safety zone) :projector-effects (each laser's
    calibration chain) :calibrating :brightness :identify {id until-ms}
-   :blackout? :wall-ms}. The maps are state's own (the very
+   :estop? :wall-ms}. The maps are state's own (the very
    :projector-effects the routing's Decimate budgets come from,
    rig/routing-inputs), so a frame's chain, zone and budget are one state's.
    The test pattern's :brightness is clamped as the handler clamps it
@@ -47,7 +49,7 @@
      :calibrating (get-in state [:projector-ui :calibrating-projector-id])
      :brightness (some-> (cue-timing/finite brightness) test-pattern/clamp-brightness)
      :identify (get-in state [:projector-ui :identify])
-     :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
+     :estop? (boolean (get-in state [:vibe-runtime :estop?]))
      :wall-ms wall-ms}))
 
 (defn- report-skips!
@@ -91,19 +93,24 @@
            {:stale-ms (show-time/snapshot-age-ms snapshot now-ns now-wall-ms)}))
 
 (defn- stamp
-  [snapshot frame]
-  (with-meta frame (select-keys snapshot [:tick :at-ns])))
+  [snapshot request frame]
+  (with-meta frame (merge (select-keys snapshot [:tick :at-ns])
+                          (select-keys request [:present-at-ns :point-budget]))))
+
+(defn- fill
+  [request frame]
+  (point-budget/fill frame (:point-budget request) (:max-points request)))
 
 (defn- guard-safety
-  [inputs projector-id snapshot f]
+  [inputs projector-id snapshot request f]
   (try
     (let [zone (safety/normalize (get-in inputs [:projectors projector-id :safety]))
-          out (safety/apply-safety zone (f zone))]
+          out (safety/apply-safety zone (fill request (f zone)))]
       (output-errors/ok! [:safety projector-id])
-      (stamp snapshot out))
+      (stamp snapshot request out))
     (catch Throwable e
       (output-errors/report! [:safety projector-id] e)
-      (stamp snapshot []))))
+      (stamp snapshot request []))))
 
 (defn- test-pattern-mode
   [inputs projector-id]
@@ -117,9 +124,9 @@
       :calibrate)))
 
 (defn- test-pattern-frame
-  [inputs projector-id snapshot]
+  [inputs projector-id snapshot request]
   (let [brightness (:brightness inputs)]
-    (guard-safety inputs projector-id snapshot
+    (guard-safety inputs projector-id snapshot request
                   (fn [zone]
                     (frames/concatenate-frames
                      [(apply-projector-effects (test-pattern/content-layer brightness) projector-id
@@ -131,24 +138,29 @@
 (defn projector-frame
   "Laser projector-id's frame of snapshot, a tick the show clock published
    (show-time/latest) or one offline-render/cue-ticks made: nil when the
-   tick's :engine-inputs don't have the laser; dark ([]) under BLACKOUT
+   tick's :engine-inputs don't have the laser; dark ([]) under E-STOP
    with a test pattern, or between Identify's flashes; its test pattern
    while it calibrates or is identified; else, while the tick plays, its
    composed frame through its calibration and then its safety zone
    (guard-safety: [] when that fails), or nil when it composes nothing.
-   What its engine sends, before its driver's sanitizer."
-  [projector-id snapshot]
-  (let [inputs (:engine-inputs snapshot)]
-    (when (contains? (:projectors inputs) projector-id)
-      (let [pattern (test-pattern-mode inputs projector-id)]
-        (cond
-          (and pattern (:blackout? inputs)) (stamp snapshot [])
-          (= :identify-off pattern) (stamp snapshot [])
-          pattern (test-pattern-frame inputs projector-id snapshot)
-          (:playing? snapshot) (show-frame inputs projector-id snapshot))))))
+   What its engine sends, before its driver's sanitizer. A buffered
+   driver's request {:point-budget :present-at-ns :max-points} repeats the
+   frame whole up to the budget (point-budget/fill) before the safety zone,
+   and stamps the frame with its :present-at-ns and :point-budget."
+  ([projector-id snapshot]
+   (projector-frame projector-id snapshot nil))
+  ([projector-id snapshot request]
+   (let [inputs (:engine-inputs snapshot)]
+     (when (contains? (:projectors inputs) projector-id)
+       (let [pattern (test-pattern-mode inputs projector-id)]
+         (cond
+           (and pattern (:estop? inputs)) (stamp snapshot request [])
+           (= :identify-off pattern) (stamp snapshot request [])
+           pattern (test-pattern-frame inputs projector-id snapshot request)
+           (:playing? snapshot) (show-frame inputs projector-id snapshot request)))))))
 
 (defn- show-frame
-  [inputs projector-id snapshot]
+  [inputs projector-id snapshot request]
   (let [routing (:routing snapshot)
         {guarded :frame record :fit :keys [regions no-room?]}
         (if-some [composed (:composed snapshot)]
@@ -166,7 +178,7 @@
       (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
             items (chain-of inputs projector-id)
-            out (guard-safety inputs projector-id snapshot
+            out (guard-safety inputs projector-id snapshot request
                               (fn [_] (vreset! calibrated (apply-projector-effects guarded projector-id items
                                                                                    (:projector-ctx snapshot)))))
             record (cond-> record
@@ -181,25 +193,36 @@
 (defn- create-projector-frame-provider
   [projector-id]
   (let [smoothed (volatile! nil)]
-    (fn []
-      (if (dark-latch/engaged?)
-        latched-frame
-        (try
-          (let [snapshot (show-time/latest)
-                _ (when snapshot
-                    (let [now (System/nanoTime)
-                          wall (System/currentTimeMillis)]
-                      (when (show-time/stale? snapshot now wall)
-                        (throw (stalled snapshot now wall)))))
-                frame (projector-frame projector-id snapshot)
-                fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
-                frame (cond-> frame fit (vary-meta assoc :fit fit))]
-            (output-errors/ok! [:provider projector-id])
-            frame)
-          (catch Throwable e
-            (output-errors/report! [:provider projector-id] e)
-            (vreset! smoothed nil)
-            nil))))))
+    (fn provide
+      ([] (provide nil))
+      ([request]
+       (if (dark-latch/engaged?)
+         latched-frame
+         (try
+           (let [snapshot (show-time/latest)
+                 _ (when snapshot
+                     (let [now (System/nanoTime)
+                           wall (System/currentTimeMillis)]
+                       (when (show-time/stale? snapshot now wall)
+                         (throw (stalled snapshot now wall)))))
+                 frame (projector-frame projector-id snapshot request)
+                 fit (vreset! smoothed (fit-guard/smooth @smoothed (:fit (meta frame))))
+                 frame (cond-> frame fit (vary-meta assoc :fit fit))]
+             (output-errors/ok! [:provider projector-id])
+             frame)
+           (catch Throwable e
+             (output-errors/report! [:provider projector-id] e)
+             (vreset! smoothed nil)
+             nil)))))))
+
+(defn lead-ms-of
+  "A fn of no args: projector-id's lead in ms from the newest snapshot, read
+   live; where a rig file's :lead-ms enters the engine, so a missing or bad
+   value, or no snapshot yet, reads as fields/lead-ms's :default."
+  [projector-id]
+  (fn []
+    (or (fields/clamp-lead-ms (get-in (show-time/latest) [:engine-inputs :projectors projector-id :lead-ms]))
+        (:default fields/lead-ms))))
 
 (defn create-engine-for-projector
   "An unstarted streaming engine for projector, through its driver at
@@ -218,4 +241,5 @@
         (se/create-driver-engine output-driver config frame-provider
                                  :id projector-id
                                  :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
-                                 :frame-signal show-time/frame-signal)))))
+                                 :frame-signal show-time/frame-signal
+                                 :lead-ms-of (lead-ms-of projector-id))))))

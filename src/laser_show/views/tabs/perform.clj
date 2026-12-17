@@ -7,19 +7,23 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
+            [laser-show.subs.projectors :as projector-subs]
+            [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.timeline.recording :as recording]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.components.vibe-rotation :as vibe-rotation]
             [laser-show.views.components.vibe-strip :as vibe-strip]
-            [laser-show.views.components.pattern-pads :as pattern-pads]
+            [laser-show.views.components.step-pad :as step-pad]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene.control Labeled]))
 
 (defn- banner
   [{:keys [fx/context]}]
-  (let [{:keys [banner]} (fx/sub-ctx context subs/vibe-header)]
+  (let [{:keys [banner]} (fx/sub-ctx context vibe-subs/vibe-header)]
     (text/optional-label banner {:id "vibe-banner"
                                  :style-class "vibe-banner"
                                  :max-width Double/MAX_VALUE
@@ -27,7 +31,7 @@
 
 (defn- output-banner
   [{:keys [fx/context]}]
-  (let [text (fx/sub-ctx context subs/vibe-output-banner)]
+  (let [text (fx/sub-ctx context vibe-subs/vibe-output-banner)]
     (text/optional-label text {:id "vibe-no-output"
                                :style-class "vibe-banner"
                                :max-width Double/MAX_VALUE
@@ -35,7 +39,7 @@
 
 (defn- show-lock-controls
   [{:keys [fx/context]}]
-  (let [{:keys [locked? notice]} (fx/sub-ctx context subs/vibe-show-lock)]
+  (let [{:keys [locked? notice]} (fx/sub-ctx context vibe-subs/vibe-show-lock)]
     {:fx/type :h-box
      :spacing 12
      :alignment :center-right
@@ -98,7 +102,7 @@
 
 (defn- rec-label
   [{:keys [fx/context]}]
-  (let [status (fx/sub-ctx context subs/recording-status)]
+  (let [status (fx/sub-ctx context timeline-subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-rec!
      :desc {:fx/type :label
@@ -110,7 +114,7 @@
 
 (defn- back-to-show
   [{:keys [fx/context]}]
-  (let [overridden? (fx/sub-ctx context subs/automation-overridden?)]
+  (let [overridden? (fx/sub-ctx context timeline-subs/automation-overridden?)]
     {:fx/type :button
      :id "re-enable-automation"
      :text "Back to show"
@@ -123,9 +127,9 @@
 
 (defn- header
   [{:keys [fx/context]}]
-  (let [{vibe-name :name :keys [color energy rotation learning]} (fx/sub-ctx context subs/vibe-header)
+  (let [{vibe-name :name :keys [color energy rotation learning]} (fx/sub-ctx context vibe-subs/vibe-header)
         locked? (= :locked rotation)
-        audience? (fx/sub-ctx context subs/vibe-audience?)]
+        audience? (fx/sub-ctx context vibe-subs/vibe-audience?)]
     {:fx/type :stack-pane
      :children
      [{:fx/type :v-box
@@ -185,9 +189,9 @@
 
 (defn- status-line
   [{:keys [fx/context]}]
-  (let [{:keys [status-text]} (fx/sub-ctx context subs/connection-status)
-        devices (fx/sub-ctx context subs/midi-connected-devices)
-        refused (fx/sub-ctx context subs/vibe-refused-text)]
+  (let [{:keys [status-text]} (fx/sub-ctx context projector-subs/connection-status)
+        devices (fx/sub-ctx context input-subs/midi-connected-devices)
+        refused (fx/sub-ctx context vibe-subs/vibe-refused-text)]
     {:fx/type :h-box
      :id "vibe-status"
      :spacing 24
@@ -203,12 +207,12 @@
                          (str "MIDI: " (str/join ", " (sort devices)) " ✓")
                          "MIDI: none connected")}
                 (text/optional-label refused {:id "vibe-refused"
-                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})]}))
+                                              :style-class ["vibe-status" "zone-warning" "zone-warning-warn"]})]}))
 
 (defn perform-tab
-  "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
-   pads, the faders' meters, the pattern pads (zones plan Z5) and status
-   line."
+  "The Perform tab: the E-STOP or BLACKOUT and the NO OUTPUT banners, header, vibe strip,
+   pads, the faders' meters, the STEP pad while a cue has steps and the
+   status line."
   [_]
   {:fx/type :v-box
    :id "perform-content"
@@ -220,5 +224,5 @@
               {:fx/type vibe-strip/vibe-strip}
               {:fx/type vibe-pads/pad-row :v-box/vgrow :always}
               {:fx/type slider-meters/meter-row}
-              {:fx/type pattern-pads/pattern-pad-row}
+              {:fx/type step-pad/step-row}
               {:fx/type status-line}]})

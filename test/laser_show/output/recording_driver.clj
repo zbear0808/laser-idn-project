@@ -1,7 +1,6 @@
 (ns laser-show.output.recording-driver
-  "A driver for tests that records every call made to it
-   (plans/2026-11-19-output-drivers/02@639000ae D1), and checks each call
-   against what the app owes a driver (docs/OUTPUT_DRIVERS.md §1.7). Not a
+  "A driver for tests that records every call made to it, and checks each
+   call against what the app owes a driver. Not a
    -test namespace: tests require it."
   (:require [clojure.test :as test :refer [is]]
             [laser-show.output.api :as api]
@@ -9,9 +8,9 @@
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def clauses
-  "The clauses of docs/OUTPUT_DRIVERS.md §1.7 a recording driver checks, the
+  "The driver contract's clauses a recording driver checks, the
    keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
-   [] after a failed call (§1.4), :c-13 the dark tail before a stop's close."
+   [] after a failed call, :c-13 the dark tail before a stop's close."
   #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers
@@ -94,7 +93,7 @@
        (pos? (long closes)) [[:c-3 "after its :close!"]])
      (when (and reopened? (not= :close call))
        [[:c-8 "after its {:reopen? true} error"]])
-     (when (and (#{:send :ready?} call) (seq in))
+     (when (and (#{:send :ready? :buffer-state :session-info} call) (seq in))
        [[:c-3 (str "while its " (first in) " runs")]])
      (thread-problems call id thread)
      (when (and (= :send call) dark-next? (seq frame))
@@ -108,14 +107,14 @@
     (update-in state [:sessions session]
                #(cond-> %
                   (= :close call) (update :closes inc)
-                  (#{:send :ready?} call) (update :in conj call)
+                  (#{:send :ready? :buffer-state :session-info} call) (update :in conj call)
                   (= :send call) (-> (assoc :dark-next? false)
                                      (update :last-sends conj-kept 3 (empty? frame)))))
     state))
 
 (defn- left
   [state {:keys [call session outcome blank?]}]
-  (if (and (#{:send :ready?} call) (get-in state [:sessions session :opened?]))
+  (if (and (#{:send :ready? :buffer-state :session-info} call) (get-in state [:sessions session :opened?]))
     (update-in state [:sessions session]
                #(cond-> (update % :in disj call)
                   (= :send call) (assoc :send-threw? (not= :ok outcome))
@@ -147,8 +146,19 @@
 (defn- outcome [t]
   (if (:reopen? (ex-data t)) :reopen :error))
 
+(defn- drained
+  [{:keys [queued at-ns]} rate now-ns]
+  (max 0 (- (long queued) (long (/ (* (double rate) (- (long now-ns) (long at-ns))) 1e9)))))
+
+(defn fifo-queued
+  "How many points rec's fake FIFO (:fifo) still had queued for session s at
+   now-ns, or nil before its first :buffer-state or send."
+  [rec s now-ns]
+  (when-let [q (get @(:fifo-state rec) s)]
+    (drained q (get-in rec [:fifo :scan-rate]) now-ns)))
+
 (defn violations
-  "What the app's calls to rec's driver broke of docs/OUTPUT_DRIVERS.md §1.7
+  "What the app's calls to rec's driver broke of the driver contract
    so far, in the order they came: [{:clause :call :session :thread :what} …],
    leaving out the clauses rec was made with in :unchecked."
   [rec]
@@ -162,12 +172,13 @@
   (update-vals (:sessions @(:contract rec)) #(select-keys % [:closes])))
 
 (defn recording-driver
-  "{:driver d :calls :frames :threads :blocked}: d records each call, numbers sessions in
-   metadata and checks the contract (violations). opts script failures and blocks (:block-send-ms
-   ms ends, throwing, at its session's close; {:ms :ignores-close? true} doesn't), :unchecked {clause why}."
+  "{:driver d :calls :frames :threads :blocked}: d records each call, numbers sessions in metadata and checks the contract
+   (violations). opts script failures and blocks (:block-send-ms ends, throwing, at its session's close unless
+   :ignores-close?), :unchecked {clause why}, :fifo {:capacity :scan-rate} (tweaked by :buffer-state), :session-info."
   ([] (recording-driver {}))
   ([{:keys [id ready fail-open? block-open-ms on-open fail-send? block-send-ms fail-ready?
-            block-close-ms result status capabilities unchecked]
+            block-close-ms result status capabilities unchecked fifo session-info]
+     tweak-buffer-state :buffer-state
      keep-n :keep
      :or {id :test/recording}}]
    {:pre [(or (nil? keep-n) (pos-int? keep-n))
@@ -183,6 +194,16 @@
          opens (atom -1)
          sends (atom -1)
          readies (atom -1)
+         asks (atom -1)
+         fifo-state (atom {})
+         sent-ctx (atom [])
+         overfills (atom [])
+         fifo-send! (fn [s frame]
+                      (let [now (System/nanoTime)
+                            q (+ (drained (get @fifo-state s {:queued 0 :at-ns now}) (:scan-rate fifo) now) (count frame))]
+                        (swap! fifo-state assoc s {:queued q :at-ns now})
+                        (when (> q (long (:capacity fifo)))
+                          (swap! overfills conj q))))
          limit (driver/frame-limit {:capabilities capabilities} nil)
          ready-fn (when ready (answers ready))
          thread-name #(.getName (Thread/currentThread))
@@ -214,6 +235,10 @@
                                     (throw (ex-info "test: send ended by its session's :close!" {})))
                                   (Thread/sleep (long ms))))))]
      {:calls calls
+      :fifo fifo
+      :fifo-state fifo-state
+      :sent-ctx sent-ctx
+      :overfills overfills
       :frames frames
       :threads threads
       :blocked blocked
@@ -236,10 +261,12 @@
                                             (fail! fail-open? "open" i)
                                             (swap! closes assoc i (CountDownLatch. 1))
                                             (with-meta {:config config} {:session i})))))
-                       :send-frame! (fn [session frame]
+                       :send-frame! (fn [session frame ctx]
                                       (let [i (swap! sends inc)
                                             s (session-of session)]
                                         (swap! frames conj-kept keep-n frame)
+                                        (swap! sent-ctx conj-kept keep-n ctx)
+                                        (when fifo (fifo-send! s frame))
                                         (swap! senders assoc s (Thread/currentThread))
                                         (record! (of-session session [:send (count frame)]))
                                         (check! {:call :send :at :enter :session s :frame frame :limit limit})
@@ -262,6 +289,24 @@
                                    (when block-close-ms
                                      (sleep! block-close-ms))))}
                 capabilities (assoc :capabilities capabilities)
+                fifo (assoc :buffer-state (fn [session now-ns]
+                                            (let [s (session-of session)
+                                                  i (swap! asks inc)]
+                                              (check! {:call :buffer-state :at :enter :session s})
+                                              (checked {:call :buffer-state :session s}
+                                                       (fn []
+                                                         (let [now (long now-ns)
+                                                               q (drained (get @fifo-state s {:queued 0 :at-ns now})
+                                                                          (:scan-rate fifo) now)
+                                                               answer {:queued-points q :capacity-points (:capacity fifo)
+                                                                       :scan-rate (:scan-rate fifo) :measured? false}]
+                                                           (swap! fifo-state assoc s {:queued q :at-ns now})
+                                                           (if tweak-buffer-state (tweak-buffer-state answer i) answer))))))
+                       :session-info (fn [session]
+                                       (let [s (session-of session)]
+                                         (record! (of-session session [:session-info]))
+                                         (check! {:call :session-info :at :enter :session s})
+                                         (checked {:call :session-info :session s} (fn [] session-info)))))
                 ready-fn (assoc :ready? (fn [session]
                                           (let [i (swap! readies inc)]
                                             (check! {:call :ready? :at :enter :session (session-of session)})

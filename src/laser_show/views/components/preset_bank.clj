@@ -14,7 +14,8 @@
    {:id :wave :label "Wave"}
    {:id :beam :label "Beam"}
    {:id :ilda :label "ILDA"}
-   {:id :text :label "Text"}])
+   {:id :text :label "Text"}
+   {:id :abstract :label "Abstract"}])
 
 (def ^:private presets-by-category
   (group-by :category (remove #(= :ilda (:category %)) presets/all-presets)))
@@ -33,7 +34,7 @@
   [event-template import-disabled?]
   (into [{:fx/type :button
           :id "ilda-import"
-          :text "Import ILDA file…"
+          :text "Import ILDA or SVG…"
           :style-class "bank-item-btn"
           :disable import-disabled?
           :on-action {:event/type :ilda/import :then event-template}}]

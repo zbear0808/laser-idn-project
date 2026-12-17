@@ -225,16 +225,23 @@
           (is (= {:state st} result) why)
           (is (identical? st (:state result)) why))))))
 
-(deftest play-is-refused-during-blackout-test
+(deftest play-is-refused-during-estop-test
   (let [dark {:playback {:playing? false :active-cues {[0 0] {:run :r}}}
-              :vibe-runtime {:blackout? true}
+              :vibe-runtime {:estop? true}
               :ui {:notice nil}}
         result (timing/handle {:event/type :transport/play :state dark :time 1000})]
-    (is (false? (get-in result [:state :playback :playing?])) "nothing lights (dark-means-dark R9)")
+    (is (false? (get-in result [:state :playback :playing?])) "nothing lights (R9)")
     (is (= (:playback dark) (get-in result [:state :playback])))
-    (is (= {:text "BLACKOUT is on. Hold BLACKOUT for 1 s to bring the light back." :level :info}
+    (is (= {:text "E-STOP is on. Hold E-STOP for 1 s to clear it." :level :info}
            (select-keys (get-in result [:state :ui :notice]) [:text :level]))
         "the notice says how")))
+
+(deftest play-after-blackout-ends-it-test
+  (let [dark {:playback {:playing? false :active-cues {[0 0] {:run :r}}}
+              :vibe-runtime {:blackout? true}}
+        result (events/handle-event-pipeline {:event/type :transport/play :state dark :time 1000})]
+    (is (true? (get-in result [:state :playback :playing?])) "the held cue lights (R20)")
+    (is (false? (get-in result [:state :vibe-runtime :blackout?])) "and the pipeline ends BLACKOUT")))
 
 (deftest stop-turns-the-test-pattern-and-identify-off-test
   (let [state {:playback {:playing? true :active-cues {[0 0] {:run :r}}}
@@ -243,7 +250,7 @@
     (is (= {:calibrating-projector-id nil :identify {}} (:projector-ui after)) "dark-means-dark R1, decision 7")
     (is (= {[0 0] {:run :r}} (get-in after [:playback :active-cues])) "the cues are still held")))
 
-(deftest the-pipeline-keeps-blackout-dark-test
+(deftest the-pipeline-keeps-estop-dark-test
   (let [d #uuid "00000000-0000-0000-0000-0000000000d1"
         c (tg/ck 2 0)
         k [d c 3 1000 7]
@@ -252,16 +259,19 @@
                  (tg/with-cue c {:editor-type :timeline :timeline/chase :mtc :items []})
                  (update :playback assoc :playing? false :active-cues {} :chase-sources {:next 4 :cells {c 3}}
                          :requests {:restart {:id :k-restart}})
-                 (assoc-in [:vibe-runtime :blackout?] true))
+                 (assoc-in [:vibe-runtime :estop?] true))
         on {:event/type :show-clock/apply-chase :cell c :active? true :document-id d :source-version 3
             :expected-owner :none :chase-id k :start {:restart :k-restart :allowed? true} :clock {:chase-id k}}
         after (:state (events/handle-event-pipeline (assoc on :state dark :time 1000)))]
     (is (= {:chasing? true :timeline? true :chase-id k} (get-in after [:playback :active-cues c]))
         "timecode's show takes its cell")
-    (is (false? (get-in after [:playback :playing?])) "and waits held while BLACKOUT is on (R11)")
-    (is (true? (get-in (events/handle-event-pipeline (assoc on :state (assoc-in dark [:vibe-runtime :blackout?] false) :time 1000))
-                       [:state :playback :playing?]))
-        "without BLACKOUT it lights, as before")))
+    (is (false? (get-in after [:playback :playing?])) "and waits held while E-STOP is on (R11)")
+    (let [lit (:state (events/handle-event-pipeline (assoc on :state (-> dark
+                                                                         (assoc-in [:vibe-runtime :estop?] false)
+                                                                         (assoc-in [:vibe-runtime :blackout?] true))
+                                                           :time 1000)))]
+      (is (true? (get-in lit [:playback :playing?])) "without E-STOP it lights, as after a Stop")
+      (is (false? (get-in lit [:vibe-runtime :blackout?])) "and that ends BLACKOUT"))))
 
 (deftest chase-transition-requires-show-version-owner-and-clock-test
   (let [c (tg/ck 2 0)
@@ -523,20 +533,20 @@
       (is (true? (get-in (sync! linked :mmc? true) [:config :midi :mmc?])))
       (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
 
-(deftest remote-transport-cannot-relight-blackout-test
-  (testing "Q-PR-7: while BLACKOUT holds the light off, Clock Start and Continue and MMC Play don't play"
+(deftest remote-transport-cannot-relight-estop-test
+  (testing "Q-PR-7: while E-STOP holds the light off, Clock Start and Continue and MMC Play don't play"
     (let [dark (-> (clocked {:clock-transport? true :mmc? true})
                    (assoc-in [:playback :playing?] false)
-                   (assoc-in [:vibe-runtime :blackout?] true))]
+                   (assoc-in [:vibe-runtime :estop?] true))]
       (doseq [kind [:start :continue :mmc-play]]
         (let [s (clock-status dark {:state :running :bpm 120.0 :command [1 kind]})]
           (is (false? (get-in s [:playback :playing?])) (name kind))
           (is (nil? (get-in s [:playback :requests :align])) (name kind))
           (is (= [1 kind] (get-in s [:backend :input :midi :clock :command])) "the command is spent, not replayed later")))))
-  (testing "Stop, MMC Stop and MMC Pause still stop during BLACKOUT"
+  (testing "Stop, MMC Stop and MMC Pause still stop during E-STOP"
     (let [playing-dark (-> (clocked {:clock-transport? true :mmc? true})
                            (assoc-in [:playback :playing?] true)
-                           (assoc-in [:vibe-runtime :blackout?] true))]
+                           (assoc-in [:vibe-runtime :estop?] true))]
       (doseq [kind [:stop :mmc-stop :mmc-pause]]
         (is (false? (get-in (clock-status playing-dark {:state :running :command [1 kind]}) [:playback :playing?])) (name kind))))))
 

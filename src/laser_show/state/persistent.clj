@@ -241,7 +241,7 @@
   (-> state
       (assoc :playback (:playback initial))
       (update :trigger-runtime clear-input-holds)
-      (assoc :vibe-runtime (assoc (:vibe-runtime initial) :blackout? (true? (get-in state [:vibe-runtime :blackout?]))))
+      (assoc :vibe-runtime (merge (:vibe-runtime initial) (select-keys (:vibe-runtime state) [:estop? :blackout? :latch-gen])))
       (assoc :recording (assoc (:recording initial)
                                :settings (get-in state [:recording :settings] (get-in initial [:recording :settings]))
                                :next-seq (get-in state [:recording :next-seq] (get-in initial [:recording :next-seq]))))
@@ -258,7 +258,6 @@
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
       (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
       (assoc-in [:grid :selected-cell] nil)
-      (assoc :pattern-pads (:pattern-pads initial))
       (update :projector-ui merge (select-keys (:projector-ui initial)
                                                [:active-projector :active-virtual-projector
                                                 :calibrating-projector-id :identify]))
@@ -275,17 +274,9 @@
   [bpm]
   (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
-(defn- grown-to-layout
-  [state]
-  (let [size (get-in state [:grid :size])
-        [cols rows] (if (grid/size? size) size [domains/default-grid-cols domains/default-grid-rows])
-        [c r] (grid/extent state)]
-    (assoc-in state [:grid :size] [(max (long cols) (long c)) (max (long rows) (long r))])))
-
 (defn apply-loaded-project
   "state with the show replaced by zip-contents (read-project's; not a show
-   throws), clean, with a new identity, on this machine's rig (D-30): see
-   docs/CLJFX_STATE_MANAGEMENT.md § Opening a show."
+   throws), clean, with a new identity, on this machine's rig."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
@@ -298,7 +289,6 @@
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
-        (grown-to-layout)
         (u/update-same :chains kf/filled)
         (library/vibe-role-defaults)
         (rig-file/rename-pins hardware)
@@ -311,23 +301,27 @@
    resources/default-show/ in a checkout, default-show/ in the jar."
   "default-show/")
 
+(defn read-show-resource
+  "A show shipped on the classpath as read-project gives a zip: each member
+   under folder found with resource-fn (io/resource: a checkout's file or the
+   jar's), read strictly and checked. nil when it doesn't read (logged)."
+  [folder resource-fn]
+  (try
+    (checked-project-files
+     (into {}
+           (keep (fn [member]
+                   (when-let [^java.net.URL url (resource-fn (str folder member))]
+                     [member (ser/read-edn-member member (with-open [in (.openStream url)]
+                                                           (.readAllBytes in)))])))
+           (sort member-names)))
+    (catch Exception e
+      (log/error "Could not read the show in" folder "-" (ex-message e))
+      nil)))
+
 (defn read-default-show
-  "The default show as read-project gives a zip, each member found under
-   default-show-resource with resource-fn (io/resource: a checkout's file or
-   the jar's), read strictly and checked. nil when it doesn't read (logged)."
+  "The default show (read-show-resource of default-show-resource)."
   ([] (read-default-show io/resource))
-  ([resource-fn]
-   (try
-     (checked-project-files
-      (into {}
-            (keep (fn [member]
-                    (when-let [^java.net.URL url (resource-fn (str default-show-resource member))]
-                      [member (ser/read-edn-member member (with-open [in (.openStream url)]
-                                                            (.readAllBytes in)))])))
-            (sort member-names)))
-     (catch Exception e
-       (log/error "Could not read the default show from" default-show-resource "-" (ex-message e))
-       nil))))
+  ([resource-fn] (read-show-resource default-show-resource resource-fn)))
 
 (def default-show
   "The default show's contents (read-default-show), read once: app start

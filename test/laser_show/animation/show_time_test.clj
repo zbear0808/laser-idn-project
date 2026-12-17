@@ -1,6 +1,6 @@
 (ns laser-show.animation.show-time-test
-  "show-time/step: the clock's pure step from app state's intents and requests
-   (plans/2026-11-17-show-clock/01@779b0cf8 §7). App state is built by the real
+  "show-time/step: the clock's pure step from app state's intents and requests.
+   App state is built by the real
    handlers through events/event-handler, so intents have their real shape."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -1785,3 +1785,45 @@
   (is (true? (show-time/woke? {:nano-ns 0 :wall-ms 0} {:nano-ns 5000000000 :wall-ms 16})) "the gap itself")
   (is (false? (show-time/woke? {:nano-ns 0 :wall-ms 10000} {:nano-ns 16000000 :wall-ms 0})) "a wall clock stepped back")
   (is (false? (show-time/woke? nil {:nano-ns 0 :wall-ms 0})) "the first iteration"))
+
+(defn- stm-speed-run [speed now-mss & {:keys [inputs]}]
+  (init! {[0 0] (cond-> circle (some? speed) (assoc :speed speed))})
+  (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+  (reduce (fn [rt now-ms] (:runtime (show-time/step rt (state/get-raw-state) (inputs now-ms) now-ms)))
+          (:runtime start)
+          now-mss))
+
+(defn- stm-ticks [seconds] (map #(* % tick-ms) (range (inc (* 60 seconds)))))
+
+(deftest cue-speed-scales-its-clock-test
+  (let [rt (stm-speed-run 2.0 (stm-ticks 1) :inputs (constantly nil))]
+    (is (close? 4.0 (beats rt [0 0])) "1 s at 120 BPM, twice as fast: 4 beats")
+    (is (close? 2000.0 (:accumulated-ms (run-of rt [0 0]))) "and its seconds too")
+    (is (close? 2.0 (get-in rt [:global :accumulated-beats])) "the global clock as it was"))
+  (doseq [[speed expected] [[0.25 0.5] [4.0 8.0] [0.1 0.5] [9.0 8.0] [1.0 2.0]]]
+    (is (close? expected (beats (stm-speed-run speed (stm-ticks 1) :inputs (constantly nil)) [0 0]))
+        (str "Speed " speed ", read in 0.25..4")))
+  (is (= (show-time/cue-speed circle nil) 1.0) "a cue without one: 1"))
+
+(deftest cue-speed-follows-a-knob-smoothly-test
+  (let [knob {:type :midi :channel 1 :cc 22 :min 0.25 :max 4.0}
+        cc (fn [now-ms] {:input-values {[:midi 0 22] (if (< now-ms 500.0) 0.0 0.5)}})]
+    (is (close? 2.125 (show-time/cue-speed {:speed knob} {[:midi 0 22] 0.5})) "CC at 0.5: 0.25 + 0.5 x 3.75")
+    (is (< (Math/abs (- 2.375 (beats (stm-speed-run knob (stm-ticks 1) :inputs cc) [0 0]))) 0.07)
+        "a quarter speed for half a second, then 2.125 for the next: 0.25 + 2.125 beats")
+    (let [per-tick (->> (range 1 61)
+                        (map #(beats (stm-speed-run knob (stm-ticks (/ % 60)) :inputs cc) [0 0]))
+                        (partition 2 1)
+                        (map (fn [[a b]] (- b a))))]
+      (is (every? #(<= 0.0 % (+ (/ 2.125 30.0) 1e-9)) per-tick)
+          "turning it changes how fast the beats come from that tick on: no tick jumps"))))
+
+(deftest a-timeline-cue-ignores-speed-test
+  (init! {} {tl (assoc (timeline {}) :speed 3.0)})
+  (handle! {:event/type :timeline/play :show-id tl :from 0.0})
+  (is (close? 2.0 (beats (apply run-at (:runtime start) (stm-ticks 1)) TL)) "1 s at 120 BPM, as before"))
+
+(deftest a-bad-speed-reads-as-one-test
+  (doseq [bad [##NaN ##Inf ##-Inf "2" {:type :sine :min 1.0 :max 2.0} {:type :midi :cc 1 :min ##NaN :max 1.0}]]
+    (is (= 1.0 (show-time/cue-speed {:speed bad} nil)) (pr-str bad)))
+  (is (close? 2.0 (beats (stm-speed-run ##NaN (stm-ticks 1) :inputs (constantly nil)) [0 0]))))

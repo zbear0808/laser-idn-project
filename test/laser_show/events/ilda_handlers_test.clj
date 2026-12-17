@@ -3,6 +3,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
+            [laser-show.animation.svg :as svg]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.ilda :as ilda-handlers]
@@ -28,10 +29,12 @@
     (@#'events/effect-ilda-read {:path path :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
     (deref p 10000 ::timed-out)))
 
-(deftest import-opens-a-chooser-for-ild-files-test
+(deftest import-opens-a-chooser-for-ild-and-svg-files-test
   (let [fc (:fx/show-file-chooser (ilda-handle {:event/type :ilda/import :then ilda-then}))]
     (is (= :open (:mode fc)))
-    (is (= ["*.ild" "*.ILD"] (:extensions (first (:extension-filters fc)))))
+    (is (= "Import an ILDA or SVG file" (:title fc)))
+    (is (= [{:description "ILDA or SVG files (.ild, .svg)" :extensions ["*.ild" "*.ILD" "*.svg" "*.SVG"]}]
+           (:extension-filters fc)))
     (is (= {:event/type :ilda/chosen :then ilda-then} (:on-result fc)))))
 
 (deftest chosen-reads-the-file-test
@@ -66,6 +69,43 @@
     (is (= "GHOST.ild" (:name (store/entry (:sha file)))))
     (is (= (:sha file) (store/sha-256 (java.nio.file.Files/readAllBytes
                                        (.toPath (java.io.File. "test-resources/ilda-files/GHOST.ild"))))))))
+
+(deftest read-svg-file-admits-an-ild-test
+  (let [{:keys [file projector skipped-projectors notes]} (ilda-files/read-file "test-resources/svg/rect.svg")
+        entry (store/entry (:sha file))]
+    (is (= {:name "rect.svg" :frames 1} (select-keys file [:name :frames])))
+    (is (= 0 projector))
+    (is (= #{} skipped-projectors))
+    (is (= [] notes))
+    (is (= "rect.svg" (:name entry)))
+    (is (= 288 (count (ilda/frame (:sha file) 0))) "the frame the SVG draws, read back from its .ild")
+    (is (= (:sha file) (:sha (:file (ilda-files/read-file "test-resources/svg/rect.svg")))) "the same bytes, the same sha")))
+
+(deftest svg-refusals-test
+  (is (= "text-only.svg draws nothing this app can read: 1 text element and 1 image aren't drawn."
+         (:error (ilda-files/read-file "test-resources/svg/text-only.svg"))))
+  (is (= "laughs.svg isn't an SVG file this app can read: it expands entities past the parser's limit."
+         (:error (ilda-files/read-file "test-resources/svg/laughs.svg"))))
+  (is (str/starts-with? (:error (ilda-files/read-file "test-resources/svg/none.svg")) "Couldn't read none.svg"))
+  (with-redefs [svg/max-bytes 100]
+    (is (= "rect.svg is larger than 0 MB, more than an SVG this app reads."
+           (:error (ilda-files/read-file "test-resources/svg/rect.svg"))))
+    (is (= "rect.svg is larger than 0 MB, more than an SVG this app reads."
+           (:error (ilda-files/svg-imported "rect.svg" (byte-array 101))))))
+  (is (= {} @@#'store/files) "nothing refused is kept"))
+
+(deftest svg-notes-make-a-warning-test
+  (let [file {:sha "abc" :name "club.svg" :frames 1}
+        notes [{:note :not-drawn :element "text" :count 1} {:note :dark-drawn-white :count 4}]
+        r (ilda-handle {:event/type :ilda/imported :then ilda-then :file file :projector 0 :skipped-projectors #{} :notes notes})]
+    (is (= (assoc ilda-then :item-id :ilda :params {:file file}) (:dispatch r)))
+    (is (= {:level :warning
+            :text "club.svg: 1 text element isn't drawn (convert text to paths in your drawing app). Black parts are drawn white: black is no light on a laser."}
+           (select-keys (get-in r [:state :ui :notice]) [:text :level]))))
+  (testing "no notes, no notice"
+    (is (nil? (get-in (ilda-handle {:event/type :ilda/imported :then ilda-then :file {:sha "abc" :name "a.svg" :frames 1}
+                                    :projector 0 :skipped-projectors #{} :notes []})
+                      [:state :ui :notice])))))
 
 (deftest read-file-refusals-test
   (is (= "EARTH.ILD isn't an ILDA file." (:error (ilda-files/read-file "test-resources/ilda-files/EARTH.ILD"))))

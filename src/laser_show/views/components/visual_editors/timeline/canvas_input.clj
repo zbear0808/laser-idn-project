@@ -73,7 +73,7 @@
 
 (defn on-press
   "A press at mx, my: the events it sends at once and the gesture it starts (primary
-   button only). The rules by lane are in docs/VISUAL_EDITORS.md."
+   button only), by the lane it lands in."
   [mx my button value {:keys [modifiers] :as drag-info}]
   (cond
     (not= button MouseButton/PRIMARY) nil
@@ -248,7 +248,7 @@
 (defn on-key
   "A key on the focused canvas: the event it sends and whether the canvas takes it
    (Space plays, Escape cancels or clears, arrows nudge, Delete, Enter comps, B draw
-   mode; ⌘ with D, U, E, Up, Down, A); see docs/VISUAL_EDITORS.md."
+   mode; ⌘ with D, U, E, Up, Down, A)."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
         shortcut? (:shortcut? modifiers)]

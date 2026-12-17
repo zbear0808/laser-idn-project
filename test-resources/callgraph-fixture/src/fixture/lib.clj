@@ -18,8 +18,25 @@
 (defn kept-helper []
   :kept)
 
+(declare ->Box)
+
+(defn- in-type [v]
+  (inc v))
+
+(deftype Box [v]
+  clojure.lang.IDeref
+  (deref [_] (in-type v)))
+
+(defn- in-reify []
+  :reified)
+
+(defn- reified []
+  (reify clojure.lang.IDeref
+    (deref [_] (in-reify))))
+
 (defn kept []
-  (helper (kept-helper)))
+  (helper (kept-helper))
+  [(->Box 1) (reified)])
 
 (defn test-only []
   :test)

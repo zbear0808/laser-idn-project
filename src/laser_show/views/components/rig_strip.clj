@@ -5,12 +5,13 @@
    A card's load section shows its thumbnail, load meter and fit guard; under its
    minimum fps it turns amber."
   (:require [cljfx.api :as fx]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [clojure.string :as str]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.status.words :as words]
-            [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.group-matrix :as group-matrix]
@@ -78,7 +79,7 @@
     (cond
       (zero? n) "No lasers yet: Scan finds them, or add one with Add Manual..."
       (zero? on) "Tick On on a card to send it output."
-      :else (str (text/count-text n "output" "outputs") " · " on " on"))))
+      :else (str (phrases/count-text n "output" "outputs") " · " on " on"))))
 
 (defn header-lines
   "{:count :scan} for the header: header-text, and the last scan in words
@@ -98,10 +99,10 @@
   "Scan, Add Manual..., Check rig and what the cards hold; at the right, the
    middle laser and the split width (group-matrix/rig-settings)."
   [{:keys [fx/context]}]
-  (let [cards (fx/sub-ctx context subs/rig-cards)
-        scanning? (fx/sub-ctx context subs/projector-scanning?)
+  (let [cards (fx/sub-ctx context projector-subs/rig-cards)
+        scanning? (fx/sub-ctx context projector-subs/projector-scanning?)
         {count-line :count scan :scan} (header-lines cards (fx/sub-val context get-in [:rig-ui :last-scan]))
-        problems (fx/sub-ctx context subs/rig-problems)]
+        problems (fx/sub-ctx context projector-subs/rig-problems)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -133,7 +134,7 @@
                                                  :style-class ["label-secondary"]})
                       {:fx/type :region :h-box/hgrow :always}
                       {:fx/type group-matrix/rig-settings
-                       :settings (fx/sub-ctx context subs/rig-settings)}])}))
+                       :settings (fx/sub-ctx context projector-subs/rig-settings)}])}))
 
 (defn- check-row
   [{:keys [row]}]
@@ -164,7 +165,7 @@
    its fixes, warnings in amber, and Close."
   [{:keys [fx/context]}]
   (let [open? (fx/sub-val context get-in [:rig-ui :check-open?])
-        problems (fx/sub-ctx context subs/rig-problems)]
+        problems (fx/sub-ctx context projector-subs/rig-problems)]
     (if-not open?
       {:fx/type :region :max-height 0 :managed false}
       {:fx/type :v-box
@@ -179,7 +180,7 @@
                     :children [{:fx/type :label
                                 :id "rig-check-title"
                                 :text (if (seq problems)
-                                        (str "RIG CHECK · " (text/count-text (count problems) "thing" "things") " to look at")
+                                        (str "RIG CHECK · " (phrases/count-text (count problems) "thing" "things") " to look at")
                                         "RIG CHECK")
                                 :style-class ["label-bold"]}
                                {:fx/type :region :h-box/hgrow :always}
@@ -216,7 +217,7 @@
       :whole (badge badge-id "Zone: whole range" (if audience? :warn :plain) "Its safety zone is the whole range.")
       (badge badge-id (if (pos? blocked) (str "Zone · " blocked " blocked") "Zone set") :plain
              (if (pos? blocked)
-               (str "Its safety zone is set, with " (text/count-text blocked "blocked area" "blocked areas") ".")
+               (str "Its safety zone is set, with " (phrases/count-text blocked "blocked area" "blocked areas") ".")
                "Its safety zone is set.")))))
 
 (defn- card-badges
@@ -290,7 +291,7 @@
 (defn- card-status
   [{:keys [fx/context card]}]
   (let [id (:id card)
-        {:keys [state low?] :as status} (fx/sub-ctx context subs/projector-output-status id)
+        {:keys [state low?] :as status} (fx/sub-ctx context projector-subs/projector-output-status id)
         {:keys [text tooltip tone]} (card-status-text status card)
         colour (cond
                  (and (= :streaming state) low?) (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
@@ -352,7 +353,7 @@
 (defn- card-load
   [{:keys [fx/context card]}]
   (let [{:keys [id limit] blocked :blocked-areas} card
-        {:keys [load] :as l} (fx/sub-ctx context subs/projector-load id)
+        {:keys [load] :as l} (fx/sub-ctx context projector-subs/projector-load id)
         pct (when load (load-warning/load-percent load))
         note (load-warning/load-note-text l)]
     {:fx/type :v-box
@@ -379,7 +380,7 @@
 
 (defn- card-driver-info
   [{:keys [fx/context id]}]
-  (let [text (fx/sub-ctx context subs/projector-driver-info id)]
+  (let [text (fx/sub-ctx context projector-subs/projector-driver-info id)]
     (if text
       {:fx/type :label
        :id (str "projector-driver-info-" (text/id-text id))
@@ -441,7 +442,7 @@
 (defn- rig-card
   [{:keys [fx/context card drop-mark outputting?]}]
   (let [{:keys [id selected? enabled?]} card
-        low? (:low? (fx/sub-ctx context subs/projector-load id))
+        low? (:low? (fx/sub-ctx context projector-subs/projector-load id))
         side (when (= id (:projector-id drop-mark)) (:side drop-mark))
         bar (fn [s] {:fx/type :region
                      :id (str "rig-drop-bar-" (name s) "-" (text/id-text id))
@@ -569,8 +570,8 @@
   "The cards between ◀ and ▶ with the group rows under them, in one scroll pane, above
    the inspector's divider."
   [{:keys [fx/context]}]
-  (let [cards (fx/sub-ctx context subs/rig-cards)
-        matrix (fx/sub-ctx context subs/rig-matrix)
+  (let [cards (fx/sub-ctx context projector-subs/rig-cards)
+        matrix (fx/sub-ctx context projector-subs/rig-matrix)
         drop-mark (fx/sub-val context get-in [:rig-ui :drop])
         outputting? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
         ids (mapv :id cards)

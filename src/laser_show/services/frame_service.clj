@@ -17,9 +17,9 @@
             [laser-show.common.util :as u]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-effects :as ze]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
@@ -59,7 +59,7 @@
 (defn get-active-global-effects
   "The effects grid's active point effects in state as one chain, in reading
    order (row, then column), or nil; without the cell keys in the set except.
-   Zone patterns and Reroutes aren't point effects (get-active-zone-effects)."
+   Reroutes aren't point effects (get-active-zone-effects)."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (global-effects (lit-cells state) except)))
@@ -75,9 +75,9 @@
             {:cell k :effect fx}))))
 
 (defn get-active-zone-effects
-  "The effects grid's zone-stage effects that run (zone patterns and
-   Reroutes), [{:cell :effect} …], :cell the cell's key, each enabled one in
-   a cell that is on, in reading order: row, then column, then chain order."
+  "The effects grid's zone-stage effects that run (Reroutes), [{:cell
+   :effect} …], :cell the cell's key, each enabled one in a cell that is on,
+   in reading order: row, then column, then chain order."
   [state]
   (zone-effects (lit-cells state)))
 
@@ -90,20 +90,9 @@
 (defn show-grid
   "The effects grid as a show that plays its own recorded look gets it:
    {:live-cells :global-effects}, the point chain without the live FX set's
-   cells, except a cell holding a Master. Zone patterns stay as on every cue."
+   cells, except a cell holding a Master. Reroutes stay as on every cue."
   [state]
   (lit-show-grid state (lit-cells state)))
-
-(defn zone-ctx
-  "What every cue's zone stage shares in one tick (zones plan Z5): the
-   rig's refs and lasers from the tick's routing (zone-remap/routing-ctx)
-   and the pattern pads' live style (nil As set, :off, a style)."
-  [routing live-style]
-  (assoc (zone-remap/routing-ctx routing) :live-style live-style))
-
-(defn- state-zone-ctx
-  [state beats]
-  (zone-ctx (rig/routing (rig/routing-inputs state)) (zone-patterns/live-style state beats)))
 
 (defn render-context-with-inputs
   "What every cue's render in one tick shares, made once per tick by the show
@@ -132,7 +121,7 @@
    (render-context state input-values global-clock nil))
   ([state input-values global-clock pulses]
    (render-context state input-values global-clock pulses
-                   (state-zone-ctx state (double (:effective-beats global-clock)))))
+                   (zone-remap/routing-ctx (rig/routing (rig/routing-inputs state)))))
   ([state input-values global-clock pulses zone-ctx]
    (render-context-with-inputs state (faders/with-faders input-values (get-in state [:config :input :macro-map]))
                                global-clock pulses zone-ctx)))
@@ -187,15 +176,18 @@
       {}
       (cond
         (= :preset (:type item))
-        (let [target (:target (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback))]
+        (let [res (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback)
+              target (:target res)]
           (ze/log-once [:resolve-item (:id item)]
                        (format "[zone-debug] resolve-item: id=%s target=%s" (:id item) target))
-          (if-let [frame (render-preset-instance item timing-ctx)]
-            (let [frame-with-fx (apply-item-effects frame item timing-ctx)]
-              (if (seq frame-with-fx)
-                {target frame-with-fx}
-                {}))
-            {}))
+          (if (:rest? res)
+            {}
+            (if-let [frame (render-preset-instance item timing-ctx)]
+              (let [frame-with-fx (apply-item-effects frame item timing-ctx)]
+                (if (seq frame-with-fx)
+                  {target frame-with-fx}
+                  {}))
+              {})))
 
         (chains/group? item)
         (let [res (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback)
@@ -257,33 +249,32 @@
                inner)))
          tracks)))
 
-(defn- stage-patterns
+(defn- stage-effects
   [cue-chain timing-ctx zone-effects global-ctx]
   (into (into []
               (comp (filter chains/item-enabled?)
                     (filter #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))))
-                    (map (fn [fx] {:id (:id fx) :key [:zone-patterns :cue (:id fx)] :effect fx :timing timing-ctx})))
-              (:zone-patterns cue-chain))
+                    (map (fn [fx] {:key [:reroutes :cue (:id fx)] :effect fx :timing timing-ctx})))
+              (:reroutes cue-chain))
         (map (fn [{:keys [effect]}]
-               {:id (:id effect) :key [:zone-patterns :effects (:id effect)] :effect effect :timing global-ctx}))
+               {:key [:reroutes :effects (:id effect)] :effect effect :timing global-ctx}))
         zone-effects))
 
 (defn- run-zone-stage
-  [frames patterns ctx]
-  (reduce (fn [acc {:keys [id key effect timing]}]
+  [frames stage-fx ctx]
+  (reduce (fn [acc {:keys [key effect timing]}]
             (try
               (let [params (effects/resolve-effect-params effect timing)
                     run-zones (:run-zones (effects/get-effect (:effect-id effect)))
-                    {:keys [frames step f]} (run-zones (:frames acc) params ctx)]
+                    {:keys [frames f]} (run-zones (:frames acc) params ctx)]
                 (output-errors/ok! key)
                 (cond-> (assoc acc :frames frames)
-                  (and (some? id) (some? step)) (assoc-in [:steps id] step)
                   f (update :fs conj f)))
               (catch Throwable e
                 (output-errors/report! key e)
                 acc)))
-          {:frames frames :steps {} :fs []}
-          patterns))
+          {:frames frames :fs []}
+          stage-fx))
 
 (defn- no-light? [item] (contains? takes/no-light-types (:type item)))
 
@@ -365,12 +356,18 @@
           frames
           show-look))
 
+(defn- step-clock
+  [timing-ctx global-ctx]
+  {:beats {:cue (playback/window-beats timing-ctx)
+           :global (cue-timing/finite-or (:effective-beats global-ctx) 0.0)}
+   :pulses (or (:pulses timing-ctx) (:pulses global-ctx))})
+
 (declare render-frames)
 
 (defn generate-frames-by-zone
-  "A cue's frames, {target frame} for the targets that rendered (metadata
-   :zone-steps when zone patterns ran): items as routing.targets/resolve-item
-   sends them, then the zone stage, then the global point effects."
+  "A cue's frames, {target frame}: items as targets/resolve-item sends them
+   (the cue's own target at its step), the zone stage, the global point
+   effects. Meta :target-step k from steps."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
@@ -397,11 +394,14 @@
                  (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
                    (u/removev no-light? playing)
                    playing))
-         fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if (:loop cue-chain)
                       (assoc timing-ctx :window-beats (model/window-beat (:effective-beats timing-ctx) cue-chain))
                       timing-ctx)
+         ts (targets/cue-steps cue-chain)
+         target-step (when ts (target-steps/step ts (step-clock timing-ctx global-ctx)))
+         fallback (targets/cue-fallback (:target cue-chain) column-target show-target nil
+                                        (when ts (target-steps/target-at ts target-step)))
          timeline? (cue-chains/timeline-cue? cue-chain)
          item-key-frames (u/keepv
                          (fn [item]
@@ -426,20 +426,15 @@
                             (merge-key-frames item-key-frames))
          grid-ctx (when (or global-effects (seq zone-effects))
                     (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
-         patterns (stage-patterns cue-chain timing-ctx zone-effects grid-ctx)
-         stage (when (seq patterns)
-                 (run-zone-stage combined-by-zone patterns
-                                 (assoc zone-ctx
-                                        :beats {:cue (playback/window-beats timing-ctx)
-                                                :global (double (:effective-beats global-ctx))}
-                                        :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
-         steps (:steps stage)
+         stage-fx (stage-effects cue-chain timing-ctx zone-effects grid-ctx)
+         stage (when (seq stage-fx)
+                 (run-zone-stage combined-by-zone stage-fx zone-ctx))
          staged (if stage (:frames stage) combined-by-zone)
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
-       (or item-points? (seq steps))
+       (or item-points? ts)
        (with-meta (cond-> {}
                     item-points? (assoc :item-points (reduce zone-remap/rekey-item-points
                                                              (into []
@@ -448,7 +443,7 @@
                                                                              [(:id item) (update-vals by-zone count)])))
                                                                    (map vector items item-key-frames))
                                                              (:fs stage)))
-                    (seq steps) (assoc :zone-steps steps))))))
+                    ts (assoc :target-step target-step))))))
 
 (defn- ref-frames
   [cues]

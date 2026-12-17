@@ -7,13 +7,16 @@
             [clojure.string :as str]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.subs.projectors :as projector-subs]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.fields :as fields]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
@@ -155,15 +158,42 @@
    :max-width 320
    :style-class ["label-warning"]})
 
+(defn- lead-cells
+  [row id lead-ms]
+  {:fx/type :h-box
+   :fx/key :lead
+   :grid-pane/row row
+   :grid-pane/column 1
+   :spacing 8
+   :alignment :center-left
+   :children [{:fx/type commit-field/commit-field
+               :id "projector-lead-field"
+               :text (str lead-ms)
+               :pref-width 80
+               :on-commit (fn [typed]
+                            (let [lead (fields/clamp-lead-ms (parse-long (str/trim typed)))]
+                              (when (and lead (not= lead lead-ms))
+                                {:event/type :projectors/update-settings
+                                 :projector-id id
+                                 :updates {:lead-ms lead}})))}
+              {:fx/type :label
+               :text (str "ms of points queued (" (:min fields/lead-ms) "–" (:max fields/lead-ms) ")")
+               :tooltip {:fx/type :tooltip
+                         :text "How far ahead its driver keeps the queue filled. Shorter follows the beat closer; longer rides out a busy computer."
+                         :wrap-text true
+                         :max-width 320}
+               :style-class ["label-secondary"]}]})
+
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
-  (let [{:keys [id name scan-rate service-id service-name]} projector
-        {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context subs/projector-driver id)
-        descriptor (fx/sub-ctx context subs/driver-descriptor driver)
+  (let [{:keys [id name scan-rate lead-ms service-id service-name]} projector
+        {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context projector-subs/projector-driver id)
+        descriptor (fx/sub-ctx context projector-subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
         runs-at (scan-rate/of-projector descriptor scan-rate)
         rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
-        output-row (+ 2 rate-row)]
+        lead-row (+ 2 rate-row)
+        output-row (+ 3 rate-row)]
     {:fx/type :grid-pane
      :id "projector-settings-grid"
      :hgap 8
@@ -220,6 +250,9 @@
                                       (conj (runs-at-note descriptor runs-at)))})
                    (cond-> (scan-rate/too-fast? runs-at)
                      (conj (scan-rate-warning (inc rate-row))))
+                   (cond-> (and installed? (:buffered? descriptor))
+                     (conj (driver-fields/label-cell lead-row "Lead:")
+                           (lead-cells lead-row id lead-ms)))
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
@@ -416,6 +449,15 @@
                                        :defaults-map shape/corner-pin-identity)
                    :fx-key [:projector projector-id effect-path]
                    :hint-text "Drag corners to adjust output geometry"}
+
+                  (= :grid-warp-2d renderer-type)
+                  {:fx/type custom-renderers/grid-warp-visual-editor
+                   :current-params params
+                   :event-template address
+                   :reset-event (assoc address
+                                       :event/type :chain/reset-params
+                                       :defaults-map {:mesh warp/default-mesh})
+                   :fx-key [:projector projector-id effect-path]}
                   
                   effect-def
                   {:fx/type standard-effect-params-editor
@@ -431,7 +473,7 @@
 
 (defn- projector-effects-sidebar
   [{:keys [fx/context projector-id]}]
-  (let [effects (fx/sub-ctx context subs/projector-effect-chain projector-id)]
+  (let [effects (fx/sub-ctx context projector-subs/projector-effect-chain projector-id)]
     {:fx/type list-view/list-editor
      :items (or effects [])
      :component-id [:projector-effects projector-id]
@@ -464,18 +506,18 @@
 
 (defn- calibration-controls
   [{:keys [fx/context projector-id]}]
-  (let [calibrating-id (fx/sub-ctx context subs/calibrating-projector-id)
+  (let [calibrating-id (fx/sub-ctx context projector-subs/calibrating-projector-id)
         calibrating? (= calibrating-id projector-id)
-        brightness (fx/sub-ctx context subs/calibration-brightness)
+        brightness (fx/sub-ctx context projector-subs/calibration-brightness)
         projector (fx/sub-val context get-in [:projectors projector-id])
         streaming? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
-        blackout? (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?]))
+        estop? (fx/sub-ctx context subs/estop-on?)
         enabled? (:enabled? projector true)
         projector-name (rig/display-name projector projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
-                blackout?
-                [(note "projector-pattern-note" "BLACKOUT is on: the test pattern and Identify stay off until the light comes back.")]
+                estop?
+                [(note "projector-pattern-note" "E-STOP is on: the test pattern and Identify stay off until it is cleared.")]
 
                 (and (not streaming?) calibrating?)
                 [(note "projector-pattern-note" "Not streaming: turn on Stream to see it on the laser")]
@@ -500,14 +542,14 @@
                                :text (if calibrating? "Hide test pattern" "Show test pattern")
                                :min-width :use-pref-size
                                :style-class [(if calibrating? "button-danger" "button-primary")]
-                               :disable (and blackout? (not calibrating?))
+                               :disable (and estop? (not calibrating?))
                                :on-action {:event/type :projectors/toggle-calibration
                                            :projector-id projector-id}}
                               {:fx/type :button
                                :id "projector-identify-button"
                                :text "Identify"
                                :min-width :use-pref-size
-                               :disable (or blackout? (not streaming?) (not enabled?))
+                               :disable (or estop? (not streaming?) (not enabled?))
                                :style-class ["button-secondary"]
                                :tooltip {:fx/type :tooltip :text "Flash this projector's test pattern for 3 seconds"}
                                :on-action {:event/type :projectors/identify
@@ -551,16 +593,16 @@
 
 (defn- projector-config-panel
   [{:keys [fx/context]}]
-  (let [projector (fx/sub-ctx context subs/active-projector)
+  (let [projector (fx/sub-ctx context projector-subs/active-projector)
         projector-id (:id projector)
         list-component-id (when projector-id [:projector-effects projector-id])
         list-ui-state (when list-component-id
                         (fx/sub-ctx context subs/list-ui-state list-component-id))
         selected-ids (:selected-ids list-ui-state #{})
         effect-ui-state (when projector-id
-                          (fx/sub-ctx context subs/projector-effect-ui-state projector-id))
+                          (fx/sub-ctx context projector-subs/projector-effect-ui-state projector-id))
         effects (when projector-id
-                  (fx/sub-ctx context subs/projector-effect-chain projector-id))
+                  (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :h-box
@@ -677,7 +719,7 @@
 
 (defn- card-selected?
   [context]
-  (some? (fx/sub-ctx context subs/active-projector)))
+  (some? (fx/sub-ctx context projector-subs/active-projector)))
 
 (defn projectors-tab
   "The rig strip over the inspector with a divider kept for the session at [:rig-ui

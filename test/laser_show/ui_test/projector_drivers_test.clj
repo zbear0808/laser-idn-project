@@ -75,7 +75,7 @@
     (ui/click! robot "#add-projector-confirm-button")
     (ui/wait-for! #(some? (added-lsps)))
     (let [[id p] (added-lsps)]
-      (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
+      (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}
               :stable-id [:manual :lsps id] :enabled? false}
              (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
           "added off, like a scanned one")
@@ -141,7 +141,7 @@
   {:id :test/choice :name "Choice test" :transport :other
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}]
-   :open (fn [_ _] {}) :send-frame! (fn [_ _]) :close! (fn [_])})
+   :open (fn [_ _] {}) :send-frame! (fn [_ _ _]) :close! (fn [_])})
 
 (deftest add-manual-fields-share-one-grid-test
   (let [robot (ui/robot)]
@@ -157,7 +157,7 @@
       (ui/wait-for! #(some? (ui/query "#driver-field-max-packet-bytes")))
       (is (= 1 (count (set (map left-x ["#add-projector-driver-combo" "#add-projector-name-field"
                                         "#driver-field-host" "#driver-field-port" "#driver-field-max-packet-bytes"])))))
-      (is (= #{"Type:" "Name:" "Host:" "Port:" "Max packet size (bytes):"} (set (keys (grid-labels)))))
+      (is (= #{"Type:" "Name:" "Host:" "Port:" "Max packet size (bytes):" "Read bridge replies:"} (set (keys (grid-labels)))))
       (is (= 1 (count (set (vals (grid-labels))))) "and their labels in one column"))
     (testing "a choice is as wide as the column, as the text fields and the Type combo are"
       (driver/register! choice-descriptor)
@@ -602,3 +602,42 @@
               (is (= 1 (count (filter :close? (rx/packets r)))) "one CLOSE")
               (Thread/sleep 300)
               (is (= n (count (rx/packets r))) "and nothing after it"))))))))
+
+(deftest lead-field-only-for-buffered-driver-test
+  (let [robot (ui/robot)
+        lead #(get-in (state/get-raw-state) [:projectors :fifo :lead-ms])
+        rec (rd/recording-driver {:id :test/fifo-dac :fifo {:capacity 4096 :scan-rate 30000}})]
+    (with-driver rec
+      (fn []
+        (events/write-state! #(-> % (assoc :projectors {:bridge bridge
+                                                        :fifo {:name "Fifo" :driver :test/fifo-dac :driver-config {}
+                                                               :stable-id [:manual :test/fifo-dac :fifo] :zone-groups []
+                                                               :exclude-from-all? false :enabled? false :scan-rate 30000
+                                                               :lead-ms 30}
+                                                        :laser {:name "Laser" :driver :idn :host "127.0.0.1" :port 7255
+                                                                :stable-id [:manual :idn :laser] :zone-groups []
+                                                                :exclude-from-all? false :enabled? false :scan-rate 30000}})
+                                  (assoc-in [:projector-ui :active-projector] :fifo)))
+        (ui/click! robot "#projectors-tab")
+        (ui/assert-text! "#projector-lead-field" "30")
+        (testing "a lead is kept to 5-250 ms"
+          (ui/fill! robot "#projector-lead-field" "500")
+          (ui/submit! robot "#projector-lead-field")
+          (ui/wait-for! #(= 250 (lead)))
+          (ui/assert-text! "#projector-lead-field" "250")
+          (ui/fill! robot "#projector-lead-field" "40")
+          (ui/submit! robot "#projector-lead-field")
+          (ui/wait-for! #(= 40 (lead))))
+        (testing "text is put back, not applied"
+          (ui/fill! robot "#projector-lead-field" "soon")
+          (ui/submit! robot "#projector-lead-field")
+          (ui/assert-text! "#projector-lead-field" "40")
+          (is (= 40 (lead))))
+        (testing "LSPS reads its bridge's queue, so it has a lead"
+          (events/dispatch! {:event/type :projectors/select-projector :projector-id :bridge})
+          (ui/wait-for! #(some? (ui/query "#driver-field-max-packet-bytes")))
+          (is (some? (ui/query "#projector-lead-field"))))
+        (testing "a driver without a queue has no lead"
+          (events/dispatch! {:event/type :projectors/select-projector :projector-id :laser})
+          (ui/wait-for! #(some? (ui/query "#projector-host-field")))
+          (is (nil? (ui/query "#projector-lead-field"))))))))

@@ -1,13 +1,15 @@
 (ns laser-show.output.lsps-receiver
-  "An LSPS v1 receiver on loopback, written from docs/OUTPUT_DRIVERS.md §3
-   alone: it requires none of the sender's code, so a test that reads the
+  "An LSPS v1 receiver on loopback, written from the LSPS v1
+   spec alone: it requires none of the sender's code, so a test that reads the
    sender's datagrams with it checks the sender against the document."
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException]
+           [java.net SocketAddress]
+           [java.nio ByteBuffer]
            [java.util Arrays]))
 
 (set! *warn-on-reflection* true)
 
-(def ^:private ^:const header-bytes 20)
+(def ^:private ^:const header-bytes 24)
 
 (def ^:private ^:const point-bytes 10)
 
@@ -34,12 +36,12 @@
 (defn decode
   "One datagram as a packet map, `:points` as the wire's integers. A datagram
    §3.2 can't read (`:short`, `:magic`, `:version`, or `:length` when it isn't
-   20 + 10 × count bytes) has a `:violation` and no `:points`; nothing throws."
+   24 + 10 × count bytes) has a `:violation` and no `:points`; nothing throws."
   [^bytes b]
   (let [size (alength b)]
     (cond
       (< size header-bytes)
-      {:size size :violation {:rule :short :detail (str size " bytes, shorter than the 20-byte header")}}
+      {:size size :violation {:rule :short :detail (str size " bytes, shorter than the 24-byte header")}}
 
       (not= magic (mapv #(u8 b %) (range 4)))
       {:size size :violation {:rule :magic :detail (str "magic " (mapv #(u8 b %) (range 4)))}}
@@ -59,6 +61,7 @@
                     :index (u16 b 12)
                     :count n
                     :duration-us (u32 b 16)
+                    :present-in-us (u32 b 20)
                     :size size}
             expected (+ header-bytes (* n point-bytes))]
         (if (= size expected)
@@ -209,6 +212,25 @@
       {:out [] :building nil :last-frame nil :new-session? false :expect-seq nil}
       (map-indexed vector packets)))))
 
+(defn reply-bytes
+  "A §3.7 reply: `\"LSPR\"`, version 1, flags 0, two pad bytes, then queued
+   points, capacity, scan rate and the last frame number, each a u32."
+  ^bytes [{:keys [queued-points capacity-points scan-rate frame]}]
+  (let [b (ByteBuffer/allocate 24)]
+    (.put b (.getBytes "LSPR" "US-ASCII"))
+    (.put b (byte 1))
+    (.put b (byte 0))
+    (.putShort b (short 0))
+    (doseq [v [queued-points capacity-points scan-rate frame]]
+      (.putInt b (unchecked-int v)))
+    (.array b)))
+
+(defn reply!
+  "Sends `data` from the receiver's socket to where its latest datagram came from."
+  [{:keys [^DatagramSocket socket received]} ^bytes data]
+  (let [^SocketAddress to (:from (peek @received))]
+    (.send socket (DatagramPacket. data (alength data) to))))
+
 (defn- receive-loop [^DatagramSocket socket received]
   (let [buf (byte-array 65536)
         packet (DatagramPacket. buf (alength buf))]
@@ -217,7 +239,8 @@
         (try
           (.setLength packet (alength buf))
           (.receive socket packet)
-          (swap! received conj {:bytes (Arrays/copyOfRange buf 0 (.getLength packet))})
+          (swap! received conj {:bytes (Arrays/copyOfRange buf 0 (.getLength packet))
+                                :from (.getSocketAddress packet)})
           (catch SocketException _))
         (recur)))))
 

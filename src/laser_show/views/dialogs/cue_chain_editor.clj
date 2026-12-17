@@ -4,6 +4,7 @@
    and paste, drag to reorder and group."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
+            [laser-show.subs.routing :as routing-subs]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
             [laser-show.events.core :as events]
@@ -14,8 +15,9 @@
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.load-warning :as load-warning]
+            [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
+            [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
             [laser-show.routing.targets :as targets]
             [laser-show.state.grid :as grid]
@@ -98,7 +100,7 @@
 (defn- item-target-menu
   [{:keys [fx/context col row item-id]}]
   (let [{:keys [own group?] :as target} (fx/sub-ctx context item-menu-target col row item-id)
-        explain (fx/sub-ctx context subs/target-explain (fx/sub-ctx context subs/cue-key-at col row))]
+        explain (fx/sub-ctx context routing-subs/target-explain (fx/sub-ctx context subs/cue-key-at col row))]
     {:fx/type :context-menu
      :items (if target
               (let [rows (target-control/menu-model (assoc (target-control/menu-context context)
@@ -121,7 +123,7 @@
   [{:keys [fx/context col row cue-key active-preset-tab selected-item]}]
   (let [is-preset? (and selected-item (= :preset (:type selected-item)))
         is-group? (and selected-item (chains/group? selected-item))
-        explain (fx/sub-ctx context subs/target-explain cue-key)
+        explain (fx/sub-ctx context routing-subs/target-explain cue-key)
         item-target (fn [scope]
                       {:fx/type target-control/target-field
                        :id "target-chip-item"
@@ -205,8 +207,8 @@
 
         effect-dialog-data (merge dialog-data item-effects-ui {:item-effects-ui item-effects-ui})
 
-        label-ctx {:names (fx/sub-ctx context subs/names-ctx)
-                   :explain (fx/sub-ctx context subs/target-explain cue-key)}
+        label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)
+                   :explain (fx/sub-ctx context routing-subs/target-explain cue-key)}
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
 
         chain-name (:name cue-chain)
@@ -312,20 +314,25 @@
                              :id "target-chip-cue"
                              :from-id "target-from-cue"
                              :scope :cue
+                             :cue-key cue-key
                              :own (:target cue-chain)
-                             :inherited (targets/cue-fallback nil (fx/sub-ctx context subs/column-target col)
-                                                              (fx/sub-ctx context subs/default-target) col)
+                             :inherited (targets/cue-fallback nil (fx/sub-ctx context routing-subs/column-target col)
+                                                              (fx/sub-ctx context routing-subs/default-target) col)
                              :on-set {:event/type :cue-chain/set-target :col col :row row}
                              :tooltip cue-target-tooltip}
-                            {:fx/type zone-pattern-editor/pattern-field
-                             :id "pattern-chip-cue"
-                             :cue-key cue-key}
-                            {:fx/type zone-pattern-editor/reroute-field
+                            {:fx/type reroute-editor/reroute-field
                              :cue-key cue-key}
                             {:fx/type common/trigger-mode-dropdown
                              :col col
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
+                            {:fx/type mod-param/knob-number-control
+                             :owner :cue
+                             :field :speed
+                             :label "Speed"
+                             :value (:speed cue-chain)
+                             :param-spec {:min 0.25 :max 4.0 :default 1.0}
+                             :event {:event/type :cue-chain/set-speed :col col :row row}}
                             (assoc (common/controls-button col row :cue)
                                    :id "cue-chain-triggers"
                                    :tooltip {:fx/type :tooltip

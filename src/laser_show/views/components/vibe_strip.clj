@@ -4,7 +4,7 @@
    vibe) and next (where a VIBE tap goes). A click makes that vibe current
    (:vibe/select)."
   (:require [cljfx.api :as fx]
-            [laser-show.subs :as subs]))
+            [laser-show.subs.vibes :as vibe-subs]))
 
 (defn energy-dots
   "A vibe's energy, 1 to 4, as four dots: \"●●○○\"."
@@ -24,10 +24,10 @@
    :on-action {:event/type :vibe/select :vibe id}})
 
 (defn vibe-strip
-  "The chips, one per vibe (subs/vibe-strip)."
+  "The chips, one per vibe (vibe-subs/vibe-strip)."
   [{:keys [fx/context]}]
   {:fx/type :flow-pane
    :id "vibe-strip"
    :hgap 10
    :vgap 10
-   :children (mapv chip (fx/sub-ctx context subs/vibe-strip))})
+   :children (mapv chip (fx/sub-ctx context vibe-subs/vibe-strip))})

@@ -7,10 +7,11 @@
             [clj-font-awesome.core :as fa]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.canvas :as cc]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.clock-view :as clock-view]
@@ -61,9 +62,9 @@
   "● Record, Capture and the Record ▸ menu for show-id, each in a label that says why it
    is disabled; with Automation Arm on, ● records parameter moves."
   [{:keys [fx/context show-id]}]
-  (let [status (fx/sub-ctx context subs/recording-status)
-        armed (fx/sub-ctx context subs/armed-tracks show-id)
-        {:keys [count-in overdub? punch? automation-arm?]} (fx/sub-ctx context subs/recording-settings)
+  (let [status (fx/sub-ctx context timeline-subs/recording-status)
+        armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
+        {:keys [count-in overdub? punch? automation-arm?]} (fx/sub-ctx context timeline-subs/recording-settings)
         learn-items (fn [id-prefix noun target clear]
                       (trigger-bank/learn-menu-items
                        context
@@ -249,9 +250,9 @@
                            (.setFill gc cc/tl-record-band)
                            (doseq [r rows] (fill-span! gc view r start end width)))
                          (let [spans (sort-by :timeline/start
-                                              (into (recording/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
+                                              (into (recording-takes/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
                                                     (map #(assoc % :open? open?))
-                                                    (recording/fader-spans (get samples pass) (:routes session) start end
+                                                    (recording-takes/fader-spans (get samples pass) (:routes session) start end
                                                                            b0 b1 (:zoom view))))]
                            (doseq [t targets] (draw-target! gc view t spans height))
                            {:pass pass :spans spans :runs (draw-runs! gc view lanes (get runs pass) width)}))
@@ -278,7 +279,7 @@
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (let [[cache passes] (if session
-                             (recording/draw-passes (.get props ::cache) data rec playhead)
+                             (recording-takes/draw-passes (.get props ::cache) data rec playhead)
                              [nil []])
             mine (when (= (:id session) (:session rec)) rec)
             samples (pass-values mine passes (.get props ::samples) #(get-in % [:passes (:current %) :samples]) :samples)

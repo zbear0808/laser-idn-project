@@ -1,5 +1,5 @@
 (ns laser-show.triggers.bindings-test
-  "A MIDI binding names its controller (plans/2026-12-13-machine-settings/01-contract.md §4):
+  "A MIDI binding names its controller:
    two controllers on one channel play their own bindings, and the other
    sources' keys are as before."
   (:require [clojure.test :refer [deftest is testing]]

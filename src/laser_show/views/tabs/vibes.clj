@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.applied-value :as applied-value]
@@ -24,7 +25,7 @@
                       :id (str "vibe-check-" (name step))
                       :style-class (cond-> ["vibe-check"] done? (conj "vibe-check-done"))
                       :text (str (if done? "✓ " "○ ") text)})
-                   (fx/sub-ctx context subs/vibe-checklist))})
+                   (fx/sub-ctx context vibe-subs/vibe-checklist))})
 
 (defn- vibe-card [{:keys [id color energy selected? current?] vibe-name :name}]
   {:fx/type :button
@@ -43,8 +44,8 @@
 
 (defn- vibe-list
   [{:keys [fx/context]}]
-  (let [vibes (fx/sub-ctx context subs/vibe-list)
-        edited (fx/sub-ctx context subs/vibe-edited-id)
+  (let [vibes (fx/sub-ctx context vibe-subs/vibe-list)
+        edited (fx/sub-ctx context vibe-subs/vibe-edited-id)
         i (u/index-where :selected? vibes)]
     {:fx/type :v-box
      :id "vibe-list"
@@ -136,17 +137,15 @@
 
 (defn tap-menu-section
   "{:header :entries} of the Tap reactions menu for role (:any: the templates that
-   follow any of HIT, ACCENT, FLASH), each {:kind :text :hint}; an entry with a hint is
-   greyed out."
-  [role hints]
+   follow any of HIT, ACCENT, FLASH), each {:kind :text}."
+  [role]
   {:header (role-names role)
    :entries (for [{:keys [kind menu] :as template} reactions/templates
-                  :when (= role (:role template))
-                  :let [hint (get hints kind)]]
-              {:kind kind :text (if hint (str menu " — " hint) menu) :hint hint})})
+                  :when (= role (:role template))]
+              {:kind kind :text menu})})
 
 (defn- tap-menu
-  [vibe menu-id roles hints]
+  [vibe menu-id roles]
   {:fx/type :menu-button
    :id menu-id
    :style-class ["menu-button" "vibe-option"]
@@ -154,32 +153,31 @@
    :text "Tap reactions"
    :items (into []
                 (comp (map-indexed (fn [i role]
-                                     (let [{:keys [header entries]} (tap-menu-section role hints)]
+                                     (let [{:keys [header entries]} (tap-menu-section role)]
                                        (concat (when (pos? i) [{:fx/type :separator-menu-item}])
                                                [{:fx/type :menu-item :text header :disable true}]
-                                               (for [{:keys [kind text hint]} entries]
+                                               (for [{:keys [kind text]} entries]
                                                  {:fx/type :menu-item
                                                   :id (str "vibe-tap-" (name kind))
                                                   :text text
-                                                  :disable (some? hint)
                                                   :on-action {:event/type :vibe/add-reaction :vibe vibe :kind kind}})))))
                       cat)
                 roles)})
 
 (defn- role-reactions
   [{:keys [fx/context vibe role roles]}]
-  (let [moves (get (fx/sub-ctx context subs/vibe-edited-reactions) role)]
+  (let [moves (get (fx/sub-ctx context vibe-subs/vibe-edited-reactions) role)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
-     :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles (fx/sub-ctx context subs/vibe-tap-hints))
+     :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles)
                 {:fx/type :label
                  :id (str "vibe-reactions-" (name role))
                  :style-class (if (seq moves) "label-secondary" "label-hint")
                  :text (if (seq moves) (str/join " · " (map :name moves)) "none yet")}]}))
 
 (defn- editor-header [{:keys [fx/context]}]
-  (let [{:keys [id color energy allow-audience? current?] vibe-name :name} (fx/sub-ctx context subs/vibe-editor)]
+  (let [{:keys [id color energy allow-audience? current?] vibe-name :name} (fx/sub-ctx context vibe-subs/vibe-editor)]
     {:fx/type :v-box
      :spacing 8
      :children [{:fx/type :h-box
@@ -215,7 +213,7 @@
            (count cells)))))
 
 (defn- slot-tabs [{:keys [fx/context]}]
-  (let [{:keys [slot] :as vibe} (fx/sub-ctx context subs/vibe-editor)]
+  (let [{:keys [slot] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)]
     {:fx/type :h-box
      :id "vibe-slots"
      :spacing 2
@@ -263,7 +261,7 @@
                          [[:shuffle "Shuffle"] [:sequence "In order"]]))}))
 
 (defn- slot-options [{:keys [fx/context]}]
-  (let [{:keys [id slot] :as vibe} (fx/sub-ctx context subs/vibe-editor)
+  (let [{:keys [id slot] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)
         note (fn [text] {:fx/type :label :id "vibe-options" :style-class "label-secondary" :text text})
         with-reactions (fn [options role]
                          {:fx/type :v-box
@@ -292,7 +290,7 @@
 (def ^:private lint-marks {:error "✕" :warn "⚠" :info "ⓘ"})
 
 (defn- lint [{:keys [fx/context]}]
-  (let [rows (fx/sub-ctx context subs/vibe-lint)]
+  (let [rows (fx/sub-ctx context vibe-subs/vibe-lint)]
     {:fx/type :v-box
      :id "vibe-lint"
      :spacing 3
@@ -343,7 +341,7 @@
   "The Vibes tab: the checklist above, the vibes and the controls on the
    left, the vibe edited and its picker on the right."
   [{:keys [fx/context]}]
-  (let [vibe? (some? (fx/sub-ctx context subs/vibe-edited-id))]
+  (let [vibe? (some? (fx/sub-ctx context vibe-subs/vibe-edited-id))]
     {:fx/type :v-box
      :id "vibes-content"
      :spacing 12

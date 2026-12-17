@@ -1,6 +1,6 @@
 (ns laser-show.timeline.quantize
-  "Quantize's maths, grids and settings
-   (plans/2026-12-02-performance-recording/01-quantize.md@e842569c §4, §7). Beats
+  "Quantize's maths, grids and settings.
+   Beats
    in, beats out: nothing here
    touches an item, so model, the handlers and the views can all require it.
    model's :quantize op moves the items."

@@ -373,7 +373,7 @@
         new-state (:state result)]
     (testing "document is fresh, with starter cues"
       (is (= 120.0 (get-in new-state [:timing :bpm])))
-      (is (= [[0 3]] (keys (get-in new-state [:grid :effects]))) "and the Master, the only effect cell")
+      (is (= [[0 3]] (keep (fn [[cell id]] (when (get-in new-state [:chains :effect-chains id :active?]) cell)) (get-in new-state [:grid :effects]))) "and the Master, the only effect cell on")
       (is (= "Master" (get-in new-state (tg/fx-path new-state [0 3] :name))))
       (is (seq (get-in new-state [:chains :cue-chains])))
       (is (not= (get-in current (tg/cue-path current [0 0]))

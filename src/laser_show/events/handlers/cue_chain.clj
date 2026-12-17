@@ -3,12 +3,19 @@
    params and colour and its effects (by the item's :id, where it is now), the
    banks' tabs and targets. Effect-level edits are :chain/* events with
    {:domain :cue-chains}."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.modulation :as mod]
+            [laser-show.animation.modulator-defs :as mod-defs]
+            [laser-show.animation.modulator-registry :as reg]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.chain.params :as params]
+            [laser-show.events.handlers.modulator :as modulator]
             [laser-show.events.helpers :as h]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]))
@@ -124,7 +131,7 @@
 (defn- handle-cue-chain-set-target
   [{:keys [col row state] :as event}]
   (if-let [k (grid/key-at state :cues [col row])]
-    {:state (update-in state (grid/path k) with-target (h/chosen-target event))}
+    {:state (update-in state (grid/path k) #(-> % (dissoc :target-steps) (with-target (h/chosen-target event))))}
     {:state state}))
 
 (defn- handle-cue-chain-set-item-target
@@ -135,6 +142,47 @@
     (if item-path
       {:state (update-in state (into items-path item-path) with-target (h/chosen-target event))}
       {})))
+
+(def ^:private speed-range
+  {:min 0.25 :max 4.0})
+
+(defn- speed-number
+  [v]
+  (when-let [d (cue-timing/finite v)]
+    (Math/clamp (double d) (double (:min speed-range)) (double (:max speed-range)))))
+
+(defn- with-speed
+  [cue speed]
+  (if (and (number? speed) (== 1.0 (double speed))) (dissoc cue :speed) (assoc cue :speed speed)))
+
+(defn- knob-speed
+  [knob {:keys [mod-type mod-param-key knob-toggle?] on? :fx/event :as event}]
+  (cond
+    knob-toggle? (cond
+                   (and on? (mod/knob? knob)) nil
+                   on? (mod-defs/build-default-modulator :midi speed-range)
+                   (mod/knob? knob) (speed-number (reg/get-static-value knob 1.0)))
+    (not (mod/knob? knob)) nil
+    mod-type (when (and (= :external (:category (reg/get-modulator mod-type))) (not= mod-type (:type knob)))
+               (merge (mod-defs/build-default-modulator mod-type speed-range) (select-keys knob [:min :max])))
+    mod-param-key (when-let [field (u/seek #(= mod-param-key (:key %)) (reg/get-params (:type knob)))]
+                    (some->> (modulator/field-value field event) (assoc knob mod-param-key)))))
+
+(defn- typed-speed
+  [{:keys [text] :as event}]
+  (speed-number (if (string? text) (parse-double (str/trim text)) (h/first-some (:value event) (:fx/event event)))))
+
+(defn- handle-cue-chain-set-speed
+  [{:keys [col row state mod-type mod-param-key knob-toggle?] :as event}]
+  (if-let [cue (grid/chain-at state :cues [col row])]
+    (let [speed (if (or knob-toggle? mod-type mod-param-key)
+                  (knob-speed (:speed cue) event)
+                  (typed-speed event))
+          cue' (when (some? speed) (with-speed cue speed))]
+      (if (and cue' (not= cue' cue))
+        {:state (assoc-in state (grid/path (grid/key-at state :cues [col row])) cue')}
+        {}))
+    {}))
 
 (defn- handle-cue-chain-set-name
   [{:keys [col row name state]}]
@@ -168,6 +216,7 @@
     
     :cue-chain/set-target (handle-cue-chain-set-target event)
     :cue-chain/set-item-target (handle-cue-chain-set-item-target event)
+    :cue-chain/set-speed (handle-cue-chain-set-speed event)
     
     :cue-chain/update-preset-param (handle-update-preset-param event)
     :cue-chain/update-preset-param-from-text (handle-update-preset-param-from-text event)

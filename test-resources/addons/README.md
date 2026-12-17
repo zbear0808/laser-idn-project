@@ -14,7 +14,6 @@ They are test fixtures only: never built or shipped as add-ons (OD-8).
 |---|---|
 | `sample/` | A good add-on, `:test/sample`, with one driver, `:test/sample-stream`, that keeps the frames it is sent in an atom in its own namespace |
 | `broken/` | The driver namespace throws while it loads |
-| `api2/` | Built for output API 2 |
 | `taken-id/` | Two drivers, one of them with the sample's driver id. Its namespace also has drivers with the id `:idn`, without `:send-frame!`, and one that isn't a map, for descriptors the tests write |
 | `bundles-clojure/` | Has a `clojure/core__init.class` entry (a fake one) |
 | `read-eval/` | A descriptor with `#=(…)`, which must never be evaluated |

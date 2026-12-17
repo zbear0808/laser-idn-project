@@ -7,10 +7,12 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.timeline.shows :as shows]
             [laser-show.views.key-triggers :as key-triggers])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.scene Parent]
+           [javafx.scene.control Button]
            [javafx.scene.input KeyCode KeyEvent]))
 
 (defn default-name
@@ -24,6 +26,17 @@
   [prefix chain-name col row]
   (let [cell-id (default-name col row)]
     (str prefix " - " (if (seq chain-name) (str chain-name " (" cell-id ")") cell-id))))
+
+(defn cue-window-title
+  "\"Steps — Cue A1 \"Beams\"\": what the window edits (\"Steps\", \"Reroute\"), the
+   cue under playback key cue-key at slot [col row] (\"?\" placed nowhere) and its
+   name; a show's key gives \"… — Show \"Intro\"\"."
+  [what cue-key slot cue-name]
+  (if (shows/play-key? cue-key)
+    (str what " — Show \"" (shows/title {:name cue-name}) "\"")
+    (let [[col row] slot]
+      (str what " — Cue " (if slot (u/cell-label col row) "?")
+           (when (seq cue-name) (str " \"" cue-name "\""))))))
 
 (defn close-button
   "The footer's Close button, which closes dialog-id."
@@ -49,10 +62,11 @@
 (def trigger-mode-options
   "Options for per-cue trigger mode dropdown."
   [{:id :toggle :name "Toggle"}
-   {:id :retrigger :name "Retrigger"}])
+   {:id :retrigger :name "Retrigger"}
+   {:id :held :name "While held"}])
 
 (defn trigger-mode-dropdown
-  "The Trigger picker for the cue at [col row]: Toggle or Retrigger."
+  "The Trigger picker for the cue at [col row]: Toggle, Retrigger or While held."
   [{:keys [col row trigger-mode]}]
   (let [current-option (or (u/seek #(= (:id %) trigger-mode) trigger-mode-options)
                            (first trigger-mode-options))]
@@ -64,6 +78,7 @@
                  :min-width :use-pref-size
                  :style-class "zone-picker-label"}
                 (text/cells {:fx/type :combo-box
+                             :id "cue-trigger-mode"
                              :value current-option
                              :pref-width 120
                              :min-width :use-pref-size
@@ -71,6 +86,7 @@
                              :tooltip {:fx/type :tooltip
                                        :text (str "Toggle: a click starts the cue, the next one stops it\n"
                                                   "Retrigger: every click starts it again\n"
+                                                  "While held: it plays while its pad, key or note is held down\n"
                                                   "The toolbar's Trigger can set it for every cue")}
                              :on-value-changed {:event/type :cue-chain/set-trigger-mode
                                                 :col col
@@ -120,22 +136,36 @@
                              (when (> (Math/abs (- (.prefHeight root (.getWidth scene)) (.getHeight scene))) 0.5)
                                (.sizeToScene window)))))))))))
 
+(defn- focus-default-button!
+  [^Parent root]
+  (when-let [^Button button (u/seek #(and (instance? Button %) (.isDefaultButton ^Button %))
+                                    (tree-seq #(instance? Parent %) #(.getChildrenUnmodifiable ^Parent %) root))]
+    (.requestFocus button)))
+
+(defn- focus-default-button-in-scene!
+  [^Parent root]
+  (.addListener (.sceneProperty root)
+                (reify ChangeListener
+                  (changed [_ _ _ scene]
+                    (when scene (focus-default-button! root))))))
+
+(defn- on-created
+  [desc f]
+  {:fx/type fx/ext-on-instance-lifecycle :on-created f :desc desc})
+
 (defn dialog-stage
   "The window of dialog-id, shown while it is open, with the main window's stylesheets;
-   its close sends :ui/close-dialog unless :on-close-request. Its props are
-   docs/VISUAL_EDITORS.md § Shared components'."
-  [{:keys [fx/context dialog-id title content modality resizable fit-to-content?
+   its close sends :ui/close-dialog unless :on-close-request."
+  [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
            width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
         on-key (if undo? (scene-key-handler on-key-extra) on-key-extra)
         scene (cond-> {:fx/type :scene
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
-                       :root (if fit-to-content?
-                               {:fx/type fx/ext-on-instance-lifecycle
-                                :on-created fit-window-to-content!
-                                :desc content}
-                               content)}
+                       :root (cond-> content
+                               fit-to-content? (on-created fit-window-to-content!)
+                               focus-default-button? (on-created focus-default-button-in-scene!))}
                 on-key (assoc :on-key-pressed on-key))]
     (u/assoc-some {:fx/type :stage
                    :showing (fx/sub-ctx context subs/dialog-open? dialog-id)

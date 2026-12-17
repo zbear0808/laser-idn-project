@@ -281,16 +281,15 @@
         fx-clip {:type :effects-cell :data {:items [{:id (random-uuid) :effect-id :scale :enabled? true}]} :copied-at 1}
         made (reduce pipeline/run-event
                      (-> shown (assoc-in [:ui :clipboard] clip) (tg/set-fxs {}))
-                     [{:event/type :cue-chain/open-editor :col 0 :row 2}
-                      {:event/type :cue-chain/add-preset :col 0 :row 2 :item-id :circle}
+                     [{:event/type :cue-chain/open-editor :col 0 :row 4}
+                      {:event/type :cue-chain/add-preset :col 0 :row 4 :item-id :circle}
                       {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}
-                      {:event/type :grid/paste-cell :col 1 :row 2}
-                      {:event/type :grid/paste-cell :col 2 :row 2}
+                      {:event/type :grid/paste-cell :col 1 :row 4}
+                      {:event/type :grid/paste-cell :col 2 :row 4}
                       {:event/type :grid/copy-cell :col 0 :row 0}
-                      {:event/type :grid/paste-cell :col 3 :row 2}
+                      {:event/type :grid/paste-cell :col 3 :row 4}
                       {:event/type :vibe/add-master}
-                      {:event/type :effects/new-reaction :col 1 :row 1 :kind :punch-size}
-                      {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase}])
+                      {:event/type :effects/new-reaction :col 1 :row 1 :kind :punch-size}])
         made (pipeline/run-event (assoc-in made [:ui :clipboard] fx-clip) {:event/type :effects/paste-cell :col 3 :row 1})
         ids (fn [state grid] (vals (get-in state [:grid grid])))
         default-ids (set (ids shown :cues))]
@@ -300,6 +299,88 @@
       (is (apply distinct? placed) (str (name grid) ": no two cells share an id"))
       (is (= (set placed) (set (keys (get-in made [:chains (if (= :cues grid) :cue-chains :effect-chains)]))))
           (str (name grid) ": each id names one chain")))
-    (is (= 4 (count (ids made :effects))) "the Master, a reaction, a pattern and a pasted cell")
-    (is (not-any? default-ids (remove #(= % (get-in shown [:grid :cues [0 0]])) (map (get-in made [:grid :cues]) [[0 2] [1 2] [2 2] [3 2]])))
+    (is (= 3 (count (ids made :effects))) "the Master, a reaction and a pasted cell")
+    (is (not-any? default-ids (remove #(= % (get-in shown [:grid :cues [0 0]])) (map (get-in made [:grid :cues]) [[0 4] [1 4] [2 4] [3 4]])))
         "none takes a default cue's fixed id")))
+
+(def ^:private doc-id #uuid "d0000000-0000-4000-8000-000000000001")
+
+(def ^:private circle-cue
+  {:items [{:type :preset :preset-id :circle}]})
+
+(def ^:private saved-show
+  (-> sample-state-empty
+      (tg/set-cues {[0 0] circle-cue [1 1] circle-cue})
+      (assoc-in [:project :current-file] "/shows/Club/Club.zip")
+      (assoc-in [:project :document-id] doc-id)))
+
+(deftest save-cue-to-project-test
+  (testing "a show with a file: the cue goes to its folder"
+    (is (= {:kind :cue :folder "/shows/Club" :cell circle-cue :on-result {:event/type :browser/file-saved}}
+           (:cell-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0 :state saved-show})))))
+  (testing "a show with no file: nothing written, a notice says why"
+    (let [result (grid/handle {:event/type :grid/save-cue-to-project :col 0 :row 0
+                               :state (assoc-in saved-show [:project :current-file] nil)})]
+      (is (nil? (:cell-file/write result)))
+      (is (re-find #"Save the show first" (get-in result [:state :ui :notice :text])))))
+  (testing "a timeline cue isn't saved as a cue file: it couldn't load back"
+    (let [timeline (tg/with-cue saved-show [2 2]
+                             {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
+          result (grid/handle {:event/type :grid/save-cue-to-project :col 2 :row 2 :state timeline})]
+      (is (nil? (:cell-file/write result)))
+      (is (re-find #"Shows tab" (get-in result [:state :ui :notice :text])))))
+  (testing "an empty cell saves nothing"
+    (is (nil? (:cell-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 5 :row 2 :state saved-show})))))
+  (testing "into a folder named by the event"
+    (is (= "/elsewhere" (get-in (grid/handle {:event/type :grid/save-cue-file :col 1 :row 1 :folder "/elsewhere" :state saved-show})
+                                [:cell-file/write :folder])))))
+
+(deftest drop-example-cue-copies-it-undoably-test
+  (let [cue {:name "Cue 01" :items [{:type :preset :id #uuid "c0000000-0000-4000-8000-00000000000a" :preset-id :star}]}
+        listed (assoc-in saved-show [:ui :browser :listings "examples/waves-1/"]
+                         {:entries [{:kind :example-cue :path "examples/waves-1/" :cell [3 0] :cue cue :name "Cue 01"}]})
+        drop #(grid/handle (merge {:event/type :grid/drop-file :kind :example-cue :path "examples/waves-1/"
+                                   :example-cell [3 0] :col 2 :row 1 :state listed} %))
+        loaded (tg/cue-at (:state (drop {})) [2 1])]
+    (is (= "Cue 01" (:name loaded)))
+    (is (= :star (get-in loaded [:items 0 :preset-id])))
+    (is (not= (get-in cue [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
+    (is (true? (history/undoable-changed? (history/extract-document-state listed)
+                                          (history/extract-document-state (:state (drop {}))))))
+    (testing "a cue its example's listing doesn't hold: nothing changes"
+      (is (= listed (:state (drop {:example-cell [0 0]}))))
+      (is (= listed (:state (drop {:path "examples/cones-1/"})))))))
+
+(deftest load-cue-file-replaces-undoably-test
+  (let [asked (grid/handle {:event/type :grid/drop-file :kind :cue :path "/shows/Club/Tunnel.edn" :col 0 :row 0 :state saved-show})
+        on-result (get-in asked [:cell-file/read :on-result])
+        cell {:items [{:type :preset :id #uuid "c0000000-0000-4000-8000-000000000009" :preset-id :star}]}]
+    (is (= {:kind :cue :path "/shows/Club/Tunnel.edn"} (select-keys (:cell-file/read asked) [:kind :path])))
+    (is (= {:event/type :grid/cue-file-read :col 0 :row 0 :document-id doc-id} on-result))
+    (testing "read: it replaces the cue there, with new ids, as one undoable edit"
+      (let [after (:state (grid/handle (assoc on-result :cell cell :name "Tunnel" :state saved-show)))
+            loaded (tg/cue-at after [0 0])]
+        (is (= :star (get-in loaded [:items 0 :preset-id])))
+        (is (not= (get-in cell [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
+        (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))
+    (testing "the show was replaced while it read: nothing changes"
+      (let [other (assoc-in saved-show [:project :document-id] (random-uuid))]
+        (is (= other (:state (grid/handle (assoc on-result :cell cell :name "Tunnel" :state other)))))))
+    (testing "a file that doesn't read: the cell stays, a notice says why"
+      (let [result (grid/handle (assoc on-result :error "Tunnel.edn isn't a cue." :state saved-show))]
+        (is (= (get-in saved-show [:chains :cue-chains]) (get-in result [:state :chains :cue-chains])))
+        (is (= "Tunnel.edn isn't a cue." (get-in result [:state :ui :notice :text])))))))
+
+(deftest svg-drop-loads-a-clip-test
+  (doseq [kind [:svg :ilda]]
+    (let [asked (grid/handle {:event/type :grid/drop-file :kind kind :path "/logos/club.svg" :col 2 :row 1 :state saved-show})]
+      (is (= {:event/type :ilda/chosen :file-path "/logos/club.svg"
+              :then {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id}}
+             (:dispatch asked))
+          (str kind))))
+  (let [file {:sha "9f2c" :name "club.svg" :frames 1}
+        after (:state (grid/handle {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id
+                                    :item-id :ilda :params {:file file} :state saved-show}))
+        item (get-in (tg/cue-at after [2 1]) [:items 0])]
+    (is (= [:ilda file] [(:preset-id item) (get-in item [:params :file])]))
+    (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))

@@ -6,7 +6,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.connection :as connection]
             [laser-show.events.handlers.ui :as ui-handlers]
-            [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
@@ -39,7 +39,7 @@
   (let [expired (promise)
         handle ui-handlers/handle
         text "Using the backup rig"]
-    (with-redefs [h/notice-ms 10
+    (with-redefs [notice/notice-ms 10
                   ui-handlers/handle (fn [{:keys [event/type id state] :as event}]
                                        (when (and (= :ui/clear-notice type) (= id (get-in state [:ui :notice :id])))
                                          (deliver expired [(get-in state [:ui :notice :text]) (.getName (Thread/currentThread))]))

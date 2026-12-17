@@ -1,14 +1,8 @@
 (ns laser-show.routing.pad-timing
-  "When a live pad press lands: at once within window-s after a beat, else
-   on the next beat, or bar (switch-at, schedule-slot). The pattern pads
-   use it, and the show clock reads a waiting switch's due?.
-   Pure."
+  "When a live press lands: at once within window-s after a beat, else on
+   the next beat, or bar (switch-at), and the beats a press counts from
+   (press-beats). Recording reads both. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
-
-(defn due?
-  "Has a switch pending at at-beat come, at the global beats?"
-  [at-beat beats]
-  (>= (+ (double beats) 1e-9) (double at-beat)))
 
 (def window-s
   "A press this close after a beat counts from that beat: at once."
@@ -42,26 +36,3 @@
       (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 max-input-age-ms)]
         (- beats (/ (* (double bpm) age) 60000.0)))
       beats)))
-
-(defn- clock-on?
-  [clock]
-  (boolean (and (:running? clock) (:playing? clock))))
-
-(defn schedule-slot
-  "{:active :pending :landed [v …]}: slot after a press of value at clock,
-   bar? waiting for the bar. A due switch lands first; pressing the active
-   value cancels a pending one; else it lands now or waits (switch-at)."
-  [{:keys [active pending key]} value bar? clock]
-  (let [now (double (or (:beats clock) 0.0))
-        due-first? (boolean (and pending (due? (:at-beat pending) now)))
-        landed (if due-first? [(get pending key)] [])
-        active (if due-first? (get pending key) active)]
-    (if (= value active)
-      {:active active :pending nil :landed landed}
-      (let [bpm (:bpm clock)
-            at (switch-at {:beats (press-beats clock bpm) :bpm bpm :bar? bar? :clock? (clock-on? clock)})]
-        (if (or (nil? at) (due? at now))
-          {:active value :pending nil :landed (conj landed value)}
-          {:active active
-           :pending {:id (or (:id clock) (random-uuid)) key value :at-beat at :bar? (boolean bar?)}
-           :landed landed})))))

@@ -295,7 +295,7 @@
       (doseq [beats [8.0 6.0]]
         (is (= {:enabled? false :start 8.0 :duration 6.0} (loop-of (op s0 {:op :set-length :beats beats}))) (str beats))))
     (testing "less than the shortest loop left inside: switched off too"
-      (let [s (assoc-in s0 [:chains :shows u :loop :start] (- 12.0 (/ model/min-clip-length 2.0)))]
+      (let [s (assoc-in s0 [:chains :shows u :loop :start] (- 12.0 (/ takes/min-clip-length 2.0)))]
         (is (false? (:enabled? (loop-of (op s {:op :set-length :beats 12.0})))))))
     (testing "the last clip deleted under the loop: the show ends at 8, and the loop is switched off"
       (let [s (op s0 {:op :delete-clips :clip-ids #{:b}})]
@@ -914,12 +914,11 @@
     (is (= 12.0 (item-start (pipe s1 {:event/type :edit/undo}) :v7c)) "its Undo waits for the unlock")))
 
 (defn- takes-state []
-  (-> (show-state (model/add-take (model/normalize-timeline-cue
+  (-> (show-state (model/apply-op (model/normalize-timeline-cue
                                    {:editor-type :timeline :tracks [{:id :t :type :track}]
                                     :items [{:id :m :type :preset :preset-id :circle :track-id :t
-                                             :timeline/start 0.0 :timeline/duration 8.0}]})
-                                  :t {:id :k1 :span [0.0 4.0]
-                                      :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]}))
+                                             :timeline/start 0.0 :timeline/duration 8.0}]}) {:op :add-take :track-id :t :take {:id :k1 :span [0.0 4.0]
+                                      :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]}}))
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})))
 
 (deftest take-ops-are-one-undo-step-test
@@ -957,10 +956,10 @@
   []
   (let [clip (fn [id s] {:id id :type :preset :preset-id :square :timeline/start s :timeline/duration 1.0})]
     (-> (model/normalize-timeline-cue {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
-        (model/add-take :t {:id :k1 :span [0.0 8.0] :items [(clip :v1 2.0)]})
-        (model/add-take :t {:id :k2 :span [0.0 8.0] :items [(clip :v2 3.0)]})
-        (model/add-take :t {:id :k3 :span [16.0 24.0] :items [(clip :v3 17.0)]})
-        (model/add-take :t {:id :k4 :span [0.0 8.0] :items [(clip :v4 2.5)]})
+        (model/apply-op {:op :add-take :track-id :t :take {:id :k1 :span [0.0 8.0] :items [(clip :v1 2.0)]}})
+        (model/apply-op {:op :add-take :track-id :t :take {:id :k2 :span [0.0 8.0] :items [(clip :v2 3.0)]}})
+        (model/apply-op {:op :add-take :track-id :t :take {:id :k3 :span [16.0 24.0] :items [(clip :v3 17.0)]}})
+        (model/apply-op {:op :add-take :track-id :t :take {:id :k4 :span [0.0 8.0] :items [(clip :v4 2.5)]}})
         (model/apply-op {:op :show-takes :track-id :t :shown? true}))))
 
 (defn- lanes-state []
@@ -1132,7 +1131,7 @@
     (is (= 4.0 (:timeline/duration (ilda-clip-of (:state (run (show-state (empty-show))
                                                               {:event/type :timeline/add-preset-to-track :item-id :ilda
                                                                :params {:file (assoc ghost-file :frames ##NaN)}}))))))
-    (is (= model/min-clip-length
+    (is (= takes/min-clip-length
            (:timeline/duration (ilda-clip-of (:state (run (show-state (empty-show))
                                                           {:event/type :timeline/add-preset-to-track :item-id :ilda
                                                            :params {:file (assoc ghost-file :frames 1) :fps 120.0}}))))))))
@@ -1175,7 +1174,7 @@
     (is (= "LASER" (get-in clip [:params :text])) "a new Text clip starts with the default")
     (is (= "DROP" (get-in (ilda-clip-of (:state r)) [:params :text])))
     (is (= "Edit Clip" (:history/description r)))
-    (is (= "\"OK\"" (get-in (ilda-clip-of (:state (edit "“OK”"))) [:params :text])) "stored as the font draws it")
+    (is (= "“OK”" (get-in (ilda-clip-of (:state (edit "“OK”"))) [:params :text])) "stored as typed: the font folds it only when drawing")
     (is (= "“DROP”" (presets/item-name (ilda-clip-of (:state r)))) "its label is its text")
     (doseq [bad [42 nil]]
       (is (identical? s (:state (edit bad))) (pr-str bad)))))

@@ -1,0 +1,61 @@
+{:type :effects-cell,
+ :name "RGB FAST",
+ :data
+ {:name "RGB FAST",
+  :items
+  [{:id #uuid "a0a0de45-716f-399b-8dbd-61a140926a02",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 1.0, :green 0.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.75,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.0}}
+      {:position 0.076171875,
+       :interpolation :linear,
+       :params
+       {:red 1.0,
+        :green 0.5019607843137255,
+        :blue 0.25098039215686274}}
+      {:position 0.16796875,
+       :interpolation :linear,
+       :params {:red 1.0, :green 1.0, :blue 0.0}}
+      {:position 0.263671875,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
+      {:position 0.37109375,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 0.0}}
+      {:position 0.45703125,
+       :interpolation :linear,
+       :params {:red 0.0, :green 1.0, :blue 1.0}}
+      {:position 0.55859375,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+      {:position 0.6484375,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.0, :blue 1.0}}
+      {:position 0.740234375,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+      {:position 0.8359375,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 1.0}}
+      {:position 0.927734375,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 6.945888308962367E-12}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

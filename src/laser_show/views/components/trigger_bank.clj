@@ -8,7 +8,8 @@
             [laser-show.css.core :as css]
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.subs :as subs])
+            [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -26,7 +27,7 @@
       :name "While held (momentary)"
       :description "The effect is on while the control is held down."}]
     [{:id :follow
-      :name "Follow the cue's mode (toggle or retrigger)"
+      :name "Follow the cue's mode (toggle, retrigger or while held)"
       :description "A press does what the cue's trigger mode says."}
      {:id :momentary
       :name "While held (momentary)"
@@ -55,8 +56,7 @@
 
 (defn target-bindings
   "A subscription: the trigger-map keys bound to target (learn-attempt/
-   learn-target: {:type :stop-all}, {:type :toggle-show :target [:show
-   id]}), in a stable order."
+   learn-target: {:type :toggle-show :target [:show id]}), in a stable order."
   [context target]
   (->> (fx/sub-val context get-in [:config :input :trigger-map])
        (keep (fn [[k action]] (when (= target (learn-attempt/learn-target action)) k)))
@@ -68,7 +68,7 @@
    -cancel-learn, -clear): Learn into the open show, Cancel the learn waiting for
    target, Clear named with its bindings. Every learn menu uses it."
   [context {:keys [id-prefix noun target bindings clear]}]
-  (let [learn (fx/sub-ctx context subs/learn-for-target target)
+  (let [learn (fx/sub-ctx context input-subs/learn-for-target target)
         document-id (fx/sub-ctx context subs/document-id)]
   [{:fx/type :menu-item
     :id (str id-prefix "-learn")

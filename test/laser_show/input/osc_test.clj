@@ -1,6 +1,6 @@
 (ns laser-show.input.osc-test
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]

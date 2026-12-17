@@ -1,0 +1,41 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:config
+ {:preview
+  {:grid-layout [2 2],
+   :grid-cells
+   [{:target nil}
+    {:target :auto/left}
+    {:target :auto/right}
+    {:target :auto/center}],
+   :show-labels? true},
+  :input {:trigger-map {}, :macro-map {}},
+  :cue {:trigger-mode :default},
+  :default-target nil,
+  :vibes
+  {:order [],
+   :next-id 1,
+   :library {},
+   :settings
+   {:quick-tap-ms 150,
+    :lock-hold-ms 600,
+    :hit-taps-tempo? true,
+    :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
+    :max-hold-secs 60}}},
+ :timing {:bpm 120.0},
+ :grid
+ {:column-targets {},
+  :cues
+  {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+   [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+   [3 0] #uuid "63756500-0000-0000-0000-000000000bb8",
+   [4 1] #uuid "63756500-0000-0000-0000-000000000fa1",
+   [7 0] #uuid "63756500-0000-0000-0000-000000001b58",
+   [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+   [3 1] #uuid "63756500-0000-0000-0000-000000000bb9",
+   [2 1] #uuid "63756500-0000-0000-0000-0000000007d1",
+   [0 1] #uuid "63756500-0000-0000-0000-000000000001",
+   [4 0] #uuid "63756500-0000-0000-0000-000000000fa0"},
+  :effects {}}}

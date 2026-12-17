@@ -10,7 +10,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.input.mapper :as input-mapper]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.link :as link]
             [laser-show.output.addons :as addons]

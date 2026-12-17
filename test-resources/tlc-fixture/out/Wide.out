@@ -1,0 +1,28 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 116 and seed -3633669796331137978 with 1 worker on 8 cores with 3641MB heap and 64MB offheap memory [pid: 1] (Mac OS X 27.2.1 aarch64, Homebrew 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/tlc-run/Wide.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Wide
+Starting... (2026-12-15 15:45:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-15 15:45:53.
+Error: Invariant Small is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ n = 0
+/\ log = << [step |-> 1, said |-> "a long string value to make TLC wrap"],
+   [step |-> 2, said |-> "a long string value to make TLC wrap"],
+   [step |-> 3, said |-> "a long string value to make TLC wrap"],
+   [step |-> 4, said |-> "a long string value to make TLC wrap"] >>
+
+State 2: <Tick line 5, col 9 to line 5, col 44 of module Wide>
+/\ n = 1
+/\ log = << [step |-> 1, said |-> "a long string value to make TLC wrap"],
+   [step |-> 2, said |-> "a long string value to make TLC wrap"],
+   [step |-> 3, said |-> "a long string value to make TLC wrap"],
+   [step |-> 4, said |-> "a long string value to make TLC wrap"] >>
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-12-15 15:45:53)

@@ -1,6 +1,5 @@
 (ns laser-show.events.settings-autosave-test
-  "settings.edn follows this machine's settings (plans/2026-12-13-machine-settings
-   §6): after an event that changes one, the pipeline asks for :settings/write;
+  "settings.edn follows this machine's settings: after an event that changes one, the pipeline asks for :settings/write;
    a show edit or a resize never does, and nothing is written with no file set.
    Events run through the real pipeline; only the write test writes a file."
   (:require [clojure.java.io :as io]
@@ -29,7 +28,7 @@
         s (:state effects)]
     (is (= sa-path (get-in effects [:settings/write :path])))
     (is (= 9123 (get-in effects [:settings/write :doc :osc :port])))
-    (is (= #{:window :midi :osc :djlink :timecode} (set (keys (get-in effects [:settings/write :doc])))))
+    (is (= #{:window :midi :osc :djlink :timecode :places} (set (keys (get-in effects [:settings/write :doc])))))
     (is (false? (get-in s [:project :dirty?])) "the show isn't unsaved")
     (is (empty? (get-in s [:history :undo-stack])) "nor is there an undo step")
     (testing "each Settings change"

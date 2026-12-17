@@ -1,5 +1,5 @@
 (ns laser-show.state.settings-file-test
-  "settings.edn (plans/2026-12-13-machine-settings/01-contract.md §3): read
+  "settings.edn: read
    whatever it holds, written whole through a temp file, and a bad number in
    it costs nothing at start."
   (:require [clojure.java.io :as io]
@@ -24,7 +24,8 @@
           :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
    :osc {:enabled? true :port 9000 :address-mappings {}}
    :djlink {:enabled? false :latency-ms 0}
-   :timecode {:source :ltc :offset-ms 0 :freewheel-ms 500 :ltc {:device "Scarlett 2i2 USB" :channel 0} :mtc-input nil}})
+   :timecode {:source :ltc :offset-ms 0 :freewheel-ms 500 :ltc {:device "Scarlett 2i2 USB" :channel 0} :mtc-input nil}
+   :places ["/shows/Club" "/shows/Arena"]})
 
 (defn- sf-names [^File dir] (set (map #(.getName ^File %) (.listFiles dir))))
 

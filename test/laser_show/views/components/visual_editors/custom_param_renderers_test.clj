@@ -21,7 +21,7 @@
                     (renderers/scale-visual-editor {:current-params {:x-scale bad :y-scale 2.0}
                                                     :param-specs (:parameters (effects/get-effect :scale))
                                                     :event-template {:event/type :x}
-                                                    :reset-event {:event/type :y}
+                                                    :on-change-event {:event/type :y}
                                                     :fx-key :k})
                     scale-canvas/scale-canvas)]
         (is (= [1.0 2.0] [(:x-scale canvas) (:y-scale canvas)]))))))

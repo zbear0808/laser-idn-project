@@ -36,7 +36,7 @@ Setting up one laser works well: the inspector fits 1280 × 800, any edit that w
 **Prior work, checked against the code today:**
 - **P4** (multi-laser setup) is still open: the strip is 1-D and full of jargon, and at laptop size the group rows are now hidden by default (Q-L-2 A). **P8** is still open: a laser's safety zone and audience tag show only in its inspector.
 - **01 F7** is fixed: `views/tabs/projectors.clj` no longer reads the clipboard. **01 F23** is still open: hex literals remain in `projectors.clj:373,524,570,611,638,651,733,773,873`, `rig_strip.clj:157,424,428` and `zones.clj`.
-- `plans/2026-11-19-zones-needs/08-rig-setup-ux-future.md`, today:
+- `plans/2026-11-19-zones-needs/08-rig-setup-ux-future.md@5ad5a88d`, today:
 
 | 08 item | Today |
 |---|---|
@@ -53,7 +53,7 @@ Setting up one laser works well: the inspector fits 1280 × 800, any edit that w
 
 - Of 08's R-items, R-4 and R-22 are built, and R-7, R-19, R-21 and R-25 are partly built. **The biggest gaps for Max are R-24 with R-12's "copied, not checked" (RS-2), R-1 and R-2 (RS-5), R-18 (RS-6) and R-6 (P-1).**
 - None of design E is built. Its setup half (E2: the walk, numbers, templates) and E3 (status words, UNVERIFIED, the audience role) are the parts Max needs. The live half (E1) belongs to the performer.
-- Zones Q1 (how many lasers, laid out how) is still open. Max's rig (two on the floor, two on a truss, one of those scanning the audience) is S-3, and touring makes it S-6 (`plans/2026-11-19-zones-needs/01-scenarios.md:20-57`).
+- Zones Q1 (how many lasers, laid out how) is still open. Max's rig (two on the floor, two on a truss, one of those scanning the audience) is S-3, and touring makes it S-6 (`plans/2026-11-19-zones-needs/01-scenarios.md@5ad5a88d:20-57`).
 
 ## 3. Findings
 

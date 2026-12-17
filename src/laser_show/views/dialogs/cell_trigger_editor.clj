@@ -7,6 +7,7 @@
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
+            [laser-show.subs.input :as input-subs]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.dialogs.common :as common]))
 
@@ -14,10 +15,10 @@
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
         {:keys [col row cell-mode]} dialog-data
-        target (fx/sub-ctx context subs/cell-target (if (= cell-mode :effects) :trigger-effect :trigger-cue) col row)
-        trigger-map (fx/sub-ctx context subs/input-trigger-map)
-        learn (fx/sub-ctx context subs/learn-for-target target)
-        behavior (fx/sub-ctx context subs/trigger-editor-behavior target)
+        target (fx/sub-ctx context input-subs/cell-target (if (= cell-mode :effects) :trigger-effect :trigger-cue) col row)
+        trigger-map (fx/sub-ctx context input-subs/input-trigger-map)
+        learn (fx/sub-ctx context input-subs/learn-for-target target)
+        behavior (fx/sub-ctx context input-subs/trigger-editor-behavior target)
         document-id (fx/sub-ctx context subs/document-id)
         cell-label (if (= cell-mode :effects)
                      (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)]

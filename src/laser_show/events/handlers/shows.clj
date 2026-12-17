@@ -10,6 +10,7 @@
             [laser-show.common.util :as u]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.routing.rig :as rig]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
@@ -21,8 +22,8 @@
 
 (defn- start-show
   [state k]
-  (update state :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0
-                                                                   :dark? (ex/blackout? state)}))
+  (update state :playback cue-timing/activate-cue k (random-uuid)
+          (assoc (ex/start-opts state) :timeline? true :start-beat 0.0)))
 
 (defn- stop-show [state k]
   (update state :playback cue-timing/deactivate-cue k))
@@ -73,6 +74,7 @@
                  model/normalize-timeline-cue)]
     (cond-> (assoc show :name (shows/title show))
       (and (nil? (targets/normalize-target (:target show)))
+           (nil? (targets/cue-steps show))
            (some? (targets/normalize-target column-target)))
       (assoc :target column-target))))
 
@@ -98,7 +100,7 @@
                   (if (playback/chases? show)
                     state
                     (cond-> (start-show state k)
-                      (not (ex/blackout? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
+                      (not (ex/estop? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
     {:state state}))
 
 (defn- by-hand-refusal
@@ -117,7 +119,7 @@
       {:state state}
 
       (playback/chases? show)
-      (h/show-notice state (by-hand-refusal show) :info)
+      (notice/show-notice state (by-hand-refusal show) :info)
 
       :else
       {:state (cond-> state
@@ -230,7 +232,7 @@
   (if-let [show (shows/show-at state id)]
     (let [{show' :show problem :problem} (edited show column text)]
       (cond
-        problem (h/show-notice state problem :warning)
+        problem (notice/show-notice state problem :warning)
         (= show show') {:state state}
         :else {:state (assoc-in state (shows/show-path id) show')
                :history/description (edit-label column)}))
@@ -447,9 +449,9 @@
         state' (assoc-in state [:chains :shows] library)]
     (cond
       (and (empty? on) (empty? refused)) {:state state}
-      (empty? on) (h/show-notice state (refusal-text library refused sync) :warning)
+      (empty? on) (notice/show-notice state (refusal-text library refused sync) :warning)
       (empty? refused) {:state state' :history/description label}
-      :else (assoc (h/show-notice state' (refusal-text library refused sync) :warning)
+      :else (assoc (notice/show-notice state' (refusal-text library refused sync) :warning)
                    :history/description label))))
 
 (defn- disable-sync

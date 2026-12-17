@@ -60,6 +60,8 @@
 (defn- projector-ids [state] (sort (keys (:projectors state))))
 (defn- show-ids [state] (sort (keys (get-in state [:chains :shows]))))
 (defn- vibe-ids [state] (get-in state [:config :vibes :order]))
+(defn- group-editor-open? [state] (get-in state [:ui :dialogs :zone-group-editor :open?]))
+(def ^:private group-names #{"Beams" "Balcony" "Gfx" "Stage"})
 
 (defn- group-ids
   [state]
@@ -126,10 +128,16 @@
      (fn [rng _] {:event/type :rig/set-split-width :split-width (one-of rng [0.5 0.6 0.75 1.0])})
      (fn [rng state] (let [[a b] [(one-of rng (projector-ids state)) (one-of rng (projector-ids state))]]
                        (when (and a b) {:event/type :rig/move-projector :projector-id a :target b :side (one-of rng [:before :after])})))
-     (fn [rng _] {:event/type :zone-groups/create-new :name (one-of rng ["Beams" "Balcony" "Floor"]) :color "#336699"})
+     (fn [_ state] (when-not (group-editor-open? state) {:event/type :zone-groups/add}))
      (fn [rng state] (when-let [g (one-of rng (keys (:zone-groups state)))]
-                       {:event/type :zone-groups/save-edit :group-id g :name (one-of rng ["Gfx" "Stage" "Crowd"])
-                        :description "" :color (one-of rng ["#9B59B6" "#E67E22" "#123456"])}))
+                       (when-not (group-editor-open? state) {:event/type :zone-groups/edit :group-id g})))
+     (fn [rng state] (when (group-editor-open? state)
+                       (let [{:keys [name editing?]} (get-in state [:ui :dialogs :zone-group-editor])]
+                         (if (contains? group-names name)
+                           {:event/type (if editing? :zone-groups/save-edit :zone-groups/create-new)}
+                           {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
+                            :updates {:name (one-of rng group-names)
+                                      :color (one-of rng ["#336699" "#9B59B6" "#E67E22" "#123456"])}}))))
      (fn [rng state] (when-let [g (one-of rng (keys (:zone-groups state)))] {:event/type :zone-groups/remove :group-id g}))
      (fn [rng _] {:event/type :zone-groups/set-default-target :target (target rng)})
      (fn [rng _] {:event/type :shows/create :title (one-of rng ["Encore" "Warm-up"])})

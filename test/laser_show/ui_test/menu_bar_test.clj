@@ -1,6 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.menu-bar-test
   "Menu bar in the title bar."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.common.app-dirs :as app-dirs]
@@ -8,6 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
+            [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.test-support.files :as test-files]
@@ -17,7 +19,7 @@
   (:import [java.io File]
            [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control CheckMenuItem Menu MenuButton MenuItem]
+           [javafx.scene.control CheckMenuItem Labeled Menu MenuButton MenuItem]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage Popup Stage Window]))
 
@@ -44,6 +46,26 @@
     (is (= shipped (cues)) "the shipped show, its ids too")
     (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "Save will ask where")
     (is (false? (get-in (state/get-raw-state) [:project :dirty?])))))
+
+(deftest open-example-opens-the-example-test
+  (let [example (get-in (examples/read-example :boxes-1) ["content.edn" :chains :cue-chains])
+        cues #(get-in (state/get-raw-state) [:chains :cue-chains])
+        ^Menu menu (file-item "Open Example")]
+    (is (= (mapv :name examples/examples) (ui/menu-texts menu)) "every example, in order")
+    (events/write-state! assoc-in [:project :dirty?] true)
+    (testing "a show with unsaved changes: New's question first"
+      (let [item (ui/menu-item menu {:id "menu-open-example-boxes-1"})]
+        (ui/on-fx-thread #(.fire item)))
+      (ui/assert-visible! "#unsaved-confirm-dialog")
+      (is (str/includes? (ui/on-fx-thread #(.getText ^Labeled (ui/query "#unsaved-message"))) "before opening the example Boxes 1")
+          "it names the example")
+      (is (not= example (cues)) "not opened yet"))
+    (testing "Don't Save opens it, with no file"
+      (ui/click! (ui/robot) "#unsaved-discard")
+      (ui/wait-for! #(= example (cues)))
+      (is (= example (cues)))
+      (is (nil? (get-in (state/get-raw-state) [:project :current-file])))
+      (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))))
 
 (deftest test-app-touches-no-recent-file-test
   (let [show (str (java.io.File/createTempFile "menu-bar-test" ".zip"))
@@ -110,7 +132,7 @@
 (deftest transport-menu-has-one-play-stop-item-test
   (let [robot (ui/robot)
         playing? #(get-in (state/get-raw-state) [:playback :playing?])]
-    (is (= ["Play" "BLACKOUT" "Retrigger"] (transport-items)) "one item plays or stops, not Pause and Stop, and BLACKOUT")
+    (is (= ["Play" "E-STOP" "Retrigger"] (transport-items)) "one item plays or stops, not Pause and Stop, and E-STOP")
     (testing "the open menu shows those three"
       (ui/click! robot "#transport-menu")
       (ui/wait-for! #(some? (ui/query ".menu-item")))
@@ -119,14 +141,14 @@
       (ui/wait-for! #(nil? (ui/query ".menu-item"))))
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! #(true? (playing?)))
-    (ui/wait-for! #(= ["Stop" "BLACKOUT" "Retrigger"] (transport-items)))
-    (is (= ["Stop" "BLACKOUT" "Retrigger"] (transport-items)))
-    (testing "Escape is the BLACKOUT item's shortcut (dark-means-dark R4)"
+    (ui/wait-for! #(= ["Stop" "E-STOP" "Retrigger"] (transport-items)))
+    (is (= ["Stop" "E-STOP" "Retrigger"] (transport-items)))
+    (testing "Escape is the E-STOP item's shortcut (R4)"
       (press-in-main-window! KeyCode/ESCAPE)
       (ui/wait-for! #(false? (playing?)))
-      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
-      (is (some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])) "the cue is held")
-      (ui/wait-for! #(= ["Play" "BLACKOUT is on" "Retrigger"] (transport-items))))))
+      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
+      (is (nil? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])) "the cue is let go")
+      (ui/wait-for! #(= ["Play" "E-STOP is on" "Retrigger"] (transport-items))))))
 
 (defn- view-item ^CheckMenuItem [text] (ui/menu-item "#view-menu" {:text text}))
 
@@ -141,7 +163,7 @@
 
 (deftest unimplemented-menu-items-are-gone-test
   (is (not-any? #{"Export..."} (ui/menu-texts "#file-menu")) "no exporter yet")
-  (is (= ["New Project" "Open..." "Open Recent" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
+  (is (= ["New Project" "Open..." "Open Recent" "Open Example" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
   (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
   (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
@@ -244,12 +266,12 @@
         (press-in-main-window! KeyCode/F11)
         (ui/wait-for! #(and (true? (flag)) (stage-full?)))
         (is (true? (ui/on-fx-thread #(.isSelected (view-item "Fullscreen"))))))
-      (testing "Escape is BLACKOUT here: it goes dark and doesn't leave fullscreen"
+      (testing "Escape is E-STOP here: it goes dark and doesn't leave fullscreen"
         (ui/click! (ui/robot) "#grid-cell-0-0")
         (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
         (ui/press! (ui/robot) KeyCode/ESCAPE)
         (ui/wait-for! #(and (false? (get-in (state/get-raw-state) [:playback :playing?]))
-                            (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
+                            (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))))
         (events/flush!)
         (ui/sync-fx!)
         (is (stage-full?))

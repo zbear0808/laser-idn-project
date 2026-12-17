@@ -1,11 +1,13 @@
 (ns laser-show.views.components.vibe-picker
   "The Vibes tab's picker: the cue or effects grid for the vibe edited and its slot
-   (subs/vibe-edit-target); a click puts a cell in or takes it out. A cell in is blue,
+   (vibe-subs/vibe-edit-target); a click puts a cell in or takes it out. A cell in is blue,
    and its marks (which take no mouse or room) say its pool place, other roles, other
    vibes and why it never plays."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.vibes.library :as library]
             [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.grid-tab :as grid-tab]))
@@ -69,7 +71,7 @@
 
 (defn- vibe-pick-cell
   [{:keys [fx/context col row size font-size]}]
-  (let [{:keys [vibe slot]} (fx/sub-ctx context subs/vibe-edit-target)]
+  (let [{:keys [vibe slot]} (fx/sub-ctx context vibe-subs/vibe-edit-target)]
     {:fx/type pick-cell
      :col col
      :row row
@@ -78,14 +80,14 @@
      :id (format "vibe-pick-%d-%d" col row)
      :kind "vibe-pick"
      :cell-type :pick
-     :label-fn grid-cell/cell-label
+     :label-fn cue-chains/label
      :event {:event/type :vibe/toggle-cell :vibe vibe :slot slot}
-     :label (fx/sub-ctx context subs/vibe-pick-label col row)
-     :pick (fx/sub-ctx context subs/vibe-pick-cell col row)}))
+     :label (fx/sub-ctx context vibe-subs/vibe-pick-label col row)
+     :pick (fx/sub-ctx context vibe-subs/vibe-pick-cell col row)}))
 
 (defn- fx-pick-cell
   [{:keys [fx/context col row size font-size]}]
-  (let [{:keys [vibe slot]} (fx/sub-ctx context subs/vibe-edit-target)]
+  (let [{:keys [vibe slot]} (fx/sub-ctx context vibe-subs/vibe-edit-target)]
     {:fx/type pick-cell
      :col col
      :row row
@@ -96,8 +98,8 @@
      :cell-type :pick-fx
      :label-fn grid-cell/effects-label
      :event {:event/type :vibe/toggle-fx :vibe vibe :slot slot}
-     :label (fx/sub-ctx context subs/vibe-pick-fx-label col row)
-     :pick (fx/sub-ctx context subs/vibe-pick-fx col row)}))
+     :label (fx/sub-ctx context vibe-subs/vibe-pick-fx-label col row)
+     :pick (fx/sub-ctx context vibe-subs/vibe-pick-fx col row)}))
 
 (def ^:private hints
   {:hit "Click cues to put them in HIT, or take them out. A press plays the next of them, never the same twice in a row."
@@ -116,7 +118,9 @@
   "The picker for the slot edited: the cue grid or the effects grid, with
    the grid's row letters and column numbers."
   [{:keys [fx/context]}]
-  (let [{:keys [slot]} (fx/sub-ctx context subs/vibe-edit-target)]
+  (let [{:keys [slot]} (fx/sub-ctx context vibe-subs/vibe-edit-target)
+        fx? (some #{slot} library/fx-slots)
+        size-sub (if fx? subs/effects-grid-size subs/grid-size)]
     {:fx/type :v-box
      :id "vibe-picker"
      :spacing 4
@@ -126,9 +130,12 @@
                  :wrap-text true
                  :text (hints slot "")}
                 {:fx/type grid-tab/grid-header
+                 :size-sub size-sub
                  :size cell-size
                  :font-size label-px}
                 {:fx/type grid-tab/grid-with-labels
-                 :cell-component (if (some #{slot} library/fx-slots) fx-pick-cell vibe-pick-cell)
+                 :size-sub size-sub
+                 :max-rows (if fx? subs/effects-grid-rows subs/max-cue-rows)
+                 :cell-component (if fx? fx-pick-cell vibe-pick-cell)
                  :size cell-size
                  :font-size label-px}]}))

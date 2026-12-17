@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid-layout]
             [laser-show.state.history :as history]
             [laser-show.test-support.grid :as tg]))
@@ -43,8 +44,8 @@
 
 (deftest slots-test
   (is (grid-layout/slot? [0 0]))
-  (is (grid-layout/slot? [15 15]))
-  (doseq [bad [[-1 0] [0.5 0] [16 0] [0 16] [0] "A1" nil [0 0 0]]]
+  (is (grid-layout/slot? [7 25]) "8 columns, rows A to Z")
+  (doseq [bad [[-1 0] [0.5 0] [8 0] [0 26] [0] "A1" nil [0 0 0]]]
     (is (not (grid-layout/slot? bad)) (pr-str bad))))
 
 (deftest a-move-edits-only-the-layout-test
@@ -113,8 +114,8 @@
       (is (= k (grid-layout/key-at (grid-layout/prune-empty (assoc-in s1 (grid-layout/path k :name) "Intro")) :cues [2 2])))
       (is (= k (grid-layout/key-at (grid-layout/prune-empty (assoc-in s1 (grid-layout/path k :trigger-mode) :retrigger)) :cues [2 2]))))))
 
-(deftest reading-order-and-extent-test
+(deftest reading-order-and-size-test
   (let [s (tg/with-cues (domains/build-initial-state) {[3 0] circle [0 1] wave [1 0] circle})]
     (is (= [(tg/ck 1 0) (tg/ck 3 0) (tg/ck 0 1)] (grid-layout/reading-order s :cues)))
-    (is (= [4 2] (grid-layout/extent s)))
-    (is (= [1 1] (grid-layout/extent (domains/build-initial-state))))))
+    (is (= [8 4] (ex/grid-size s)) "the grid grows from its layout, at least 4 rows")
+    (is (= [8 7] (ex/grid-size (tg/with-cue s [0 5] wave))) "one empty row under the last cue")))

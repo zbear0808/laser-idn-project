@@ -1,5 +1,5 @@
 (ns laser-show.views.components.addon-settings
-  "Settings → Add-ons (plans/2026-11-19-output-drivers/02@639000ae § D3): the add-ons
+  "Settings → Add-ons: the add-ons
    folder, what loaded from it at startup (Loaded, Failed or Skipped, with
    why, and each add-on's drivers), what Install add-on… copied in since
    (it loads at the next start), Install add-on… and Open add-ons folder.
@@ -8,7 +8,7 @@
             [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
-            [laser-show.subs :as subs]))
+            [laser-show.subs.projectors :as projector-subs]))
 
 (defn- state-color [state]
   (case state
@@ -58,9 +58,9 @@
 
 (defn addon-settings-section
   [{:keys [fx/context]}]
-  (let [dir (fx/sub-ctx context subs/addons-dir)
-        rows (fx/sub-ctx context subs/addon-rows)
-        pending (fx/sub-ctx context subs/pending-install-rows)
+  (let [dir (fx/sub-ctx context projector-subs/addons-dir)
+        rows (fx/sub-ctx context projector-subs/addon-rows)
+        pending (fx/sub-ctx context projector-subs/pending-install-rows)
         muted (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")]
     (settings-card/card {:id "addons-section"} "Add-ons"
      [{:fx/type :button

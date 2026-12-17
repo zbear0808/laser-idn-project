@@ -46,6 +46,7 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
    - the dev-mode suites, as CI's `Run dev-mode` steps in `.github/workflows/build-and-test.yml`, with your platform for `:linux`;
    - `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` when the diff touches the output lifecycle (AGENTS.md Testing);
    - `<AREA>_FUZZ_SEEDS=200` for each seeded walk whose area the diff touches;
+   - `clj -M:tlc .agents/skills/verify-<area>` for each verify skill whose `Covers:` list, or whose own `.tla` or `.cfg` files, the diff touches (CI never runs TLC, and skips `.agents/`). Exit 0 or 1 with the skill's invariant table unchanged by the branch is fine: every result is as recorded. Exit 3 means read every `CHANGED` row against the diff before landing, and a branch that changes a Recorded cell must say why in the commit that does (the replay behind it, the `maintain-formal-verification-skill` skill). Exit 2 stops the land. Check too that the branch moved the sync commit in a commit of its own, after updating the model to the code (`docs/FORMAL_VERIFICATION.md`);
    - a frame contact sheet before and after, for a change to frames;
    - `clj -M:<platform>:test-timing` only when no lane is running; its `Machine:` line must say you're alone.
 
@@ -55,7 +56,7 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
 
 ## Master moved
 
-Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `prompts/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, don't.
+Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, don't.
 
 ## Land, exactly
 

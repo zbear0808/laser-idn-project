@@ -1,6 +1,6 @@
 (ns laser-show.output.scan-rate
-  "A projector's scan rate against its driver's :capabilities :scan-rate
-   (docs/OUTPUT_DRIVERS.md §1.2): what it runs at, lowered to the driver's
+  "A projector's scan rate against its driver's :capabilities :scan-rate:
+   what it runs at, lowered to the driver's
    :max only (clamp, of-projector), and what an edit stores, in the whole
    range (clamp-to-range). Pure over a driver's data, so the routing can
    require it without loading the drivers."

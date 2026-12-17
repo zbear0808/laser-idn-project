@@ -2,8 +2,7 @@
   "A recorded show's replay, pure: every query it needs, so neither show time
    nor the pulses know item types. index (built when the show changes),
    pulses-at, the look, dark?, automation-at, and what a pass's look and
-   fader samples become (fx-items, automation-items). Shapes:
-   docs/RECORDED_SHOWS.md C-2."
+   fader samples become (fx-items, automation-items)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -288,10 +287,10 @@
       timing-ctx
       (let [ms (* o (/ 60000.0 (double (:bpm timing-ctx))))]
         (assoc timing-ctx
-               :accumulated-beats (+ (double (or (:accumulated-beats timing-ctx) 0.0)) o)
-               :effective-beats (+ (double (or (:effective-beats timing-ctx) 0.0)) o)
-               :accumulated-ms (+ (double (or (:accumulated-ms timing-ctx) 0.0)) ms)
-               :time-ms (+ (double (or (:time-ms timing-ctx) 0.0)) ms))))))
+               :accumulated-beats (+ (double (:accumulated-beats timing-ctx)) o)
+               :effective-beats (+ (double (:effective-beats timing-ctx)) o)
+               :accumulated-ms (+ (double (:accumulated-ms timing-ctx)) ms)
+               :time-ms (+ (double (:time-ms timing-ctx)) ms))))))
 
 (defn dark?
   "Does a recorded BLACKOUT play at the show's window beat?"
@@ -423,7 +422,7 @@
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with
-   fresh ids, never a Master or a zone pattern (S-1). nil when
+   fresh ids, never a Master or a Reroute (S-1). nil when
    nothing is left."
   [items]
   (let [out (strip-masters (effects/point-effects (vec items)))]

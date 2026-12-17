@@ -203,7 +203,7 @@
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
             [added & more] (get-in state (tg/cue-path state [0 0] :items 0 :effects))]
         (is (= :scale (:effect-id added)))
-        (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false} (:params added))
+        (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
         (is (= {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id (:id added) :mode :single}
@@ -291,6 +291,17 @@
       (is (not (contains? (get-in (:state cleared) (tg/cue-path (:state cleared) [0 0])) :target)) "nil: none, it inherits"))
     (is (= {:state sample-state-with-item} (set-target {:col 4})) "a cell with no cue: nothing")
     (is (= {:state base-state} (cue-chain/handle {:event/type :cue-chain/set-target :state base-state})))))
+
+(deftest setting-a-target-removes-steps-test
+  (let [stepping (tg/assoc-cue-in sample-state-with-item [0 0] [:target-steps]
+                           {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 2.0})
+        set-target #(get-in (cue-chain/handle (merge {:event/type :cue-chain/set-target :col 0 :row 0 :state stepping} %))
+                            [:state :chains :cue-chains (tg/cid 0 0)])]
+    (is (= :auto/right (:target (set-target {:target :auto/right}))))
+    (is (not (contains? (set-target {:target :auto/right}) :target-steps)) "a target: the steps go (invariant 1)")
+    (let [inherit (set-target {:fx/event {:id :inherit :name "Inherit"}})]
+      (is (not (contains? inherit :target-steps)) "Inherit too: the cue goes back to inheriting")
+      (is (not (contains? inherit :target))))))
 
 (def ^:private presets
   (tg/assoc-cue-in sample-state-with-item [0 0] [:items] [{:type :preset :id :circle :preset-id :circle :params {:radius 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}
@@ -520,10 +531,34 @@
   (let [texts (tg/assoc-cue-in sample-state-with-item [0 0] [:items] [{:type :preset :id :words :preset-id :text :params {:text "LASER"} :effects []}])
         edit #(preset-edit texts :cue-chain/update-preset-param :words :param-key :text :value %)]
     (is (= "DROP" (:text (params-of (:state (edit "DROP")) :words))))
-    (is (= "cafe" (:text (params-of (:state (edit "café")) :words))) "stored as the font draws it")
+    (is (= "café" (:text (params-of (:state (edit "café")) :words))) "stored as typed: the font folds it only to draw it")
     (is (= 64 (count (:text (params-of (:state (edit (apply str (repeat 100 "W")))) :words)))) "at most 64")
     (is (history/derive-dirty texts (:state (edit "DROP"))))
     (is (= "Edit Preset" (history-handlers/format-event-description :cue-chain/update-preset-param)))
     (doseq [bad [42 nil :x]]
       (is (= {} (edit bad)) (pr-str bad)))
     (is (= {} (edit "LASER")) "the same text: nothing")))
+
+(defn- stm-speed-of [result] (get-in result [:state :chains :cue-chains (tg/cid 0 0) :speed] ::none))
+
+(defn- stm-set-speed [event & [state]]
+  (cue-chain/handle (merge {:event/type :cue-chain/set-speed :col 0 :row 0 :state (or state sample-state-with-item)} event)))
+
+(deftest set-speed-clamps-and-reads-finite-test
+  (doseq [[event expected] [[{:value 1.5} 1.5] [{:value 9} 4.0] [{:value 0.1} 0.25] [{:value -3.0} 0.25]
+                            [{:text "2"} 2.0] [{:text " 0.5 "} 0.5] [{:fx/event 3.0} 3.0]]]
+    (is (== expected (stm-speed-of (stm-set-speed event))) (pr-str event)))
+  (doseq [bad [{:value ##NaN} {:value ##Inf} {:text "fast"} {:value "2"} {:value {:type :sine}} {}]]
+    (is (= {} (stm-set-speed bad)) (pr-str bad)))
+  (is (= ::none (stm-speed-of (stm-set-speed {:value 1.0} (tg/assoc-cue-in sample-state-with-item [0 0] [:speed] 2.0))))
+      "1: no Speed, as a cue without one")
+  (is (= {} (stm-set-speed {:value 2.0 :col 5})) "a cell with no cue: nothing")
+  (testing "a knob"
+    (let [on (stm-speed-of (stm-set-speed {:knob-toggle? true :fx/event true}))]
+      (is (= {:type :midi :active? true :min 0.25 :max 4.0} (select-keys on [:type :active? :min :max])))
+      (let [knobbed (tg/assoc-cue-in sample-state-with-item [0 0] [:speed] on)]
+        (is (= 22 (:cc (stm-speed-of (stm-set-speed {:mod-param-key :cc :fx/event 22} knobbed)))))
+        (is (= :macro (:type (stm-speed-of (stm-set-speed {:mod-type :macro} knobbed)))))
+        (is (= {} (stm-set-speed {:mod-type :sine} knobbed)) "only a MIDI CC, OSC or Fader")
+        (is (== 2.125 (stm-speed-of (stm-set-speed {:knob-toggle? true :fx/event false} knobbed)))
+            "off: its static value, the middle of 0.25..4")))))

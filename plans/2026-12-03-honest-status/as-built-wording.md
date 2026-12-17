@@ -30,4 +30,4 @@ Branch `first-light/all`, worktree `../laser-idn-worktrees/first-light-all`, bas
 
 ## What's left
 
-P1 (the band; `connection-status`'s errors in words), P2, P4's strip, P5, as the plan says. FL3 (`plans/2026-12-13-first-light/`) extends `scan-summary` with the OS's reason.
+P1 (the band; `connection-status`'s errors in words), P2, P4's strip, P5, as the plan says. FL3 (`plans/2026-12-13-first-light/@5ad5a88d`) extends `scan-summary` with the OS's reason.

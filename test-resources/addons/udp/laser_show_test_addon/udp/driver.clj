@@ -13,7 +13,7 @@
    :port port
    :scan-rate scan-rate})
 
-(defn- send-frame! [{:keys [^DatagramSocket socket ^InetAddress address port scan-rate]} frame]
+(defn- send-frame! [{:keys [^DatagramSocket socket ^InetAddress address port scan-rate]} frame _ctx]
   (let [n (api/point-count frame)
         lit (count (remove #(api/blanked-at? frame %) (range n)))
         text (str (.getName (Thread/currentThread)) " " n " " lit)

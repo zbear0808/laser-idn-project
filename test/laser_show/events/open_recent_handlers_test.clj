@@ -90,7 +90,8 @@
         (testing "a show that is there opens, as Open opens it"
           (events/event-handler {:event/type :file/open-recent :file-path path})
           (is (= path (get-in (state/get-raw-state) [:project :current-file])))
-          (is (= 133.0 (get-in (state/get-raw-state) [:timing :bpm]))))
+          (is (= 133.0 (get-in (state/get-raw-state) [:timing :bpm])))
+          (is (empty? (get-in (state/get-raw-state) [:history :undo-stack])) "no Undo back to the show it replaced"))
         (testing "one gone since the menu showed it: Open's notice, and the show stays"
           (let [gone (str (io/file dir "gone.zip"))]
             (events/event-handler {:event/type :file/open-recent :file-path gone})

@@ -1,0 +1,75 @@
+{:type :effects-cell,
+ :name "Dark",
+ :data
+ {:name "Dark",
+  :items
+  [{:id #uuid "a0a0de45-716f-399b-8dbd-61a140926a02",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.6235294117647059, :green 0.0, :blue 0.0},
+    :keyframe-modulator
+    {:repeats 4.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.5,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 0.6235294117647059, :green 0.0, :blue 0.0}}
+      {:position 0.08203125,
+       :interpolation :linear,
+       :params
+       {:red 0.6235294117647059, :green 0.3137254901960784, :blue 0.0}}
+      {:position 0.16796875,
+       :interpolation :linear,
+       :params
+       {:red 0.6235294117647059, :green 0.6235294117647059, :blue 0.0}}
+      {:position 0.25390625,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.6235294117647059, :blue 0.0}}
+      {:position 0.345703125,
+       :interpolation :linear,
+       :params
+       {:red 0.0, :green 0.6235294117647059, :blue 0.5333333333333333}}
+      {:position 0.4375,
+       :interpolation :linear,
+       :params
+       {:red 0.0, :green 0.6235294117647059, :blue 0.6235294117647059}}
+      {:position 0.5234375,
+       :interpolation :linear,
+       :params
+       {:red 0.0, :green 0.3137254901960784, :blue 0.6235294117647059}}
+      {:position 0.599609375,
+       :interpolation :linear,
+       :params {:red 0.0, :green 0.0, :blue 0.6235294117647059}}
+      {:position 0.673828125,
+       :interpolation :linear,
+       :params
+       {:red 0.3137254901960784, :green 0.0, :blue 0.6235294117647059}}
+      {:position 0.763671875,
+       :interpolation :linear,
+       :params
+       {:red 0.43529411764705883,
+        :green 0.0,
+        :blue 0.8666666666666667}}
+      {:position 0.845703125,
+       :interpolation :linear,
+       :params
+       {:red 0.6235294117647059, :green 0.0, :blue 0.6235294117647059}}
+      {:position 0.927734375,
+       :interpolation :linear,
+       :params
+       {:red 0.6235294117647059, :green 0.0, :blue 0.3137254901960784}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params
+       {:red 0.6235294117647059,
+        :green 0.0,
+        :blue 4.341194070889287E-12}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

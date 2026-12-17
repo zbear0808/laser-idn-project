@@ -1,5 +1,5 @@
 (ns laser-show.views.components.load-warning
-  "What a laser's load and a heavy cue say (plans/2026-11-19-zones/05@e842569c §7):
+  "What a laser's load and a heavy cue say:
    pure texts the rig cards, the toolbar's LOW FPS chip, the grid's cue cells
    and the cue editors share, and the line above the editors' footers
    (cue-load-warning). The numbers come rounded from the output status
@@ -7,6 +7,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.text :as phrases]
             [laser-show.subs :as subs]
             [laser-show.views.components.text :as text]))
 
@@ -24,7 +25,7 @@
     unknown))
 
 (defn low-fps-text
-  "\"LOW FPS · Laser R 14 fps\", the lowest of lows (subs/low-fps-projectors),
+  "\"LOW FPS · Laser R 14 fps\", the lowest of lows (projector-subs/low-fps-projectors),
    with \" +1\" for each other low laser; nil when none is low."
   [lows]
   (when-let [{laser :name fps :fps} (first lows)]
@@ -41,7 +42,7 @@
                          ["Click to see it."])))
 
 (defn load-note-text
-  "What the guard did, for a card (subs/projector-load), its parts joined by \" · \":
+  "What the guard did, for a card (projector-subs/projector-load), its parts joined by \" · \":
    \"min 20 fps\" while low, \"split · 2 regions\", \"Safe area too small to split\",
    \"−40% pts\", \"−12% bright\"; nil while it isn't streaming."
   [{:keys [load low?] :as l}]
@@ -50,7 +51,7 @@
           regions (or regions 0)]
       (str/join " · " (cond-> []
                         low? (conj (str "min " min-fps " fps"))
-                        (pos? regions) (conj (str "split · " (text/count-text regions "region" "regions")))
+                        (pos? regions) (conj (str "split · " (phrases/count-text regions "region" "regions")))
                         no-room? (conj "Safe area too small to split")
                         (pos? (or reduced-pct 0)) (conj (str "−" reduced-pct "% pts"))
                         (pos? (or dim-pct 0)) (conj (str "−" dim-pct "% bright")))))))
@@ -88,7 +89,7 @@
   [scan-rate]
   (if-let [s (cue-timing/finite scan-rate)]
     (let [k (/ (double s) 1000.0)]
-      (str (or (text/whole-long k) k)))
+      (str (or (phrases/whole-long k) k)))
     unknown))
 
 (defn- decimate-advice

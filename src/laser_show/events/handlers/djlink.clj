@@ -7,6 +7,7 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.djlink.decks :as decks]
             [laser-show.events.helpers :as h]
+            [laser-show.common.notice :as notice]
             [laser-show.rekordbox.match :as match]))
 
 (def ^:private path [:backend :djlink])
@@ -131,7 +132,7 @@
                 (#{:offline :error} (:state new)) (assoc :decks {} :driving nil))
           state (assoc-in state path new)]
       (if (and error (not= error (:error old)))
-        (h/show-notice state error :error)
+        (notice/show-notice state error :error)
         {:state state}))))
 
 (defn- handle-decks

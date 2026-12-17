@@ -40,7 +40,7 @@
     (testing "VIBE says where a tap goes, BLACKOUT whether it is on"
       (is (= "→ Warm" (vibe-pads/now-text {:role :vibe :next "Warm"} nil)))
       (is (= "–" (vibe-pads/now-text {:role :vibe} nil)))
-      (is (= "ON · hold 1 s" (vibe-pads/now-text {:role :blackout :on? true} nil)))
+      (is (= "ON" (vibe-pads/now-text {:role :blackout :on? true} nil)))
       (is (= "" (vibe-pads/now-text {:role :blackout} nil))))
     (testing "the others name the cue they play"
       (is (= "circle" (vibe-pads/now-text {:role :hit :playing [0 0]} circle)))

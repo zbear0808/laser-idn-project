@@ -1,0 +1,34 @@
+{:type :effects-cell,
+ :name "V M",
+ :data
+ {:name "V M",
+  :items
+  [{:id #uuid "1204189b-2217-3108-9534-00bbfedcbcee",
+    :type :effect,
+    :effect-id :set-color,
+    :enabled? true,
+    :clamp-after? false,
+    :params {:red 0.5019607843137255, :green 0.0, :blue 1.0},
+    :keyframe-modulator
+    {:repeats 3.0,
+     :loop-mode :loop,
+     :time-unit :beats,
+     :enabled? true,
+     :normalize? true,
+     :scroll 0.0,
+     :keyframes
+     [{:position 0.0,
+       :interpolation :linear,
+       :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+      {:position 0.5,
+       :interpolation :linear,
+       :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
+      {:position 1.0,
+       :interpolation :linear,
+       :params
+       {:red 0.5019607843147216,
+        :green 0.0,
+        :blue 0.9999999999990039}}],
+     :edge-behavior :clamp,
+     :period 4.0,
+     :driver :point-index}}]}}

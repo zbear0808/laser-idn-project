@@ -25,11 +25,33 @@
 (defn playing? [state]
   (:playing? (playback state)))
 
-(defn blackout?
-  "Is BLACKOUT on ([:vibe-runtime :blackout?])? Then nothing lights: the
+(defn estop?
+  "Is E-STOP on ([:vibe-runtime :estop?])? Then nothing lights: the
    transport stays stopped and a start waits with the held cues."
   [state]
+  (true? (get-in state [:vibe-runtime :estop?])))
+
+(defn blackout?
+  "Is BLACKOUT on ([:vibe-runtime :blackout?]): pressed, and nothing started
+   since? Then the next start brings the held cues back with it."
+  [state]
   (true? (get-in state [:vibe-runtime :blackout?])))
+
+(defn start-opts
+  "What E-STOP and BLACKOUT make of a cue start now (cue-timing/activate-cue's
+   opts): {:dark? (E-STOP on) :resume? (BLACKOUT on)}."
+  [state]
+  {:dark? (estop? state) :resume? (blackout? state)})
+
+(defn trigger-mode
+  "How a press plays cue (its chain): the show's trigger mode, unless it is
+   :default, then the cue's own (:toggle when it has none): :toggle,
+   :retrigger or :held (it plays while the press is held)."
+  [state cue]
+  (let [global-mode (get-in state [:config :cue :trigger-mode])]
+    (if (= global-mode :default)
+      (get cue :trigger-mode :toggle)
+      global-mode)))
 
 (defn active-cues
   "Get the map of active cues: {key intent}, a key a grid cell [col row] or
@@ -42,11 +64,61 @@
   [state]
   (:resync-rate (playback state)))
 
-(defn- grid [state]
-  (:grid state))
+(def grid-cols
+  "The columns of the cue grid and the effects grid: 8."
+  8)
 
-(defn grid-size [state]
-  (:size (grid state)))
+(def ^:private min-rows 4)
+
+(def max-cue-rows
+  "The most rows the cue grid has: 26, A to Z."
+  26)
+
+(defn- rows-for
+  [layout]
+  (let [last-row (reduce (fn [m k]
+                           (if (and (vector? k) (= 2 (count k)) (nat-int? (nth k 1)))
+                             (max m (long (nth k 1)))
+                             m))
+                         -1 (keys layout))]
+    (-> (+ 2 last-row) (max min-rows) (min max-cue-rows))))
+
+(defn cue-grid-size
+  "[cols rows] of a cue grid of layout ({[col row] cue-id}, [:grid :cues]): 8
+   columns, and one row past the last with a cue, so the bottom row is empty,
+   4 to max-cue-rows; a key that isn't [col row] counts for nothing."
+  [layout]
+  [grid-cols (rows-for layout)])
+
+(defn grid-size
+  "[cols rows] of the cue grid in state (cue-grid-size)."
+  [state]
+  (cue-grid-size (get-in state [:grid :cues])))
+
+(def effects-grid-size
+  "[cols rows] of the effects grid: always 8 × 4."
+  [grid-cols min-rows])
+
+(defn pinned-folders
+  "The folders pinned in the file browser, [:config :places]: its texts, [] when
+   settings.edn held something else."
+  [state]
+  (let [v (get-in state [:config :places])]
+    (if (sequential? v) (filterv string? v) [])))
+
+(defn project-folder
+  "The folder the open show's file is in, or nil while the show has no file."
+  [state]
+  (let [file (get-in state [:project :current-file])]
+    (when (string? file)
+      (.getParent (.getAbsoluteFile (java.io.File. ^String file))))))
+
+(defn browser-example
+  "The entry of kind (:example-cue or :example-effect) at example-cell in the file
+   browser's last listing of the example folder path, or nil."
+  [state path kind example-cell]
+  (some #(when (and (= kind (:kind %)) (= example-cell (:cell %))) %)
+        (get-in state [:ui :browser :listings path :entries])))
 
 (defn- ui [state]
   (:ui state))

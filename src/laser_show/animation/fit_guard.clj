@@ -16,13 +16,6 @@
    turned on, then never under half the brightness."
   {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5})
 
-(defn- clamped
-  [v lo hi default]
-  (if (and (number? v) (Double/isFinite (double v)))
-    (let [m (if (neg? (compare hi v)) hi v)]
-      (if (pos? (compare lo m)) lo m))
-    default))
-
 (defn whole
   "x rounded to a whole number, for a status that should change only when
    the load does (fps, percent); nil when x isn't a finite number."
@@ -43,12 +36,12 @@
   [fit]
   (let [fit (if (map? fit) fit {})
         flag (fn [k] (let [v (get fit k)] (if (boolean? v) v (get defaults k))))
-        min-fps (clamped (:min-fps fit) 5 60 (:min-fps defaults))]
-    {:min-fps (if (integer? min-fps) (long min-fps) (double min-fps))
+        min-fps (cue-timing/finite-in (:min-fps fit) 5.0 60.0 (:min-fps defaults))]
+    {:min-fps (if (== min-fps (Math/rint min-fps)) (long min-fps) min-fps)
      :reduce-points? (flag :reduce-points?)
-     :point-floor (double (clamped (:point-floor fit) 0.3 1.0 (:point-floor defaults)))
+     :point-floor (cue-timing/finite-in (:point-floor fit) 0.3 1.0 (:point-floor defaults))
      :dim? (flag :dim?)
-     :dim-floor (double (clamped (:dim-floor fit) 0.2 1.0 (:dim-floor defaults)))}))
+     :dim-floor (cue-timing/finite-in (:dim-floor fit) 0.2 1.0 (:dim-floor defaults))}))
 
 (defn budget
   "The most points a frame can have and still draw at min-fps at scan-rate:
@@ -66,9 +59,12 @@
 
 (defn- lit? [p] (not (t/blanked? p)))
 
-(def ^:private ^:const same-place 1e-6)
+(def ^:const same-place
+  "How near two points' x and y are, each, to count as one place: a dwell."
+  1e-6)
 
-(def ^:private ^:const corner-cos
+(def ^:const corner-cos
+  "A turn whose cosine is under this (sharper than 45°) is a corner."
   0.7071)
 
 (defn- same-place? [p q]
@@ -138,7 +134,9 @@
                 (recur (inc i) m (inc runs) m))
             (recur (inc i) m runs start)))))))
 
-(defn- shares
+(defn shares
+  "k split over counts in proportion to each (their total above 0), by
+   largest remainder, a tie to the earlier: a vector of longs adding to k."
   [k counts]
   (let [k (long k)
         total (long (reduce + counts))

@@ -3,7 +3,7 @@
    value its curve plays at the playhead (at the cursor while stopped), wrapped into the
    show's loop; ○ while a hand edit overrides it."
   (:require [cljfx.api :as fx]
-            [laser-show.subs :as subs]
+            [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.clock-view :as clock-view])
@@ -25,7 +25,7 @@
 
 (defn readout
   "Props: :show-id :effect-id :param-key :param-spec, and :state
-   (subs/param-automation): :on, the live ● value, redrawn on the show
+   (timeline-subs/param-automation): :on, the live ● value, redrawn on the show
    clock's ticks; :off, a ○."
   [{:keys [fx/context show-id effect-id param-key param-spec state]}]
   (let [id (str "param-" (name param-key) "-automation")]
@@ -44,6 +44,6 @@
               :min-width :use-pref-size
               :text "●"
               :tooltip {:fx/type :tooltip :text "Its automation plays this value"}
-              :user-data {:readout (fx/sub-ctx context subs/param-automation-readout show-id effect-id param-key)
-                          :cursor-beat (:cursor-beat (fx/sub-ctx context subs/timeline-ui show-id))
+              :user-data {:readout (fx/sub-ctx context timeline-subs/param-automation-readout show-id effect-id param-key)
+                          :cursor-beat (:cursor-beat (fx/sub-ctx context timeline-subs/timeline-ui show-id))
                           :effect-id effect-id :param-key param-key :param-spec param-spec}}})))

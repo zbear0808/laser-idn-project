@@ -15,8 +15,8 @@
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
-            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
@@ -53,18 +53,17 @@
 (defn test-state []
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
-      (assoc-in [:grid :size] [8 4])
       (tg/assoc-cue-in [0 0] [:items] [{:type :preset
-                  :id #uuid "11111111-1111-1111-1111-111111111111"
-                  :preset-id :test-preset
-                  :params {:size 1.0}
-                  :effects []
-                  :enabled? true}])
+                                        :id #uuid "11111111-1111-1111-1111-111111111111"
+                                        :preset-id :test-preset
+                                        :params {:size 1.0}
+                                        :effects []
+                                        :enabled? true}])
       (tg/assoc-fx-in [0 0] [:items] [{:type :effect
-                  :id #uuid "22222222-2222-2222-2222-222222222222"
-                  :effect-id :test-effect
-                  :params {:amount 0.5}
-                  :enabled? true}])
+                                        :id #uuid "22222222-2222-2222-2222-222222222222"
+                                        :effect-id :test-effect
+                                        :params {:amount 0.5}
+                                        :enabled? true}])
       (assoc-in [:projectors :test-proj]
                 {:name "Test Projector"
                  :host "192.168.1.100"
@@ -133,7 +132,7 @@
         (is (contains? data :timing))
         (is (= 140.0 (get-in data [:timing :bpm])))
         (is (contains? data :grid))
-        (is (= [8 4] (get-in data [:grid :size])))))
+        (is (not (contains? (:grid data) :size)) "the grid's size follows from its cues")))
     
     (testing "hardware.edn contains expected data"
       (let [zip-contents (ser/load-from-zip test-project-file)
@@ -153,10 +152,12 @@
 
 (deftest a-filled-show-round-trips-test
   (let [macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
-        pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
-                 :params {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
-                          :step-on :hit :clock :cue :follow-pads? true :restart-on :own :path :loop :width 1 :seed 0}}
-        cell-pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-0000000000c1")
+        reroute {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :reroute :enabled? true
+                 :params {:table {:auto/left :auto/right}}}
+        steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] []]
+               :rate 2.0 :offset 0.0 :step-on :hit :clock :cue :restart-on :own}
+        cell-reroute {:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :reroute :enabled? true
+                      :params {:table {:all :auto/odd}}}
         saved (-> (test-state)
                   (starter/apply-starter-vibes)
                   (starter/apply-starter-effects)
@@ -165,14 +166,14 @@
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
                   (assoc-in [:config :default-target] :auto/center)
-                  (tg/assoc-cue-in [0 0] [:zone-patterns] [pattern])
-                  (tg/with-fx [2 1] {:active? false :items [cell-pattern]})
-                  (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
+                  (tg/assoc-cue-in [0 0] [:reroutes] [reroute])
+                  (tg/with-cue [1 0] {:items [] :target-steps steps})
+                  (tg/with-fx [2 1] {:active? false :items [cell-reroute]}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
-    (doseq [path [[:timing :bpm] [:grid :size] [:grid :column-targets] [:config :default-target]
-                  [:config :vibes] [:config :input :macro-map] [:config :pattern-pads]
-                  [:chains :cue-chains (tg/cid 0 0)] [:chains :effect-chains]]]
+    (doseq [path [[:timing :bpm] [:grid :column-targets] [:grid :cues] [:grid :effects] [:config :default-target]
+                  [:config :vibes] [:config :input :macro-map]
+                  (tg/cue-path saved [0 0]) (tg/cue-path saved [1 0]) [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
     (is (false? (get-in loaded [:project :dirty?])))
     (is (= {} (:projectors loaded)) "the rig the load found: none")
@@ -180,7 +181,7 @@
         "and the zip's copy of the projector, as it was")))
 
 (deftest show-config-keys-pin-test
-  (is (= #{:preview :input :cue :pattern-pads :default-target :vibes}
+  (is (= #{:preview :input :cue :default-target :vibes}
          (set (keys (get-in (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state)))
                             ["project-metadata.edn" :config]))))))
 
@@ -263,7 +264,7 @@
       (is (= track-id (get-in cue [:items 0 :track-id])))
       (is (true? (get-in cue [:tracks 0 :muted?])) "a muted track stays muted")
       (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
-    (testing "an untimed show in the library opens normalized, and clean (timeline shows plan 04 §4.2)"
+    (testing "an untimed show in the library opens normalized, and clean"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
         (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
         (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
@@ -335,7 +336,7 @@
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
 (deftest recorded-show-holds-the-record-keys-test
-  (testing "the shared fixture holds every key the record phase writes (02-record.md §0), so its round trip pins them"
+  (testing "the shared fixture holds every key the record phase writes, so its round trip pins them"
     (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
           leaves (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})
           items (:items show)
@@ -357,7 +358,7 @@
           "a recorded BLACKOUT, a span with its session and pass"))))
 
 (deftest recorded-show-holds-the-replay-shapes-test
-  (testing "the shared fixture's :fx and :automation items have 04 §7.1's shapes, and docs/RECORDED_SHOWS.md names them (P1.1)"
+  (testing "the shared fixture's :fx and :automation items have the replay's shapes, and the recorded-shows doc names them"
     (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
           of-type (fn [t] (filter #(= t (:type %)) (:items show)))
           doc (slurp "docs/RECORDED_SHOWS.md")]
@@ -418,10 +419,10 @@
     (is (= (:vibes domains/config-initial) (get-in loaded [:config :vibes])) "no vibes, the default settings")
     (is (false? (get-in loaded [:project :dirty?])))))
 
-(deftest new-project-has-starter-vibes-test
+(deftest new-project-has-the-default-shows-vibes-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
-    (is (= (starter/create-starter-vibes) (get-in fresh [:config :vibes])))
+    (is (= (get-in @persistent/default-show ["project-metadata.edn" :config :vibes]) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest session-reset-clears-vibe-runtime-test
@@ -460,13 +461,17 @@
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
                                                 (tg/with-fx [4 1] {:items [{:effect-id :scale}]})))]
-    (is (= [[0 3]] (keys (get-in fresh [:grid :effects]))) "File > New: the old cells go, the Master comes")
+    (is (= (set (keys (get-in @persistent/default-show ["content.edn" :chains :effect-chains])))
+           (set (keys (get-in fresh [:chains :effect-chains]))))
+        "File > New: the old cells go, the default show's come")
+    (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in fresh [:chains :effect-chains id])) at)) (get-in fresh [:grid :effects])))
+        "only the Master on")
     (is (= ["Master" true] ((juxt :name :active?) (get-in fresh (tg/fx-path fresh [0 3])))))
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest session-reset-clears-the-vibes-tab-selection-test
-  (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session (03 §10)"
+  (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session"
     (let [busy (-> (with-starter-vibes)
                    (assoc-in [:ui :vibes] {:selected :vibe-2 :slot :fx}))
           initial (get-in (domains/build-initial-state) [:ui :vibes])]
@@ -476,7 +481,7 @@
           "File > Open"))))
 
 (deftest session-reset-ends-learning-test
-  (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh (reactivity plan 24)"
+  (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh"
     (let [busy (-> (with-starter-vibes)
                    (persistent/begin-document)
                    (assoc-in [:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
@@ -570,10 +575,14 @@
   (let [here (tg/with-cue (on-a-rig) [3 3] {:items [{:type :preset :preset-id :star}]})
         fresh (persistent/default-show-state here)]
     (doseq [path rig-paths]
-      (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts (invariant 2)")))
-    (is (nil? (get-in fresh (tg/cue-path fresh [3 3]))) "the show is new")
-    (is (= [[0 3]] (keys (get-in fresh [:grid :effects]))) "with the Master")
-    (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet (S-ZR-3)")
+      (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts")))
+    (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains]) (get-in fresh [:chains :cue-chains]))
+        "the show is new: the default show's cues")
+    (is (= (get-in @persistent/default-show ["project-metadata.edn" :grid :cues]) (get-in fresh [:grid :cues]))
+        "where the default show places them")
+    (is (= (get-in @persistent/default-show ["content.edn" :chains :effect-chains]) (get-in fresh [:chains :effect-chains]))
+        "and its effects, the Master among them")
+    (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
 (deftest new-project-brings-the-rigs-groups-test
@@ -607,7 +616,7 @@
 (def ^:private nova-laser
   {:name "Nova 00123" :driver :acme/nova :driver-config {:serial "NV-00123" :output 0 :lead-ms 40}
    :stable-id [:device :acme/nova "NV-00123" 0] :enabled? true :zone-groups [] :exclude-from-all? false
-   :tags #{:graphics} :scan-rate 30000 :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked []}})
+   :tags #{:graphics} :scan-rate 30000 :lead-ms 60 :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked []}})
 
 (deftest unknown-driver-projector-round-trips-test
   (let [state (-> (domains/build-initial-state)
@@ -634,26 +643,26 @@
         (is (= (assoc nova-laser :enabled? false) (get-in set-up [:projectors :projector-acme-nova-NV-00123-0]))
             "set up on an empty rig, it comes in off")))))
 
-(defn- pinned-patterns
+(defn- pinned-places
   [pin]
-  {:cue [{:id #uuid "00000000-0000-0000-0000-0000000000b1" :effect-id :zone-pattern :enabled? false
-          :params {:style :steps :from pin :zones [:auto/center pin] :steps [[] [:auto/center pin] [pin] []]}}]
+  {:cue {:rows [:auto/center pin] :steps [[] [:auto/center pin] [pin] []]
+         :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own}
    :cell [{:id #uuid "00000000-0000-0000-0000-0000000000b2" :type :group :enabled? false
-           :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :zone-pattern :enabled? true
-                    :params {:from pin}
+           :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :reroute :enabled? true
+                    :params {:table {pin :all}}
                     :keyframe-modulator (assoc kf/default-config
                                                :enabled? false
-                                               :keyframes [{:position 0.0 :params {:zones [pin]}}
-                                                           {:position 1.0 :params {:steps [[pin] []]}}])}]}]})
+                                               :keyframes [{:position 0.0 :params {:table {:auto/left pin}}}
+                                                           {:position 1.0 :params {:table {pin :auto/right}}}])}]}]})
 
-(defn- with-pinned-patterns [state pin]
-  (let [{:keys [cue cell]} (pinned-patterns pin)]
+(defn- with-pinned-places [state pin]
+  (let [{:keys [cue cell]} (pinned-places pin)]
     (-> state
         (tg/with-cue [2 0] {:items [{:type :preset :id #uuid "00000000-0000-0000-0000-0000000000b4" :preset-id :circle}]
-                                               :zone-patterns cue})
+                            :target-steps cue})
         (tg/with-fx [2 0] {:active? false :items cell}))))
 
-(deftest pattern-pins-round-trip-across-rigs-test
+(deftest steps-and-reroute-pins-round-trip-across-rigs-test
   (let [rig-a (-> (domains/build-initial-state)
                   (assoc :projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1
                                                              :unit-id unit-l :stable-id [:unit unit-l 1] :enabled? true
@@ -661,52 +670,45 @@
                   (history/mark-clean))
         pin-a :auto.laser/projector-10-0-0-5-1
         pin-b :auto.laser/projector-10-0-0-57-1
-        zip (fn [n] (doto (java.io.File/createTempFile (str "pattern-pins-" n) ".zip") (.deleteOnExit)))
+        zip (fn [n] (doto (java.io.File/createTempFile (str "place-pins-" n) ".zip") (.deleteOnExit)))
         [zip-1 zip-2] [(zip 1) (zip 2)]
-        patterns (fn [s] {:cue (get-in s (tg/cue-path s [2 0] :zone-patterns))
-                          :cell (get-in s (tg/fx-path s [2 0] :items))})
+        places (fn [s] {:cue (get-in s (tg/cue-path s [2 0] :target-steps))
+                        :cell (get-in s (tg/fx-path s [2 0] :items))})
         opened-clean (fn [here loaded label]
                        (doseq [path rig-paths]
                          (is (identical? (get-in here path) (get-in loaded path)) (str label ": " path " is this machine's")))
                        (is (empty? (get-in loaded [:history :undo-stack])) label)
                        (is (false? (get-in loaded [:project :dirty?])) (str label ": renamed before the baseline")))]
     (try
-      (is (some? (save! (with-pinned-patterns rig-a pin-a) (str zip-1))) "made on rig A, where Laser L is .5")
+      (is (some? (save! (with-pinned-places rig-a pin-a) (str zip-1))) "made on rig A, where Laser L is .5")
       (let [rig-b (on-a-rig)
             on-b (open rig-b (str zip-1))]
         (testing "opened on rig B, where the same unit is .57: both grids, every keyframe, order and rests kept"
-          (is (= (pinned-patterns pin-b) (patterns on-b)))
+          (is (= (pinned-places pin-b) (places on-b)))
           (opened-clean rig-b on-b "on B"))
         (is (some? (save! on-b (str zip-2))) "saved again on B: its copy of the rig is B's now")
         (testing "reopened on B: as it was"
           (let [again (open rig-b (str zip-2))]
-            (is (= (pinned-patterns pin-b) (patterns again)))
+            (is (= (pinned-places pin-b) (places again)))
             (opened-clean rig-b again "again on B")))
         (testing "and opened on A again: back on the unit's id there"
           (let [back (open rig-a (str zip-2))]
-            (is (= (pinned-patterns pin-a) (patterns back)))
+            (is (= (pinned-places pin-a) (places back)))
             (opened-clean rig-a back "back on A"))))
       (finally
         (.delete zip-1)
         (.delete zip-2)))))
 
-(deftest pattern-pads-are-not-saved-test
-  (let [show (-> (domains/build-initial-state)
-                 (assoc :pattern-pads {:style :chase :pending {:id 1 :style :off :at-beat 9.0 :bar? false}})
-                 (assoc-in [:playback :pulses :zone-step] {:id 7}))
+(deftest zone-step-presses-are-not-saved-test
+  (let [show (assoc-in (domains/build-initial-state) [:playback :pulses :zone-step] {:id 7})
         files (persistent/project-files show)]
-    (is (not-any? #{:pattern-pads} (keys (apply merge (vals files)))) "the pads' live style isn't saved: a show opens As set")
-    (is (not-any? #(= :zone-step %) (tree-seq coll? seq files)) "nor the Zone step key's presses")
-    (is (= {:style nil :pending nil} (:pattern-pads (persistent/apply-loaded-project show files "x.zip"))))))
+    (is (not-any? #(= :zone-step %) (tree-seq coll? seq files)) "the Zone step key's presses aren't saved")))
 
-(deftest session-reset-clears-the-pads-test
-  (let [busy (-> (domains/build-initial-state)
-                 (assoc :pattern-pads {:style :chase :pending {:id 1 :style :off :at-beat 9.0 :bar? false}})
-                 (assoc-in [:playback :pulses :zone-step] {:id 7}))]
+(deftest session-reset-clears-the-zone-step-count-test
+  (let [busy (assoc-in (domains/build-initial-state) [:playback :pulses :zone-step] {:id 7})]
     (doseq [[label s] [["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]
                        ["New" (persistent/default-show-state busy)]]]
       (testing label
-        (is (= {:style nil :pending nil} (:pattern-pads s)) "As set again")
         (is (nil? (get-in s [:playback :pulses :zone-step])) "the Zone step key's count starts again")))))
 
 (def ^:private empty-grids
@@ -747,14 +749,17 @@
                "project-metadata.edn at [:grid :cues [-1 0]] is not a [col row] slot"]]
              ["a slot that isn't whole" (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [0.5 0] c1))
               [{:member "project-metadata.edn" :path [:grid :cues [0.5 0]]}
-               "project-metadata.edn at [:grid :cues [0.5 0]] is not a [col row] slot"]]]]
+               "project-metadata.edn at [:grid :cues [0.5 0]] is not a [col row] slot"]]
+             ["a slot past the grid's eight columns" (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [8 0] c1))
+              [{:member "project-metadata.edn" :path [:grid :cues [8 0]]}
+               "project-metadata.edn at [:grid :cues [8 0]] is not a [col row] slot"]]]]
       (is (= expected (refused files)) label))
-    (testing "a slot past the grid's size opens, and the grid grows to show it"
-      (let [files (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [9 0] c1))
+    (testing "a slot past the rows shown opens, and the grid grows to show it"
+      (let [files (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [0 9] c1))
             opened (persistent/apply-loaded-project (domains/build-initial-state) files "x.zip")]
         (is (= ::accepted (refused files)))
-        (is (= [10 4] (get-in opened [:grid :size])))
-        (is (= (tg/ck 0 0) (tg/key-at opened [9 0])))))
+        (is (= [8 11] (ex/grid-size opened)))
+        (is (= (tg/ck 0 0) (tg/key-at opened [0 9])))))
     (testing "an empty cue nothing names isn't written"
       (let [[s _] (grid-layout/ensure-at (test-state) :cues [5 3])]
         (is (= good (persistent/project-files s)))))))
@@ -791,7 +796,7 @@
                ["a show's info that isn't text" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info {:artist 3}}}) [:chains :shows u1 :show/info]]
                ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
         (is (= {:member "content.edn" :path path} (refused files)) label)))
-    (testing "shows (timeline shows plan 04 §7.2): absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
+    (testing "shows: absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
       (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent")
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows]
@@ -841,7 +846,6 @@
           (is (= {} (get-in opened [:chains :cue-chains])))
           (is (= {} (get-in opened [:chains :effect-chains])))
           (is (= 120.0 (get-in opened [:timing :bpm])) "test-state's 140 BPM was the old show's")
-          (is (= (get-in (domains/build-initial-state) [:grid :size]) (get-in opened [:grid :size])))
           (is (identical? (:projectors here) (:projectors opened)) "this machine's rig stays")
           (is (= path (get-in opened [:project :current-file])))
           (is (false? (get-in opened [:project :dirty?])))))
@@ -997,12 +1001,27 @@
     (is (empty? (get-in s [:history :undo-stack])))
     (is (seq (get-in s [:chains :cue-chains])))))
 
-(deftest default-show-is-the-starter-test
-  (let [no-ids #(clojure.walk/postwalk (fn [x] (if (and (map? x) (uuid? (:id x))) (dissoc x :id) x)) %)
-        show (persistent/default-show-state (domains/build-initial-state))
-        fixture (starter/starter-state)]
-    (doseq [path [[:chains :cue-chains] [:chains :effect-chains] [:config :vibes] [:zone-groups]]]
-      (is (= (no-ids (get-in fixture path)) (no-ids (get-in show path))) (str path)))))
+(deftest default-show-fills-the-grid-test
+  (let [show (persistent/default-show-state (domains/build-initial-state))
+        cues (get-in show [:chains :cue-chains])
+        vibes (vals (get-in show [:config :vibes :library]))]
+    (is (= (set (for [c (range 8) r (range 4)] [c r])) (set (keys (get-in show [:grid :cues])))) "a cue on each of the first four rows' pads")
+    (is (= [8 5] (ex/grid-size show)) "and the empty row under them")
+    (is (every? (comp seq :name) (vals cues)) "each named")
+    (is (= ["Shapes" "Lines" "Rings"] (mapv #(get-in show [:config :vibes :library % :name]) (get-in show [:config :vibes :order]))))
+    (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
+        "every vibe plays cells that have cues")
+    (is (= "Master" (:name (tg/fx-at show [0 3]))))
+    (is (= [["Red" "Orange" "Yellow" "Green" "Cyan" "Blue" "Magenta" "White"]
+            ["L / R" "Up / down" "Rock" "Throb" "Zoom" "Bounce" "Circle" "Beat Bounce"]
+            ["Pulse" "Flash" "Strobe" "Hue Scroll" "RGB Cycle" "RGB" "Red White" "Red Green"]
+            ["Master" nil nil nil nil nil nil nil]]
+           (for [row (range 4)] (for [col (range 8)] (:name (tg/fx-at show [col row])))))
+        "BEYOND's QuickFX colours, motion, intensity and chases (dev/laser_show/quickfx_import.clj default-effects), beside the Master")
+    (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in show [:chains :effect-chains id])) at)) (get-in show [:grid :effects])))
+        "every one off but the Master")
+    (is (every? empty? (mapcat (juxt :fx (comp :fx :flash)) vibes)) "no vibe plays an effects cell")
+    (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
 (deftest unreadable-default-show-starts-empty-test
   (is (nil? (persistent/read-default-show (constantly nil))) "no content.edn: nothing to open")
@@ -1066,6 +1085,18 @@
       (is (= 916 (count (:frames (:index (ilda-store/entry (:sha ghost))))))))
     (is (seq (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0}))
         "and its clips play")))
+
+(deftest svg-clip-round-trips-test
+  (let [club (:file (ilda-files/read-file "test-resources/svg/rect.svg"))
+        frame (ilda/ilda-frame {:file club} {:time-ms 0.0 :effective-beats 0.0})
+        files (persistent/project-files (ilda-show-state club club))]
+    (is (= {(:sha club) "rect.svg"} (persistent/referenced-ilda files)))
+    (is (:saved? (persistent/write-project! test-project-file files)))
+    (is (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha club))) "an ilda/ member, as any clip's")
+    (ilda-support/empty-store!)
+    (is (= files (:files (persistent/open-project test-project-file))))
+    (is (= 288 (count frame)))
+    (is (= frame (ilda/ilda-frame {:file club} {:time-ms 0.0 :effective-beats 0.0})) "the same frame after open")))
 
 (deftest save-refuses-missing-ilda-bytes-test
   (let [ghost (persistent-ilda-file! "GHOST.ild")

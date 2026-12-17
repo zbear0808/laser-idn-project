@@ -2,13 +2,14 @@
   "The show's recovery copy as events: wrap-recovery (outside wrap-dirty, beside
    rig autosave) writes it while the show is dirty and its document changes, and
    clears it when the show turns clean, in a window that may write its rig file
-   and isn't offering a copy; handle answers the start offer. Contract:
-   plans/2026-12-13-show-recovery/01-contract.md § 3, § 4."
+   and isn't offering a copy; handle answers the start offer."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.notice :as notice]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as recovery-store])
@@ -39,7 +40,7 @@
 
 (defn wrap-recovery
   "Middleware that adds :recovery/write {:rig-path :files :source} or
-   :recovery/clear {:rig-path} to the event's effects (contract § 3)."
+   :recovery/clear {:rig-path} to the event's effects."
   [handler]
   (fn [{:keys [state] :as event}]
     (let [effects (handler event)
@@ -83,7 +84,7 @@
                                     {:reason (u/error-text e)}))]
     (if opened
       (let [restored (assoc-in opened [:project :saved-document] (get-in state [:project :saved-document]))
-            effects (h/show-notice restored
+            effects (notice/show-notice restored
                                    (str "Restored your unsaved work"
                                         (when (number? written-at) (str " from " (clock-text written-at)))
                                         ". Save to keep it.")
@@ -94,8 +95,8 @@
 
 (defn- handle-load-failed
   [{:keys [state reason] :as event}]
-  (let [now (h/current-time-ms event)]
-    (with-set-aside (h/show-notice (close-offer state)
+  (let [now (timing/current-time-ms event)]
+    (with-set-aside (notice/show-notice (close-offer state)
                                    (str "The recovered copy couldn't be opened"
                                         (when (string? reason) (str ": " reason))
                                         ". It was kept in the recovery folder as "
@@ -106,7 +107,7 @@
 (defn- handle-decline
   [{:keys [state] :as event}]
   (if (get-in state (conj offer-path :open?))
-    (with-set-aside {:state (close-offer state)} state (h/current-time-ms event))
+    (with-set-aside {:state (close-offer state)} state (timing/current-time-ms event))
     {}))
 
 (defn handle

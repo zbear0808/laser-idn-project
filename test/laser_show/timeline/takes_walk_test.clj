@@ -149,7 +149,7 @@
   (let [{:keys [take-id item-id]} (:take/source copy)
         src (when (and take-id (nil? (:take-id copy)))
               (some #(when (and (= item-id (:id %)) (= take-id (:take-id %)) (= (:track-id copy) (:track-id %))) %) items))
-        cut (when src (model/clip-to src (:timeline/start copy) (end-of copy)))]
+        cut (when src (takes/clip-to src (:timeline/start copy) (end-of copy)))]
     (boolean (and cut (same-cut? copy cut)))))
 
 (defn- removed-leaves [b a]
@@ -233,9 +233,9 @@
       :add-take (let [[s e] (:span take)]
                   (when (and (number? s) (number? e) (Double/isFinite (double s)) (Double/isFinite (double e)))
                     (let [s (max 0.0 (double s)) e (double e)]
-                      (when (>= (- e s) model/min-clip-length) [[s e]]))))
+                      (when (>= (- e s) takes/min-clip-length) [[s e]]))))
       :comp (when-let [k (some #(when (= take-id (:id %)) %) (takes-of b track-id))]
-              (seq (filterv (fn [[x y]] (>= (- (double y) (double x)) model/min-clip-length))
+              (seq (filterv (fn [[x y]] (>= (- (double y) (double x)) takes/min-clip-length))
                             (if (and (number? start) (number? end))
                               (takes/intersect (:spans k) [start end])
                               (:spans k)))))
@@ -261,7 +261,7 @@
           needs (for [m changed
                       :when (not (backed? (:items b) m))
                       piece pieces
-                      :let [cut (model/clip-to m (first piece) (second piece))]
+                      :let [cut (takes/clip-to m (first piece) (second piece))]
                       :when cut]
                   [m cut])
           pass-ids (set (map :id (:items take)))]
@@ -283,7 +283,7 @@
        (for [m changed
              :when (not (contains? takes/mark-types (:type m)))
              :let [outside (reduce spans-minus [[(:timeline/start m) (end-of m)]] pieces)
-                   [gs] (first (filter (fn [[x y]] (>= (- (double y) (double x)) model/min-clip-length)) outside))
+                   [gs] (first (filter (fn [[x y]] (>= (- (double y) (double x)) takes/min-clip-length)) outside))
                    m' (a-by (:id m))]
              :when gs
              :when (not (and m' (close? (:timeline/start m') gs) (takes/same-origin? m m')))]

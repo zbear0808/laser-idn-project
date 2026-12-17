@@ -8,11 +8,14 @@
 
 (def ^:private fixture-root "test-resources/callgraph-fixture")
 
+(def ^:private fixture-config
+  (delay (cg/read-config (str fixture-root "/callgraph.edn"))))
+
 (def ^:private fixture
-  (delay (cg/build fixture-root (cg/read-config (str fixture-root "/callgraph.edn")))))
+  (delay (cg/build fixture-root @fixture-config)))
 
 (defn- dead-rows []
-  (set (map (juxt :var :class :how :test-callers) (cg/dead @fixture))))
+  (set (map (juxt :var :class :how :test-callers) (cg/dead @fixture-config @fixture))))
 
 (deftest nodes-carry-their-file-line-and-origin
   (let [nodes (:nodes @fixture)]
@@ -61,6 +64,29 @@
             [fixture.lib/dev-only "dev-only" "direct" 0]}
          (dead-rows))))
 
+(deftest calls-inside-a-type-or-a-reify-are-reached
+  (let [app (cg/reach (cg/adjacency @fixture cg/all-kinds) (get-in @fixture [:roots :app]))]
+    (testing "a deftype's methods, through its constructor"
+      (is (= #{:constructs} (:kinds (first (filter #(= ['fixture.lib/->Box 'fixture.lib/Box] [(:from %) (:to %)])
+                                                   (:edges @fixture))))))
+      (is (app 'fixture.lib/in-type)))
+    (testing "a reify's methods, through the fn that makes it"
+      (is (app 'fixture.lib/in-reify)))))
+
+(deftest staged-vars-leave-the-dead-list
+  (is (not-any? #(= "fixture.staged" (namespace %)) (map first (dead-rows))))
+  (is (= '[[fixture.staged/decode "test-only"] [fixture.staged/receive "test-only"]]
+         (map (juxt :var :class) (cg/staged @fixture-config @fixture)))))
+
+(deftest uncalled-vars
+  (is (= '[fixture.api/internal fixture.lib/PRIVATE_VALUE]
+         (sort (map :var (cg/uncalled @fixture-config @fixture))))))
+
+(deftest the-repo-has-no-src-var-without-a-caller
+  (testing "a new one is called, deleted, or named in scripts/callgraph.edn"
+    (let [config (cg/read-config "scripts/callgraph.edn")]
+      (is (= [] (map :var (cg/uncalled config (cg/build "." config))))))))
+
 (deftest internal-vars
   (testing "public fns only their own namespace uses, less the roots and :keep-public"
     (is (= '[fixture.lib/helper fixture.lib/registered fixture.lib/kept-helper]
@@ -97,7 +123,7 @@
   (let [f (io/file "target/callgraph-test/callgraph.edn")]
     (io/make-parents f)
     (with-open [w (io/writer f)] (cg/write-edn w @fixture))
-    (is (= (cg/dead @fixture) (cg/dead (edn/read-string (slurp f)))))))
+    (is (= (cg/dead @fixture-config @fixture) (cg/dead @fixture-config (edn/read-string (slurp f)))))))
 
 (deftest dot-names-the-edges-between-its-nodes
   (let [dot (cg/->dot @fixture '#{fixture.lib/used fixture.lib/helper})]

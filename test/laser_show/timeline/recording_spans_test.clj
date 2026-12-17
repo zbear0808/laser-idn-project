@@ -12,6 +12,7 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.recording-takes :as recording-takes]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.takes :as takes])
   (:import [java.util SplittableRandom]))
@@ -132,16 +133,16 @@
 
 (deftest spans-are-the-items-the-pass-writes-test
   (let [{:keys [world sess log report]} (sp-section-7-2)
-        spans (recording/pass-spans sess log report)]
+        spans (recording-takes/pass-spans sess log report)]
     (testing "the same items, role by role, as pass-takes gives"
-      (is (= (sp-by-role (:by-role (recording/pass-takes sess log report)))
+      (is (= (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
              (sp-by-role (group-by :role spans)))))
     (testing "in beats, as stamped: the HIT's clip from its press to its decay's end, the press a tick at 8.5"
       (let [hit (sort-by (juxt :timeline/start :type) (filter #(= :hit (:role %)) spans))]
         (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · A3"] [:press 8.5 (- 8.62 8.5) nil]]
                (mapv (juxt :type :timeline/start :timeline/duration :name) hit)))))
     (testing "each on the tracks the write lays its role on, at the same start and length"
-      (let [state (:state (recording/write-pass world report))
+      (let [state (:state (recording-takes/write-pass world report))
             show (get-in state [:chains :shows sp-s1])]
         (is (= (sp-sorted-vals (sp-written show sp-rec 1))
                (sp-sorted-vals (sp-on-tracks spans (:routes sess) (sp-leaves show)))))
@@ -160,7 +161,7 @@
 (def ^:private sp-cues
   [(assoc sp-shape-cue :name "Hit")
    (assoc sp-shape-cue :name "")
-   (assoc sp-shape-cue :name "Zoned" :zone-patterns [{:effect-id :zone-chase :enabled? true}])])
+   (assoc sp-shape-cue :name "Zoned" :reroutes [{:effect-id :reroute :enabled? true :params {:table {}}}])])
 
 (defn- sp-voice [rng voice run]
   {:kind :voice-start :voice voice :role (if (= :bed voice) :vibe voice) :run run
@@ -257,8 +258,8 @@
   [carry events samples]
   (let [{:keys [sess log report]} (sp-pass-of carry events)
         report (assoc report :samples samples)
-        want (sp-by-role (:by-role (recording/pass-takes sess log report)))
-        got (sp-by-role (group-by :role (recording/pass-spans sess log report)))]
+        want (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
+        got (sp-by-role (group-by :role (recording-takes/pass-spans sess log report)))]
     (when (not= want got)
       {:pass-takes want :pass-spans got})))
 
@@ -285,17 +286,89 @@
   (testing "a late input's stamp can lie 250 ms behind: 4.16 beats at 999 BPM, a show's fastest locked tempo"
     (sp-agreement-checks 40 4.1)))
 
+(defn- sp-chain-steps
+  [^SplittableRandom rng passes events]
+  (let [cuts (into (sorted-set) (repeatedly (dec (long passes)) #(.nextInt rng (max 1 (count events)))))]
+    (first (reduce (fn [[out j] [i [b es]]]
+                     (let [j (if (contains? cuts i) (inc (long j)) j)]
+                       [(conj out [j b es]) j]))
+                   [[] 1]
+                   (map-indexed vector events)))))
+
+(defn- sp-chain-reports
+  [steps]
+  (let [by-pass (group-by first steps)
+        offsets (into {:c0 3.25 :c1 3.25} (comp (mapcat #(nth % 2)) (keep :run) (map (fn [r] [r 3.25]))) steps)]
+    (loop [j 1 s 8.0 out []]
+      (if (> j (reduce max 0 (keys by-pass)))
+        out
+        (let [mine (get by-pass j)
+              stamps (into {} (mapcat (fn [[_ b es]] (map (fn [e] [(:seq e) (when b (max s (double b)))]) es))) mine)
+              e (+ 0.5 (reduce max s (keep val stamps)))]
+          (recur (inc j) e (conj out {:session sp-rec :pass j :span [s e] :stamps stamps
+                                      :offsets offsets
+                                      :beat-offset 0.0 :samples {}})))))))
+
+(defn- sp-chain-written
+  [sess log reports]
+  (first (reduce (fn [[out sess log] report]
+                   (let [{:keys [by-role carry]} (recording-takes/pass-takes sess log report)
+                         stamped (set (keys (:stamps report)))
+                         sess' (merge sess carry {:next-pass (inc (long (:pass report)))})]
+                     [(conj out {:pass (:pass report) :by-role (sp-by-role by-role) :carry (#'recording-takes/carry-of sess')})
+                      sess'
+                      (filterv #(not (contains? stamped (:seq %))) log)]))
+                 [[] sess log]
+                 reports)))
+
+(defn- sp-chain-drawn
+  [sess log reports]
+  (let [[_ passes] (recording-takes/draw-passes nil {:session sess :log log :written #{}}
+                                          {:session sp-rec :current nil :stamped-to (:seq (peek log) 0)
+                                           :reports (into {} (map (juxt :pass identity)) reports)}
+                                          nil)]
+    (mapv (fn [{:keys [pass acc end]}]
+            {:pass pass
+             :by-role (sp-by-role (group-by :role (recording-takes/pass-view-spans acc ##-Inf ##Inf end)))
+             :carry (#'recording-takes/fold-carry acc)})
+          passes)))
+
+(defn- sp-chain-disagreement
+  [carry steps]
+  (let [{:keys [sess log]} (sp-pass-of carry (mapv (fn [[_ b es]] [b es]) steps))
+        reports (sp-chain-reports steps)
+        want (sp-chain-written sess log reports)
+        got (sp-chain-drawn sess log reports)]
+    (when (not= want got)
+      (let [[w g] (first (remove (fn [[w g]] (= w g)) (map vector want got)))]
+        {:pass (or (:pass w) (:pass g)) :written w :drawn g :passes [(count want) (count got)]}))))
+
+(deftest consecutive-passes-agree-with-their-writes-test
+  (testing "each pass of a run of unwritten ones, folded from the one before's carry, draws what its write lays, and leaves the carry its write leaves; faders aside"
+    (doseq [seed (walk/seeds "RECORD_SPANS_FUZZ" [20261213 7 4242])]
+      (let [rng (SplittableRandom. (long seed))]
+        (dotimes [trial 30]
+          (let [carry (sp-random-carry rng)
+                steps (sp-chain-steps rng (+ 2 (.nextInt rng 3)) (sp-random-events rng (+ 5 (.nextInt rng 60))))
+                failure (sp-chain-disagreement carry steps)]
+            (is (nil? failure)
+                (when failure
+                  (let [{shrunk :steps} (walk/shrink steps #(sp-chain-disagreement carry %))]
+                    (str "seed " seed ", trial " trial ": a drawn pass and its write disagree\n"
+                         "carry " (pr-str carry) "\nsteps, shrunk " (pr-str shrunk)
+                         "\n" (pr-str (sp-chain-disagreement carry shrunk)) "\nfirst " (pr-str failure)))))))))))
+
 (deftest an-entry-kind-neither-knows-is-ignored-alike-test
   (let [{:keys [sess log report]} (sp-section-7-2)
         odd [{:seq 15 :t 0 :kind :no-such-kind :cell [0 0] :role :hit}
              {:seq 16 :t 0 :kind :no-such-kind :cell [1 0] :role :vibe}]
         log' (into log odd)
         report' (update report :stamps assoc 15 11.0 16 nil)]
-    (is (= (sp-by-role (:by-role (recording/pass-takes sess log report)))
-           (sp-by-role (:by-role (recording/pass-takes sess log' report'))))
+    (is (= (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
+           (sp-by-role (:by-role (recording-takes/pass-takes sess log' report'))))
         "pass-takes passes over a kind it doesn't know, stamped or carried")
-    (is (= (sp-shapes (recording/pass-spans sess log report))
-           (sp-shapes (recording/pass-spans sess log' report')))
+    (is (= (sp-shapes (recording-takes/pass-spans sess log report))
+           (sp-shapes (recording-takes/pass-spans sess log' report')))
         "and so does the overlay's fold")))
 
 (defn- sp-long-pass
@@ -314,19 +387,19 @@
 (deftest view-spans-are-the-spans-in-view-test
   (let [{:keys [sess log report]} (sp-long-pass 600)
         {[s e] :span} report
-        [_ passes] (recording/draw-passes nil {:session sess :log log :written #{}}
+        [_ passes] (recording-takes/draw-passes nil {:session sess :log log :written #{}}
                                           {:session sp-rec :current nil :stamped-to (:seq (peek log))
                                            :reports {1 report}}
                                           nil)
         {:keys [acc end]} (first passes)
-        all (recording/pass-view-spans acc ##-Inf ##Inf end)
+        all (recording-takes/pass-view-spans acc ##-Inf ##Inf end)
         rng (SplittableRandom. 20261204)]
     (is (= e end))
-    (is (= (sp-shapes (recording/pass-spans sess log report)) (sp-shapes all)))
+    (is (= (sp-shapes (recording-takes/pass-spans sess log report)) (sp-shapes all)))
     (dotimes [_ 200]
       (let [b0 (+ (- s 4.0) (* (.nextDouble rng) (+ 8.0 (- e s))))
             b1 (+ b0 (* 40.0 (.nextDouble rng)))
-            seen (recording/pass-view-spans acc b0 b1 end)]
+            seen (recording-takes/pass-view-spans acc b0 b1 end)]
         (is (= (sp-shapes (filter #(and (< (:timeline/start %) b1) (> (+ (:timeline/start %) (:timeline/duration %)) b0)) all))
                (sp-shapes seen))
             (str "view " [b0 b1]))))))
@@ -342,7 +415,7 @@
 (defn- sp-acc-of
   [carry events]
   (let [{:keys [sess log report]} (sp-pass-of carry events)
-        [_ [{:keys [acc end]}]] (recording/draw-passes nil {:session sess :log log :written #{}}
+        [_ [{:keys [acc end]}]] (recording-takes/draw-passes nil {:session sess :log log :written #{}}
                                                        {:session sp-rec :current nil :stamped-to (:seq (peek log) 0)
                                                         :reports {1 report}}
                                                        nil)]
@@ -351,9 +424,9 @@
 (defn- sp-view-miss
   [carry events [b0 b1]]
   (let [[acc end] (sp-acc-of carry events)
-        all (recording/pass-view-spans acc ##-Inf ##Inf end)
+        all (recording-takes/pass-view-spans acc ##-Inf ##Inf end)
         want (sp-shapes (filter #(and (< (:timeline/start %) b1) (> (+ (:timeline/start %) (:timeline/duration %)) b0)) all))
-        got (sp-shapes (recording/pass-view-spans acc b0 b1 end))]
+        got (sp-shapes (recording-takes/pass-view-spans acc b0 b1 end))]
     (when (not= want got)
       {:view [b0 b1] :missing (remove (set got) want) :extra (remove (set want) got)})))
 
@@ -388,37 +461,37 @@
         rec {:session sp-rec :current 1 :stamped-to (:seq (peek log))
              :passes {1 {:start 8.0 :start-ms 0.0 :stamps (:stamps report) :offsets {}}}}
         app {:session sess :log log :written #{}}
-        [cache [p]] (recording/draw-passes nil app rec 1258.0)
-        [cache2 [p2]] (recording/draw-passes cache app rec 1258.1)]
+        [cache [p]] (recording-takes/draw-passes nil app rec 1258.0)
+        [cache2 [p2]] (recording-takes/draw-passes cache app rec 1258.1)]
     (is (= 10000 (count log)))
     (is (identical? (:acc p) (:acc p2)) "a tick with nothing new folds nothing")
     (is (= 1258.1 (:end p2)) "the open pass ends at the playhead")
-    (let [[in-view ends] (sp-counting #'takes/end-of #(recording/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1))]
+    (let [[in-view ends] (sp-counting #'takes/end-of #(recording-takes/pass-view-spans (:acc p2) 1242.0 1258.0 1258.1))]
       (is (= 64 (count in-view)) "the 32 HITs in the view, a clip and a press each")
       (is (pos? ends) "the count reads the spans' ends")
       (is (< ends 400) (str "found reading " ends " spans' ends: those near the view, not the pass's 5,000 (a scan reads 10,000)")))
     (testing "a new entry is folded on its own"
       (let [e {:seq 10001 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
-            [[_ [p3]] folded] (sp-counting #'recording/sp-step
-                                           #(recording/draw-passes cache2 (assoc app :log (conj log e))
+            [[_ [p3]] folded] (sp-counting #'recording-takes/sp-step
+                                           #(recording-takes/draw-passes cache2 (assoc app :log (conj log e))
                                                                    (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] 1258.2))
                                                                    1258.3))
-            open (filter :open? (recording/pass-view-spans (:acc p3) 1250.0 1260.0 1258.3))]
+            open (filter :open? (recording-takes/pass-view-spans (:acc p3) 1250.0 1260.0 1258.3))]
         (is (= 1 folded) "one entry folded, not the pass's 10,001")
         (is (= [[:press 1258.2]] (mapv (juxt :type :timeline/start) open)) "the press, held, ticks at its stamp")
-        (is (= (recording/pass-view-spans (:acc p3) ##-Inf ##Inf 1258.3)
-               (recording/pass-view-spans (:acc (first (second (recording/draw-passes nil (assoc app :log (conj log e))
+        (is (= (recording-takes/pass-view-spans (:acc p3) ##-Inf ##Inf 1258.3)
+               (recording-takes/pass-view-spans (:acc (first (second (recording-takes/draw-passes nil (assoc app :log (conj log e))
                                                                                       (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] 1258.2))
                                                                                       1258.3))))
                                           ##-Inf ##Inf 1258.3))
             "the same as folding the whole log at once")))
     (testing "an entry logged before the pass opened (nil) folds the pass again, with it carried"
       (let [e {:seq 10001 :t 0 :kind :blackout :on? true}
-            [_ [p3]] (recording/draw-passes cache2 (assoc app :log (conj log e))
+            [_ [p3]] (recording-takes/draw-passes cache2 (assoc app :log (conj log e))
                                             (-> rec (assoc :stamped-to 10001) (assoc-in [:passes 1 :stamps 10001] nil))
                                             1258.3)]
         (is (some #(and (= :blackout (:type %)) (= 8.0 (:timeline/start %)) (:open? %))
-                  (recording/pass-view-spans (:acc p3) 0.0 20.0 1258.3)))))))
+                  (recording-takes/pass-view-spans (:acc p3) 0.0 20.0 1258.3)))))))
 
 (deftest a-stamp-that-isnt-finite-leaves-the-open-pass-drawn-test
   (let [cue (assoc sp-shape-cue :name "Hit")
@@ -429,10 +502,10 @@
         {:keys [sess]} (sp-pass-of {:open {} :open-press {} :dark? false :look {}} [])
         rec {:session sp-rec :current 1 :stamped-to 3
              :passes {1 {:start 8.0 :start-ms 0.0 :stamps {1 8.5 2 8.5 3 ##NaN} :offsets {}}}}
-        [_ [{:keys [acc end]}]] (recording/draw-passes nil {:session sess :log log :written #{}} rec 10.0)]
+        [_ [{:keys [acc end]}]] (recording-takes/draw-passes nil {:session sess :log log :written #{}} rec 10.0)]
     (is (= 10.0 end) "the open pass still ends at the playhead")
     (is (some #(and (= :group (:type %)) (:open? %) (= 8.5 (:timeline/start %)))
-              (recording/pass-view-spans acc 8.0 12.0 end))
+              (recording-takes/pass-view-spans acc 8.0 12.0 end))
         "its open voice still drawn to it")))
 
 (deftest a-start-that-isnt-finite-is-folded-once-test
@@ -442,8 +515,8 @@
         rec {:session sp-rec :current 1 :stamped-to 2
              :passes {1 {:start ##NaN :start-ms 0.0 :stamps {1 8.5 2 9.0} :offsets {}}}}
         app {:session sess :log log :written #{}}
-        [cache [p]] (recording/draw-passes nil app rec 10.0)
-        [[_ [p2]] folded] (sp-counting #'recording/sp-step #(recording/draw-passes cache app rec 10.1))]
+        [cache [p]] (recording-takes/draw-passes nil app rec 10.0)
+        [[_ [p2]] folded] (sp-counting #'recording-takes/sp-step #(recording-takes/draw-passes cache app rec 10.1))]
     (is (zero? folded) "a tick with nothing new folds nothing, the probe's B4")
     (is (identical? (:acc p) (:acc p2)) "the cached fold")))
 
@@ -455,7 +528,7 @@
   [state reports]
   (reduce (fn [[s ws] r]
             (case (:event/type r)
-              :recording/pass-ended (if-let [res (recording/write-pass s r)] [(:state res) (conj ws (:pass r))] [s ws])
+              :recording/pass-ended (if-let [res (recording-takes/write-pass s r)] [(:state res) (conj ws (:pass r))] [s ws])
               :recording/session-ended [(recording/end-session s r) ws]
               [s ws]))
           [state #{}]
@@ -471,7 +544,7 @@
         {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now sp-o-ms)} now)
         rec (:recording runtime)
         playhead (get (show-time/positions runtime) [:show sp-s1])
-        [cache passes] (recording/draw-passes cache (sp-app state) rec playhead)
+        [cache passes] (recording-takes/draw-passes cache (sp-app state) rec playhead)
         sid (get-in state [:recording :session :id])
         done (get-in state [:recording :written] #{})
         listed (into #{} (filter #(and (number? %) (not (contains? done [sid %]))))
@@ -479,7 +552,7 @@
         [state' written] (sp-handle state (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports))]
     (-> w
         (assoc :state state' :rt runtime :now now :cache cache)
-        (update :ticks conj {:drawn (into {} (map (fn [{:keys [pass acc end]}] [pass (recording/pass-view-spans acc ##-Inf ##Inf end)])) passes)
+        (update :ticks conj {:drawn (into {} (map (fn [{:keys [pass acc end]}] [pass (recording-takes/pass-view-spans acc ##-Inf ##Inf end)])) passes)
                              :ends (into {} (map (juxt :pass :end)) passes)
                              :open (some #(when (:open? %) (:pass %)) passes)
                              :listed listed :playhead playhead :written written :session sid :state state'}))))
@@ -574,13 +647,13 @@
 
 (deftest a-pass-is-drawn-from-the-cache-until-the-render-sees-it-written-test
   (let [{:keys [state reports rec r3]} (sp-three-passes)
-        draw (fn [cache state rec] (recording/draw-passes cache (sp-app state) rec 19.0))
-        spans (fn [{:keys [acc end]}] (sp-shapes (recording/pass-view-spans acc ##-Inf ##Inf end)))
+        draw (fn [cache state rec] (recording-takes/draw-passes cache (sp-app state) rec 19.0))
+        spans (fn [{:keys [acc end]}] (sp-shapes (recording-takes/pass-view-spans acc ##-Inf ##Inf end)))
         by-pass (fn [passes] (into {} (map (juxt :pass identity)) passes))
         [c0 ps0] (draw nil state rec)
-        state1 (:state (recording/write-pass state (reports 1)))
+        state1 (:state (recording-takes/write-pass state (reports 1)))
         rec1 (update rec :reports dissoc 1)
-        state2 (:state (recording/write-pass state1 (reports 2)))
+        state2 (:state (recording-takes/write-pass state1 (reports 2)))
         rec2 (update rec1 :reports dissoc 2)
         p0 (by-pass ps0)]
     (is (= [1 2 3] (mapv :pass ps0)))
@@ -595,11 +668,11 @@
         (is (= [3] (mapv :pass ps2)))
         (is (identical? (:acc (p0 2)) (:acc ((by-pass ps1) 2))) "pass 2's fold outlives pass 1's write")
         (is (every? #(identical? (:acc (p0 3)) %) [(:acc ((by-pass ps1) 3)) (:acc (first ps2))]) "and pass 3's both writes")
-        (is (= (sp-shapes (mapcat val (:by-role (recording/pass-takes (get-in state1 [:recording :session])
+        (is (= (sp-shapes (mapcat val (:by-role (recording-takes/pass-takes (get-in state1 [:recording :session])
                                                                        (get-in state1 [:recording :log]) (reports 2)))))
                (spans (p0 2)))
             "pass 2, folded before pass 1 was written, is what its own write lays")
-        (is (= (sp-shapes (mapcat val (:by-role (recording/pass-takes (get-in state2 [:recording :session])
+        (is (= (sp-shapes (mapcat val (:by-role (recording-takes/pass-takes (get-in state2 [:recording :session])
                                                                        (get-in state2 [:recording :log]) r3))))
                (spans (p0 3)))
             "and so is pass 3, ended at the playhead")))))
@@ -612,23 +685,23 @@
   (let [samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}
         both {:fader-1 #{sp-hit} :fader-2 #{sp-vibe}}
         written (replay/automation-items samples {:span [8.0 16.0] :session sp-rec :pass 1})
-        [span :as spans] (recording/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
+        [span :as spans] (recording-takes/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
     (is (= (mapv sp-curve-shape written) (mapv sp-curve-shape spans))
         "fader 1's curve as automation-items writes it; fader 2 never moved, so none")
     (is (= :fader-1 (:role span)) "under the role that routes it to its tracks")
-    (is (empty? (recording/fader-spans samples {:fader-2 #{sp-vibe}} 8.0 16.0 ##-Inf ##Inf 50.0))
+    (is (empty? (recording-takes/fader-spans samples {:fader-2 #{sp-vibe}} 8.0 16.0 ##-Inf ##Inf 50.0))
         "only a slot a route takes")
-    (is (empty? (recording/fader-spans samples {:hit #{sp-hit}} 8.0 16.0 ##-Inf ##Inf 50.0)))
-    (is (empty? (recording/fader-spans {:slider-1 [[8.0 0.4] [12.0 0.4]]} both 8.0 16.0 ##-Inf ##Inf 50.0))
+    (is (empty? (recording-takes/fader-spans samples {:hit #{sp-hit}} 8.0 16.0 ##-Inf ##Inf 50.0)))
+    (is (empty? (recording-takes/fader-spans {:slider-1 [[8.0 0.4] [12.0 0.4]]} both 8.0 16.0 ##-Inf ##Inf 50.0))
         "a fader that never moved makes no item")
-    (is (= [8.0 4.5] ((juxt :timeline/start :timeline/duration) (first (recording/fader-spans {:slider-1 [[8.0 1.0] [9.0 0.5]]} both 8.0 12.5 ##-Inf ##Inf 50.0))))
+    (is (= [8.0 4.5] ((juxt :timeline/start :timeline/duration) (first (recording-takes/fader-spans {:slider-1 [[8.0 1.0] [9.0 0.5]]} both 8.0 12.5 ##-Inf ##Inf 50.0))))
         "open, it reaches the pass's end so far, the playhead")
-    (is (= [[0.0 1.0] [1.0 0.0]] (:points (first (recording/fader-spans {:slider-1 [[8.0 1.4] [9.0 -0.2] [9.5 ##NaN]]} both 8.0 12.0 ##-Inf ##Inf 50.0))))
+    (is (= [[0.0 1.0] [1.0 0.0]] (:points (first (recording-takes/fader-spans {:slider-1 [[8.0 1.4] [9.0 -0.2] [9.5 ##NaN]]} both 8.0 12.0 ##-Inf ##Inf 50.0))))
         "values clamped to 0..1, a sample that isn't finite left out, as automation-items has them")
     (let [line {:slider-1 [[8.0 0.0] [9.0 0.5] [10.0 1.0] [11.0 0.2]]}]
       (is (= [[0.0 0.0] [2.0 1.0] [3.0 0.2]]
              (:points (first (replay/automation-items line {:span [8.0 12.0] :session sp-rec :pass 1})))
-             (:points (first (recording/fader-spans line both 8.0 12.0 ##-Inf ##Inf 50.0))))
+             (:points (first (recording-takes/fader-spans line both 8.0 12.0 ##-Inf ##Inf 50.0))))
           "thinned as the write thins it: a sample on the line between its neighbours goes"))))
 
 (def ^:private sp-thin-epsilon
@@ -665,13 +738,13 @@
         s 8.0
         e 1208.0]
     (is (= (:points (first (replay/automation-items samples {:span [s e] :session sp-rec :pass 1})))
-           (:points (first (recording/fader-spans samples routes s e ##-Inf ##Inf 50.0))))
+           (:points (first (recording-takes/fader-spans samples routes s e ##-Inf ##Inf 50.0))))
         "the whole pass: the curve the write makes")
     (dotimes [_ 100]
       (let [zoom (nth [2.0 7.5 50.0 400.0] (.nextInt rng 4))
             b0 (+ s (* (.nextDouble rng) (- e s)))
             b1 (+ b0 (/ 1000.0 zoom))
-            [{:keys [points]}] (recording/fader-spans samples routes s e b0 b1 zoom)
+            [{:keys [points]}] (recording-takes/fader-spans samples routes s e b0 b1 zoom)
             beats (mapv #(+ s (double (first %))) points)
             column #(long (Math/floor (* (- (double %) b0) zoom)))
             reach (memoize

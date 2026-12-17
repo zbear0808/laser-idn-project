@@ -1,7 +1,7 @@
 # Visual editors
 
-The drawn parameter editors (translate, corner pin, rotation, scale, RGB
-curves, hue, hue shift, set colour, the keyframe timeline) are canvases
+The drawn parameter editors (translate, corner pin, rotation, scale, bend, clip,
+RGB curves, hue, hue shift, set colour, the keyframe timeline) are canvases
 built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
 and sized by `laser-show.views.components.visual-editors.sizing/dims`.
 This is the contract both keep, with that of the clock widgets, which redraw from the
@@ -89,12 +89,12 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:scale-margin` and `:curve-padding` scale with the side, so a drag maps
   a fraction of the canvas to the same value at both sizes;
   `:scale-pick-radius` stays at least the 8 px a hovered handle is drawn.
-- Layout, px: `:spacing` and `:padding` of an editor's rows, `:row-height`
-  of the zone pattern's rows, `:readout-gap`, `:settings-gap`,
+- Layout, px: `:spacing` and `:padding` of an editor's rows,
+  `:readout-gap`, `:settings-gap`,
   `:actions-gap`; `:box-class` and `:translate-box-class`
   (`visual-editor-compact` marks a compact editor and has no rule).
 - Flags: `:hints?` (a hint line, else the hint is the canvas's tooltip),
-  `:readouts-beside?`, `:short-labels?` (Reset, Uniform, Keyframes),
+  `:readouts-beside?`, `:short-labels?` (Reset, Uniform, Smart, Keyframes),
   `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
   with the parameters), `:strip-readouts?`, `:canvas-labels?`.
 
@@ -187,6 +187,9 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 - `:modality` is `:none` (the default) or `:application-modal`; `:resizable`,
   `:width`, `:height`, `:min-width` and `:min-height` are the stage's.
 - `:on-close-request` is the window's close, `:ui/close-dialog` by default.
+- `:focus-default-button?`: the content's default button takes the focus
+  when the window opens. A question sets it: off macOS, Enter fires the focused
+  button, so a focused Cancel would make Enter cancel.
 - `:undo-keys?`: Shortcut+Z, Shift+Shortcut+Z and Shortcut+Y undo and redo
   (default true for `:none`, false for a modal question).
 - `:on-key-extra`, `(fn [KeyEvent])`, runs for the dialog's own keys after undo

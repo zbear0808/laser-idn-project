@@ -136,16 +136,14 @@
      :leaves (vec (leaves items))}))
 
 (defn create-group
-  "A new group of items; opts may give :name, :enabled? and :collapsed?."
-  ([items] (create-group items {}))
-  ([items {:keys [name enabled? collapsed?]
-           :or {name "New Group" enabled? true collapsed? false}}]
-   {:type :group
-    :id (random-uuid)
-    :name name
-    :items (vec items)
-    :enabled? enabled?
-    :collapsed? collapsed?}))
+  "A new group of items, named New Group, on and open."
+  [items]
+  {:type :group
+   :id (random-uuid)
+   :name "New Group"
+   :items (vec items)
+   :enabled? true
+   :collapsed? false})
 
 (defn ensure-item-fields
   "item with an :id (a new uuid) and :enabled? true when it has none: what

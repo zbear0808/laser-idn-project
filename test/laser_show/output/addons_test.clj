@@ -1,5 +1,5 @@
 (ns laser-show.output.addons-test
-  "Loading output drivers from add-on jars (docs/OUTPUT_DRIVERS.md §4): the
+  "Loading output drivers from add-on jars: the
    descriptor checks and statuses, all or nothing per add-on, classloaders,
    installing over a loaded jar, and the cross-platform rules. Jars are
    built from test-resources/addons; every test uses a temp :dir and a given
@@ -80,7 +80,7 @@
 
 (defn- sample-descriptor
   [extra]
-  (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0" :api 1
+  (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0"
                   :drivers ['laser-show-test-addon.sample.driver/driver]}
                  extra)))
 
@@ -114,10 +114,10 @@
     (let [dir (temp-dir!)
           built (jar/build! dir "sample"
                             :replace {"(defonce frames (atom []))"
-                                      "(defonce frames (atom [laser-show.output.api/X]))"})]
+                                      "(defonce frames (atom [laser-show.output.api/old-fn]))"})]
       (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
                :error (str "Could not load " (jar/fixture-ns built "sample.driver")
-                           ": No such var: laser-show.output.api/X")}]
+                           ": No such var: laser-show.output.api/old-fn")}]
              (load! dir)))
       (is (nil? (driver/lookup :test/sample-stream)))))
   (testing "a driver map without what the contract needs"
@@ -126,23 +126,7 @@
       (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
                :error "Driver :test/sample-stream: missing :fields"}]
              (load! dir)))
-      (is (nil? (driver/lookup :test/sample-stream)))))
-  (testing "a descriptor without :api"
-    (let [dir (temp-dir!)
-          built (jar/build! dir "sample" :replace {" :api 1\n" ""})]
-      (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
-               :error "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"}]
-             (load! dir)))
-      (is (not (loaded? built "sample.driver"))))))
-
-(deftest api-mismatch-is-not-loaded-test
-  (let [dir (temp-dir!)
-        built (jar/build! dir "api2")]
-    (is (= [{:id :test/api2 :name "API 2 add-on" :version "1.0.0" :source (path built)
-             :state :failed :error "Built for output API 2; this app has API 1"}]
-           (load! dir)))
-    (is (not (loaded? built "sample.driver")) "nothing is required")
-    (is (nil? (driver/lookup :test/sample-stream)))))
+      (is (nil? (driver/lookup :test/sample-stream))))))
 
 (deftest missing-descriptor-test
   (let [dir (temp-dir!)
@@ -155,9 +139,6 @@
             [["[:test/sample]" "Bad laser-show-addon.edn in sample.jar: it must be a map"]
              ["" "Bad laser-show-addon.edn in sample.jar: it is empty"]
              [(sample-descriptor {:id :sample}) "Bad laser-show-addon.edn in sample.jar: :id must be a qualified keyword"]
-             [(sample-descriptor {:api nil}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
-             [(sample-descriptor {:api "1"}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
-             [(sample-descriptor {:api 1.0}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
              [(sample-descriptor {:drivers []}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:drivers '[driver]}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]]]
@@ -204,7 +185,7 @@
     (let [built-in? (nil? (driver/lookup :idn))
           _ (when built-in?
               (driver/register! {:id :idn :name "IDN" :transport :network :fields []
-                                 :open (fn [_ _]) :send-frame! (fn [_ _]) :close! (fn [_])}))
+                                 :open (fn [_ _]) :send-frame! (fn [_ _ _]) :close! (fn [_])}))
           idn (driver/lookup :idn)]
       (try
         (let [dir (temp-dir!)]
@@ -378,12 +359,12 @@
                       (.join thread 10000)
                       (deref result 0 :timed-out)))]
     (testing "without the add-on's loader, the jar's other namespaces can't be found"
-      (is (instance? Throwable (on-thread "addon-test-plain" #((:send-frame! d) session frame))))
+      (is (instance? Throwable (on-thread "addon-test-plain" #((:send-frame! d) session frame nil))))
       (is (not (loaded? built "sample.helper"))))
     (testing "through driver/with-loader, another thread sends, and the frames are the driver's"
       (reset! frames [])
       (reset! calls [])
-      (is (= :sent (on-thread "addon-test-streaming" #(driver/with-loader d (fn [] ((:send-frame! d) session frame))))))
+      (is (= :sent (on-thread "addon-test-streaming" #(driver/with-loader d (fn [] ((:send-frame! d) session frame nil))))))
       (is (= [frame] @frames))
       (is (= [{:thread "addon-test-streaming" :loader (::driver/loader d) :description "2 points"}] @calls))
       (is (loaded? built "sample.helper") "required on that thread, from the jar"))))
@@ -429,7 +410,7 @@
     (try
       (.setSoTimeout receiver 5000)
       (is (= :loaded (:state status)))
-      (is (= {:transfers 1 :duration-us 100} (driver/with-loader d #((:send-frame! d) session frame))))
+      (is (= {:transfers 1 :duration-us 100} (driver/with-loader d #((:send-frame! d) session frame {}))))
       (.receive receiver packet)
       (is (= (str (.getName (Thread/currentThread)) " 4 2")
              (String. buf 0 (.getLength packet) StandardCharsets/UTF_8)))
@@ -629,7 +610,6 @@
         descriptor (str "{:id :test/sample\r\n"
                         " :name \"Zoë's output\"\r\n"
                         " :version \"1.0.0\"\r\n"
-                        " :api 1\r\n"
                         " :drivers [laser-show-test-addon.sample.driver/driver]}\r\n")
         built (jar/build! dir "sample" :descriptor descriptor)]
     (is (= [{:id :test/sample :name "Zoë's output" :version "1.0.0" :source (path built)

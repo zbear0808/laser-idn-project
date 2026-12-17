@@ -11,7 +11,6 @@
      {:target :auto/right}
      {:target :auto/center}],
     :show-labels? true},
-   :pattern-pads {},
    :cue {:trigger-mode :default},
    :vibes
    {:order [],
@@ -26,8 +25,7 @@
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
   :grid
-  {:size [8 4],
-   :column-targets {},
+  {:column-targets {},
    :cues
    {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
     [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",

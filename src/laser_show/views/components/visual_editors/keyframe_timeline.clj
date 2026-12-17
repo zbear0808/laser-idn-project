@@ -24,6 +24,12 @@
    its enlarged diamond. A timeline's canvas is at least this tall."
   (+ marker-y marker-half 2 selected-pointer))
 
+(defn position-text
+  "A keyframe's :position, 0 to 1, as a percent, \"25%\": any number, as a saved
+   show's 0 and 1 read as longs."
+  [position]
+  (format "%.0f%%" (* 100.0 (double position))))
+
 (defn- position-to-x
   ^double [^double position ^double width]
   (let [usable-width (- width padding-left padding-right)]
@@ -122,7 +128,7 @@
       (when-let [kf (nth keyframes hover-idx nil)]
         (let [x (position-to-x (:position kf) width)
               y marker-y
-              text (format "%.0f%%" (* 100 (:position kf)))
+              text (position-text (:position kf))
               tx (+ x 12)
               ty (- y 8)]
           (.setFill gc cc/ve-tooltip-bg-strong)

@@ -8,7 +8,8 @@
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
   ;; Two lanes' same-named private test helpers silently replaced each other
-  ;; (c08ca5ab, 8ea4862f; agent practices 14).
+  ;; (c08ca5ab, 8ea4862f;
+  ;; plans/2026-12-01-agent-practices-review/14-agent-topology.md@74a2ebef).
   :redefined-var {:level :error}
   ;; case compares against the symbol KeyCode/LEFT, not the enum, so the spatial canvas's arrows never moved a point.
   :case-symbol-test {:level :error}
@@ -43,6 +44,7 @@
     laser-show.animation.modulator-evaluators mod-eval
     laser-show.animation.modulator-registry reg
     laser-show.animation.test-pattern test-pattern
+    laser-show.common.text phrases
     laser-show.backend.multi-engine me
     laser-show.backend.output-errors output-errors
     laser-show.backend.streaming-engine se
@@ -52,7 +54,6 @@
     laser-show.events.handlers.grid grid
     laser-show.events.handlers.history history-handlers
     laser-show.events.handlers.input input-handlers
-    laser-show.events.handlers.input-mapper input-mapper
     laser-show.events.handlers.list list-handlers
     laser-show.events.handlers.projector projector-handlers
     laser-show.events.handlers.recording recording-handlers
@@ -62,7 +63,7 @@
     laser-show.events.handlers.step-grid step-grid-handlers
     laser-show.events.handlers.timeline timeline-handlers
     laser-show.events.handlers.ui ui-handlers
-    laser-show.events.handlers.zone-patterns zone-patterns-handlers
+    laser-show.events.handlers.reroute reroute-handlers
     laser-show.events.safety-guard guard
     laser-show.idn.driver idn-driver
     laser-show.idn.frame-rules frame-rules
@@ -71,6 +72,7 @@
     laser-show.idn.stream stream
     laser-show.input.events input-events
     laser-show.input.fixtures input-fixtures
+    laser-show.input.mapper input-mapper
     laser-show.input.osc osc
     laser-show.input.router router
     laser-show.input.store store
@@ -80,12 +82,20 @@
     laser-show.rekordbox.xml xml
     laser-show.routing.step-grid step-grid
     laser-show.routing.zone-effects ze
-    laser-show.routing.zone-patterns zone-patterns
+    laser-show.routing.reroute reroute
     laser-show.routing.zone-remap zone-remap
     laser-show.services.frame-service frame-service
     laser-show.state.clipboard clipboard
     laser-show.state.core state
     laser-show.state.serialization ser
+    laser-show.subs subs
+    laser-show.subs.input input-subs
+    laser-show.subs.projectors projector-subs
+    laser-show.subs.rekordbox rekordbox-subs
+    laser-show.subs.routing routing-subs
+    laser-show.subs.shows show-subs
+    laser-show.subs.timeline timeline-subs
+    laser-show.subs.vibes vibe-subs
     laser-show.test-support.strict-events strict
     laser-show.timeline.takes takes
     laser-show.triggers.tap-tempo tap
@@ -104,10 +114,10 @@
     laser-show.views.components.visual-editors.keyframe-timeline keyframe-timeline
     laser-show.views.components.visual-editors.scale-canvas scale-canvas
     laser-show.views.components.visual-editors.spatial-canvas spatial-canvas
-    laser-show.views.components.zone-pattern-editor zone-pattern-editor
+    laser-show.views.components.reroute-editor reroute-editor
     laser-show.views.dialogs.cue-chain-editor cue-editor
     laser-show.views.dialogs.effect-chain-editor effect-editor
-    laser-show.views.dialogs.zone-pattern-editor zone-pattern-dialog
+    laser-show.views.dialogs.reroute-editor reroute-dialog
     laser-show.views.harness harness
     laser-show.views.tabs.projectors projectors-tab
     laser-show.views.tabs.zones zones-tab}}
@@ -148,26 +158,24 @@
 
  ;; Filename patterns take / or \, so they match on Windows too.
  :ns-groups [{:filename-pattern "(^|[/\\\\])test[/\\\\]" :name test-code}
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name ui-code}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs(\\.clj$|[/\\\\])" :name ui-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](events|state|animation|timeline|routing|vibes|idn|backend|output|services|input|common|triggers|profiling|djlink|rekordbox|dmx|status)[/\\\\]" :name core-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|status)[/\\\\]" :name pure-code}
              ;; Pure code and the UI call the domain namespace a handler calls,
-             ;; never the handler (survey-fixes C). events.helpers is left out
-             ;; until tech-debt/02 reshapes what they use of it.
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name handler-free}
+             ;; never the handler or events.helpers (survey-fixes C).
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs(\\.clj$|[/\\\\])" :name handler-free}
              ;; The input reads subs and views require: kondo sees only direct
              ;; requires, so these must not load a device for them.
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\]input[/\\\\](learn_attempt|status)\\.clj$" :name ui-input-reads}
-             {:pattern "^laser-show\\.(views|css)\\.|^laser-show\\.subs$" :name ui-layer}
+             {:pattern "^laser-show\\.(views|css)\\.|^laser-show\\.subs($|\\.)" :name ui-layer}
              {:pattern "^laser-show\\.state\\.core$" :name app-state}
              {:pattern "^laser-show\\.events\\.handlers($|\\.)" :name handler-layer}
+             {:pattern "^laser-show\\.events\\.helpers$" :name event-helpers}
              {:pattern "^laser-show\\.events\\.(core|effects\\..+)$" :name event-effects}
              ;; input.djlink owns the CDJ network (beat-link); input.djlink-sim
              ;; stands in for it. djlink.decks is their pure deck model.
              {:pattern "^laser-show\\.(idn\\.(driver|hello)|output\\.(lsps|discovery|addons)|backend\\.(streaming-engine|multi-engine)|input\\.(midi|osc|link|gamepad|mtc|devices|djlink|djlink-sim|ltc|timecode-hub|midi-clock)|services\\.offline-render)$" :name device-io}
-             ;; input-mapper is a router listener filed under handlers/, not a
-             ;; handler: it writes the input store itself, for latency.
-             {:pattern "^laser-show\\.events\\.handlers\\.(?!input-mapper$)" :name handlers}]
+             {:pattern "^laser-show\\.events\\.handlers\\." :name handlers}]
 
  :config-in-ns
  {;; discover-devices' unread timeout-ms: tech-debt/07 § 1 Discovery fixes it, then this goes.
@@ -187,7 +195,8 @@
   ui-code {:linters {:discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}
                      :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/core.clj)"}}}}
   core-code {:linters {:discouraged-namespace {ui-layer {:level :error :message "Only views, css, subs and app require UI code: move the helper to common/ or a pure dir"}}}}
-  handler-free {:linters {:discouraged-namespace {handler-layer {:level :error :message "Handler namespaces aren't libraries: move the pure fn to the domain namespace that owns its data (animation, routing, timeline, vibes, triggers, input), and have the handler call it"}}}}
+  handler-free {:linters {:discouraged-namespace {handler-layer {:level :error :message "Handler namespaces aren't libraries: move the pure fn to the domain namespace that owns its data (animation, routing, timeline, vibes, triggers, input), and have the handler call it"}
+                                                  event-helpers {:level :error :message "events.helpers is the handlers' toolkit: take the pure fn from common/ (notice, text, timing) or the domain namespace that owns its data"}}}}
   ui-input-reads {:linters {:discouraged-namespace {device-io {:level :error :message "subs and views read this: take the status from app state (input.status), not from the device namespace"}
                                                    handler-layer {:level :error :message "Handler namespaces aren't libraries: move the pure fn to the domain namespace that owns its data (animation, routing, timeline, vibes, triggers, input), and have the handler call it"}}}}
   pure-code {:linters {:discouraged-namespace {app-state {:level :error :message "Pure code takes state as an argument: don't require laser-show.state.core"}

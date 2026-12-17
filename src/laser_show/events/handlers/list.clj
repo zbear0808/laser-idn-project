@@ -7,6 +7,7 @@
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.helpers :as h]
+            [laser-show.common.timing :as timing]
             [laser-show.state.clipboard :as clipboard]))
 
 (defn- resolve-ordered-ids
@@ -156,7 +157,7 @@
                      selected-items (item-tree/collect-by-ids items normalized-ids)]
                  (clipboard/list-clip (clipboard/list-type component-id)
                                       (chains/deep-copy-items selected-items)
-                                      (h/current-time-ms event))))]
+                                      (timing/current-time-ms event))))]
     (if clip
       {:state (assoc-in state [:ui :clipboard] clip)
        :clipboard/write clip}
@@ -170,7 +171,7 @@
         clip (when (seq normalized-ids)
                (clipboard/list-clip (clipboard/list-type component-id)
                                     (chains/deep-copy-items (item-tree/collect-by-ids items normalized-ids))
-                                    (h/current-time-ms event)))]
+                                    (timing/current-time-ms event)))]
     (if clip
       {:state (-> state
                   (assoc-in [:ui :clipboard] clip)

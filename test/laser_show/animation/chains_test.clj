@@ -123,14 +123,7 @@
       (is (= "New Group" (:name group)))
       (is (true? (:enabled? group)))
       (is (false? (:collapsed? group)))
-      (is (= 1 (count (:items group))))))
-
-  (testing "creates group with custom options"
-    (let [group (chains/create-group [sample-item-1 sample-item-2]
-                                     {:name "Custom" :collapsed? true})]
-      (is (= "Custom" (:name group)))
-      (is (true? (:collapsed? group)))
-      (is (= 2 (count (:items group)))))))
+      (is (= 1 (count (:items group)))))))
 
 (deftest nesting-depth-test
   (testing "returns 0 for flat chain"
@@ -297,11 +290,11 @@
     (is (uuid? (:id (chains/deep-copy-item {:effect-id :scale}))) "an item without an id gets one")
     (is (uuid? (:id (chains/deep-copy-item {:id :a :preset-id :circle}))) "and one with a keyword id a uuid, as before")))
 
-(def ^:private stored-pattern
+(def ^:private stored-reroute
   {:id #uuid "00000000-0000-0000-0000-000000000032"
-   :effect-id :zone-pattern
+   :effect-id :reroute
    :enabled? true
-   :params {:style :chase}})
+   :params {:table {:auto/left :auto/right}}})
 
 (def ^:private disabled-tree
   [{:id #uuid "00000000-0000-0000-0000-000000000030"
@@ -311,13 +304,13 @@
              :type :group
              :name "Off"
              :enabled? false
-             :items [stored-pattern sample-item-1]}]}])
+             :items [stored-reroute sample-item-1]}]}])
 
 (deftest stored-effect-content-keeps-disabled-descendants-test
   (testing "a disabled group's effects are stored, in order and as they are; none of them plays"
     (let [{:keys [has-content? leaves]} (chains/stored-effect-content disabled-tree)]
       (is (true? has-content?))
-      (is (= [stored-pattern sample-item-1] leaves))
+      (is (= [stored-reroute sample-item-1] leaves))
       (is (= [#uuid "00000000-0000-0000-0000-000000000032" #uuid "00000000-0000-0000-0000-000000000001"]
              (mapv :id leaves)))
       (is (empty? (chains/flatten-chain disabled-tree)) "the playback walk skips the whole subtree")))

@@ -40,6 +40,6 @@
                    (assoc-in [:chains :shows id] {:editor-type :timeline :target :auto.laser/missing :tracks [] :items []})
                    (assoc-in [:ui :dialogs :rig-report] {:open? false :file "friday.zip" :hardware nil}))
         ctx (fx/create-context loaded state/cache-factory)]
-    (is (= [{:ref :auto.laser/missing :name "missing" :cues 0 :shows 1}]
+    (is (= [{:ref :auto.laser/missing :name "missing" :cues 0 :effect-cells 0 :shows 1}]
            (:missing-pins (fx/sub-ctx ctx rig-report/report))))
     (is (= 1 (fx/sub-ctx ctx rig-report/warning-count)))))

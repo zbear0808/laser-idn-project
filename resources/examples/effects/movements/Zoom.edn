@@ -1,0 +1,46 @@
+{:type :effects-cell,
+ :name "Zoom",
+ :data
+ {:name "Zoom",
+  :items
+  [{:id #uuid "2404f6a3-d805-34d5-ad3c-ded9df10f981",
+    :type :effect,
+    :effect-id :scale,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:x-scale
+     {:type :triangle,
+      :min 1.0,
+      :max 0.1,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :y-scale
+     {:type :triangle,
+      :min 1.0,
+      :max 0.1,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true},
+     :uniform? false,
+     :smart? false}}
+   {:id #uuid "10ca7a95-a90a-3631-a643-0a25c4161a83",
+    :type :effect,
+    :effect-id :intensity,
+    :enabled? true,
+    :clamp-after? false,
+    :params
+    {:amount
+     {:type :triangle,
+      :min 1.0,
+      :max 0.1,
+      :period 8.0,
+      :phase 0.0,
+      :loop-mode :loop,
+      :time-unit :beats,
+      :active? true}}}]}}
