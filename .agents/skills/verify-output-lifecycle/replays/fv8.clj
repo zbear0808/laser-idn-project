@@ -7,18 +7,18 @@
             [replays.support :as r]))
 
 (defn replay []
-  (println "\n== FV8, DarkAfterPacedTail (17 steps): a paced driver's :ready? turns false before a plain stop-all!")
+  (println "\n== FV8, DarkAfterPacedTail (20 steps): a paced driver's :ready? turns false before a plain stop-all!")
   (let [ready (atom true)
         rec (rd/recording-driver {:ready (fn [] @ready)})
         e (r/engine rec (constantly r/lit-frame) 60)
         t0 (System/nanoTime)]
     (se/start! e)
     (r/streaming! rec 3)
-    (r/log t0 "1-7. open, LoopSeesRunning, LoopReady, SendLit, SendReturns: lit frames; now :ready? says no")
+    (r/log t0 "1-9. open, LoopSeesRunning, LoopReady, LoopReadyReturns, SendSeesRunning, SendLit, SendReturns: lit frames; now :ready? says no")
     (reset! ready false)
     (let [stopper (r/stopper! e)
           thread ^Thread @(:thread e)]
       (.join stopper 3000)
-      (r/log t0 "8-17. Stop, LoopEnds, TailInTime, DarkReady false, TailEnds, JoinEnds, CloseClearsSession, DriverClose; the thread alive at close:"
+      (r/log t0 "10-20. Stop, LoopEnds, TailInTime, DarkReady, DarkReadyReturns false, TailEnds, JoinEnds, CloseClearsSession, DriverClose; the thread alive at close:"
              (.isAlive thread))
       (r/report t0 rec e))))

@@ -5,6 +5,8 @@
   (:require [clojure.string :as str]
             [replays.fv1 :as fv1]
             [replays.fv10 :as fv10]
+            [replays.fv11 :as fv11]
+            [replays.fv12 :as fv12]
             [replays.fv2 :as fv2]
             [replays.fv3 :as fv3]
             [replays.fv4 :as fv4]
@@ -19,7 +21,6 @@
   (array-map "fv1" fv1/replay
              "fv2" fv2/replay
              "fv3" fv3/replay
-             "fv3-timeout" fv3/replay-timeout
              "fv4" fv4/replay
              "fv5" fv5/replay
              "fv6" fv6/replay
@@ -29,6 +30,8 @@
              "fv8" fv8/replay
              "fv9" fv9/replay
              "fv10" fv10/replay
+             "fv11" fv11/replay
+             "fv12" fv12/replay
              "h1" h1/replay))
 
 (defn -main [& names]

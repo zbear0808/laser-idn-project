@@ -6,7 +6,7 @@
             [replays.support :as r]))
 
 (defn replay []
-  (println "\n== FV9, DarkAfterReadyThrew (15 steps): a paced :ready? held across Stop's CAS, then it throws")
+  (println "\n== FV9, DarkAfterReadyThrew (18 steps): a paced :ready? held across Stop's CAS, then it throws")
   (let [h (r/hold)
         armed (atom false)
         rec (rd/recording-driver {:ready (fn [] (when @armed (r/hold! h)) true)
@@ -17,11 +17,11 @@
     (r/streaming! rec 3)
     (reset! armed true)
     (r/entered! h)
-    (r/log t0 "1-8. open, LoopReady, SendLit, SendReturns, LoopSeesRunning: :ready? entered and is held")
+    (r/log t0 "1-11. open, LoopReady, LoopReadyReturns, SendSeesRunning, SendLit, SendReturns, LoopSeesRunning, LoopReady: :ready? entered and is held")
     (let [stopper (r/stopper! e)]
       (r/until! #(not (se/running? e)) 2000)
-      (r/log t0 "9-10. StopSetsDeadline, StopClearsRunning")
+      (r/log t0 "12-13. StopSetsDeadline, StopClearsRunning")
       (r/release! h)
       (.join stopper 3000)
-      (r/log t0 "11-15. LoopReadyThrows, LoopEnds (last-threw: no tail), JoinEnds, CloseClearsSession, DriverClose")
+      (r/log t0 "14-18. LoopReadyThrows, LoopEnds (last-threw: no tail), JoinEnds, CloseClearsSession, DriverClose")
       (r/report t0 rec e))))
