@@ -62,7 +62,7 @@
         order (shows/key-order state)
         c (fn [col row] (tg/ck col row))
         unplaced [:cue #uuid "00000000-0000-0000-0000-0000000000aa"]]
-    (testing "03 §4 examples: placed cues by their slot's [col row], then shows"
+    (testing "placed cues by their slot's [col row], then shows"
       (is (= [(c 0 1) (c 1 0) [:show u1] [:show u2]]
              (sort order [[:show u2] (c 1 0) (c 0 1) [:show u1]])))
       (is (= [(c 0 0) (c 1 0)] (sort order [(c 1 0) (c 0 0)])) "cues keep today's order")
