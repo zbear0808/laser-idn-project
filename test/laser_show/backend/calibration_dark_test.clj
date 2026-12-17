@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.safety :as safety]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -157,10 +158,11 @@
     (is (nil? (me/projector-frame :p (dark-snapshot))))
     (is (nil? (error-message :projector-effects :p)))
     (is (nil? (error-message :calibration :p))))
-  (testing "a show that composes nothing for the laser clears it too"
+  (testing "a playing show that composes nothing for the laser keeps it, its cause may still be live"
     (output-errors/report! [:safety :p] "old")
     (is (nil? (me/projector-frame :p (assoc (dark-snapshot :playing? true) :composed {:p (delay nil)}))))
-    (is (nil? (error-message :safety :p))))
+    (is (= "old" (error-message :safety :p)))
+    (output-errors/ok! [:safety :p]))
   (testing "E-STOP over the test pattern clears it"
     (output-errors/report! [:safety :p] "old")
     (state/swap-state! assoc-in [:projector-ui :calibrating-projector-id] :p)
@@ -170,6 +172,12 @@
     (output-errors/report! [:safety :q] "old")
     (is (nil? (me/projector-frame :q (dark-snapshot))))
     (is (nil? (error-message :safety :q))))
+  (testing "no snapshot clears it"
+    (output-errors/report! [:safety :p] "old")
+    (is (nil? (me/projector-frame :p nil)))
+    (is (nil? (error-message :safety :p))))
+  (testing "an Identify the tick doesn't have the laser for, with an until that isn't a number, is nil"
+    (is (nil? (me/projector-frame :q (assoc-in (dark-snapshot) [:engine-inputs :identify :q] "soon")))))
   (testing "Identify's dark flash keeps it: the next flash reports it again"
     (output-errors/report! [:safety :p] "old")
     (let [now 10000
@@ -193,3 +201,23 @@
       (is (= "drawn" (:detail (status :p {[:safety :p] {:message "drawn"}})))))
     (testing "a laser whose settings are fine"
       (is (= {:state :starting} (status :r {}))))))
+
+(deftest a-chase-that-reaches-the-laser-on-some-ticks-keeps-its-safety-error-test
+  (state/swap-state! assoc-in [:projectors :p] {})
+  (let [warns (atom 0)
+        drawn (dark-snapshot :playing? true)
+        nothing (assoc drawn :composed {:p (delay nil)})]
+    (with-redefs-fn {#'safety/apply-safety (fn [_ _] (throw (ex-info "zone failed" {})))
+                     #'output-errors/report! (let [report! output-errors/report!]
+                                               (fn [k e]
+                                                 (when-not (contains? (output-errors/snapshot) k)
+                                                   (swap! warns inc))
+                                                 (report! k e)))}
+      (fn []
+        (doseq [snap (take 8 (cycle [drawn nothing]))]
+          (me/projector-frame :p snap)
+          (is (= "zone failed" (error-message :safety :p)) "present on every tick, drawn or not"))
+        (is (= 1 @warns) "reported once, not once a cycle")))
+    (testing "the show stopped: cleared"
+      (is (nil? (me/projector-frame :p (dark-snapshot))))
+      (is (nil? (error-message :safety :p))))))

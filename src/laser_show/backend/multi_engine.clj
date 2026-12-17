@@ -194,25 +194,29 @@
    effect no registered effect has); else, while the tick plays, its
    composed frame through its calibration and then its safety zone
    (guard-safety: [] when that fails), or nil when it composes nothing.
-   What its engine sends, before its driver's sanitizer. A frame drawn
-   without guard-safety clears what the laser's last drawn frame reported
-   ([:safety :projector-effects :calibration] of id), but Identify's dark
-   flash, whose next flash reports it again. A buffered
-   driver's request {:point-budget :present-at-ns :max-points} repeats the
-   frame whole up to the budget (point-budget/fill) before the safety zone,
-   and stamps the frame with its :present-at-ns and :point-budget."
+   What its engine sends, before its driver's sanitizer. No snapshot, a
+   tick without the laser, a show not playing, or E-STOP over the test
+   pattern clears what the laser's last drawn frame reported
+   ([:safety :projector-effects :calibration] of id). Identify's dark flash
+   and a playing tick that composes nothing for the laser keep it: the
+   next flash, or the next tick that reaches the laser, reports it again.
+   A buffered driver's request {:point-budget :present-at-ns :max-points}
+   repeats the frame whole up to the budget (point-budget/fill) before the
+   safety zone, and stamps the frame with its :present-at-ns and
+   :point-budget."
   ([projector-id snapshot]
    (projector-frame projector-id snapshot nil))
   ([projector-id snapshot request]
-   (let [inputs (:engine-inputs snapshot)
-         pattern (test-pattern-mode inputs projector-id)]
-     (cond
-       (not (contains? (:projectors inputs) projector-id)) (undrawn projector-id nil)
-       (and pattern (:estop? inputs)) (undrawn projector-id (stamp snapshot request []))
-       (= :identify-off pattern) (stamp snapshot request [])
-       pattern (test-pattern-frame inputs projector-id snapshot request)
-       (:playing? snapshot) (show-frame inputs projector-id snapshot request)
-       :else (undrawn projector-id nil)))))
+   (let [inputs (:engine-inputs snapshot)]
+     (if-not (contains? (:projectors inputs) projector-id)
+       (undrawn projector-id nil)
+       (let [pattern (test-pattern-mode inputs projector-id)]
+         (cond
+           (and pattern (:estop? inputs)) (undrawn projector-id (stamp snapshot request []))
+           (= :identify-off pattern) (stamp snapshot request [])
+           pattern (test-pattern-frame inputs projector-id snapshot request)
+           (:playing? snapshot) (show-frame inputs projector-id snapshot request)
+           :else (undrawn projector-id nil)))))))
 
 (defn- show-frame
   [inputs projector-id snapshot request]
@@ -229,7 +233,7 @@
                          (count (:cues snapshot))
                          (if guarded (count guarded) "nil")
                          regions)))
-    (if guarded
+    (when guarded
       (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
             items (chain-of inputs projector-id)
@@ -240,8 +244,7 @@
                      @calibrated (fit-guard/recount (count @calibrated))
                      (and @calibrated decimate-budget) fit-guard/drawn)]
         (vary-meta out assoc :fit (cond-> (assoc record :regions regions)
-                                    no-room? (assoc :no-room? true))))
-      (undrawn projector-id nil))))
+                                    no-room? (assoc :no-room? true)))))))
 
 (def ^:private latched-frame
   (with-meta [] {:latched? true}))
