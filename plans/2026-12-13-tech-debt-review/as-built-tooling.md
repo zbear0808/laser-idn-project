@@ -27,7 +27,7 @@
 ## Deviations
 
 - I pinned more citations than the two the brief names, because they are the same finding (06 #1): the kondo config and the two workflows.
-- `linux-install.sh` is also on `plans/2026-12-13-release-build/00-plan.md` P5's list to delete. This lane deleted it first, so P5 has one step fewer. I didn't edit that plan.
+- `linux-install.sh` is also on `plans/2026-12-13-release-build/00-plan.md@5ad5a88d` P5's list to delete. This lane deleted it first, so P5 has one step fewer. I didn't edit that plan.
 
 ## Left
 
