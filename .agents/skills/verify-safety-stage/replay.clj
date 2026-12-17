@@ -1,0 +1,53 @@
+(require '[laser-show.backend.multi-engine :as me]
+         '[laser-show.backend.output-errors :as oe]
+         '[laser-show.backend.output-runtime :as rt]
+         '[laser-show.idn.frame-rules :as fr]
+         '[laser-show.animation.effects.calibration]
+         '[laser-show.animation.types :as t])
+
+(def show-frame
+  [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0] [0.0 0.5 1.0 1.0 1.0]])
+
+(def unknown-effect
+  {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}})
+
+(defn snapshot [{:keys [zone items calibrating playing?]}]
+  {:engine-inputs {:projectors {:p {:safety zone}}
+                   :projector-effects {:p {:items items}}
+                   :calibrating calibrating
+                   :brightness 0.3
+                   :wall-ms 0}
+   :playing? playing?
+   :composed {:p (delay {:frame show-frame :fit {:points-in 3 :points 3 :scan-rate 30000}})}})
+
+(defn status []
+  (select-keys (rt/projector-status {:stats {:frames-sent 1 :draw-fps 60.0} :running? true :thread :alive}
+                                    (oe/snapshot) :p (System/nanoTime))
+               [:state :error :detail]))
+
+(defn send! [label inputs]
+  (let [wire (fr/sanitize-frame (or (me/projector-frame :p (snapshot inputs)) []) nil)]
+    (println (format "  %-44s lit points on the wire: %d, status: %s"
+                     label (count (remove t/blanked? wire)) (pr-str (status))))))
+
+(println "FS1, DarkWhenCalibrationUnknown: the test pattern with an unknown calibration effect")
+(oe/clear!)
+(send! "PatternThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :calibrating :p})
+
+(println "FS2, OkOnlyWithoutCause: nothing drawn, with a cause")
+(oe/clear!)
+(send! "NoFrame, SendSanitized: unknown effect" {:zone nil :items [unknown-effect] :playing? false})
+(oe/clear!)
+(send! "NoFrame, SendSanitized: zone with :foo" {:zone {:limit [-1 -1 1 1] :foo 1} :playing? false})
+(send! "then the show plays: ZoneUnreadable" {:zone {:limit [-1 -1 1 1] :foo 1} :playing? true})
+
+(println "FS3, ErrorOnlyWithCause: the unknown effect removed")
+(oe/clear!)
+(send! "ShowThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :playing? true})
+(send! "EditChain to none, ShowThroughSafety" {:zone nil :items [] :playing? true})
+(println "  and disabled instead of removed, which clears it")
+(oe/clear!)
+(send! "ShowThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :playing? true})
+(send! "EditChain to unknownOff, ShowThroughSafety" {:zone nil :items [(assoc unknown-effect :enabled? false)] :playing? true})
+
+(System/exit 0)
