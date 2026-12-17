@@ -83,4 +83,4 @@ One line each: hardware-only items, design-only folders, future work.
 Headers that disagree with git or with each other, stale "Next is" pointers, done plans that rule 11 of `.agents/rules/planning-guide.md` says to delete, and the warnings plans_check printed (a Status that doesn't start with a status word, a missing Depends on target, a one-sided Supersedes, untracked plan files on master).
 ```
 
-Cite every claim with a plan path and section (`02-phases.md` § D5) or a commit. End by asking whether to start the top pick, answer its open questions, or pick another.
+Cite every claim with a plan path and section (`plans/<folder>/00-plan.md` § 4) or a commit. End by asking whether to start the top pick, answer its open questions, or pick another.
