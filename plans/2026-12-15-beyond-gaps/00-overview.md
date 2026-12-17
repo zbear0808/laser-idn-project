@@ -1,11 +1,11 @@
 # BEYOND 5.8 feature gaps: what the app can't do, and the plan for each
 
-**Status:** Review (2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Review (2026-12-15): wave 1 landed (`7755af57`); BG-1 P2 needs ST-1's safety yes, BG-3 P5–P6 need Q6 and Q7, BG-4 S5 is unblocked, BG-7 waits on grid-addressing P1   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** alpha-readiness 04 F1, F4, F9, F10, F11, F12; ux-review 04 (no exclusive cells, `plans/2026-12-03-ux-review/04-live-operation.md:187`); improvement-review 03 #17 (Corner Pin is bilinear)
 
 ## Start here
 
-The owner asked (2026-12-15) what BEYOND can do that this app can't, leaving out anything the app's existing features can reproduce without much effort. This report has the answer and links one plan per gap. Each plan is Proposed and has its own owner questions, each with a ★. **Landed** (2026-12-15, `beyond-gaps/integration`, CI run 49704638772): BG-5 (done, plan deleted), BG-1 P0–P1, BG-3 P1–P4, BG-4 S1–S4 and BG-6 P0–P2. **Next is:** BG-1 P2 once the owner says yes to ST-1; BG-3 P5–P6 once target-steps P1 is on master and the owner says yes to Q6 and Q7; BG-4 S5 after target-steps P1; BG-7 after grid-addressing P1. The four reviews of the merged diff are in this folder (`review-*.md`). Gaps 8–10 already have plans, so this report only points at them. The planners' shared brief is [brief-plans.md](brief-plans.md).
+The owner asked (2026-12-15) what BEYOND can do that this app can't, leaving out anything the app's existing features can reproduce without much effort. This report has the answer and links one plan per gap. Each plan is Proposed and has its own owner questions, each with a ★. **Landed** (2026-12-15, `beyond-gaps/integration`, CI run 49704638772): BG-5 (done, plan deleted), BG-1 P0–P1, BG-3 P1–P4, BG-4 S1–S4 and BG-6 P0–P2. Target-steps P1 is on master (`3ef376a3`). **Next is:** BG-4 S5 (unblocked); BG-1 P2 once the owner says yes to ST-1; BG-3 P5–P6 once the owner says yes to Q6 and Q7; BG-7 after grid-addressing P1. The four reviews of the merged diff are in this folder (`review-*.md`). Gaps 8–10 already have plans, so this report only points at them. The planners' shared brief is [brief-plans.md](brief-plans.md).
 
 **How the comparison was made:**
 - **BEYOND:** the 630 menu captions of BEYOND 5.8's main window and its 632 form resources (proj-beyond-fb `_temp/calib/dfm58/`), the 18 cue kinds and 26 image classes (proj-beyond-fb `beyond58/docs/cue-types.md`), and Pangolin's tier table (https://pangolin.com/pages/compare).

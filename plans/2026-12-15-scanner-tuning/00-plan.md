@@ -1,13 +1,13 @@
 # Scanner tuning: colour shift, holds at corners and line ends, and jump points, per laser
 
-**Status:** In progress (P0 `f73e2226`, P1 `4b439b7a`, deslop `5df84b6d`; P2 blocked on ST-1's safety-stage yes)   **Last verified against:** 03659721
+**Status:** In progress: P0–P1 landed (P0 `f73e2226`, P1 `4b439b7a`, deslop `5df84b6d`); P2 blocked on ST-1's safety-stage yes   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** beyond-gaps BG-1; alpha-readiness 04 F4 (`plans/2026-12-13-alpha-readiness-review/04-missing-features.md:32-37`); manual-checks H1 step 3 Z1 (`edge-dwell`, overshoot) and H14 (`plans/2026-11-25-manual-checks.md:53-54`, `:198`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `docs/` or `dev/`. **NEW** marks what doesn't exist yet. The frozen part (the settings, the rules, frame examples, invariants and pins) is [01-contract.md](01-contract.md).
 
 ## Start here
 
-**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. ST-1 adds a stage on the path into `guard-safety`, so the owner's explicit yes is asked for separately. Lane: `scanner-tuning/p0-p2`, worktree `../laser-idn-worktrees/scanner-tuning-p0p2`.
+**Answered (owner, 2026-12-15):** "let's implement each of these": every ★ is taken. ST-1 adds a stage on the path into `guard-safety`, so the owner's explicit yes is asked for separately.
 
 **Done:** P0 `f73e2226`: `sent-frames-golden-test` and `test-resources/sent-frames/golden.edn`, plus `fit-guard-test/guard-at-30000-pts-before-tuning-test`. P1 `4b439b7a` (deslop `5df84b6d`): `animation/scanner_tuning.clj` and `scanner-tuning-test`, which checks A–F and T-1, T-3…T-8. What was built, the test runs and the deviations (beat 12.75 added to P0) are in [as-built-p0-p1.md](as-built-p0-p1.md). **Next is** P2, once the owner says yes to ST-1. It changes `backend/multi_engine.clj` `show-frame` (`:146-171`) and the fit guard's reserve, and its commit carries `Safety-reviewed: scanner-tuning ST-1, owner <date>`.
 
