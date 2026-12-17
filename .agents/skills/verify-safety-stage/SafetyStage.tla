@@ -53,14 +53,16 @@ ChainErrors(errors, c) ==
         unknown == {s \in Items(c) : c[s] = "unknown" /\ Key(s, c[s]) \in e2}
         skipped == {s \in Items(c) : c[s] \in {"known", "throws"} /\ Key(s, c[s]) \in e2}
         e3 == IF unknown # {} THEN e2 \cup {<<"projEffects">>} ELSE e2 \ {<<"projEffects">>}
-    IN IF Items(c) = {} THEN errors
-       ELSE IF skipped # {} THEN e3 \cup {<<"calibration">>} ELSE e3 \ {<<"calibration">>}
+    IN IF skipped # {} THEN e3 \cup {<<"calibration">>} ELSE e3 \ {<<"calibration">>}
 
 Clip(lit, z) ==
     IF z \in {"nil", "default"} THEN lit ELSE lit \cap Area(z)
 
-Status(errors) ==
-    IF errors \cap {<<"safety">>, <<"projEffects">>} # {} THEN "error" ELSE "ok"
+ConfigErrors(z, c) ==
+    (IF Parses(z) THEN {} ELSE {<<"safety">>}) \cup (IF UnknownOn(c) THEN {<<"projEffects">>} ELSE {})
+
+Status(errors, z, c) ==
+    IF (errors \cup ConfigErrors(z, c)) \cap {<<"safety">>, <<"projEffects">>} # {} THEN "error" ELSE "ok"
 
 NoSnap == [zone |-> "nil", chain |-> <<"none", "none">>, draw |-> "none"]
 NoFrame0 == [lit |-> {}, trail |-> <<>>, snap |-> NoSnap, cause |-> "none"]
@@ -180,7 +182,8 @@ PatternThroughSafety ==
     /\ snap # NoSnap
     /\ snap.draw = "pattern"
     /\ Parses(snap.zone)
-    /\ Computed(Made(Clip(Calibrate(PatternContent, snap.chain) \cup SafetyLayer, snap.zone),
+    /\ Computed(Made(IF UnknownOn(snap.chain) THEN {}
+                     ELSE Clip(Calibrate(PatternContent, snap.chain) \cup SafetyLayer, snap.zone),
                      <<"calibrate", "safety-layer", "fill", "safety">>, CauseOf(snap.chain)),
                 ChainErrors(errors, snap.chain) \ {<<"safety">>})
 
@@ -229,11 +232,13 @@ SafetyLastThenSanitized ==
         /\ wire.lit # {} => Len(wire.trail) > 1 /\ wire.trail[Len(wire.trail) - 1] = "safety"
 
 ErrorWhenForcedDark ==
-    Between /\ wire.cause # "none" => Status(errors) = "error"
+    Between /\ wire.cause # "none" => Status(errors, zone, chain) = "error"
+
+SettingsCause(z, c) == ~Readable(z) \/ UnknownOn(c)
 
 OkOnlyWithoutCause ==
-    Between /\ Status(errors) = "ok" => ~Cause(wire.snap)
+    Between /\ Status(errors, zone, chain) = "ok" => ~SettingsCause(zone, chain) /\ wire.cause = "none"
 
 ErrorOnlyWithCause ==
-    Between /\ Status(errors) = "error" => Cause(wire.snap)
+    Between /\ Status(errors, zone, chain) = "error" => SettingsCause(zone, chain) \/ Cause(wire.snap)
 ====

@@ -11,24 +11,29 @@
 (def unknown-effect
   {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}})
 
-(defn snapshot [{:keys [zone items calibrating playing?]}]
+(defn snapshot [{:keys [zone items calibrating playing? brightness] :or {brightness 0.3}}]
   {:engine-inputs {:projectors {:p {:safety zone}}
                    :projector-effects {:p {:items items}}
                    :calibrating calibrating
-                   :brightness 0.3
+                   :brightness brightness
                    :wall-ms 0}
    :playing? playing?
    :composed {:p (delay {:frame show-frame :fit {:points-in 3 :points 3 :scan-rate 30000}})}})
 
-(defn status []
+(defn app-state [{:keys [zone items]}]
+  {:projectors {:p {:safety zone}}
+   :chains {:projector-effects {:p {:items items}}}})
+
+(defn status [inputs]
   (select-keys (rt/projector-status {:stats {:frames-sent 1 :draw-fps 60.0} :running? true :thread :alive}
-                                    (oe/snapshot) :p (System/nanoTime))
+                                    (rt/status-errors (app-state inputs) (oe/snapshot) :p)
+                                    :p (System/nanoTime))
                [:state :error :detail]))
 
 (defn send! [label inputs]
   (let [wire (fr/sanitize-frame (or (me/projector-frame :p (snapshot inputs)) []) nil)]
     (println (format "  %-44s lit points on the wire: %d, status: %s"
-                     label (count (remove t/blanked? wire)) (pr-str (status))))))
+                     label (count (remove t/blanked? wire)) (pr-str (status inputs))))))
 
 (println "FS1, DarkWhenCalibrationUnknown: the test pattern with an unknown calibration effect")
 (oe/clear!)
@@ -45,9 +50,17 @@
 (oe/clear!)
 (send! "ShowThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :playing? true})
 (send! "EditChain to none, ShowThroughSafety" {:zone nil :items [] :playing? true})
-(println "  and disabled instead of removed, which clears it")
+(println "  and disabled instead of removed")
 (oe/clear!)
 (send! "ShowThroughSafety, SendSanitized" {:zone nil :items [unknown-effect] :playing? true})
 (send! "EditChain to unknownOff, ShowThroughSafety" {:zone nil :items [(assoc unknown-effect :enabled? false)] :playing? true})
+
+(println "FS4, ErrorOnlyWithCause: a cause gone while nothing draws")
+(oe/clear!)
+(send! "PatternThrows, SendSanitized" {:zone nil :items [] :calibrating :p :brightness nil})
+(send! "EditDraw to idle, NoFrame" {:zone nil :items [] :playing? false})
+(oe/clear!)
+(send! "ZoneUnreadable, SendSanitized" {:zone {:limit [-1 -1 1 1] :foo 1} :items [] :playing? true})
+(send! "EditDraw to idle, EditZone to nil, NoFrame" {:zone nil :items [] :playing? false})
 
 (System/exit 0)
