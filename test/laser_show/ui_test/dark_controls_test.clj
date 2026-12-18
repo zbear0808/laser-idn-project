@@ -8,6 +8,8 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.state.core :as state]
+            [laser-show.state.grid :as grid-layout]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.root :as root])
@@ -17,7 +19,10 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- dark-controls-playing? [] (true? (get-in (state/get-raw-state) [:playback :playing?])))
-(defn- dark-controls-cues [] (set (keys (get-in (state/get-raw-state) [:playback :active-cues]))))
+(defn- dark-controls-cues
+  []
+  (let [s (state/get-raw-state)]
+    (set (keep #(grid-layout/slot-of s %) (keys (get-in s [:playback :active-cues]))))))
 (defn- dark-controls-estop? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
 (defn- dark-controls-blackout? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
 
@@ -68,7 +73,7 @@
       (testing (name id)
         (events/write-state! assoc-in [:vibe-runtime :estop?] false)
         (events/dispatch! {:event/type :ui/set-active-tab :tab-id id})
-        (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+        (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
         (ui/wait-for! #(and (dark-controls-playing?) (= id (get-in (state/get-raw-state) [:ui :active-tab]))))
         (ui/assert-text! "#estop-btn" "E-STOP")
         (ui/mouse-click! robot "#estop-btn")
@@ -82,7 +87,7 @@
     (doseq [{:keys [id]} root/main-tabs]
       (testing (name id)
         (events/dispatch! {:event/type :ui/set-active-tab :tab-id id})
-        (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+        (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
         (ui/wait-for! #(and (dark-controls-playing?) (= id (get-in (state/get-raw-state) [:ui :active-tab]))))
         (ui/wait-for! #(not (ui/has-style-class? "#blackout-btn" "blackout-btn-on")))
         (ui/mouse-click! robot "#blackout-btn")
@@ -174,7 +179,7 @@
            learning #(get-in (state/get-raw-state) [:ui :input-learn :active])]
        (ui/click! robot "#grid-cell-0-0")
        (ui/wait-for! dark-controls-playing?)
-       (events/dispatch! {:event/type :input/start-learn :target-action {:type :trigger-cue :target [1 0]}
+       (events/dispatch! {:event/type :input/start-learn :target-action {:type :trigger-cue :target (tg/ck 1 0)}
                           :document-id (h/document-id (state/get-raw-state))})
        (ui/wait-for! #(some? (learning)))
        (ui/focus! robot "#main-layout")

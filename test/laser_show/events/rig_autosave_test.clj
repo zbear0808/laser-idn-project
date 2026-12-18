@@ -9,6 +9,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (def ^:private rig-path
@@ -21,7 +22,7 @@
                                :stable-id [:host "10.0.0.1" 0]}
                           :p2 {:name "Laser R" :host "10.0.0.2" :port 7255 :enabled? true :zone-groups []
                                :stable-id [:host "10.0.0.2" 0]}})
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
       (assoc-in [:rig-file :path] rig-path)
       (history/mark-clean)))
 
@@ -150,7 +151,7 @@
    (-> (domains/build-initial-state)
        (assoc :projectors {:p {:name "Balcony L" :host "10.0.0.7" :port 7255 :enabled? false
                                :zone-groups [:group-balcony] :stable-id [:host "10.0.0.7" 0]}})
-       (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
+       (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
        (update :rig-file assoc :path path :read-only? (boolean read-only?) :group-copy {:group-balcony balcony})
        (history/mark-clean))))
 
@@ -198,7 +199,7 @@
         (is (true? (get-in edited [:project :dirty?])))
         (is (= [true true true] (map #(get-in % [:project :dirty?]) states)))
         (is (= [{} {:group-balcony balcony} {}] (map copy states)))
-        (is (nil? (get-in (second states) [:chains :cue-chains [0 0]])) "the show edit stays")))))
+        (is (nil? (get-in (second states) (tg/cue-path (second states) [0 0]))) "the show edit stays")))))
 
 (def ^:private press #uuid "00000000-0000-0000-0000-0000000023a1")
 
@@ -293,7 +294,7 @@
                                    :stable-id [:host "10.9.9.9" 0]}})
        (assoc :rig {:order [:other] :middle :none :split-width 0.9})
        (assoc-in [:chains :projector-effects :other] {:items [{:effect-id :corner-pin :id #uuid "23232323-2323-2323-2323-232323232323"}]})
-       (assoc-in [:chains :cue-chains [1 1]] {:items [{:type :preset :preset-id :star}]})
+       (tg/with-cue [1 1] {:items [{:type :preset :preset-id :star}]})
        (update :zone-groups merge groups))))
 
 (defn- open-zip [state contents]

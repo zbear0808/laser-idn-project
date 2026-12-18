@@ -25,4 +25,9 @@
     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
     :max-hold-secs 60}}},
  :timing {:bpm 120.0},
- :grid {:column-targets {}}}
+ :grid
+ {:column-targets {},
+  :cues
+  {[3 3] #uuid "63756500-0000-0000-0000-000000000bbb",
+   [3 4] #uuid "63756500-0000-0000-0000-000000000bbc"},
+  :effects {}}}

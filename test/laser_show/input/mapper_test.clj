@@ -18,6 +18,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.faders :as faders]))
 
@@ -259,10 +260,10 @@
   [f]
   (state/init-state! (-> (vibe-starter/state)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-                         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
+                         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
                          (assoc-in [:config :input :trigger-map]
                                    {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}
-                                    {:source :midi :channel 0 :note 60} {:type :trigger-cue :target [0 0] :behavior :momentary}})))
+                                    {:source :midi :channel 0 :note 60} {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}})))
   (store/clear-continuous-values!)
   (input-mapper/set-dispatch-fn! events/event-handler)
   (input-mapper/start-mapper!)
@@ -275,7 +276,7 @@
       (input-mapper/set-dispatch-fn! nil)
       (store/clear-continuous-values!))))
 
-(defn- a1-run [] (get-in (state/get-raw-state) [:playback :active-cues [0 0] :run]))
+(defn- a1-run [] (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0) :run]))
 
 (defn- midi-activations []
   (into {} (filter (comp #{:midi} :source key)) (get-in (state/get-raw-state) [:trigger-runtime :activations])))
@@ -312,7 +313,7 @@
   (with-held-keys
     (fn []
       (router/dispatch! (cc 0 123 0))
-      (events/event-handler {:event/type :grid/activate-cell :col 0 :row 0})
+      (events/event-handler {:event/type :grid/activate-key :key (tg/ck 0 0)})
       (events/event-handler {:event/type :vibe/press :role :hit :src :pad})
       (let [run (a1-run)]
         (is (uuid? run))

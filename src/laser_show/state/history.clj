@@ -6,6 +6,7 @@
   (:require [clojure.walk :as cwalk]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.vibes.refs :as refs]))
 
@@ -50,15 +51,17 @@
 
 (defn extract-document-state
   "The document of state: each document-paths root's :document, whole or
-   the keys it lists (missing: nil). No runtime data."
+   the keys it lists (missing: nil), without the empty cells an editor made
+   (grid/prune-empty). No runtime data."
   [state]
-  (into {}
-        (map (fn [root]
-               (let [v (get state root)]
-                 [root (if-let [ks (document-keys root)]
-                         (into {} (map (fn [k] [k (get v k)])) ks)
-                         v)])))
-        document-roots))
+  (grid/prune-empty
+   (into {}
+         (map (fn [root]
+                (let [v (get state root)]
+                  [root (if-let [ks (document-keys root)]
+                          (into {} (map (fn [k] [k (get v k)])) ks)
+                          v)])))
+         document-roots)))
 
 (defn document-roots-identical?
   "True when no document root changed between the two states (cheap fast path)."
@@ -230,96 +233,81 @@
                         restored-entry)
         restored-entry))))
 
-(defn- item-id-set [entry]
-  (not-empty (set (keep :id (:items entry)))))
-
-(defn- holding
-  [current-cells ids]
-  (when ids
-    (some (fn [[ck e]] (when (= ids (item-id-set e)) ck)) current-cells)))
-
-(defn- taken-by-another?
-  [current-cells restored-cells k]
-  (when-let [ids (item-id-set (get current-cells k))]
-    (some (fn [[rk e]] (and (not= rk k) (map? e) (= ids (item-id-set e)))) restored-cells)))
-
-(defn- effect-source
-  [current-cells restored-cells k restored-entry]
-  (let [ids (item-id-set restored-entry)
-        here (get current-cells k)]
-    (or (when (and here (= ids (item-id-set here))) k)
-        (holding current-cells ids)
-        (when (and here (not (taken-by-another? current-cells restored-cells k))) k))))
-
 (defn- replaced?
-  [current-cells restored-cells k restored-entry]
-  (and (some? (get current-cells k))
-       (nil? (effect-source current-cells restored-cells k restored-entry))))
+  [state document-state id]
+  (let [current (get-in state [:chains :effect-chains])
+        restored (get-in document-state [:chains :effect-chains])
+        slot (grid/slot-in (get-in document-state [:grid :effects]) id)
+        now (get-in state [:grid :effects slot])]
+    (and (not (contains? current id))
+         (some? now)
+         (not= now id)
+         (contains? restored now))))
 
 (defn- restored-effect-active
-  [current-cells restored-cells k restored-entry]
-  (if-let [source (effect-source current-cells restored-cells k restored-entry)]
-    (boolean (:active? (get current-cells source)))
-    (boolean (and (replaced? current-cells restored-cells k restored-entry)
-                  (:active? restored-entry)))))
+  [state document-state id restored-entry]
+  (if-let [here (get-in state [:chains :effect-chains id])]
+    (boolean (:active? here))
+    (boolean (and (replaced? state document-state id) (:active? restored-entry)))))
 
 (defn effect-cell-sources
-  "{restored cell -> cell of state}: for each effect cell of
-   document-state, the current one whose on/off it takes (effect-source); one
-   without comes back off, or its own way when a move replaced it."
+  "{restored cell's key -> key of state's}: each effect cell of
+   document-state that state still has takes its own on/off; one without
+   comes back off, or its own way when a move replaced it."
   [state document-state]
-  (let [current-cells (get-in state [:chains :effect-chains])
-        restored-cells (get-in document-state [:chains :effect-chains])]
+  (let [current (get-in state [:chains :effect-chains])]
     (into {}
-          (keep (fn [[k entry]]
-                  (when-let [source (and (map? entry) (effect-source current-cells restored-cells k entry))]
-                    [k source])))
-          restored-cells)))
+          (keep (fn [[id entry]]
+                  (when (and (map? entry) (contains? current id))
+                    [(grid/fx-key id) (grid/fx-key id)])))
+          (get-in document-state [:chains :effect-chains]))))
 
 (defn replaced-effect-cells
-  "The effect cells of document-state a move had replaced in state: the
-   restore puts their content back on or off as the snapshot has it, and live
-   state returns them to their owner (vibes.refs/restore-fx)."
+  "The effect cells of document-state a move onto their slot deleted in
+   state: the restore puts their content back on or off as the snapshot has
+   it, and live state returns them to their owner (vibes.refs/restore-fx)."
   [state document-state]
-  (let [current-cells (get-in state [:chains :effect-chains])
-        restored-cells (get-in document-state [:chains :effect-chains])]
-    (into #{}
-          (keep (fn [[k entry]]
-                  (when (and (map? entry) (replaced? current-cells restored-cells k entry))
-                    k)))
-          restored-cells)))
+  (into #{}
+        (keep (fn [[id entry]]
+                (when (and (map? entry) (replaced? state document-state id))
+                  (grid/fx-key id))))
+        (get-in document-state [:chains :effect-chains])))
 
 (defn- graft-live-chains
-  [current-chains restored-chains]
-  (reduce-kv
-   (fn [acc domain entries]
-     (let [current-cells (get current-chains domain)]
-       (assoc acc domain
-              (reduce-kv (fn [m k entry]
-                           (let [grafted (graft-live-entry (get current-cells k) entry)]
-                             (assoc m k (if (and (= domain :effect-chains) (map? grafted))
-                                          (assoc grafted :active? (restored-effect-active current-cells entries k entry))
-                                          grafted))))
-                         entries
-                         entries))))
-   restored-chains
-   restored-chains))
+  [state document-state]
+  (let [current-chains (:chains state)]
+    (reduce-kv
+     (fn [acc domain entries]
+       (let [current-cells (get current-chains domain)]
+         (assoc acc domain
+                (reduce-kv (fn [m k entry]
+                             (let [grafted (graft-live-entry (get current-cells k) entry)]
+                               (assoc m k (if (and (= domain :effect-chains) (map? grafted))
+                                            (assoc grafted :active? (restored-effect-active state document-state k entry))
+                                            grafted))))
+                           entries
+                           entries))))
+     (:chains document-state)
+     (:chains document-state))))
 
 (defn restore-document
-  "state with the undoable content of document-state restored over it, keeping
-   live state (BPM, effect cells' :active?, live item fields), config prefs,
-   this machine's settings and runtime. :dirty? is the pipeline's to derive."
+  "state with document-state's undoable content restored, keeping live state
+   (BPM, effect cells' :active?, live item fields, an editor's empty cells:
+   grid/keep-empty), prefs, this machine's settings and runtime."
   [state document-state]
-  (let [{:keys [config grid projectors virtual-projectors zone-groups rig chains]} document-state
+  (let [{:keys [config grid projectors virtual-projectors zone-groups rig]} document-state
         restored-config (merge (:config state) (apply dissoc config prefs-config-keys))]
     (-> state
         (assoc :config restored-config)
         (assoc-in [:grid :column-targets] (:column-targets grid))
+        (assoc-in [:grid :cues] (:cues grid))
+        (assoc-in [:grid :effects] (:effects grid))
         (assoc :projectors projectors)
         (assoc :virtual-projectors virtual-projectors)
         (assoc :zone-groups zone-groups)
         (assoc :rig rig)
-        (assoc :chains (graft-live-chains (:chains state) chains)))))
+        (assoc :chains (graft-live-chains state document-state))
+        (grid/keep-empty state))))
 
 (defn restore-snapshot
   "state with snapshot's document restored and the rig's group copy brought

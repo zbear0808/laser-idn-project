@@ -24,11 +24,11 @@
 
 (deftest cue-window-title-test
   (doseq [what ["Reroute" "Steps"]]
-    (is (= (str what " — Cue A1 \"Beams\"") (common/cue-window-title what [0 0] "Beams")))
-    (is (= (str what " — Cue B3") (common/cue-window-title what [2 1] nil)))
-    (is (= (str what " — Cue B3") (common/cue-window-title what [2 1] "")) "an empty name is no name")
-    (is (= (str what " — Show \"Intro\"") (common/cue-window-title what [:show title-show-id] "Intro")))
-    (is (= (str what " — Show \"Untitled\"") (common/cue-window-title what [:show title-show-id] nil)))))
+    (is (= (str what " — Cue A1 \"Beams\"") (common/cue-window-title what [:cue title-show-id] [0 0] "Beams")))
+    (is (= (str what " — Cue B3") (common/cue-window-title what [:cue title-show-id] [2 1] nil)))
+    (is (= (str what " — Cue B3") (common/cue-window-title what [:cue title-show-id] [2 1] "")) "an empty name is no name")
+    (is (= (str what " — Show \"Intro\"") (common/cue-window-title what [:show title-show-id] nil "Intro")))
+    (is (= (str what " — Show \"Untitled\"") (common/cue-window-title what [:show title-show-id] nil nil)))))
 
 (deftest undo-redo-event-test
   (is (= :edit/undo (common/undo-redo-event {:code :z :shortcut? true})))

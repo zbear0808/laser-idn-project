@@ -76,8 +76,10 @@
   (and (string? path) (str/starts-with? path resource-folder)))
 
 (defn- cue-entries
-  [path cues]
-  (vec (for [[cell cue] (sort-by (fn [[[col row]]] [row col]) cues)]
+  [path cues layout]
+  (vec (for [[cell id] (sort-by (fn [[[col row]]] [row col]) layout)
+             :let [cue (get cues id)]
+             :when (map? cue)]
          {:kind :example-cue :path path :cell cell :cue cue
           :name (cell-file/cue-name cue)})))
 
@@ -92,11 +94,12 @@
 (defn- list-show
   [path resource-fn]
   (let [{:keys [id name]} (some #(when (= path (folder (:id %))) %) examples)
-        cues (some-> id (read-example resource-fn) (get-in ["content.edn" :chains :cue-chains]))]
+        contents (some-> id (read-example resource-fn))
+        cues (get-in contents ["content.edn" :chains :cue-chains])]
     (cond
       (nil? id) {:error (str path " isn't an example.")}
       (nil? cues) {:error (str "Couldn't read the example " name ".")}
-      :else {:entries (cue-entries path cues)})))
+      :else {:entries (cue-entries path cues (get-in contents ["project-metadata.edn" :grid :cues]))})))
 
 (defn list-folder
   "The file browser's listing of an example's folder: a show's cues, row by row, each

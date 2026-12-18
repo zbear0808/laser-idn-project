@@ -6,6 +6,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -187,8 +188,7 @@
   [effect]
   (let [[item-id fx-id] (repeatedly 2 random-uuid)]
     (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0]]
-                                        {:items [{:type :preset :id item-id :preset-id :circle :enabled? true
+                              (tg/with-cue [0 0] {:items [{:type :preset :id item-id :preset-id :circle :enabled? true
                                                   :params {:radius 0.5 :num-points 64}
                                                   :effects [{:id fx-id :effect-id (:id effect) :enabled? true
                                                              :params (effects/get-default-params (:id effect))}]}]})
@@ -272,7 +272,7 @@
 
 (defn- open-effect-chain-on!
   [e]
-  (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(effect-instance (:id e))]})
+  (events/write-state! tg/with-fx [0 0] {:active? false :items [(effect-instance (:id e))]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some-> (window-root "Effects Chain") host-editor))
   (ui/sync-fx!)

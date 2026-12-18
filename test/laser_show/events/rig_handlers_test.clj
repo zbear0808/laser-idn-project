@@ -10,6 +10,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (defn- rig-state []
@@ -235,7 +236,7 @@
       (assoc-in [:projectors :a :zone-groups] [:group-gfx])
       (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
       (assoc-in [:rig-file :group-copy] {:group-gfx {:id :group-gfx :name "Graphics" :color "#000000"}})
-      (assoc-in [:chains :cue-chains] {[0 0] {:items [] :target :graphics}
+      (tg/set-cues {[0 0] {:items [] :target :graphics}
                                        [1 0] {:items [] :target :auto.laser/d}})
       (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
                                             :hardware show-hardware :chains {} :pins {:a :a :d :d}})
@@ -295,11 +296,10 @@
         (is (false? (get-in adopted [:project :dirty?])))))
     (testing "Pin them to… and Send them to All: the show's, unsaved"
       (let [repinned (run s {:event/type :rig/repin :from :auto.laser/d :to :auto.laser/b})]
-        (is (= :auto.laser/b (get-in repinned [:chains :cue-chains [1 0] :target])))
+        (is (= :auto.laser/b (get-in repinned (tg/cue-path repinned [1 0] :target))))
         (is (= "Re-pin References" (last-label repinned)))
         (is (true? (get-in repinned [:project :dirty?]))))
-      (is (= :all (get-in (run s {:event/type :rig/repin :from :auto.laser/d :to :all})
-                          [:chains :cue-chains [1 0] :target]))))
+      (is (= :all (get-in (run s {:event/type :rig/repin :from :auto.laser/d :to :all}) (tg/cue-path (run s {:event/type :rig/repin :from :auto.laser/d :to :all}) [1 0] :target)))))
     (testing "Add them to this show"
       (let [added (run s {:event/type :rig/add-groups-to-show :group-ids [:group-gfx]})]
         (is (= "Graphics" (get-in added [:zone-groups :group-gfx :name])))
@@ -334,14 +334,14 @@
                  :params {:table {:auto/even :auto.laser/gone}}
                  :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:table {:auto.laser/gone :auto/center}}}]}}
         s (-> (rig-state)
-              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [reroute]})
+              (tg/with-fx [2 1] {:active? false :items [reroute]})
               (assoc-in [:rig-file :path] "/tmp/never-written/rig.edn")
               (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip"
                                                     :hardware hardware :chains {} :pins {:gone :gone}})
               (history/mark-clean))
         missing #(:missing-pins (rig-file/match-report % hardware {}))
-        fields (fn [st] [(get-in st [:chains :effect-chains [2 1] :items 0 :params])
-                         (get-in st [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes 0 :params])])
+        fields (fn [st] [(get-in st (tg/fx-path st [2 1] :items 0 :params))
+                         (get-in st (tg/fx-path st [2 1] :items 0 :keyframe-modulator :keyframes 0 :params))])
         effects (pipeline/event-effects s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
         repinned (:state effects)
         undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
@@ -353,7 +353,7 @@
       (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
       (is (true? (get-in repinned [:project :dirty?])))
       (is (nil? (:rig/write effects)))
-      (is (false? (get-in repinned [:chains :effect-chains [2 1] :active?])) "the cell stays off"))
+      (is (false? (get-in repinned (tg/fx-path repinned [2 1] :active?))) "the cell stays off"))
     (testing "Undo: the fields and the row as they were, and clean"
       (is (= (fields s) (fields undone)))
       (is (= (missing s) (missing undone)))
@@ -394,14 +394,13 @@
     (is (false? (get-in forgotten [:state :project :dirty?])) "the rig's: not unsaved")
     (is (some? (:rig/write forgotten)) "and the rig file follows")
     (testing "with cues pinned to it, the same choice a group's remove gives"
-      (let [pinned (assoc-in s [:chains :cue-chains [0 0]] {:items [] :target :auto.laser/c})
+      (let [pinned (tg/with-cue s [0 0] {:items [] :target :auto.laser/c})
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))
         (is (= :keep (:choice-value asked)))
         (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue is pinned to it."
                (:message asked)))
-        (is (= :auto.laser/b (get-in (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})
-                                     [:state :chains :cue-chains [0 0] :target])))))
+        (is (= :auto.laser/b (get-in (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) (tg/cue-path (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) [0 0] :target))))))
     (testing "called bare, or for a laser that isn't there: nothing"
       (let [bare (rig-state)]
         (is (identical? bare (handle bare {:event/type :rig/request-forget})))

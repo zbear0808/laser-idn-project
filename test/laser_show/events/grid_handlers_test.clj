@@ -1,10 +1,13 @@
 (ns laser-show.events.grid-handlers-test
   (:require
+   [laser-show.test-support.grid :as tg]
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]
    [clojure.tools.logging.test :as log-test]
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
+   [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.pipeline :as pipeline]
    [laser-show.state.history :as history]
    [laser-show.state.core :as state]
    [laser-show.subs :as subs]
@@ -17,19 +20,19 @@
 
 (def sample-state-empty
   "Empty grid state - clear out default cue chains from initial state."
-  (assoc-in base-state [:chains :cue-chains] {}))
+  (tg/set-cues base-state {}))
 
 (def sample-state-with-content
   "State with some cue chains populated."
   (-> base-state
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:preset-id :circle}]})
-      (assoc-in [:chains :cue-chains [1 1]] {:items [{:preset-id :wave}]})))
+      (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
+      (tg/with-cue [1 1] {:items [{:preset-id :wave}]})))
 
 (def sample-state-playing
   "State with active playback."
   (-> base-state
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:preset-id :circle}]})
-      (assoc-in [:playback :active-cell] [0 0])
+      (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
+      (assoc-in [:playback :active-cell] (tg/ck 0 0))
       (assoc-in [:playback :playing?] true)
       (assoc-in [:playback :trigger-time] 1000)))
 
@@ -41,9 +44,9 @@
            ["an empty cell moves nothing" sample-state-empty [5 5 6 6] false]]]
     (testing why
       (let [after (:state (grid/handle {:event/type :grid/move-cell :from-col fc :from-row fr :to-col tc :to-row tr :state state}))]
-        (is (nil? (get-in after [:chains :cue-chains [fc fr]])))
-        (is (= (get-in state [:chains :cue-chains [fc fr]]) (get-in after [:chains :cue-chains [tc tr]])))
-        (is (= (when (get-in state [:playback :active-cell]) [tc tr]) (get-in after [:playback :active-cell])))
+        (is (nil? (get-in after (tg/cue-path after [fc fr]))))
+        (is (= (get-in state (tg/cue-path state [fc fr])) (get-in after (tg/cue-path after [tc tr]))))
+        (is (= (get-in state [:playback :active-cell]) (get-in after [:playback :active-cell])) "what plays is named by its key, which a move keeps")
         (is (= (get-in state [:playback :playing?]) (get-in after [:playback :playing?])))
         (is (= moved? (boolean (history/derive-dirty state after))))))))
 
@@ -58,7 +61,7 @@
     (testing why
       (let [before (assoc-in state [:ui :clipboard] clip)
             after (:state (grid/handle {:event/type :grid/paste-cell :col 0 :row 0 :state before}))]
-        (is (= pasted (get-in after [:chains :cue-chains [0 0]])))
+        (is (= pasted (get-in after (tg/cue-path after [0 0]))))
         (is (= (some? pasted) (boolean (history/derive-dirty before after))))))))
 
 (deftest paste-cell-with-an-empty-slot-asks-for-the-system-clipboard-test
@@ -71,12 +74,12 @@
     (let [clip {:type :cue-chain :data {:items [{:preset-id :circle}]} :copied-at 1}
           result (grid/handle {:event/type :grid/paste-cell :col 0 :row 0
                                :state sample-state-empty :clipboard/system clip})]
-      (is (= {:items [{:preset-id :circle}]} (get-in result [:state :chains :cue-chains [0 0]])))
+      (is (= {:items [{:preset-id :circle}]} (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
       (is (= clip (get-in result [:state :ui :clipboard])))))
   (testing "the read brings nothing: the cell stays empty, and a notice says so"
     (let [result (grid/handle {:event/type :grid/paste-cell :col 0 :row 0
                                :state sample-state-empty :clipboard/system nil})]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
+      (is (nil? (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
       (is (= "Nothing to paste here" (get-in result [:state :ui :notice :text])))
       (is (false? (get-in result [:state :project :dirty?]))))))
 
@@ -87,10 +90,10 @@
 (deftest paste-refuses-timeline-clip-test
   (let [notice "Timeline shows live in the Shows tab. Paste it there with New Show from Cue."
         cell [1 1]
-        start (assoc-in sample-state-with-content [:chains :cue-chains cell] {:items [{:preset-id :wave}]})
+        start (tg/with-cue sample-state-with-content cell {:items [{:preset-id :wave}]})
         refused? (fn [why before result clip]
                    (let [after (:state result)]
-                     (is (= {:items [{:preset-id :wave}]} (get-in after [:chains :cue-chains cell])) (str why ": the cell is unchanged"))
+                     (is (= {:items [{:preset-id :wave}]} (get-in after (tg/cue-path after cell))) (str why ": the cell is unchanged"))
                      (is (identical? (:chains before) (:chains after)) (str why ": no chain changes"))
                      (is (= clip (get-in after [:ui :clipboard])) (str why ": the slot holds the clip"))
                      (is (= notice (get-in after [:ui :notice :text])) why)
@@ -129,7 +132,7 @@
                            :copied-at 1}))
             before start
             result (grid/handle {:event/type :grid/paste-cell :col 1 :row 1 :state before :clipboard/system clip})
-            pasted (get-in result [:state :chains :cue-chains cell])]
+            pasted (get-in (:state result) (tg/cue-path (:state result) cell))]
         (is (= :circle (get-in pasted [:items 0 :preset-id])))
         (is (not= i-id (get-in pasted [:items 0 :id])) "fresh ids")
         (is (= :graphics (:target pasted)) "with its target")
@@ -142,14 +145,13 @@
     (let [event {:event/type :grid/trigger-cell
                  :col 0
                  :row 0
-                 :state (assoc-in sample-state-empty [:chains :cue-chains [0 0]]
-                                  {:items [{:type :preset :preset-id :circle}]})
+                 :state (tg/with-cue sample-state-empty [0 0] {:items [{:type :preset :preset-id :circle}]})
                  :time 5000}
           result (grid/handle event)]
-      (is (= [0 0] (get-in result [:state :playback :active-cell])))
+      (is (= (tg/ck 0 0) (get-in result [:state :playback :active-cell])))
       (is (= [0 0] (get-in result [:state :grid :selected-cell])))
       (is (true? (get-in result [:state :playback :playing?])))
-      (is (uuid? (get-in result [:state :playback :active-cues [0 0] :run]))
+      (is (uuid? (get-in result [:state :playback :active-cues (tg/ck 0 0) :run]))
           "the cue's intent names a new run; the show clock starts it at its next tick"))))
 
 (deftest a-press-logs-nothing-at-info-test
@@ -157,8 +159,7 @@
     (grid/handle {:event/type :grid/trigger-cell
                   :col 0
                   :row 0
-                  :state (assoc-in sample-state-empty [:chains :cue-chains [0 0]]
-                                   {:items [{:type :preset :preset-id :circle}]})
+                  :state (tg/with-cue sample-state-empty [0 0] {:items [{:type :preset :preset-id :circle}]})
                   :time 5000})
     (is (seq (log-test/the-log)) "the press still logs, at DEBUG")
     (is (not-any? #(#{:info :warn :error :fatal} (:level %)) (log-test/the-log))
@@ -188,13 +189,13 @@
         circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
         click {:event/type :grid/trigger-cell :col 2 :row 1}
         playback-of (juxt :active-cues :active-cell :playing? (comp :cue :pulses))
-        s0 (assoc-in sample-state-empty [:chains :cue-chains A]
-                     {:items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]})
+        s0 (tg/with-cue sample-state-empty A {:items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]})
         s1 (through-pipeline s0 click)
-        run (get-in s1 [:playback :active-cues A :run])]
+        K (tg/key-at s0 A)
+        run (get-in s1 [:playback :active-cues K :run])]
     (testing "the cell holds a cue when the click is handled: it plays, under a new run, and pulses"
       (is (uuid? run))
-      (is (= [{A {:run run}} A true {:id 1}] (playback-of (:playback s1))))
+      (is (= [{K {:run run}} K true {:id 1}] (playback-of (:playback s1))))
       (is (= A (get-in s1 [:grid :selected-cell])))
       (is (= (edit-marks s0) (edit-marks s1)) "no undo step, and the unsaved flag as it was"))
     (testing "the same click again stops it"
@@ -202,13 +203,13 @@
         (is (= [{} nil false {:id 1}] (playback-of (:playback s2))))
         (is (= (edit-marks s0) (edit-marks s2)))))
     (testing "the cell is empty when the click is handled: it only selects the cell, and another cue plays on"
-      (let [playing (through-pipeline (assoc-in sample-state-empty [:chains :cue-chains [0 0]] {:items [circle]})
+      (let [playing (through-pipeline (tg/with-cue sample-state-empty [0 0] {:items [circle]})
                                       {:event/type :grid/trigger-cell :col 0 :row 0})
             s3 (through-pipeline playing click)]
         (is (= A (get-in s3 [:grid :selected-cell])))
-        (is (nil? (get-in s3 [:chains :cue-chains A])) "the cue stays gone")
+        (is (nil? (get-in s3 (tg/cue-path s3 A))) "the cue stays gone")
         (is (= (:playback playing) (:playback s3)) "no run, no pulse")
-        (is (some? (get-in s3 [:playback :active-cues [0 0]])) "the other cue plays on")
+        (is (some? (get-in s3 [:playback :active-cues (tg/ck 0 0)])) "the other cue plays on")
         (is (= (edit-marks playing) (edit-marks s3)) "no undo step, and the unsaved flag as it was")))))
 
 (deftest handle-grid-copy-cell-test
@@ -232,7 +233,7 @@
                  :row 0
                  :state sample-state-with-content}
           result (grid/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
+      (is (nil? (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest set-column-target-test
@@ -253,7 +254,7 @@
         cell {:items [{:id i-id :type :preset :preset-id :circle :effects [{:id e-id :effect-id :scale}]}]}
         result (grid/handle {:event/type :grid/paste-cell :col 1 :row 1
                              :state (assoc-in sample-state-empty [:ui :clipboard] {:type :cue-chain :data cell :copied-at 1})})
-        pasted (get-in result [:state :chains :cue-chains [1 1]])]
+        pasted (get-in (:state result) (tg/cue-path (:state result) [1 1]))]
     (is (= :circle (get-in pasted [:items 0 :preset-id])))
     (is (not= i-id (get-in pasted [:items 0 :id])))
     (is (not= e-id (get-in pasted [:items 0 :effects 0 :id])))
@@ -262,9 +263,45 @@
 (deftest copy-an-empty-cell-copies-nothing-test
   (let [state (assoc-in sample-state-with-content [:ui :clipboard] {:type :cue-chain :data {:items [{:preset-id :wave}]} :copied-at 1})]
     (doseq [[label s] [["no cell" state]
-                       ["a cell without items" (assoc-in state [:chains :cue-chains [2 2]] {:items []})]]]
+                       ["a cell without items" (tg/with-cue state [2 2] {:items []})]]]
       (is (= {:state s} (grid/handle {:event/type :grid/copy-cell :col 2 :row 2 :state s :time 9}))
           (str label ": the clipboard keeps what it had, and no OS write")))))
+
+(deftest move-onto-a-filled-cell-deletes-its-cue-test
+  (let [pad {:source :midi :channel 0 :note 37}
+        before (assoc-in sample-state-with-content [:config :input :trigger-map pad] {:type :trigger-cue :target (tg/ck 1 1)})
+        after (:state (grid/handle {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 1 :to-row 1 :state before}))]
+    (is (= (tg/ck 0 0) (tg/key-at after [1 1])) "the moved cue sits there, under its own id")
+    (is (nil? (get-in after [:chains :cue-chains (tg/cid 1 1)])) "the cue that was there is gone")
+    (is (= {} (get-in after [:config :input :trigger-map])) "its binding goes with it, and plays nothing")))
+
+(deftest every-new-cell-gets-an-id-of-its-own-test
+  (let [shown (persistent/default-show-state (build-initial-state))
+        clip {:type :cue-chain :data {:items [{:id (random-uuid) :type :preset :preset-id :circle}]} :copied-at 1}
+        fx-clip {:type :effects-cell :data {:items [{:id (random-uuid) :effect-id :scale :enabled? true}]} :copied-at 1}
+        made (reduce pipeline/run-event
+                     (-> shown (assoc-in [:ui :clipboard] clip) (tg/set-fxs {}))
+                     [{:event/type :cue-chain/open-editor :col 0 :row 4}
+                      {:event/type :cue-chain/add-preset :col 0 :row 4 :item-id :circle}
+                      {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}
+                      {:event/type :grid/paste-cell :col 1 :row 4}
+                      {:event/type :grid/paste-cell :col 2 :row 4}
+                      {:event/type :grid/copy-cell :col 0 :row 0}
+                      {:event/type :grid/paste-cell :col 3 :row 4}
+                      {:event/type :vibe/add-master}
+                      {:event/type :effects/new-reaction :col 1 :row 1 :kind :punch-size}])
+        made (pipeline/run-event (assoc-in made [:ui :clipboard] fx-clip) {:event/type :effects/paste-cell :col 3 :row 1})
+        ids (fn [state grid] (vals (get-in state [:grid grid])))
+        default-ids (set (ids shown :cues))]
+    (is (= 4 (- (count (ids made :cues)) (count default-ids))) "a new cue, two pastes of one clip and a paste of a copied cue")
+    (doseq [grid [:cues :effects]
+            :let [placed (ids made grid)]]
+      (is (apply distinct? placed) (str (name grid) ": no two cells share an id"))
+      (is (= (set placed) (set (keys (get-in made [:chains (if (= :cues grid) :cue-chains :effect-chains)]))))
+          (str (name grid) ": each id names one chain")))
+    (is (= 3 (count (ids made :effects))) "the Master, a reaction and a pasted cell")
+    (is (not-any? default-ids (remove #(= % (get-in shown [:grid :cues [0 0]])) (map (get-in made [:grid :cues]) [[0 4] [1 4] [2 4] [3 4]])))
+        "none takes a default cue's fixed id")))
 
 (def ^:private doc-id #uuid "d0000000-0000-4000-8000-000000000001")
 
@@ -273,7 +310,7 @@
 
 (def ^:private saved-show
   (-> sample-state-empty
-      (assoc-in [:chains :cue-chains] {[0 0] circle-cue [1 1] circle-cue})
+      (tg/set-cues {[0 0] circle-cue [1 1] circle-cue})
       (assoc-in [:project :current-file] "/shows/Club/Club.zip")
       (assoc-in [:project :document-id] doc-id)))
 
@@ -287,7 +324,7 @@
       (is (nil? (:cell-file/write result)))
       (is (re-find #"Save the show first" (get-in result [:state :ui :notice :text])))))
   (testing "a timeline cue isn't saved as a cue file: it couldn't load back"
-    (let [timeline (assoc-in saved-show [:chains :cue-chains [2 2]]
+    (let [timeline (tg/with-cue saved-show [2 2]
                              {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
           result (grid/handle {:event/type :grid/save-cue-to-project :col 2 :row 2 :state timeline})]
       (is (nil? (:cell-file/write result)))
@@ -304,7 +341,7 @@
                          {:entries [{:kind :example-cue :path "examples/waves-1/" :cell [3 0] :cue cue :name "Cue 01"}]})
         drop #(grid/handle (merge {:event/type :grid/drop-file :kind :example-cue :path "examples/waves-1/"
                                    :example-cell [3 0] :col 2 :row 1 :state listed} %))
-        loaded (get-in (drop {}) [:state :chains :cue-chains [2 1]])]
+        loaded (tg/cue-at (:state (drop {})) [2 1])]
     (is (= "Cue 01" (:name loaded)))
     (is (= :star (get-in loaded [:items 0 :preset-id])))
     (is (not= (get-in cue [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
@@ -322,7 +359,7 @@
     (is (= {:event/type :grid/cue-file-read :col 0 :row 0 :document-id doc-id} on-result))
     (testing "read: it replaces the cue there, with new ids, as one undoable edit"
       (let [after (:state (grid/handle (assoc on-result :cell cell :name "Tunnel" :state saved-show)))
-            loaded (get-in after [:chains :cue-chains [0 0]])]
+            loaded (tg/cue-at after [0 0])]
         (is (= :star (get-in loaded [:items 0 :preset-id])))
         (is (not= (get-in cell [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
         (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))
@@ -344,6 +381,6 @@
   (let [file {:sha "9f2c" :name "club.svg" :frames 1}
         after (:state (grid/handle {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id
                                     :item-id :ilda :params {:file file} :state saved-show}))
-        item (get-in after [:chains :cue-chains [2 1] :items 0])]
+        item (get-in (tg/cue-at after [2 1]) [:items 0])]
     (is (= [:ilda file] [(:preset-id item) (get-in item [:params :file])]))
     (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))

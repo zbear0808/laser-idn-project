@@ -26,7 +26,14 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:column-targets {}}},
+  :grid
+  {:column-targets {},
+   :effects {},
+   :cues
+   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+    [3 0] #uuid "63756500-0000-0000-0000-000000000bb8"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -81,7 +88,7 @@
  "content.edn"
  {:chains
   {:cue-chains
-   {[0 0]
+   {#uuid "63756500-0000-0000-0000-000000000000"
     {:name "Beat",
      :editor-type :timeline,
      :tracks
@@ -180,7 +187,7 @@
          :effects [],
          :target :auto/even}]}],
      :target :auto/center},
-    [1 0]
+    #uuid "63756500-0000-0000-0000-0000000003e8"
     {:name "Old flat tracks",
      :editor-type :timeline,
      :tracks
@@ -221,7 +228,7 @@
        :id "p3",
        :effects [],
        :track-id "pv"}]},
-    [2 0]
+    #uuid "63756500-0000-0000-0000-0000000007d0"
     {:name "A loop",
      :editor-type :timeline,
      :loop {:enabled? true, :start 0.0, :duration 4.0},
@@ -257,7 +264,7 @@
        :id "lc3",
        :effects [],
        :track-id "l2"}]},
-    [3 0]
+    #uuid "63756500-0000-0000-0000-000000000bb8"
     {:name "A plain cue with tracks",
      :tracks
      [{:id "x1", :type :track, :name "Graphics", :target :graphics}],

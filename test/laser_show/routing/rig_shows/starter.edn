@@ -20,33 +20,53 @@
     {:vibe-1
      {:color "#4A90D9",
       :hit
-      {:cells [[0 0] [1 0] [2 0] [3 0]],
+      {:cells
+       [[:cue #uuid "63756500-0000-0000-0000-000000000000"]
+        [:cue #uuid "63756500-0000-0000-0000-0000000003e8"]
+        [:cue #uuid "63756500-0000-0000-0000-0000000007d0"]
+        [:cue #uuid "63756500-0000-0000-0000-000000000bb8"]],
        :select :shuffle,
        :mode :decay,
        :beats 1.0},
       :allow-audience? false,
       :name "Shapes",
-      :flash {:cue [6 0], :fx [], :solo? true},
+      :flash
+      {:cue [:cue #uuid "63756500-0000-0000-0000-000000001770"],
+       :fx [],
+       :solo? true},
+     ,
       :id :vibe-1,
       :bed nil,
       :fx [],
       :accent
-      {:cells [[4 0]], :select :shuffle, :mode :decay, :beats 2.0}},
+      {:cells [[:cue #uuid "63756500-0000-0000-0000-000000000fa0"]],
+       :select :shuffle,
+       :mode :decay,
+       :beats 2.0}},
      :vibe-2
      {:color "#9B59B6",
       :hit
-      {:cells [[5 0] [7 0]],
+      {:cells
+       [[:cue #uuid "63756500-0000-0000-0000-000000001388"]
+        [:cue #uuid "63756500-0000-0000-0000-000000001b58"]],
        :select :shuffle,
        :mode :decay,
        :beats 1.0},
       :allow-audience? false,
       :name "Lines",
-      :flash {:cue [4 0], :fx [], :solo? true},
+      :flash
+      {:cue [:cue #uuid "63756500-0000-0000-0000-000000000fa0"],
+       :fx [],
+       :solo? true},
+     ,
       :id :vibe-2,
       :bed nil,
       :fx [],
       :accent
-      {:cells [[6 0]], :select :shuffle, :mode :decay, :beats 2.0}}},
+      {:cells [[:cue #uuid "63756500-0000-0000-0000-000000001770"]],
+       :select :shuffle,
+       :mode :decay,
+       :beats 2.0}}},
     :settings
     {:quick-tap-ms 150,
      :lock-hold-ms 600,
@@ -55,7 +75,18 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:column-targets {}}},
+  :grid
+  {:column-targets {},
+   :cues
+   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+    [3 0] #uuid "63756500-0000-0000-0000-000000000bb8",
+    [4 0] #uuid "63756500-0000-0000-0000-000000000fa0",
+    [5 0] #uuid "63756500-0000-0000-0000-000000001388",
+    [6 0] #uuid "63756500-0000-0000-0000-000000001770",
+    [7 0] #uuid "63756500-0000-0000-0000-000000001b58"},
+   :effects {[0 3] #uuid "66780000-0000-0000-0000-000000000003"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -122,7 +153,7 @@
  "content.edn"
  {:chains
   {:cue-chains
-   {[0 0]
+   {#uuid "63756500-0000-0000-0000-000000000000"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000000",
@@ -130,7 +161,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [1 0]
+    #uuid "63756500-0000-0000-0000-0000000003e8"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000001",
@@ -138,7 +169,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [2 0]
+    #uuid "63756500-0000-0000-0000-0000000007d0"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000002",
@@ -146,7 +177,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [3 0]
+    #uuid "63756500-0000-0000-0000-000000000bb8"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000003",
@@ -154,7 +185,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [4 0]
+    #uuid "63756500-0000-0000-0000-000000000fa0"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000004",
@@ -162,7 +193,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [5 0]
+    #uuid "63756500-0000-0000-0000-000000001388"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000005",
@@ -170,7 +201,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [6 0]
+    #uuid "63756500-0000-0000-0000-000000001770"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000006",
@@ -178,7 +209,7 @@
        :params {},
        :effects [],
        :enabled? true}]},
-    [7 0]
+    #uuid "63756500-0000-0000-0000-000000001b58"
     {:items
      [{:type :preset,
        :id #uuid "00000000-0000-4000-8000-000000000007",
@@ -188,7 +219,7 @@
        :enabled? true}]}},
    :shows {},
    :effect-chains
-   {[0 3]
+   {#uuid "66780000-0000-0000-0000-000000000003"
     {:name "Master",
      :active? true,
      :items

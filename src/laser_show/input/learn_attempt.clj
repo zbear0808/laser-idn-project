@@ -4,7 +4,8 @@
    Settings can identify a source now. Pure reads, for views and
    subscriptions as well as handlers/input.clj, which writes the attempt;
    laser-show.input.learn runs its listener."
-  (:require [laser-show.input.status :as status]))
+  (:require [laser-show.input.status :as status]
+            [laser-show.state.grid :as grid]))
 
 (def ^:private binding-owners
   #{:binding :trigger-editor :learn-all})
@@ -55,13 +56,33 @@
     (when (and (= :settings (:owner attempt)) (= source (:source attempt)))
       (:learn-id attempt))))
 
+(def ^:private action-grid
+  {:trigger-cue :cues :trigger-effect :effects})
+
+(defn cell-target
+  "{:type action-type :target} for the cell at [col row] (:trigger-cue or
+   :trigger-effect): its key, or the slot while it is empty, which a learn's
+   start resolves to a key (resolved-target)."
+  [state action-type col row]
+  {:type action-type
+   :target (or (grid/key-at state (action-grid action-type) [col row]) [col row])})
+
+(defn resolved-target
+  "[state target-action] with a cell target that is a slot given the key of
+   the cell there, an empty one placed for it when there is none."
+  [state {:keys [type target] :as target-action}]
+  (if-let [grid (and (grid/slot? target) (action-grid type))]
+    (let [[state k] (grid/ensure-at state grid target)]
+      [state (assoc target-action :target k)])
+    [state target-action]))
+
 (defn editor-cell
-  "The cell the trigger editor is open on, as a target ({:type
-   :trigger-cue|:trigger-effect :target [col row]}), or nil."
+  "The cell the trigger editor is open on, as a target (cell-target), or
+   nil."
   [state]
   (let [{:keys [open? col row cell-mode]} (get-in state [:ui :dialogs :trigger-editor])]
     (when (and open? (some? col) (some? row))
-      {:type (if (= :effects cell-mode) :trigger-effect :trigger-cue) :target [col row]})))
+      (cell-target state (if (= :effects cell-mode) :trigger-effect :trigger-cue) col row))))
 
 (defn cell-behavior
   "The behaviour the trigger editor shows for cell target: the waiting

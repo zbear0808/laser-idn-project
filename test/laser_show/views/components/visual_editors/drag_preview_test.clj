@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.drag-preview-test
   "A visual editor's drag preview is what its event's handler stores: the
-   canvas draws the drag at once (editor-fps B2), and the value it shows is
+   canvas draws the drag at once, and the value it shows is
    the value the edit commits. Each canvas's on-drag is called as
    interactive-canvas would, then its :dispatch runs through the event
    pipeline."
@@ -8,6 +8,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
@@ -28,17 +29,17 @@
 (defn- state-with
   [effect]
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :effect-chains [0 0]] {:active? true :items [(assoc effect :id fx-id :enabled? true)]})
+      (tg/with-fx [0 0] {:active? true :items [(assoc effect :id fx-id :enabled? true)]})
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
 
 (defn- stored
   [state event]
   (let [s (:state (events/handle-event-pipeline (assoc event :state state :time 1000)) state)]
-    (get-in s [:chains :effect-chains [0 0] :items 0])))
+    (get-in s (tg/fx-path s [0 0] :items 0))))
 
 (def ^:private address
-  {:domain :effect-chains :entity-key [0 0] :effect-path [0] :effect-instance-id fx-id})
+  {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0] :effect-instance-id fx-id})
 
 (defn- drag
   [{:keys [on-press on-drag value]} press-at drag-to]

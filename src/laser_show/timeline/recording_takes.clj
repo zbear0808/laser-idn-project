@@ -25,7 +25,7 @@
 (def ^:private vibe-change-length 0.0625)
 
 (defn- voice-name [entry cue]
-  (let [[col row] (:cell entry)]
+  (let [[col row] (:slot entry)]
     (str (or (:vibe-name entry) "Vibe") " · " (u/cell-name (:name cue) col row))))
 
 (defn- copyable?
@@ -66,7 +66,7 @@
     :press (assoc-in carry [:press role] (select-keys e [:src :vibe]))
     :release (update carry :press dissoc role)
     :blackout (assoc carry :dark? (boolean on?))
-    :fx-on (assoc-in carry [:look (:cell e)] (select-keys e [:by :chain :vibe :vibe-name]))
+    :fx-on (assoc-in carry [:look (:cell e)] (select-keys e [:by :chain :label :vibe :vibe-name]))
     :fx-off (update carry :look dissoc (:cell e))
     carry))
 
@@ -75,8 +75,8 @@
   (double (or (get stamps (:cause entry)) b)))
 
 (defn- look-change
-  [beat {:keys [cell by chain vibe vibe-name]}]
-  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by by
+  [beat {:keys [cell by chain label vibe vibe-name]}]
+  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain) :label label}} :by by
    :vibe vibe :vibe-name vibe-name})
 
 (defn- fold-start
@@ -126,7 +126,7 @@
                       (> b (double d)) (emit {:piece :blackout :start (double d) :end b}))
                     acc))
       :fx-on (-> (emit acc {:piece :look :beat (cause-beat stamps entry b) :entry entry :on? true})
-                 (assoc-in [:look cell] (select-keys entry [:by :chain :vibe :vibe-name])))
+                 (assoc-in [:look cell] (select-keys entry [:by :chain :label :vibe :vibe-name])))
       :fx-off (-> (emit acc {:piece :look :beat (cause-beat stamps entry b) :entry entry :on? false})
                   (update :look dissoc cell))
       acc)))
@@ -310,8 +310,8 @@
   8.0)
 
 (defn- sp-look-info
-  [cell {:keys [chain vibe-name]}]
-  {:name (replay/fx-name vibe-name (:name chain) cell)
+  [{:keys [chain label vibe-name]}]
+  {:name (replay/fx-name vibe-name (:name chain) label)
    :effects (replay/look-effects (:items chain))})
 
 (defn- sp-add
@@ -360,14 +360,14 @@
     :blackout (sp-add acc {:type :blackout :role :blackout :timeline/start start
                            :timeline/duration (- (double end) (double start))})
     :look (let [cell (:cell entry)]
-            (update acc :pending conj (if on? {:beat beat :on {cell (sp-look-info cell entry)}} {:beat beat :off #{cell}})))))
+            (update acc :pending conj (if on? {:beat beat :on {cell (sp-look-info entry)}} {:beat beat :off #{cell}})))))
 
 (defn- sp-start
   [carry s offsets]
   (let [s (double s)]
     (assoc (fold-start carry s offsets)
            :max s
-           :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info cell e) :start s)])) (:look carry))
+           :fx (into {} (map (fn [[cell e]] [cell (assoc (sp-look-info e) :start s)])) (:look carry))
            :pending []
            :short []
            :long [])))

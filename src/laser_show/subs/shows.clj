@@ -150,7 +150,7 @@
   [state]
   (->> (ex/active-cues state)
        (keep (fn [[k intent]] (when (and (shows/play-key? k) (:chasing? intent)) k)))
-       (sort shows/key-order)
+       (sort (shows/key-order state))
        first
        shows/key-show-id))
 
@@ -193,14 +193,13 @@
         (when (some? manual) (with manual :manual :stopped)))))
 
 (defn playing-shows
-  "The shows that play, [{:show-id :title}] (\"Untitled\" without one), in
-   shows/key-order: by hand, by a trigger or by timecode. None while Stop
-   holds them, as playing-cues."
+  "The shows that play, [{:show-id :title}] (\"Untitled\" without one), by
+   id. None while Stop holds them, as playing-cues."
   [context]
   (if (fx/sub-ctx context subs/playing?)
     (->> (fx/sub-ctx context subs/active-cue-cells)
          (filter shows/play-key?)
-         (sort shows/key-order)
+         (sort-by (comp str shows/key-show-id))
          (keep (fn [k]
                  (let [id (shows/key-show-id k)]
                    (when-let [show (fx/sub-ctx context subs/show-cue id)]

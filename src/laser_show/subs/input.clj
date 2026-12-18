@@ -22,7 +22,7 @@
   (:target (fx/sub-ctx context binding-learn)))
 
 (defn learn-for-target
-  "The learn waiting for target ({:type :trigger-cue :target [0 0]},
+  "The learn waiting for target ({:type :trigger-cue :target [:cue id]},
    {:type :vibe :role :hit}, ...) as its Cancel names it: {:learn-id
    :document-id}, or nil."
   [context target]
@@ -100,11 +100,18 @@
   [context target]
   (fx/sub-val context learn-attempt/cell-behavior target))
 
+(defn cell-target
+  "The learn target of the cell at [col row] for action-type
+   (learn-attempt/cell-target): the cell's key, or the slot while it is
+   empty."
+  [context action-type col row]
+  (fx/sub-val context learn-attempt/cell-target action-type col row))
+
 (def ^:private cell-action-types
   #{:trigger-cue :trigger-effect})
 
 (defn cell-trigger-targets
-  "The grid cells an input triggers, #{[action-type [col row]]}, from every
+  "The grid cells an input triggers, #{[action-type key]}, from every
    :trigger-cue or :trigger-effect binding. Both grids share it; each cell
    reads its own entry (cell-has-trigger?) for its ⚡."
   [context]
@@ -118,14 +125,15 @@
    (cell-trigger-targets)? true or false, so another cell's bindings
    changing, or a binding's :behavior, leaves it be."
   [context action-type col row]
-  (contains? (fx/sub-ctx context cell-trigger-targets) [action-type [col row]]))
+  (let [{:keys [target]} (fx/sub-ctx context cell-target action-type col row)]
+    (contains? (fx/sub-ctx context cell-trigger-targets) [action-type target])))
 
 (defn cell-learning?
   "Is a learn waiting for the input of the cell [col row] of action-type's
    grid (input-learning-target)? true or false: a learn for anything else,
    or none, is false, so one starting or ending leaves the other cells be."
   [context action-type col row]
-  (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
+  (= (fx/sub-ctx context cell-target action-type col row) (fx/sub-ctx context input-learning-target)))
 
 (defn tempo-followed?
   "Does Link sync or MIDI Clock set the BPM?

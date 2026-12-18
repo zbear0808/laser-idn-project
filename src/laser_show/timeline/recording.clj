@@ -9,6 +9,7 @@
             [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -117,17 +118,17 @@
 
 (defn voice-entry
   "What a voice-start entry says of voice v's {:cell :run :mode} in state:
-   the cue as it is now (a reference), its resolved target (never nil)
-   and the vibe it played for."
+   the cue as it is now (a reference) and its slot, its resolved target
+   (never nil) and the vibe it played for."
   [state v {:keys [cell run mode]}]
-  (let [cue (get-in state [:chains :cue-chains cell])
+  (let [cue (grid/chain state cell)
         current (get-in state [:vibe-runtime :current])]
-    (cond-> {:kind :voice-start :voice v :role (if (= :bed v) :vibe v) :cell cell :run run
+    (cond-> {:kind :voice-start :voice v :role (if (= :bed v) :vibe v) :cell cell :slot (grid/slot-of state cell) :run run
              :vibe current :vibe-name (vibe-name state current)
              :allow-audience? (boolean (get-in state [:config :vibes :library current :allow-audience?]))
              :cue cue
              :target (:target (targets/cue-fallback (:target cue)
-                                                    (get-in state [:grid :column-targets (first cell)])
+                                                    (get-in state [:grid :column-targets (grid/column state cell)])
                                                     (get-in state [:config :default-target])))}
       mode (assoc :mode mode))))
 
@@ -144,7 +145,7 @@
   "{cell :flash|:set} of the look cells the vibes have on in state."
   [state]
   (let [vr (:vibe-runtime state)
-        on? #(true? (get-in state [:chains :effect-chains % :active?]))]
+        on? #(true? (:active? (grid/chain state %)))]
     (merge (into {} (comp (filter on?) (map #(vector % :flash))) (get-in vr [:voices :flash :fx-on]))
            (into {} (comp (filter on?) (map #(vector % :set))) (:fx-on vr)))))
 
@@ -153,7 +154,7 @@
   (let [current (get-in state [:vibe-runtime :current])]
     (into {}
           (map (fn [[cell by]]
-                 [cell {:by by :chain (get-in state [:chains :effect-chains cell])
+                 [cell {:by by :chain (grid/chain state cell) :label (grid/label state cell)
                         :vibe current :vibe-name (vibe-name state current)}]))
           (look-set state))))
 
@@ -595,7 +596,7 @@
 
 (defn- fader-value [state sess faders slot]
   (let [v (double (or (get faders slot) 0.0))]
-    (if (and (= :slider-1 slot) (not (true? (-> state :chains :effect-chains (get (:master-cell sess)) :active?))))
+    (if (and (= :slider-1 slot) (not (true? (:active? (grid/chain state (:master-cell sess))))))
       1.0
       v)))
 

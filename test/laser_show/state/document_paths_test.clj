@@ -7,14 +7,15 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]))
 
 (deftest project-zip-mapping-test
   (is (= {:project-metadata
           {:paths [{:path [:config] :owner :show :merge-defaults? true
                     :keys [:preview :input :cue :default-target :vibes]}
                    {:path [:timing] :owner :show :keys [:bpm]}
-                   {:path [:grid] :owner :show :keys [:column-targets]}]}
+                   {:path [:grid] :owner :show :keys [:column-targets :cues :effects]}]}
           :hardware
           {:paths [{:path [:projectors] :owner :rig}
                    {:path [:virtual-projectors] :owner :rig}
@@ -37,27 +38,29 @@
 (def ^:private every-root
   {:config {:vibes {:order [:v1]} :preview {:on? true} :osc {:port 9001} :extra 1}
    :timing {:bpm 128.0 :beat-index 3}
-   :grid {:column-targets {0 :left} :selected-cell [1 1]}
+   :grid {:column-targets {0 :left} :cues {[0 0] (tg/cid 0 0)} :effects {[0 3] (tg/fid 0 3)} :selected-cell [1 1]}
    :projectors {:p {:name "P"}}
    :virtual-projectors {:v {:name "V"}}
    :zone-groups {:g {:name "G"}}
    :rig {:order [:p]}
-   :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
+   :chains {:cue-chains {(tg/cid 0 0) {:items [{:preset-id :circle}]}} :shows {}
+            :effect-chains {(tg/fid 0 3) {:items [{:effect-id :scale}] :active? true}} :projector-effects {} :other {:x 1}}
    :playback {:active-cues {}}})
 
 (deftest undo-document-test
   (testing "what the undo document takes of each root"
     (is (= {:config {:preview {:on? true} :input nil :cue nil :default-target nil :vibes {:order [:v1]}}
             :timing {:bpm 128.0}
-            :grid {:column-targets {0 :left}}
+            :grid {:column-targets {0 :left} :cues {[0 0] (tg/cid 0 0)} :effects {[0 3] (tg/fid 0 3)}}
             :projectors {:p {:name "P"}}
             :virtual-projectors {:v {:name "V"}}
             :zone-groups {:g {:name "G"}}
             :rig {:order [:p]}
-            :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
+            :chains {:cue-chains {(tg/cid 0 0) {:items [{:preset-id :circle}]}} :shows {}
+                     :effect-chains {(tg/fid 0 3) {:items [{:effect-id :scale}] :active? true}} :projector-effects {} :other {:x 1}}}
            (history/extract-document-state every-root)))
     (is (= {:config {:preview nil :input nil :cue nil :default-target nil :vibes nil}
-            :timing {:bpm nil} :grid {:column-targets nil}
+            :timing {:bpm nil} :grid {:column-targets nil :cues nil :effects nil}
             :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
             :chains nil}
            (history/extract-document-state {}))
@@ -72,7 +75,7 @@
 (deftest undoable-and-unsaved-test
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:projectors :p] {:name "P"})
-              (assoc-in [:chains :effect-chains [0 0]] {:items [{:effect-id :scale :id 1}] :active? false}))
+              (tg/with-fx [0 0] {:items [{:effect-id :scale :id 1}] :active? false}))
         doc history/extract-document-state]
     (doseq [[path v undoable? unsaved?]
             [[[:config :vibes :order] [:v9] true true]
@@ -86,10 +89,10 @@
              [[:virtual-projectors :v] {:name "V"} true false]
              [[:zone-groups :g] {:name "G"} true true]
              [[:rig :middle] :both true false]
-             [[:chains :cue-chains [0 0]] {:items []} true true]
+             [[:chains :cue-chains (tg/cid 0 0)] {:items []} true true]
              [[:chains :shows :s] {:tracks []} true true]
-             [[:chains :effect-chains [0 0] :active?] true false false]
-             [[:chains :effect-chains [0 1]] {:items []} true true]
+             [[:chains :effect-chains (tg/fid 0 0) :active?] true false false]
+             [[:chains :effect-chains (tg/fid 0 1)] {:items []} true true]
              [[:chains :projector-effects :p] {:items []} true false]]]
       (let [edited (assoc-in s path v)]
         (is (= [undoable? unsaved?]

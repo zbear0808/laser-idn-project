@@ -8,6 +8,7 @@
             [clojure.walk :as cwalk]
             [laser-show.animation.presets :as presets]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes])
@@ -43,7 +44,7 @@
       2 (assoc base :type :press :role (pick rnd [:hit :vibe :flash]) :press {:src :input} :recorded rec :timeline/duration 0.25
                :timeline/start (if (.nextBoolean rnd) (double s) start))
       3 (assoc base :type :fx :effects [{:id (fresh-id rnd) :effect-id :scale :enabled? true :params {:x-scale 0.9 :y-scale 0.9}}]
-               :fx/cell [4 1] :fx/beat-offset 0.0 :recorded (assoc rec :vibe :v :by (pick rnd [:set :flash]))
+               :fx/cell (tg/fk 4 1) :fx/beat-offset 0.0 :recorded (assoc rec :vibe :v :by (pick rnd [:set :flash]))
                :timeline/start (if (.nextBoolean rnd) (double s) start))
       4 (assoc base :type :automation :slot (pick rnd [:slider-1 :slider-2]) :points [[0.0 1.0] [2.0 0.5]] :recorded rec)
       5 (assoc base :type :blackout :recorded rec))))

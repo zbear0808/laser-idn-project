@@ -1,7 +1,8 @@
 (ns laser-show.views.vibes-desc-test
   "The Vibes tab's lint count and rows as descriptions; no vibe mark on the Grid or
    Effects tabs' cells; the tap menus' headers and entries."
-  (:require [clojure.string :as str]
+  (:require [laser-show.test-support.grid :as tg]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.tabs.vibes :as vibes-tab]))
@@ -30,10 +31,9 @@
 (deftest grid-and-effects-tabs-show-no-vibe-marks-test
   (let [vibe-text? #(re-find #"(?i)vibe|\bHIT\b|ACCENT|FLASH|\bBED\b|Shapes|Lines" %)
         s (-> (desc/starter-state)
-              (assoc-in [:chains :effect-chains [1 0]]
-                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
+              (tg/with-fx [1 0] {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
               (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 0]])
-              (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1]))]
+              (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1)))]
     (testing "the Grid tab: cells in vibes (A1 in Shapes' HIT, A7 its FLASH cue, A5 in both vibes) look and read as any cell"
       (let [tree (desc/main-window s :grid)]
         (is (some? (desc/by-id tree "grid-cell-0-0")))
@@ -70,14 +70,22 @@
     (is (= :accent (vibes-tab/tab-slot cue :accent :flash-fx)))))
 
 (deftest tab-text-test
-  (is (= "HIT 4" (vibes-tab/tab-text {:hit {:cells [[0 0] [1 0] [2 0] [3 0]]}} :hit)))
-  (is (= "ACCENT 0" (vibes-tab/tab-text {:accent {:cells []}} :accent)))
-  (is (= "FLASH A6" (vibes-tab/tab-text {:flash {:cue [5 0] :fx []}} :flash)))
-  (is (= "FLASH 2 fx" (vibes-tab/tab-text {:flash {:cue nil :fx [[0 3] [1 3]]}} :flash)))
-  (is (= "FLASH A6 + 1 fx" (vibes-tab/tab-text {:flash {:cue [5 0] :fx [[0 3]]}} :flash)))
-  (is (= "FLASH –" (vibes-tab/tab-text {:flash {:cue nil :fx []}} :flash)))
-  (is (= "BACKGROUND –" (vibes-tab/tab-text {:bed nil :fx []} :background)))
-  (is (= "BACKGROUND B1 + 2 fx" (vibes-tab/tab-text {:bed [0 1] :fx [[0 3] [1 3]]} :background))))
+  (let [a6 [:cue #uuid "00000000-0000-0000-0000-0000000000a6"]
+        b1 [:cue #uuid "00000000-0000-0000-0000-0000000000b1"]
+        fx-a [:fx #uuid "00000000-0000-0000-0000-00000000000a"]
+        fx-b [:fx #uuid "00000000-0000-0000-0000-00000000000b"]
+        cell-name {a6 "A6" b1 "B1"}
+        text #(vibes-tab/tab-text %1 %2 cell-name)]
+    (is (= "HIT 4" (text {:hit {:cells [a6 b1 fx-a fx-b]}} :hit)))
+    (is (= "ACCENT 0" (text {:accent {:cells []}} :accent)))
+    (is (= "FLASH A6" (text {:flash {:cue a6 :fx []}} :flash)))
+    (is (= "FLASH 2 fx" (text {:flash {:cue nil :fx [fx-a fx-b]}} :flash)))
+    (is (= "FLASH A6 + 1 fx" (text {:flash {:cue a6 :fx [fx-a]}} :flash)))
+    (is (= "FLASH –" (text {:flash {:cue nil :fx []}} :flash)))
+    (is (= "FLASH –" (text {:flash {:cue [:cue #uuid "00000000-0000-0000-0000-0000000000ff"] :fx []}} :flash))
+        "a cue placed nowhere names no cell")
+    (is (= "BACKGROUND –" (text {:bed nil :fx []} :background)))
+    (is (= "BACKGROUND B1 + 2 fx" (text {:bed b1 :fx [fx-a fx-b]} :background)))))
 
 (deftest length-text-test
   (is (= "for 1 beat" (vibes-tab/length-text {:mode :decay :beats 1.0})))

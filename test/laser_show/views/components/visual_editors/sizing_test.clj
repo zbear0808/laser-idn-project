@@ -8,6 +8,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
@@ -167,7 +168,7 @@
 (deftest only-full-titles-the-parameters-test
   (doseq [[size title?] [[:full true] [nil false] [:compact false]]]
     (testing (str size)
-      (let [d (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key [0 0] :effect-path [0]
+      (let [d (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                                                      :effect {:id (random-uuid) :effect-id :rotation :params {:angle 0.0}}
                                                      :effect-def (effects/get-effect :rotation)
                                                      :dialog-data {} :size size})]

@@ -75,15 +75,15 @@
   (and (cue-chains/timeline-cue? cue) (contains? #{:mtc :djlink} (:timeline/chase cue))))
 
 (defn start-cue
-  "active-cues with the cue at [col row] started as a new run (opts :run, :decay-beats,
-   :hold?, :dark?, :resume? as cue-timing/activate-cue's) and, unless :dark?, a :cue pulse; a
-   timeline from its top, one following MIDI timecode not at all."
-  ([state col row] (start-cue state col row {}))
-  ([state col row {:keys [decay-beats hold? run dark? resume?]}]
-   (let [cue (get-in state [:chains :cue-chains [col row]])]
+  "active-cues with the cue under playback key k started as a new run (opts as
+   cue-timing/activate-cue's) and, unless :dark?, a :cue pulse; a timeline
+   from its top, one following timecode not at all."
+  ([state k] (start-cue state k {}))
+  ([state k {:keys [decay-beats hold? run dark? resume?]}]
+   (let [cue (shows/cue-at state k)]
      (if (chases? cue)
        state
-       (cond-> (update state :playback cue-timing/activate-cue [col row] (or run (random-uuid))
+       (cond-> (update state :playback cue-timing/activate-cue k (or run (random-uuid))
                        {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
                         :decay-beats decay-beats :hold? hold? :dark? dark? :resume? resume?})
          (not dark?) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))

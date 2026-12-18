@@ -28,13 +28,13 @@
 
 (defn cue-window-title
   "\"Steps — Cue A1 \"Beams\"\": what the window edits (\"Steps\", \"Reroute\"), the
-   cue under playback key cue-key and its name; a show's key gives \"… — Show
-   \"Intro\"\"."
-  [what cue-key cue-name]
+   cue under playback key cue-key at slot [col row] (\"?\" placed nowhere) and its
+   name; a show's key gives \"… — Show \"Intro\"\"."
+  [what cue-key slot cue-name]
   (if (shows/play-key? cue-key)
     (str what " — Show \"" (shows/title {:name cue-name}) "\"")
-    (let [[col row] cue-key]
-      (str what " — Cue " (u/cell-label col row)
+    (let [[col row] slot]
+      (str what " — Cue " (if slot (u/cell-label col row) "?")
            (when (seq cue-name) (str " \"" cue-name "\""))))))
 
 (defn close-button

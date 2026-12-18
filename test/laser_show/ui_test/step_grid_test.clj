@@ -8,6 +8,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -26,10 +27,11 @@
 (def ^:private B :auto/right)
 (def ^:private C :auto/center)
 
-(def ^:private a1 [0 0])
-(def ^:private b1 [1 0])
+(def ^:private a1 (tg/ck 0 0))
+(def ^:private b1 (tg/ck 1 0))
 
-(defn- steps-of [k] (get-in (state/get-raw-state) [:chains :cue-chains k :target-steps]))
+(defn- cue-field [k & ks] (let [s (state/get-raw-state)] (get-in s (apply tg/cue-path s k ks))))
+(defn- steps-of [k] (cue-field k :target-steps))
 (defn- cue-params [] (steps-of a1))
 (defn- steps [] (:steps (cue-params)))
 
@@ -43,9 +45,9 @@
   ([] (grid-on-a1! {}))
   ([extra]
    (events/write-state! #(-> %
-                             (assoc-in [:chains :cue-chains a1 :name] "Beams")
-                             (update-in [:chains :cue-chains a1] dissoc :target)
-                             (assoc-in [:chains :cue-chains a1 :target-steps] (merge new-steps extra))))))
+                             (tg/assoc-cue-in a1 [:name] "Beams")
+                             (tg/update-cue-in a1 [] dissoc :target)
+                             (tg/assoc-cue-in a1 [:target-steps] (merge new-steps extra))))))
 
 (defn- open-grid! [k]
   (events/dispatch! {:event/type :step-grid/open :cue-key k})
@@ -87,8 +89,8 @@
 
 (deftest target-menu-adds-and-removes-steps-test
   (events/write-state! #(-> %
-                            (assoc-in [:chains :cue-chains a1 :name] "Beams")
-                            (assoc-in [:chains :cue-chains a1 :target] [A B])))
+                            (tg/assoc-cue-in a1 [:name] "Beams")
+                            (tg/assoc-cue-in a1 [:target] [A B])))
   (fixtures/open-cue-editor! 0 0)
   (testing "a cue's Target menu ends in Steps…, which gives it steps from its target and opens them"
     (ui/wait-for! #(some? (ui/menu-item "#target-chip-cue" {:id "target-steps-add"})))
@@ -98,7 +100,7 @@
     (ui/wait-for! #(ui/window-showing? cue-title))
     (ui/wait-for! #(some? (body)))
     (is (= new-steps (cue-params)) "Left and Right, its target's two, 8 steps of Alternate at 2 a beat")
-    (is (nil? (get-in (state/get-raw-state) [:chains :cue-chains a1 :target])) "the target gives way to them")
+    (is (nil? (cue-field a1 :target)) "the target gives way to them")
     (is (= "Add Steps" (history/undo-label (:history (state/get-raw-state)))))
     (ui/assert-text! "#step-row-0" "Left")
     (ui/assert-text! "#step-row-1" "Right")
@@ -124,7 +126,7 @@
     (ui/fire-menu-item! "#target-chip-cue" {:id "target-steps-add"})
     (ui/wait-for! #(some? (cue-params)))
     (ui/pick-menu-item! (ui/menu-items "#target-chip-cue") "Right")
-    (ui/wait-for! #(= B (get-in (state/get-raw-state) [:chains :cue-chains a1 :target])))
+    (ui/wait-for! #(= B (cue-field a1 :target)))
     (is (nil? (cue-params)))))
 
 (deftest grid-cell-badge-opens-the-steps-test
@@ -145,7 +147,7 @@
 
 (deftest a-touch-on-the-steps-glyph-plays-no-held-cue-test
   (grid-on-a1!)
-  (events/write-state! assoc-in [:chains :cue-chains a1 :trigger-mode] :held)
+  (events/write-state! tg/assoc-cue-in a1 [:trigger-mode] :held)
   (ui/wait-for! #(some? (ui/query "#grid-cell-steps-0-0")))
   (touch-press! "#grid-cell-steps-0-0")
   (is (events/flush!))
@@ -397,7 +399,7 @@
   (grid-on-a1!)
   (open-grid! a1)
   (let [p1 :auto.laser/p1]
-    (testing "+ Row adds the first of Left, Right and each laser's own group that isn't a row (zone maps removal Q5 A)"
+    (testing "+ Row adds the first of Left, Right and each laser's own group that isn't a row"
       (fire! "#step-grid-add-row")
       (ui/wait-for! #(= [A B p1] (:rows (cue-params))))
       (ui/assert-text! "#step-row-2" "Laser 1")
@@ -444,7 +446,7 @@
 
 (deftest ^:os-specific copy-and-paste-between-grids-test
   (grid-on-a1!)
-  (events/write-state! assoc-in [:chains :cue-chains b1] {:items [] :target-steps (assoc new-steps :rows [C] :steps [[C] [] [C] []])})
+  (events/write-state! tg/with-cue b1 {:items [] :target-steps (assoc new-steps :rows [C] :steps [[C] [] [C] []])})
   (open-grid! a1)
   (testing "the tooltips name the keys as the platform writes them"
     (is (= (str "Copy this grid (" (shortcuts/shortcut-text :c) ")") (ui/tooltip-text "#step-grid-copy")))
@@ -483,7 +485,7 @@
   (is (= [] (playhead-columns)) "no playhead while the cue doesn't play")
   (events/dispatch! {:event/type :transport/play})
   (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues a1])))
   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
   (fixtures/with-clock 1000000000
     (fn [at-ms]

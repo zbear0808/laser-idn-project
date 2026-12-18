@@ -9,7 +9,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
-            [laser-show.state.examples :as examples]))
+            [laser-show.state.examples :as examples]
+            [laser-show.test-support.grid :as tg]))
 
 (use-fixtures :each (fn [f]
                       (state/init-state! (domains/build-initial-state))
@@ -17,7 +18,7 @@
 
 (def ^:private dirty-state
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :cue-chains [5 1]] {:items [{:type :preset :preset-id :unsaved}]})
+      (tg/with-cue [5 1] {:items [{:type :preset :preset-id :unsaved}]})
       (assoc-in [:project :dirty?] true)))
 
 (def ^:private load-sheets

@@ -26,13 +26,13 @@ Contents:
 
 ### 1.1 Points and frames
 
-A **point** is a vector `[x y r g b]` of numbers (usually doubles, but a long can reach a driver: C-1):
+A **point** has five numbers, `x y r g b`:
 
 - `x` and `y` are normalized to −1.0 … 1.0. +x is right and +y is up (front projection). (0, 0) is the centre;
 - `r`, `g` and `b` are normalized to 0.0 … 1.0;
 - a point is **dark** (blanked) when all three colours are below 1e-6. There is no separate blanking or intensity value.
 
-A **frame** is a vector of points, drawn in order. `laser-show.output.api` has the indexes `X Y R G B` and `blanked?`.
+A **frame** is its points, drawn in order. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `encode-points!` (§2) and `cut-frame`. Its Clojure type can change in any release.
 
 ### 1.2 The driver map
 
@@ -165,7 +165,7 @@ The statistics add `:queued-points`, `:lead-us` (the queue's time at the last as
 
 What the app guarantees, and what your driver must do:
 
-- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step (a buffered driver's frame is repeated to its budget before the safety zone, §1.6a): a vector of `[x y r g b]` points of finite numbers (not always doubles: a long gets through), either empty or at least two points with a dark first point. Values are **not** guaranteed to be in range, so clamp them. The point encoder (§2) does.
+- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step (a buffered driver's frame is repeated to its budget before the safety zone, §1.6a): finite values, either no points or at least two with a dark first point. Values are **not** guaranteed to be in range, so clamp them (the point encoder, §2, does). A frame is opaque: read it only with `laser-show.output.api` (`point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `encode-points!`, `cut-frame`). Its Clojure type can change in any release.
 - **C-2.** `[]` means "dark now". Blank the beam as soon as you can.
 - **C-3.** `:send-frame!`, `:ready?`, `:buffer-state` and `:session-info` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
 - **C-4.** `:close!` is called at most once per session. It must work even while a `:send-frame!` is still stuck on the streaming thread (the app gave up waiting for it), for example by closing the socket or handle, which ends the stuck call.
@@ -331,10 +331,10 @@ An illustrative driver for a made-up USB DAC (`acme.nova.sdk` stands for your de
    :buf (ByteBuffer/allocateDirect (* max-points (api/bytes-per-point layout)))})
 
 (defn- send-frame! [{:keys [device scan-rate ^ByteBuffer buf]} frame _ctx]
-  (if (empty? frame)
+  (if (zero? (api/point-count frame))
     (do (sdk/blank! device) nil)         ; nil: the app fills in the defaults
     (let [frame (api/cut-frame frame max-points) ; the app already cut it to :max-points-per-frame
-          n (count frame)]
+          n (api/point-count frame)]
       (.clear buf)
       (api/encode-points! layout buf frame 0 n)
       (.flip buf)
@@ -402,7 +402,7 @@ Most DACs take a fixed binary record per point. Instead of converting points you
 |---|---|
 | `:x`, `:y`, `:r`, `:g`, `:b` | the point's values |
 | `:i` | intensity: the largest of r, g and b |
-| `:dark?` | 1 when the point is dark (`blanked?`), else 0 |
+| `:dark?` | 1 when the point is dark (`blanked-at?`), else 0 |
 | `:lit?` | the inverse of `:dark?`: 1 when the point isn't dark, else 0. For a DAC whose blanking flag is set for lit points |
 | `:zero` | always 0 (padding) |
 
@@ -694,7 +694,7 @@ A skipped add-on isn't opened beyond its descriptor: none of its code runs. The 
 ### 4.4 Dependencies and namespaces
 
 - **Provided by the app, never bundled:** Clojure and Laser Show itself. A jar that contains `clojure/core__init.class` fails ("acme-nova.jar bundles Clojure; build it with Clojure as a provided dependency"), and so does one with any file under `laser_show/`.
-- **The only Laser Show namespace you may use is `laser-show.output.api`** (the point indexes, `blanked?`, the point encoder, `scan-duration-us`, `log`). Everything else in the app can change at any time.
+- **The only Laser Show namespace you may use is `laser-show.output.api`** (the frame accessors `point-count`, `x` `y` `r` `g` `b` and `blanked-at?`, the point encoder, `cut-frame`, `scan-duration-us`, `log`). Everything else in the app can change at any time.
 - **Your namespaces have a root of your own**: `acme.nova.driver`, `com.example.nova.driver`. They must not start with `laser-show.`: the loader refuses any jar with a file under `laser_show/` ("acme-nova.jar has files under laser_show/: add-on namespaces must not start with laser-show., and laser-show must be a provided dependency, not bundled"). A root that only begins with the same letters, such as `laser-show-acme`, is fine.
 - **Anything else your code needs goes into the jar**, under its own package or namespace names: a USB or device library, a small Java helper, native libraries. Clojure namespaces are global to the app, so two add-ons that bundle the same library at different versions would clash; prefer libraries that are already in your own namespace, or none.
 

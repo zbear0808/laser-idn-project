@@ -7,6 +7,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.timeline.shows :as shows]))
@@ -23,8 +24,8 @@
 (def ^:private B :group/b)
 (def ^:private C :group/c)
 
-(def ^:private a1 [0 0])
-(def ^:private b1 [1 0])
+(def ^:private a1 (tg/ck 0 0))
+(def ^:private b1 (tg/ck 1 0))
 
 (defn- steps-of
   [steps & {:as more}]
@@ -34,8 +35,8 @@
   ([] (with-steps [[] [] [] []]))
   ([steps]
    (-> (fresh)
-       (assoc-in [:chains :cue-chains a1 :target-steps] (steps-of steps))
-       (assoc-in [:chains :cue-chains b1 :target-steps] (steps-of steps))
+       (tg/assoc-cue-in a1 [:target-steps] (steps-of steps))
+       (tg/assoc-cue-in b1 [:target-steps] (steps-of steps))
        (history/mark-clean))))
 
 (def ^:private session
@@ -165,7 +166,7 @@
     (is (= (:chains s0) (:chains s)) "opening edits nothing")
     (is (= 0 (pipeline/undo-depth s)))
     (testing "a cue without steps, or no cue: the window doesn't open"
-      (doseq [[why k] [["no steps" [2 0]] ["no cue" [7 7]] ["no show" [:show #uuid "6f1c0000-0000-0000-0000-000000000009"]] ["nil" nil]]]
+      (doseq [[why k] [["no steps" (tg/ck 2 0)] ["no cue" (tg/ck 7 7)] ["no show" [:show #uuid "6f1c0000-0000-0000-0000-000000000009"]] ["nil" nil]]]
         (let [s (pipeline/run-event (fresh) {:event/type :step-grid/open :cue-key k})]
           (is (not (:open? (dialog s))) why))))
     (testing "opening the same cue again keeps the cursor, another starts at the top-left"
@@ -181,31 +182,31 @@
                                                    [[(first rows) (nth rows 2)] [(second rows)]]
                                                    [[(first rows)] [(second rows)]])))))]
     (testing "a cue whose target names 2 or more refs: they are the rows"
-      (let [s0 (-> (fresh) (assoc-in [:chains :cue-chains a1 :target] [:auto/left :auto/right :graphics]) (history/mark-clean))
+      (let [s0 (-> (fresh) (tg/assoc-cue-in a1 [:target] [:auto/left :auto/right :graphics]) (history/mark-clean))
             s (pipeline/run-event s0 {:event/type :target-steps/add :cue-key a1})
             ts (ts-at s a1)]
         (is (= [:graphics :auto/left :auto/right] (:rows ts)) "in the target's normal order")
         (is (= (alternate [:graphics :auto/left :auto/right]) (:steps ts)) "8 steps of Alternate")
         (is (= 2.0 (:rate ts)))
         (is (= [0.0 :clock :cue :own] ((juxt :offset :step-on :clock :restart-on) ts)))
-        (is (not (contains? (get-in s [:chains :cue-chains a1]) :target)) ":target gone")
+        (is (not (contains? (tg/cue-at s a1) :target)) ":target gone")
         (is (= "Add Steps" (undo-label s)))
         (is (= 1 (pipeline/undo-depth s)))
         (is (= {:open? true :cue-key a1 :cursor [0 0]} (select-keys (dialog s) [:open? :cue-key :cursor])) "the window opens on them")
         (is (uuid? (:editor-id (dialog s))))
         (let [undone (pipeline/run-event s {:event/type :edit/undo})]
           (is (nil? (ts-at undone a1)) "undo takes them away")
-          (is (= [:auto/left :auto/right :graphics] (get-in undone [:chains :cue-chains a1 :target])) "and gives the target back")
+          (is (= [:auto/left :auto/right :graphics] (get-in undone (tg/cue-path undone a1 :target))) "and gives the target back")
           (is (false? (get-in undone [:project :dirty?]))))))
     (doseq [[why t] [["no target" nil] ["one ref" :graphics]]]
       (testing (str why ": Left and Right (target-steps/defaults)")
-        (let [s0 (cond-> (fresh) t (assoc-in [:chains :cue-chains a1 :target] t))
+        (let [s0 (cond-> (fresh) t (tg/assoc-cue-in a1 [:target] t))
               s (pipeline/run-event s0 {:event/type :target-steps/add :cue-key a1})
               ts (ts-at s a1)]
           (is (= [:auto/left :auto/right] (:rows ts)))
           (is (= (alternate [:auto/left :auto/right]) (:steps ts)))
           (is (= 2.0 (:rate ts)))
-          (is (not (contains? (get-in s [:chains :cue-chains a1]) :target))))))
+          (is (not (contains? (tg/cue-at s a1) :target))))))
     (testing "a show: the same, on the show"
       (let [s0 (-> (fresh) (assoc-in [:chains :shows show-id] {:editor-type :timeline :items [] :target [:auto/left :auto/right]}))
             s (pipeline/run-event s0 {:event/type :target-steps/add :cue-key show-key})]
@@ -220,7 +221,7 @@
         (is (= a1 (:cue-key (dialog s))))
         (is (= 0 (pipeline/undo-depth s)))))
     (testing "no cue there, or the show lock on: nothing"
-      (doseq [[why state k] [["no cue" (fresh) [7 7]]
+      (doseq [[why state k] [["no cue" (fresh) (tg/ck 7 7)]
                              ["no show" (fresh) [:show #uuid "6f1c0000-0000-0000-0000-000000000002"]]
                              ["locked" (assoc-in (fresh) [:ui :show-lock?] true) a1]]]
         (let [s (pipeline/run-event state {:event/type :target-steps/add :cue-key k})]
@@ -231,7 +232,7 @@
   (let [s0 (open (with-steps [[A] [B]]) a1)
         s (pipeline/run-event s0 {:event/type :target-steps/remove :cue-key a1})]
     (is (nil? (ts-at s a1)))
-    (is (not (contains? (get-in s [:chains :cue-chains a1]) :target)) "it inherits")
+    (is (not (contains? (tg/cue-at s a1) :target)) "it inherits")
     (is (= "Remove Steps" (undo-label s)))
     (is (false? (:open? (dialog s))) "the window on them closes")
     (is (= (ts-at s0 b1) (ts-at s b1)) "another cue's steps stay")
@@ -241,7 +242,7 @@
         (is (= b1 (:cue-key (dialog s))))
         (is (true? (:open? (dialog s))))))
     (testing "a cue without steps: nothing"
-      (let [s (pipeline/run-event s0 {:event/type :target-steps/remove :cue-key [2 0]})]
+      (let [s (pipeline/run-event s0 {:event/type :target-steps/remove :cue-key (tg/ck 2 0)})]
         (is (= (:chains s0) (:chains s)))
         (is (= 0 (pipeline/undo-depth s)))))))
 
@@ -328,7 +329,7 @@
 
 (deftest paste-from-another-cue-test
   (let [s0 (-> (with-steps)
-               (assoc-in [:chains :cue-chains b1 :target-steps] (steps-of [[C] [A C] [] [B] [A]] :rows [C A :graphics]))
+               (tg/assoc-cue-in b1 [:target-steps] (steps-of [[C] [A C] [] [B] [A]] :rows [C A :graphics]))
                (history/mark-clean)
                (open b1))
         copy-effects (pipeline/event-effects s0 {:event/type :step-grid/copy :cue-key b1})
@@ -445,7 +446,7 @@
 
 (defn- with-keyframed-amount
   [state]
-  (assoc-in state [:chains :effect-chains [5 3]]
+  (tg/with-fx state [5 3]
             {:active? false
              :items [{:id modulated-id :effect-id :intensity :enabled? true
                       :params {:amount {:type :triangle :period 7.0 :min 0.2 :max 0.8 :value 0.6 :active? false}}
@@ -457,15 +458,15 @@
 (def ^:private rename {:event/type :cue-chain/set-name :col 1 :row 0 :name "After"})
 
 (def ^:private modulate
-  {:event/type :modulator/toggle :domain :effect-chains :entity-key [5 3] :effect-instance-id modulated-id
+  {:event/type :modulator/toggle :domain :effect-chains :entity-key (tg/fid 5 3) :effect-instance-id modulated-id
    :param-key :amount :param-spec {:min 0.0 :max 1.0} :fx/event true})
 
 (deftest close-or-interrupt-paint-preserves-undo-order-test
   (let [rests (vec (repeat 5 []))
         painted [[] [A] [A] [A] []]
         s0 (-> (with-steps rests) (with-keyframed-amount) (history/mark-clean) (open a1))
-        name-of #(get-in % [:chains :cue-chains [1 0] :name])
-        modulating? #(true? (get-in % [:chains :effect-chains [5 3] :items 0 :params :amount :active?]))
+        name-of #(get-in % (tg/cue-path % [1 0] :name))
+        modulating? #(true? (get-in % (tg/fx-path % [5 3] :items 0 :params :amount :active?)))
         stroke! #(-> % (press a1 g1 [0 1]) (drag-to a1 g1 [0 3]))
         close {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session}]
     (doseq [[why act label value-of]
@@ -476,7 +477,7 @@
              ["renamed while still held, before the deadline; then the press's late drag and release"
               #(-> % stroke! (pipeline/run-event (assoc rename :time 30000)) (drag-to a1 g1 [0 4]) (release a1 g1))
               "Rename Cue" name-of]
-             ["Modulate (one edit since 7b320b3) while still held"
+             ["Modulate, one edit, while still held"
               #(-> % stroke! (pipeline/run-event modulate) (release a1 g1)) "Toggle Modulation" modulating?]]]
       (testing why
         (let [s (act s0)

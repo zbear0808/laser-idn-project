@@ -11,7 +11,9 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -53,7 +55,7 @@
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000d0c3")
-      (assoc-in [:chains :cue-chains] {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}
+      (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}
                                        [1 0] {:items [{:type :preset :preset-id :circle :enabled? true}] :trigger-mode :retrigger}
                                        [2 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3604.0
                                                         :timeline/tempo-bpm 120.0 :timeline/length 8.0})})
@@ -120,7 +122,7 @@
 (defn- intents [state] (get-in state [:playback :active-cues]))
 
 (def ^:private openers
-  #{:transport/play :grid/trigger-cell :grid/activate-cell :timeline/play :timeline/toggle-play})
+  #{:transport/play :grid/trigger-cell :grid/activate-key :timeline/play :timeline/toggle-play})
 
 (defn- episode-tick [{:keys [chase-id]}] (nth chase-id 4 nil))
 
@@ -270,8 +272,10 @@
                              2 {:event/type :timeline/toggle-play :show-id id}
                              3 {:event/type :timeline/stop :show-id id}
                              {:event/type :timeline/seek :show-id id :beat (- (* 0.5 (.nextInt rng 80)) 1.0)})))
-      (< r100 65) (event {:event/type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-cell :grid/release-cell])
-                          :col c :row r})
+      (< r100 65) (let [type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-key :grid/release-key])]
+                    (event (if (= :grid/trigger-cell type)
+                             {:event/type type :col c :row r}
+                             {:event/type type :key (tg/ck c r)})))
       (< r100 73) {:kind :mtc :mtc (case (.nextInt rng 4)
                                      0 {:state :stopped :seconds nil :fps nil}
                                      1 {:state :freewheel :seconds (+ 3595.0 (* 0.5 (.nextInt rng 34))) :fps 25}
@@ -291,9 +295,10 @@
 (defn- blackout? [state] (true? (get-in state [:vibe-runtime :blackout?])))
 
 (defn- own-key
-  [{:keys [event/type col row show-id]}]
-  (if (#{:grid/trigger-cell :grid/activate-cell} type)
-    [col row]
+  [state {:keys [event/type col row show-id] k :key}]
+  (case type
+    :grid/trigger-cell (grid-layout/key-at state :cues [col row])
+    :grid/activate-key k
     (shows/play-key show-id)))
 
 (defn- estop-events
@@ -307,8 +312,8 @@
 (defn- quiet-events
   [state]
   (for [k (sort-by str (keys (intents state)))]
-    (if (shows/grid-cell? k)
-      {:event/type :grid/release-cell :col (first k) :row (second k)}
+    (if (grid-layout/cue-key? k)
+      {:event/type :grid/release-key :key k}
       {:event/type :timeline/stop :show-id (shows/key-show-id k)})))
 
 (defn- step!
@@ -364,7 +369,7 @@
                  (when (and (not (playing? before)) (playing? after) (not (openers type)))
                    [(str type " opened the stopped transport")])
                  (when (and (not (playing? before)) (playing? after) (not= :transport/play type) (not (blackout? before))
-                            (not= #{(own-key event)} (set (keys (intents after)))))
+                            (not= #{(own-key before event)} (set (keys (intents after)))))
                    [(str type " opened the stopped transport and left " (vec (keys (intents after))) " in play, not only its own")])
                  (when (and (not (playing? before)) (playing? after) (blackout? before)
                             (not-every? (set (keys (intents after))) (keys (intents before))))

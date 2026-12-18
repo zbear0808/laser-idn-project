@@ -8,6 +8,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.application Platform]
@@ -35,7 +36,7 @@
 (defn- shortcut! [robot ^KeyCode code]
   (ui/press! robot KeyCode/SHORTCUT code))
 
-(def ^:private cue-items-path [:chains :cue-chains [0 0] :items])
+(def ^:private cue-items-path [:chains :cue-chains (tg/cid 0 0) :items])
 (defn- cue-items [] (get-in (raw) cue-items-path))
 (defn- selected [] (get-in (raw) [:list-ui [:cue-chain 0 0] :selected-ids]))
 
@@ -62,7 +63,7 @@
   {:event/type :list/paste-items :component-id [:cue-chain 0 0]
    :items-path cue-items-path
    :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key [0 0]}})
+   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
 
 (deftest copy-puts-edn-on-the-system-clipboard-test
   (let [robot (ui/robot)]
@@ -242,6 +243,9 @@
       (let [b-paste (str "#list-editor-projector-effects-" (name b) " #chain-paste-items")]
         (ui/wait-for! #(not (disabled? b-paste)))
         (flush!)
+        (ui/scroll-into-view! b-paste)
+        (ui/wait-for! #(let [at (ui/scene-bounds (ui/query b-paste))]
+                         (ui/holds-for! 200 (fn [] (= at (ui/scene-bounds (ui/query b-paste)))))))
         (ui/click! robot b-paste))
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
@@ -264,7 +268,7 @@
 (deftest paste-button-and-shortcut-agree-test
   (let [robot (ui/robot)
         _ (two-projectors!)
-        fx-items #(get-in (raw) [:chains :effect-chains [0 3] :items])
+        fx-items #(get-in (raw) (tg/fx-path (raw) [0 3] :items))
         fx-row "#list-editor-effect-chain-0-3 .chain-item"
         fx-paste "#list-editor-effect-chain-0-3 #chain-paste-items"
         open-fx-editor! (fn []
@@ -341,7 +345,7 @@
 
 (deftest menu-paste-agrees-with-the-clipboard-test
   (let [robot (ui/robot)
-        cell #(get-in (raw) [:chains :cue-chains %])]
+        cell #(get-in (raw) (tg/cue-path (raw) %))]
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                        :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
     (events/dispatch! (copy-event))
@@ -405,8 +409,8 @@
 
 (deftest cell-copy-pastes-into-a-list-test
   (let [robot (ui/robot)
-        cell-presets (mapv :preset-id (get-in (raw) [:chains :cue-chains [1 0] :items]))
-        fx-cell (mapv :effect-id (get-in (raw) [:chains :effect-chains [0 3] :items]))]
+        cell-presets (mapv :preset-id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))
+        fx-cell (mapv :effect-id (get-in (raw) (tg/fx-path (raw) [0 3] :items)))]
     (set-os-text! "")
     (testing "a grid cell's items into the cue list"
       (events/dispatch! {:event/type :grid/copy-cell :col 1 :row 0})
@@ -416,7 +420,7 @@
       (ui/wait-for! #(not (disabled? cue-paste)))
       (shortcut! robot KeyCode/V)
       (ui/wait-for! #(= (into [:circle] cell-presets) (mapv :preset-id (cue-items))))
-      (is (not-any? (set (map :id (get-in (raw) [:chains :cue-chains [1 0] :items]))) (map :id (cue-items)))
+      (is (not-any? (set (map :id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))) (map :id (cue-items)))
           "the pasted items have ids of their own"))
     (testing "an effects cell's effects into an item's effects"
       (is (seq fx-cell))
@@ -472,12 +476,12 @@
                      :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
   (events/dispatch! (copy-event))
   (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-  (events/dispatch! {:event/type :target-steps/add :cue-key [0 0]})
+  (events/dispatch! {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
   (ui/wait-for! #(some? (ui/first-node "#step-grid-paste")))
   (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
   (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (ui/first-node "#step-grid-copy")))
   (ui/wait-for! #(= :step-grid (:type (slot))))
-  (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) [:chains :cue-chains [0 0] :target-steps :steps])))
+  (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) (tg/cue-path (raw) [0 0] :target-steps :steps))))
   (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))
   (ui/wait-for! #(not (disabled? "#step-grid-paste")))
   (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own"))

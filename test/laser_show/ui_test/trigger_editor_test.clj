@@ -7,6 +7,7 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control ComboBox Labeled]
@@ -87,7 +88,7 @@
     (ui/wait-for! #(shows? "Press the control for this cue"))
     (ui/click! robot "#trigger-cancel-learn-button")
     (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :h}]
-                         {:type :trigger-cue :target [0 0] :behavior :follow})
+                         {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow})
     (ui/assert-text! "#trigger-clear-all" "Clear All Controls")
     (ui/assert-text! "#trigger-mapped-list .button-danger" "Remove")
     (is (not-any? #(re-find #"(?i)\btriggers?\b|\binputs?\b" %) (remove #{"A press does what the cue's trigger mode says."} (editor-texts)))
@@ -116,7 +117,7 @@
 
 (deftest ^:os-specific trigger-editor-sections-are-spaced-test
   (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :space}]
-                       {:type :trigger-cue :target [0 0] :behavior :follow})
+                       {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow})
   (open-trigger-editor! 0 0 :cue)
   (ui/assert-visible! "#trigger-editor-done")
   (ui/assert-text! "#trigger-mapped-list .trigger-item-label" "Key Space")
@@ -133,8 +134,8 @@
     (testing "its window fits it, whatever the platform's fonts and title bar"
       (is (fits-window?) (str "with a binding: " (height-wanted-and-had)))
       (events/write-state! update-in [:config :input :trigger-map] assoc
-                           {:source :osc :id :r} {:type :trigger-cue :target [0 0] :behavior :follow}
-                           {:source :keyboard :id :e} {:type :trigger-cue :target [0 0] :behavior :follow})
+                           {:source :osc :id :r} {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow}
+                           {:source :keyboard :id :e} {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow})
       (ui/wait-for! #(= 3 (count (ui/query-all "#trigger-mapped-list .button-danger"))))
       (ui/assert-count! "#trigger-mapped-list .label-secondary" 1)
       (is (wait-fits?) (str "with three bindings: " (height-wanted-and-had)))
@@ -143,7 +144,7 @@
 
 (deftest trigger-editor-learns-input-and-configures-behavior
   (let [robot (ui/robot)
-        target {:type :trigger-cue :target [0 0]}]
+        target {:type :trigger-cue :target (tg/ck 0 0)}]
     (events/dispatch! {:event/type :ui/open-dialog
                        :dialog-id :trigger-editor
                        :data {:col 0 :row 0 :cell-mode :cue}})
@@ -208,7 +209,7 @@
     (ui/assert-visible! "#trigger-learning-panel")
     (space-press!)
     (ui/wait-for! #(some? (binding)))
-    (is (= {:type :trigger-cue :target [0 0] :behavior :momentary} (binding)))
+    (is (= {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary} (binding)))
     (ui/wait-for! #(= while-held (behavior-shown)))
     (is (= while-held (behavior-shown)))))
 
@@ -252,7 +253,7 @@
         (is (false? (get-in (state/get-raw-state) [:project :dirty?])))
         (space-press!)
         (ui/wait-for! #(some? (binding :space)))
-        (is (= {:type :trigger-cue :target [0 0] :behavior :momentary} (binding :space)))
+        (is (= {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary} (binding :space)))
         (ui/wait-for! #(nil? (attempt)))
         (is (= while-held (behavior-shown)) "shown as learned")
         (is (= 1 (fixtures/undo-depth)) "the binding: one step")))
@@ -262,10 +263,10 @@
       (ui/wait-for! #(= [1 0] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :trigger-editor]))))
       (ui/wait-for! #(= follow (behavior-shown)))
       (ui/click! robot "#trigger-learn-button")
-      (ui/wait-for! #(= {:type :trigger-cue :target [1 0] :behavior :follow} (:target-action (attempt))))
+      (ui/wait-for! #(= {:type :trigger-cue :target (tg/ck 1 0) :behavior :follow} (:target-action (attempt))))
       (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
       (key-press! :b)
-      (ui/wait-for! #(= {:type :trigger-cue :target [1 0] :behavior :follow} (binding :b)))
+      (ui/wait-for! #(= {:type :trigger-cue :target (tg/ck 1 0) :behavior :follow} (binding :b)))
       (ui/wait-for! #(nil? (attempt)))
       (is (= follow (behavior-shown)))
       (is (= 2 (fixtures/undo-depth)))
@@ -284,7 +285,7 @@
               (open-trigger-editor! (first cell) (second cell) :cue)
               (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :trigger-editor]))))
               (ui/click! robot "#trigger-learn-button")
-              (ui/wait-for! #(= {:type :trigger-cue :target cell} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
+              (ui/wait-for! #(= {:type :trigger-cue :target (tg/key-at (state/get-raw-state) cell)} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
               (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
               (let [held (:learn-id (attempt))]
                 (key-press! key-id)

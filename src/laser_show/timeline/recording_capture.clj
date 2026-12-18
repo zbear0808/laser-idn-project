@@ -5,6 +5,7 @@
    at the global beat each tick."
   (:require [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]))
@@ -55,7 +56,7 @@
                        [(for [cell (keys lb) :when (not (contains? la cell))]
                           {:kind :fx-off :cell cell :vibe current :vibe-name (recording/vibe-name after current)})
                         (for [[cell by] la :when (not (contains? lb cell))]
-                          {:kind :fx-on :cell cell :by by :chain (get-in after [:chains :effect-chains cell])
+                          {:kind :fx-on :cell cell :by by :chain (grid/chain after cell) :label (grid/label after cell)
                            :vibe current :vibe-name (recording/vibe-name after current)})]))]
     (u/concatv presses change releases blackout ends starts offs ons)))
 

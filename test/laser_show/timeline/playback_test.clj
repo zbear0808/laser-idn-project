@@ -1,6 +1,7 @@
 (ns laser-show.timeline.playback-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.playback :as playback]))
 
 (deftest clip-timing-ctx-test
@@ -83,17 +84,17 @@
    :timeline/length 64.0 :items []})
 
 (defn- chase [playback pos]
-  (playback/apply-chase playback {[0 0] chasing-cue} pos 140.0 1000))
+  (playback/apply-chase playback {(tg/ck 0 0) chasing-cue} pos 140.0 1000))
 
-(defn- beats [pb] (get-in pb [:active-cues [0 0] :accumulated-beats]))
+(defn- beats [pb] (get-in pb [:active-cues (tg/ck 0 0) :accumulated-beats]))
 
 (deftest apply-chase-examples-test
   (testing "timecode chased, active from beat 0 (on the show clock's chase map, which has no :playing?)"
     (is (nil? (beats (chase {} {:state :running :seconds 3599.0}))) "before beat 0: inactive")
     (let [pb (chase {} {:state :running :seconds 3605.48})]
       (is (< (Math/abs (- 10.96 (beats pb))) 1e-9))
-      (is (true? (get-in pb [:active-cues [0 0] :timeline?])))
-      (is (true? (get-in pb [:active-cues [0 0] :chasing?])))
+      (is (true? (get-in pb [:active-cues (tg/ck 0 0) :timeline?])))
+      (is (true? (get-in pb [:active-cues (tg/ck 0 0) :chasing?])))
       (is (= 11.0 (beats (chase pb {:state :freewheel :seconds 3605.5}))) "freewheel keeps it active")
       (is (nil? (beats (chase pb {:state :stopped :seconds 3605.5}))) "stopped: deactivated")
       (is (= {:active-cues {}} (chase pb {:state :stopped :seconds 3605.5}))
@@ -115,7 +116,7 @@
 
 (deftest apply-chase-follows-global-bpm-without-lock-test
   (is (< (Math/abs (- (* 5.0 (/ 140.0 60.0))
-                      (beats (playback/apply-chase {} {[0 0] (dissoc chasing-cue :timeline/tempo-bpm)}
+                      (beats (playback/apply-chase {} {(tg/ck 0 0) (dissoc chasing-cue :timeline/tempo-bpm)}
                                                    {:state :running :seconds 3605.0} 140.0 0))))
          1e-9)))
 
@@ -134,11 +135,11 @@
     (is (= [:chase nil] (playback/intent-owner {:chasing? true :timeline? true})) "a marker with no episode")
     (is (= [:other {:timeline? true}] (playback/intent-owner {:timeline? true})) "anything else isn't :none"))
   (testing "a cue's version while it follows timecode"
-    (let [state {:chains {:cue-chains {[0 0] chasing-cue
-                                       [1 0] (dissoc chasing-cue :timeline/chase)
-                                       [2 0] chasing-cue}}
-                 :playback {:chase-sources {:next 8 :cells {[0 0] 7 [1 0] 6}}}}]
-      (is (= [7 nil 0 nil] (map #(playback/source-version state %) [[0 0] [1 0] [2 0] [3 0]]))
+    (let [state (tg/placed {:chains {:cue-chains {[0 0] chasing-cue
+                                                  [1 0] (dissoc chasing-cue :timeline/chase)
+                                                  [2 0] chasing-cue}}
+                            :playback {:chase-sources {:next 8 :cells {(tg/ck 0 0) 7 (tg/ck 1 0) 6}}}})]
+      (is (= [7 nil 0 nil] (map #(playback/source-version state %) [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)]))
           "its own; none for an ordinary cue or an empty cell; 0 for a follower no edit versioned"))))
 
 (deftest source-version-reads-show-keys-test
@@ -262,20 +263,20 @@
   (let [r (random-uuid)
         preset {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]}
         timeline {:editor-type :timeline :items []}
-        state {:chains {:cue-chains {[0 0] preset [1 0] timeline [2 0] chasing-cue}}
-               :playback {:pulses {:cue {:id 4}}}}]
+        state (tg/placed {:chains {:cue-chains {[0 0] preset [1 0] timeline [2 0] chasing-cue}}
+                          :playback {:pulses {:cue {:id 4}}}})]
     (testing "a cue starts as a new run, with a :cue pulse"
-      (let [s (playback/start-cue state 0 0 {:run r :decay-beats 2 :hold? true})]
-        (is (= {[0 0] {:run r :decay-beats 2.0 :hold? true}} (get-in s [:playback :active-cues])))
+      (let [s (playback/start-cue state (tg/ck 0 0) {:run r :decay-beats 2 :hold? true})]
+        (is (= {(tg/ck 0 0) {:run r :decay-beats 2.0 :hold? true}} (get-in s [:playback :active-cues])))
         (is (true? (get-in s [:playback :playing?])))
-        (is (= [0 0] (get-in s [:playback :active-cell])))
+        (is (= (tg/ck 0 0) (get-in s [:playback :active-cell])))
         (is (= 5 (get-in s [:playback :pulses :cue :id])))))
     (testing "a timeline starts from the top"
       (is (= {:run r :timeline? true :start-beat 0.0}
-             (get-in (playback/start-cue state 1 0 {:run r}) [:playback :active-cues [1 0]]))))
+             (get-in (playback/start-cue state (tg/ck 1 0) {:run r}) [:playback :active-cues (tg/ck 1 0)]))))
     (testing "without a :run, a new random one; the first pulse is 1"
-      (let [s (playback/start-cue (dissoc state :playback) 0 0)]
-        (is (uuid? (get-in s [:playback :active-cues [0 0] :run])))
+      (let [s (playback/start-cue (dissoc state :playback) (tg/ck 0 0))]
+        (is (uuid? (get-in s [:playback :active-cues (tg/ck 0 0) :run])))
         (is (= 1 (get-in s [:playback :pulses :cue :id])))))
     (testing "a cue that follows timecode isn't started: the timecode drives it"
-      (is (= state (playback/start-cue state 2 0 {:run r}))))))
+      (is (= state (playback/start-cue state (tg/ck 2 0) {:run r}))))))

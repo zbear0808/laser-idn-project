@@ -1,5 +1,6 @@
 (ns laser-show.events.projector-handlers-test
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.edn :as edn]
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
@@ -635,11 +636,11 @@
 
 (deftest remove-retargets-the-lasers-pins-test
   (let [pinned (-> removable-state
-                   (assoc-in [:chains :cue-chains [0 0]] {:name "Intro" :target :auto.laser/p1
+                   (tg/with-cue [0 0] {:name "Intro" :target :auto.laser/p1
                                                           :items []})
-                   (assoc-in [:chains :cue-chains [1 0]] {:name "Drop" :items [{:id "i" :type :preset :preset-id :circle
+                   (tg/with-cue [1 0] {:name "Drop" :items [{:id "i" :type :preset :preset-id :circle
                                                                                :target :auto.laser/p1}]})
-                   (assoc-in [:chains :cue-chains [2 0]] {:name "Other" :items [{:id "j" :type :preset :preset-id :circle
+                   (tg/with-cue [2 0] {:name "Other" :items [{:id "j" :type :preset :preset-id :circle
                                                                                 :target :auto.laser/p2}]}))
         removed (fn [& {:as opts}] (:state (projector-handlers/handle (merge {:event/type :projectors/remove :projector-id :p1
                                                                              :state pinned}
@@ -661,17 +662,17 @@
         (is (= {:event/type :projectors/remove :projector-id :p1} (:confirm-event dialog)))))
     (testing "removed, its cues go where you chose"
       (let [state (removed :retarget-to :auto/left)]
-        (is (= :auto/left (get-in state [:chains :cue-chains [0 0] :target])))
-        (is (= :auto/left (get-in state [:chains :cue-chains [1 0] :items 0 :target])))
-        (is (= :auto.laser/p2 (get-in state [:chains :cue-chains [2 0] :items 0 :target])) "another laser's stay")
-        (is (empty? (refs/cues-using (get-in state [:chains :cue-chains]) :auto.laser/p1))
+        (is (= :auto/left (get-in state (tg/cue-path state [0 0] :target))))
+        (is (= :auto/left (get-in state (tg/cue-path state [1 0] :items 0 :target))))
+        (is (= :auto.laser/p2 (get-in state (tg/cue-path state [2 0] :items 0 :target))) "another laser's stay")
+        (is (empty? (refs/cues-using (get-in state [:chains :cue-chains]) (get-in state [:grid :cues]) :auto.laser/p1))
             "and nothing names it any more")
         (is (= "Removed Laser L · references in 2 cues now name Left" (get-in state [:ui :notice :text])))))
     (testing "with no choice made, to All; Nothing lets them inherit"
-      (is (= :all (get-in (removed) [:chains :cue-chains [0 0] :target])))
-      (is (= :all (get-in (removed :retarget-to :auto.laser/p1) [:chains :cue-chains [1 0] :items 0 :target]))
+      (is (= :all (get-in (removed) (tg/cue-path (removed) [0 0] :target))))
+      (is (= :all (get-in (removed :retarget-to :auto.laser/p1) (tg/cue-path (removed :retarget-to :auto.laser/p1) [1 0] :items 0 :target)))
           "not to itself")
-      (is (not (contains? (get-in (removed :retarget-to :inherit) [:chains :cue-chains [1 0] :items 0]) :target))))
+      (is (not (contains? (get-in (removed :retarget-to :inherit) (tg/cue-path (removed :retarget-to :inherit) [1 0] :items 0)) :target))))
     (testing "a laser no cue is pinned to asks as before, and removes as before"
       (is (nil? (get-in (projector-handlers/handle {:event/type :projectors/request-remove :projector-id :p1 :state removable-state})
                         [:state :ui :dialogs :confirm :choice])))
@@ -697,13 +698,13 @@
   (let [nested {:id "rr" :effect-id :reroute :enabled? true
                 :params {:table {:auto.laser/p1 :auto/right :auto/left :auto.laser/p1}}
                 :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:table {:auto/odd :auto.laser/p1}}}]}}
-        state (assoc-in removable-state [:chains :effect-chains [3 2]] {:active? false :items [{:id "g" :type :group :items [nested]}]})
+        state (tg/with-fx removable-state [3 2] {:active? false :items [{:id "g" :type :group :items [nested]}]})
         ask (fn [event] (get-in (:state event) [:ui :dialogs :confirm]))
         removing (ask (projector-handlers/handle {:event/type :projectors/request-remove :projector-id :p1 :state state}))
         forgetting (ask (rig-handlers/handle {:event/type :rig/request-forget :projector-id :p1 :state state}))
         removed (fn [target] (:state (projector-handlers/handle {:event/type :projectors/remove :projector-id :p1
                                                                  :retarget-to target :state state})))
-        pattern-of (fn [s] (get-in s [:chains :effect-chains [3 2] :items 0 :items 0]))]
+        pattern-of (fn [s] (get-in s (tg/fx-path s [3 2] :items 0 :items 0)))]
     (testing "both questions count the effect cell, list no cue, and ask where its references go"
       (is (= "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. 1 effect cell refers to it."
              (:message removing)))
@@ -2148,15 +2149,15 @@
   (let [s (-> base-state
               (assoc :projectors {:p1 {:name "Truss 2" :host "10.0.0.1" :enabled? true}
                                   :p2 {:name "Stage" :host "10.0.0.2" :enabled? true}})
-              (assoc-in [:chains :cue-chains [0 0]] {:name "Intro" :target :auto.laser/p1 :items []})
-              (assoc-in [:chains :cue-chains [1 0]] {:name "Drop" :target :auto.laser/p1 :items []}))
+              (tg/with-cue [0 0] {:name "Intro" :target :auto.laser/p1 :items []})
+              (tg/with-cue [1 0] {:name "Drop" :target :auto.laser/p1 :items []}))
         asked (pipeline/run-event s {:event/type :projectors/request-remove :projector-id :p1})
         dialog (get-in asked [:ui :dialogs :confirm])]
     (is (= :keep (:choice-value dialog)) "the preset: leave them pinned")
     (is (= {:value :keep :text "Leave them pinned (they draw nowhere)"} (first (get-in dialog [:choice :options]))))
     (let [removed (pipeline/run-event asked {:event/type :ui/confirm})]
       (is (not (contains? (:projectors removed) :p1)))
-      (is (= [:auto.laser/p1 :auto.laser/p1] (mapv #(get-in removed [:chains :cue-chains % :target]) [[0 0] [1 0]]))
+      (is (= [:auto.laser/p1 :auto.laser/p1] (mapv #(get-in removed (tg/cue-path removed % :target)) [[0 0] [1 0]]))
           "the cues keep naming the laser")
       (is (= "Removed Truss 2 · references in 2 cues stay pinned to it: they draw nowhere" (get-in removed [:ui :notice :text])))
       (testing "Undo brings it and its pins back"

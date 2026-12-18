@@ -16,6 +16,7 @@
             [laser-show.input.store :as store]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -36,10 +37,10 @@
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (def ^:private starter-names
-  {[0 0] "circle" [1 0] "square" [2 0] "triangle" [3 0] "star"})
+  {(tg/ck 0 0) "circle" (tg/ck 1 0) "square" (tg/ck 2 0) "triangle" (tg/ck 3 0) "star"})
 
 (defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
-(defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues cell]))
+(defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues (tg/k cell)]))
 
 (defn- open-perform! [robot]
   (ui/click! robot "#perform-tab")
@@ -189,7 +190,7 @@
 (deftest blackout-pad-shows-banner-until-something-starts-test
   (let [robot (ui/robot)]
     (open-perform! robot)
-    (events/dispatch! {:event/type :grid/activate-cell :col 0 :row 0})
+    (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 0 0)})
     (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
     (ui/mouse-click! robot "#vibe-pad-blackout")
     (ui/wait-for! #(true? (rt :blackout?)))
@@ -410,7 +411,7 @@
     (ui/wait-for! #(= {:id 1 :held? true :src :pad} (pulse :accent)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-accent" "vibe-pad-held"))
     (is (empty? (get-in (state/get-raw-state) [:playback :active-cues])) "it plays no cue")
-    (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :active?])) "the vibe's reactions are on (the Master has [0 3])")
+    (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :active?))) "the vibe's reactions are on (the Master has [0 3])")
     (ui/assert-text! "#vibe-pad-accent-now" "Effects only")
     (ui/release-node! robot "#vibe-pad-accent")
     (ui/wait-for! #(= {:id 1 :held? false} (pulse :accent)))
@@ -518,7 +519,7 @@
 (deftest show-lock-switch-blocks-a-cell-move-test
   (let [robot (ui/robot)
         move {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
-        cue-at #(get-in (state/get-raw-state) [:chains :cue-chains %])]
+        cue-at #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) %))]
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (open-perform! robot)
     (is (not (ui/selected? "#vibe-show-lock")) "unlocked in a new project")
@@ -573,11 +574,11 @@
                                                   :aud {:name "Aud" :host "10.0.0.2" :enabled? false :exclude-from-all? true
                                                         :tags #{:crowd-scanning} :zone-groups [:balcony]}})
                               (assoc-in [:zone-groups :balcony] {:id :balcony :name "Balcony" :color "#123456"})
-                              (assoc-in [:chains :cue-chains [0 0]] {:items (with-ids [{:type :preset :preset-id :circle}])
-                                                                     :target-steps steps})
-                              (assoc-in [:chains :effect-chains [1 3]] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
-                              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
-                              (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])))
+                              (tg/with-cue [0 0] {:items (with-ids [{:type :preset :preset-id :circle}])
+                                                  :target-steps steps})
+                              (tg/with-fx [1 3] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
+                              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0)])
+                              (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 1 3)])))
     (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
     (open-perform! robot)
@@ -698,10 +699,10 @@
 
 (deftest step-pad-steps-a-cue-test
   (let [robot (ui/robot)
-        step #(get-in (show-time/latest) [:target-steps [0 0]])]
-    (events/write-state! update-in [:chains :cue-chains [0 0]] assoc
-                         :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
-                                        :rate 1.0 :offset 0.0 :step-on :zone-step :clock :cue :restart-on :own})
+        step #(get-in (show-time/latest) [:target-steps (tg/ck 0 0)])]
+    (events/write-state! tg/assoc-cue-in [0 0] [:target-steps]
+                         {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
+                          :rate 1.0 :offset 0.0 :step-on :zone-step :clock :cue :restart-on :own})
     (open-perform! robot)
     (ui/wait-for! #(ui/visible? "#step-pad"))
     (is (= (step-pad/tooltip nil) (ui/tooltip-text "#step-pad")))

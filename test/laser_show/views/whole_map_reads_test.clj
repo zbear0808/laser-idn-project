@@ -7,6 +7,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.subs.routing :as routing-subs]
@@ -24,11 +25,11 @@
 (def ^:private show
   (-> (vibe-starter/state)
       (starter/apply-starter-effects)
-      (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
-      (assoc-in [:chains :effect-chains [1 0]] {:name "Size" :active? true
-                                                :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 1.0}}]})
-      (assoc-in [:chains :cue-chains [3 0] :target-steps] {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
-                                                           :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})))
+      (tg/assoc-cue-in [2 0] [:target] :auto/left)
+      (tg/with-fx [1 0] {:name "Size" :active? true
+                         :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 1.0}}]})
+      (tg/assoc-cue-in [3 0] [:target-steps] {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]
+                                              :rate 1.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})))
 
 (deftest live-views-and-their-selectors-for-unrelated-edits-test
   (let [runs (atom {})
@@ -43,10 +44,10 @@
                           :on-set {:event/type :cue-chain/set-item-target :col 2 :row 0 :item-id :probe}}]}
         steps (with-redefs-fn counted
                 #(harness/each-render show state/cache-factory root
-                                      [(fn [s] (update-in s [:chains :effect-chains [1 0] :active?] not))
-                                       (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.2))
-                                       (fn [s] (assoc-in s [:chains :cue-chains [7 0] :items 0 :params :length] 0.9))
-                                       (fn [s] (assoc-in s [:chains :cue-chains [7 0] :name] "Lines end"))
+                                      [(fn [s] (tg/update-fx-in s [1 0] [:active?] not))
+                                       (fn [s] (tg/assoc-fx-in s [1 0] [:items 0 :params :x-scale] 1.2))
+                                       (fn [s] (tg/assoc-cue-in s [7 0] [:items 0 :params :length] 0.9))
+                                       (fn [s] (tg/assoc-cue-in s [7 0] [:name] "Lines end"))
                                        (fn [s] (assoc-in s [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step}))]
                                       (fn [step]
                                         (let [selectors @runs]

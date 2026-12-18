@@ -7,6 +7,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]
             [laser-show.services.offline-render :as offline-render]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.walk :as walk])
@@ -81,7 +82,7 @@
           (is (= [[0.0 0.0] [0.5 -0.5]] (mapv #(subvec % 0 2) frame)))
           (is (= [1.0 (if (#{0 1} fmt) (/ 16.0 255.0) 0.0) 0.0] (subvec (first frame) 2 5))
               "true colour is b g r in the file; index 1 is Appendix A's [255 16 0]"))))
-    (testing "the plan's format-5 example"
+    (testing "a format-5 example"
       (is (= [[[0.0 0.0 1.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0]]]
              (decode-all (ilda-file-bytes [{:fmt 5 :records [{:x 0 :y 0 :status 0 :r 255 :g 0 :b 0}
                                                              {:x 16384 :y -16384 :status 0x40 :r 0 :g 255 :b 0}]}])))))
@@ -239,11 +240,11 @@
   (let [file (ilda-support/load-fixture! "GHOST.ild")
         state (-> (rig-shows/open-show "item-zones")
                   (assoc-in [:timing :bpm] 120.0)
-                  (assoc-in [:chains :cue-chains [0 0] :items]
-                            [(cue-chains/create-preset-instance
-                              :ilda {:params {:file file :playback playback :timing :beats :beats 0.25}})]))
+                  (tg/assoc-cue-in [0 0] [:items]
+                                   [(cue-chains/create-preset-instance
+                                     :ilda {:params {:file file :playback playback :timing :beats :beats 0.25}})]))
         out (ByteArrayOutputStream.)]
-    (offline-render/ilda-export! state {:key [0 0] :projector :p2 :beats 2.0 :format 5 :name "Hold"} {}
+    (offline-render/ilda-export! state {:key (tg/key-at state [0 0]) :projector :p2 :beats 2.0 :format 5 :name "Hold"} {}
                                  (fn [^bytes chunk] (.write out chunk)))
     (decode-all (.toByteArray out))))
 

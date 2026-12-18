@@ -9,7 +9,8 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.state.settings-file :as settings-file]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg])
   (:import [java.io File]))
 
 (defn- default-show []
@@ -19,7 +20,7 @@
   [path]
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:timing :bpm] 97.0)
-              (assoc-in [:chains :cue-chains [5 5]] {:items [{:type :preset :id (random-uuid) :preset-id :star}]}))]
+              (tg/with-cue [5 5] {:items [{:type :preset :id (random-uuid) :preset-id :star}]}))]
     (is (:saved? (persistent/write-project! path (persistent/project-files s))))
     s))
 
@@ -71,6 +72,20 @@
           (is (false? (get-in state [:project :dirty?])))
           (is (= [] (get-in state [:history :undo-stack])))
           (is (uuid? (get-in state [:project :document-id])) "a document of its own"))))))
+
+(deftest reopened-show-names-unknown-effects-test
+  (test-files/with-temp-dir "app-startup-test"
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            show (str (io/file dir "newer.zip"))
+            s (tg/with-cue (domains/build-initial-state) [0 0]
+                           {:items [{:type :preset :id (random-uuid) :preset-id :star
+                                     :effects [{:id "m" :effect-id :acme/mask :enabled? true :params {}}]}]})]
+        (is (:saved? (persistent/write-project! show (persistent/project-files s))))
+        (recent-file/write! recent [show])
+        (let [{:keys [reopened? notice]} (app/startup-show (default-show) recent)]
+          (is (true? reopened?))
+          (is (= "This show uses effects this version doesn't have: :acme/mask. Cues with them stay dark; a zone pattern this version doesn't have is left out of its cue." notice)))))))
 
 (deftest missing-show-starts-on-default-with-notice-test
   (test-files/with-temp-dir "app-startup-test"

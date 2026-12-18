@@ -4,7 +4,7 @@
 ;; it differs from what this build writes: export it again then.
 {:chains
  {:cue-chains
-  {[0 0]
+  {#uuid "63756500-0000-0000-0000-000000000000"
    {:items
     [{:id #uuid "511abd1c-f394-3d73-91f5-e83d8dc73277",
       :enabled? true,
@@ -4311,55 +4311,64 @@
          :length 1.0,
          :num-points 201}}]}],
     :name "Top and Bottom"},
-   [1 0]
+   #uuid "63756500-0000-0000-0000-000000000fa0"
    {:items
-    [{:id #uuid "c40e444f-ac01-3f52-87be-5b4328030e28",
+    [{:id #uuid "6f61b333-4b62-3abd-bb29-d0458661c75f",
       :enabled? true,
       :effects
-      [{:id #uuid "84ac78eb-27f3-360b-8553-b4bb48f52aa1",
+      [{:id #uuid "c00eede6-9469-338b-a3cf-4daeb91e7329",
         :type :effect,
         :effect-id :set-color,
         :enabled? true,
         :clamp-after? false,
-        :params {:red 0.5019607843137255, :green 1.0, :blue 1.0},
+        :params {:red 1.0, :green 1.0, :blue 0.0},
         :keyframe-modulator
-        {:repeats 8.0,
+        {:repeats 1.0,
          :loop-mode :loop,
          :time-unit :beats,
          :enabled? true,
          :normalize? true,
-         :scroll 0.05000000074505806,
+         :scroll -0.05000000074505806,
          :keyframes
          [{:position 0.0,
-           :interpolation :linear,
-           :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
-          {:position 0.5,
-           :interpolation :linear,
-           :params {:red 0.0, :green 0.0, :blue 0.5019607843137255}}
-          {:position 1.0,
-           :interpolation :linear,
+           :interpolation :step,
+           :params {:red 1.0, :green 1.0, :blue 0.0}}
+          {:position 0.099609375,
+           :interpolation :step,
+           :params {:red 0.0, :green 1.0, :blue 1.0}}
+          {:position 0.19921875,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.0, :blue 0.0}}
+          {:position 0.30078125,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+          {:position 0.400390625,
+           :interpolation :step,
            :params
-           {:red 0.5019607843127216,
-            :green 0.999999999998,
-            :blue 0.9999999999990039}}],
+           {:red 1.0,
+            :green 0.5019607843137255,
+            :blue 0.25098039215686274}}
+          {:position 0.5,
+           :interpolation :step,
+           :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+          {:position 0.599609375,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
+          {:position 0.69921875,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
+          {:position 0.80078125,
+           :interpolation :step,
+           :params {:red 0.0, :green 0.0, :blue 1.0}}
+          {:position 0.900390625,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
+          {:position 1.0,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}],
          :edge-behavior :clamp,
          :period 4.0,
-         :driver :pos-x}}
-       {:id #uuid "0048d66c-4ac4-3c60-9217-1dbd6eaec0c3",
-        :type :effect,
-        :effect-id :intensity,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:amount
-         {:type :sine,
-          :min 1.0,
-          :max 0.0,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}}}],
+         :driver :pos-y}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
@@ -4368,72 +4377,80 @@
        :blue 0.0,
        :length 2.0,
        :num-points 201}}],
-    :name "Blue Fade"},
-   [3 0]
+    :name "Changing Bar"},
+   #uuid "63756500-0000-0000-0000-000000000001"
    {:items
-    [{:id #uuid "373315c6-8429-3d6d-94bd-ad89e087a8c7",
+    [{:id #uuid "8fc85dba-eccf-39d9-9998-69cc4a63d1d6",
       :enabled? true,
       :effects
-      [{:id #uuid "91cb9e73-1072-3784-a412-2eaf3f67e2ea",
+      [{:id #uuid "cad5dc40-1a68-3270-b9c8-2b422a254311",
         :type :effect,
-        :effect-id :intensity,
+        :effect-id :scale,
         :enabled? true,
         :clamp-after? false,
-        :params {:amount 0.996078431372549},
+        :params
+        {:x-scale 1.3699999713888973,
+         :y-scale 1.3699999713888973,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "0df9a57f-d52a-31dd-a183-a28a5e44c4ea",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 1.0, :green 1.0, :blue 1.0},
         :keyframe-modulator
-        {:repeats 10.0,
+        {:repeats 3.0,
          :loop-mode :loop,
          :time-unit :beats,
          :enabled? true,
          :normalize? true,
-         :scroll -0.25,
+         :scroll -0.3199999928474426,
          :keyframes
          [{:position 0.0,
-           :interpolation :linear,
-           :params {:amount 0.996078431372549}}
-          {:position 0.099609375,
-           :interpolation :linear,
-           :params {:amount 0.996078431372549}}
-          {:position 0.400390625,
-           :interpolation :linear,
-           :params {:amount 0.0}}
-          {:position 0.599609375,
-           :interpolation :linear,
-           :params {:amount 0.0}}
-          {:position 0.900390625,
-           :interpolation :linear,
-           :params {:amount 0.996078431372549}}
+           :interpolation :step,
+           :params {:red 1.0, :green 1.0, :blue 1.0}}
+          {:position 0.19921875,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.7490196078431373, :blue 0.0}}
           {:position 1.0,
-           :interpolation :linear,
-           :params {:amount 0.4980392156912743}}],
+           :interpolation :step,
+           :params {:red 1.0, :green 0.7490196078431373, :blue 0.0}}],
          :edge-behavior :clamp,
          :period 4.0,
          :driver :point-index}}
-       {:id #uuid "a6c7a7d1-25c2-3994-a2c6-108ec11eb9d6",
+       {:id #uuid "4ca6a1bb-a277-3587-96a1-979f371b063c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min 0.3,
+          :max 0.85,
+          :period 16.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "94b9758d-4fc8-3d07-9a94-b9db25976692",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params
-        {:angle
-         {:type :sawtooth,
-          :min -360.0,
-          :max 0.0,
-          :period 32.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}}}],
+        :params {:angle 45.0}}],
       :type :preset,
-      :preset-id :circle,
+      :preset-id :horizontal-line,
       :params
-      {:red 1.0,
+      {:red 0.5019607843137255,
        :green 1.0,
-       :blue 1.0,
-       :radius 1.0,
-       :num-points 128}}],
-    :name "Dashed Circle"},
-   [4 1]
+       :blue 0.0,
+       :length 2,
+       :num-points 201}}],
+    :name "Orange Corner"},
+   #uuid "63756500-0000-0000-0000-000000000fa1"
    {:items
     [{:id #uuid "b114d62b-58c7-31c8-918f-6c8a3b89903c",
       :enabled? true,
@@ -4527,7 +4544,182 @@
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :radius 1, :num-points 128}}],
     :name "Opening Eye"},
-   [7 0]
+   #uuid "63756500-0000-0000-0000-0000000003e8"
+   {:items
+    [{:id #uuid "c40e444f-ac01-3f52-87be-5b4328030e28",
+      :enabled? true,
+      :effects
+      [{:id #uuid "84ac78eb-27f3-360b-8553-b4bb48f52aa1",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.5019607843137255, :green 1.0, :blue 1.0},
+        :keyframe-modulator
+        {:repeats 8.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.05000000074505806,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
+          {:position 0.5,
+           :interpolation :linear,
+           :params {:red 0.0, :green 0.0, :blue 0.5019607843137255}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:red 0.5019607843127216,
+            :green 0.999999999998,
+            :blue 0.9999999999990039}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :pos-x}}
+       {:id #uuid "0048d66c-4ac4-3c60-9217-1dbd6eaec0c3",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:amount
+         {:type :sine,
+          :min 1.0,
+          :max 0.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 0.0,
+       :length 2.0,
+       :num-points 201}}],
+    :name "Blue Fade"},
+   #uuid "63756500-0000-0000-0000-0000000007d0"
+   {:items
+    [{:id #uuid "6c0388bf-522c-3736-b695-5afe8afef9a7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "9f3967d7-af0e-3972-88a3-c6b192957aa3",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.5019607843137255, :green 0.0, :blue 1.0},
+        :keyframe-modulator
+        {:repeats 9.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+          {:position 0.251953125,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
+          {:position 0.5,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+          {:position 0.75,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
+          {:position 1.0,
+           :interpolation :step,
+           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :pos-x}}
+       {:id #uuid "b81699b0-540c-3b0c-acee-63a5357c02b4",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.5, :y-scale 0.5, :uniform? false, :smart? false}}
+       {:id #uuid "a168e0ae-c935-3995-bfbc-6537ffe65100",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.5, :y-scale 1.0, :uniform? false, :smart? false}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 0.0, :length 2.0, :num-points 6}}],
+    :name "Purple and Green"},
+   #uuid "63756500-0000-0000-0000-0000000007d1"
+   {:items
+    [{:id #uuid "199dbe94-9d84-3ff3-93b6-dfd23cd39f7c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5d7a648b-654c-35ef-9654-9a2a587ed15e",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:red 1.0,
+         :green 0.5019607843137255,
+         :blue 0.5019607843137255},
+        :keyframe-modulator
+        {:repeats 0.5,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.28999999165534973,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params
+           {:red 1.0,
+            :green 0.5019607843137255,
+            :blue 0.5019607843137255}}
+          {:position 0.150390625,
+           :interpolation :linear,
+           :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
+          {:position 0.330078125,
+           :interpolation :linear,
+           :params
+           {:red 0.5019607843137255,
+            :green 1.0,
+            :blue 0.5019607843137255}}
+          {:position 0.52734375,
+           :interpolation :linear,
+           :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
+          {:position 0.759765625,
+           :interpolation :linear,
+           :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:red 0.9999999999958374,
+            :green 0.5019607843137255,
+            :blue 0.5019607843157986}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :point-index}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 2.0,
+       :num-points 201}}],
+    :name "Rainbow Line"},
+   #uuid "63756500-0000-0000-0000-000000001b58"
    {:items
     [{:id #uuid "1cb4b4d6-c04f-37c2-9c3c-c5620743d900",
       :enabled? true,
@@ -4589,63 +4781,71 @@
        :length 1.8800000286111027,
        :num-points 201}}],
     :name "Sinking Line"},
-   [2 0]
+   #uuid "63756500-0000-0000-0000-000000000bb8"
    {:items
-    [{:id #uuid "6c0388bf-522c-3736-b695-5afe8afef9a7",
+    [{:id #uuid "373315c6-8429-3d6d-94bd-ad89e087a8c7",
       :enabled? true,
       :effects
-      [{:id #uuid "9f3967d7-af0e-3972-88a3-c6b192957aa3",
+      [{:id #uuid "91cb9e73-1072-3784-a412-2eaf3f67e2ea",
         :type :effect,
-        :effect-id :set-color,
+        :effect-id :intensity,
         :enabled? true,
         :clamp-after? false,
-        :params {:red 0.5019607843137255, :green 0.0, :blue 1.0},
+        :params {:amount 0.996078431372549},
         :keyframe-modulator
-        {:repeats 9.0,
+        {:repeats 10.0,
          :loop-mode :loop,
          :time-unit :beats,
          :enabled? true,
          :normalize? true,
-         :scroll 0.0,
+         :scroll -0.25,
          :keyframes
          [{:position 0.0,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
-          {:position 0.251953125,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
-          {:position 0.5,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
-          {:position 0.75,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
+           :interpolation :linear,
+           :params {:amount 0.996078431372549}}
+          {:position 0.099609375,
+           :interpolation :linear,
+           :params {:amount 0.996078431372549}}
+          {:position 0.400390625,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 0.599609375,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 0.900390625,
+           :interpolation :linear,
+           :params {:amount 0.996078431372549}}
           {:position 1.0,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}],
+           :interpolation :linear,
+           :params {:amount 0.4980392156912743}}],
          :edge-behavior :clamp,
          :period 4.0,
-         :driver :pos-x}}
-       {:id #uuid "b81699b0-540c-3b0c-acee-63a5357c02b4",
+         :driver :point-index}}
+       {:id #uuid "a6c7a7d1-25c2-3994-a2c6-108ec11eb9d6",
         :type :effect,
-        :effect-id :scale,
+        :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
         :params
-        {:x-scale 0.5, :y-scale 0.5, :uniform? false, :smart? false}}
-       {:id #uuid "a168e0ae-c935-3995-bfbc-6537ffe65100",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.5, :y-scale 1.0, :uniform? false, :smart? false}}],
+        {:angle
+         {:type :sawtooth,
+          :min -360.0,
+          :max 0.0,
+          :period 32.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
       :type :preset,
-      :preset-id :horizontal-line,
+      :preset-id :circle,
       :params
-      {:red 1.0, :green 1.0, :blue 0.0, :length 2.0, :num-points 6}}],
-    :name "Purple and Green"},
-   [3 1]
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 1.0,
+       :num-points 128}}],
+    :name "Dashed Circle"},
+   #uuid "63756500-0000-0000-0000-000000000bb9"
    {:items
     [{:id #uuid "4ca6ada1-adbe-3930-badf-e979313f5148",
       :enabled? true,
@@ -5266,207 +5466,7 @@
        :blue 1.0,
        :radius 0.1,
        :num-points 101}}],
-    :name "Ring Snake"},
-   [2 1]
-   {:items
-    [{:id #uuid "199dbe94-9d84-3ff3-93b6-dfd23cd39f7c",
-      :enabled? true,
-      :effects
-      [{:id #uuid "5d7a648b-654c-35ef-9654-9a2a587ed15e",
-        :type :effect,
-        :effect-id :set-color,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:red 1.0,
-         :green 0.5019607843137255,
-         :blue 0.5019607843137255},
-        :keyframe-modulator
-        {:repeats 0.5,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
-         :normalize? true,
-         :scroll 0.28999999165534973,
-         :keyframes
-         [{:position 0.0,
-           :interpolation :linear,
-           :params
-           {:red 1.0,
-            :green 0.5019607843137255,
-            :blue 0.5019607843137255}}
-          {:position 0.150390625,
-           :interpolation :linear,
-           :params {:red 1.0, :green 1.0, :blue 0.5019607843137255}}
-          {:position 0.330078125,
-           :interpolation :linear,
-           :params
-           {:red 0.5019607843137255,
-            :green 1.0,
-            :blue 0.5019607843137255}}
-          {:position 0.52734375,
-           :interpolation :linear,
-           :params {:red 0.5019607843137255, :green 1.0, :blue 1.0}}
-          {:position 0.759765625,
-           :interpolation :linear,
-           :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
-          {:position 1.0,
-           :interpolation :linear,
-           :params
-           {:red 0.9999999999958374,
-            :green 0.5019607843137255,
-            :blue 0.5019607843157986}}],
-         :edge-behavior :clamp,
-         :period 4.0,
-         :driver :point-index}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 201}}],
-    :name "Rainbow Line"},
-   [0 1]
-   {:items
-    [{:id #uuid "8fc85dba-eccf-39d9-9998-69cc4a63d1d6",
-      :enabled? true,
-      :effects
-      [{:id #uuid "cad5dc40-1a68-3270-b9c8-2b422a254311",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.3699999713888973,
-         :y-scale 1.3699999713888973,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "0df9a57f-d52a-31dd-a183-a28a5e44c4ea",
-        :type :effect,
-        :effect-id :set-color,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:red 1.0, :green 1.0, :blue 1.0},
-        :keyframe-modulator
-        {:repeats 3.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
-         :normalize? true,
-         :scroll -0.3199999928474426,
-         :keyframes
-         [{:position 0.0,
-           :interpolation :step,
-           :params {:red 1.0, :green 1.0, :blue 1.0}}
-          {:position 0.19921875,
-           :interpolation :step,
-           :params {:red 1.0, :green 0.7490196078431373, :blue 0.0}}
-          {:position 1.0,
-           :interpolation :step,
-           :params {:red 1.0, :green 0.7490196078431373, :blue 0.0}}],
-         :edge-behavior :clamp,
-         :period 4.0,
-         :driver :point-index}}
-       {:id #uuid "4ca6a1bb-a277-3587-96a1-979f371b063c",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min 0.3,
-          :max 0.85,
-          :period 16.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}}}
-       {:id #uuid "94b9758d-4fc8-3d07-9a94-b9db25976692",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 45.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 0.5019607843137255,
-       :green 1.0,
-       :blue 0.0,
-       :length 2,
-       :num-points 201}}],
-    :name "Orange Corner"},
-   [4 0]
-   {:items
-    [{:id #uuid "6f61b333-4b62-3abd-bb29-d0458661c75f",
-      :enabled? true,
-      :effects
-      [{:id #uuid "c00eede6-9469-338b-a3cf-4daeb91e7329",
-        :type :effect,
-        :effect-id :set-color,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:red 1.0, :green 1.0, :blue 0.0},
-        :keyframe-modulator
-        {:repeats 1.0,
-         :loop-mode :loop,
-         :time-unit :beats,
-         :enabled? true,
-         :normalize? true,
-         :scroll -0.05000000074505806,
-         :keyframes
-         [{:position 0.0,
-           :interpolation :step,
-           :params {:red 1.0, :green 1.0, :blue 0.0}}
-          {:position 0.099609375,
-           :interpolation :step,
-           :params {:red 0.0, :green 1.0, :blue 1.0}}
-          {:position 0.19921875,
-           :interpolation :step,
-           :params {:red 1.0, :green 0.0, :blue 0.0}}
-          {:position 0.30078125,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
-          {:position 0.400390625,
-           :interpolation :step,
-           :params
-           {:red 1.0,
-            :green 0.5019607843137255,
-            :blue 0.25098039215686274}}
-          {:position 0.5,
-           :interpolation :step,
-           :params {:red 0.0, :green 0.5019607843137255, :blue 1.0}}
-          {:position 0.599609375,
-           :interpolation :step,
-           :params {:red 1.0, :green 0.5019607843137255, :blue 1.0}}
-          {:position 0.69921875,
-           :interpolation :step,
-           :params {:red 0.5019607843137255, :green 1.0, :blue 0.0}}
-          {:position 0.80078125,
-           :interpolation :step,
-           :params {:red 0.0, :green 0.0, :blue 1.0}}
-          {:position 0.900390625,
-           :interpolation :step,
-           :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}
-          {:position 1.0,
-           :interpolation :step,
-           :params {:red 1.0, :green 0.0, :blue 0.5019607843137255}}],
-         :edge-behavior :clamp,
-         :period 4.0,
-         :driver :pos-y}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 0.0,
-       :length 2.0,
-       :num-points 201}}],
-    :name "Changing Bar"}},
+    :name "Ring Snake"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

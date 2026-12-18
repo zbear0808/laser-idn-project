@@ -4,6 +4,7 @@
             [clojure.test :refer [deftest is]]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.rig-report :as rig-report]
             [laser-show.views.root :as root]))
 
@@ -21,8 +22,7 @@
                              (set (map first root/dialog-registry))))))
 
 (deftest no-rig-report-before-opening-a-show-test
-  (let [fresh (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]]
-                        {:target :auto.laser/missing})
+  (let [fresh (tg/with-cue (domains/build-initial-state) [0 0] {:target :auto.laser/missing})
         ctx (fx/create-context fresh state/cache-factory)
         loaded (fx/create-context (assoc-in fresh [:ui :dialogs :rig-report]
                                            {:open? false :file "friday.zip" :hardware nil})

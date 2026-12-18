@@ -130,16 +130,15 @@
 (defn trigger-bank
   "The Controls dialog's list of a cell's learned controls, its Behavior picker
    (:behavior: a waiting learn's, else the first binding's, else the editor's choice)
-   and Learn Control…."
-  [{:keys [col row cell-mode trigger-map learn behavior document-id]}]
+   and Learn Control…. :target is the cell's (subs/cell-target)."
+  [{:keys [cell-mode target trigger-map learn behavior document-id]}]
   (let [effects? (= cell-mode :effects)
-        target-type (if effects? :trigger-effect :trigger-cue)
-        current-target {:type target-type :target [col row]}
+        current-target target
         learning? (some? learn)
         cell-triggers (into []
                             (keep (fn [[k v]]
-                                    (when (and (= (:type v) target-type)
-                                               (= (:target v) [col row]))
+                                    (when (and (= (:type v) (:type target))
+                                               (= (:target v) (:target target)))
                                       k)))
                             trigger-map)
         options (behavior-options cell-mode)

@@ -4,6 +4,7 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.clock-view :as clock-view])
@@ -45,9 +46,9 @@
 
 (defn- play-square!
   []
-  (events/write-state! assoc-in [:chains :cue-chains [7 3]] stretching-square)
+  (events/write-state! tg/with-cue [7 3] stretching-square)
   (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]]))))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 7 3)]))))
 
 (defn- canvas [i] (str "#preview-canvas-" i))
 
@@ -177,10 +178,10 @@
   []
   (events/write-state! #(-> %
                             (assoc :projectors {:p1 {:name "Laser A" :host "10.0.0.1" :enabled? true :zone-groups []}})
-                            (assoc-in [:chains :cue-chains [7 3]] {:target :all
+                            (tg/with-cue [7 3] {:target :all
                                                                     :items [(ring :auto/left 0.2) (ring :auto/right 0.2)]})))
   (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]]))))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 7 3)]))))
 
 (deftest laser-cell-shows-both-halves-of-a-split-laser-test
   (play-left-and-right!)

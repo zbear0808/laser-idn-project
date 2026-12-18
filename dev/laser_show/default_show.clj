@@ -6,6 +6,7 @@
    resources."
   (:require [clojure.java.io :as io]
             [clojure.tools.logging :as log]
+            [laser-show.state.grid :as grid]
             [laser-show.state.core :as state]
             [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
@@ -15,6 +16,28 @@
   "Where the default show's members are written: the checkout's copy of the
    classpath folder persistent/default-show-resource."
   (str "resources/" persistent/default-show-resource))
+
+(defn slot-id
+  "The id a show this namespace writes gives the cell at [col row] of grid
+   (:cues or :effects): the same for the same slot, so the vibes and bindings
+   of a show made by slot keep naming it."
+  [grid [col row]]
+  (java.util.UUID. (if (= :cues grid) 0x6375650000000000 0x6678000000000000) (+ (* 1000 (long col)) (long row))))
+
+(defn with-slot-ids
+  "contents ({member data}, as read-project gives) whose :cue-chains and
+   :effect-chains are {[col row] chain}, made {id chain} (slot-id) with the
+   layouts in project-metadata.edn's [:grid]."
+  [contents]
+  (reduce (fn [contents grid]
+            (let [chains-path (into ["content.edn"] (grid/chains-path grid))
+                  by-slot (get-in contents chains-path)]
+              (-> contents
+                  (assoc-in chains-path (into {} (map (fn [[slot chain]] [(slot-id grid slot) chain])) by-slot))
+                  (assoc-in (into ["project-metadata.edn"] (grid/layout-path grid))
+                            (into {} (map (fn [[slot]] [slot (slot-id grid slot)])) by-slot)))))
+          contents
+          [:cues :effects]))
 
 (def ^:private header
   ";; The default show: what start and File > New open (state.persistent/default-show).

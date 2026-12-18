@@ -14,6 +14,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
@@ -210,7 +211,7 @@
 (defn set-cue-items!
   "Dispatch the edit that gives cue [0 0]'s chain these items."
   [items]
-  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items items}))
+  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/cid 0 0) :items items}))
 
 (defn drivers-loaded!
   "Dispatch the add-on load's end with every registered driver and no
@@ -230,9 +231,9 @@
 (defn play!
   "Put cue in the grid cell [col row], trigger it, and wait until it plays."
   [[col row :as cell] cue]
-  (events/write-state! assoc-in [:chains :cue-chains cell] cue)
+  (events/write-state! tg/with-cue cell cue)
   (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/key-at (state/get-raw-state) cell)]))))
 
 (defn undo-depth
   "How many steps the undo stack holds."

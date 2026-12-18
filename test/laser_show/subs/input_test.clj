@@ -12,15 +12,16 @@
    [laser-show.input.status :as input-status]
    [laser-show.state.domains :as domains]
    [laser-show.subs.input :as input-subs]
+   [laser-show.test-support.grid :as tg]
    [laser-show.test-support.subs :refer [base-state context waiting-to-learn comparison-context grid-cells counting]]))
 
 (def ^:private key-h {:source :keyboard :id :h})
 
 (def ^:private note-60 {:source :midi :channel 0 :note 60})
 
-(def ^:private cue-a2 {:type :trigger-cue :target [1 0]})
+(def ^:private cue-a2 {:type :trigger-cue :target (tg/ck 1 0)})
 
-(def ^:private fx-a2 {:type :trigger-effect :target [1 0]})
+(def ^:private fx-a2 {:type :trigger-effect :target (tg/fk 1 0)})
 
 (def ^:private vibe-hit {:type :vibe :role :hit})
 
@@ -38,7 +39,7 @@
      (let [walks #(get @counts [:index []] 0)
            asked (fn [ctx] (let [n (walks) cells (cells-with-trigger ctx)] [cells (- (walks) n)]))
            bindings (fn [m] #(assoc-in % [:config :input :trigger-map] m))
-           ctx (comparison-context base-state)]
+           ctx (comparison-context (tg/with-fx base-state [1 0] {:items [] :active? false}))]
        (testing "the 64 cells' first look walks the bindings once"
          (is (= [#{} 1] (asked ctx))))
        (let [last-ctx
@@ -67,16 +68,16 @@
                ["a learn starting: no walk" #(waiting-to-learn % fx-a2)
                 [#{[:trigger-cue [1 0]]} 0]]
                ["and ending: none" #(assoc-in % [:ui :input-learn :active] nil) [#{[:trigger-cue [1 0]]} 0]]
-               ["a key for the cue that plays, as for any" (bindings {key-h {:type :trigger-cue :target [0 0]}
+               ["a key for the cue that plays, as for any" (bindings {key-h {:type :trigger-cue :target (tg/ck 0 0)}
                                                                       note-60 (assoc cue-a2 :behavior :momentary)})
                 [#{[:trigger-cue [0 0]] [:trigger-cue [1 0]]} 1]]
-               ["that cue stopping: no walk" #(update-in % [:playback :active-cues] dissoc [0 0])
+               ["that cue stopping: no walk" #(update-in % [:playback :active-cues] dissoc (tg/ck 0 0))
                 [#{[:trigger-cue [0 0]] [:trigger-cue [1 0]]} 0]]])]
          (is (= (assoc cue-a2 :behavior :momentary) (get (fx/sub-ctx last-ctx input-subs/input-trigger-map) note-60))
              "the bindings themselves, which the trigger editor lists, keep their behavior"))))))
 
 (deftest learn-selectors-follow-the-active-attempt-test
-  (let [cue {:type :trigger-cue :target [0 0]}
+  (let [cue {:type :trigger-cue :target (tg/ck 0 0)}
         doc #uuid "00000000-0000-0000-0000-0000000024c0"
         ctx (context (assoc-in (domains/build-initial-state) [:project :document-id] doc))
         waiting (fx/swap-context ctx waiting-to-learn cue)]
@@ -85,8 +86,8 @@
       (is (= cue (fx/sub-ctx waiting input-subs/input-learning-target)))
       (is (= {:learn-id #uuid "00000000-0000-0000-0000-0000000024c1" :document-id doc}
              (fx/sub-ctx waiting input-subs/learn-for-target cue)))
-      (is (nil? (fx/sub-ctx waiting input-subs/learn-for-target {:type :trigger-cue :target [1 0]})))
-      (is (nil? (fx/sub-ctx waiting input-subs/learn-for-target {:type :trigger-effect :target [0 0]}))))
+      (is (nil? (fx/sub-ctx waiting input-subs/learn-for-target {:type :trigger-cue :target (tg/ck 1 0)})))
+      (is (nil? (fx/sub-ctx waiting input-subs/learn-for-target {:type :trigger-effect :target (tg/fk 0 0)}))))
     (testing "Settings' identify is no control's learn: it is its card's"
       (let [l #uuid "00000000-0000-0000-0000-0000000024c3"
             identify (fx/swap-context ctx assoc-in [:ui :input-learn :active] {:learn-id l :owner :settings :capture :observe :source :midi})

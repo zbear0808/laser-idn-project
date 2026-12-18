@@ -11,6 +11,7 @@
    [laser-show.events.handlers :as handlers]
    [laser-show.output.driver]
    [laser-show.subs.shows :as show-subs]
+   [laser-show.test-support.grid :as tg]
    [laser-show.test-support.subs :refer [base-state context]]
    [laser-show.timeline.shows :as shows]))
 
@@ -246,7 +247,7 @@
         kv (shows/play-key np-v)
         ps #(fx/sub-ctx (context %) show-subs/playing-shows)]
     (is (= [{:show-id np-u :title "One More Time"} {:show-id np-v :title "Strobe"}]
-           (ps (np-state nil {kv {:chasing? true} ku {:run r} [0 0] {:run r}} true)))
+           (ps (np-state nil {kv {:chasing? true} ku {:run r} (tg/ck 0 0) {:run r}} true)))
         "shows only, in key-order")
     (is (= [] (ps (np-state nil {ku {:run r}} false))) "none while Stop holds them")
     (is (= [] (ps (np-state nil {} true))))))

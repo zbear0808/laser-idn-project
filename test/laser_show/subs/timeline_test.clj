@@ -12,6 +12,7 @@
    [laser-show.state.domains :as domains]
    [laser-show.subs :as subs]
    [laser-show.subs.timeline :as timeline-subs]
+   [laser-show.test-support.grid :as tg]
    [laser-show.test-support.subs :refer [base-state context status-write dialog-u1]]
    [laser-show.timeline.shows :as shows]))
 
@@ -40,8 +41,8 @@
 (deftest timeline-transport-reads-the-show-key-test
   (let [ctx (context (-> base-state
                          (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []})
-                         (assoc-in [:chains :cue-chains [0 0]] {:editor-type :timeline :items []})
-                         (assoc-in [:playback :active-cues [0 0]] {:run :r0 :timeline? true})))]
+                         (tg/with-cue [0 0] {:editor-type :timeline :items []})
+                         (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r0 :timeline? true})))]
     (is (= :stopped (fx/sub-ctx ctx timeline-subs/timeline-transport dialog-u1)) "a grid cell's run isn't the show's")
     (is (= :playing (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
                                                  {:run :r1 :timeline? true})

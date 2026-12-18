@@ -13,6 +13,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
@@ -146,7 +147,7 @@
       (press-in-main-window! KeyCode/ESCAPE)
       (ui/wait-for! #(false? (playing?)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
-      (is (nil? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])) "the cue is let go")
+      (is (nil? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])) "the cue is let go")
       (ui/wait-for! #(= ["Play" "E-STOP is on" "Retrigger"] (transport-items))))))
 
 (defn- view-item ^CheckMenuItem [text] (ui/menu-item "#view-menu" {:text text}))

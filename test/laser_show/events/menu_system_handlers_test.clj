@@ -2,6 +2,7 @@
   "Tests for File > Exit and Help menu handlers that return non-:state effects,
    and the rig file's part of Exit and shutdown."
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.app :as app]
@@ -374,7 +375,7 @@
                (update :rig-file assoc :status :write-failed :error "No space left on device"))
         doc (get-in s0 [:project :document-id])
         edited (-> s0
-                   (assoc-in [:chains :cue-chains [2 0]] {:name "Edited" :items []})
+                   (tg/with-cue [2 0] {:name "Edited" :items []})
                    (assoc-in [:project :dirty?] true))
         back {:event/type :file/exit :force? true :rig-waited? true :authorized {:document-id doc :dirty? true}}]
     (events/set-exit-fn! #(swap! exits inc))

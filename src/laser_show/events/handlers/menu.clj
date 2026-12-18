@@ -2,7 +2,9 @@
   "Menu commands: File (New, Open, Open Recent, Open Example, Save, Save As, Exit,
    :project/mark-clean), Edit (Undo, Redo, Copy, Paste, Clear), View (Preview,
    Fullscreen) and Help (docs, About, logging and debug)."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
@@ -10,8 +12,8 @@
             [laser-show.routing.zone-effects :as ze]
             [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.rig-file :as rig-file]
-            [laser-show.timeline.shows :as shows]
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
@@ -220,6 +222,15 @@
                :chains chains
                :pins (rig-file/pin-map state hardware)})))
 
+(defn unknown-effects-text
+  "Open's notice naming the effects state's show (its cues, effects grid and
+   shows, not the rig's calibration) uses that this build doesn't have; nil
+   for none."
+  [state]
+  (when-let [ids (seq (sort (map pr-str (effects/unknown-effect-ids (select-keys (:chains state) [:cue-chains :effect-chains :shows])))))]
+    (str "This show uses effects this version doesn't have: " (str/join ", " ids)
+         ". Cues with them stay dark; a zone pattern this version doesn't have is left out of its cue.")))
+
 (defn- handle-file-project-loaded
   [{:keys [state file-path contents authorized]}]
   (cond
@@ -237,7 +248,10 @@
                                       {:reason (u/error-text e)}))]
       (if opened
         (do (log/info "Project loaded:" file-path)
-            (h/remember-recent {:state opened} state file-path))
+            (h/remember-recent (if-let [text (unknown-effects-text opened)]
+                                 (notice/show-notice opened text :warning)
+                                 {:state opened})
+                               state file-path))
         {:dispatch {:event/type :file/project-load-failed :file-path file-path :reason reason}}))))
 
 (defn- with-reason
@@ -390,7 +404,7 @@
         cell (case tab
                :grid (or (get-in state [:grid :selected-cell])
                          (when playing-cue?
-                           (u/seek shows/grid-cell? (keys (get-in state [:playback :active-cues])))))
+                           (some #(grid-layout/slot-of state %) (keys (get-in state [:playback :active-cues])))))
                :effects (get-in state [:effects :selected-cell])
                nil)]
     (when cell

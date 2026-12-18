@@ -5,7 +5,8 @@
    - All critical state is saved
    - Files are organized correctly
    - Load/save round-trips work"
-  (:require [clojure.edn]
+  (:require [laser-show.state.grid :as grid-layout]
+            [laser-show.test-support.grid :as tg] [clojure.edn]
             [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
@@ -52,19 +53,17 @@
 (defn test-state []
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
-      (assoc-in [:chains :cue-chains [0 0] :items]
-                [{:type :preset
-                  :id #uuid "11111111-1111-1111-1111-111111111111"
-                  :preset-id :test-preset
-                  :params {:size 1.0}
-                  :effects []
-                  :enabled? true}])
-      (assoc-in [:chains :effect-chains [0 0] :items]
-                [{:type :effect
-                  :id #uuid "22222222-2222-2222-2222-222222222222"
-                  :effect-id :test-effect
-                  :params {:amount 0.5}
-                  :enabled? true}])
+      (tg/assoc-cue-in [0 0] [:items] [{:type :preset
+                                        :id #uuid "11111111-1111-1111-1111-111111111111"
+                                        :preset-id :test-preset
+                                        :params {:size 1.0}
+                                        :effects []
+                                        :enabled? true}])
+      (tg/assoc-fx-in [0 0] [:items] [{:type :effect
+                                        :id #uuid "22222222-2222-2222-2222-222222222222"
+                                        :effect-id :test-effect
+                                        :params {:amount 0.5}
+                                        :enabled? true}])
       (assoc-in [:projectors :test-proj]
                 {:name "Test Projector"
                  :host "192.168.1.100"
@@ -146,10 +145,10 @@
       (let [zip-contents (ser/load-from-zip test-project-file)
             data (get zip-contents "content.edn")]
         (is (contains? data :chains))
-        (is (contains? (get-in data [:chains :cue-chains]) [0 0]))
-        (is (= 1 (count (get-in data [:chains :cue-chains [0 0] :items]))))
-        (is (contains? (get-in data [:chains :effect-chains]) [0 0]))
-        (is (= 1 (count (get-in data [:chains :effect-chains [0 0] :items]))))))))
+        (is (contains? (get-in data [:chains :cue-chains]) (tg/cid 0 0)))
+        (is (= 1 (count (get-in data (tg/cue-path data [0 0] :items)))))
+        (is (contains? (get-in data [:chains :effect-chains]) (tg/fid 0 0)))
+        (is (= 1 (count (get-in data [:chains :effect-chains (tg/fid 0 0) :items]))))))))
 
 (deftest a-filled-show-round-trips-test
   (let [macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
@@ -167,14 +166,14 @@
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
                   (assoc-in [:config :default-target] :auto/center)
-                  (assoc-in [:chains :cue-chains [0 0] :reroutes] [reroute])
-                  (assoc-in [:chains :cue-chains [1 0]] {:items [] :target-steps steps})
-                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-reroute]}))
+                  (tg/assoc-cue-in [0 0] [:reroutes] [reroute])
+                  (tg/with-cue [1 0] {:items [] :target-steps steps})
+                  (tg/with-fx [2 1] {:active? false :items [cell-reroute]}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
-    (doseq [path [[:timing :bpm] [:grid :column-targets] [:config :default-target]
+    (doseq [path [[:timing :bpm] [:grid :column-targets] [:grid :cues] [:grid :effects] [:config :default-target]
                   [:config :vibes] [:config :input :macro-map]
-                  [:chains :cue-chains [0 0]] [:chains :cue-chains [1 0]] [:chains :effect-chains]]]
+                  (tg/cue-path saved [0 0]) (tg/cue-path saved [1 0]) [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
     (is (false? (get-in loaded [:project :dirty?])))
     (is (= {} (:projectors loaded)) "the rig the load found: none")
@@ -254,12 +253,12 @@
                  :tracks [{:id track-id :type :track :name "T" :muted? true}]
                  :items [{:type :preset :id #uuid "44444444-4444-4444-4444-444444444444"
                           :preset-id :circle :effects [] :enabled? true}]}
-        saved (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]] untimed)]
+        saved (tg/with-cue (domains/build-initial-state) [0 0] untimed)]
     (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
     (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
                                                   (persistent/read-project test-project-file)
                                                   test-project-file)
-          cue (get-in loaded [:chains :cue-chains [0 0]])]
+          cue (get-in loaded (tg/cue-path loaded [0 0]))]
       (is (= 0.0 (get-in cue [:items 0 :timeline/start])))
       (is (= 4.0 (get-in cue [:items 0 :timeline/duration])))
       (is (= track-id (get-in cue [:items 0 :track-id])))
@@ -440,12 +439,12 @@
 (deftest vibe-switched-fx-cells-are-saved-off-test
   (let [fx {:items [{:effect-id :scale}] :active? false}
         cells [[0 3] [1 3] [2 3]]
-        on (fn [state] (mapv #(get-in state [:chains :effect-chains % :active?]) cells))
+        on (fn [state] (mapv #(get-in state [:chains :effect-chains (apply tg/fid %) :active?]) cells))
         playing (-> (with-starter-vibes)
-                    (assoc-in [:chains :effect-chains] (zipmap cells (repeat fx)))
-                    (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
-                    (assoc-in [:config :vibes :library :vibe-2 :flash] {:cue nil :fx [[1 3]] :solo? false})
-                    (assoc-in [:chains :effect-chains [2 3] :active?] true)
+                    (tg/set-fxs (zipmap cells (repeat fx)))
+                    (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
+                    (assoc-in [:config :vibes :library :vibe-2 :flash] {:cue nil :fx [(tg/fk 1 3)] :solo? false})
+                    (tg/assoc-fx-in [2 3] [:active?] true)
                     (#(:state (engine/select % {:vibe :vibe-2 :time 1000})))
                     (#(:state (engine/press % {:role :flash :time 1100}))))
         files (persistent/project-files playing)]
@@ -461,12 +460,13 @@
 
 (deftest new-project-has-the-master-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
-                                                (assoc-in [:chains :effect-chains [4 1]] {:items [{:effect-id :scale}]})))]
+                                                (tg/with-fx [4 1] {:items [{:effect-id :scale}]})))]
     (is (= (set (keys (get-in @persistent/default-show ["content.edn" :chains :effect-chains])))
            (set (keys (get-in fresh [:chains :effect-chains]))))
         "File > New: the old cells go, the default show's come")
-    (is (= [[0 3]] (keep (fn [[at cell]] (when (:active? cell) at)) (get-in fresh [:chains :effect-chains]))) "only the Master on")
-    (is (= ["Master" true] ((juxt :name :active?) (get-in fresh [:chains :effect-chains [0 3]]))))
+    (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in fresh [:chains :effect-chains id])) at)) (get-in fresh [:grid :effects])))
+        "only the Master on")
+    (is (= ["Master" true] ((juxt :name :active?) (get-in fresh (tg/fx-path fresh [0 3])))))
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
@@ -545,7 +545,7 @@
                                                  :stable-id [:host "10.0.0.9" 1] :enabled? true :zone-groups []}})
       (assoc :rig {:order [:projector-10-0-0-9-1 :projector-10-0-0-5-1] :middle :none :split-width 0.9})
       (assoc-in [:chains :projector-effects :projector-10-0-0-5-1] {:items [{:effect-id :corner-pin :id #uuid "22222222-2222-2222-2222-222222222222"}]})
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]
                                              :target :auto.laser/projector-10-0-0-5-1})
       (assoc-in [:timing :bpm] 128.0)
       (persistent/project-files)))
@@ -558,7 +558,7 @@
     (doseq [path rig-paths]
       (is (identical? (get-in here path) (get-in loaded path)) (str path " is this machine's, as it was")))
     (is (= 128.0 (get-in loaded [:timing :bpm])) "the show is friday's")
-    (is (= :auto.laser/projector-10-0-0-57-1 (get-in loaded [:chains :cue-chains [0 0] :target]))
+    (is (= :auto.laser/projector-10-0-0-57-1 (get-in loaded (tg/cue-path loaded [0 0] :target)))
         "its cue pinned to Laser L follows the unit to its id here")
     (is (false? (get-in loaded [:project :dirty?])) "renamed before the baseline: not unsaved")))
 
@@ -572,12 +572,14 @@
     (is (not (contains? (:projectors loaded) :projector-10-0-0-9-1)) "nor a laser this rig doesn't have")))
 
 (deftest new-project-keeps-the-rig-test
-  (let [here (assoc-in (on-a-rig) [:chains :cue-chains [3 3]] {:items [{:type :preset :preset-id :star}]})
+  (let [here (tg/with-cue (on-a-rig) [3 3] {:items [{:type :preset :preset-id :star}]})
         fresh (persistent/default-show-state here)]
     (doseq [path rig-paths]
       (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts")))
     (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains]) (get-in fresh [:chains :cue-chains]))
         "the show is new: the default show's cues")
+    (is (= (get-in @persistent/default-show ["project-metadata.edn" :grid :cues]) (get-in fresh [:grid :cues]))
+        "where the default show places them")
     (is (= (get-in @persistent/default-show ["content.edn" :chains :effect-chains]) (get-in fresh [:chains :effect-chains]))
         "and its effects, the Master among them")
     (is (= {} (get-in fresh [:config :input :trigger-map])) "and nothing learned yet")
@@ -656,9 +658,9 @@
 (defn- with-pinned-places [state pin]
   (let [{:keys [cue cell]} (pinned-places pin)]
     (-> state
-        (assoc-in [:chains :cue-chains [2 0]] {:items [{:type :preset :id #uuid "00000000-0000-0000-0000-0000000000b4" :preset-id :circle}]
-                                               :target-steps cue})
-        (assoc-in [:chains :effect-chains [2 0]] {:active? false :items cell}))))
+        (tg/with-cue [2 0] {:items [{:type :preset :id #uuid "00000000-0000-0000-0000-0000000000b4" :preset-id :circle}]
+                            :target-steps cue})
+        (tg/with-fx [2 0] {:active? false :items cell}))))
 
 (deftest steps-and-reroute-pins-round-trip-across-rigs-test
   (let [rig-a (-> (domains/build-initial-state)
@@ -670,8 +672,8 @@
         pin-b :auto.laser/projector-10-0-0-57-1
         zip (fn [n] (doto (java.io.File/createTempFile (str "place-pins-" n) ".zip") (.deleteOnExit)))
         [zip-1 zip-2] [(zip 1) (zip 2)]
-        places (fn [s] {:cue (get-in s [:chains :cue-chains [2 0] :target-steps])
-                        :cell (get-in s [:chains :effect-chains [2 0] :items])})
+        places (fn [s] {:cue (get-in s (tg/cue-path s [2 0] :target-steps))
+                        :cell (get-in s (tg/fx-path s [2 0] :items))})
         opened-clean (fn [here loaded label]
                        (doseq [path rig-paths]
                          (is (identical? (get-in here path) (get-in loaded path)) (str label ": " path " is this machine's")))
@@ -721,6 +723,47 @@
 (defn- file-bytes [path]
   (vec (Files/readAllBytes (.toPath (io/file path)))))
 
+(deftest a-layout-naming-a-missing-cue-is-refused-test
+  (let [good (persistent/project-files (test-state))
+        c1 (tg/cid 0 0)
+        c3 #uuid "00000000-0000-0000-0000-0000000000c3"
+        refused (fn [files]
+                  (try
+                    (persistent/checked-project-files files)
+                    ::accepted
+                    (catch ExceptionInfo e
+                      [(select-keys (ex-data e) [:member :path]) (ex-message e)])))]
+    (is (= {[0 0] c1} (get-in good ["project-metadata.edn" :grid :cues])) "the layout is saved with the grid")
+    (doseq [[label files expected]
+            [["a slot naming no cue" (assoc-in good ["project-metadata.edn" :grid :cues [1 0]] c3)
+              [{:member "project-metadata.edn" :path [:grid :cues [1 0]]}
+               "project-metadata.edn at [:grid :cues [1 0]] names no cue"]]
+             ["a cue placed twice" (assoc-in good ["project-metadata.edn" :grid :cues [1 0]] c1)
+              [{:member "project-metadata.edn" :path [:grid :cues]}
+               (str "project-metadata.edn at [:grid :cues] places cue " c1 " twice")]]
+             ["a cue with items on no slot" (assoc-in good ["content.edn" :chains :cue-chains c3] {:items [{:type :preset :preset-id :circle}]})
+              [{:member "content.edn" :path [:chains :cue-chains c3]}
+               (str "content.edn at " (pr-str [:chains :cue-chains c3]) " is not on the grid")]]
+             ["a slot outside the grid's bounds" (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [-1 0] c1))
+              [{:member "project-metadata.edn" :path [:grid :cues [-1 0]]}
+               "project-metadata.edn at [:grid :cues [-1 0]] is not a [col row] slot"]]
+             ["a slot that isn't whole" (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [0.5 0] c1))
+              [{:member "project-metadata.edn" :path [:grid :cues [0.5 0]]}
+               "project-metadata.edn at [:grid :cues [0.5 0]] is not a [col row] slot"]]
+             ["a slot past the grid's eight columns" (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [8 0] c1))
+              [{:member "project-metadata.edn" :path [:grid :cues [8 0]]}
+               "project-metadata.edn at [:grid :cues [8 0]] is not a [col row] slot"]]]]
+      (is (= expected (refused files)) label))
+    (testing "a slot past the rows shown opens, and the grid grows to show it"
+      (let [files (update-in good ["project-metadata.edn" :grid :cues] #(assoc (dissoc % [0 0]) [0 9] c1))
+            opened (persistent/apply-loaded-project (domains/build-initial-state) files "x.zip")]
+        (is (= ::accepted (refused files)))
+        (is (= [8 11] (ex/grid-size opened)))
+        (is (= (tg/ck 0 0) (tg/key-at opened [0 9])))))
+    (testing "an empty cue nothing names isn't written"
+      (let [[s _] (grid-layout/ensure-at (test-state) :cues [5 3])]
+        (is (= good (persistent/project-files s)))))))
+
 (deftest checked-project-files-test
   (let [good (persistent/project-files (test-state))
         refused (fn [files]
@@ -740,9 +783,9 @@
                ["no :chains" (assoc good "content.edn" {}) [:chains]]
                ["no effects grid" (update-in good ["content.edn" :chains] dissoc :effect-chains) [:chains :effect-chains]]
                ["cues in a vector" (assoc-in good ["content.edn" :chains :cue-chains] []) [:chains :cue-chains]]
-               ["a cell that isn't [col row]" (assoc-in good ["content.edn" :chains :cue-chains :a] {:items []}) [:chains :cue-chains :a]]
-               ["a cell that isn't a map" (assoc-in good ["content.edn" :chains :effect-chains [0 1]] [:scale]) [:chains :effect-chains [0 1]]]
-               ["items that aren't maps" (assoc-in good ["content.edn" :chains :cue-chains [0 0] :items] [:circle]) [:chains :cue-chains [0 0] :items]]
+               ["a cue key that isn't a cue id" (assoc-in good ["content.edn" :chains :cue-chains [0 0]] {:items []}) [:chains :cue-chains [0 0]]]
+               ["a cell that isn't a map" (assoc-in good ["content.edn" :chains :effect-chains (tg/fid 0 1)] [:scale]) [:chains :effect-chains (tg/fid 0 1)]]
+               ["items that aren't maps" (assoc-in good ["content.edn" :chains :cue-chains (tg/cid 0 0) :items] [:circle]) [:chains :cue-chains (tg/cid 0 0) :items]]
                ["calibration that isn't a map" (assoc-in good ["content.edn" :chains :projector-effects] []) [:chains :projector-effects]]
                ["shows in a vector" (assoc-in good ["content.edn" :chains :shows] []) [:chains :shows]]
                ["a show id that isn't a uuid" (assoc-in good ["content.edn" :chains :shows] {"abc" {:editor-type :timeline}}) [:chains :shows "abc"]]
@@ -763,7 +806,7 @@
                                            {u1 {:editor-type :timeline :show/info {:artist "Daft Punk" :album "Discovery"}
                                                 :tracks [{:id track-1 :type :track}] :items []}})))))
     (testing "the others may be missing; one that is there is a map, with a map (or nothing) at its paths"
-      (is (= ::accepted (refused (dissoc good "hardware.edn" "project-metadata.edn"))))
+      (is (= ::accepted (refused (-> good (dissoc "hardware.edn" "project-metadata.edn") (assoc-in ["content.edn" :chains] {:cue-chains {} :effect-chains {}})))))
       (is (= ::accepted (refused (update good "hardware.edn" dissoc :rig :zone-groups))) "a missing member's paths default")
       (doseq [[label files member path]
               [["hardware.edn nil" (assoc good "hardware.edn" nil) "hardware.edn" []]
@@ -826,7 +869,7 @@
         (testing "a Java object in any member"
           (doseq [[member at] [["project-metadata.edn" [:config :cue :on-enter]]
                                ["hardware.edn" [:projectors :test-proj :handle]]
-                               ["content.edn" [:chains :effect-chains [0 0] :items 0 :params :amount]]]]
+                               ["content.edn" [:chains :effect-chains (tg/fid 0 0) :items 0 :params :amount]]]]
             (is (false? (:saved? (persistent/write-project! path (assoc-in newer (into [member] at) (ActionEvent.))))) member)
             (kept? member)))
         (testing "a member left out"
@@ -854,7 +897,7 @@
           (kept? "the move failed"))
         (testing "Save As to a new file, refused: there is still no file"
           (let [b (str (io/file dir "B.zip"))]
-            (is (false? (:saved? (persistent/write-project! b (assoc-in newer ["content.edn" :chains :cue-chains [0 0] :items 0 :params :size] (Object.))))))
+            (is (false? (:saved? (persistent/write-project! b (assoc-in newer ["content.edn" :chains :cue-chains (tg/cid 0 0) :items 0 :params :size] (Object.))))))
             (is (not (.exists (io/file b))))
             (kept? "B.zip refused")))
         (testing "a save that reads back replaces A.zip"
@@ -962,20 +1005,21 @@
   (let [show (persistent/default-show-state (domains/build-initial-state))
         cues (get-in show [:chains :cue-chains])
         vibes (vals (get-in show [:config :vibes :library]))]
-    (is (= (set (for [c (range 8) r (range 4)] [c r])) (set (keys cues))) "a cue on each of the first four rows' pads")
+    (is (= (set (for [c (range 8) r (range 4)] [c r])) (set (keys (get-in show [:grid :cues])))) "a cue on each of the first four rows' pads")
     (is (= [8 5] (ex/grid-size show)) "and the empty row under them")
     (is (every? (comp seq :name) (vals cues)) "each named")
     (is (= ["Shapes" "Lines" "Rings"] (mapv #(get-in show [:config :vibes :library % :name]) (get-in show [:config :vibes :order]))))
-    (is (every? cues (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
+    (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
         "every vibe plays cells that have cues")
-    (is (= "Master" (get-in show [:chains :effect-chains [0 3] :name])))
+    (is (= "Master" (:name (tg/fx-at show [0 3]))))
     (is (= [["Red" "Orange" "Yellow" "Green" "Cyan" "Blue" "Magenta" "White"]
             ["L / R" "Up / down" "Rock" "Throb" "Zoom" "Bounce" "Circle" "Beat Bounce"]
             ["Pulse" "Flash" "Strobe" "Hue Scroll" "RGB Cycle" "RGB" "Red White" "Red Green"]
             ["Master" nil nil nil nil nil nil nil]]
-           (for [row (range 4)] (for [col (range 8)] (get-in show [:chains :effect-chains [col row] :name]))))
+           (for [row (range 4)] (for [col (range 8)] (:name (tg/fx-at show [col row])))))
         "BEYOND's QuickFX colours, motion, intensity and chases (dev/laser_show/quickfx_import.clj default-effects), beside the Master")
-    (is (= [[0 3]] (keep (fn [[at cell]] (when (:active? cell) at)) (get-in show [:chains :effect-chains]))) "every one off but the Master")
+    (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in show [:chains :effect-chains id])) at)) (get-in show [:grid :effects])))
+        "every one off but the Master")
     (is (every? empty? (mapcat (juxt :fx (comp :fx :flash)) vibes)) "no vibe plays an effects cell")
     (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
@@ -986,7 +1030,7 @@
                 (.toURL (.toURI (doto (File/createTempFile "content" ".edn") (spit "{:chains")))))))
       "a member cut short")
   (let [s (persistent/default-show-state (-> (domains/build-initial-state)
-                                             (assoc-in [:chains :cue-chains [0 0]] {:items []}))
+                                             (tg/with-cue [0 0] {:items []}))
                                          nil)]
     (is (= {} (get-in s [:chains :cue-chains])) "an empty show")
     (is (false? (get-in s [:project :dirty?])))))
@@ -1008,7 +1052,7 @@
 
 (defn- ilda-show-state [grid-file clip-file]
   (-> (test-state)
-      (assoc-in [:chains :cue-chains [1 0] :items] [(ilda-item #uuid "a0000000-0000-4000-8000-000000000001" grid-file)])
+      (tg/assoc-cue-in [1 0] [:items] [(ilda-item #uuid "a0000000-0000-4000-8000-000000000001" grid-file)])
       (assoc-in [:chains :shows #uuid "a0000000-0000-4000-8000-0000000000aa"]
                 (model/normalize-timeline-cue
                  {:editor-type :timeline :name "ILDA show"
@@ -1107,7 +1151,7 @@
     (try
       (is (:saved? (persistent/write-project! path good)))
       (let [saved-bytes (file-bytes path)]
-        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (update-in ["content.edn" :chains :cue-chains] dissoc [0 0])))]
+        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (update-in ["content.edn" :chains :cue-chains] dissoc (tg/cid 0 0))))]
           (is (false? (:saved? (persistent/write-project! path newer))) "one cue missing from the read-back"))
         (is (= saved-bytes (file-bytes path)) "A.zip as it was")
         (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (assoc-in ["content.edn" :sr-pin] {:a 0.0})))]
@@ -1125,10 +1169,10 @@
 (deftest a-show-holding-nan-saves-test
   (let [^File dir (test-files/temp-dir! "nan-saves")
         path (str (io/file dir "A.zip"))
-        at [:chains :cue-chains [0 0] :items 0 :params :x :values]
+        at [:chains :cue-chains (tg/cid 0 0) :items 0 :params :x :values]
         files (persistent/project-files (assoc-in (test-state) at [##NaN 1.0]))
         infinite (persistent/project-files (assoc-in (test-state) at [##Inf ##-Inf]))
-        keyed (persistent/project-files (assoc-in (test-state) [:chains :cue-chains [0 0] :items 0 :params :x :sr-keys] {##NaN #{##NaN 2.0}}))]
+        keyed (persistent/project-files (tg/assoc-cue-in (test-state) [0 0] [:items 0 :params :x :sr-keys] {##NaN #{##NaN 2.0}}))]
     (try
       (is (= {:saved? true} (persistent/write-project! path files)) "a NaN in a cue")
       (is (sr-nan-at? (persistent/read-project path) (into ["content.edn"] (conj at 0))) "read back with the NaN where it was")

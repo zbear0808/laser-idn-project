@@ -22,6 +22,7 @@
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.shows :as shows]
@@ -624,7 +625,7 @@
 
 (def ^:private cue-domains
   [[[:chains :shows] shows/play-key]
-   [[:chains :cue-chains] identity]])
+   [[:chains :cue-chains] grid/cue-key]])
 
 (defn- followers
   [state]

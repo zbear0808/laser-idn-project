@@ -13,6 +13,7 @@
             [laser-show.common.notice :as notice]
             [laser-show.routing.rig :as rig]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -82,7 +83,7 @@
   (if-not (and (int? col) (int? row))
     {:state state}
     (let [id (random-uuid)
-          show (cue->show state col (get-in state [:chains :cue-chains [col row]]))
+          show (cue->show state col (grid/chain-at state :cues [col row]))
           added (-> state
                     (assoc-in (shows/show-path id) show)
                     (assoc-in [:ui :shows :selected] #{id})

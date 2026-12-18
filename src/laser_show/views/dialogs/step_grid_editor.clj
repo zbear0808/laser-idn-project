@@ -97,7 +97,7 @@
         chain-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
      :dialog-id dialog-id
-     :title (if (some? cue-key) (common/cue-window-title "Steps" cue-key chain-name) "Steps")
+     :title (if (some? cue-key) (common/cue-window-title "Steps" cue-key (fx/sub-ctx context subs/key-slot cue-key) chain-name) "Steps")
      :min-width 720
      :min-height 460
      :on-close-request (close-request editor-id)

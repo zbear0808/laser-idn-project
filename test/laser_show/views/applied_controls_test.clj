@@ -9,6 +9,7 @@
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.applied-value :as applied-value]
@@ -222,9 +223,9 @@
 
 (deftest targets-test
   (let [state (-> (desc/starter-state)
-                  (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :auto/left)
+                  (tg/assoc-cue-in [0 0] [:items 0 :target] :auto/left)
                   (desc/run {:event/type :cue-chain/open-editor :col 0 :row 0}))
-        item (get-in state [:chains :cue-chains [0 0] :items 0 :id])
+        item (get-in state (tg/cue-path state [0 0] :items 0 :id))
         set-target {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id item}]
     (check-view!
      {:view "an item's target chip, Combine too"
@@ -290,7 +291,7 @@
 (deftest step-grid-window-test
   (check-view!
    {:view "the steps window: its length, Rate, Step on"
-    :state (desc/run (desc/starter-state) {:event/type :target-steps/add :cue-key [0 0]})
+    :state (desc/run (desc/starter-state) {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
     :desc {:fx/type step-grid-dialog/step-grid-editor-dialog}
     :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :step-grid/set-setting]
                            ["param-step-on-choice" nil :clock :hit :step-grid/set-setting]])

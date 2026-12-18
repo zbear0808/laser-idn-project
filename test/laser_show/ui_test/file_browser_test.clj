@@ -6,6 +6,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -67,7 +68,7 @@
                               (dd/drag-content :browser-file {:path path :kind :cue}) 20 20
                               :mode TransferMode/COPY :gesture-source source)))
         (ui/wait-for! #(cell-content? 2 3))
-        (is (= "Tunnel" (get-in (state/get-raw-state) [:chains :cue-chains [2 3] :name])))
+        (is (= "Tunnel" (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [2 3] :name))))
         (ui/wait-for! #(some? (ui/first-node "#grid-row-letter-4")))))))
 
 (deftest ^:os-specific drag-ild-onto-cell-test
@@ -79,7 +80,7 @@
         (ui/fire-drop! (ui/first-node "#grid-cell-1-2")
                        (dd/drag-content :browser-file {:path path :kind :ilda}) 20 20 :mode TransferMode/COPY)
         (ui/wait-for! #(cell-content? 1 2))
-        (is (= :ilda (get-in (state/get-raw-state) [:chains :cue-chains [1 2] :items 0 :preset-id])))))))
+        (is (= :ilda (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [1 2] :items 0 :preset-id))))))))
 
 (deftest ^:os-specific drag-svg-onto-cell-test
   (with-project
@@ -95,7 +96,7 @@
                               :mode TransferMode/COPY :gesture-source (row-named "club.svg"))))
         (ui/wait-for! #(cell-content? 1 2))
         (is (= [:ilda {:name "club.svg" :frames 1}]
-               (let [item (get-in (state/get-raw-state) [:chains :cue-chains [1 2] :items 0])]
+               (let [item (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [1 2] :items 0))]
                  [(:preset-id item) (select-keys (get-in item [:params :file]) [:name :frames])])))))))
 
 (deftest ^:os-specific drag-cell-into-folder-test
@@ -141,7 +142,7 @@
                           (dd/drag-content :browser-file {:path "examples/waves-1/" :kind :example-cue :example-cell [0 0]}) 20 20
                           :mode TransferMode/COPY :gesture-source source)))
     (ui/wait-for! #(cell-content? 2 3))
-    (is (= "Top and Bottom" (get-in (state/get-raw-state) [:chains :cue-chains [2 3] :name])))))
+    (is (= "Top and Bottom" (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [2 3] :name))))))
 
 (def ^:private fb-red
   {:name "Red" :active? true
@@ -177,7 +178,7 @@
                (ui/fire-drop! (ui/first-node "#effects-cell-2-1") (content) 20 20
                               :mode TransferMode/COPY :gesture-source source)))
         (ui/wait-for! #(fb-effects-content? 2 1))
-        (is (= ["Red" false] ((juxt :name :active?) (get-in (state/get-raw-state) [:chains :effect-chains [2 1]])))
+        (is (= ["Red" false] ((juxt :name :active?) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1]))))
             "loaded off: a drop never changes what plays")
         (testing "a cue file isn't taken by an effects cell, nor an effect file by a cue cell"
           (is (false? (:accepted? (ui/fire-drop! (ui/first-node "#effects-cell-3-1")
@@ -187,12 +188,12 @@
           (ui/wait-for! #(some? (ui/first-node "#grid-cell-2-3")))
           (is (false? (:accepted? (ui/fire-drop! (ui/first-node "#grid-cell-2-3") (content) 20 20
                                                  :mode TransferMode/COPY :gesture-source source))))
-          (is (nil? (get-in (state/get-raw-state) [:chains :cue-chains [2 3]]))))))))
+          (is (nil? (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [2 3])))))))))
 
 (deftest ^:os-specific drag-effects-cell-into-folder-test
   (with-project
     (fn [^File dir]
-      (events/write-state! assoc-in [:chains :effect-chains [0 0]] fb-red)
+      (events/write-state! tg/with-fx [0 0] fb-red)
       (open-browser!)
       (fb-effects-tab!)
       (let [project (row-named (str "This Project · " (.getName dir)))]
@@ -215,10 +216,10 @@
                         (dd/drag-content :browser-effect-file {:path "examples/effects/color-1/" :kind :example-effect :example-cell [1 0]}) 20 20
                         :mode TransferMode/COPY :gesture-source (row-named "Orange"))))
   (ui/wait-for! #(fb-effects-content? 4 2))
-  (is (= ["Orange" false] ((juxt :name :active?) (get-in (state/get-raw-state) [:chains :effect-chains [4 2]])))))
+  (is (= ["Orange" false] ((juxt :name :active?) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [4 2]))))))
 
 (deftest ^:os-specific save-effects-to-project-folder-test
-  (events/write-state! assoc-in [:chains :effect-chains [1 0]] fb-red)
+  (events/write-state! tg/with-fx [1 0] fb-red)
   (fb-effects-tab!)
   (let [holder #(.getParent (ui/first-node "#effects-cell-1-0"))
         item #(ui/menu-item (holder) {:id "save-effects-to-project-menu-item"})
@@ -233,4 +234,4 @@
         (testing "it loads back onto another cell, off"
           (events/dispatch! {:event/type :effects/drop-file :kind :effect :path (str (io/file dir "Red.edn")) :col 5 :row 2})
           (ui/wait-for! #(fb-effects-content? 5 2))
-          (is (= ["Red" false] ((juxt :name :active?) (get-in (state/get-raw-state) [:chains :effect-chains [5 2]])))))))))
+          (is (= ["Red" false] ((juxt :name :active?) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [5 2]))))))))))

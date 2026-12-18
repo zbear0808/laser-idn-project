@@ -5,6 +5,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.routing.reroute :as reroute]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]))
 
 (defn- without-reroute
@@ -36,11 +37,10 @@
 
 (defn- handle-new-cell
   [{:keys [col row state]}]
-  (if (and (some? col) (some? row)
-           (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items])))))
-    {:state (-> state
-                (assoc-in [:chains :effect-chains [col row]]
-                          {:active? false :items [(chains/ensure-item-fields (reroute/instance))]})
+  (if (and (grid/slot? [col row])
+           (not (:has-content? (chains/stored-effect-content (:items (grid/chain-at state :effects [col row]))))))
+    {:state (-> (first (grid/put state :effects [col row]
+                                 {:active? false :items [(chains/ensure-item-fields (reroute/instance))]}))
                 (assoc-in [:effects :selected-cell] [col row]))
      :dispatch {:event/type :effect-chain/open-editor :col col :row row}}
     {:state state}))

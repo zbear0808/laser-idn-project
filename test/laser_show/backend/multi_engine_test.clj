@@ -24,6 +24,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.playback :as playback]))
 
 (defn setup-test-state
@@ -342,7 +343,7 @@
 (deftest engine-frame-equals-direct-render-test
   (testing "one cue"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0]] {:items [(preset :circle spin)]})
+                            (tg/with-cue [0 0] {:items [(preset :circle spin)]})
                             (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
     (let [[engine direct] (tick-and-compare :p)]
@@ -350,7 +351,7 @@
       (is (= direct engine))))
   (testing "two cues on two zones"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [1 0]] {:target :left
+                            (tg/with-cue [1 0] {:target :left
                                                                     :items [(preset :square spin)]})
                             (assoc-in [:projectors :p] {:zone-groups [:left]})))
     (events/event-handler {:event/type :grid/trigger-cell :col 1 :row 0})
@@ -382,8 +383,7 @@
 (deftest one-laser-draws-left-and-right-halves-test
   (testing "through the clock: one laser, a circle to Left and a wave to Right, each in its half"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0]]
-                                      {:items [(assoc (preset :circle) :target :auto/left)
+                            (tg/with-cue [0 0] {:items [(assoc (preset :circle) :target :auto/left)
                                                (assoc (preset :wave) :target :auto/right)]})
                             (assoc :projectors {:p {:host "10.0.0.5" :enabled? true :zone-groups []}})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -517,6 +517,30 @@
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
+(deftest unknown-calibration-effect-darkens-the-laser-test
+  (output-errors/clear!)
+  (try
+    (let [frame [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]
+          unknown {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}}
+          curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
+                  :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
+                           :g-curve-points [[0.0 0.0] [1.0 1.0]]
+                           :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+          apply-projector-effects #'me/apply-projector-effects
+          message #(get-in (output-errors/snapshot) [[% :proj-a] :message])]
+      (dotimes [_ 3]
+        (is (= [] (apply-projector-effects frame :proj-a [curves unknown] {:time-ms 0 :bpm 120.0})) "that laser is dark"))
+      (is (= "Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark"
+             (message :projector-effects))
+          "an error on its card, naming the effect")
+      (is (= 3 (get-in (output-errors/snapshot) [[:projector-effects :proj-a] :count])) "reported each frame, never cleared between")
+      (is (nil? (message :calibration)) "not a skip: nothing was skipped")
+      (testing "it clears once the chain has no unknown effect"
+        (is (seq (apply-projector-effects frame :proj-a [curves] {:time-ms 0 :bpm 120.0})))
+        (is (nil? (message :projector-effects)))))
+    (finally
+      (output-errors/clear!))))
+
 (def ^:private lit-line
   [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]])
 
@@ -567,6 +591,17 @@
     (is (seq (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
     (is (nil? (get (output-errors/snapshot) [:safety :p])))))
 
+(deftest unknown-zone-key-goes-dark-test
+  (state/swap-state! #(assoc-in % [:projectors :p] {:safety {:blocked-areas [[-1.0 -1.0 1.0 1.0]]}}))
+  (is (= [] (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))) "dark, not the whole range")
+  (is (= "A safety zone has keys this version doesn't know: :blocked-areas"
+         (get-in (output-errors/snapshot) [[:safety :p] :message]))
+      "the card's safety error says why")
+  (testing "the same zone with the key it means draws"
+    (state/swap-state! #(assoc-in % [:projectors :p :safety] {:blocked [[0.8 0.8 1.0 1.0]]}))
+    (is (seq (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
+    (is (nil? (get (output-errors/snapshot) [:safety :p])))))
+
 (deftest failing-calibration-is-still-clipped-test
   (run! effects/register-effect! failing-calibration-effects)
   (try
@@ -609,8 +644,7 @@
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)
                           (assoc-in [:projector-ui :calibration-brightness] 0.25)
-                          (assoc-in [:chains :effect-chains [0 3]]
-                                    {:name "Master" :active? true
+                          (tg/with-fx [0 3] {:name "Master" :active? true
                                      :items [{:id (random-uuid) :effect-id :intensity :enabled? true
                                               :params {:amount 0.0}}]})))
   (let [out (#'me/projector-frame :p (snapshot [] :playing? false))]
@@ -871,7 +905,7 @@
 
 (deftest calibration-edit-waits-for-the-next-tick-test
   (state/swap-state! #(-> %
-                          (assoc-in [:chains :cue-chains [0 0]] {:items [(preset :circle)]})
+                          (tg/with-cue [0 0] {:items [(preset :circle)]})
                           (assoc-in [:projectors :p] (laser "10.0.0.5"))
                           (assoc-in [:chains :projector-effects :p :items] [(pin 1.0)])))
   (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})

@@ -20,6 +20,7 @@
             [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
@@ -87,15 +88,15 @@
 
 (def ^:private c-bindings
   (let [k #(get-in c-controls [% :key])]
-    {(k :m60) {:type :trigger-cue :target [0 1] :behavior :momentary}
-     (k :push3) {:type :trigger-cue :target [0 1] :behavior :momentary}
-     (k :c60) {:type :trigger-cue :target [1 1] :behavior :momentary}
-     (k :k60) {:type :trigger-cue :target [4 1] :behavior :momentary}
-     (k :go) {:type :trigger-cue :target [3 1] :behavior :momentary}
-     (k :key-h) {:type :trigger-cue :target [4 1] :behavior :momentary}
-     (k :m61) {:type :trigger-cue :target [2 1]}
-     (k :push1) {:type :trigger-effect :target [1 3] :behavior :momentary}
-     (k :pad-x) {:type :trigger-effect :target [2 3]}
+    {(k :m60) {:type :trigger-cue :target (tg/ck 0 1) :behavior :momentary}
+     (k :push3) {:type :trigger-cue :target (tg/ck 0 1) :behavior :momentary}
+     (k :c60) {:type :trigger-cue :target (tg/ck 1 1) :behavior :momentary}
+     (k :k60) {:type :trigger-cue :target (tg/ck 4 1) :behavior :momentary}
+     (k :go) {:type :trigger-cue :target (tg/ck 3 1) :behavior :momentary}
+     (k :key-h) {:type :trigger-cue :target (tg/ck 4 1) :behavior :momentary}
+     (k :m61) {:type :trigger-cue :target (tg/ck 2 1)}
+     (k :push1) {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
+     (k :pad-x) {:type :trigger-effect :target (tg/fk 2 3)}
      (k :m64) {:type :toggle-show :target c-show :behavior :momentary}
      (k :hit) {:type :vibe :role :hit}
      (k :m36) {:type :vibe :role :accent}
@@ -115,10 +116,10 @@
         (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000c0de")
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
         (assoc-in [:config :vibes :settings :max-hold-secs] (quot c-hold-limit-ms 1000))
-        (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
-        (update-in [:chains :cue-chains] merge (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
-        (assoc-in [:chains :effect-chains [1 3]] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
-        (assoc-in [:chains :effect-chains [2 3]] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
+        (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
+        (tg/with-cues (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
+        (tg/with-fx [1 3] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
+        (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
         (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
         (assoc-in [:config :input :trigger-map] c-bindings)
         (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device c-device-2})
@@ -371,9 +372,9 @@
           world
           (range n)))
 
-(defn- c-playing? [state k] (contains? (get-in state [:playback :active-cues]) k))
+(defn- c-playing? [state k] (contains? (get-in state [:playback :active-cues]) (tg/k k)))
 
-(defn- c-fx-on? [state cell] (true? (get-in state [:chains :effect-chains cell :active?])))
+(defn- c-fx-on? [state cell] (true? (:active? (tg/fx-at state cell))))
 
 (defn- c-click
   [world {:keys [grid cell]}]
@@ -384,7 +385,7 @@
                                 {:event/type :effects/toggle-cell :col col :row row}
                                 {:event/type :grid/trigger-cell :col col :row row}))]
     (cond-> world
-      (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid cell]))))
+      (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
 
 (defn- c-pad-holds?
   [state role]
@@ -446,7 +447,7 @@
       :clear (let [[what x] (:what step)]
                (c-handle world (case what
                                  :role {:event/type :vibe/clear-control :role x}
-                                 :cell {:event/type :input/clear-cell-triggers :target-action {:type :trigger-cue :target x}}
+                                 :cell {:event/type :input/clear-cell-triggers :target-action {:type :trigger-cue :target (tg/k x)}}
                                  :key {:event/type :input/remove-trigger :trigger-key (get-in c-controls [x :key])})))
       :restore (cond-> world (not (c-locked? state)) (assoc-in [:state :config :input :trigger-map] c-bindings))
       :new (c-handle world {:event/type :file/new-project :force? true})
@@ -469,8 +470,8 @@
                                     (or down? lost?))))
                            activations))
         voiced (set (keep :cell (vals (get-in state [:vibe-runtime :voices]))))]
-    (for [[grid type target on?] (concat (for [cell c-held-cues] [:cue :trigger-cue cell (and (c-playing? state cell) (not (voiced cell)))])
-                                         (for [cell c-held-fx] [:fx :trigger-effect cell (c-fx-on? state cell)])
+    (for [[grid type target on?] (concat (for [cell c-held-cues] [:cue :trigger-cue (tg/k cell) (and (c-playing? state cell) (not (voiced (tg/k cell))))])
+                                         (for [cell c-held-fx] [:fx :trigger-effect (tg/fxk cell) (c-fx-on? state cell)])
                                          [[:show :toggle-show c-show (c-playing? state c-show)]])
           :when (and on? (not (key-holds? type target)) (not (contains? clicked [grid target])))]
       (str "I-1: " (pr-str target) " plays with no key holding it and no click that started it"))))
@@ -485,8 +486,8 @@
 (defn- c-held-by
   [{:keys [event/type col row show-id role] :as event}]
   (case type
-    :grid/activate-cell {:cell [col row]}
-    :effects/toggle-cell (if (true? (:fx/event event)) {:fx [col row]} {})
+    :grid/activate-key {:cell (:key event)}
+    :effects/toggle-key (if (true? (:fx/event event)) {:fx (:key event)} {})
     :timeline/play (if (contains? event :from) {:show [:show show-id]} {})
     :vibe/press {:role role}
     {}))
@@ -641,7 +642,7 @@
           (< r 805) {:kind :device :op (if (and (c-off? state) (.nextBoolean rng)) :all-on (c-one-of rng c-device-ops))}
           (< r 830) {:kind :learn :target (if (.nextBoolean rng)
                                             {:type :vibe :role (c-one-of rng c-roles)}
-                                            {:type :trigger-cue :target (c-one-of rng c-held-cues) :behavior :momentary})}
+                                            {:type :trigger-cue :target (tg/k (c-one-of rng c-held-cues)) :behavior :momentary})}
           (< r 835) {:kind :learn-cancel}
           (< r 850) {:kind :clear :what (case (.nextInt rng 3)
                                           0 [:role (c-one-of rng c-roles)]
@@ -747,4 +748,4 @@
                                             (= :trigger/input (:event/type event)) (assoc :a-walk/unregistered true)))]
             (is (thrown-with-msg? clojure.lang.ExceptionInfo #":trigger/input returned :a-walk/unregistered"
                                   (c-handle world press))))
-          (is (c-playing? (:state (c-handle world press)) [0 1]) "the registered ones pass")))))))
+          (is (c-playing? (:state (c-handle world press)) (tg/ck 0 1)) "the registered ones pass")))))))

@@ -13,6 +13,7 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]
@@ -308,14 +309,18 @@
 
       (= :trigger-editor owner)
       (if (= target (learn-attempt/editor-cell state))
-        (start event {:owner :trigger-editor :capture :press
-                      :target-action (assoc target :behavior (learn-attempt/cell-behavior state target))})
+        (let [[state target] (learn-attempt/resolved-target state target)]
+          (start (assoc event :state state)
+                 {:owner :trigger-editor :capture :press
+                  :target-action (assoc target :behavior (learn-attempt/cell-behavior state target))}))
         {})
 
       :else
-      (start event {:owner :binding
-                    :capture (if (or (= :continuous capture) (= :macro (:type target))) :continuous :press)
-                    :target-action target-action}))))
+      (let [[state target-action] (learn-attempt/resolved-target state target-action)]
+        (start (assoc event :state state)
+               {:owner :binding
+                :capture (if (or (= :continuous capture) (= :macro (:type target))) :continuous :press)
+                :target-action target-action})))))
 
 (defn- learn-lookup-key
   [input-event]
@@ -324,13 +329,12 @@
 
 (defn- action-name
   [state {:keys [type target role]}]
-  (let [cell (fn [[col row]] (u/cell-label col row))]
-    (cond
-      (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
-      (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
-      (and (= :vibe type) role) (str/upper-case (name role))
-      (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
-      :else (str/replace (name (or type :binding)) "-" " "))))
+  (cond
+    (and (= :trigger-cue type) (grid/cue-key? target)) (str "cue " (grid/label state target))
+    (and (= :trigger-effect type) (grid/fx-key? target)) (str "effect " (grid/label state target))
+    (and (= :vibe type) role) (str/upper-case (name role))
+    (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
+    :else (str/replace (name (or type :binding)) "-" " ")))
 
 (def ^:private one-key-types
   #{:vibe :zone-step})

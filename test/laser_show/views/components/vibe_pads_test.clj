@@ -6,6 +6,7 @@
    Mounted with views.harness."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]
@@ -16,13 +17,13 @@
 
 (deftest a-pad-renders-when-its-cues-label-changes-test
   (let [state (-> (vibe-starter/state)
-                  (assoc-in [:playback :active-cues [0 0]] {:run run-id})
-                  (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run run-id})
+                  (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run run-id})
+                  (assoc-in [:vibe-runtime :voices :hit] {:cell (tg/ck 0 0) :run run-id})
                   (assoc-in [:grid :selected-cell] [0 0]))
         steps (harness/each-render state harness/lru-512 {:fx/type vibe-pads/pad :role :hit}
                                    [#(assoc-in % [:grid :selected-cell] [1 0])
-                                    #(assoc-in % [:chains :cue-chains [0 0] :items 0 :params :radius] 0.8)
-                                    #(assoc-in % [:chains :cue-chains [0 0] :name] "Opener")]
+                                    #(tg/assoc-cue-in % [0 0] [:items 0 :params :radius] 0.8)
+                                    #(tg/assoc-cue-in % [0 0] [:name] "Opener")]
                                    (fn [{:keys [root] :as step}]
                                      {:runs (count (harness/ran-of step vibe-pads/pad))
                                       :now (.getText ^Label (harness/node-by-id (.getGraphic ^Label root) "vibe-pad-hit-now"))}))]

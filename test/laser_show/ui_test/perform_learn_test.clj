@@ -10,6 +10,8 @@
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
+            [laser-show.state.grid :as grid]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.faders :as faders])
@@ -203,21 +205,22 @@
   (let [master-item #(pc-item-state "#vibe-meter-slider-1" "vibe-add-master")]
     (fixtures/open-perform!)
     (is (= ["Add master intensity" true] (master-item)))
-    (is (= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])) "a new project has its Master already")
+    (is (= "Master" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))) "a new project has its Master already")
     (testing "Add Morph names the vibe that plays"
       (events/dispatch! {:event/type :vibe/select :vibe :vibe-2})
       (ui/wait-for! #(= :vibe-2 (pc-rt :current)))
       (ui/wait-for! #(= ["Add Morph to Lines" false] (pc-item-state "#vibe-meter-slider-2" "vibe-add-morph")))
       (is (some? (ui/fire-menu-item! (ui/menu-items (pc-menu-item "#vibe-meter-slider-2" "vibe-add-morph"))
                                      {:id "vibe-add-morph-size"})))
-      (ui/wait-for! #(= [[1 3]] (pc-vibes :library :vibe-2 :fx)))
-      (is (= "Lines · Morph: Size" (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name])))
+      (ui/wait-for! #(let [k (grid/key-at (state/get-raw-state) :effects [1 3])]
+                       (and (some? k) (= [k] (pc-vibes :library :vibe-2 :fx)))))
+      (is (= "Lines · Morph: Size" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 3] :name))))
       (is (= "Add Morph" (pc-undo-label))))
     (testing "the Master gone, Add master intensity puts one back"
-      (events/write-state! update-in [:chains :effect-chains] dissoc [0 3])
+      (events/write-state! tg/without-fx [0 3])
       (ui/wait-for! #(= ["Add master intensity" false] (master-item)))
       (ui/fire-menu-item! "#vibe-meter-slider-1" {:id "vibe-add-master"})
-      (ui/wait-for! #(= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])))
-      (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])))
+      (ui/wait-for! #(= "Master" (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))))
+      (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :active?))))
       (is (= "Add Master Intensity" (pc-undo-label)))
       (ui/wait-for! #(= ["Add master intensity" true] (master-item))))))

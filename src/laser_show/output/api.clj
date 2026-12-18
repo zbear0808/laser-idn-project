@@ -1,8 +1,9 @@
 (ns laser-show.output.api
   "The output API for add-on drivers: the only namespace an add-on may
-   depend on. Point indexes X Y R G B, blanked?,
-   the point encoder, scan-duration-us, cut-frame and log, each a re-export
-   of the namespace behind it. Nothing here reaches app state or events."
+   use. A frame is opaque, read only with point-count, x y r g b,
+   blanked-at?, the point encoder and cut-frame; its Clojure type can change
+   in any release. The rest re-export the namespaces behind them; nothing
+   here reaches app state or events."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
@@ -11,16 +12,42 @@
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
 
-(def ^:const X "Index of x in a point, -1 (left) to 1 (right)." t/X)
-(def ^:const Y "Index of y in a point, -1 (down) to 1 (up)." t/Y)
-(def ^:const R "Index of red in a point, 0 to 1." t/R)
-(def ^:const G "Index of green in a point, 0 to 1." t/G)
-(def ^:const B "Index of blue in a point, 0 to 1." t/B)
+(defn point-count
+  "How many points frame has."
+  ^long [frame]
+  (count frame))
 
-(defn blanked?
-  "Whether point is dark: every colour below 1e-6 (a NaN counts as dark)."
-  [point]
-  (t/blanked? point))
+(defn x
+  "Point i's x in frame, -1 (left) to 1 (right). Throws an
+   IndexOutOfBoundsException for an i outside the frame."
+  ^double [frame ^long i]
+  (double (nth (nth frame i) t/X)))
+
+(defn y
+  "Point i's y in frame, -1 (down) to 1 (up)."
+  ^double [frame ^long i]
+  (double (nth (nth frame i) t/Y)))
+
+(defn r
+  "Point i's red in frame, 0 to 1."
+  ^double [frame ^long i]
+  (double (nth (nth frame i) t/R)))
+
+(defn g
+  "Point i's green in frame, 0 to 1."
+  ^double [frame ^long i]
+  (double (nth (nth frame i) t/G)))
+
+(defn b
+  "Point i's blue in frame, 0 to 1."
+  ^double [frame ^long i]
+  (double (nth (nth frame i) t/B)))
+
+(defn blanked-at?
+  "Whether point i of frame is dark: every colour below 1e-6 (a NaN counts
+   as dark)."
+  [frame ^long i]
+  (t/blanked? (nth frame i)))
 
 (defn compile-layout
   "Check a sample layout {:byte-order :fields [[source type] …]} and ready

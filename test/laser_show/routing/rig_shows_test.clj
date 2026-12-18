@@ -12,6 +12,7 @@
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.shows :as shows]))
 
@@ -26,7 +27,7 @@
   (assoc (rig-shows/golden-frames state snapshot) :sent (sent-frames snapshot)))
 
 (defn- cue-cells [state]
-  (sort (keys (get-in state [:chains :cue-chains]))))
+  (sort (keys (get-in state [:grid :cues]))))
 
 (defn routes
   "{show {cell (digests (play …))}} for every fixture show and every one of
@@ -96,7 +97,7 @@
             :let [opened (rig-shows/open-show show)]]
       (is (= (sort (keys (get expected show))) (cue-cells opened)) (str show ": the same cues"))
       (doseq [cell (cue-cells opened)]
-        (testing (str show " " cell " " (get-in opened [:chains :cue-chains cell :name]))
+        (testing (str show " " cell " " (get-in opened (tg/cue-path opened cell :name)))
           (let [played (rig-shows/play opened cell golden-and-sent)
                 got (rig-shows/digests played)
                 sheet (when (some #(not= (get-in expected [show cell %]) (get got %)) rig-shows/beats)
@@ -132,15 +133,14 @@
     [["starter, Left in column 1, scaled, with a Reroute cell on"
       (-> (rig-shows/open-show "starter")
           (assoc-in [:grid :column-targets] {1 :auto/left})
-          (update-in [:chains :effect-chains] assoc
-                     [1 3] {:active? true
-                            :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
-                     [2 3] {:active? true
-                            :items [{:id "swap" :effect-id :reroute :enabled? true
-                                     :params {:table {:auto/left :auto/right :auto/right :auto/left}}}]}))
+          (tg/with-fxs {[1 3] {:active? true
+                               :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
+                        [2 3] {:active? true
+                               :items [{:id "swap" :effect-id :reroute :enabled? true
+                                        :params {:table {:auto/left :auto/right :auto/right :auto/left}}}]}}))
       [1 0]]
      ["timeline's Beat as a show"
-      (assoc-in timeline [:chains :shows show-id] (get-in timeline [:chains :cue-chains [0 0]]))
+      (assoc-in timeline [:chains :shows show-id] (get-in timeline (tg/cue-path timeline [0 0])))
       (shows/play-key show-id)]
      ["starter, Laser 1 calibrated on a sine, Laser 3 clipped"
       (-> (rig-shows/open-show "starter")
@@ -158,7 +158,7 @@
                                   (beyond-the-fixtures))]
     (testing (str what " " k)
       (is (= (rig-shows/play opened k golden-and-sent)
-             (update-vals (offline-render/cue-ticks opened k rig-shows/beats (offline-render/input-values opened)) #(golden-and-sent opened %)))
+             (update-vals (offline-render/cue-ticks opened (if (shows/play-key? k) k (tg/key-at opened k)) rig-shows/beats (offline-render/input-values opened)) #(golden-and-sent opened %)))
           "what every laser draws, every preview cell shows and every laser is sent at each of beats"))))
 
 (deftest digest-is-the-same-on-every-platform-test
@@ -202,7 +202,7 @@
 
 (defn- steps-played
   [cue]
-  (let [opened (assoc-in (rig-shows/open-show "starter") [:chains :cue-chains [0 0]] cue)]
+  (let [opened (tg/with-cue (rig-shows/open-show "starter") [0 0] cue)]
     (into (sorted-map)
           (map (fn [[b lasers]]
                  [b (into (sorted-map)

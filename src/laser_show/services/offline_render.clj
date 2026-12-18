@@ -16,6 +16,7 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
@@ -43,8 +44,8 @@
                   (update-in (shows/cue-path k) dissoc :timeline/chase)
                   (update :projector-ui dissoc :calibrating-projector-id :identify))
         run (random-uuid)]
-    (if (shows/grid-cell? k)
-      (playback/start-cue state (nth k 0) (nth k 1) {:run run})
+    (if (grid/cue-key? k)
+      (playback/start-cue state k {:run run})
       (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat 0.0}))))
 
 (defn- tick-beats

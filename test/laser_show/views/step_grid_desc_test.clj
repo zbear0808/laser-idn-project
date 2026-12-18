@@ -9,6 +9,7 @@
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.vibes :as vibe-subs]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.grid-cell :as grid-cell]
@@ -16,13 +17,13 @@
   (:import [javafx.scene.input MouseButton MouseEvent]
            [javafx.scene.layout Region]))
 
-(defn- steps-path [& ks] (into [:chains :cue-chains [0 0] :target-steps] ks))
+(defn- steps-path [& ks] (into [:chains :cue-chains (tg/cid 0 0) :target-steps] ks))
 
 (defn- steps-on-a1
   [rows]
   (-> (desc/starter-state)
-      (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-      (desc/run {:event/type :target-steps/add :cue-key [0 0]})
+      (tg/assoc-cue-in [0 0] [:name] "Beams")
+      (desc/run {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
       (assoc-in (steps-path :rows) rows)))
 
 (defn- step-grid-window
@@ -52,7 +53,7 @@
     (is (= ["Left" "Right" "Center"] (row-texts tree 3)))
     (is (false? (disables-the-body? tree)))
     (is (nil? (desc/by-id tree "step-grid-guard")))
-    (is (empty? (desc/components tree mod-param/modulatable-param-control)) "plain settings: no ∿ (Q5)")
+    (is (empty? (desc/components tree mod-param/modulatable-param-control)) "plain settings: no ∿")
     (is (= 5 (count (desc/components tree param-controls/param-control))) "Rate, Step on, Offset, Count from, Restart on")
     (testing "while the show lock is on, the grid is greyed out and says why"
       (let [tree (step-grid-window (assoc-in s0 [:ui :show-lock?] true))]
@@ -96,7 +97,7 @@
 
 (deftest a-cue-without-steps-says-so-test
   (let [s (-> (steps-on-a1 [:auto/left :auto/right])
-              (update-in [:chains :cue-chains [0 0]] dissoc :target-steps))
+              (tg/update-cue-in [0 0] [] dissoc :target-steps))
         tree (step-grid-window s)]
     (is (= "This cue has no steps." (:text (desc/by-id tree "step-grid-missing"))))
     (is (nil? (desc/by-id tree "step-grid-body")))
@@ -104,7 +105,7 @@
 
 (defn- badge-click
   [button]
-  (let [badge (doto (Region.) (.setUserData [0 0]))]
+  (let [badge (doto (Region.) (.setUserData (tg/ck 0 0)))]
     (.copyFor (MouseEvent. MouseEvent/MOUSE_CLICKED 1.0 2.0 1.0 2.0 button (int 1)
                            false false false false (= button MouseButton/PRIMARY) false (= button MouseButton/SECONDARY)
                            true false true nil)
@@ -118,5 +119,5 @@
         (#'grid-cell/open-steps! left)
         (#'grid-cell/open-steps! right)
         (is (.isConsumed ^MouseEvent left) "a left click opens the steps and goes no further")
-        (is (= [{:event/type :step-grid/open :cue-key [0 0]}] @sent) "only the left click opens them")
+        (is (= [{:event/type :step-grid/open :cue-key (tg/ck 0 0)}] @sent) "only the left click opens them")
         (is (not (.isConsumed ^MouseEvent right)) "a right click goes on to the cell")))))

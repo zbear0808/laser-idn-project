@@ -15,7 +15,7 @@
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
         {:keys [col row cell-mode]} dialog-data
-        target {:type (if (= cell-mode :effects) :trigger-effect :trigger-cue) :target [col row]}
+        target (fx/sub-ctx context input-subs/cell-target (if (= cell-mode :effects) :trigger-effect :trigger-cue) col row)
         trigger-map (fx/sub-ctx context input-subs/input-trigger-map)
         learn (fx/sub-ctx context input-subs/learn-for-target target)
         behavior (fx/sub-ctx context input-subs/trigger-editor-behavior target)
@@ -48,8 +48,7 @@
        :v-box/vgrow :always
        :children
        [{:fx/type trigger-bank/trigger-bank
-         :col col
-         :row row
+         :target target
          :cell-mode cell-mode
          :trigger-map trigger-map
          :learn learn

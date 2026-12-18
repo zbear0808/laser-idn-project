@@ -1,5 +1,6 @@
 (ns laser-show.vibes.refs-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.grid :as tg]
             [laser-show.vibes.refs :as refs]))
 
 (def ^:private vibe
@@ -21,31 +22,6 @@
 
 (defn- v [state] (get-in state [:config :vibes :library :v]))
 
-(deftest move-cue-rewrites-every-role-test
-  (let [moved (refs/move-cue state [0 0] [5 5])]
-    (is (= [[5 5] [1 0] [2 0]] (get-in (v moved) [:hit :cells])) "order kept")
-    (is (= [[5 5]] (get-in (v moved) [:accent :cells])))
-    (is (= [5 5] (get-in (v moved) [:flash :cue])))
-    (is (= [5 5] (:bed (v moved))))
-    (testing "the voices and what a flash ducked follow, so a release still finds its cue"
-      (is (= [[5 5] [5 5] [5 5]] (map #(get-in moved [:vibe-runtime :voices % :cell]) [:hit :bed :flash])))
-      (is (= [5 5] (get-in moved [:vibe-runtime :duck :accent :cell]))))
-    (testing "the bag keeps its cycle"
-      (is (= {:items [[5 5] [1 0] [2 0]] :remaining [[2 0] [5 5]] :last [1 0] :seed 1 :n 1}
-             (get-in moved [:vibe-runtime :bags [:v :hit]]))))
-    (is (= (refs/move-cue state [1 0] [1 2])
-           (assoc-in (assoc-in state [:config :vibes :library :v :hit :cells] [[0 0] [1 2] [2 0]])
-                     [:vibe-runtime :bags [:v :hit]]
-                     {:items [[0 0] [1 2] [2 0]] :remaining [[2 0] [0 0]] :last [1 2] :seed 1 :n 1})))))
-
-(deftest move-dedupes-test
-  (let [moved (refs/move-cue state [0 0] [2 0])]
-    (is (= [[2 0] [1 0]] (get-in (v moved) [:hit :cells])) "a pool that had [2 0] doesn't get it twice")
-    (is (= [[2 0] [1 0]] (get-in moved [:vibe-runtime :bags [:v :hit] :items])))
-    (is (= [[2 0]] (get-in moved [:vibe-runtime :bags [:v :hit] :remaining]))))
-  (testing "nothing names the cell: the vibes are the same map"
-    (is (identical? (get-in state [:config :vibes]) (get-in (refs/move-cue state [7 7] [6 6]) [:config :vibes])))))
-
 (deftest remove-cue-clears-every-role-test
   (let [cleared (refs/remove-cue state [0 0])]
     (is (= [[1 0] [2 0]] (get-in (v cleared) [:hit :cells])))
@@ -56,20 +32,6 @@
     (is (= [[0 0] [3 3]] (get-in (v cleared) [:flash :fx])) "an effect cell [0 0] is another cell")))
 
 (deftest cue-and-effect-grids-are-separate-test
-  (testing "move-cue never touches the effect cells"
-    (let [moved (refs/move-cue state [0 0] [5 5])]
-      (is (= [[0 0] [1 1]] (:fx (v moved))))
-      (is (= [[0 0] [3 3]] (get-in (v moved) [:flash :fx])))
-      (is (= [[0 0] [1 1]] (get-in moved [:vibe-runtime :fx-on])))))
-  (testing "move-fx moves the FX set, the flash's effect cells and what was switched on, and never a cue"
-    (let [moved (refs/move-fx state [0 0] [4 4])]
-      (is (= [[4 4] [1 1]] (:fx (v moved))))
-      (is (= [[4 4] [3 3]] (get-in (v moved) [:flash :fx])))
-      (is (= [[4 4] [1 1]] (get-in moved [:vibe-runtime :fx-on])))
-      (is (= [[[4 4]] [[4 4]]] ((juxt :fx :fx-on) (get-in moved [:vibe-runtime :voices :flash]))))
-      (is (= [[0 0] [1 0] [2 0]] (get-in (v moved) [:hit :cells])))
-      (is (= [0 0] (get-in (v moved) [:flash :cue])))
-      (is (= [0 0] (get-in moved [:vibe-runtime :voices :flash :cell])))))
   (testing "remove-fx"
     (let [cleared (refs/remove-fx state [0 0])]
       (is (= [[1 1]] (:fx (v cleared))))
@@ -79,7 +41,6 @@
       (is (= [0 0] (:bed (v cleared))))))
   (testing "a state without vibes is left as it is"
     (let [bare {:chains {:cue-chains {[0 0] {:items [:preset]}}}}]
-      (is (= bare (refs/move-cue bare [0 0] [1 1])))
       (is (= bare (refs/remove-fx bare [0 0]))))))
 
 (deftest restore-fx-follows-the-restored-cells-test
@@ -106,13 +67,8 @@
                                                          {:source :midi :channel 0 :note 41} {:type :trigger-cue :target [0 0]}}))
         problem #(get-in % [:vibe-runtime :problem])
         target #(get-in % [:trigger-runtime :activations k40 :target])]
-    (testing "moved"
-      (let [moved (refs/move-fx s [0 0] [4 4])]
-        (is (= [{:why :audience-fx :cell [4 4]} [4 4]] [(problem moved) (target moved)]))
-        (is (= [0 0] (get-in moved [:trigger-runtime :activations {:source :midi :channel 0 :note 41} :target]))
-            "a cue key is the other grid's")))
-    (testing "another cell moved onto it, or it cleared: let go of"
-      (doseq [s' [(refs/move-fx s [1 1] [0 0]) (refs/remove-fx s [0 0])]]
+    (testing "cleared: let go of"
+      (doseq [s' [(refs/remove-fx s [0 0])]]
         (is (= [nil nil] [(problem s') (target s')]))
         (is (= {:type :trigger-effect :target nil :behavior :momentary} (get-in s' [:trigger-runtime :activations k40]))
             "the key keeps its activation, so its release still ends it")))
@@ -120,62 +76,55 @@
       (is (= [{:why :audience-fx :cell [2 3]} [2 3]] ((juxt problem target) (refs/restore-fx s {[2 3] [0 0]}))))
       (is (= [nil nil] ((juxt problem target) (refs/restore-fx s {[2 3] [1 1]})))))))
 
-(deftest held-keys-and-pads-follow-a-cue-cell-test
+(deftest held-keys-and-pads-let-go-of-a-cleared-cue-test
   (let [pad {:source :pad :id [0 0]}
         k41 {:source :midi :channel 0 :note 41}
         s (assoc-in state [:trigger-runtime :activations]
-                    {pad {:type :trigger-cue :target [0 0] :behavior :momentary}
-                     k41 {:type :trigger-cue :target [0 0] :behavior :momentary}
-                     k40 {:type :trigger-effect :target [0 0] :behavior :momentary}})
+                    {pad {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}
+                     k41 {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}
+                     k40 {:type :trigger-effect :target (tg/fk 0 0) :behavior :momentary}})
         targets #(update-vals (get-in % [:trigger-runtime :activations]) :target)]
-    (is (= {pad [4 4] k41 [4 4] k40 [0 0]} (targets (refs/move-cue s [0 0] [4 4])))
-        "moved: the cue's holds follow it, an effect key is the other grid's")
-    (doseq [[what s'] [["another cue moved onto it" (refs/move-cue s [1 1] [0 0])]
-                       ["it cleared" (refs/remove-cue s [0 0])]]]
-      (is (= {pad nil k41 nil k40 [0 0]} (targets s')) (str what ": let go of, the activations kept for their releases")))
-    (is (identical? (:trigger-runtime s) (:trigger-runtime (refs/move-cue s [2 2] [3 3])))
+    (is (= {pad nil k41 nil k40 (tg/fk 0 0)} (targets (refs/remove-cue s (tg/ck 0 0))))
+        "cleared: let go of, the activations kept for their releases; an effect key is the other grid's")
+    (is (identical? (:trigger-runtime s) (:trigger-runtime (refs/remove-cue s (tg/ck 2 2))))
         "no hold names it: the same map")))
 
 (deftest a-replaced-cell-goes-back-to-its-owner-while-it-is-there-test
-  (let [on (fn [s cell] (assoc-in s [:chains :effect-chains cell] {:items [] :active? true}))
+  (let [on (fn [s cell] (assoc-in s [:chains :effect-chains (second cell)] {:items [] :active? true}))
         s (-> {:vibe-runtime {:current :v :entered-at 10 :fx-on [] :voices {} :held {}}}
-              (on [2 3]))
-        owners {:fx-on [[2 3]] :look [:v 10]}
+              (on (tg/fk 2 3)))
+        owners {:fx-on [(tg/fk 2 3)] :look [:v 10]}
         fx-on #(get-in % [:vibe-runtime :fx-on])
-        on? #(get-in % [:chains :effect-chains [2 3] :active?])]
-    (is (= [[[2 3]] true] ((juxt fx-on on?) (refs/restore-fx s {} #{[2 3]} owners))) "the same look: the FX set's again")
-    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :entered-at] 20) {} #{[2 3]} owners)))
+        on? #(get-in % [:chains :effect-chains (tg/fid 2 3) :active?])]
+    (is (= [[(tg/fk 2 3)] true] ((juxt fx-on on?) (refs/restore-fx s {} #{(tg/fk 2 3)} owners))) "the same look: the FX set's again")
+    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :entered-at] 20) {} #{(tg/fk 2 3)} owners)))
         "another look since: off, nobody's")
-    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :estop?] true) {} #{[2 3]} owners)))
+    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :estop?] true) {} #{(tg/fk 2 3)} owners)))
         "during E-STOP too")
-    (is (= [[[2 3]] true] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{[2 3]} owners)))
+    (is (= [[(tg/fk 2 3)] true] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{(tg/fk 2 3)} owners)))
         "after BLACKOUT, which holds the look, the FX set's again")
-    (is (= [[] true] ((juxt fx-on on?) (refs/restore-fx s {} #{[2 3]} nil))) "on by hand: it stays on")
+    (is (= [[] true] ((juxt fx-on on?) (refs/restore-fx s {} #{(tg/fk 2 3)} nil))) "on by hand: it stays on")
     (testing "the held flash's, while the same press holds it"
       (let [held (-> s
                      (assoc-in [:vibe-runtime :voices :flash] {:fx [] :fx-on []})
                      (assoc-in [:vibe-runtime :held :flash] {:at 1500}))
-            owners {:flash {:fx [[2 3]] :fx-on [[2 3]] :press 1500}}
+            owners {:flash {:fx [(tg/fk 2 3)] :fx-on [(tg/fk 2 3)] :press 1500}}
             flash #((juxt :fx :fx-on) (get-in % [:vibe-runtime :voices :flash]))]
-        (is (= [[[2 3]] [[2 3]]] (flash (refs/restore-fx held {} #{[2 3]} owners))))
-        (is (false? (on? (refs/restore-fx (assoc-in held [:vibe-runtime :held :flash :at] 2500) {} #{[2 3]} owners)))
+        (is (= [[(tg/fk 2 3)] [(tg/fk 2 3)]] (flash (refs/restore-fx held {} #{(tg/fk 2 3)} owners))))
+        (is (false? (on? (refs/restore-fx (assoc-in held [:vibe-runtime :held :flash :at] 2500) {} #{(tg/fk 2 3)} owners)))
             "pressed again since: off")))
     (testing "a key's, while it holds the activation the move let go of"
       (let [held (assoc-in s [:trigger-runtime :activations k40] {:type :trigger-effect :target nil :behavior :momentary})
-            owners {:holds {k40 [2 3]}}]
-        (is (= [2 3] (get-in (refs/restore-fx held {} #{[2 3]} owners) [:trigger-runtime :activations k40 :target])))
-        (is (false? (on? (refs/restore-fx s {} #{[2 3]} owners))) "let go of since: off")))))
+            owners {:holds {k40 (tg/fk 2 3)}}]
+        (is (= (tg/fk 2 3) (get-in (refs/restore-fx held {} #{(tg/fk 2 3)} owners) [:trigger-runtime :activations k40 :target])))
+        (is (false? (on? (refs/restore-fx s {} #{(tg/fk 2 3)} owners))) "let go of since: off")))))
 
-(deftest trigger-targets-follow-a-move-test
+(deftest trigger-targets-go-with-their-cell-test
   (let [k1 {:source :midi :channel 0 :note 60}
         k2 {:source :midi :channel 0 :note 61}
         k3 {:source :midi :channel 0 :note 62}
         m {k1 {:type :trigger-cue :target [0 0] :behavior :momentary}
            k2 {:type :trigger-effect :target [0 0]}
            k3 {:type :vibe :role :hit}}]
-    (is (= {:type :trigger-cue :target [2 3] :behavior :momentary}
-           (get (refs/move-trigger-targets m [0 0] [2 3] :trigger-cue) k1)))
-    (is (= (m k2) (get (refs/move-trigger-targets m [0 0] [2 3] :trigger-cue) k2)) "only its own grid")
     (is (= #{k2 k3} (set (keys (refs/remove-trigger-targets m [0 0] :trigger-cue)))))
-    (is (= {} (refs/move-trigger-targets {} [0 0] [1 1] :trigger-cue)))
     (is (nil? (refs/remove-trigger-targets nil [0 0] :trigger-effect)))))
