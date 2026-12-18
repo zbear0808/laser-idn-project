@@ -25,8 +25,10 @@
             [laser-show.state.core :as state]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.rigs :as rigs]
@@ -86,7 +88,7 @@
                (update :zone-groups merge (:zone-groups rig))
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
-               (assoc-in [:chains :cue-chains [0 1]]
+               (tg/with-cue [0 1]
                          {:items [(cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
                                                        :enabled? true
@@ -113,22 +115,22 @@
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
                           :speed 1.5
                           :reroutes [(sweep-reroute cue-reroute-id)]})
-               (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
+               (tg/with-cue [2 2] {:items [(sweep-ilda-item :fps)]})
                (assoc-in [:chains :projector-effects :p1] {:items [pg-grid-warp]})
-               (assoc-in [:chains :cue-chains [3 2]] {:items [(cue-chains/create-preset-instance :circle)]
+               (tg/with-cue [3 2] {:items [(cue-chains/create-preset-instance :circle)]
                                                       :target-steps {:rows [:auto/left :graphics :crowd]
                                                                      :steps [[:auto/left] [] [:graphics :crowd]]
                                                                      :rate 2.0 :offset 1.0 :step-on :clock :clock :cue
                                                                      :restart-on :own}})
-               (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
+               (tg/with-cue [6 5] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :font :simplex :motion :scroll :scroll-speed 0.5 :window 1.5}})]
                                                       :speed {:type :macro :slot :slider-2 :min 0.5 :max 2.0 :default 0.5}})
-               (assoc-in [:chains :cue-chains [6 6]] {:items [(cue-chains/create-preset-instance
+               (tg/with-cue [6 6] {:items [(cue-chains/create-preset-instance
                                                                :abstract {:params {:mix 0.5 :x2-freq -2 :phase-2-speed 0.25 :decay 0.5}})]})
-               (assoc-in [:chains :cue-chains [6 7]] {:items [(cue-chains/create-preset-instance
+               (tg/with-cue [6 7] {:items [(cue-chains/create-preset-instance
                                                                :abstraction {:params {:b1-m-amp 0.25 :b1-blank :falling :b2-x-mode :multiplier
                                                                                       :b2-x-ofs 0.01 :rot-x-speed 30.0 :use-z? true :mirror-x? true}})]})
-               (assoc-in [:chains :effect-chains [5 5]]
+               (tg/with-fx [5 5]
                          {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
                                                  :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}
                                                  :keyframe-modulator {:enabled? true :driver :point-index :period 4.0
@@ -137,7 +139,7 @@
                                                                       :repeats 2.0 :scroll 0.5
                                                                       :keyframes [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}}
                                                                                   {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}]}}]})
-               (assoc-in [:chains :effect-chains [1 3]]
+               (tg/with-fx [1 3]
                          {:active? true :items [(sweep-reroute cell-reroute-id)]})
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
@@ -185,7 +187,7 @@
   [st]
   (reduce (fn [s [k opts]] (update s :playback cue-timing/activate-cue k (random-uuid) opts))
           st
-          (concat (for [cell (keys (get-in st [:chains :cue-chains]))] [cell {}])
+          (concat (for [id (vals (get-in st [:grid :cues]))] [(grid-layout/cue-key id) {}])
                   (for [id [replay-show recorded-show mtc-show cdj-show]] [(shows/play-key id) {:timeline? true :start-beat 0.0}]))))
 
 (defn- trouble
@@ -229,10 +231,10 @@
                     ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]" "[:automation true]"
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
                      ":reroutes :i :params :table :auto/right"
-                     ":cue-chains :cell :target-steps :rate" ":cue-chains :cell :target-steps :offset"
+                     ":cue-chains :id :target-steps :rate" ":cue-chains :id :target-steps :offset"
                      ":keyframe-modulator :period" ":keyframe-modulator :repeats" ":keyframe-modulator :scroll"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
-                     ":cue-chains :cell :items [:preset false] :params :fps"
+                     ":cue-chains :id :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
@@ -249,7 +251,7 @@
             "a bad BPM in app state, past the one Open reads (persistent/opened-bpm)")
         (is (empty? (for [b [nil "GHOST.ild" 7 {:sha 7} {:sha "not-a-file"} {:sha nil :name 3}]
                           :let [r (trouble (play (persistent/apply-loaded-project
-                                                  base (assoc-in files ["content.edn" :chains :cue-chains [2 2] :items 0 :params :file] b)
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 2 2) :items 0 :params :file] b)
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
@@ -260,21 +262,21 @@
                              {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate -1e300}
                              {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :offset 1e19}]
                           :let [r (trouble-or-a-dark-cue (play (persistent/apply-loaded-project
-                                                  base (assoc-in files ["content.edn" :chains :cue-chains [3 2] :target-steps] b)
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 3 2) :target-steps] b)
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
             "a cue's target steps made bad, whole or in part, cost nothing")
         (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W")) "A𠀡B🏴󠁧󠁢󠁥󠁮󠁧󠁿"]
                           :let [r (trouble (play (persistent/apply-loaded-project
-                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :text] b)
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 6 5) :items 0 :params :text] b)
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
             "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
         (is (empty? (for [b [nil 7 ##NaN "simplex" :comic {:font :simplex} ["A"]]
                           :let [r (trouble (play (persistent/apply-loaded-project
-                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :font] b)
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 6 5) :items 0 :params :font] b)
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
@@ -314,7 +316,7 @@
     (try
       (let [base (base-state)
             docs (for [at [[0 1] [2 2] [6 5]]
-                       :let [cell (get-in base [:chains :cue-chains at])]]
+                       :let [cell (tg/cue-at base at)]]
                    (cell-file/cue-doc cell "Sweep" (update-vals (ilda/files-in cell) :name)))
             leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
             failures (for [[doc p] leaves b bad-values
@@ -322,7 +324,7 @@
                            :when r]
                        [p b r])]
         (is (< 20 (count leaves)) "the cue files hold numbers: a keyframe animation, an ILDA clip, a text")
-        (is (every? #(some? (get-in (load-cue-text base (pr-str %)) [:chains :cue-chains [3 3]])) docs) "each loads as saved")
+        (is (every? #(some? (tg/cue-at (load-cue-text base (pr-str %)) [3 3])) docs) "each loads as saved")
         (is (nil? (trouble (play (reduce load-cue-text base (map pr-str docs))))) "the cues as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures))))
       (finally
@@ -336,20 +338,20 @@
       st
       (-> (:state (effects-handlers/handle {:event/type :effects/file-read :col 4 :row 4 :cell cell
                                             :document-id (get-in st [:project :document-id]) :state st}))
-          (assoc-in [:chains :effect-chains [4 4] :active?] true)))))
+          (tg/assoc-fx-in [4 4] [:active?] true)))))
 
 (deftest every-effect-file-number-made-bad-keeps-the-clock-running-test
   (try
     (let [base (base-state)
           docs (for [at [[5 5] [1 3]]]
-                 (cell-file/effects-doc (get-in base [:chains :effect-chains at]) "Sweep"))
+                 (cell-file/effects-doc (tg/fx-at base at) "Sweep"))
           leaves (for [doc docs [_ p] (number-paths doc [] [])] [doc p])
           failures (for [[doc p] leaves b bad-values
                          :let [r (trouble (play (load-effects-text base (pr-str (assoc-in doc p b)))))]
                          :when r]
                      [p b r])]
       (is (< 10 (count leaves)) "the effect files hold numbers: a spatial keyframe animation, a Reroute")
-      (is (every? #(some? (get-in (load-effects-text base (pr-str %)) [:chains :effect-chains [4 4]])) docs) "each loads as saved")
+      (is (every? #(some? (tg/fx-at (load-effects-text base (pr-str %)) [4 4])) docs) "each loads as saved")
       (is (empty? failures) (str/join "\n" (map pr-str failures))))
     (finally
       (output-errors/clear!)

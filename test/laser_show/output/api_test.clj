@@ -4,7 +4,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging :as log]
             [clojure.tools.logging.test :as log-test]
-            [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.api :as api]
@@ -12,9 +11,6 @@
   (:import [java.nio ByteBuffer]))
 
 (deftest api-reexports-test
-  (is (= [t/X t/Y t/R t/G t/B] [api/X api/Y api/R api/G api/B] [0 1 2 3 4]))
-  (is (true? (api/blanked? [0.2 0.3 0.0 0.0 0.0])))
-  (is (false? (api/blanked? [0.2 0.3 0.0 0.5 0.0])))
   (is (= (stream/scan-duration-us 600 25000) (api/scan-duration-us 600 25000) 23960))
   (is (= 16384 (api/scale-xy 0.5 :s16)))
   (is (= 128 (api/scale-color 0.5 :u8)))
@@ -24,6 +20,24 @@
     (is (= 8 (api/bytes-per-point compiled) (sf/bytes-per-point (sf/compile-layout layout))))
     (is (= 1 (api/encode-points! compiled buf [[0.0 1.0 0.2 0.9 0.1]] 0 1)))
     (is (= [0x00 0x08 0xFF 0x0F 0x33 0xE6 0x1A 0xE6] (mapv #(bit-and % 0xFF) (.array buf))))))
+
+(deftest frame-accessors-test
+  (let [frame [[0.0 0.5 1.0 0.0 0.0] [0.1 -0.2 0 0 0]]]
+    (is (= 2 (api/point-count frame)))
+    (is (= [0.0 0.5] [(api/x frame 0) (api/y frame 0)]))
+    (is (= [1.0 0.0 0.0] [(api/r frame 0) (api/g frame 0) (api/b frame 0)]))
+    (is (= [0.1 -0.2 0.0 0.0 0.0] [(api/x frame 1) (api/y frame 1) (api/r frame 1) (api/g frame 1) (api/b frame 1)]))
+    (is (every? double? [(api/r frame 1) (api/g frame 1) (api/b frame 1)]) "a long reads as a double")
+    (is (true? (api/blanked-at? frame 1)))
+    (is (false? (api/blanked-at? frame 0)))
+    (is (true? (api/blanked-at? [[0.0 0.0 ##NaN 0.0 0.0]] 0)) "a NaN colour is dark")
+    (is (= 0 (api/point-count [])))
+    (is (thrown? IndexOutOfBoundsException (api/x frame 2)))
+    (is (thrown? IndexOutOfBoundsException (api/blanked-at? frame 2)))))
+
+(deftest api-has-no-point-indexes-test
+  (doseq [sym '[X Y R G B blanked?]]
+    (is (nil? (ns-resolve 'laser-show.output.api sym)) (str sym " is gone: a frame is read through the accessors"))))
 
 (deftest api-cut-frame-is-the-engines-cut-test
   (let [frame [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 1.0 0.0 0.0] [0.2 0.2 0.0 1.0 0.0] [0.3 0.3 0.0 0.0 1.0]]]

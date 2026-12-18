@@ -8,6 +8,7 @@
             [laser-show.state.history :as history]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.show-lock :as show-lock]
@@ -20,7 +21,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- cue [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row]]))
+(defn- cue [col row] (tg/cue-at (state/get-raw-state) [col row]))
 
 (defn- lasers! [n]
   (events/write-state! assoc :projectors
@@ -34,7 +35,7 @@
   ^Labeled [col row]
   (ui/on-fx-thread #(.getParent ^Node (ui/query (format "#effects-cell-%d-%d" col row)))))
 
-(defn- effects-cell [col row] (get-in (state/get-raw-state) [:chains :effect-chains [col row]]))
+(defn- effects-cell [col row] (tg/fx-at (state/get-raw-state) [col row]))
 
 (deftest effects-zone-tab-lists-the-reroute-test
   (let [robot (ui/robot)]
@@ -130,7 +131,7 @@
   (let [robot (ui/robot)]
     (new-reroute-cell! robot)
     (ui/wait-for! #(some? (ui/query "#reroute-table")))
-    (events/write-state! assoc-in [:chains :effect-chains [3 1] :items 0 :params :table]
+    (events/write-state! tg/assoc-fx-in [3 1] [:items 0 :params :table]
                          {:auto/left :auto/odd :auto/right :auto/even :auto/center :auto/center})
     (ui/wait-for! #(some? (ui/query "#reroute-from-2")))
     (testing "the editor reaches the bottom of its column, with no empty space under it"
@@ -149,7 +150,7 @@
 
 (deftest cue-reroute-chip-adds-and-opens-test
   (lasers! 3)
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
+  (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
   (let [robot (ui/robot)]
     (fixtures/open-cue-editor! 0 0)
     (ui/wait-for! #(some? (ui/query "#cue-reroute-chip")))
@@ -205,8 +206,8 @@
   (let [robot (ui/robot)
         push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode codes)) (ui/sync-fx!))]
     (lasers! 3)
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key [0 0]})
+    (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
+    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
     (ui/wait-for! #(ui/window-showing? reroute-title))
     (ui/wait-for! #(some? (ui/query "#reroute-add-row")))
     (ui/scroll-into-view! "#reroute-add-row")
@@ -225,8 +226,8 @@
         refused-text #(get-in (state/get-raw-state) [:ui :show-lock-notice :text])
         undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
     (lasers! 3)
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key [0 0]})
+    (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
+    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
     (ui/wait-for! #(ui/window-showing? reroute-title))
     (ui/wait-for! #(some? (ui/query "#reroute-add-row")))
     (show-lock/lock! true)

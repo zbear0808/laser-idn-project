@@ -12,6 +12,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.reroute :as reroute]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
@@ -84,7 +85,7 @@
           steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
-                     (assoc-in [:chains :effect-chains [0 0]] {:items [(scale u)]})
+                     (tg/with-fx [0 0] {:items [(scale u)]})
                      (harness/selected [:effect-chain 0 0] #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
                  :scale "Size" numeric-with-width)]
@@ -98,8 +99,7 @@
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
                                                                   :active-preset-tab :geometric})
-                     (assoc-in [:chains :cue-chains [0 0]]
-                               {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
+                     (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})
                      (harness/selected [:cue-chain 0 0] #{p})
                      (harness/selected [:item-effects 0 0] #{e}))
@@ -112,10 +112,9 @@
   (testing "the Reroute window: its full parameter editor's title"
     (let [steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc-in [:ui :dialogs :reroute-editor] {:open? true :cue-key [0 0]})
-                     (assoc-in [:chains :cue-chains [0 0]]
-                               {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
-                                :reroutes [(assoc (reroute/instance) :id (random-uuid))]}))
+                     (assoc-in [:ui :dialogs :reroute-editor] {:open? true :cue-key (tg/ck 0 0)})
+                     (tg/with-cue [0 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}}]
+                                         :reroutes [(assoc (reroute/instance) :id (random-uuid))]}))
                  {:fx/type @#'reroute-dialog/content}
                  :reroute "Moves")]
       (is (= [#{"PARAMETERS: Reroute"} #{"PARAMETERS: Moves"}]

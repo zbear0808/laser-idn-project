@@ -17,6 +17,7 @@
             [laser-show.output.recording-driver :as rd]
             [laser-show.state.core :as state]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
@@ -584,9 +585,9 @@
         (ui/wait-for! #(ui/window-showing? "Turn on Bridge?"))
         (ui/click! robot "#confirm-ok")
         (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors id :enabled?])))
-        (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
+        (events/write-state! tg/with-cue [7 3] (fixtures/circle-cue 300 :zone-group-id :all))
         (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))
+        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 7 3)])))
         (fixtures/with-clock
           (fn [_]
             (ui/click! robot "#stream-btn")

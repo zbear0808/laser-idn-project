@@ -16,6 +16,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
@@ -27,9 +28,9 @@
 
 (defn grid-size
   "[cols rows] of the cue grid (extractors/grid-size), described again only
-   when its cells change."
+   when its layout changes."
   [context]
-  (ex/cue-grid-size (fx/sub-val context get-in [:chains :cue-chains])))
+  (ex/cue-grid-size (fx/sub-val context grid/layout :cues)))
 
 (def max-cue-rows
   "The most rows the cue grid has (extractors/max-cue-rows), for its view's row places."
@@ -138,16 +139,34 @@
   (ilda-files-of (fx/sub-val context get-in [:chains :cue-chains])
                  (fx/sub-val context get-in [:chains :shows])))
 
+(defn cue-key-at
+  "The key of the cue at [col row] ([:cue id], state.grid), or nil when the
+   slot is empty."
+  [context col row]
+  (fx/sub-val context grid/key-at :cues [col row]))
+
+(defn key-slot
+  "The slot [col row] the cue or effect key k sits at, or nil."
+  [context k]
+  (fx/sub-val context grid/slot-of k))
+
+(defn cue-chain-of
+  "The cue key k names, or {:items []} when there is none."
+  [context k]
+  (if-let [p (grid/path k)]
+    (fx/sub-val context get-in p {:items []})
+    {:items []}))
+
 (defn cue-cell-chain
   "Cue chain stored at [col row], or {:items []} when the cell is empty.
    Only depends on this cell's entry, not the whole :chains domain."
   [context col row]
-  (fx/sub-val context get-in [:chains :cue-chains [col row]] {:items []}))
+  (fx/sub-ctx context cue-chain-of (fx/sub-ctx context cue-key-at col row)))
 
 (defn cue-cells
-  "The cue grid's cells that hold a chain, #{[col row]}."
+  "The keys of the cues that hold a chain, #{[:cue id]}."
   [context]
-  (set (keys (fx/sub-val context get-in [:chains :cue-chains]))))
+  (into #{} (map grid/cue-key) (keys (fx/sub-val context get-in [:chains :cue-chains]))))
 
 (defn show-ids
   "The ids of the Shows library's shows, a set."
@@ -166,7 +185,9 @@
 
 (defn- cue-cell-active?
   [context col row]
-  (fx/sub-val context active-cue? [col row]))
+  (if-let [k (fx/sub-ctx context cue-key-at col row)]
+    (fx/sub-val context active-cue? k)
+    false))
 
 (defn cell-display-data
   "The grid cell [col row] as it draws: {:col :row :name :cue-chain
@@ -261,7 +282,7 @@
 (defn- cue-cells-in-grid-order
   [context]
   (->> (fx/sub-ctx context active-cue-cells)
-       (filter shows/grid-cell?)
+       (keep #(fx/sub-ctx context key-slot %))
        (sort-by (fn [[col row]] [row col]))
        vec))
 
@@ -277,22 +298,39 @@
           (fx/sub-ctx context cue-cells-in-grid-order))
     []))
 
+(defn fx-key-at
+  "The key of the effect cell at [col row] ([:fx id], state.grid), or nil
+   when the slot is empty."
+  [context col row]
+  (fx/sub-val context grid/key-at :effects [col row]))
+
+(defn fx-chain-of
+  "The effect cell key k names, or nil when there is none."
+  [context k]
+  (when-let [p (grid/path k)]
+    (fx/sub-val context get-in p)))
+
 (defn effect-cell-chain
   "Effect chain stored at [col row], or nil when the cell is empty.
    Only depends on this cell's entry, not the whole :chains domain."
   [context col row]
-  (fx/sub-val context get-in [:chains :effect-chains [col row]]))
+  (fx/sub-ctx context fx-chain-of (fx/sub-ctx context fx-key-at col row)))
+
+(defn- effect-cell-items
+  [context col row]
+  (when-let [p (grid/path (fx/sub-ctx context fx-key-at col row) :items)]
+    (fx/sub-val context get-in p)))
 
 (defn stored-effect-cell
   "What the effects cell at [col row] stores, on or off
    (chains/stored-effect-content of its saved :items): {:has-content?
    :leaves}. Only depends on that cell's items."
   [context col row]
-  (chains/stored-effect-content (fx/sub-val context get-in [:chains :effect-chains [col row] :items])))
+  (chains/stored-effect-content (fx/sub-ctx context effect-cell-items col row)))
 
 (defn- effect-cells
   [context]
-  (set (keys (fx/sub-val context get-in [:chains :effect-chains]))))
+  (set (keys (fx/sub-val context get-in [:grid :effects]))))
 
 (defn- effect-cell-holds-an-effect?
   [context col row]
@@ -300,7 +338,7 @@
     (boolean (and (seq leaves)
                   (not (and (= 1 (count leaves))
                             (faders/master-only?
-                             {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))))
+                             {:items (fx/sub-ctx context effect-cell-items col row)})))))))
 
 (defn- some-effect-cell?
   [context]
@@ -442,7 +480,8 @@
 (defn cue-warning
   "The warning of the grid cue at col, row (key-cue-warning)."
   [context col row]
-  (fx/sub-ctx context key-cue-warning [col row]))
+  (when-let [k (fx/sub-ctx context cue-key-at col row)]
+    (fx/sub-ctx context key-cue-warning k)))
 
 (defn dialog-open?
   "Check if a specific dialog is open.

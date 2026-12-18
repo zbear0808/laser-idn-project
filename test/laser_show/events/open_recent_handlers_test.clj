@@ -9,7 +9,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg])
   (:import [java.io File]))
 
 (use-fixtures :each (fn [f]
@@ -19,11 +20,11 @@
 (def ^:private show-state
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 133.0)
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})))
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})))
 
 (def ^:private dirty-state
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :cue-chains [5 1]] {:items [{:type :preset :preset-id :unsaved}]})
+      (tg/with-cue [5 1] {:items [{:type :preset :preset-id :unsaved}]})
       (assoc-in [:project :dirty?] true)))
 
 (deftest refresh-reads-recent-edn-test

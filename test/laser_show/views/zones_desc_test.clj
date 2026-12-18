@@ -6,6 +6,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.history :as history]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
 (defn- through-pipeline
@@ -48,14 +49,14 @@
     (testing "the cue's own target: the item says it comes from the cue"
       (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "Right"))
             tree (cue-editor-tree s)]
-        (is (= :auto/right (get-in s [:chains :cue-chains [0 0] :target])))
+        (is (= :auto/right (get-in s (tg/cue-path s [0 0] :target))))
         (is (= "(Right)" (text-of tree "target-chip-item")))
         (is (= "from the cue" (text-of tree "target-from-item")))
         (is (= "Right" (text-of tree "target-chip-cue")))
         (is (nil? (desc/by-id tree "target-from-cue")) "the cue's own: no from")))
     (testing "neither: the show default"
       (let [tree (cue-editor-tree (-> s0
-                                      (update-in [:chains :cue-chains [0 0]] dissoc :target)
+                                      (tg/update-cue-in [0 0] [] dissoc :target)
                                       (assoc-in [:grid :column-targets] {})
                                       (assoc-in [:config :default-target] :graphics)))]
         (is (= "(Graphics)" (text-of tree "target-chip-item")))
@@ -69,7 +70,7 @@
     (is (= "(All)" (text-of tree "target-chip-cue")))
     (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "Graphics"))
           tree (cue-editor-tree s)]
-      (is (= :graphics (get-in s [:chains :cue-chains [0 0] :target])))
+      (is (= :graphics (get-in s (tg/cue-path s [0 0] :target))))
       (is (= "Graphics" (text-of tree "target-chip-cue")))
       (is (= "(Graphics)" (text-of tree "target-chip-item")))
       (is (= "from the cue" (text-of tree "target-from-item")))

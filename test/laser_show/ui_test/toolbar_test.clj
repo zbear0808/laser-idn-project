@@ -10,6 +10,7 @@
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control Labeled TextInputControl]
@@ -322,12 +323,12 @@
     (is (not (playing?)) "Space types into the field")
     (events/write-state! #(-> % (assoc-in [:playback :playing?] true) (assoc-in [:grid :selected-cell] [0 0])))
     (let [before (restart)
-          items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])]
+          items (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))]
       (ui/press! robot KeyCode/R)
       (ui/press! robot KeyCode/DELETE)
       (is (events/flush!))
       (is (= before (restart)) "R doesn't retrigger")
-      (is (= items (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items])) "Delete doesn't clear the cell")
+      (is (= items (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))) "Delete doesn't clear the cell")
       (is (instance? TextInputControl (focus-owner))))))
 
 (deftest escape-in-the-bpm-field-turns-estop-on-test
@@ -369,8 +370,7 @@
       (events/write-state! #(-> %
                                 (assoc :projectors {:a {:name "Fake" :host "127.0.0.1" :port (:port fake) :service-id 1
                                                         :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
-                                (assoc-in [:chains :cue-chains [0 0]]
-                                          {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
+                                (tg/with-cue [0 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
       (show-clock/start!)
       (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
       (ui/click! robot "#stream-btn")

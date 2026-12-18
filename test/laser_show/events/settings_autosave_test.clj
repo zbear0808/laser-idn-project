@@ -10,6 +10,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.settings-file :as settings-file]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline])
   (:import [java.io File]))
 
@@ -19,7 +20,7 @@
   []
   (-> (domains/build-initial-state)
       (assoc-in [:settings-file :path] sa-path)
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
       (history/mark-clean)))
 
 (deftest machine-change-writes-test

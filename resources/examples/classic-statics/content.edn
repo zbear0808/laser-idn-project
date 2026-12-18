@@ -4,42 +4,124 @@
 ;; it differs from what this build writes: export it again then.
 {:chains
  {:cue-chains
-  {[7 6]
+  {#uuid "63756500-0000-0000-0000-000000000000"
    {:items
-    [{:id #uuid "207a2225-bae9-3dc4-8baa-3962cab2de9f",
+    [{:id #uuid "f0bc0ea1-a2dd-3689-915b-b7adb5eb432c",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 2.0,
+       :num-points 256}}],
+    :name "Horizontal"},
+   #uuid "63756500-0000-0000-0000-000000000fa0"
+   {:items
+    [{:id #uuid "d35e5a4f-cdcc-3c40-aab1-c7babb02347b",
       :enabled? true,
       :effects
-      [{:id #uuid "cd3be081-1175-3131-b717-4c2f0fcf6ce1",
+      [{:id #uuid "8297823f-0541-353e-ac86-2883ef9fbce5",
         :type :effect,
         :effect-id :scale,
         :enabled? true,
         :clamp-after? false,
         :params
-        {:x-scale 1.25, :y-scale 1.25, :uniform? false, :smart? false}}
-       {:id #uuid "d1aba3c5-97b1-3f9a-b83c-9709d05d9e63",
+        {:x-scale 1.9798990210408411,
+         :y-scale 1.9798990210408411,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "2abfbe68-b42f-3640-963a-90c48a005d5d",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle 312.0}}],
+        :params {:angle 180}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
+    :name "Box"},
+   #uuid "63756500-0000-0000-0000-000000000001"
+   {:items
+    [{:id #uuid "5afa0648-c5ac-3f54-a0f5-6f058ff74947",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b1d0f05d-8f95-3842-b0aa-b5664a8f3e62",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.7, :y 0.0}}
+       {:id #uuid "99766146-dd46-3c83-bec9-8956c476136e",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
-      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
-    :name "Steep Diagonal"},
-   [7 1]
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.4000000238425856,
+       :num-points 201}}],
+    :name "V"},
+   #uuid "63756500-0000-0000-0000-000000000fa1"
    {:items
-    [{:id #uuid "74506521-89b4-38b3-9001-263d42844e1e",
+    [{:id #uuid "e6d93477-25d6-3a3d-8a28-7d33050cc6d2",
       :enabled? true,
       :effects
-      [{:id #uuid "6395f654-3e6e-3347-a6e4-0d594a5a59a8",
+      [{:id #uuid "2eb63f08-4ea3-3f7a-8bcc-27424f0881b2",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.7, :y 0.0}}
+       {:id #uuid "aabfc5b3-8637-3850-b9a1-01c955a44fa0",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}
+       {:id #uuid "9782809f-29d5-3fda-9944-c01a7e10741c",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.5, :y-scale 0.5, :uniform? false, :smart? false}}
+       {:id #uuid "35887c4f-2365-3aa8-95da-b345953684ff",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.25}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.4000000238425856,
+       :num-points 151}}],
+    :name "W"},
+   #uuid "63756500-0000-0000-0000-000000000002"
+   {:items
+    [{:id #uuid "f2b0733c-2dc2-33d7-9dbd-502445ed110b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "762d1406-6a3c-30d3-b873-a4117128c955",
         :type :effect,
         :effect-id :scale,
         :enabled? true,
         :clamp-after? false,
         :params
         {:x-scale 1.5, :y-scale 1.5, :uniform? false, :smart? false}}
-       {:id #uuid "e84954ee-fb82-3db8-afbb-407465032dfe",
+       {:id #uuid "d1e3419f-0309-39ac-ab96-02e82e13f9e5",
         :type :effect,
         :effect-id :scale,
         :enabled? true,
@@ -49,13 +131,13 @@
          :y-scale 0.8500000238418579,
          :uniform? false,
          :smart? false}}
-       {:id #uuid "1969635e-8ae2-3d0c-8360-4d19096c9758",
+       {:id #uuid "db42606a-8b86-384b-b797-2c14a72d88d4",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle -45.0}}
-       {:id #uuid "a8571d6c-8eaa-3917-9c49-75a7185b3b38",
+        :params {:angle 45.0}}
+       {:id #uuid "3163599a-1802-3cfb-bf0e-8b454d0a0dcf",
         :type :effect,
         :effect-id :translate,
         :enabled? true,
@@ -65,8 +147,8 @@
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
-    :name "Big Steps"},
-   [4 3]
+    :name "Small Steps"},
+   #uuid "63756500-0000-0000-0000-000000000fa3"
    {:items
     [{:id #uuid "d54ae2ac-1aca-3880-bcbf-fed186b4f879",
       :enabled? true,
@@ -172,31 +254,18 @@
          :length 0.500015259254738,
          :num-points 3}}]}],
     :name "Diamond Lines"},
-   [2 2]
+   #uuid "63756500-0000-0000-0000-000000000004"
    {:items
-    [{:id #uuid "6cac1c44-21d3-37d5-8f80-add99ff44936",
+    [{:id #uuid "e4d23e48-3740-3be0-ba8b-541b41caf8a3",
       :enabled? true,
       :effects
-      [{:id #uuid "52df072b-ee77-3d88-a37a-9b75d7c872f8",
+      [{:id #uuid "0b6ea0bc-d9f9-3c43-ae4a-a69690bf94be",
         :type :effect,
-        :effect-id :rotation,
+        :effect-id :bend,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle 90.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 161}}],
-    :name "Zipper"},
-   [0 0]
-   {:items
-    [{:id #uuid "f0bc0ea1-a2dd-3689-915b-b7adb5eb432c",
-      :enabled? true,
-      :effects [],
+        :params
+        {:amount 0.750022888882107, :squareness 0.6250343333231605}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
@@ -205,8 +274,311 @@
        :blue 1.0,
        :length 2.0,
        :num-points 256}}],
-    :name "Horizontal"},
-   [1 0]
+    :name "Cave"},
+   #uuid "63756500-0000-0000-0000-000000000fa4"
+   {:items
+    [{:id #uuid "5fa1a384-8130-311b-92f8-6aee37ccd510",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.9900000023842586,
+       :num-points 128}}
+     {:id #uuid "ad769b30-d08a-3739-bf4d-4cdda191dd58",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.6600000214583269,
+       :num-points 128}}
+     {:id #uuid "4a805e26-a5d8-3515-8066-6b8bd5c0312b",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.33000001072916346,
+       :num-points 128}}],
+    :name "Bullseye"},
+   #uuid "63756500-0000-0000-0000-000000000005"
+   {:items
+    [{:id #uuid "6b28beab-736e-3ba5-8f0d-07f138248b67",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9600000095370342,
+       :num-points 256}}],
+    :name "Flat Wave"},
+   #uuid "63756500-0000-0000-0000-000000000fa5"
+   {:items
+    [{:id #uuid "311d39d8-9f8a-3b81-b07c-2bd59c511950",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6302aaad-0d0f-3b5d-8ae0-2dcabb2c51a1",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.558845768108559,
+         :y-scale 1.558845768108559,
+         :uniform? false,
+         :smart? false}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 6,
+       :outer-radius 0.5773502691896257,
+       :inner-radius 0.5,
+       :num-points 26}}],
+    :name "Trillium"},
+   #uuid "63756500-0000-0000-0000-000000000fa6"
+   {:items
+    [{:id #uuid "b4174aab-7c33-39b3-9db9-6e9e06008a86",
+      :enabled? true,
+      :effects [],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "bb6abc74-ae45-3ccb-8e4c-81f1b8f49e98",
+        :enabled? true,
+        :effects
+        [{:id #uuid "64f05dfb-6e01-3e44-a0d4-a54f5b28be26",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.007812738425855281, :y 1.000030518509476}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.250007629627369,
+         :num-points 3}}
+       {:id #uuid "ca88c38a-1212-35d9-aec2-7fd2e7809921",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9b99f705-02ba-34d5-bbe8-3affe8bdb406",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -135.0}}
+         {:id #uuid "478b844c-edb5-3fc3-a356-c66dfab3a325",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.3750114444410535, :y 0.3750114444410535}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.3535641805157749,
+         :num-points 3}}
+       {:id #uuid "00613764-ba01-38bb-9764-0ff5adc07182",
+        :enabled? true,
+        :effects
+        [{:id #uuid "7ad159a6-7e8a-3689-a463-ab117c6e1cee",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}
+         {:id #uuid "04e03b1b-c2fb-32fa-8aee-ddec271f82ac",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -1.000030518509476, :y -0.003906369212927641}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.2578203680532243,
+         :num-points 3}}
+       {:id #uuid "5cff6ef7-5446-3eab-a918-a754bd5563b3",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9bc19724-0968-3590-8a16-d905a8d03a88",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -45.0}}
+         {:id #uuid "75faf748-891e-3d2c-90ce-d590ec8d5c8f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.3750114444410535, :y -0.3750114444410535}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.3535641805157749,
+         :num-points 3}}
+       {:id #uuid "6f27e4e0-d3a9-3353-bdc3-739843d50eec",
+        :enabled? true,
+        :effects
+        [{:id #uuid "27bdd6ab-d559-3f77-b362-5b45218cb7ef",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y -0.9922177800836207}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.26563310647907956,
+         :num-points 3}}
+       {:id #uuid "95d7b7f8-913e-36cf-b5b6-caf5004742b0",
+        :enabled? true,
+        :effects
+        [{:id #uuid "51cf4cc7-7938-3e34-9a2d-533bd8044e73",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 45.0}}
+         {:id #uuid "18184dec-124d-3ef8-8bb1-bd35b7026d38",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.3750114444410535, :y -0.3750114444410535}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.3535641805157749,
+         :num-points 3}}
+       {:id #uuid "c85bad20-9562-3daf-b044-501d15e6ab19",
+        :enabled? true,
+        :effects
+        [{:id #uuid "b780b981-07ab-30ff-a3a9-dcbfb6ad8a2b",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}
+         {:id #uuid "7d4c4ac4-c4f4-343a-8fbb-c2bfdfcd6ffa",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 1.000030518509476, :y 0.0}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.26563310647907956,
+         :num-points 3}}
+       {:id #uuid "bebf10c9-c17e-3cb8-a141-6b37b954ac00",
+        :enabled? true,
+        :effects
+        [{:id #uuid "660df4bf-008b-3423-beb6-1e202b83ef08",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 135.0}}
+         {:id #uuid "50fa827d-4e42-320b-bb99-b052b2656829",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.3750114444410535, :y 0.3750114444410535}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.3535641805157749,
+         :num-points 3}}]}],
+    :name "Crosshair 1"},
+   #uuid "63756500-0000-0000-0000-000000000007"
+   {:items
+    [{:id #uuid "961abbe8-c753-3976-9512-3f670b3ccdad",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9600000095370342,
+       :num-points 256}}],
+    :name "Tall Wave"},
+   #uuid "63756500-0000-0000-0000-000000001388"
+   {:items
+    [{:id #uuid "42489e11-a13b-37b9-a2ca-950a5b66ea87",
+      :enabled? true,
+      :effects
+      [{:id #uuid "8f0eeaac-1551-32fc-aa5c-8da228ea58aa",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.3859292978693347,
+         :y-scale 1.3859292978693347,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "04cce456-6d63-38d3-85f8-95c3303eb423",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "1a15729d-fc14-307e-8df3-685b007970fa",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Diamond"},
+   #uuid "63756500-0000-0000-0000-0000000003e8"
    {:items
     [{:id #uuid "06163d8c-849c-346b-bb6f-d37a2f80afe8",
       :enabled? true,
@@ -226,7 +598,400 @@
        :length 2.0,
        :num-points 256}}],
     :name "Vertical"},
-   [2 3]
+   #uuid "63756500-0000-0000-0000-000000001389"
+   {:items
+    [{:id #uuid "c19ad8bf-3cf1-3193-a369-415624ec839a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "53dff80e-8ea0-3c6f-82b1-8b2ffae0f0ac",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 90.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 2.0,
+       :num-points 256}}],
+    :name "Vert. Walls"},
+   #uuid "63756500-0000-0000-0000-0000000003e9"
+   {:items
+    [{:id #uuid "d8e531c2-9626-3525-8e19-2d8a462cecd3",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6ec9e8b7-fd6f-325a-a5a4-5faa588a78dc",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.7, :y 0.0}}
+       {:id #uuid "778ff5ce-f001-38bf-a073-d324feb0b63d",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}
+       {:id #uuid "4b44e51f-cb2d-3ce2-85d4-f0df5b03470c",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.0,
+         :y-scale -1.0,
+         :uniform? false,
+         :smart? false}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.4000000238425856,
+       :num-points 201}}],
+    :name "^"},
+   #uuid "63756500-0000-0000-0000-0000000003ea"
+   {:items
+    [{:id #uuid "b568f650-c21d-3eec-bb87-884a432714e4",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4d8ecb25-2e9a-31bc-8294-8efb27519cda",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -180.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 2.0,
+       :num-points 256}}],
+    :name "Square Wave"},
+   #uuid "63756500-0000-0000-0000-00000000138b"
+   {:items
+    [{:id #uuid "53f433b6-7bf5-30c7-8a58-0b3065e092d4",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f245ff41-47fd-32a9-acc3-5e87dec1daba",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.12, :y 0.0}}
+       {:id #uuid "8408ac8f-03af-3236-b963-f5539dfc5aad",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.99}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.24000000238425856,
+       :num-points 105}}
+     {:id #uuid "a643d9d2-0027-312f-aacd-31e0d985e7e8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "c6f0f349-d75e-37ab-be7e-3d9ffcb49732",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.12, :y 0.0}}
+       {:id #uuid "ecd95c22-ffda-3c53-b1e7-0360991afc17",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.99}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.24000000238425856,
+       :num-points 105}}],
+    :name "8 Dashes"},
+   #uuid "63756500-0000-0000-0000-0000000003eb"
+   {:items
+    [{:id #uuid "1e7cbdfb-35ff-32ad-82f3-7e816208b65c",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.5999999761574145,
+       :num-points 131}}
+     {:id #uuid "8c887ded-3a68-3bfa-8f1e-e8fff94f8c2c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "80a667d7-05ef-3887-b661-09bb91982e6a",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -90.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 0.5999999761574145,
+       :num-points 201}}],
+    :name "Detached Box"},
+   #uuid "63756500-0000-0000-0000-00000000138d"
+   {:items
+    [{:id #uuid "cfdf211e-0014-3ed5-ab17-66b1061da218",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b0761591-462e-3c2c-a251-580b90dd4c8a",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.8879354463245879,
+         :y-scale 1.8879354463245879,
+         :uniform? false,
+         :smart? false}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 6,
+       :outer-radius 0.5773502691896257,
+       :inner-radius 0.5,
+       :num-points 26}}],
+    :name "Flower"},
+   #uuid "63756500-0000-0000-0000-0000000003ed"
+   {:items
+    [{:id #uuid "322c9606-122c-3a40-a7dc-af483fc425d8",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.9600000095370342,
+       :num-points 256}}],
+    :name "Squiggle"},
+   #uuid "63756500-0000-0000-0000-0000000003ee"
+   {:items
+    [{:id #uuid "fa4f655e-c2cd-3b06-9965-a33be85ae9f6",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4c03285e-1174-3bd9-80ba-8cac6300eff5",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.329360768861814,
+         :y-scale 1.329360768861814,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "949d1be9-ca95-3784-9b68-43744086a067",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "1c560661-c8ce-31f6-9772-e0295391be0e",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 90.0}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 31}}],
+    :name "Square 2"},
+   #uuid "63756500-0000-0000-0000-0000000003ef"
+   {:items
+    [{:id #uuid "2c2b13cf-615b-3a56-ae54-1ea98d4cfc62",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 1.8200000429166538,
+       :num-points 256}}],
+    :name "Small Squiggle"},
+   #uuid "63756500-0000-0000-0000-000000001770"
+   {:items
+    [{:id #uuid "d3cda1e8-b9b9-3709-9ea5-935be19f725e",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ee23ca10-22ce-3a76-bc5a-778c18fbb624",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.9798990210408411,
+         :y-scale 1.9798990210408411,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "27f847d2-e779-3bbe-8502-78fabd246e84",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "81fbd322-9a3e-3ec2-b7bc-50e5b40fe384",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.0, :y-scale 0.5, :uniform? false, :smart? false}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
+    :name "Rectangle"},
+   #uuid "63756500-0000-0000-0000-0000000007d0"
+   {:items
+    [{:id #uuid "9d343dd4-6356-3ac7-a8ff-cd7d57d89ebd",
+      :enabled? true,
+      :effects
+      [{:id #uuid "9df7605b-99aa-3f23-9783-6410a175e170",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.409999961851863,
+         :y-scale 1.409999961851863,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "7ef36017-9c33-3875-b834-9148a9ed5214",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 45.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
+    :name "Diagonal"},
+   #uuid "63756500-0000-0000-0000-000000001771"
+   {:items
+    [{:id #uuid "1c4ccaf0-59e8-3797-aa7f-21e463115e08",
+      :enabled? true,
+      :effects
+      [{:id #uuid "dd8b46d0-cac3-3c32-bf67-c20306f15273",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 2.0,
+       :num-points 256}}],
+    :name "Horiz. Walls"},
+   #uuid "63756500-0000-0000-0000-0000000007d1"
+   {:items
+    [{:id #uuid "f91a2a9e-7133-3f89-a564-301cb18a863b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4bcdf82a-1416-3337-9408-0bc7afdbd3f6",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.1500000238425858,
+         :y-scale 1.1500000238425858,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "2d8960a0-9b0f-3ac8-9519-c344afce5828",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}
+       {:id #uuid "787c530a-f497-3e92-8b3f-8c76c3cb0d41",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.3}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.9999999999999998,
+       :inner-radius 0.5,
+       :num-points 32}}],
+    :name "Triangle"},
+   #uuid "63756500-0000-0000-0000-0000000007d2"
+   {:items
+    [{:id #uuid "6cac1c44-21d3-37d5-8f80-add99ff44936",
+      :enabled? true,
+      :effects
+      [{:id #uuid "52df072b-ee77-3d88-a37a-9b75d7c872f8",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 90.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :length 2.0,
+       :num-points 161}}],
+    :name "Zipper"},
+   #uuid "63756500-0000-0000-0000-000000001773"
+   {:items
+    [{:id #uuid "d0212410-5443-3fd0-a539-47f7baca43c7",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.9800000047685171,
+       :num-points 128}}],
+    :name "Cone"},
+   #uuid "63756500-0000-0000-0000-0000000007d3"
    {:items
     [{:id #uuid "1abae4e2-f4c5-3948-9a74-8b5fbad5bcfa",
       :enabled? true,
@@ -263,7 +1028,21 @@
        :length 1.5999999761574144,
        :num-points 256}}],
     :name "Uneven Bars"},
-   [2 5]
+   #uuid "63756500-0000-0000-0000-000000001775"
+   {:items
+    [{:id #uuid "44f115af-5458-3e5b-9563-3c29aa6ff773",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.9800000047685171,
+       :num-points 128}}],
+    :name "Wavy Cone"},
+   #uuid "63756500-0000-0000-0000-0000000007d5"
    {:items
     [{:id #uuid "5376fdab-e371-3ac5-8ef0-5f891b0b3388",
       :enabled? true,
@@ -277,162 +1056,7 @@
        :radius 0.5699999833101901,
        :num-points 128}}],
     :name "Bow Tie"},
-   [7 2]
-   {:items
-    [{:id #uuid "a12aa7f6-daac-3dd6-bf03-93b2ef68aeb9",
-      :enabled? true,
-      :effects
-      [{:id #uuid "873bc5bd-ace9-3375-b68c-5f4e8d4746e9",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :size 0.4242640518526747,
-       :num-points 51}}],
-    :name "4 Boxes"},
-   [7 4]
-   {:items
-    [{:id #uuid "990e8467-070a-3314-b04a-e521769c15c9",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.1999999970196768,
-       :num-points 128}}
-     {:id #uuid "7f543e06-3367-315a-9d22-bd140950907f",
-      :enabled? true,
-      :effects
-      [{:id #uuid "2f498bc0-c4a0-3386-9e14-e4c7784db1ec",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -90.0}}],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.1999999970196768,
-       :num-points 128}}],
-    :name "Cross Cones"},
-   [1 1]
-   {:items
-    [{:id #uuid "d8e531c2-9626-3525-8e19-2d8a462cecd3",
-      :enabled? true,
-      :effects
-      [{:id #uuid "6ec9e8b7-fd6f-325a-a5a4-5faa588a78dc",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x -0.7, :y 0.0}}
-       {:id #uuid "778ff5ce-f001-38bf-a073-d324feb0b63d",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -45.0}}
-       {:id #uuid "4b44e51f-cb2d-3ce2-85d4-f0df5b03470c",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.0,
-         :y-scale -1.0,
-         :uniform? false,
-         :smart? false}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.4000000238425856,
-       :num-points 201}}],
-    :name "^"},
-   [6 3]
-   {:items
-    [{:id #uuid "d0212410-5443-3fd0-a539-47f7baca43c7",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.9800000047685171,
-       :num-points 128}}],
-    :name "Cone"},
-   [0 5]
-   {:items
-    [{:id #uuid "6b28beab-736e-3ba5-8f0d-07f138248b67",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.9600000095370342,
-       :num-points 256}}],
-    :name "Flat Wave"},
-   [3 4]
-   {:items
-    [{:id #uuid "266d4bf5-f446-33c0-af0c-461c18fd98af",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.12000000119212928,
-       :num-points 128}}],
-    :name "4 Cones"},
-   [3 0]
-   {:items
-    [{:id #uuid "f22be791-be00-3140-af5d-077c0a988699",
-      :enabled? true,
-      :effects
-      [{:id #uuid "bf1fb9ea-b0a7-3747-8904-ed9ff7d6b635",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.409999961851863,
-         :y-scale 1.409999961851863,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "da988d84-696d-3680-a87b-6be2fdcfa110",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -45.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
-    :name "Falling Diagonal"},
-   [6 6]
+   #uuid "63756500-0000-0000-0000-000000001776"
    {:items
     [{:id #uuid "62b5a5d3-5ba7-34c1-95e1-c0b8daafa21d",
       :enabled? true,
@@ -849,429 +1473,21 @@
          :length 0.250007629627369,
          :num-points 3}}]}],
     :name "MegaLines"},
-   [5 3]
+   #uuid "63756500-0000-0000-0000-0000000007d6"
    {:items
-    [{:id #uuid "53f433b6-7bf5-30c7-8a58-0b3065e092d4",
-      :enabled? true,
-      :effects
-      [{:id #uuid "f245ff41-47fd-32a9-acc3-5e87dec1daba",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x -0.12, :y 0.0}}
-       {:id #uuid "8408ac8f-03af-3236-b963-f5539dfc5aad",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x 0.0, :y 0.99}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 0.24000000238425856,
-       :num-points 105}}
-     {:id #uuid "a643d9d2-0027-312f-aacd-31e0d985e7e8",
-      :enabled? true,
-      :effects
-      [{:id #uuid "c6f0f349-d75e-37ab-be7e-3d9ffcb49732",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x 0.12, :y 0.0}}
-       {:id #uuid "ecd95c22-ffda-3c53-b1e7-0360991afc17",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x 0.0, :y -0.99}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 0.24000000238425856,
-       :num-points 105}}],
-    :name "8 Dashes"},
-   [6 5]
-   {:items
-    [{:id #uuid "44f115af-5458-3e5b-9563-3c29aa6ff773",
+    [{:id #uuid "d45e43d2-9cca-35d4-a236-326de2c3c103",
       :enabled? true,
       :effects [],
       :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.9800000047685171,
-       :num-points 128}}],
-    :name "Wavy Cone"},
-   [4 1]
-   {:items
-    [{:id #uuid "e6d93477-25d6-3a3d-8a28-7d33050cc6d2",
-      :enabled? true,
-      :effects
-      [{:id #uuid "2eb63f08-4ea3-3f7a-8bcc-27424f0881b2",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x -0.7, :y 0.0}}
-       {:id #uuid "aabfc5b3-8637-3850-b9a1-01c955a44fa0",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -45.0}}
-       {:id #uuid "9782809f-29d5-3fda-9944-c01a7e10741c",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 0.5, :y-scale 0.5, :uniform? false, :smart? false}}
-       {:id #uuid "35887c4f-2365-3aa8-95da-b345953684ff",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x 0.0, :y -0.25}}],
-      :type :preset,
       :preset-id :horizontal-line,
       :params
       {:red 1.0,
        :green 1.0,
        :blue 1.0,
-       :length 1.4000000238425856,
+       :length 0.24000000238425856,
        :num-points 151}}],
-    :name "W"},
-   [4 6]
-   {:items
-    [{:id #uuid "b4174aab-7c33-39b3-9db9-6e9e06008a86",
-      :enabled? true,
-      :effects [],
-      :type :group,
-      :collapsed? false,
-      :items
-      [{:id #uuid "bb6abc74-ae45-3ccb-8e4c-81f1b8f49e98",
-        :enabled? true,
-        :effects
-        [{:id #uuid "64f05dfb-6e01-3e44-a0d4-a54f5b28be26",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x -0.007812738425855281, :y 1.000030518509476}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.250007629627369,
-         :num-points 3}}
-       {:id #uuid "ca88c38a-1212-35d9-aec2-7fd2e7809921",
-        :enabled? true,
-        :effects
-        [{:id #uuid "9b99f705-02ba-34d5-bbe8-3affe8bdb406",
-          :type :effect,
-          :effect-id :rotation,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:angle -135.0}}
-         {:id #uuid "478b844c-edb5-3fc3-a356-c66dfab3a325",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x -0.3750114444410535, :y 0.3750114444410535}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.3535641805157749,
-         :num-points 3}}
-       {:id #uuid "00613764-ba01-38bb-9764-0ff5adc07182",
-        :enabled? true,
-        :effects
-        [{:id #uuid "7ad159a6-7e8a-3689-a463-ab117c6e1cee",
-          :type :effect,
-          :effect-id :rotation,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:angle -90.0}}
-         {:id #uuid "04e03b1b-c2fb-32fa-8aee-ddec271f82ac",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x -1.000030518509476, :y -0.003906369212927641}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.2578203680532243,
-         :num-points 3}}
-       {:id #uuid "5cff6ef7-5446-3eab-a918-a754bd5563b3",
-        :enabled? true,
-        :effects
-        [{:id #uuid "9bc19724-0968-3590-8a16-d905a8d03a88",
-          :type :effect,
-          :effect-id :rotation,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:angle -45.0}}
-         {:id #uuid "75faf748-891e-3d2c-90ce-d590ec8d5c8f",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x -0.3750114444410535, :y -0.3750114444410535}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.3535641805157749,
-         :num-points 3}}
-       {:id #uuid "6f27e4e0-d3a9-3353-bdc3-739843d50eec",
-        :enabled? true,
-        :effects
-        [{:id #uuid "27bdd6ab-d559-3f77-b362-5b45218cb7ef",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x 0.0, :y -0.9922177800836207}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.26563310647907956,
-         :num-points 3}}
-       {:id #uuid "95d7b7f8-913e-36cf-b5b6-caf5004742b0",
-        :enabled? true,
-        :effects
-        [{:id #uuid "51cf4cc7-7938-3e34-9a2d-533bd8044e73",
-          :type :effect,
-          :effect-id :rotation,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:angle 45.0}}
-         {:id #uuid "18184dec-124d-3ef8-8bb1-bd35b7026d38",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x 0.3750114444410535, :y -0.3750114444410535}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.3535641805157749,
-         :num-points 3}}
-       {:id #uuid "c85bad20-9562-3daf-b044-501d15e6ab19",
-        :enabled? true,
-        :effects
-        [{:id #uuid "b780b981-07ab-30ff-a3a9-dcbfb6ad8a2b",
-          :type :effect,
-          :effect-id :rotation,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:angle 90.0}}
-         {:id #uuid "7d4c4ac4-c4f4-343a-8fbb-c2bfdfcd6ffa",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x 1.000030518509476, :y 0.0}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.26563310647907956,
-         :num-points 3}}
-       {:id #uuid "bebf10c9-c17e-3cb8-a141-6b37b954ac00",
-        :enabled? true,
-        :effects
-        [{:id #uuid "660df4bf-008b-3423-beb6-1e202b83ef08",
-          :type :effect,
-          :effect-id :rotation,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:angle 135.0}}
-         {:id #uuid "50fa827d-4e42-320b-bb99-b052b2656829",
-          :type :effect,
-          :effect-id :translate,
-          :enabled? true,
-          :clamp-after? false,
-          :params {:x 0.3750114444410535, :y 0.3750114444410535}}],
-        :type :preset,
-        :preset-id :horizontal-line,
-        :params
-        {:red 1.0,
-         :green 1.0,
-         :blue 1.0,
-         :length 0.3535641805157749,
-         :num-points 3}}]}],
-    :name "Crosshair 1"},
-   [1 3]
-   {:items
-    [{:id #uuid "1e7cbdfb-35ff-32ad-82f3-7e816208b65c",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 0.5999999761574145,
-       :num-points 131}}
-     {:id #uuid "8c887ded-3a68-3bfa-8f1e-e8fff94f8c2c",
-      :enabled? true,
-      :effects
-      [{:id #uuid "80a667d7-05ef-3887-b661-09bb91982e6a",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -90.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 0.5999999761574145,
-       :num-points 201}}],
-    :name "Detached Box"},
-   [1 5]
-   {:items
-    [{:id #uuid "322c9606-122c-3a40-a7dc-af483fc425d8",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.9600000095370342,
-       :num-points 256}}],
-    :name "Squiggle"},
-   [1 7]
-   {:items
-    [{:id #uuid "2c2b13cf-615b-3a56-ae54-1ea98d4cfc62",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.8200000429166538,
-       :num-points 256}}],
-    :name "Small Squiggle"},
-   [5 1]
-   {:items
-    [{:id #uuid "c19ad8bf-3cf1-3193-a369-415624ec839a",
-      :enabled? true,
-      :effects
-      [{:id #uuid "53dff80e-8ea0-3c6f-82b1-8b2ffae0f0ac",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 90.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 256}}],
-    :name "Vert. Walls"},
-   [6 1]
-   {:items
-    [{:id #uuid "1c4ccaf0-59e8-3797-aa7f-21e463115e08",
-      :enabled? true,
-      :effects
-      [{:id #uuid "dd8b46d0-cac3-3c32-bf67-c20306f15273",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 256}}],
-    :name "Horiz. Walls"},
-   [0 7]
-   {:items
-    [{:id #uuid "961abbe8-c753-3976-9512-3f670b3ccdad",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.9600000095370342,
-       :num-points 256}}],
-    :name "Tall Wave"},
-   [5 5]
-   {:items
-    [{:id #uuid "cfdf211e-0014-3ed5-ab17-66b1061da218",
-      :enabled? true,
-      :effects
-      [{:id #uuid "b0761591-462e-3c2c-a251-580b90dd4c8a",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.8879354463245879,
-         :y-scale 1.8879354463245879,
-         :uniform? false,
-         :smart? false}}],
-      :type :preset,
-      :preset-id :star,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :spikes 6,
-       :outer-radius 0.5773502691896257,
-       :inner-radius 0.5,
-       :num-points 26}}],
-    :name "Flower"},
-   [2 7]
+    :name "4 Dashes"},
+   #uuid "63756500-0000-0000-0000-0000000007d7"
    {:items
     [{:id #uuid "807a72c8-2d7a-3f01-81b2-0455a0366768",
       :enabled? true,
@@ -1285,33 +1501,7 @@
        :length 2.0,
        :num-points 256}}],
     :name "Wave"},
-   [4 5]
-   {:items
-    [{:id #uuid "311d39d8-9f8a-3b81-b07c-2bd59c511950",
-      :enabled? true,
-      :effects
-      [{:id #uuid "6302aaad-0d0f-3b5d-8ae0-2dcabb2c51a1",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.558845768108559,
-         :y-scale 1.558845768108559,
-         :uniform? false,
-         :smart? false}}],
-      :type :preset,
-      :preset-id :star,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :spikes 6,
-       :outer-radius 0.5773502691896257,
-       :inner-radius 0.5,
-       :num-points 26}}],
-    :name "Trillium"},
-   [7 0]
+   #uuid "63756500-0000-0000-0000-000000001b58"
    {:items
     [{:id #uuid "cb15cdd5-b537-30c4-841a-524adddff869",
       :enabled? true,
@@ -1350,51 +1540,12 @@
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
     :name "Tall Rectangle"},
-   [0 2]
+   #uuid "63756500-0000-0000-0000-000000000bb8"
    {:items
-    [{:id #uuid "f2b0733c-2dc2-33d7-9dbd-502445ed110b",
+    [{:id #uuid "f22be791-be00-3140-af5d-077c0a988699",
       :enabled? true,
       :effects
-      [{:id #uuid "762d1406-6a3c-30d3-b873-a4117128c955",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.5, :y-scale 1.5, :uniform? false, :smart? false}}
-       {:id #uuid "d1e3419f-0309-39ac-ab96-02e82e13f9e5",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 0.8500000238418579,
-         :y-scale 0.8500000238418579,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "db42606a-8b86-384b-b797-2c14a72d88d4",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 45.0}}
-       {:id #uuid "3163599a-1802-3cfb-bf0e-8b454d0a0dcf",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x -0.07809686574907682, :y -0.07815790276802881}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
-    :name "Small Steps"},
-   [2 0]
-   {:items
-    [{:id #uuid "9d343dd4-6356-3ac7-a8ff-cd7d57d89ebd",
-      :enabled? true,
-      :effects
-      [{:id #uuid "9df7605b-99aa-3f23-9783-6410a175e170",
+      [{:id #uuid "bf1fb9ea-b0a7-3747-8904-ed9ff7d6b635",
         :type :effect,
         :effect-id :scale,
         :enabled? true,
@@ -1404,39 +1555,57 @@
          :y-scale 1.409999961851863,
          :uniform? false,
          :smart? false}}
-       {:id #uuid "7ef36017-9c33-3875-b834-9148a9ed5214",
+       {:id #uuid "da988d84-696d-3680-a87b-6be2fdcfa110",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle 45.0}}],
+        :params {:angle -45.0}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
-    :name "Diagonal"},
-   [0 4]
+    :name "Falling Diagonal"},
+   #uuid "63756500-0000-0000-0000-000000001b59"
    {:items
-    [{:id #uuid "e4d23e48-3740-3be0-ba8b-541b41caf8a3",
+    [{:id #uuid "74506521-89b4-38b3-9001-263d42844e1e",
       :enabled? true,
       :effects
-      [{:id #uuid "0b6ea0bc-d9f9-3c43-ae4a-a69690bf94be",
+      [{:id #uuid "6395f654-3e6e-3347-a6e4-0d594a5a59a8",
         :type :effect,
-        :effect-id :bend,
+        :effect-id :scale,
         :enabled? true,
         :clamp-after? false,
         :params
-        {:amount 0.750022888882107, :squareness 0.6250343333231605}}],
+        {:x-scale 1.5, :y-scale 1.5, :uniform? false, :smart? false}}
+       {:id #uuid "e84954ee-fb82-3db8-afbb-407465032dfe",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.8500000238418579,
+         :y-scale 0.8500000238418579,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "1969635e-8ae2-3d0c-8360-4d19096c9758",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -45.0}}
+       {:id #uuid "a8571d6c-8eaa-3917-9c49-75a7185b3b38",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.07809686574907682, :y -0.07815790276802881}}],
       :type :preset,
       :preset-id :horizontal-line,
       :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 256}}],
-    :name "Cave"},
-   [3 1]
+      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
+    :name "Big Steps"},
+   #uuid "63756500-0000-0000-0000-000000000bb9"
    {:items
     [{:id #uuid "f3151d5c-8874-3a6e-83d5-7596d6fd4dc7",
       :enabled? true,
@@ -1462,280 +1631,27 @@
        :inner-radius 0.5,
        :num-points 26}}],
     :name "Hexagon"},
-   [2 1]
+   #uuid "63756500-0000-0000-0000-000000001b5a"
    {:items
-    [{:id #uuid "f91a2a9e-7133-3f89-a564-301cb18a863b",
+    [{:id #uuid "a12aa7f6-daac-3dd6-bf03-93b2ef68aeb9",
       :enabled? true,
       :effects
-      [{:id #uuid "4bcdf82a-1416-3337-9408-0bc7afdbd3f6",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.1500000238425858,
-         :y-scale 1.1500000238425858,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "2d8960a0-9b0f-3ac8-9519-c344afce5828",
+      [{:id #uuid "873bc5bd-ace9-3375-b68c-5f4e8d4746e9",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle -150}}
-       {:id #uuid "787c530a-f497-3e92-8b3f-8c76c3cb0d41",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x 0.0, :y -0.3}}],
-      :type :preset,
-      :preset-id :star,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :spikes 3,
-       :outer-radius 0.9999999999999998,
-       :inner-radius 0.5,
-       :num-points 32}}],
-    :name "Triangle"},
-   [1 6]
-   {:items
-    [{:id #uuid "fa4f655e-c2cd-3b06-9965-a33be85ae9f6",
-      :enabled? true,
-      :effects
-      [{:id #uuid "4c03285e-1174-3bd9-80ba-8cac6300eff5",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.329360768861814,
-         :y-scale 1.329360768861814,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "949d1be9-ca95-3784-9b68-43744086a067",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}
-       {:id #uuid "1c560661-c8ce-31f6-9772-e0295391be0e",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 90.0}}],
+        :params {:angle 180}}],
       :type :preset,
       :preset-id :square,
       :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 31}}],
-    :name "Square 2"},
-   [4 4]
-   {:items
-    [{:id #uuid "5fa1a384-8130-311b-92f8-6aee37ccd510",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :circle,
-      :params
       {:red 1.0,
        :green 1.0,
        :blue 1.0,
-       :radius 0.9900000023842586,
-       :num-points 128}}
-     {:id #uuid "ad769b30-d08a-3739-bf4d-4cdda191dd58",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.6600000214583269,
-       :num-points 128}}
-     {:id #uuid "4a805e26-a5d8-3515-8066-6b8bd5c0312b",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :circle,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :radius 0.33000001072916346,
-       :num-points 128}}],
-    :name "Bullseye"},
-   [3 7]
-   {:items
-    [{:id #uuid "3ff5e3a8-88c7-3770-a5d4-e6a27fbeb84d",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 1.9600000095370342,
-       :num-points 256}}],
-    :name "Calipers"},
-   [7 5]
-   {:items
-    [{:id #uuid "d1e8654b-4058-37c8-8097-e6c64033df66",
-      :enabled? true,
-      :effects
-      [{:id #uuid "44c335b4-4ba2-3711-9306-8af1f9f37667",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.329360768861814,
-         :y-scale 1.329360768861814,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "6eb806f0-e0d6-369d-aa22-77953be6eec1",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}
-       {:id #uuid "87d42f03-2294-317b-9a57-4fd423dde132",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 90.0}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 35}}],
-    :name "Square"},
-   [2 6]
-   {:items
-    [{:id #uuid "d45e43d2-9cca-35d4-a236-326de2c3c103",
-      :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 0.24000000238425856,
-       :num-points 151}}],
-    :name "4 Dashes"},
-   [5 0]
-   {:items
-    [{:id #uuid "42489e11-a13b-37b9-a2ca-950a5b66ea87",
-      :enabled? true,
-      :effects
-      [{:id #uuid "8f0eeaac-1551-32fc-aa5c-8da228ea58aa",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.3859292978693347,
-         :y-scale 1.3859292978693347,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "04cce456-6d63-38d3-85f8-95c3303eb423",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}
-       {:id #uuid "1a15729d-fc14-307e-8df3-685b007970fa",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -45.0}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Diamond"},
-   [6 0]
-   {:items
-    [{:id #uuid "d3cda1e8-b9b9-3709-9ea5-935be19f725e",
-      :enabled? true,
-      :effects
-      [{:id #uuid "ee23ca10-22ce-3a76-bc5a-778c18fbb624",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.9798990210408411,
-         :y-scale 1.9798990210408411,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "27f847d2-e779-3bbe-8502-78fabd246e84",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}
-       {:id #uuid "81fbd322-9a3e-3ec2-b7bc-50e5b40fe384",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.0, :y-scale 0.5, :uniform? false, :smart? false}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 51}}],
-    :name "Rectangle"},
-   [1 2]
-   {:items
-    [{:id #uuid "b568f650-c21d-3eec-bb87-884a432714e4",
-      :enabled? true,
-      :effects
-      [{:id #uuid "4d8ecb25-2e9a-31bc-8294-8efb27519cda",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -180.0}}],
-      :type :preset,
-      :preset-id :horizontal-line,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :length 2.0,
-       :num-points 256}}],
-    :name "Square Wave"},
-   [3 5]
-   {:items
-    [{:id #uuid "0422ca55-36e0-3770-a8fb-e1e6bc017c07",
-      :enabled? true,
-      :effects
-      [{:id #uuid "38561463-d751-39de-b417-44411bdb6810",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle -150}}],
-      :type :preset,
-      :preset-id :star,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :spikes 3,
-       :outer-radius 0.9000000238425855,
-       :inner-radius 0.45000001192129285,
-       :num-points 32}}],
-    :name "Icon"},
-   [3 2]
+       :size 0.4242640518526747,
+       :num-points 51}}],
+    :name "4 Boxes"},
+   #uuid "63756500-0000-0000-0000-000000000bba"
    {:items
     [{:id #uuid "0764e682-11c9-370b-a184-9a85434638f3",
       :enabled? true,
@@ -1784,58 +1700,142 @@
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
     :name "X"},
-   [0 1]
+   #uuid "63756500-0000-0000-0000-000000001b5c"
    {:items
-    [{:id #uuid "5afa0648-c5ac-3f54-a0f5-6f058ff74947",
+    [{:id #uuid "990e8467-070a-3314-b04a-e521769c15c9",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.1999999970196768,
+       :num-points 128}}
+     {:id #uuid "7f543e06-3367-315a-9d22-bd140950907f",
       :enabled? true,
       :effects
-      [{:id #uuid "b1d0f05d-8f95-3842-b0aa-b5664a8f3e62",
-        :type :effect,
-        :effect-id :translate,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:x -0.7, :y 0.0}}
-       {:id #uuid "99766146-dd46-3c83-bec9-8956c476136e",
+      [{:id #uuid "2f498bc0-c4a0-3386-9e14-e4c7784db1ec",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
-        :params {:angle -45.0}}],
+        :params {:angle -90.0}}],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.1999999970196768,
+       :num-points 128}}],
+    :name "Cross Cones"},
+   #uuid "63756500-0000-0000-0000-000000000bbc"
+   {:items
+    [{:id #uuid "266d4bf5-f446-33c0-af0c-461c18fd98af",
+      :enabled? true,
+      :effects [],
+      :type :preset,
+      :preset-id :circle,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :radius 0.12000000119212928,
+       :num-points 128}}],
+    :name "4 Cones"},
+   #uuid "63756500-0000-0000-0000-000000001b5d"
+   {:items
+    [{:id #uuid "d1e8654b-4058-37c8-8097-e6c64033df66",
+      :enabled? true,
+      :effects
+      [{:id #uuid "44c335b4-4ba2-3711-9306-8af1f9f37667",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.329360768861814,
+         :y-scale 1.329360768861814,
+         :uniform? false,
+         :smart? false}}
+       {:id #uuid "6eb806f0-e0d6-369d-aa22-77953be6eec1",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 180}}
+       {:id #uuid "87d42f03-2294-317b-9a57-4fd423dde132",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 90.0}}],
+      :type :preset,
+      :preset-id :square,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 35}}],
+    :name "Square"},
+   #uuid "63756500-0000-0000-0000-000000000bbd"
+   {:items
+    [{:id #uuid "0422ca55-36e0-3770-a8fb-e1e6bc017c07",
+      :enabled? true,
+      :effects
+      [{:id #uuid "38561463-d751-39de-b417-44411bdb6810",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle -150}}],
+      :type :preset,
+      :preset-id :star,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :spikes 3,
+       :outer-radius 0.9000000238425855,
+       :inner-radius 0.45000001192129285,
+       :num-points 32}}],
+    :name "Icon"},
+   #uuid "63756500-0000-0000-0000-000000001b5e"
+   {:items
+    [{:id #uuid "207a2225-bae9-3dc4-8baa-3962cab2de9f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "cd3be081-1175-3131-b717-4c2f0fcf6ce1",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 1.25, :y-scale 1.25, :uniform? false, :smart? false}}
+       {:id #uuid "d1aba3c5-97b1-3f9a-b83c-9709d05d9e63",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 312.0}}],
+      :type :preset,
+      :preset-id :horizontal-line,
+      :params
+      {:red 1.0, :green 1.0, :blue 1.0, :length 2, :num-points 256}}],
+    :name "Steep Diagonal"},
+   #uuid "63756500-0000-0000-0000-000000000bbf"
+   {:items
+    [{:id #uuid "3ff5e3a8-88c7-3770-a5d4-e6a27fbeb84d",
+      :enabled? true,
+      :effects [],
       :type :preset,
       :preset-id :horizontal-line,
       :params
       {:red 1.0,
        :green 1.0,
        :blue 1.0,
-       :length 1.4000000238425856,
-       :num-points 201}}],
-    :name "V"},
-   [4 0]
-   {:items
-    [{:id #uuid "d35e5a4f-cdcc-3c40-aab1-c7babb02347b",
-      :enabled? true,
-      :effects
-      [{:id #uuid "8297823f-0541-353e-ac86-2883ef9fbce5",
-        :type :effect,
-        :effect-id :scale,
-        :enabled? true,
-        :clamp-after? false,
-        :params
-        {:x-scale 1.9798990210408411,
-         :y-scale 1.9798990210408411,
-         :uniform? false,
-         :smart? false}}
-       {:id #uuid "2abfbe68-b42f-3640-963a-90c48a005d5d",
-        :type :effect,
-        :effect-id :rotation,
-        :enabled? true,
-        :clamp-after? false,
-        :params {:angle 180}}],
-      :type :preset,
-      :preset-id :square,
-      :params
-      {:red 1.0, :green 1.0, :blue 1.0, :size 1, :num-points 64}}],
-    :name "Box"}},
+       :length 1.9600000095370342,
+       :num-points 256}}],
+    :name "Calipers"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

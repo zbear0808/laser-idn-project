@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.components.slider-meters :as slider-meters]
@@ -48,7 +49,7 @@
     (testing "no cue has steps: no STEPS row"
       (is (not (desc/visible? (perform-tab s0) "step-row"))))
     (testing "a cue's steps: the STEP pad, under the meters, over the status line"
-      (let [tree (perform-tab (assoc-in s0 [:chains :cue-chains [0 0] :target-steps] steps))]
+      (let [tree (perform-tab (tg/assoc-cue-in s0 [0 0] [:target-steps] steps))]
         (is (desc/visible? tree "step-pad"))
         (is (= {:event/type :zone-step/pointer} (:on-mouse-pressed (desc/by-id tree "step-pad"))))
         (is (= ["vibe-meter-row" "step-row" "vibe-status"] (rows-in-order tree)))))
@@ -60,8 +61,8 @@
 
 (deftest audience-badge-and-pad-mark-test
   (let [s0 (-> (desc/starter-state)
-               (assoc-in [:chains :cue-chains [0 1]] {:items [{:type :preset :preset-id :circle}] :target :crowd})
-               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0] [0 1]]))
+               (tg/with-cue [0 1] {:items [{:type :preset :preset-id :circle}] :target :crowd})
+               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0) (tg/ck 0 1)]))
         allowed (desc/run s0 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})]
     (testing "Shapes doesn't allow audience cues: its HIT pool's crowd cue never plays"
       (let [tree (perform-tab s0)]

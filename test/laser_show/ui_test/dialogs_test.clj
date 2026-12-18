@@ -17,6 +17,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as recovery-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -35,7 +36,7 @@
 
 (defn- dialog-open? [id] (true? (get-in (state/get-raw-state) [:ui :dialogs id :open?])))
 
-(defn- cue-name [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row] :name]))
+(defn- cue-name [col row] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [col row] :name)))
 
 (defn- show-name
   []
@@ -87,12 +88,12 @@
 (defn- a1-reroute-and-steps!
   []
   (events/write-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
-                            (assoc-in [:chains :cue-chains [0 0] :reroutes]
-                                      [(-> (reroute/instance)
-                                           (assoc :id #uuid "00000000-0000-0000-0000-00000000d1a1"))])
-                            (update-in [:chains :cue-chains [0 0]] dissoc :target)
-                            (assoc-in [:chains :cue-chains [0 0] :target-steps] (step-grid/from-target nil)))))
+                            (tg/assoc-cue-in [0 0] [:name] "Intro")
+                            (tg/assoc-cue-in [0 0] [:reroutes]
+                                             [(-> (reroute/instance)
+                                                  (assoc :id #uuid "00000000-0000-0000-0000-00000000d1a1"))])
+                            (tg/update-cue-in [0 0] [] dissoc :target)
+                            (tg/assoc-cue-in [0 0] [:target-steps] (step-grid/from-target nil)))))
 
 (defn- make-dirty!
   []
@@ -116,10 +117,10 @@
     :open {:event/type :timeline/open-quantize-settings}
     :title "Quantize Settings"}
    {:id :reroute-editor
-    :open {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key [0 0]}}
+    :open {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Reroute — Cue A1 \"Intro\""}
    {:id :step-grid-editor
-    :open {:event/type :step-grid/open :cue-key [0 0]}
+    :open {:event/type :step-grid/open :cue-key (tg/ck 0 0)}
     :title "Steps — Cue A1 \"Intro\""}
    {:id :add-projector-manual
     :open {:event/type :ui/open-dialog :dialog-id :add-projector-manual}
@@ -159,7 +160,7 @@
     :title "Import from rekordbox"}
    {:id :ilda-export
     :before #(events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :service-id 0 :enabled? true}})
-    :open {:event/type :ilda/export :key [0 0]}
+    :open {:event/type :ilda/export :key (tg/ck 0 0)}
     :title "Export ILDA File"}])
 
 (deftest each-dialog-opens-with-its-expected-title-test
@@ -194,13 +195,13 @@
     :title "Effects Chain"
     :focus "Close"
     :edit {:event/type :effect-chain/set-name :col 0 :row 3}
-    :value #(get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])}
-   {:open {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key [0 0]}}
+    :value #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))}
+   {:open {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Reroute"
     :focus "#reroute-window-close"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
     :value #(cue-name 0 0)}
-   {:open {:event/type :step-grid/open :cue-key [0 0]}
+   {:open {:event/type :step-grid/open :cue-key (tg/ck 0 0)}
     :title "Steps"
     :focus "#step-grid-close"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
@@ -367,7 +368,7 @@
 (deftest a-re-registered-effect-reaches-an-open-bank-test
   (let [robot (ui/robot)
         scale (effects/get-effect :scale)
-        added #(get-in (state/get-raw-state) [:chains :effect-chains [1 0] :items 0])]
+        added #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [1 0] :items 0))]
     (is (waited? #(= (:effects (registries/descriptors)) (get-in (state/get-raw-state) [:backend :registries :effects])))
         "start-test! published the registries")
     (try
@@ -408,17 +409,17 @@
 
 (def ^:private sr-name-dialogs
   [{:prefix "cue-chain" :dialog-id :cue-chain-editor :title "Cue Chain Editor"
-    :open #(do (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Opener")
+    :open #(do (events/write-state! tg/assoc-cue-in [0 0] [:name] "Opener")
                (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0}))
     :name #(cue-name 0 0)
     :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#cue-chain-close")))}
    {:prefix "effect-chain" :dialog-id :effect-chain-editor :title "Effects Chain"
-    :open #(do (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:name "Opener" :active? false :items []})
+    :open #(do (events/write-state! tg/with-fx [0 0] {:name "Opener" :active? false :items []})
                (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0}))
-    :name #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :name])
+    :name #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :name))
     :away (fn [robot stage] (ui/click-node! robot (in-stage stage "#effect-chain-close")))}
    {:prefix "timeline-show" :dialog-id :timeline-cue-editor :title "Timeline Editor"
-    :open #(do (events/write-state! assoc-in [:chains :cue-chains [1 0] :name] "Opener")
+    :open #(do (events/write-state! tg/assoc-cue-in [1 0] [:name] "Opener")
                (events/dispatch! {:event/type :shows/new-from-cue :col 1 :row 0})
                (ui/wait-for! (fn [] (= "Opener" (show-name)))))
     :name show-name
@@ -476,8 +477,7 @@
 
 (defn- sr-show-files
   [cue-name]
-  (persistent/project-files (assoc-in (domains/build-initial-state) [:chains :cue-chains [3 3]]
-                                      {:name cue-name :items []})))
+  (persistent/project-files (tg/with-cue (domains/build-initial-state) [3 3] {:name cue-name :items []})))
 
 (defn- sr-start-with-copy!
   [^File dir source]
@@ -513,7 +513,7 @@
             (ui/click-node! robot (in-stage (stage) "#recovery-offer-decline"))
             (ui/wait-for! #(not (ui/window-showing? "Recover unsaved work")))
             (ui/wait-for! #(some (fn [n] (str/starts-with? n "declined-")) (.list (io/file dir "recovery"))))
-            (is (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains [3 3] :name]) (cue-name 3 3))
+            (is (= (tg/file-cue-in @persistent/default-show [3 3] :name) (cue-name 3 3))
                 "the default show's cue, not the copy's")
             (is (not (.exists (io/file dir "recovery" "show.zip"))))))
         (finally

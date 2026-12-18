@@ -199,23 +199,25 @@
                   (stage-refs (:reroutes cue))))))
 
 (defn cues-using
-  "The sorted set of grid cells [col row] whose cue names ref, from
-   cue-chains ([:chains :cue-chains]). Effect cells and the preview are not
+  "The sorted set of slots [col row] whose cue names ref: cue-chains {id cue}
+   placed by layout {[col row] id}. Effect cells and the preview are not
    cues, so they never count."
-  [cue-chains ref]
+  [cue-chains layout ref]
   (into (sorted-set)
-        (keep (fn [[cell cue]]
-                (when (and cue (contains? (cue-refs cue) ref)) cell)))
-        cue-chains))
+        (keep (fn [[slot id]]
+                (let [cue (get cue-chains id)]
+                  (when (and cue (contains? (cue-refs cue) ref)) slot))))
+        layout))
 
 (defn effect-cells-using
-  "The sorted set of effect cells [col row] whose Reroutes store ref,
-   from effect-chains ([:chains :effect-chains]): cues-using's effects grid."
-  [effect-chains ref]
+  "The sorted set of slots [col row] whose effect cell's Reroutes store ref:
+   effect-chains {id chain} placed by layout, cues-using's effects grid."
+  [effect-chains layout ref]
   (into (sorted-set)
-        (keep (fn [[cell chain]]
-                (when (and (map? chain) (contains? (stage-refs (:items chain)) ref)) cell)))
-        effect-chains))
+        (keep (fn [[slot id]]
+                (let [chain (get effect-chains id)]
+                  (when (and (map? chain) (contains? (stage-refs (:items chain)) ref)) slot))))
+        layout))
 
 (defn- ref-usage
   [owners cue-chains effect-chains shows]

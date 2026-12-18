@@ -8,6 +8,7 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -49,7 +50,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app with-input-mapper)
 
-(defn- cue [cell] (at :playback :active-cues cell))
+(defn- cue [cell] (at :playback :active-cues (tg/k cell)))
 (defn- playing? [] (true? (at :playback :playing?)))
 (defn- binding-path [id] [:config :input :trigger-map {:source :keyboard :id id}])
 (defn- binding-for [id] (get-in (state/get-raw-state) (binding-path id)))
@@ -74,13 +75,13 @@
         (ui/sync-fx!)))))
 
 (deftest bound-key-triggers-its-cue-test
-  (bind! :digit1 {:type :trigger-cue :target [0 0]})
+  (bind! :digit1 {:type :trigger-cue :target (tg/ck 0 0)})
   (ui/press! (main-robot!) KeyCode/DIGIT1)
   (ui/wait-for! #(some? (cue [0 0])))
   (is (= [[:digit1 :pressed] [:digit1 :released]] @*key-edges*)))
 
 (deftest momentary-binding-releases-on-key-up-test
-  (bind! :h {:type :trigger-cue :target [0 0] :behavior :momentary})
+  (bind! :h {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (while-held! (main-robot!) KeyCode/H
                #(ui/wait-for! (fn [] (some? (cue [0 0])))))
   (ui/wait-for! #(nil? (cue [0 0])))
@@ -88,9 +89,9 @@
 
 (deftest releasing-a-rebound-key-stops-only-its-original-cue-test
   (let [robot (main-robot!)
-        momentary (fn [cell] {:type :trigger-cue :target cell :behavior :momentary})]
+        momentary (fn [cell] {:type :trigger-cue :target (tg/k cell) :behavior :momentary})]
     (bind! :h (momentary [0 0]))
-    (events/dispatch! {:event/type :grid/activate-cell :col 1 :row 0})
+    (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 1 0)})
     (ui/wait-for! #(some? (cue [1 0])))
     (let [other-run (cue [1 0])]
       (while-held! robot KeyCode/H (fn []
@@ -124,7 +125,7 @@
   (is (not (playing?)) "the same Space did not run Play"))
 
 (deftest text-field-focus-blocks-triggers-test
-  (bind! :digit1 {:type :trigger-cue :target [0 0]})
+  (bind! :digit1 {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)]
     (ui/focus! robot "#bpm-input")
     (ui/fill! robot "#bpm-input" "12")
@@ -135,7 +136,7 @@
     (is (empty? @*key-edges*))))
 
 (deftest escape-always-stops-test
-  (bind! :escape {:type :trigger-cue :target [0 0]})
+  (bind! :escape {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)
         dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))]
     (doseq [selector ["#main-layout" "#bpm-input"]]
@@ -150,7 +151,7 @@
         (is (empty? @*key-edges*))))))
 
 (deftest repeated-press-emits-one-trigger-test
-  (bind! :space {:type :trigger-cue :target [0 0] :behavior :momentary})
+  (bind! :space {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (let [robot (main-robot!)]
     (fire-key! "#main-layout" KeyEvent/KEY_PRESSED KeyCode/SPACE)
     (ui/wait-for! #(some? (cue [0 0])))
@@ -167,9 +168,9 @@
         "a new physical press works again")))
 
 (deftest focus-loss-releases-held-keys-test
-  (bind! :h {:type :trigger-cue :target [0 0] :behavior :momentary})
+  (bind! :h {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (bind! :j {:type :vibe :role :hit})
-  (events/write-state! assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[1 0]])
+  (events/write-state! assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 1 0)])
   (main-robot!)
   (let [window (ui/main-window)
         focus! (fn [gained?]
@@ -191,10 +192,10 @@
 
 (deftest learn-captures-a-key-without-firing-the-old-binding-test
   (let [robot (ui/robot)
-        target {:type :trigger-cue :target [1 0]}
+        target {:type :trigger-cue :target (tg/ck 1 0)}
         momentary (assoc target :behavior :momentary)]
-    (bind! :j {:type :trigger-cue :target [0 0]})
-    (events/dispatch! {:event/type :grid/activate-cell :col 1 :row 0})
+    (bind! :j {:type :trigger-cue :target (tg/ck 0 0)})
+    (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 1 0)})
     (ui/wait-for! #(some? (cue [1 0])))
     (let [already-playing (cue [1 0])]
       (events/dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor
@@ -216,7 +217,7 @@
 
 (deftest escape-cancels-learn-test
   (let [robot (main-robot!)
-        target {:type :trigger-cue :target [0 0]}]
+        target {:type :trigger-cue :target (tg/ck 0 0)}]
     (events/dispatch! {:event/type :transport/play})
     (start-learn! target)
     (ui/wait-for! #(and (playing?) (= target (learning-target))))
@@ -242,7 +243,7 @@
 (deftest fader-learn-leaves-keys-alone-test
   (let [robot (main-robot!)
         fader {:type :macro :slot :slider-1}]
-    (bind! :space {:type :trigger-cue :target [0 0]})
+    (bind! :space {:type :trigger-cue :target (tg/ck 0 0)})
     (start-learn! fader :capture :continuous)
     (ui/wait-for! #(= fader (learning-target)))
     (ui/press! robot KeyCode/SPACE)
@@ -254,7 +255,7 @@
 
 (deftest continuous-capture-is-not-a-key-learn-even-for-a-non-macro-target-test
   (let [robot (main-robot!)
-        target {:type :trigger-cue :target [0 0]}]
+        target {:type :trigger-cue :target (tg/ck 0 0)}]
     (bind! :space target)
     (start-learn! target :capture :continuous)
     (ui/wait-for! #(= target (learning-target)))
@@ -264,7 +265,7 @@
     (is (empty? @*key-edges*) "Space remained a menu shortcut")))
 
 (deftest bound-key-works-in-the-timeline-window-test
-  (bind! :h {:type :trigger-cue :behavior :momentary :target [1 0]})
+  (bind! :h {:type :trigger-cue :behavior :momentary :target (tg/ck 1 0)})
   (show-editor/new-show-from-cue! 0 0)
   (let [robot (ui/focus! (ui/robot) "#timeline-canvas")]
     (while-held! robot KeyCode/H
@@ -280,7 +281,7 @@
     (is (= [[:h :pressed] [:h :released]] @*key-edges*) "the late up in the main window didn't release it twice")))
 
 (deftest timeline-window-keeps-its-own-space-test
-  (bind! :space {:type :trigger-cue :target [1 0]})
+  (bind! :space {:type :trigger-cue :target (tg/ck 1 0)})
   (let [id (show-editor/new-show-from-cue! 0 0)
         robot (ui/focus! (ui/robot) "#timeline-readout")]
     (ui/press! robot KeyCode/SPACE)
@@ -290,10 +291,10 @@
     (is (empty? @*key-edges*))))
 
 (deftest focused-step-grid-keeps-its-space-test
-  (bind! :space {:type :trigger-cue :target [1 0]})
-  (events/dispatch! {:event/type :target-steps/add :cue-key [0 0]})
+  (bind! :space {:type :trigger-cue :target (tg/ck 1 0)})
+  (events/dispatch! {:event/type :target-steps/add :cue-key (tg/ck 0 0)})
   (let [robot (ui/focus! (ui/robot) "#step-grid-body")
-        first-step #(at :chains :cue-chains [0 0] :target-steps :steps 0)]
+        first-step #(at :chains :cue-chains (tg/cid 0 0) :target-steps :steps 0)]
     (ui/wait-for! #(= [:auto/left] (first-step)))
     (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(= [] (first-step)))
@@ -306,7 +307,7 @@
       (is (= [] (first-step))))))
 
 (deftest modal-windows-do-not-play-cues-test
-  (bind! :j {:type :trigger-cue :target [0 0]})
+  (bind! :j {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)]
     (doseq [[id data selector] [[:confirm {:title "Rename A1?"} "#confirm-title"]
                                 [:unsaved-confirm {:pending {:event/type :file/new-project}} "#unsaved-message"]
@@ -337,7 +338,7 @@
 (deftest disabling-keyboard-triggers-restores-the-command-test
   (let [robot (main-robot!)
         enabled? #(at :backend :input :keyboard :enabled?)]
-    (bind! :space {:type :trigger-cue :target [0 0]})
+    (bind! :space {:type :trigger-cue :target (tg/ck 0 0)})
     (events/dispatch! {:event/type :input/keyboard-disable})
     (ui/wait-for! #(false? (enabled?)))
     (ui/press! robot KeyCode/SPACE)
@@ -353,7 +354,7 @@
 (deftest existing-holds-release-after-context-changes-test
   (let [robot (main-robot!)
         active? #(some? (cue [0 0]))]
-    (bind! :h {:type :trigger-cue :target [0 0] :behavior :momentary})
+    (bind! :h {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
     (testing "the user moved to a text field before lifting the key"
       (while-held! robot KeyCode/H (fn [] (ui/wait-for! active?) (ui/focus! robot "#bpm-input")))
       (ui/wait-for! #(not (active?))))

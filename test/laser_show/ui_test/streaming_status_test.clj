@@ -16,6 +16,7 @@
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.net UnknownHostException]
@@ -84,7 +85,7 @@
     (app/start-test!)
     (ui/sync-fx!)
     (ui/set-size! (ui/main-window) 1200 800)
-    (events/write-state! assoc-in [:chains :cue-chains [0 0]]
+    (events/write-state! tg/with-cue [0 0]
                          {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})
     (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
     (ui/wait-for! #(some? (ui/query "#status-playing")))
@@ -247,7 +248,7 @@
           (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
           (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser R"))
         (testing "both low: the lowest, and +1"
-          (events/write-state! assoc-in [:chains :cue-chains [7 3] :items 0 :target] :all)
+          (events/write-state! tg/assoc-cue-in [7 3] [:items 0 :target] :all)
           (ui/wait-for! #(= "LOW FPS · Laser L 14 fps +1" (ui/node-text "#low-fps-chip"))))
         (ui/click! robot "#stream-btn")))
     (testing "gone when nothing streams"

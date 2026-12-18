@@ -1,5 +1,6 @@
 (ns laser-show.events.ui-handlers-test
   (:require
+   [laser-show.test-support.grid :as tg]
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]
    [laser-show.events.core :as events]
@@ -7,6 +8,7 @@
    [laser-show.common.notice :as notice]
    [laser-show.state.core :as state]
    [laser-show.state.domains :refer [build-initial-state]]
+   [laser-show.state.grid :as grid-layout]
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
    [laser-show.subs :as subs]
@@ -65,7 +67,7 @@
                   (if modes-kept?
                     (is (= modes (get-in dialog modes-at)) "per-effect UI modes survive")
                     (is (nil? (get-in dialog modes-at)) "another show's effect UI goes (shows-handlers/open-editor)"))
-                  (is (= (:chains clean) (:chains after)))
+                  (is (= (:chains clean) (:chains (grid-layout/prune-empty after))) "an empty cue an editor made is no edit")
                   (is (empty? (get-in after [:history :undo-stack])))
                   (is (false? (get-in after [:project :dirty?])))))]
     (doseq [[id event modes-at] [[:cue-chain-editor :cue-chain/open-editor [:ui-modes]]
@@ -294,7 +296,7 @@
         rename {:event/type :ui/update-dialog-data :dialog-id :cue-chain-editor :editing-name? true}
         carried {:time 1000 :fx/context nil :fresh-learn-id #uuid "00000000-0000-0000-0000-0000000a0001"
                  :history/description "Forged" :history/coalesce-key :forged :history/skip? true
-                 :source-trigger {:type :trigger-cue :target [0 0]} :source-input {:type :midi :note 60}}]
+                 :source-trigger {:type :trigger-cue :target (tg/ck 0 0)} :source-input {:type :midi :note 60}}]
     (testing "the co-effects and the meta keys an event can carry stay out of the dialog (improvement review 2026-12-03, 02 #10)"
       (is (= renamed (dialog (:state (events/handle-event-pipeline (merge rename carried {:state base-state}))))))
       (testing ", and a press's id, which the pipeline lets through only while its press is open"

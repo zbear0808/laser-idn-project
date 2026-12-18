@@ -1,5 +1,6 @@
 (ns laser-show.events.cue-chain-handlers-test
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.intensity]
@@ -21,8 +22,7 @@
 (def sample-state-with-item
   "State with a single cue chain item."
   (-> base-state
-      (assoc-in [:chains :cue-chains [0 0]]
-                {:items [{:preset-id :circle
+      (tg/with-cue [0 0] {:items [{:preset-id :circle
                           :params {:size 100}
                           :effects []}]})
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? false :col 0 :row 0 :selected-paths #{}})
@@ -32,8 +32,7 @@
 
 (def sample-state-with-effect
   (-> base-state
-      (assoc-in [:chains :cue-chains [0 0]]
-                {:items [{:preset-id :circle
+      (tg/with-cue [0 0] {:items [{:preset-id :circle
                           :params {:size 100}
                           :effects [{:id (java.util.UUID/fromString "123e4567-e89b-12d3-a456-426614174000")
                                      :effect-id :rgb-curves
@@ -47,8 +46,7 @@
 (def sample-state-with-spatial-effect
   "State with a cue chain item that has a spatial effect."
   (-> base-state
-      (assoc-in [:chains :cue-chains [0 0]]
-                {:items [{:preset-id :circle
+      (tg/with-cue [0 0] {:items [{:preset-id :circle
                           :effects [{:id (java.util.UUID/fromString "123e4567-e89b-12d3-a456-426614174001")
                                      :effect-id :translate
                                      :enabled? true
@@ -59,19 +57,19 @@
 (def ^:private curve-homes
   {:effect-chains {:chain {:items [{:id (random-uuid) :effect-id :rgb-curves :enabled? true :params {}}] :active? true}
                    :effect-path [0]
-                   :params-path [:chains :effect-chains [0 0] :items 0 :params]}
+                   :params-path [:chains :effect-chains (tg/fid 0 0) :items 0 :params]}
    :cue-chains {:chain {:items [{:preset-id :circle
                                  :effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true :params {}}]}]}
                 :effect-path [0 :effects 0]
-                :params-path [:chains :cue-chains [0 0] :items 0 :effects 0 :params]}})
+                :params-path [:chains :cue-chains (tg/cid 0 0) :items 0 :effects 0 :params]}})
 
 (defn- curve-after
   [domain points {:keys [channel] :as event}]
   (let [{:keys [chain effect-path params-path]} (curve-homes domain)
         path (conj params-path (keyword (str (name channel) "-curve-points")))
-        state (cond-> (assoc-in base-state [:chains domain [0 0]] chain)
+        state (cond-> (if (= :cue-chains domain) (tg/with-cue base-state [0 0] chain) (tg/with-fx base-state [0 0] chain))
                 points (assoc-in path points))]
-    (get-in (chain/handle (assoc event :domain domain :entity-key [0 0] :effect-path effect-path :state state))
+    (get-in (chain/handle (assoc event :domain domain :entity-key (if (= :cue-chains domain) (tg/cid 0 0) (tg/fid 0 0)) :effect-path effect-path :state state))
             (into [:state] path))))
 
 (deftest curve-point-rules-test
@@ -104,25 +102,23 @@
     (let [param-map {:center {:x :x :y :y}}
           event {:event/type :chain/update-spatial-params
                  :domain :cue-chains
-                 :entity-key [0 0]
+                 :entity-key (tg/cid 0 0)
                  :effect-path [0 :effects 0]
                  :point-id :center :x 0.5 :y -0.3
                  :param-map param-map
                  :state sample-state-with-spatial-effect}
           result (chain/handle event)]
-      (is (= 0.5 (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :x])))
-      (is (= -0.3 (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :y]))))))
+      (is (= 0.5 (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects 0 :params :x))))
+      (is (= -0.3 (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects 0 :params :y)))))))
 
 (deftest handle-update-spatial-params-multiple-points
   (testing "Updating with multiple point mappings"
-    (let [initial-state (assoc-in sample-state-with-spatial-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params]
-                                  {:x1 0.0 :y1 0.0 :x2 1.0 :y2 1.0})
+    (let [initial-state (tg/assoc-cue-in sample-state-with-spatial-effect [0 0] [:items 0 :effects 0 :params] {:x1 0.0 :y1 0.0 :x2 1.0 :y2 1.0})
           param-map {:p1 {:x :x1 :y :y1}
                      :p2 {:x :x2 :y :y2}}
           event1 {:event/type :chain/update-spatial-params
                   :domain :cue-chains
-                  :entity-key [0 0]
+                  :entity-key (tg/cid 0 0)
                   :effect-path [0 :effects 0]
                   :point-id :p1 :x -0.5 :y 0.5
                   :param-map param-map
@@ -130,30 +126,30 @@
           result1 (chain/handle event1)
           event2 {:event/type :chain/update-spatial-params
                   :domain :cue-chains
-                  :entity-key [0 0]
+                  :entity-key (tg/cid 0 0)
                   :effect-path [0 :effects 0]
                   :point-id :p2 :x 0.8 :y -0.8
                   :param-map param-map
                   :state (:state result1)}
           result2 (chain/handle event2)]
-      (is (= -0.5 (get-in result2 [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :x1])))
-      (is (= 0.5 (get-in result2 [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :y1])))
-      (is (= 0.8 (get-in result2 [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :x2])))
-      (is (= -0.8 (get-in result2 [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :y2]))))))
+      (is (= -0.5 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :x1))))
+      (is (= 0.5 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :y1))))
+      (is (= 0.8 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :x2))))
+      (is (= -0.8 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :y2)))))))
 
 (deftest handle-update-spatial-params-unknown-point
   (testing "Updating unknown point ID does nothing"
     (let [param-map {:center {:x :x :y :y}}
           event {:event/type :chain/update-spatial-params
                  :domain :cue-chains
-                 :entity-key [0 0]
+                 :entity-key (tg/cid 0 0)
                  :effect-path [0 :effects 0]
                  :point-id :nonexistent :x 0.5 :y -0.3
                  :param-map param-map
                  :state sample-state-with-spatial-effect}
           result (chain/handle event)]
-      (is (= 0.0 (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :x])))
-      (is (= 0.0 (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :y]))))))
+      (is (= 0.0 (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects 0 :params :x))))
+      (is (= 0.0 (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects 0 :params :y)))))))
 
 (deftest handle-add-preset-to-empty-cell
   (testing "Adding preset to empty cell creates cell"
@@ -165,7 +161,7 @@
                          :ui {:dialogs {:cue-chain-editor {:open? false}}}
                          :project {:dirty? false}}}
           result (cue-chain/handle event)
-          items (get-in result [:state :chains :cue-chains [0 0] :items])
+          items (get-in (:state result) (tg/cue-path (:state result) [0 0] :items))
           dispatch-result (when-let [dispatch-event (:dispatch result)]
                             (list-handlers/handle (assoc dispatch-event :state (:state result))))
           final-state (if dispatch-result (:state dispatch-result) (:state result))
@@ -184,7 +180,7 @@
                  :item-id :wave
                  :state sample-state-with-item}
           result (cue-chain/handle event)
-          items (get-in result [:state :chains :cue-chains [0 0] :items])
+          items (get-in (:state result) (tg/cue-path (:state result) [0 0] :items))
           dispatch-result (when-let [dispatch-event (:dispatch result)]
                             (list-handlers/handle (assoc dispatch-event :state (:state result))))
           final-state (if dispatch-result (:state dispatch-result) (:state result))
@@ -197,7 +193,7 @@
 
 (deftest add-effect-from-bank-reads-the-registry-test
   (let [scale (effects/get-effect :scale)
-        state (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items 0 :id] :circle)
+        state (tg/assoc-cue-in sample-state-with-item [0 0] [:items 0 :id] :circle)
         add (fn [event]
               (cue-chain/handle (merge {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle
                                         :state state}
@@ -205,7 +201,7 @@
     (try
       (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
-            [added & more] (get-in state [:chains :cue-chains [0 0] :items 0 :effects])]
+            [added & more] (get-in state (tg/cue-path state [0 0] :items 0 :effects))]
         (is (= :scale (:effect-id added)))
         (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
@@ -217,7 +213,7 @@
     (is (= {:state state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")))
 
 (def ^:private with-effect
-  (assoc-in sample-state-with-effect [:chains :cue-chains [0 0] :items 0 :id] :circle))
+  (tg/assoc-cue-in sample-state-with-effect [0 0] [:items 0 :id] :circle))
 
 (deftest handle-set-item-effects
   (testing "Setting item effects replaces the effects array"
@@ -228,8 +224,8 @@
                  :items new-effects
                  :state with-effect}
           result (cue-chain/handle event)]
-      (is (= 1 (count (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects]))))
-      (is (= :rotate (:effect-id (first (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects])))))
+      (is (= 1 (count (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects)))))
+      (is (= :rotate (:effect-id (first (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects))))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest handle-set-item-effects-empty
@@ -240,12 +236,11 @@
                  :items []
                  :state with-effect}
           result (cue-chain/handle event)]
-      (is (empty? (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects])))
+      (is (empty? (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
 (def ^:private with-items
-  (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items]
-            [{:type :preset :id :circle :preset-id :circle :params {:size 100} :effects []}
+  (tg/assoc-cue-in sample-state-with-item [0 0] [:items] [{:type :preset :id :circle :preset-id :circle :params {:size 100} :effects []}
              {:type :group :id :pair :name "Pair" :items [{:type :preset :id :star :preset-id :star :params {}}]}]))
 
 (defn- set-item-target [state item-id target]
@@ -254,23 +249,22 @@
 (deftest set-item-target-test
   (testing "an item's own target, in normal form"
     (let [result (set-item-target with-items :circle :auto/left)]
-      (is (= :auto/left (get-in result [:state :chains :cue-chains [0 0] :items 0 :target])))
+      (is (= :auto/left (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :target))))
       (is (history/derive-dirty with-items (:state result)) "an edit")
-      (is (= [:auto/left :auto/right] (get-in (set-item-target with-items :circle [:auto/right :auto/left :auto/right])
-                                       [:state :chains :cue-chains [0 0] :items 0 :target])))))
+      (is (= [:auto/left :auto/right] (get-in (:state (set-item-target with-items :circle [:auto/right :auto/left :auto/right])) (tg/cue-path (:state (set-item-target with-items :circle [:auto/right :auto/left :auto/right])) [0 0] :items 0 :target))))))
   (testing "a group and its child, each its own"
     (let [group (:state (set-item-target with-items :pair [:auto/left :auto/right]))
           child (:state (set-item-target group :star :graphics))]
-      (is (= [:auto/left :auto/right] (get-in child [:chains :cue-chains [0 0] :items 1 :target])))
-      (is (= :graphics (get-in child [:chains :cue-chains [0 0] :items 1 :items 0 :target])))))
+      (is (= [:auto/left :auto/right] (get-in child (tg/cue-path child [0 0] :items 1 :target))))
+      (is (= :graphics (get-in child (tg/cue-path child [0 0] :items 1 :items 0 :target))))))
   (testing "from a picker's choice (:fx/event)"
     (is (= :graphics (get-in (cue-chain/handle {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id :circle
                                                  :fx/event {:id :graphics :name "Graphics"} :state with-items})
-                             [:state :chains :cue-chains [0 0] :items 0 :target]))))
+                             [:state :chains :cue-chains (tg/cid 0 0) :items 0 :target]))))
   (testing "the item where it is when the choice is handled (follow-up R2): one made before a reorder sets its own item"
-    (let [reordered (update-in with-items [:chains :cue-chains [0 0] :items] (comp vec reverse))]
+    (let [reordered (tg/update-cue-in with-items [0 0] [:items] (comp vec reverse))]
       (is (= [[:pair nil] [:circle :auto/right]]
-             (map (juxt :id :target) (get-in (set-item-target reordered :circle :auto/right) [:state :chains :cue-chains [0 0] :items]))))))
+             (map (juxt :id :target) (get-in (:state (set-item-target reordered :circle :auto/right)) (tg/cue-path (:state (set-item-target reordered :circle :auto/right)) [0 0] :items)))))))
   (testing "an item that isn't there, in another cue or none: nothing ({})"
     (is (= {} (set-item-target with-items :gone :auto/left)))
     (is (= {} (cue-chain/handle {:event/type :cue-chain/set-item-target :col 1 :row 0 :item-id :circle :target :auto/left
@@ -278,31 +272,31 @@
     (is (= {} (cue-chain/handle {:event/type :cue-chain/set-item-target :state base-state})))))
 
 (deftest inherit-removes-the-target-test
-  (let [with-target (assoc-in with-items [:chains :cue-chains [0 0] :items 0 :target] :auto/left)]
+  (let [with-target (tg/assoc-cue-in with-items [0 0] [:items 0 :target] :auto/left)]
     (doseq [target [nil [] :inherit]]
-      (let [item (get-in (set-item-target with-target :circle target) [:state :chains :cue-chains [0 0] :items 0])]
+      (let [item (get-in (:state (set-item-target with-target :circle target)) (tg/cue-path (:state (set-item-target with-target :circle target)) [0 0] :items 0))]
         (is (not (contains? item :target)) (str (pr-str target) ": no key, it inherits"))))
     (is (not (contains? (get-in (cue-chain/handle {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id :circle
                                                    :fx/event {:id :inherit :name "Inherit"} :state with-target})
-                                [:state :chains :cue-chains [0 0] :items 0])
+                                [:state :chains :cue-chains (tg/cid 0 0) :items 0])
                         :target))
         "the picker's Inherit")))
 
 (deftest set-cue-target-test
   (let [set-target #(cue-chain/handle (merge {:event/type :cue-chain/set-target :col 0 :row 0 :state sample-state-with-item} %))]
-    (is (= :auto/right (get-in (set-target {:target :auto/right}) [:state :chains :cue-chains [0 0] :target])))
-    (is (= [:graphics :auto/left] (get-in (set-target {:target [:auto/left :graphics]}) [:state :chains :cue-chains [0 0] :target])))
-    (is (= :crowd (get-in (set-target {:fx/event {:id :crowd}}) [:state :chains :cue-chains [0 0] :target])) "from a picker")
-    (let [cleared (set-target {:target nil :state (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :target] :auto/left)})]
-      (is (not (contains? (get-in cleared [:state :chains :cue-chains [0 0]]) :target)) "nil: none, it inherits"))
+    (is (= :auto/right (get-in (:state (set-target {:target :auto/right})) (tg/cue-path (:state (set-target {:target :auto/right})) [0 0] :target))))
+    (is (= [:graphics :auto/left] (get-in (:state (set-target {:target [:auto/left :graphics]})) (tg/cue-path (:state (set-target {:target [:auto/left :graphics]})) [0 0] :target))))
+    (is (= :crowd (get-in (:state (set-target {:fx/event {:id :crowd}})) (tg/cue-path (:state (set-target {:fx/event {:id :crowd}})) [0 0] :target))) "from a picker")
+    (let [cleared (set-target {:target nil :state (tg/assoc-cue-in sample-state-with-item [0 0] [:target] :auto/left)})]
+      (is (not (contains? (get-in (:state cleared) (tg/cue-path (:state cleared) [0 0])) :target)) "nil: none, it inherits"))
     (is (= {:state sample-state-with-item} (set-target {:col 4})) "a cell with no cue: nothing")
     (is (= {:state base-state} (cue-chain/handle {:event/type :cue-chain/set-target :state base-state})))))
 
 (deftest setting-a-target-removes-steps-test
-  (let [stepping (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :target-steps]
+  (let [stepping (tg/assoc-cue-in sample-state-with-item [0 0] [:target-steps]
                            {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 2.0})
         set-target #(get-in (cue-chain/handle (merge {:event/type :cue-chain/set-target :col 0 :row 0 :state stepping} %))
-                            [:state :chains :cue-chains [0 0]])]
+                            [:state :chains :cue-chains (tg/cid 0 0)])]
     (is (= :auto/right (:target (set-target {:target :auto/right}))))
     (is (not (contains? (set-target {:target :auto/right}) :target-steps)) "a target: the steps go")
     (let [inherit (set-target {:fx/event {:id :inherit :name "Inherit"}})]
@@ -310,8 +304,7 @@
       (is (not (contains? inherit :target))))))
 
 (def ^:private presets
-  (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items]
-            [{:type :preset :id :circle :preset-id :circle :params {:radius 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}
+  (tg/assoc-cue-in sample-state-with-item [0 0] [:items] [{:type :preset :id :circle :preset-id :circle :params {:radius 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}
              {:type :preset :id :square :preset-id :square :params {:size 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}
              {:type :group :id :pair :name "Pair" :items [{:type :preset :id :star :preset-id :star :params {:spikes 5}}]}]))
 
@@ -321,11 +314,11 @@
 
 (defn- params-of
   [state item-id]
-  (let [items (get-in state [:chains :cue-chains [0 0] :items])]
+  (let [items (get-in state (tg/cue-path state [0 0] :items))]
     (:params (some #(when (= item-id (:id %)) %) (tree-seq map? #(concat (:items %)) {:items items})))))
 
 (deftest preset-edits-find-their-item-test
-  (let [reordered (update-in presets [:chains :cue-chains [0 0] :items] (fn [[c s p]] [s p c]))]
+  (let [reordered (tg/update-cue-in presets [0 0] [:items] (fn [[c s p]] [s p c]))]
     (testing "a value, typed text and a colour, each on its item"
       (is (= 0.3 (:radius (params-of (:state (preset-edit presets :cue-chain/update-preset-param :circle :param-key :radius :fx/event 0.3)) :circle))))
       (is (= 0.25 (:radius (params-of (:state (preset-edit presets :cue-chain/update-preset-param-from-text :circle :param-key :radius
@@ -343,11 +336,11 @@
         (let [after (:state (apply preset-edit reordered type :circle (mapcat identity more)))]
           (is (not= (params-of reordered :circle) (params-of after :circle)) (str type ": Circle, now last"))
           (is (= (params-of reordered :square) (params-of after :square)) (str type ": Square, now first, as it was"))
-          (is (= (update-in reordered [:chains :cue-chains [0 0] :items 2] dissoc :params)
-                 (update-in after [:chains :cue-chains [0 0] :items 2] dissoc :params))
+          (is (= (tg/update-cue-in reordered [0 0] [:items 2] dissoc :params)
+                 (tg/update-cue-in after [0 0] [:items 2] dissoc :params))
               (str type ": nothing else")))))
     (testing "an item that is gone, another cue's, a group or none: nothing ({})"
-      (let [deleted (update-in presets [:chains :cue-chains [0 0] :items] (comp vec rest))]
+      (let [deleted (tg/update-cue-in presets [0 0] [:items] (comp vec rest))]
         (doseq [[type more] [[:cue-chain/update-preset-param {:param-key :radius :fx/event 0.3}]
                              [:cue-chain/update-preset-param-from-text {:param-key :radius :min 0.1 :max 1.0 :is-int? false :text "0.3"}]
                              [:cue-chain/update-preset-color {:color [0.0 0.5 1.0]}]]]
@@ -375,8 +368,7 @@
 
 (def ^:private with-item-effects
   (-> sample-state-with-item
-      (assoc-in [:chains :cue-chains [0 0] :items]
-                [{:type :preset :id :circle :preset-id :circle :params {} :effects [fx-a fx-b]}
+      (tg/assoc-cue-in [0 0] [:items] [{:type :preset :id :circle :preset-id :circle :params {} :effects [fx-a fx-b]}
                  {:type :preset :id :square :preset-id :square :params {} :effects [fx-c]}
                  {:type :group :id :pair :name "Pair" :effects []
                   :items [{:type :preset :id :star :preset-id :star :params {} :effects []}]}])
@@ -384,19 +376,19 @@
 
 (defn- effects-of
   [state item-id]
-  (let [items (get-in state [:chains :cue-chains [0 0] :items])]
+  (let [items (get-in state (tg/cue-path state [0 0] :items))]
     (some #(when (= item-id (:id %)) (mapv :id (:effects %))) (tree-seq map? #(concat (:items %)) {:items items}))))
 
 (defn- item-effects-event
   [type item-id & {:as more}]
   (merge {:event/type type :component-id [:item-effects 0 0]
-          :items-path {:domain :cue-chains :entity-key [0 0] :owner-id item-id}
+          :items-path {:domain :cue-chains :entity-key (tg/cid 0 0) :owner-id item-id}
           :on-change-event :cue-chain/set-item-effects
           :on-change-params {:col 0 :row 0 :item-id item-id}}
          more))
 
 (deftest item-effects-find-their-item-test
-  (let [reordered (update-in with-item-effects [:chains :cue-chains [0 0] :items] (fn [[c s p]] [s p c]))
+  (let [reordered (tg/update-cue-in with-item-effects [0 0] [:items] (fn [[c s p]] [s p c]))
         set-effects (fn [state item-id items & {:as more}]
                       (cue-chain/handle (merge {:event/type :cue-chain/set-item-effects :col 0 :row 0 :item-id item-id
                                                 :items items :state state}
@@ -411,7 +403,7 @@
       (is (= [:fx-c] (effects-of (:state (set-effects with-item-effects :star [fx-c])) :star))))
     (testing "the bank's add: on its own item, the new effect selected"
       (let [{:keys [state dispatch]} (add with-item-effects :star)
-            [added] (get-in state [:chains :cue-chains [0 0] :items 2 :items 0 :effects])]
+            [added] (get-in state (tg/cue-path state [0 0] :items 2 :items 0 :effects))]
         (is (= :rotation (:effect-id added)))
         (is (= {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id (:id added) :mode :single}
                dispatch))))
@@ -420,12 +412,12 @@
             added (:state (add reordered :circle))]
         (is (= [:fx-b :fx-a] (effects-of changed :circle)) "Circle's, now last")
         (is (= [:fx-a :fx-b] (pop (effects-of added :circle))) "Circle's, and one more")
-        (is (= :rotation (:effect-id (peek (get-in added [:chains :cue-chains [0 0] :items 2 :effects])))))
+        (is (= :rotation (:effect-id (peek (get-in added (tg/cue-path added [0 0] :items 2 :effects))))))
         (doseq [s [changed added]]
           (is (= [:fx-c] (effects-of s :square)) "Square's, now first, as they were")
           (is (= [] (effects-of s :star))))))
     (testing "an item that is gone, another cue's or none: nothing ({})"
-      (let [deleted (update-in with-item-effects [:chains :cue-chains [0 0] :items] (comp vec rest))]
+      (let [deleted (tg/update-cue-in with-item-effects [0 0] [:items] (comp vec rest))]
         (is (= {} (set-effects deleted :circle [fx-b fx-a])) "Circle deleted, Square in its place")
         (is (= {} (add deleted :circle)))
         (is (= {} (set-effects with-item-effects :circle [] :col 1)) "another cell")
@@ -449,7 +441,7 @@
           (is (= [:fx-c] (effects-of s :square)) "Square's as they were")))
       (testing "; for an item deleted since: nothing, and no undo step"
         (let [gone (-> reordered
-                       (update-in [:chains :cue-chains [0 0] :items] #(filterv (fn [i] (not= :circle (:id i))) %))
+                       (tg/update-cue-in [0 0] [:items] #(filterv (fn [i] (not= :circle (:id i))) %))
                        (assoc-in [:list-ui [:item-effects 0 0]] {:selected-ids #{:fx-a} :last-selected-id :fx-a}))]
           (doseq [event [(item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
                                              :drop-position :after)
@@ -459,18 +451,18 @@
 
 (defn- effect-of
   [state item-id effect-id]
-  (let [items (get-in state [:chains :cue-chains [0 0] :items])
+  (let [items (get-in state (tg/cue-path state [0 0] :items))
         item (some #(when (= item-id (:id %)) %) (tree-seq map? #(concat (:items %)) {:items items}))]
     (some #(when (= effect-id (:id %)) %) (:effects item))))
 
 (deftest item-effect-edits-find-their-effect-test
   (let [moved (-> with-item-effects
-                  (update-in [:chains :cue-chains [0 0] :items] (fn [[c s p]] [s p (update c :effects (comp vec reverse))]))
+                  (tg/update-cue-in [0 0] [:items] (fn [[c s p]] [s p (update c :effects (comp vec reverse))]))
                   (history/mark-clean))
-        now {:fx-a [:chains :cue-chains [0 0] :items 2 :effects 1]
-             :fx-b [:chains :cue-chains [0 0] :items 2 :effects 0]}
+        now {:fx-a [:chains :cue-chains (tg/cid 0 0) :items 2 :effects 1]
+             :fx-b [:chains :cue-chains (tg/cid 0 0) :items 2 :effects 0]}
         edit (fn [type effect-id rendered-at & {:as more}]
-               (merge {:event/type type :domain :cue-chains :entity-key [0 0] :effect-path rendered-at
+               (merge {:event/type type :domain :cue-chains :entity-key (tg/cid 0 0) :effect-path rendered-at
                        :effect-instance-id effect-id :owner-id :circle}
                       more))
         edits [(edit :chain/update-param :fx-a [0 :effects 0] :param-key :amount :value 0.4)
@@ -495,8 +487,8 @@
       (is (= :numeric (get-in (pipeline/run-event moved (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))
                               [:ui :dialogs :cue-chain-editor :ui-modes :fx-a]))))
     (testing "once its effect is gone, or its item, or another item is named: nothing ({})"
-      (let [no-a (update-in moved [:chains :cue-chains [0 0] :items 2 :effects] #(filterv (fn [e] (not= :fx-a (:id e))) %))
-            no-circle (update-in moved [:chains :cue-chains [0 0] :items] (comp vec butlast))
+      (let [no-a (tg/update-cue-in moved [0 0] [:items 2 :effects] #(filterv (fn [e] (not= :fx-a (:id e))) %))
+            no-circle (tg/update-cue-in moved [0 0] [:items] (comp vec butlast))
             a-edits (conj (pop edits) (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))]
         (doseq [[s events why] [[no-a a-edits "A deleted, C where it was rendered"]
                                 [no-circle edits "Circle deleted"]
@@ -505,9 +497,9 @@
           (is (= {} (events/handle-event-pipeline (assoc event :state s :time 1000)))
               (str (:event/type event) ": " why)))))
     (testing "one that names no instance goes by its place, as before"
-      (is (= 0.4 (get-in (pipeline/run-event moved {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0]
+      (is (= 0.4 (get-in (pipeline/run-event moved {:event/type :chain/update-param :domain :cue-chains :entity-key (tg/cid 0 0)
                                      :effect-path [0 :effects 0] :param-key :amount :value 0.4})
-                         [:chains :cue-chains [0 0] :items 0 :effects 0 :params :amount]))
+                         [:chains :cue-chains (tg/cid 0 0) :items 0 :effects 0 :params :amount]))
           "Square's C, at that place"))))
 
 (deftest list-editor-component-rendering-test
@@ -532,12 +524,11 @@
         s1 (:state (cue-chain/handle {:event/type :cue-chain/set-name
                                       :col 0 :row 0 :name "Intro"
                                       :state s0}))]
-    (is (= "Intro" (get-in s1 [:chains :cue-chains [0 0] :name])))
+    (is (= "Intro" (get-in s1 (tg/cue-path s1 [0 0] :name))))
     (is (false? (get-in s1 [:ui :dialogs :cue-chain-editor :editing-name?])))))
 
 (deftest update-preset-text-test
-  (let [texts (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :items]
-                        [{:type :preset :id :words :preset-id :text :params {:text "LASER"} :effects []}])
+  (let [texts (tg/assoc-cue-in sample-state-with-item [0 0] [:items] [{:type :preset :id :words :preset-id :text :params {:text "LASER"} :effects []}])
         edit #(preset-edit texts :cue-chain/update-preset-param :words :param-key :text :value %)]
     (is (= "DROP" (:text (params-of (:state (edit "DROP")) :words))))
     (is (= "café" (:text (params-of (:state (edit "café")) :words))) "stored as typed: the font folds it only to draw it")
@@ -548,7 +539,7 @@
       (is (= {} (edit bad)) (pr-str bad)))
     (is (= {} (edit "LASER")) "the same text: nothing")))
 
-(defn- stm-speed-of [result] (get-in result [:state :chains :cue-chains [0 0] :speed] ::none))
+(defn- stm-speed-of [result] (get-in result [:state :chains :cue-chains (tg/cid 0 0) :speed] ::none))
 
 (defn- stm-set-speed [event & [state]]
   (cue-chain/handle (merge {:event/type :cue-chain/set-speed :col 0 :row 0 :state (or state sample-state-with-item)} event)))
@@ -559,13 +550,13 @@
     (is (== expected (stm-speed-of (stm-set-speed event))) (pr-str event)))
   (doseq [bad [{:value ##NaN} {:value ##Inf} {:text "fast"} {:value "2"} {:value {:type :sine}} {}]]
     (is (= {} (stm-set-speed bad)) (pr-str bad)))
-  (is (= ::none (stm-speed-of (stm-set-speed {:value 1.0} (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :speed] 2.0))))
+  (is (= ::none (stm-speed-of (stm-set-speed {:value 1.0} (tg/assoc-cue-in sample-state-with-item [0 0] [:speed] 2.0))))
       "1: no Speed, as a cue without one")
   (is (= {} (stm-set-speed {:value 2.0 :col 5})) "a cell with no cue: nothing")
   (testing "a knob"
     (let [on (stm-speed-of (stm-set-speed {:knob-toggle? true :fx/event true}))]
       (is (= {:type :midi :active? true :min 0.25 :max 4.0} (select-keys on [:type :active? :min :max])))
-      (let [knobbed (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :speed] on)]
+      (let [knobbed (tg/assoc-cue-in sample-state-with-item [0 0] [:speed] on)]
         (is (= 22 (:cc (stm-speed-of (stm-set-speed {:mod-param-key :cc :fx/event 22} knobbed)))))
         (is (= :macro (:type (stm-speed-of (stm-set-speed {:mod-type :macro} knobbed)))))
         (is (= {} (stm-set-speed {:mod-type :sine} knobbed)) "only a MIDI CC, OSC or Fader")

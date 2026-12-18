@@ -11,6 +11,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.rig-shows :as rig-shows]))
 
@@ -50,7 +51,7 @@
               (assoc :projectors {:p (cond-> laser safety (assoc :safety safety))}
                      :virtual-projectors {} :rig {:order [:p]})
               (assoc-in [:timing :bpm] 120.0)
-              (assoc-in [:chains :cue-chains [0 0]] {:items items}))
+              (tg/with-cue [0 0] {:items items}))
     chain (assoc-in [:chains :projector-effects :p :items] chain)))
 
 (defn- sent-digest
@@ -67,7 +68,8 @@
           (for [[setup-id setup] setups]
             [setup-id (into (sorted-map)
                             (for [[cue-name items] cues
-                                  :let [ticks (offline-render/cue-ticks (setup-state setup items) [0 0] beats {})]]
+                                  :let [st (setup-state setup items)
+                                        ticks (offline-render/cue-ticks st (tg/key-at st [0 0]) beats {})]]
                               [cue-name (into (sorted-map) (update-vals ticks sent-digest))]))]))))
 
 (defn record-golden!

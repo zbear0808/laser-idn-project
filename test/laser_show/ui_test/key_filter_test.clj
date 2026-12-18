@@ -5,6 +5,7 @@
             [laser-show.events.core :as events]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.key-triggers :as key-triggers])
@@ -38,7 +39,7 @@
 
 (deftest disposing-or-replacing-a-scene-removes-its-filter-test
   (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :j}]
-                       {:type :trigger-cue :target [0 0] :behavior :momentary})
+                       {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (let [heard (atom [])
         desc (fn [k] (key-triggers/wrap-scene {:fx/type fx/ext-recreate-on-key-changed :key k
                                                :desc {:fx/type :scene :root {:fx/type :pane}}} #{}))

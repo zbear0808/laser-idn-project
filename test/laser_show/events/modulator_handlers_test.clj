@@ -13,6 +13,7 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.serialization :as ser]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline])
   (:import [java.io File]
            [javafx.event ActionEvent]))
@@ -28,15 +29,15 @@
 (def ^:private effect-id #uuid "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
 (def ^:private field-base
-  {:domain :effect-chains :entity-key [0 0] :effect-instance-id effect-id :param-key :test-param})
+  {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-instance-id effect-id :param-key :test-param})
 
 (defn- with-param
   [value]
-  {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :test :params {:test-param value}}]}}}})
+  (tg/placed {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :test :params {:test-param value}}]}}}}))
 
 (defn- stored
   [state]
-  (get-in state [:chains :effect-chains [0 0] :items 0 :params :test-param]))
+  (get-in state (tg/fx-path state [0 0] :items 0 :params :test-param)))
 
 (defn- handled
   [state events]
@@ -53,10 +54,10 @@
 
 (defn- toggle-effect
   [effect enabled?]
-  (let [state {:chains {:effect-chains {[0 0] {:items [(assoc effect :id effect-id)]}}}}
+  (let [state (tg/placed {:chains {:effect-chains {[0 0] {:items [(assoc effect :id effect-id)]}}}})
         result (modulator/handle (assoc field-base :event/type :modulator/toggle :state state
                                         :param-spec sample-param-spec :fx/event enabled?))]
-    (dissoc (get-in (or (:state result) state) [:chains :effect-chains [0 0] :items 0]) :id)))
+    (dissoc (get-in (or (:state result) state) (tg/fx-path (or (:state result) state) [0 0] :items 0)) :id)))
 
 (deftest test-toggle-static-to-modulated
   (let [effect (toggle-effect {:params {:test-param 1.0}} true)]
@@ -203,8 +204,7 @@
         (is (= ::nothing (edited 0.5 static)) "a number now: its own route")
         (is (= ::nothing (edited (assoc off :value 0.6) static)) "the value it has")))
     (testing "while the effect's keyframes are on, nothing: they set its parameters"
-      (let [keyframed #(assoc-in (with-param %) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator]
-                                 {:enabled? true :keyframes []})
+      (let [keyframed #(tg/assoc-fx-in (with-param %) [0 0] [:items 0 :keyframe-modulator] {:enabled? true :keyframes []})
             off (assoc triangle :active? false :value 0.5)]
         (doseq [[value event] [[triangle min-03] [triangle square]
                                [off (field-edit :modulator/update-static-value :fx/event 0.6)]]]
@@ -233,16 +233,16 @@
                          (is (= (assoc-in state (conj leaf :params :amount :min) 0.3) after) "nothing else")
                          after))]
     (testing "an effects cell's chain"
-      (let [cell [:chains :effect-chains [0 0] :items]
-            event (patch :effect-chains [0 0])]
+      (let [cell [:chains :effect-chains (tg/fid 0 0) :items]
+            event (patch :effect-chains (tg/fid 0 0))]
         (changes-only (assoc-in {} cell [fx-b fx-a]) event (conj cell 1))
         (changes-only (assoc-in {} cell [{:type :group :id other :items [fx-b fx-a]}]) event (conj cell 0 :items 1))
         (is (= {} (modulator/handle (assoc event :state (assoc-in {} cell [fx-b]))))
             "A gone, B in its place: nothing")
-        (is (= {} (modulator/handle (assoc event :state (assoc-in {} [:chains :effect-chains [1 0] :items] [fx-a]))))
+        (is (= {} (modulator/handle (assoc event :state (tg/assoc-fx-in {} [1 0] [:items] [fx-a]))))
             "never another cell's")))
     (testing "an effect an owner has: the owner, then the effect among its own"
-      (doseq [[what domain k root owner] [["a cue item" :cue-chains [0 0] [:chains :cue-chains [0 0] :items]
+      (doseq [[what domain k root owner] [["a cue item" :cue-chains (tg/cid 0 0) [:chains :cue-chains (tg/cid 0 0) :items]
                                            {:id p :type :preset :preset-id :circle}]
                                           ["a timeline clip" :timeline-items [:show show-u] [:chains :shows show-u :items]
                                            {:id p :type :preset :preset-id :circle :track-id :t1}]]]
@@ -269,18 +269,18 @@
           (changes-only (assoc-in {} root [{:id p :type :group :name "Folder" :effects [fx-a] :items []}])
                         event (conj root 0 :effects 0)))))
     (testing "the parameter gone, or not a modulator now: nothing"
-      (let [cell [:chains :effect-chains [0 0] :items]
-            event (patch :effect-chains [0 0])]
+      (let [cell [:chains :effect-chains (tg/fid 0 0) :items]
+            event (patch :effect-chains (tg/fid 0 0))]
         (doseq [params [{} {:amount 0.5} {:amount nil}]]
           (is (= {} (modulator/handle (assoc event :state (assoc-in {} cell [(assoc fx-a :params params)]))))
               (pr-str params)))))
     (testing "an address that names no instance, or no supported chain: nothing"
-      (let [state (assoc-in {} [:chains :effect-chains [0 0] :items] [fx-a])]
-        (doseq [event [(dissoc (patch :effect-chains [0 0]) :effect-instance-id)
-                       (patch :effect-chains [0 0] :effect-instance-id nil)
+      (let [state (tg/assoc-fx-in {} [0 0] [:items] [fx-a])]
+        (doseq [event [(dissoc (patch :effect-chains (tg/fid 0 0)) :effect-instance-id)
+                       (patch :effect-chains (tg/fid 0 0) :effect-instance-id nil)
                        (patch :effect-chains nil)
                        (patch :no-such-domain [0 0])
-                       (dissoc (patch :effect-chains [0 0]) :domain)]]
+                       (dissoc (patch :effect-chains (tg/fid 0 0)) :domain)]]
           (is (= {} (modulator/handle (assoc event :state state))) (pr-str (select-keys event [:domain :entity-key :effect-instance-id]))))))))
 
 (deftest update-static-value-commits-only-a-number-test
@@ -307,9 +307,9 @@
         (is (= {} (commit {:fx/event payload})) (pr-str payload))))
     (testing "an :int parameter's (Decimate's scan rate): the slider's number as a whole one (follow-up N1)"
       (let [off {:type :sine :active? false :min 10.0 :max 40.0 :period 1.0 :value 25}
-            state {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :decimate :params {:kpps off :fps 30}}]}}}}
+            state (tg/placed {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :decimate :params {:kpps off :fps 30}}]}}}})
             slid #(commit {:state state :param-key :kpps :fx/event %})
-            kpps #(get-in % [:state :chains :effect-chains [0 0] :items 0 :params :kpps :value])]
+            kpps #(get-in % [:state :chains :effect-chains (tg/fid 0 0) :items 0 :params :kpps :value])]
         (is (= 26 (kpps (slid 25.6))))
         (is (instance? Long (kpps (slid 25.6))) "a long, not 26.0")
         (is (= {} (slid 25.3)) "25, the 25 it has: nothing")))))
@@ -319,18 +319,16 @@
         intensity {:effect-id :intensity :enabled? true}
         amount-id #uuid "55555555-5555-5555-5555-555555555555"
         before (-> (domains/build-initial-state)
-                   (assoc-in [:chains :cue-chains [0 0]] {:name "Example" :items [{:type :preset :preset-id :circle}]})
-                   (assoc-in [:chains :effect-chains [0 0] :items]
-                             [(assoc intensity :id amount-id :params {:amount amount})])
-                   (assoc-in [:chains :effect-chains [1 0] :items]
-                             [(assoc intensity :id #uuid "66666666-6666-6666-6666-666666666666" :params {:amount 1.0}
+                   (tg/with-cue [0 0] {:name "Example" :items [{:type :preset :preset-id :circle}]})
+                   (tg/assoc-fx-in [0 0] [:items] [(assoc intensity :id amount-id :params {:amount amount})])
+                   (tg/assoc-fx-in [1 0] [:items] [(assoc intensity :id #uuid "66666666-6666-6666-6666-666666666666" :params {:amount 1.0}
                                      :keyframe-modulator {:enabled? true :selected-keyframe 1
                                                           :keyframes [{:position 0.0 :params {:amount 0.3}}
                                                                       {:position 1.0 :params {:amount 0.9}}]})])
                    history/mark-clean)
         field {:domain :effect-chains :param-key :amount :min 0.0 :max 3.0 :is-int? false}
-        static (assoc field :event/type :modulator/update-static-value :entity-key [0 0] :effect-instance-id amount-id)
-        keyframe (assoc field :event/type :keyframe/update-param :entity-key [1 0] :effect-path [0] :keyframe-idx 1)
+        static (assoc field :event/type :modulator/update-static-value :entity-key (tg/fid 0 0) :effect-instance-id amount-id)
+        keyframe (assoc field :event/type :keyframe/update-param :entity-key (tg/fid 1 0) :effect-path [0] :keyframe-idx 1)
         after (-> before
                   (pipeline/run-event (assoc static :text "0.42"))
                   (pipeline/run-event (assoc keyframe :text "0.66"))
@@ -344,14 +342,14 @@
       (let [entries (ser/load-from-zip path)
             content (get entries (:content persistent/zip-filenames))
             reopened (persistent/apply-loaded-project before entries path)
-            amount-in #(get-in % [:chains :effect-chains [0 0] :items 0 :params :amount])
-            frames-in #(mapv (comp :amount :params) (get-in % [:chains :effect-chains [1 0] :items 0 :keyframe-modulator :keyframes]))]
+            amount-in #(get-in % (tg/fx-path % [0 0] :items 0 :params :amount))
+            frames-in #(mapv (comp :amount :params) (get-in % (tg/fx-path % [1 0] :items 0 :keyframe-modulator :keyframes)))]
         (is (map? content) "content.edn reads back")
         (is (= (assoc amount :value 0.42) (amount-in content)))
         (is (= [0.3 0.66] (frames-in content)))
         (is (= (assoc amount :value 0.42) (amount-in reopened)))
         (is (= [0.3 0.66] (frames-in reopened)))
-        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened [:chains :cue-chains [0 0]])))
+        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened (tg/cue-path reopened [0 0]))))
             "the unrelated cue reopens too")
         (is (false? (get-in reopened [:project :dirty?]))))
       (finally
@@ -364,16 +362,16 @@
         triangle {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         intensity {:effect-id :intensity :enabled? true}
         before (-> (domains/build-initial-state)
-                   (assoc-in [:chains :cue-chains [0 0]] {:name "Example" :items [{:type :preset :preset-id :circle}]})
-                   (assoc-in [:chains :effect-chains [0 0] :items] [(assoc intensity :id off-id :params {:amount off})])
-                   (assoc-in [:chains :effect-chains [1 0] :items] [(assoc intensity :id wave-id :params {:amount triangle})])
+                   (tg/with-cue [0 0] {:name "Example" :items [{:type :preset :preset-id :circle}]})
+                   (tg/assoc-fx-in [0 0] [:items] [(assoc intensity :id off-id :params {:amount off})])
+                   (tg/assoc-fx-in [1 0] [:items] [(assoc intensity :id wave-id :params {:amount triangle})])
                    history/mark-clean)
-        typed {:event/type :modulator/update-static-value :domain :effect-chains :entity-key [0 0]
+        typed {:event/type :modulator/update-static-value :domain :effect-chains :entity-key (tg/fid 0 0)
                :effect-instance-id off-id :param-key :amount :min 0.0 :max 3.0 :is-int? false :text "0.42"}
-        field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key [1 0]
+        field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key (tg/fid 1 0)
                          :effect-instance-id wave-id :param-key :amount :mod-param-key k :fx/event v})
-        off-in #(get-in % [:chains :effect-chains [0 0] :items 0 :params :amount])
-        wave-in #(get-in % [:chains :effect-chains [1 0] :items 0 :params :amount])
+        off-in #(get-in % (tg/fx-path % [0 0] :items 0 :params :amount))
+        wave-in #(get-in % (tg/fx-path % [1 0] :items 0 :params :amount))
         edited (-> before (pipeline/run-event typed) (pipeline/run-event (field :min 0.3)) (pipeline/run-event (field :max 0.9)))
         undone (pipeline/run-event edited {:event/type :edit/undo})
         redone (pipeline/run-event undone {:event/type :edit/redo})
@@ -393,7 +391,7 @@
         (is (map? content) "content.edn reads back")
         (is (= (assoc off :value 0.42) (off-in reopened)) "the typed number")
         (is (= (assoc triangle :min 0.3 :max 0.9) (wave-in reopened)) "both field edits")
-        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened [:chains :cue-chains [0 0]])))
+        (is (= ["Example" 1] ((juxt :name (comp count :items)) (get-in reopened (tg/cue-path reopened [0 0]))))
             "the unrelated cue reopens too")
         (is (false? (get-in reopened [:project :dirty?])) "the show opens clean")
         (is (= [[] []] ((juxt :undo-stack :redo-stack) (:history reopened))) "with fresh history"))
@@ -403,7 +401,7 @@
 (deftest test-toggle-on-disables-active-keyframes
   (let [owner-id #uuid "cccccccc-0000-0000-0000-00000000000c"
         group-id #uuid "dddddddd-0000-0000-0000-00000000000d"]
-    (doseq [[domain entity-key owned?] [[:effect-chains [0 0] false]
+    (doseq [[domain entity-key owned?] [[:effect-chains (tg/fid 0 0) false]
                                         [:cue-chains [2 1] true]
                                         [:projector-effects :proj-1 false]]]
       (testing (str "a nested effect in " domain)
@@ -445,20 +443,20 @@
                           (is (modulating? after leaf) (str "A, now at " leaf))
                           (is (= state (assoc-in after (conj leaf :params :amount) 1.0)) "nothing else")))]
     (testing "an effects cell's chain, B now where A was rendered"
-      (let [cell [:chains :effect-chains [0 0] :items]
-            event (toggle :effect-chains [0 0])]
+      (let [cell [:chains :effect-chains (tg/fid 0 0) :items]
+            event (toggle :effect-chains (tg/fid 0 0))]
         (turns-on-only (assoc-in {} cell [(fx b) (fx a)]) event (conj cell 1))
         (turns-on-only (assoc-in {} cell [{:type :group :id other :items [(fx b) (fx a)]}]) event (conj cell 0 :items 1))
         (is (= {} (modulator/handle (assoc event :state (assoc-in {} cell [(fx b)]))))
             "A gone, B in its place: nothing")
-        (is (= {} (modulator/handle (assoc event :state (assoc-in {} [:chains :effect-chains [1 0] :items] [(fx a)]))))
+        (is (= {} (modulator/handle (assoc event :state (tg/assoc-fx-in {} [1 0] [:items] [(fx a)]))))
             "never another cell's")
         (is (= {} (modulator/handle (assoc (dissoc event :effect-instance-id) :effect-path [0]
                                            :state (assoc-in {} cell [(fx a)]))))
             "nor a place: a toggle that names no instance does nothing")))
     (testing "a cue item's effect: the owner, then the effect among its own"
-      (let [root [:chains :cue-chains [0 0] :items]
-            event (toggle :cue-chains [0 0] :owner-id p)
+      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
+            event (toggle :cue-chains (tg/cid 0 0) :owner-id p)
             moved (assoc-in {} root [{:id other :type :preset :preset-id :circle :effects [(fx b)]}
                                      {:id p :type :preset :preset-id :circle :effects [(fx b) (fx a)]}])]
         (turns-on-only moved event (conj root 1 :effects 1))
@@ -466,8 +464,8 @@
             "A gone from P")
         (is (= {} (modulator/handle (assoc (dissoc event :owner-id) :state moved))) "no owner named")))
     (testing "turning off what is off, or a number off: no change, nothing"
-      (let [cell [:chains :effect-chains [0 0] :items]]
-        (is (= {} (modulator/handle (assoc (toggle :effect-chains [0 0] :fx/event false)
+      (let [cell [:chains :effect-chains (tg/fid 0 0) :items]]
+        (is (= {} (modulator/handle (assoc (toggle :effect-chains (tg/fid 0 0) :fx/event false)
                                            :state (assoc-in {} cell [(fx a)])))))))))
 
 (deftest test-unknown-event-type

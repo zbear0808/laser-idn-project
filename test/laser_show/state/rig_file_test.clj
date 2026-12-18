@@ -7,7 +7,8 @@
             [laser-show.animation.safety :as safety]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.grid :as tg]))
 
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 
@@ -25,8 +26,8 @@
       (assoc :virtual-projectors {:vp-1 {:name "VP" :parent-projector-id :projector-10-0-0-5-1 :zone-groups []}})
       (assoc :rig {:order [:projector-10-0-0-5-1] :middle :both :split-width 0.6})
       (assoc-in [:chains :projector-effects :projector-10-0-0-5-1] {:items [{:effect-id :rgb-curves :id #uuid "11111111-1111-1111-1111-111111111111"}]})
-      (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
-      (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}]})
+      (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-fx [0 3] {:items [{:effect-id :scale}]})
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:zone-groups :group-beams] {:id :group-beams :name "Beams" :color "#123456"})))
 
@@ -59,7 +60,7 @@
     (testing "a document this build can read"
       (is (rig-file/valid-rig-document? doc)))
     (testing "applied to another state, it gives the rig back and leaves the show"
-      (let [other (assoc-in (domains/build-initial-state) [:chains :cue-chains [5 5]] {:items []})
+      (let [other (tg/with-cue (domains/build-initial-state) [5 5] {:items []})
             applied (rig-file/apply-rig-document other doc)]
         (is (= (select-keys state [:projectors :virtual-projectors :rig])
                (select-keys applied [:projectors :virtual-projectors :rig])))
@@ -111,8 +112,8 @@
 (deftest rig-changed-ignores-show-edits-test
   (let [s (rigged)]
     (is (false? (rig-file/rig-changed? s s)))
-    (doseq [[label edit] [["a cue" #(assoc-in % [:chains :cue-chains [1 1]] {:items []})]
-                          ["an effect cell" #(assoc-in % [:chains :effect-chains [0 3] :active?] false)]
+    (doseq [[label edit] [["a cue" #(tg/with-cue % [1 1] {:items []})]
+                          ["an effect cell" #(tg/assoc-fx-in % [0 3] [:active?] false)]
                           ["the tempo" #(assoc-in % [:timing :bpm] 99.0)]
                           ["the show's config" #(assoc-in % [:config :cue :trigger-mode] :toggle)]
                           ["a group no laser is in" #(assoc-in % [:zone-groups :group-beams :name] "Beams 2")]
@@ -157,12 +158,12 @@
                  (assoc :projectors {:projector-10-0-0-57-1 {:name "Laser L" :host "10.0.0.57" :service-id 1 :stable-id [:unit unit-l 1]}
                                      :projector-10-0-0-7-1 {:name "Laser R" :host "10.0.0.7" :service-id 1 :stable-id [:unit unit-r 1]}
                                      :projector-10-0-0-5-1 {:name "Someone else" :host "10.0.0.5" :service-id 1 :stable-id [:unit "99 99" 1]}})
-                 (assoc-in [:chains :cue-chains] {[0 0] (pinned :auto.laser/projector-10-0-0-5-1)
+                 (tg/set-cues {[0 0] (pinned :auto.laser/projector-10-0-0-5-1)
                                                   [1 0] (pinned :auto.laser/projector-10-0-0-7-1)
                                                   [2 0] (pinned :auto.laser/projector-10-0-0-9-1)
                                                   [3 0] (pinned :auto.laser/projector-10-0-0-6-1)
                                                   [4 0] (pinned :graphics)})
-                 (assoc-in [:chains :cue-chains [5 0]] {:items [{:id "i5" :type :preset :preset-id :wave
+                 (tg/with-cue [5 0] {:items [{:id "i5" :type :preset :preset-id :wave
                                                                  :target :auto.laser/projector-10-0-0-5-1}]})
                  (assoc-in [:config :preview :grid-cells 1 :target] :auto.laser/projector-10-0-0-5-1))
         hardware {:rig {:order []}
@@ -171,9 +172,9 @@
                                :projector-10-0-0-9-1 {:name "SR Beam" :host "10.0.0.9" :service-id 1 :stable-id [:host "10.0.0.9" 1]}
                                :projector-10-0-0-6-1 {:name "Gone" :host "10.0.0.5" :service-id 2 :stable-id [:unit "77 77" 2]}}}
         renamed (rig-file/rename-pins here hardware)
-        target (fn [s cell] (get-in s [:chains :cue-chains cell :target]))]
+        target (fn [s cell] (get-in s (tg/cue-path s cell :target)))]
     (is (= :auto.laser/projector-10-0-0-57-1 (target renamed [0 0])) "Laser L's pin follows the unit to .57")
-    (is (= :auto.laser/projector-10-0-0-57-1 (get-in renamed [:chains :cue-chains [5 0] :items 0 :target])) "an item's too")
+    (is (= :auto.laser/projector-10-0-0-57-1 (get-in renamed (tg/cue-path renamed [5 0] :items 0 :target))) "an item's too")
     (is (= :auto.laser/projector-10-0-0-57-1 (get-in renamed [:config :preview :grid-cells 1 :target])) "and a preview cell")
     (is (= :auto.laser/projector-10-0-0-57-1 (get-in (rig-file/rename-pins (assoc-in here [:chains :shows #uuid "00000000-0000-0000-0000-0000000000aa"]
                                                                                        {:editor-type :timeline :tracks [{:id "t1" :type :track :target :auto.laser/projector-10-0-0-5-1}] :items []})
@@ -234,7 +235,7 @@
                                                  :stable-id [:host "10.0.0.9" 1] :enabled? false :zone-groups []
                                                  :exclude-from-all? false :tags #{}}})
       (assoc-in [:chains :projector-effects] {:projector-10-0-0-57-1 {:items [{:effect-id :rgb-curves}]}})
-      (assoc-in [:chains :cue-chains [0 0]] (pinned :auto.laser/projector-10-0-0-57-1))))
+      (tg/with-cue [0 0] (pinned :auto.laser/projector-10-0-0-57-1))))
 
 (deftest set-up-keeps-rig-ids-and-addresses-test
   (let [s (empty-rig)
@@ -269,11 +270,11 @@
       (let [opened (update (empty-rig) :projectors dissoc :projector-10-0-0-9-1)
             pins-then (rig-file/pin-map opened friday-hardware)
             later (-> opened
-                      (assoc-in [:chains :cue-chains [1 0]] (pinned :auto.laser/projector-10-0-0-9-1))
+                      (tg/with-cue [1 0] (pinned :auto.laser/projector-10-0-0-9-1))
                       (assoc-in [:projectors :projector-10-0-0-90-1] {:name "Found" :host "10.0.0.90" :service-id 1
                                                                       :stable-id [:host "10.0.0.9" 1] :enabled? false}))
             set-up (rig-file/set-up-from-show later friday-hardware friday-chains pins-then)]
-        (is (= :auto.laser/projector-10-0-0-90-1 (get-in set-up [:chains :cue-chains [1 0] :target])))
+        (is (= :auto.laser/projector-10-0-0-90-1 (get-in set-up (tg/cue-path set-up [1 0] :target))))
         (is (not (contains? (:projectors set-up) :projector-10-0-0-9-1)) "no second laser for the same unit")))))
 
 (deftest show-safety-is-normalized-on-the-way-in-test
@@ -307,7 +308,7 @@
                                          :group-77 {:id :group-77 :name "graphics " :color "#222222"}})
       (assoc :zone-groups {:graphics {:id :graphics :name "Graphics" :color "#9B59B6"}
                            :crowd {:id :crowd :name "Crowd Scanning" :color "#E67E22"}})
-      (assoc-in [:chains :cue-chains] {[0 0] (pinned :graphics)
+      (tg/set-cues {[0 0] (pinned :graphics)
                                        [1 0] {:items [{:id "g" :type :preset :preset-id :wave :target :graphics}]}
                                        [2 0] (pinned :auto.laser/projector-10-0-0-9-1)
                                        [3 0] (pinned :auto.laser/projector-10-0-0-9-1)
@@ -365,19 +366,19 @@
 (defn- stepped
   [s a b]
   (-> s
-      (assoc-in [:chains :cue-chains [6 1]] {:items [{:id "i61" :type :preset :preset-id :circle}]
-                                             :target-steps {:rows [a b] :steps [[b] [] [a]]}})
-      (assoc-in [:chains :effect-chains [6 1]] {:active? false
-                                                :items [{:effect-id :reroute
-                                                         :params {:table {b :all}}
-                                                         :keyframe-modulator {:enabled? false
-                                                                              :keyframes [{:position 0.0 :params {:table {:auto/left a}}}
-                                                                                          {:position 1.0 :params {:table {b :auto/right}}}]}}]})))
+      (tg/with-cue [6 1] {:items [{:id "i61" :type :preset :preset-id :circle}]
+                          :target-steps {:rows [a b] :steps [[b] [] [a]]}})
+      (tg/with-fx [6 1] {:active? false
+                         :items [{:effect-id :reroute
+                                  :params {:table {b :all}}
+                                  :keyframe-modulator {:enabled? false
+                                                       :keyframes [{:position 0.0 :params {:table {:auto/left a}}}
+                                                                   {:position 1.0 :params {:table {b :auto/right}}}]}}]})))
 
 (defn- pinned-fields [s]
-  [(get-in s [:chains :cue-chains [6 1] :target-steps])
-   (get-in s [:chains :effect-chains [6 1] :items 0 :params])
-   (mapv :params (get-in s [:chains :effect-chains [6 1] :items 0 :keyframe-modulator :keyframes]))])
+  [(get-in s (tg/cue-path s [6 1] :target-steps))
+   (get-in s (tg/fx-path s [6 1] :items 0 :params))
+   (mapv :params (get-in s (tg/fx-path s [6 1] :items 0 :keyframe-modulator :keyframes)))])
 
 (defn- expected-fields [a b]
   [{:rows [a b] :steps [[b] [] [a]]}
@@ -427,12 +428,12 @@
                                                {:position 1.0 :params {:table {:group-upstage gone}}}]}}
         s (-> (rig-here)
               (assoc-in [:zone-groups :group-upstage] {:id :group-upstage :name "Upstage" :color "#333333"})
-              (assoc-in [:chains :effect-chains] {[2 1] {:active? false :items [many]}
-                                                  [3 1] {:active? false :items [{:effect-id :reroute :params {:table {gone :group-undefined}}}]}
-                                                  [4 1] {:active? false :items [{:effect-id :reroute
-                                                                                 :params {:table {:auto.laser/projector-10-0-0-57-1 :all}}}]}})
-              (assoc-in [:chains :cue-chains [6 0]] {:items [{:id "i60" :type :preset :preset-id :circle :target :auto/left}]
-                                                     :reroutes [{:effect-id :reroute :params {:table {:group-upstage :auto/left}}}]}))
+              (tg/set-fxs {[2 1] {:active? false :items [many]}
+                           [3 1] {:active? false :items [{:effect-id :reroute :params {:table {gone :group-undefined}}}]}
+                           [4 1] {:active? false :items [{:effect-id :reroute
+                                                          :params {:table {:auto.laser/projector-10-0-0-57-1 :all}}}]}})
+              (tg/with-cue [6 0] {:items [{:id "i60" :type :preset :preset-id :circle :target :auto/left}]
+                                  :reroutes [{:effect-id :reroute :params {:table {:group-upstage :auto/left}}}]}))
         report (rig-file/match-report s hardware friday-calibration)]
     (is (= [{:group-id :crowd :name "Crowd Scanning" :cues 1 :effect-cells 0 :shows 0}
             {:group-id :graphics :name "Graphics" :cues 2 :effect-cells 0 :shows 0 :same-name {:group-id :group-77 :name "graphics " :lasers 1}}
@@ -463,7 +464,7 @@
 
 (deftest report-is-empty-on-the-same-rig-test
   (let [s (-> (rig-here)
-              (assoc-in [:chains :cue-chains] {[4 0] (pinned :auto.laser/projector-10-0-0-57-1)})
+              (tg/set-cues {[4 0] (pinned :auto.laser/projector-10-0-0-57-1)})
               (assoc :zone-groups {:group-beams {:id :group-beams :name "Beams" :color "#111111"}
                                    :group-77 {:id :group-77 :name "graphics " :color "#222222"}}))
         same-rig {:projectors (:projectors s) :rig (:rig s)}
@@ -539,9 +540,9 @@
       (is (= {:id :group-beams :name "Beams" :color "#111111"} (get-in (rig-file/add-groups-to-show s [:group-beams]) [:zone-groups :group-beams])))
       (is (= (:zone-groups s) (:zone-groups (rig-file/add-groups-to-show s [:group-unknown]))) "only the rig's copy's groups")
       (let [repinned (rig-file/repin s :auto.laser/projector-10-0-0-9-1 :auto.laser/projector-10-0-0-7-1)]
-        (is (= :auto.laser/projector-10-0-0-7-1 (get-in repinned [:chains :cue-chains [2 0] :target])))
-        (is (= :auto.laser/projector-10-0-0-7-1 (get-in repinned [:chains :cue-chains [3 0] :target]))))
-      (is (= :all (get-in (rig-file/repin s :auto.laser/projector-10-0-0-9-1 :all) [:chains :cue-chains [2 0] :target])))
+        (is (= :auto.laser/projector-10-0-0-7-1 (get-in repinned (tg/cue-path repinned [2 0] :target))))
+        (is (= :auto.laser/projector-10-0-0-7-1 (get-in repinned (tg/cue-path repinned [3 0] :target)))))
+      (is (= :all (get-in (rig-file/repin s :auto.laser/projector-10-0-0-9-1 :all) (tg/cue-path (rig-file/repin s :auto.laser/projector-10-0-0-9-1 :all) [2 0] :target))))
       (is (identical? s (rig-file/repin s :auto.laser/projector-10-0-0-9-1 :auto.laser/projector-10-0-0-404-1))
           "never to a laser that isn't here either"))))
 
@@ -562,6 +563,15 @@
     (testing "Use the show's… refuses it, as set-safety does"
       (let [hw (assoc-in friday-on-a-bigger-rig [:projectors :projector-10-0-0-5-1 :safety] bad)]
         (is (nil? (rig-file/use-show-setup (rig-here) hw friday-calibration :projector-10-0-0-57-1)))))))
+
+(deftest show-zone-with-an-unknown-key-is-unreadable-test
+  (let [s (empty-rig)
+        newer {:blocked-areas [[-0.2 -1.0 0.2 -0.4]]}
+        hw (assoc-in friday-hardware [:projectors :projector-10-0-0-5-1 :safety] newer)]
+    (is (= ["Laser L"] (:unreadable (rig-file/set-up-question s hw))) "Set up rig names it, as any unreadable zone")
+    (is (= newer (get-in (rig-file/set-up-from-show s hw friday-chains (rig-file/pin-map s hw))
+                         [:projectors :projector-10-0-0-57-1 :safety]))
+        "copied as it is, so the stage keeps it dark")))
 
 (deftest group-copy-keeps-groups-with-lasers-test
   (let [beams {:id :group-beams :name "Beams" :color "#123456"}

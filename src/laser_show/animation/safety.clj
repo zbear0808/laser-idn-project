@@ -39,6 +39,11 @@
 (defn- bad [message data]
   (throw (ex-info message (assoc data ::unreadable true))))
 
+(def ^:private zone-keys #{:limit :blocked})
+
+(defn- unknown-key-step [_ k _]
+  (if (contains? zone-keys k) false (reduced true)))
+
 (defn- clamp1 ^double [^double v]
   (Math/max -1.0 (Math/min 1.0 v)))
 
@@ -54,12 +59,17 @@
   "A zone in its stored form: the defaults filled in, every number a double,
    each rectangle's corners ordered and clamped to -1..1. It never makes the
    allowed area larger: nothing is grown, moved or dropped. Malformed data
-   (a missing corner, a non-number, a NaN, a limit with no width or height)
-   throws, so the safety stage fails closed."
+   (a missing corner, a non-number, a NaN, a limit with no width or height,
+   a key other than :limit and :blocked) throws, so the safety stage fails
+   closed."
   [s]
   (cond
     (nil? s) default-safety
     (not (map? s)) (bad "A safety zone must be a map" {:zone s})
+    (reduce-kv unknown-key-step false s)
+    (let [unknown (sort (map pr-str (remove zone-keys (keys s))))]
+      (bad (str "A safety zone has keys this version doesn't know: " (apply str (interpose ", " unknown)))
+           {:keys unknown}))
     :else
     (let [limit (if (contains? s :limit) (rect (:limit s) "limit") (:limit default-safety))
           [x0 y0 x1 y1] limit

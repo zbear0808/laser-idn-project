@@ -67,7 +67,7 @@
       (cond-> []
         (not points?) (conj [:c-1 (str "a point that isn't 5 finite numbers: " (pr-str (first (remove point? frame))))])
         (= 1 n) (conj [:c-1 "a frame of one point"])
-        (and points? (pos? n) (not (api/blanked? (first frame)))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
+        (and points? (pos? n) (not (api/blanked-at? frame 0))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
         (and limit (> n (long limit))) (conj [:c-12 (str n " points, over its :max-points-per-frame of " limit)])))))
 
 (defn- thread-problems

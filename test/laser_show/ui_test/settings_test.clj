@@ -11,6 +11,7 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
@@ -92,7 +93,7 @@
 (deftest keyboard-card-lists-overridden-shortcuts-test
   (open-settings!)
   (ui/assert-text! "#keyboard-overrides" "No built-in shortcuts overridden.")
-  (let [cue {:type :trigger-cue :target [0 0]}]
+  (let [cue {:type :trigger-cue :target (tg/ck 0 0)}]
     (events/write-state! assoc-in [:config :input :trigger-map] {{:source :keyboard :id :space} cue
                                                                  {:source :keyboard :id :digit1} cue
                                                                  {:source :keyboard :id :r} cue})

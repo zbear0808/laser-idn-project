@@ -4,6 +4,7 @@
   (:require [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control ComboBox TextField]))
@@ -11,7 +12,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- speed [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :speed] ::none))
+(defn- speed [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :speed) ::none))
 
 (defn- field-text [selector]
   (let [^TextField field (ui/first-node selector)]
@@ -23,7 +24,7 @@
     (ui/submit! robot selector)))
 
 (deftest speed-field-sets-the-cue-speed-test
-  (events/write-state! assoc-in [:chains :cue-chains [0 0]]
+  (events/write-state! tg/with-cue [0 0]
                        {:items [{:type :preset :id (random-uuid) :preset-id :circle :enabled? true :effects []}]})
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
   (is (ui/wait-for! #(= "1.00" (field-text "#cue-speed"))) "a cue without a Speed shows 1")

@@ -1,5 +1,6 @@
 (ns laser-show.events.effects-handlers-test
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.shape]
@@ -28,7 +29,7 @@
 (def sample-state
   "State with effect chain for testing."
   (-> base-state
-      (assoc-in [:chains :effect-chains [0 0]] {:items sample-effects :active? true})
+      (tg/with-fx [0 0] {:items sample-effects :active? true})
       (assoc-in [:ui :dialogs :effect-chain-editor :selected-effect-indices] #{})
       (assoc-in [:ui :dialogs :effect-chain-editor :selected-paths] #{})))
 
@@ -38,7 +39,7 @@
                  :col 0 :row 1
                  :state sample-state}
           result (effects-handlers/handle event)]
-      (is (nil? (get-in result [:state :chains :effect-chains [0 1]])))
+      (is (nil? (get-in (:state result) (tg/fx-path (:state result) [0 1]))))
       (is (= [0 1] (get-in result [:state :effects :selected-cell])))))
   
   (testing "Toggle cell disables active cell"
@@ -46,7 +47,7 @@
                  :col 0 :row 0
                  :state sample-state}
           result (effects-handlers/handle event)]
-      (is (false? (get-in result [:state :chains :effect-chains [0 0] :active?])))))
+      (is (false? (get-in (:state result) (tg/fx-path (:state result) [0 0] :active?))))))
   
   (testing "With :fx/event true, sets cell active regardless of current state"
     (let [event {:event/type :effects/toggle-cell
@@ -54,7 +55,7 @@
                  :fx/event true
                  :state sample-state}
           result (effects-handlers/handle event)]
-      (is (true? (get-in result [:state :chains :effect-chains [0 0] :active?])))))
+      (is (true? (get-in (:state result) (tg/fx-path (:state result) [0 0] :active?))))))
   
   (testing "With :fx/event false, sets cell inactive regardless of current state"
     (let [event {:event/type :effects/toggle-cell
@@ -62,7 +63,7 @@
                  :fx/event false
                  :state sample-state}
           result (effects-handlers/handle event)]
-      (is (false? (get-in result [:state :chains :effect-chains [0 0] :active?]))))))
+      (is (false? (get-in (:state result) (tg/fx-path (:state result) [0 0] :active?)))))))
 
 (deftest handle-effects-clear-cell-test
   (testing "Clear cell removes effects"
@@ -70,14 +71,14 @@
                  :col 0 :row 0
                  :state sample-state}
           result (effects-handlers/handle event)]
-      (is (empty? (get-in result [:state :chains :effect-chains [0 0] :items]))))))
+      (is (empty? (get-in (:state result) (tg/fx-path (:state result) [0 0] :items)))))))
 
 (deftest new-reaction-fills-an-empty-cell-test
   (let [s0 (build-initial-state)
         new-reaction (fn [s col row kind]
                        (:state (effects-handlers/handle {:event/type :effects/new-reaction :col col :row row :kind kind :state s})))
         s1 (new-reaction s0 2 1 :step-colour)
-        cell (get-in s1 [:chains :effect-chains [2 1]])]
+        cell (get-in s1 (tg/fx-path s1 [2 1]))]
     (is (= "Step colour" (:name cell)))
     (is (true? (:active? cell)) "on: the Grid-tab way in, without vibes")
     (is (= [:hue-shift] (mapv :effect-id (:items cell))))
@@ -85,14 +86,14 @@
     (is (uuid? (get-in cell [:items 0 :id])))
     (is (= [2 1] (get-in s1 [:effects :selected-cell])))
     (testing "the Strobe, on only while FLASH is held, starts off"
-      (is (false? (get-in (new-reaction s0 0 0 :strobe) [:chains :effect-chains [0 0] :active?]))))
+      (let [strobe (new-reaction s0 0 0 :strobe)]
+        (is (false? (get-in strobe (tg/fx-path strobe [0 0] :active?))))))
     (testing "a cell that has content, or no such kind: nothing"
       (is (= s1 (new-reaction s1 2 1 :flip)))
       (is (= s0 (new-reaction s0 2 1 :nope))))
     (testing "a cell with no effects left counts as empty; one with a disabled effect doesn't"
-      (is (= "Flip" (get-in (new-reaction (assoc-in s0 [:chains :effect-chains [2 1]] {:items [] :active? false :name "Old"}) 2 1 :flip)
-                            [:chains :effect-chains [2 1] :name])))
-      (let [off (assoc-in s0 [:chains :effect-chains [2 1]] {:items [{:effect-id :scale :enabled? false}] :active? false})]
+      (is (= "Flip" (get-in (new-reaction (tg/with-fx s0 [2 1] {:items [] :active? false :name "Old"}) 2 1 :flip) (tg/fx-path (new-reaction (tg/with-fx s0 [2 1] {:items [] :active? false :name "Old"}) 2 1 :flip) [2 1] :name))))
+      (let [off (tg/with-fx s0 [2 1] {:items [{:effect-id :scale :enabled? false}] :active? false})]
         (is (= off (new-reaction off 2 1 :flip)))))))
 
 (deftest add-effect-from-bank-reads-the-registry-test
@@ -102,13 +103,13 @@
     (try
       (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
       (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
-            [added & more] (get-in state [:chains :effect-chains [2 1] :items])]
+            [added & more] (get-in state (tg/fx-path state [2 1] :items))]
         (is (= :scale (:effect-id added)))
         (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
         (is (uuid? (:id added)))
-        (is (false? (get-in state [:chains :effect-chains [2 1] :active?])) "a new cell, off")
+        (is (false? (get-in state (tg/fx-path state [2 1] :active?))) "a new cell, off")
         (is (= {:event/type :list/select-item :component-id [:effect-chain 2 1] :item-id (:id added) :mode :single}
                dispatch)))
       (finally
@@ -116,6 +117,24 @@
     (is (= {:state base-state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")
     (is (= {:state base-state} (add {:item scale})) "no id: nothing, whatever definition the event carries")))
 
+
+(deftest move-onto-a-filled-cell-deletes-its-cell-test
+  (let [pad-a {:source :midi :channel 0 :note 36}
+        pad-b {:source :midi :channel 0 :note 37}
+        before (-> base-state
+                   (tg/set-fxs {[0 0] {:items [(make-effect "1" :scale)] :active? true}
+                                [1 0] {:items [(make-effect "2" :rotation)] :active? false}})
+                   (assoc-in [:config :input :trigger-map] {pad-a {:type :trigger-effect :target (tg/fk 0 0)}
+                                                            pad-b {:type :trigger-effect :target (tg/fk 1 0)}})
+                   (assoc-in [:config :vibes :library :v] {:id :v :fx [(tg/fk 0 0) (tg/fk 1 0)] :flash {:fx [(tg/fk 1 0)]}}))
+        after (:state (effects-handlers/handle {:event/type :effects/move-cell :from-col 0 :from-row 0 :to-col 1 :to-row 0
+                                                :state before}))]
+    (is (= {[1 0] (tg/fid 0 0)} (get-in after [:grid :effects])) "the moved cell sits there, under its own id")
+    (is (nil? (get-in after [:chains :effect-chains (tg/fid 1 0)])) "the cell that was there is gone")
+    (is (= {pad-a {:type :trigger-effect :target (tg/fk 0 0)}} (get-in after [:config :input :trigger-map]))
+        "its binding goes with it; the moved cell's stays as it was")
+    (is (= [[(tg/fk 0 0)] []] [(get-in after [:config :vibes :library :v :fx]) (get-in after [:config :vibes :library :v :flash :fx])])
+        "and so do the vibes' names of it")))
 
 (def ^:private eh-doc-id #uuid "00000000-0000-4000-8000-0000000000e1")
 
@@ -147,7 +166,7 @@
     (is (= {:event/type :effects/file-read :col 2 :row 1 :document-id eh-doc-id} on-result))
     (testing "read: it replaces the cell, with new ids, off, as one undoable edit"
       (let [after (:state (effects-handlers/handle (assoc on-result :cell (assoc cell :active? true) :name "Red" :state eh-saved-show)))
-            loaded (get-in after [:chains :effect-chains [2 1]])]
+            loaded (tg/fx-at after [2 1])]
         (is (= ["Red" false :scale] [(:name loaded) (:active? loaded) (get-in loaded [:items 0 :effect-id])]))
         (is (not= (get-in cell [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
         (is (true? (history/undoable-changed? (history/extract-document-state eh-saved-show) (history/extract-document-state after))))))
@@ -170,7 +189,7 @@
                          {:entries [{:kind :example-effect :path "examples/effects/color-1/" :cell [0 0] :effects fx :name "Red"}]})
         drop #(effects-handlers/handle (merge {:event/type :effects/drop-file :kind :example-effect :path "examples/effects/color-1/"
                                                :example-cell [0 0] :col 3 :row 2 :state listed} %))
-        loaded (get-in (drop {}) [:state :chains :effect-chains [3 2]])]
+        loaded (tg/fx-at (:state (drop {})) [3 2])]
     (is (= ["Red" false] [(:name loaded) (:active? loaded)]))
     (is (not= (get-in fx [:items 0 :id]) (get-in loaded [:items 0 :id])))
     (testing "one its listing doesn't hold: nothing changes"

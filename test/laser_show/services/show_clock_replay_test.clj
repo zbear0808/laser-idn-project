@@ -19,6 +19,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
@@ -46,7 +47,7 @@
   [shows cues]
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:timing :bpm] 120.0)
-                         (assoc-in [:chains :cue-chains] cues)
+                         (tg/set-cues cues)
                          (assoc-in [:chains :shows] shows)))
   (show-time/reset-runtime!))
 
@@ -94,27 +95,27 @@
     (let [run (fn [show]
                 (init! {s1 show} {[0 0] (grid-cue)})
                 (play! s1 1.0)
-                (trigger! [0 0])
+                (trigger! (tg/ck 0 0))
                 (quiet #(ticks! 0 3)))
           with (run (with-h1-punch (fixture)))
           without (run (without-presses (with-h1-punch (fixture))))]
       (is (< (* 1.3 (width (:all (frames without k1)))) (width (:all (frames with k1))))
           "F's circle punches at its own press")
-      (is (= (frames without [0 0]) (frames with [0 0])) "the grid cue sees no show press")
+      (is (= (frames without (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue sees no show press")
       (is (empty? (:pulses with)) "the snapshot's presses are the live ones: none"))))
 
 (deftest a-grid-reaction-follows-show-presses-on-the-show-only-test
   (testing "the effects grid's HIT punch on F's frames follows F's presses; on the grid cue's, only live ones"
     (let [run (fn [show]
                 (init! {s1 show} {[0 0] (grid-cue)})
-                (state/swap-state! assoc-in [:chains :effect-chains [3 3]] {:active? true :items [(punch-scale :hit)]})
+                (state/swap-state! tg/with-fx [3 3] {:active? true :items [(punch-scale :hit)]})
                 (play! s1 1.0)
-                (trigger! [0 0])
+                (trigger! (tg/ck 0 0))
                 (quiet #(ticks! 0 3)))
           with (run (fixture))
           without (run (without-presses (fixture)))]
       (is (< (* 1.3 (width (:all (frames without k1)))) (width (:all (frames with k1)))))
-      (is (= (frames without [0 0]) (frames with [0 0]))))))
+      (is (= (frames without (tg/ck 0 0)) (frames with (tg/ck 0 0)))))))
 
 (deftest live-press-still-reaches-a-show-test
   (testing "a live HIT reaches F's frames as any cue's, joined with F's own presses"
@@ -163,11 +164,11 @@
 (defn- run-f
   [show beat n & {:keys [chains vr extra-shows]}]
   (init! (merge {s1 show} extra-shows) {[0 0] (grid-cue)})
-  (state/swap-state! #(cond-> (assoc-in % [:chains :effect-chains] (or chains {}))
+  (state/swap-state! #(cond-> (tg/set-fxs % (or chains {}))
                         vr (assoc :vibe-runtime (merge (:vibe-runtime %) vr))))
   (play! s1 beat)
   (doseq [id (keys extra-shows)] (play! id beat))
-  (trigger! [0 0])
+  (trigger! (tg/ck 0 0))
   (quiet #(ticks! 0 n)))
 
 (def ^:private fx-set
@@ -178,15 +179,15 @@
 
 (deftest show-look-keeps-the-fx-set-off-its-frames-test
   (testing "the FX set's Scale stays off F's frames, its Reroute stays on them; the grid cue beside F gets both"
-    (let [on (run-f (fixture) 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
-          hop-only (run-f (fixture) 2.0 2 :chains (update fx-set [0 1] assoc :active? false) :vr {:fx-on [[5 5]]})
+    (let [on (run-f (fixture) 2.0 2 :chains fx-set :vr {:fx-on [(tg/fk 0 1) (tg/fk 5 5)]})
+          hop-only (run-f (fixture) 2.0 2 :chains (update fx-set [0 1] assoc :active? false) :vr {:fx-on [(tg/fk 5 5)]})
           off (run-f (fixture) 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
       (is (seq (frames on k1)))
       (is (= (frames hop-only k1) (frames on k1)) "F: as if only the FX set's Reroute were on")
-      (is (not= (frames off [0 0]) (frames on [0 0])) "the grid cue: the FX set applies")))
+      (is (not= (frames off (tg/ck 0 0)) (frames on (tg/ck 0 0))) "the grid cue: the FX set applies")))
   (testing "a show with no FX item gets the whole live grid, as today"
     (let [plain (without (fixture) :f1 :f2 :f3 :f4)
-          on (run-f plain 2.0 2 :chains fx-set :vr {:fx-on [[0 1] [5 5]]})
+          on (run-f plain 2.0 2 :chains fx-set :vr {:fx-on [(tg/fk 0 1) (tg/fk 5 5)]})
           off (run-f plain 2.0 2 :chains (update-vals fx-set #(assoc % :active? false)) :vr {:fx-on []})]
       (is (not= (frames off k1) (frames on k1)))))
   (testing "a cell the FX set names that was switched on by hand is no different: the FX set is what the vibe owns"
@@ -200,8 +201,8 @@
           keys-of (fn [hop?]
                     (init! {s1 (fixture)} {})
                     (state/swap-state! #(cond-> (merge % rig)
-                                          hop? (-> (assoc-in [:chains :effect-chains [5 5]] (get fx-set [5 5]))
-                                                   (assoc-in [:vibe-runtime :fx-on] [[5 5]]))))
+                                          hop? (-> (tg/with-fx [5 5] (get fx-set [5 5]))
+                                                   (assoc-in [:vibe-runtime :fx-on] [(tg/fk 5 5)]))))
                     (play! s1 2.0)
                     (set (keys (frames (quiet #(ticks! 0 2)) k1))))
           free (keys-of false)
@@ -211,14 +212,14 @@
 
 (deftest held-flash-reaches-a-show-that-plays-its-look-test
   (let [flash {[7 7] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})}
-        on (run-f (fixture) 2.0 2 :chains flash :vr {:voices {:flash {:fx-on [[7 7]]}}})
+        on (run-f (fixture) 2.0 2 :chains flash :vr {:voices {:flash {:fx-on [(tg/fk 7 7)]}}})
         off (run-f (fixture) 2.0 2 :chains {} :vr {})]
     (is (not= (frames off k1) (frames on k1)) "the held flash's cells reach F")))
 
 (deftest a-cell-applies-once-to-a-frame-test
   (testing "at 4.5 f3's cell [2 1] is on live (the held flash's), so f3 is left out"
     (let [live {[2 1] (static-cell :scale {:x-scale 1.5 :y-scale 1.0 :uniform? false})}
-          vr {:voices {:flash {:fx-on [[2 1]]}}}
+          vr {:voices {:flash {:fx-on [(tg/fk 2 1)]}}}
           f (update (fixture) :items (fn [items] (mapv #(cond-> % (= :f3 (:id %))
                                                           (assoc :effects [{:id :f3-s :effect-id :rotation :enabled? true
                                                                             :params {:angle 45.0}}]))
@@ -236,12 +237,12 @@
 (deftest live-master-caps-a-replayed-show-test
   (testing "with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
     (let [hot (update (without (fixture) :a1 :a2 :a3) :items conj
-                      {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
+                      {:id :f9 :type :fx :fx/cell (tg/fk 3 1) :fx/beat-offset 0.0 :track-id :t-look
                        :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
                        :timeline/start 0.0 :timeline/duration 16.0})
           free (max-channel (frames (run-f hot 2.0 2) k1))
           capped (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)}) k1))
-          in-set (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)} :vr {:fx-on [[0 3]]}) k1))]
+          in-set (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)} :vr {:fx-on [(tg/fk 0 3)]}) k1))]
       (is (< 0.9 free) "without a Master, F's look brightens")
       (is (<= capped (+ 0.3 1e-9)) (str capped))
       (is (< 0.25 capped) "and the Master dims rather than darkens")
@@ -266,18 +267,18 @@
         with (run-f (fixture) 5.5 2 :extra-shows other)
         none (run-f (without (fixture) :b1) 5.5 2 :extra-shows other)]
     (is (= {} (frames with k1)))
-    (is (seq (frames with [0 0])))
-    (is (= (frames none [0 0]) (frames with [0 0])) "the grid cue as without b1")
+    (is (seq (frames with (tg/ck 0 0))))
+    (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue as without b1")
     (is (= (frames none (shows/play-key s2)) (frames with (shows/play-key s2))) "the second show as without b1")))
 
 (deftest an-fx-items-reroute-never-plays-at-replay-test
   (testing "T1's review: cue-refs counts no :fx item, and nothing checks an FX item against the audience at replay; so its Reroute, which the live rule would refuse in its cell, never plays"
     (let [rig (rig-shows/rig-state)
           hop {:active? false :items [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :crowd}}}]}
-          show (update (fixture) :items conj {:id :f8 :type :fx :fx/cell [5 5] :track-id :t-look
+          show (update (fixture) :items conj {:id :f8 :type :fx :fx/cell (tg/fk 5 5) :track-id :t-look
                                                :effects (:items hop) :timeline/start 0.0 :timeline/duration 16.0})
-          state (assoc-in rig [:chains :effect-chains [5 5]] hop)]
-      (is (true? (library/audience-fx? state [5 5] (library/audience-groups state)))
+          state (tg/with-fx rig [5 5] hop)]
+      (is (true? (library/audience-fx? state (tg/fk 5 5) (library/audience-groups state)))
           "live, the audience rule refuses its cell's Reroute to the crowd")
       (is (= #{} (targets/cue-refs {:items [(last (:items show))]} nil nil)) "cue-refs counts none of it")
       (is (not-any? #(= :reroute (:effect-id %))
@@ -313,18 +314,18 @@
    (state/swap-state! #(-> %
                            (starter/apply-starter-cue-chains)
                            (starter/apply-starter-vibes)
-                           (assoc-in [:chains :cue-chains [0 0]] (grid-cue))
-                           (assoc-in [:chains :effect-chains [0 1]] (assoc (get fx-set [0 1]) :active? false))
-                           (assoc-in [:chains :cue-chains [3 3]] (grid-cue))
-                           (assoc-in [:config :vibes :library :vibe-1 :bed] [3 3])
-                           (assoc-in [:config :vibes :library :vibe-1 :fx] [[0 1]])))
+                           (tg/with-cue [0 0] (grid-cue))
+                           (tg/with-fx [0 1] (assoc (get fx-set [0 1]) :active? false))
+                           (tg/with-cue [3 3] (grid-cue))
+                           (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 3 3))
+                           (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 0 1)])))
    (fire! {:event/type :vibe/select :vibe :vibe-1})
    (play! s1 2.0)))
 
 (deftest an-operator-input-hands-the-look-back-test
   (look-world!)
   (let [before (quiet #(ticks! 0 2))]
-    (is (= [[0 1]] (get-in (state/get-raw-state) [:vibe-runtime :fx-on])) "the vibe's FX set is on")
+    (is (= [(tg/fk 0 1)] (get-in (state/get-raw-state) [:vibe-runtime :fx-on])) "the vibe's FX set is on")
     (is (= {} (overridden)))
     (fire! {:event/type :vibe/press :role :hit :src :pad})
     (fire! {:event/type :vibe/release :role :hit :src :pad})
@@ -359,7 +360,7 @@
     (let [run (fn [show touch?]
                 (look-world! show)
                 (quiet #(ticks! 0 2))
-                (is (= [[0 1]] (get-in (state/get-raw-state) [:vibe-runtime :fx-on])))
+                (is (= [(tg/fk 0 1)] (get-in (state/get-raw-state) [:vibe-runtime :fx-on])))
                 (when touch? (fire! {:event/type :vibe/press :role :vibe :src :pad}))
                 (frames (quiet #(ticks! 2 2)) k1))]
       (is (not= (run (fixture) false) (run (fixture) true)))
@@ -391,7 +392,7 @@
     (let [vr #(get-in (state/get-raw-state) [:vibe-runtime %])
           look (vr :fx-on)
           bed (:cell (:bed (vr :voices)))]
-      (is (= [[0 1]] look) "the vibe's FX set, which F's frames now take")
+      (is (= [(tg/fk 0 1)] look) "the vibe's FX set, which F's frames now take")
       (fire! {:event/type :vibe/press :role :blackout})
       (quiet #(ticks! 4 2))
       (is (= {k1 #{:look}} (overridden)) "BLACKOUT")
@@ -401,7 +402,7 @@
         (is (= {k1 #{:look}} (overridden)) "Play")
         (testing "after Play, what was there before is there again"
           (is (= look (vr :fx-on)))
-          (is (every? #(true? (get-in (state/get-raw-state) [:chains :effect-chains % :active?])) look))
+          (is (every? #(true? (:active? (tg/fx-at (state/get-raw-state) %))) look))
           (is (= bed (:cell (:bed (vr :voices)))) "the bed's cell")
           (is (seq (frames s k1)) "and F draws"))))
     (ticks! 8 20)
@@ -429,11 +430,11 @@
                            (starter/apply-starter-vibes)
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:chains :shows s1] (fixture))
-                           (assoc-in [:chains :effect-chains] (select-keys fx-set [[0 1]]))
+                           (tg/set-fxs (select-keys fx-set [[0 1]]))
                            (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
                            (assoc-in [:recording :armed s1] #{:t-look})))
     (show-time/reset-runtime!)
-    (state/swap-state! assoc-in [:vibe-runtime :fx-on] [[0 1]])
+    (state/swap-state! assoc-in [:vibe-runtime :fx-on] [(tg/fk 0 1)])
     (let [wall0 (System/currentTimeMillis)
           fire-at! (fn [j event] (fire! (assoc event :input-time (wall-at wall0 j))))]
       (fire-at! 0 {:event/type :timeline/play :show-id s1})
@@ -468,11 +469,11 @@
 (defn- run-faders
   [show beat n levels & {:keys [chains overridden vr]}]
   (init! {s1 show} {[0 0] (grid-cue)})
-  (state/swap-state! #(cond-> (assoc-in % [:chains :effect-chains] (or chains {}))
+  (state/swap-state! #(cond-> (tg/set-fxs % (or chains {}))
                         vr (assoc :vibe-runtime (merge (:vibe-runtime %) vr))))
   (faders! levels)
   (play! s1 beat)
-  (trigger! [0 0])
+  (trigger! (tg/ck 0 0))
   (quiet #(ticks! 0 1))
   (when overridden (swap! show-time/!runtime assoc-in [:automation :overridden k1] overridden))
   (quiet #(ticks! 1 n)))
@@ -500,14 +501,14 @@
   (testing "the curve reaches only F: the grid cue beside it, and the snapshot's live faders, as without it"
     (let [with (run-faders (curves-only) 5.0 1 {:slider-1 0.8} :chains live-master)
           none (run-faders (without (curves-only) :a1 :a3) 5.0 1 {:slider-1 0.8} :chains live-master)]
-      (is (= (frames none [0 0]) (frames with [0 0])))
+      (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))))
       (is (= {:slider-1 0.8 :slider-2 nil} (select-keys (merge {:slider-2 nil} (:faders with)) [:slider-1 :slider-2])))
       (is (near? 0.5 (get-in with [:automation :slider-1])) "the meters' show value")
       (is (nil? (get-in none [:automation :slider-1])) "a2 still plays there, on slot 2"))))
 
 (defn- morph-size
   []
-  {:id :m1 :type :fx :name "Morph: Size" :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
+  {:id :m1 :type :fx :name "Morph: Size" :fx/cell (tg/fk 3 1) :fx/beat-offset 0.0 :track-id :t-look
    :effects (:items (faders/morph-cell :size nil))
    :timeline/start 0.0 :timeline/duration 16.0 :recorded {:vibe :v-1 :by :set :session :rec-1 :pass 2}})
 
@@ -520,12 +521,12 @@
           none (run (without show :a2))]
       (is (< (* 2.5 (width (:all (frames none k1)))) (width (:all (frames with k1))))
           "at 6.5 a2 is at 1.0 (1.5x) where the live fader is at 0 (0.5x)")
-      (is (= (frames none [0 0]) (frames with [0 0])) "the grid cue's Morph follows the live fader")
+      (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue's Morph follows the live fader")
       (is (near? 1.0 (get-in with [:automation :slider-2]))))))
 
 (deftest live-master-caps-fader-automation-test
   (testing "live Master 0.3, F's curve at 1.0, its look's Intensity at 3.0: at most 0.3"
-    (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
+    (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell (tg/fk 3 1) :fx/beat-offset 0.0 :track-id :t-look
                                               :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
                                               :timeline/start 0.0 :timeline/duration 16.0})
           capped (max-channel (frames (run-faders hot 13.0 1 {:slider-1 0.3} :chains live-master) k1))]
@@ -617,7 +618,7 @@
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:chains :shows s1] (curves-only))
-                           (assoc-in [:chains :effect-chains] live-master)
+                           (tg/set-fxs live-master)
                            (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
                            (assoc-in [:recording :armed s1] #{:t-faders})))
     (show-time/reset-runtime!)
@@ -658,14 +659,14 @@
 (deftest live-master-caps-a-dimmed-replay-test
   (testing "the curve below 1: F whole, a look Intensity at 3.0, the live Master at 0.3: at most 0.3 × the curve, the FX set on or off"
     (store/clear-continuous-values!)
-    (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell [3 1] :fx/beat-offset 0.0 :track-id :t-look
+    (let [hot (update (fixture) :items conj {:id :f9 :type :fx :fx/cell (tg/fk 3 1) :fx/beat-offset 0.0 :track-id :t-look
                                               :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
                                               :timeline/start 0.0 :timeline/duration 16.0})
           master {[0 3] (master-at 1.0)}]
       (doseq [[beat curve] [[2.0 0.75] [7.0 0.2]]
               [label chains vr] [["no FX set" master nil]
-                                 ["the FX set on" (merge master fx-set) {:fx-on [[0 1] [5 5]]}]
-                                 ["the Master's cell in the FX set" (merge master fx-set) {:fx-on [[0 1] [5 5] [0 3]]}]]]
+                                 ["the FX set on" (merge master fx-set) {:fx-on [(tg/fk 0 1) (tg/fk 5 5)]}]
+                                 ["the Master's cell in the FX set" (merge master fx-set) {:fx-on [(tg/fk 0 1) (tg/fk 5 5) (tg/fk 0 3)]}]]]
         (let [m (max-channel (frames (run-faders hot beat 1 {:slider-1 0.3} :chains chains :vr vr) k1))]
           (is (<= m (+ (* 0.3 curve) 1e-6)) (str label " at " beat ": " m))
           (is (pos? m) (str label " at " beat ": lit"))))))

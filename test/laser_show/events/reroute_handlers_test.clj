@@ -4,6 +4,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.pipeline :as pipeline]))
 
@@ -16,10 +17,10 @@
       (assoc-in [:playback :playing?] true)
       (history/mark-clean)))
 
-(defn- reroutes [state col row] (get-in state [:chains :cue-chains [col row] :reroutes]))
+(defn- reroutes [state col row] (get-in state (tg/cue-path state [col row] :reroutes)))
 
 (deftest add-cue-reroute-test
-  (let [s (pipeline/run-event (fresh) {:event/type :reroute/add-to-cue :cue-key [0 0]})
+  (let [s (pipeline/run-event (fresh) {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
         [rr :as ps] (reroutes s 0 0)]
     (is (= 1 (count ps)))
     (is (= :reroute (:effect-id rr)))
@@ -28,32 +29,32 @@
     (is (true? (:enabled? rr)))
     (is (= "Add Reroute" (history/undo-label (:history s))) "an undo step")
     (is (true? (get-in s [:project :dirty?])))
-    (is (= {:open? true :cue-key [0 0]} (get-in s [:ui :dialogs :reroute-editor])) "the effect window opens on it")
+    (is (= {:open? true :cue-key (tg/ck 0 0)} (get-in s [:ui :dialogs :reroute-editor])) "the effect window opens on it")
     (testing "a cue that has one: it opens, and none is added"
-      (let [s2 (pipeline/run-event (assoc-in s [:ui :dialogs :reroute-editor :open?] false) {:event/type :reroute/add-to-cue :cue-key [0 0]})]
+      (let [s2 (pipeline/run-event (assoc-in s [:ui :dialogs :reroute-editor :open?] false) {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})]
         (is (= ps (reroutes s2 0 0)))
         (is (true? (get-in s2 [:ui :dialogs :reroute-editor :open?])))))
     (testing "remove takes it away, and leaves the cue's other zone-stage items"
       (let [other {:id #uuid "6f1c0000-0000-0000-0000-0000000000aa" :effect-id :scale :enabled? true :params {}}
-            with-other (update-in s [:chains :cue-chains [0 0] :reroutes] #(into [other] %))
-            after (pipeline/run-event with-other {:event/type :reroute/remove-from-cue :cue-key [0 0]})]
+            with-other (tg/update-cue-in s [0 0] [:reroutes] #(into [other] %))
+            after (pipeline/run-event with-other {:event/type :reroute/remove-from-cue :cue-key (tg/ck 0 0)})]
         (is (= [other] (reroutes after 0 0)))
         (is (= "Remove Reroute" (history/undo-label (:history after))))
-        (is (nil? (reroutes (pipeline/run-event s {:event/type :reroute/remove-from-cue :cue-key [0 0]}) 0 0)) "the last one: the key goes")))
+        (is (nil? (reroutes (pipeline/run-event s {:event/type :reroute/remove-from-cue :cue-key (tg/ck 0 0)}) 0 0)) "the last one: the key goes")))
     (testing "on a show"
       (let [u #uuid "6f1c0000-0000-0000-0000-000000000003"
             s0 (assoc-in (fresh) [:chains :shows u] {:editor-type :timeline :items [] :name "Intro"})]
         (is (= [:reroute] (mapv :effect-id (get-in (pipeline/run-event s0 {:event/type :reroute/add-to-cue :cue-key [:show u]}) [:chains :shows u :reroutes]))))))
     (testing "no cue there, or none named: nothing"
       (let [s0 (fresh)]
-        (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :reroute/add-to-cue :cue-key [7 3]}))))
+        (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :reroute/add-to-cue :cue-key (tg/ck 7 3)}))))
         (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :reroute/add-to-cue}))))
-        (is (not (get-in (pipeline/run-event s0 {:event/type :reroute/add-to-cue :cue-key [7 3]}) [:ui :dialogs :reroute-editor :open?])))))))
+        (is (not (get-in (pipeline/run-event s0 {:event/type :reroute/add-to-cue :cue-key (tg/ck 7 3)}) [:ui :dialogs :reroute-editor :open?])))))))
 
 
 (deftest new-reroute-cell-test
   (let [s (pipeline/run-event (fresh) {:event/type :reroute/new-cell :col 2 :row 1})
-        cell (get-in s [:chains :effect-chains [2 1]])
+        cell (tg/fx-at s [2 1])
         [fx] (:items cell)]
     (is (= :reroute (:effect-id fx)))
     (is (= {:table {}} (:params fx)))
@@ -64,22 +65,22 @@
     (is (= [2 1] ((juxt :col :row) (get-in s [:ui :dialogs :effect-chain-editor]))))
     (testing "a cell that has effects is left as it is (the Master at [0 3])"
       (let [s0 (fresh)]
-        (is (= (get-in s0 [:chains :effect-chains [0 3]])
-               (get-in (pipeline/run-event s0 {:event/type :reroute/new-cell :col 0 :row 3}) [:chains :effect-chains [0 3]])))))))
+        (is (= (tg/fx-at s0 [0 3])
+               (tg/fx-at (pipeline/run-event s0 {:event/type :reroute/new-cell :col 0 :row 3}) [0 3])))))))
 
 
 (deftest cue-reroute-domain-edits-params-test
-  (let [s (pipeline/run-event (fresh) {:event/type :reroute/add-to-cue :cue-key [0 0]})
-        edited (pipeline/run-event s {:event/type :chain/update-param :domain :cue-reroutes :entity-key [0 0]
+  (let [s (pipeline/run-event (fresh) {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
+        edited (pipeline/run-event s {:event/type :chain/update-param :domain :cue-reroutes :entity-key (tg/ck 0 0)
                                       :effect-path [0] :param-key :table :value {:auto/left :auto/right}})]
     (is (= {:auto/left :auto/right} (get-in (reroutes edited 0 0) [0 :params :table])) "its params edit with no new event")
     (is (seq (get-in edited [:history :undo-stack])) "an undo step")
     (testing "the cue's items are untouched"
-      (is (= (get-in s [:chains :cue-chains [0 0] :items]) (get-in edited [:chains :cue-chains [0 0] :items]))))))
+      (is (= (get-in s (tg/cue-path s [0 0] :items)) (get-in edited (tg/cue-path edited [0 0] :items)))))))
 
 (deftest edit-ref-table-reads-the-current-table-test
-  (let [s (pipeline/run-event (fresh) {:event/type :reroute/add-to-cue :cue-key [0 0]})
-        edit (fn [state e] (pipeline/run-event state {:event/type :chain/edit-ref-table :domain :cue-reroutes :entity-key [0 0]
+  (let [s (pipeline/run-event (fresh) {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
+        edit (fn [state e] (pipeline/run-event state {:event/type :chain/edit-ref-table :domain :cue-reroutes :entity-key (tg/ck 0 0)
                                        :effect-path [0] :param-key :table :edit e}))
         table #(get-in (reroutes % 0 0) [0 :params :table])
         added (-> s

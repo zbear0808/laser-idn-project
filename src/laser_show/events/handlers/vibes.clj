@@ -12,6 +12,7 @@
             [laser-show.common.timing :as timing]
             [laser-show.input.pointer :as pointer]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
@@ -84,19 +85,21 @@
               (assoc-in [:ui :vibes :selected] (or (get order (inc i)) (get order (dec i)))))}))
 
 (defn- event-cell
-  [{:keys [cell col row]}]
-  (or cell (when (and col row) [col row])))
+  [state grid {:keys [cell col row]}]
+  (let [cell (or cell (when (and col row) [col row]))]
+    (if (grid/slot? cell)
+      (grid/key-at state (if (= :cue-chains grid) :cues :effects) cell)
+      cell)))
 
 (defn- occupied?
   [state grid cell]
-  (let [items (get-in state [:chains grid cell :items])]
-    (if (= :effect-chains grid)
-      (:has-content? (chains/stored-effect-content items))
-      (boolean (seq items)))))
+  (if (= :effect-chains grid)
+    (:has-content? (chains/stored-effect-content (:items (grid/chain state cell))))
+    (boolean (seq (:items (grid/chain state cell))))))
 
 (defn- handle-toggle
   [{:keys [state vibe slot] :as event} f grid]
-  (let [cell (event-cell event)]
+  (let [cell (event-cell state grid event)]
     {:state (if (or (library/in-slot? (get-in state [:config :vibes]) vibe slot cell)
                     (occupied? state grid cell))
               (edit event f vibe slot cell)
@@ -162,8 +165,7 @@
 
     :vibe/add (handle-add event library/add-vibe)
     :vibe/duplicate (handle-add event library/duplicate-vibe vibe)
-    :vibe/make-from-rows (handle-add event library/make-from-rows
-                                     (get-in state [:chains :cue-chains]) (ex/grid-size state))
+    :vibe/make-from-rows (handle-add event library/make-from-rows state)
     :vibe/remove (handle-remove event)
     :vibe/move (handle-edit event library/move-vibe vibe (:to event))
     :vibe/rename (handle-edit event library/rename-vibe vibe (:name event))

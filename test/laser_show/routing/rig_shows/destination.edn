@@ -24,7 +24,21 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:column-targets {}}},
+  :grid
+  {:column-targets {},
+   :effects {},
+   :cues
+   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+    [1 1] #uuid "63756500-0000-0000-0000-0000000003e9",
+    [3 0] #uuid "63756500-0000-0000-0000-000000000bb8",
+    [7 0] #uuid "63756500-0000-0000-0000-000000001b58",
+    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+    [2 1] #uuid "63756500-0000-0000-0000-0000000007d1",
+    [5 0] #uuid "63756500-0000-0000-0000-000000001388",
+    [6 0] #uuid "63756500-0000-0000-0000-000000001770",
+    [0 1] #uuid "63756500-0000-0000-0000-000000000001",
+    [4 0] #uuid "63756500-0000-0000-0000-000000000fa0"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -93,7 +107,7 @@
  "content.edn"
  {:chains
   {:cue-chains
-   {[0 0]
+   {#uuid "63756500-0000-0000-0000-000000000000"
     {:name "To All",
      :items
      [{:id "d00",
@@ -108,92 +122,17 @@
          :params
          {:angle
           {:type :sine, :min 0.0, :max 360.0, :period 4.0}}}]}]},
-    [1 0]
-    {:name "No destination",
+    #uuid "63756500-0000-0000-0000-000000000fa0"
+    {:name "To Left (manual)",
      :items
-     [{:id "d10",
+     [{:id "d40",
        :type :preset,
-       :preset-id :square,
+       :preset-id :wave,
        :enabled? true,
-       :params {:num-points 8},
-       :effects []}]},
-    [1 1]
-    {:name "To Odd",
-     :items
-     [{:id "d11",
-       :type :preset,
-       :preset-id :triangle,
-       :enabled? true,
-       :params {:num-points 6},
+       :params {:num-points 10},
        :effects []}],
-     :target :auto/odd},
-    [3 0]
-    {:name "To Left",
-     :items
-     [{:id "d30",
-       :type :preset,
-       :preset-id :star,
-       :enabled? true,
-       :params {:num-points 5},
-       :effects
-       [{:id "d30-fx",
-         :effect-id :scale,
-         :enabled? true,
-         :params
-         {:x-scale {:type :sine, :min 0.5, :max 1.0, :period 2.0},
-          :y-scale 1.0}}]}],
-     :target :auto/left},
-    [7 0]
-    {:name "To an empty group",
-     :items
-     [{:id "d70",
-       :type :preset,
-       :preset-id :circle,
-       :enabled? true,
-       :params {:num-points 7},
-       :effects []}],
-     :target :group-balcony},
-    [2 0]
-    {:name "To Graphics",
-     :items
-     [{:id "d20",
-       :type :preset,
-       :preset-id :triangle,
-       :enabled? true,
-       :params {:num-points 9},
-       :effects []}],
-     :target :graphics},
-    [2 1]
-    {:name "To Right",
-     :items
-     [{:id "d21",
-       :type :preset,
-       :preset-id :star,
-       :enabled? true,
-       :params {:num-points 6},
-       :effects []}],
-     :target :auto/right},
-    [5 0]
-    {:name "To the crowd",
-     :items
-     [{:id "d50",
-       :type :preset,
-       :preset-id :horizontal-line,
-       :enabled? true,
-       :params {:num-points 6},
-       :effects []}],
-     :target :crowd},
-    [6 0]
-    {:name "Pinned to Laser 3",
-     :items
-     [{:id "d60",
-       :type :preset,
-       :preset-id :beam-fan,
-       :enabled? true,
-       :params {:num-points 4},
-       :effects []}],
-     :target :auto.laser/p3},
-    [0 1]
+     :target :left},
+    #uuid "63756500-0000-0000-0000-000000000001"
     {:name "Two items to Center",
      :items
      [{:id "d01a",
@@ -215,16 +154,91 @@
          {:x {:type :sine, :min -0.2, :max 0.2, :period 3.0},
           :y 0.0}}]}],
      :target :auto/center},
-    [4 0]
-    {:name "To Left (manual)",
+    #uuid "63756500-0000-0000-0000-000000001388"
+    {:name "To the crowd",
      :items
-     [{:id "d40",
+     [{:id "d50",
        :type :preset,
-       :preset-id :wave,
+       :preset-id :horizontal-line,
        :enabled? true,
-       :params {:num-points 10},
+       :params {:num-points 6},
        :effects []}],
-     :target :left}},
+     :target :crowd},
+    #uuid "63756500-0000-0000-0000-0000000003e8"
+    {:name "No destination",
+     :items
+     [{:id "d10",
+       :type :preset,
+       :preset-id :square,
+       :enabled? true,
+       :params {:num-points 8},
+       :effects []}]},
+    #uuid "63756500-0000-0000-0000-0000000003e9"
+    {:name "To Odd",
+     :items
+     [{:id "d11",
+       :type :preset,
+       :preset-id :triangle,
+       :enabled? true,
+       :params {:num-points 6},
+       :effects []}],
+     :target :auto/odd},
+    #uuid "63756500-0000-0000-0000-000000001770"
+    {:name "Pinned to Laser 3",
+     :items
+     [{:id "d60",
+       :type :preset,
+       :preset-id :beam-fan,
+       :enabled? true,
+       :params {:num-points 4},
+       :effects []}],
+     :target :auto.laser/p3},
+    #uuid "63756500-0000-0000-0000-0000000007d0"
+    {:name "To Graphics",
+     :items
+     [{:id "d20",
+       :type :preset,
+       :preset-id :triangle,
+       :enabled? true,
+       :params {:num-points 9},
+       :effects []}],
+     :target :graphics},
+    #uuid "63756500-0000-0000-0000-0000000007d1"
+    {:name "To Right",
+     :items
+     [{:id "d21",
+       :type :preset,
+       :preset-id :star,
+       :enabled? true,
+       :params {:num-points 6},
+       :effects []}],
+     :target :auto/right},
+    #uuid "63756500-0000-0000-0000-000000001b58"
+    {:name "To an empty group",
+     :items
+     [{:id "d70",
+       :type :preset,
+       :preset-id :circle,
+       :enabled? true,
+       :params {:num-points 7},
+       :effects []}],
+     :target :group-balcony},
+    #uuid "63756500-0000-0000-0000-000000000bb8"
+    {:name "To Left",
+     :items
+     [{:id "d30",
+       :type :preset,
+       :preset-id :star,
+       :enabled? true,
+       :params {:num-points 5},
+       :effects
+       [{:id "d30-fx",
+         :effect-id :scale,
+         :enabled? true,
+         :params
+         {:x-scale {:type :sine, :min 0.5, :max 1.0, :period 2.0},
+          :y-scale 1.0}}]}],
+     :target :auto/left}},
    :shows {},
    :effect-chains {},
    :projector-effects {}}}}

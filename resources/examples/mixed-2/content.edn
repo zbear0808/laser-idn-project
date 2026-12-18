@@ -4,7 +4,7 @@
 ;; it differs from what this build writes: export it again then.
 {:chains
  {:cue-chains
-  {[1 1]
+  {#uuid "63756500-0000-0000-0000-0000000003e9"
    {:items
     [{:id #uuid "c585f887-a603-3318-bc18-5f8eb2deb7c2",
       :enabled? true,

@@ -8,6 +8,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (use-fixtures :each (fn [f] (live-edits/clear!) (try (f) (finally (live-edits/clear!)))))
@@ -23,8 +24,7 @@
 (defn- base-state
   []
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :effect-chains [0 0]]
-                {:active? true
+      (tg/with-fx [0 0] {:active? true
                  :items [{:id fx-id :effect-id :rotation :enabled? true :params {:angle 0.0}}
                          {:id #uuid "00000000-0000-0000-0000-0000000000b5" :effect-id :scale :enabled? true
                           :params {:x-scale 1.0 :y-scale 1.0}}
@@ -34,8 +34,7 @@
                                                :selected-keyframe 1 :keyframes kfs}}
                          {:id #uuid "00000000-0000-0000-0000-0000000000b7" :effect-id :translate :enabled? true
                           :params {:x 0.0 :y 0.0}}]})
-      (assoc-in [:chains :effect-chains [0 1]]
-                {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :reroute
+      (tg/with-fx [0 1] {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :reroute
                                         :enabled? true :params {:table {} :rate 1.0}}]})
       (assoc-in [:project :document-id] doc)
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
@@ -50,7 +49,7 @@
 (defn- tagged [event] (assoc event :history/gesture-id press :interaction/type :drag))
 
 (defn- address [i id]
-  {:domain :effect-chains :entity-key [0 0] :effect-path [i] :effect-instance-id id})
+  {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [i] :effect-instance-id id})
 
 (def ^:private drag-events
   [(tagged (assoc (address 0 fx-id) :event/type :chain/update-param :param-key :angle :value 42.0))
@@ -89,10 +88,10 @@
     (is (identical? s (:state (live-edits/render-state s {} 1000))))))
 
 (deftest show-lock-refuses-a-live-edit-test
-  (let [reroute-edit (tagged {:event/type :chain/update-param :domain :effect-chains :entity-key [0 1]
+  (let [reroute-edit (tagged {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 1)
                               :effect-path [0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000000b8"
                               :param-key :rate :value 2.0})
-        rate #(get-in % [:chains :effect-chains [0 1] :items 0 :params :rate])
+        rate #(get-in % (tg/fx-path % [0 1] :items 0 :params :rate))
         render #(:state (live-edits/render-state % {[:canvas :c1] (entry [reroute-edit] 1)} 1000))]
     (testing "without the lock a Reroute's edit renders"
       (is (= 2.0 (rate (render (pressed))))))
@@ -103,7 +102,7 @@
     (testing "an effect edit the lock lets through renders"
       (let [s (assoc-in (pressed) [:ui :show-lock?] true)
             {rendered :state} (live-edits/render-state s {[:canvas :c1] (entry [(first drag-events)] 1)} 1000)]
-        (is (= 42.0 (get-in rendered [:chains :effect-chains [0 0] :items 0 :params :angle])))))))
+        (is (= 42.0 (get-in rendered (tg/fx-path rendered [0 0] :items 0 :params :angle))))))))
 
 (deftest sealed-press-is-not-live-test
   (let [s (pressed)
@@ -120,12 +119,11 @@
 (deftest interrupted-press-is-not-live-test
   (testing "another undoable edit seals the press: from then on the live edit renders nothing"
     (let [s (pressed)
-          interrupted (pipeline/run-event s {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+          interrupted (pipeline/run-event s {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0)
                                          :effect-path [3] :param-key :x :value 0.9})
           e {[:canvas :c1] (entry [(first drag-events)] 1)}]
       (is (not (live-edits/live? interrupted (get e [:canvas :c1]) 2000)))
-      (is (= 0.0 (get-in (:state (live-edits/render-state interrupted e 2000))
-                         [:chains :effect-chains [0 0] :items 0 :params :angle])))))
+      (is (= 0.0 (get-in (:state (live-edits/render-state interrupted e 2000)) (tg/fx-path (:state (live-edits/render-state interrupted e 2000)) [0 0] :items 0 :params :angle))))))
   (testing "a press that isn't the open one: not live"
     (let [s (pressed)
           theirs (assoc-in (first drag-events) [:history/gesture-id] other-press)]
@@ -148,7 +146,7 @@
         {rendered :state} (live-edits/render-state s {[:canvas :b] (entry [(at 20.0)] 2)
                                                       [:canvas :a] (entry [(at 10.0)] 1)}
                                                    1000)]
-    (is (= 20.0 (get-in rendered [:chains :effect-chains [0 0] :items 0 :params :angle])) "the later put wins")))
+    (is (= 20.0 (get-in rendered (tg/fx-path rendered [0 0] :items 0 :params :angle))) "the later put wins")))
 
 (deftest a-throw-drops-only-that-entry-test
   (let [s (pressed)
@@ -161,8 +159,8 @@
                                       [:canvas :good] (entry [(nth drag-events 1)] 2)}
                                    1000))]
     (is (= #{[:canvas :bad]} (set (keys failed))))
-    (is (= 1.5 (get-in rendered [:chains :effect-chains [0 0] :items 1 :params :x-scale])) "the other entry still renders")
-    (is (= 0.0 (get-in rendered [:chains :effect-chains [0 0] :items 0 :params :angle])))))
+    (is (= 1.5 (get-in rendered (tg/fx-path rendered [0 0] :items 1 :params :x-scale))) "the other entry still renders")
+    (is (= 0.0 (get-in rendered (tg/fx-path rendered [0 0] :items 0 :params :angle))))))
 
 (deftest the-store-test
   (with-redefs [state/get-raw-state (constantly (pressed))]
@@ -183,7 +181,7 @@
         released (pipeline/run-event s turn)
         committed (pipeline/run-event released {:event/type :history/commit-transaction :source-id [:canvas :c1]
                                             :history/gesture-id press})
-        angle #(get-in % [:chains :effect-chains [0 0] :items 0 :params :angle])]
+        angle #(get-in % (tg/fx-path % [0 0] :items 0 :params :angle))]
     (testing "a tick after the release's edit lands, before its commit: the entry still applies, and changes nothing"
       (is (= 42.0 (angle (:state (live-edits/render-state released e 1000))))))
     (testing "a tick after the commit: not live any more, and app state holds the value"
@@ -212,9 +210,9 @@
       (live-edits/put! [:canvas :c1] [(first drag-events)])
       (testing "computed once per change of the state or the store"
         (let [{live :state applied :applied} (live-edits/tick-state s 1000)]
-          (is (= 42.0 (get-in live [:chains :effect-chains [0 0] :items 0 :params :angle])))
+          (is (= 42.0 (get-in live (tg/fx-path live [0 0] :items 0 :params :angle))))
           (is (= [[:canvas :c1]] applied)))
-        (is (= 42.0 (get-in (:state (live-edits/tick-state s 1000)) [:chains :effect-chains [0 0] :items 0 :params :angle])))
+        (is (= 42.0 (get-in (:state (live-edits/tick-state s 1000)) (tg/fx-path (:state (live-edits/tick-state s 1000)) [0 0] :items 0 :params :angle))))
         (is (= 1 @calls)))
       (testing "once the store empties, the last states are let go"
         (live-edits/clear!)

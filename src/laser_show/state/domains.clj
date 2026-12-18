@@ -26,13 +26,13 @@
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}})
 
 (defstate playback
-  "Playback: :active-cues {key intent}, a key a grid cell [col row] or a
+  "Playback: :active-cues {key intent}, a key a cue [:cue id] or a
    show [:show id]; :requests for the show clock. Where each cue is never
    reaches app state: views draw it from show-time/latest."
   {:playing? {:default false
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone, unless BLACKOUT is on, when they play with it (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while E-STOP is on ([:vibe-runtime :estop?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-dark); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cues {:default {}
-                 :doc "Map of key -> intent, a key a grid cell [col row] or a
+                 :doc "Map of key -> intent, a key a cue [:cue id] (state.grid/cue-key) or a
                        show [:show id] (timeline.shows/play-key), with no position:
                        {:run uuid :timeline? bool :start-beat double
                         :paused? bool :seek {:id uuid :beat double}
@@ -44,9 +44,9 @@
                        (show-time/step); a run with :decay-beats ends after
                        them once :hold? is false."}
    :chase-sources {:default {:next 1 :cells {}}
-                   :doc "{:next n :cells {key version}}, key a grid cell [col row] or a show [:show id] (timeline.shows/play-key): which version of each cue that follows timecode the show clock may chase (timeline.playback/source-version). The edit that makes or changes a follower gives it the next version, one that removes it or stops it following drops its entry (events.handlers.timeline/reconcile-chase-sources, on every changed cue, undo and redo too); :next never goes back. A new show's followers are 0. Session only: not saved, undone or compared for unsaved changes"}
+                   :doc "{:next n :cells {key version}}, key a cue [:cue id] or a show [:show id] (timeline.shows/play-key): which version of each cue that follows timecode the show clock may chase (timeline.playback/source-version). The edit that makes or changes a follower gives it the next version, one that removes it or stops it following drops its entry (events.handlers.timeline/reconcile-chase-sources, on every changed cue, undo and redo too); :next never goes back. A new show's followers are 0. Session only: not saved, undone or compared for unsaved changes"}
    :chase-stopped {:default {}
-                   :doc "{key chase-id}, key a grid cell [col row] or a show [:show id] (timeline.shows/play-key): a cue that follows timecode which a grid press stopped while the show clock chased it as that episode (events.handlers.grid): the clock neither draws nor reports the episode, and its On is ignored (:show-clock/apply-chase), until a new episode begins there, which plays; pressed again, it follows again. Session only: not saved, undone or compared for unsaved changes; New and Open start without"}
+                   :doc "{key chase-id}, key a cue [:cue id] or a show [:show id] (timeline.shows/play-key): a cue that follows timecode which a grid press stopped while the show clock chased it as that episode (events.handlers.grid): the clock neither draws nor reports the episode, and its On is ignored (:show-clock/apply-chase), until a new episode begins there, which plays; pressed again, it follows again. Session only: not saved, undone or compared for unsaved changes; New and Open start without"}
    :requests {:default {}
               :doc "{:restart {:id} :align {:id} :shift {:id :offset} :re-enable {:id} :look-touch {:id}}: the show clock applies each id once (Stop and Retrigger, tap tempo, Link; Back to show, :automation/re-enable, which gives a playing show its recorded look, bed and fader curves back, and an operator's FLASH or VIBE press or vibe select, which hands the look and bed to the live vibe)"}
    :automation {:default {}
@@ -120,10 +120,15 @@
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
 (defstate grid
-  "The cue grid's selection and column targets; cue content is in [:chains
-   :cue-chains], and its size follows from that (extractors/grid-size)."
+  "The cue grid's selection, column targets and layout (state.grid); cue
+   content is in [:chains :cue-chains] by id, and the grid's size follows
+   from the layout (extractors/grid-size)."
   {:selected-cell {:default nil
                    :doc "[col row] of selected cell for editing"}
+   :cues {:default {}
+          :doc "{[col row] cue-id}: where each cue of [:chains :cue-chains] sits (state.grid). Each cue is placed once. Show content: undoable, unsaved, saved"}
+   :effects {:default {}
+             :doc "{[col row] cell-id}: where each effect cell of [:chains :effect-chains] sits (state.grid). Each cell is placed once. Show content: undoable, unsaved, saved"}
    :column-targets {:default {}
                     :doc "{col target}: each column's default target (routing.targets), what a cue there without one of its own draws to. Positional: a cue moved to another column follows that one. Show content: undoable, unsaved, saved"}})
 
@@ -142,6 +147,7 @@
                     :data nil}
           :doc "current drag operation state"}
    :dialogs {:default {:cue-chain-editor {:open? false
+                                          :cue nil
                                           :col nil
                                           :row nil
                                           :active-preset-tab :geometric
@@ -358,13 +364,13 @@
              :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
 
 (defstate chains
-  "Every chain, {:items [...] :active? bool}: :effect-chains and :cue-chains
-   by [col row], :projector-effects by projector (calibration), :shows the
-   timeline library {show-id show}."
+  "Every chain, {:items [...] :active? bool}: :effect-chains by effect cell id
+   (placed by [:grid :effects]), :cue-chains by cue id (placed by [:grid :cues]), :projector-effects by projector
+   (calibration), :shows the timeline library {show-id show}."
   {:effect-chains {:default {}
-                   :doc "Map of [col row] -> {:items [...] :active? bool}"}
+                   :doc "Map of effect cell id (uuid) -> {:items [...] :active? bool}, each placed on the effects grid by [:grid :effects]"}
    :cue-chains {:default {}
-                :doc "Map of [col row] -> {:items [...]}. A new show starts with the default show's (state.persistent/default-show)"}
+                :doc "Map of cue id (uuid) -> {:items [...]}, each placed on the grid by [:grid :cues]. A new show starts with the default show's (state.persistent/default-show)"}
    :projector-effects {:default {}
                        :doc "Map of projector-id -> {:items [...]} - RGB curves and corner-pin for calibration"}
    :shows {:default {}
@@ -491,8 +497,8 @@
     :keys show-config-keys :document show-config-keys}
    {:path [:config] :file :settings :owner :machine :merge-defaults? true :keys machine-config-keys}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
-   {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets]
-    :document [:column-targets] :undo? true}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets :cues :effects]
+    :document [:column-targets :cues :effects] :undo? true}
    {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}

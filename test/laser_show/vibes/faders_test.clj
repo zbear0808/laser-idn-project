@@ -7,6 +7,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.faders :as faders]
@@ -53,13 +54,13 @@
 
 (deftest master-at-test
   (let [s (starter)]
-    (is (= [0 3] (faders/master-at s)))
-    (is (nil? (faders/master-at (update-in s [:chains :effect-chains] dissoc [0 3]))))
-    (is (= [0 3] (faders/master-at (assoc-in s [:chains :effect-chains [0 3] :active?] false)))
+    (is (= (tg/fk 0 3) (faders/master-at s)))
+    (is (nil? (faders/master-at (tg/without-fx s [0 3]))))
+    (is (= (tg/fk 0 3) (faders/master-at (tg/assoc-fx-in s [0 3] [:active?] false)))
         "switched off on the effects grid, it is still the Master")
-    (is (nil? (faders/master-at (assoc-in s [:chains :effect-chains [0 3] :items 0 :params :amount :slot] :slider-2)))
+    (is (nil? (faders/master-at (tg/assoc-fx-in s [0 3] [:items 0 :params :amount :slot] :slider-2)))
         "an Intensity on fader 2 is no Master")
-    (is (nil? (faders/master-at (assoc-in s [:chains :effect-chains [0 3] :items 0 :enabled?] false))))))
+    (is (nil? (faders/master-at (tg/assoc-fx-in s [0 3] [:items 0 :enabled?] false))))))
 
 (deftest slot-wired-test
   (let [s (starter)
@@ -72,43 +73,43 @@
     (testing "fader 2 is wired by nothing until a vibe wires it"
       (is (not (wired? s :vibe-1 :slider-2)))
       (let [morphed (-> s
-                        (assoc-in [:chains :effect-chains [1 3]] size-cell)
-                        (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]]))]
+                        (tg/with-fx [1 3] size-cell)
+                        (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 1 3)]))]
         (is (wired? morphed :vibe-1 :slider-2) "its FX set, off until the vibe plays")
         (is (not (wired? morphed :vibe-2 :slider-2)) "another vibe's")
-        (is (wired? (assoc-in morphed [:chains :effect-chains [1 3] :items 0 :params :x-scale :active?] false)
+        (is (wired? (tg/assoc-fx-in morphed [1 3] [:items 0 :params :x-scale :active?] false)
                     :vibe-1 :slider-2)
             "one param's modulator off: the other still follows")
         (is (not (wired? (-> morphed
-                             (assoc-in [:chains :effect-chains [1 3] :items 0 :params :x-scale :active?] false)
-                             (assoc-in [:chains :effect-chains [1 3] :items 0 :params :y-scale :active?] false))
+                             (tg/assoc-fx-in [1 3] [:items 0 :params :x-scale :active?] false)
+                             (tg/assoc-fx-in [1 3] [:items 0 :params :y-scale :active?] false))
                          :vibe-1 :slider-2))
             "both off: nothing")
-        (is (not (wired? (assoc-in morphed [:chains :effect-chains [1 3] :items 0 :enabled?] false) :vibe-1 :slider-2))
+        (is (not (wired? (tg/assoc-fx-in morphed [1 3] [:items 0 :enabled?] false) :vibe-1 :slider-2))
             "the effect disabled")))
     (testing "the flash's effects, a cue of a pool, and an effects-grid cell that is on wire it too"
       (is (wired? (-> s
-                      (assoc-in [:chains :effect-chains [2 3]] size-cell)
-                      (assoc-in [:config :vibes :library :vibe-2 :flash :fx] [[2 3]]))
+                      (tg/with-fx [2 3] size-cell)
+                      (assoc-in [:config :vibes :library :vibe-2 :flash :fx] [(tg/fk 2 3)]))
                   :vibe-2 :slider-2))
-      (is (wired? (assoc-in s [:chains :cue-chains [5 0] :items 0 :effects] (:items size-cell)) :vibe-2 :slider-2)
+      (is (wired? (tg/assoc-cue-in s [5 0] [:items 0 :effects] (:items size-cell)) :vibe-2 :slider-2)
           "Lines' HIT cue [5 0]")
-      (is (not (wired? (assoc-in s [:chains :cue-chains [5 0] :items 0 :effects] (:items size-cell)) :vibe-1 :slider-2))
+      (is (not (wired? (tg/assoc-cue-in s [5 0] [:items 0 :effects] (:items size-cell)) :vibe-1 :slider-2))
           "not Shapes'")
-      (is (wired? (assoc-in s [:chains :effect-chains [3 3]] (assoc size-cell :active? true)) :vibe-1 :slider-2))
-      (is (not (wired? (assoc-in s [:chains :effect-chains [3 3]] size-cell) :vibe-1 :slider-2)) "off, in no vibe"))
+      (is (wired? (tg/with-fx s [3 3] (assoc size-cell :active? true)) :vibe-1 :slider-2))
+      (is (not (wired? (tg/with-fx s [3 3] size-cell) :vibe-1 :slider-2)) "off, in no vibe"))
     (testing "the Master switched off or deleted: fader 1 does nothing"
-      (is (not (wired? (assoc-in s [:chains :effect-chains [0 3] :active?] false) :vibe-1 :slider-1)))
-      (is (not (wired? (update-in s [:chains :effect-chains] dissoc [0 3]) :vibe-1 :slider-1))))))
+      (is (not (wired? (tg/assoc-fx-in s [0 3] [:active?] false) :vibe-1 :slider-1)))
+      (is (not (wired? (tg/without-fx s [0 3]) :vibe-1 :slider-1))))))
 
 (deftest slot-wired-by-every-cue-slot-test
   (let [size-effects (:items (faders/morph-cell :size "Lines"))
         s (-> (starter)
               (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
-              (assoc-in [:chains :cue-chains [5 0] :items 0 :effects] size-effects))]
+              (tg/assoc-cue-in [5 0] [:items 0 :effects] size-effects))]
     (is (not (faders/slot-wired? s :vibe-1 :slider-2)) "a vibe that names no cue")
     (doseq [slot library/cue-slots]
-      (is (faders/slot-wired? (update-in s [:config :vibes] library/toggle-cell :vibe-1 slot [5 0]) :vibe-1 :slider-2)
+      (is (faders/slot-wired? (update-in s [:config :vibes] library/toggle-cell :vibe-1 slot (tg/ck 5 0)) :vibe-1 :slider-2)
           (str "its " slot)))))
 
 (deftest fader-values-follow-the-bindings-test

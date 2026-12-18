@@ -31,7 +31,7 @@
 
 (deftest every-example-fits-the-grid-test
   (doseq [{:keys [id]} examples/examples
-          [col row :as cell] (keys (get-in (examples/read-example id) ["content.edn" :chains :cue-chains]))]
+          [col row :as cell] (keys (get-in (examples/read-example id) ["project-metadata.edn" :grid :cues]))]
     (is (and (< -1 col 8) (< -1 row ex/max-cue-rows)) (str id " " cell " is on the 8-column grid"))))
 
 (deftest examples-round-trip-test
@@ -66,11 +66,13 @@
 (deftest browser-lists-each-examples-cues-test
   (doseq [{:keys [id]} examples/examples
           :let [path (examples/folder id)
-                cues (get-in (examples/read-example id) ["content.edn" :chains :cue-chains])
+                contents (examples/read-example id)
+                cues (get-in contents ["content.edn" :chains :cue-chains])
+                layout (get-in contents ["project-metadata.edn" :grid :cues])
                 {:keys [entries]} (examples/list-folder path)]]
     (is (examples/browser-path? path))
-    (is (= (sort-by (fn [[c r]] [r c]) (keys cues)) (map :cell entries)) (str id ": every cue, row by row"))
-    (is (every? #(and (= :example-cue (:kind %)) (= path (:path %)) (= (get cues (:cell %)) (:cue %)) (seq (:name %))) entries)
+    (is (= (sort-by (fn [[c r]] [r c]) (keys layout)) (map :cell entries)) (str id ": every cue, row by row"))
+    (is (every? #(and (= :example-cue (:kind %)) (= path (:path %)) (= (get cues (get layout (:cell %))) (:cue %)) (seq (:name %))) entries)
         (str id))))
 
 (deftest browser-listing-refuses-what-isnt-an-example-test
@@ -100,9 +102,11 @@
 
 (deftest default-show-effects-come-from-the-examples-test
   (let [shipped (into #{} (comp (mapcat et-effects) (map (comp #(dissoc % :active?) :cell second))) (examples/effect-banks))
-        cells (get-in @persistent/default-show ["content.edn" :chains :effect-chains])]
+        cells (get-in @persistent/default-show ["content.edn" :chains :effect-chains])
+        master (get-in @persistent/default-show ["project-metadata.edn" :grid :effects [0 3]])]
     (is (< 20 (count cells)))
-    (doseq [[cell fx] (dissoc cells [0 3])]
+    (is (= "Master" (:name (get cells master))))
+    (doseq [[cell fx] (dissoc cells master)]
       (is (contains? shipped (dissoc fx :active?)) (str cell " " (:name fx) " is an example effect")))))
 
 (deftest browser-lists-each-effect-bank-test

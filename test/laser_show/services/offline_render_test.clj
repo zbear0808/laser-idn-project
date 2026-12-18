@@ -12,13 +12,14 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.input.store :as store]
             [laser-show.services.offline-render :as offline-render]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.rig-shows :as rig-shows]))
 
 (deftest input-values-are-the-callers-test
   (let [state (rig-shows/open-show "item-zones")
         given {[:macro :slider-1] 0.25}]
     (with-redefs [store/get-all-continuous-values (constantly {[:midi 0 7] 1.0})]
-      (let [ticks (offline-render/cue-ticks state [0 0] [0.0 1.0] given)]
+      (let [ticks (offline-render/cue-ticks state (tg/ck 0 0) [0.0 1.0] given)]
         (is (every? #(= given (get-in % [:projector-ctx :input-values])) (vals ticks))
             "each tick renders with the values given, not the store's")))
     (testing "input-values reads the store once, each fader through the macro map"
@@ -28,11 +29,11 @@
 
 (deftest says-what-is-missing-test
   (let [state (rig-shows/open-show "item-zones")]
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No cue at" (offline-render/cue-ticks state [9 9] [0.0] {})))
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state [0 0] [] {})))
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state [0 0] [-1.0] {})))
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state [0 0] [##Inf] {})) "not a finite beat")
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state [0 0] [##NaN] {})))))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No cue at" (offline-render/cue-ticks state (tg/ck 9 9) [0.0] {})))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state (tg/ck 0 0) [] {})))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state (tg/ck 0 0) [-1.0] {})))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state (tg/ck 0 0) [##Inf] {})) "not a finite beat")
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state (tg/ck 0 0) [##NaN] {})))))
 
 (deftest sent-frame-is-what-the-driver-is-sent-test
   (let [lit [0.5 0.5 1.0 1.0 1.0]
@@ -48,17 +49,17 @@
 
 (deftest a-cue-whose-steps-are-saved-huge-renders-test
   (doseq [ts [{:rate 1e300} {:rate -1e300} {:offset 1e19}]]
-    (let [state (assoc-in (rig-shows/open-show "item-zones") [:chains :cue-chains [0 0] :target-steps]
-                          (merge {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} ts))]
-      (is (= 3 (count (offline-render/cue-ticks state [0 0] [0.0 1.0 2.0] {}))) (str (pr-str ts) ": every beat renders")))))
+    (let [state (tg/assoc-cue-in (rig-shows/open-show "item-zones") [0 0] [:target-steps]
+                                 (merge {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} ts))]
+      (is (= 3 (count (offline-render/cue-ticks state (tg/ck 0 0) [0.0 1.0 2.0] {}))) (str (pr-str ts) ": every beat renders")))))
 
 (deftest frame-beats-test
   (let [state (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0)]
-    (is (= 60 (count (offline-render/frame-beats state [0 0] 4.0 30.0))) "4 beats at 120 BPM: 2 s, 60 frames at 30 a second")
-    (is (= [0.0 (/ 1.0 15.0)] (take 2 (offline-render/frame-beats state [0 0] 4.0 30.0))))
-    (is (= [0.0] (offline-render/frame-beats state [0 0] 0.001 30.0)) "at least one")))
+    (is (= 60 (count (offline-render/frame-beats state (tg/ck 0 0) 4.0 30.0))) "4 beats at 120 BPM: 2 s, 60 frames at 30 a second")
+    (is (= [0.0 (/ 1.0 15.0)] (take 2 (offline-render/frame-beats state (tg/ck 0 0) 4.0 30.0))))
+    (is (= [0.0] (offline-render/frame-beats state (tg/ck 0 0) 0.001 30.0)) "at least one")))
 
-(def ^:private export-opts {:key [0 0] :projector :p2 :beats 2.0 :format 5 :name "Zones"})
+(def ^:private export-opts {:key (tg/ck 0 0) :projector :p2 :beats 2.0 :format 5 :name "Zones"})
 
 (defn- export-chunks [state opts]
   (let [chunks (atom [])]
@@ -83,7 +84,7 @@
         "every lit point inside the laser's safety limit")
     (testing "the bytes are encode's of the laser's sent frames, in both formats"
       (doseq [fmt [5 1]]
-        (let [ticks (offline-render/cue-ticks state [0 0] (offline-render/frame-beats state [0 0] 2.0 30.0) {})]
+        (let [ticks (offline-render/cue-ticks state (tg/ck 0 0) (offline-render/frame-beats state (tg/ck 0 0) 2.0 30.0) {})]
           (is (= (vec (ilda/encode (mapv #(offline-render/sent-frame :p2 %) (vals ticks)) {:format fmt :name "Zones"}))
                  (vec (export-of state {:format fmt})))
               (str "format " fmt)))))
@@ -134,8 +135,8 @@
                        :params {:angle {:type :sawtooth :min 0.0 :max 360.0 :period 3.0}}}]}]})
 
 (defn- stm-frames-at [speed given]
-  (let [state (assoc-in (rig-shows/open-show "item-zones") [:chains :cue-chains [5 5]] (stm-turning-cue speed))]
-    (mapcat (comp vals :zone-frames) (:cues (get (offline-render/cue-ticks state [5 5] [1.0] given) 1.0)))))
+  (let [state (tg/with-cue (rig-shows/open-show "item-zones") [5 5] (stm-turning-cue speed))]
+    (mapcat (comp vals :zone-frames) (:cues (get (offline-render/cue-ticks state (tg/key-at state [5 5]) [1.0] given) 1.0)))))
 
 (deftest a-speed-knob-reads-the-values-given-test
   (let [knob {:type :midi :channel 1 :cc 22 :min 0.25 :max 4.0}

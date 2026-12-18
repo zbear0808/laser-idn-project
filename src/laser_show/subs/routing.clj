@@ -9,6 +9,7 @@
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.reroute :as reroute]
+            [laser-show.state.grid :as grid]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
             [laser-show.timeline.shows :as shows]))
@@ -71,17 +72,17 @@
                   [cell {:items (:items chain)}])))
         (fx/sub-val context get-in [:chains :effect-chains])))
 
-(defn- key-column [k]
-  (when-not (shows/play-key? k) (first k)))
+(defn- key-column [context k]
+  (first (fx/sub-ctx context subs/key-slot k)))
 
 (defn- key-column-target [context k]
-  (when-let [col (key-column k)]
+  (when-let [col (key-column context k)]
     (fx/sub-ctx context column-target col)))
 
 (defn cell-target-badge
   "The badge of the cue at [col row] (routing.targets/cell-badge), or nil."
   [context col row]
-  (when-let [cue (fx/sub-val context get-in [:chains :cue-chains [col row]])]
+  (when-let [cue (some->> (fx/sub-ctx context subs/cue-key-at col row) grid/path (fx/sub-val context get-in))]
     (targets/cell-badge (fx/sub-ctx context names-ctx) cue
                         (fx/sub-ctx context column-target col)
                         (fx/sub-ctx context default-target)
@@ -123,11 +124,11 @@
   (targets/explain-cue (fx/sub-val context get-in (shows/cue-path k))
                        (key-column-target context k)
                        (fx/sub-ctx context default-target)
-                       (key-column k)))
+                       (key-column context k)))
 
 (defn cue-reroute
   "The first Reroute among the :reroutes of the cue playing under
-   playback key k (a grid cell's [col row] or a show's [:show id]), and
+   playback key k (a cue's [:cue id] or a show's [:show id]), and
    where: {:effect-path [i] :effect fx}, or nil."
   [context k]
   (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :reroutes))]
@@ -155,8 +156,8 @@
   (targets/names (rig/target-groups (fx/sub-ctx context steps-fold-world))))
 
 (defn- cue-has-steps?
-  [context col row]
-  (some? (targets/cue-steps (fx/sub-val context get-in [:chains :cue-chains [col row]]))))
+  [context k]
+  (some? (targets/cue-steps (fx/sub-val context get-in (grid/path k)))))
 
 (defn- show-has-steps?
   [context id]
@@ -167,8 +168,7 @@
    Each part is its own sub."
   [context]
   (boolean
-   (or (some (fn [[col row]] (fx/sub-ctx context cue-has-steps? col row))
-             (fx/sub-ctx context subs/cue-cells))
+   (or (some #(fx/sub-ctx context cue-has-steps? %) (fx/sub-ctx context subs/cue-cells))
        (some #(fx/sub-ctx context show-has-steps? %) (fx/sub-ctx context subs/show-ids)))))
 
 (defn- zone-step-bindings

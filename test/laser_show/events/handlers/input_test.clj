@@ -14,6 +14,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.shows :as shows]))
 
@@ -296,7 +297,7 @@
   (let [s0 (devices-up (shown))
         midi (piped s0 {:event/type :input/midi-start-learn})
         osc (piped s0 {:event/type :input/osc-start-learn})
-        cell {:type :trigger-cue :target [0 0]}]
+        cell {:type :trigger-cue :target (tg/ck 0 0)}]
     (testing "a source that can't send: {}, superseding nothing"
       (let [s (learning (assoc-in s0 [:backend :input :midi :connected-devices] #{}) cell)]
         (is (= {} (pipe s {:event/type :input/midi-start-learn})) "no MIDI input connected")
@@ -368,7 +369,7 @@
       (testing "HIT's capture, once ACCENT's learn has started, is another attempt's: nothing"
         (is (= {} (pipe (learning learning-hit accent) (caught learning-hit (note 50))))))
       (testing "a cell still gets a second key"
-        (let [cue {:type :trigger-cue :target [0 0]}
+        (let [cue {:type :trigger-cue :target (tg/ck 0 0)}
               s (assoc-in (shown) [:config :input :trigger-map] {(note-key 60) cue})]
           (is (= {(note-key 60) cue (note-key 61) cue} (trigger-map (captured (learning s cue) (note 61))))))))
     (finally
@@ -378,17 +379,19 @@
   (try
     (let [hit {:type :vibe :role :hit}
           learn (fn [bound target]
-                  (let [s (-> (shown)
+                  (let [s (-> (shown (-> (initial-state)
+                                         (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
+                                         (tg/with-fx [2 1] {:items [{:effect-id :scale}] :active? false})))
                               (assoc-in [:config :input :trigger-map] (if bound {(note-key 36) bound} {}))
                               (history/mark-clean)
                               (learning target))
                         s' (captured s (note 36))]
                     [(get (trigger-map s') (note-key 36)) (history/undo-label (:history s'))]))]
-      (is (= [hit "Learn Control (replaces cue A1)"] (learn {:type :trigger-cue :target [0 0]} hit)))
-      (is (= [hit "Learn Control (replaces effect B3)"] (learn {:type :trigger-effect :target [2 1]} hit)))
+      (is (= [hit "Learn Control (replaces cue A1)"] (learn {:type :trigger-cue :target (tg/ck 0 0)} hit)))
+      (is (= [hit "Learn Control (replaces effect B3)"] (learn {:type :trigger-effect :target (tg/fk 2 1)} hit)))
       (is (= [{:type :vibe :role :accent} "Learn Control (replaces HIT)"] (learn hit {:type :vibe :role :accent})))
-      (is (= [{:type :trigger-cue :target [0 0]} "Learn Control (replaces tap tempo)"]
-             (learn {:type :tap-tempo} {:type :trigger-cue :target [0 0]})))
+      (is (= [{:type :trigger-cue :target (tg/ck 0 0)} "Learn Control (replaces tap tempo)"]
+             (learn {:type :tap-tempo} {:type :trigger-cue :target (tg/ck 0 0)})))
       (is (= [hit "Learn Control"] (learn nil hit)) "a free key replaces nothing")
       (is (= [hit nil] (learn hit hit))
           "HIT's own key: nothing changes, so no undo step (K-15: that press also fired HIT)"))
@@ -494,7 +497,7 @@
       (testing "a pad's Cancel learning ends it too"
         (is (nil? (active (piped s1 (cancelled s1))))))
       (testing "and so does a Start for anything, ACCENT's own too: that one's key is learned, and nothing follows"
-        (doseq [target [{:type :trigger-cue :target [0 0]} {:type :vibe :role :vibe} accent-role]]
+        (doseq [target [{:type :trigger-cue :target (tg/ck 0 0)} {:type :vibe :role :vibe} accent-role]]
           (let [s (learning s1 target)
                 s' (press-key s 60)]
             (is (= target (learning-target s)))
@@ -621,7 +624,7 @@
 
 (deftest learn-records-the-device-test
   (try
-    (let [cue {:type :trigger-cue :target [0 0]}
+    (let [cue {:type :trigger-cue :target (tg/ck 0 0)}
           sent (atom [])
           handler (midi/create-midi-handler "APC40 mkII" #(swap! sent conj %)
                                             (constantly {:enabled? true :connected-devices #{"APC40 mkII"}}))
@@ -773,7 +776,7 @@
           (is (nil? (get-in s [:playback :active-cues cell])) "cut, as release-all lets go")
           (is (= :input (get-in s [:vibe-runtime :held :accent :src])) "ACCENT's key is still its: it holds on")))
       (testing "a cell learned on HIT's key"
-        (is (nil? (get-in (press-key (learning held {:type :trigger-cue :target [0 1]}) 36) [:vibe-runtime :held :hit]))))
+        (is (nil? (get-in (press-key (learning held {:type :trigger-cue :target (tg/ck 0 1)}) 36) [:vibe-runtime :held :hit]))))
       (testing "HIT learned again on its own key: nothing lost, it holds on"
         (is (= :input (get-in (press-key (learning held hit) 36) [:vibe-runtime :held :hit :src]))))
       (testing "a pad's hold stays"
@@ -785,7 +788,7 @@
 (deftest a-capture-after-new-or-open-binds-nothing-test
   (try
     (let [show (shown)
-          cell {:type :trigger-cue :target [0 0]}]
+          cell {:type :trigger-cue :target (tg/ck 0 0)}]
       (doseq [[label replace] [["File > New" {:event/type :file/new-project :force? true}]
                                ["File > Open" {:event/type :file/project-loaded :file-path "other.zip"
                                                :contents (persistent/project-files show)}]]
@@ -828,7 +831,7 @@
   (try
     (with-learn-ids [l1 l2 l3 l4]
       (fn []
-        (let [cell {:type :trigger-cue :target [0 0]}
+        (let [cell {:type :trigger-cue :target (tg/ck 0 0)}
               s0 (shown)
               d1 (h/document-id s0)
               s1 (learning s0 cell)
@@ -865,7 +868,7 @@
   (testing "through the registered effect: a retired attempt's waiter exits; a timeout ends its own attempt; other listeners stay"
     (try
       (router/register-global-handler! ::unrelated (fn [_]))
-      (let [cell {:type :trigger-cue :target [0 0]}
+      (let [cell {:type :trigger-cue :target (tg/ck 0 0)}
             s0 (shown)
             out (atom [])
             dispatch #(swap! out conj %)

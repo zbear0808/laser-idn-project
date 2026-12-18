@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.list-dnd :as list-dnd])
   (:import [com.sun.javafx.scene.input DragboardHelper]
            [com.sun.javafx.tk TKClipboard]
@@ -17,9 +18,9 @@
 
 (def ^:private address
   {:component-id component-id
-   :items-path [:chains :cue-chains [0 0] :items]
+   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
    :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key [0 0]}})
+   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
 
 (defn- dragging [ids] {:list-ui {component-id {:dragging-ids ids}}})
 

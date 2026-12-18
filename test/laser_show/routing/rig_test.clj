@@ -7,7 +7,8 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig]
+            [laser-show.test-support.grid :as tg]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -613,7 +614,7 @@
                                                                                      :playback {:playing? true}))))))
       (let [state (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)])
             [cache r] (rig/cached-routing nil (rig/routing-inputs state))]
-        (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (assoc-in state [:chains :cue-chains [0 0]] {:items []})))))
+        (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (tg/with-cue state [0 0] {:items []})))))
             "a cue's chain isn't one")))))
 
 (deftest cached-routing-follows-an-edit-test

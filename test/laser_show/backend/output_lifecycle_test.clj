@@ -28,6 +28,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.load-warning :as load-warning])
   (:import [java.net UnknownHostException URL URLClassLoader]))
 
@@ -554,7 +555,7 @@
 (deftest ^:timing every-projector-sends-every-tick-once-test
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-    (state/swap-state! assoc-in [:chains :cue-chains [0 0]]
+    (state/swap-state! tg/with-cue [0 0]
                        {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
                                  :effects [{:id (random-uuid) :effect-id :rotation :enabled? true
                                             :params {:angle {:type :sawtooth :min 0.0 :max 360.0 :period 16.0}}}]}]})

@@ -1,72 +1,79 @@
 (ns laser-show.events.handlers.grid
-  "Event handlers for grid cell operations: triggering and selection (toggle,
-   retrigger, or while held: a pad's press keeps its activation as a key's, and
-   its release or a drag's end ends it), content (clear, move), the clipboard
-   (copy, paste), and cue files (state.cell-file): a cell saved to one, one
-   loaded into a cell."
+  "Grid cell events: triggering and selection (toggle, retrigger, or held from
+   a pad's press to its release), by slot from the views and by cue key from
+   a binding (:grid/*-key); clear and move (the layout only, state.grid); the
+   clipboard; and cue files (state.cell-file), saved from or loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]
             [laser-show.animation.chains :as chains]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.routing.targets :as targets]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.pointer :as pointer]
-            [laser-show.vibes.refs :as refs]
             [clojure.tools.logging :as log]))
 
-(defn- untrigger-cue
-  [state col row]
-  (update state :playback cue-timing/deactivate-cue [col row]))
-
 (defn- cue-content?
-  [state col row]
-  (:has-content? (cue-chains/grid-content (get-in state [:chains :cue-chains [col row]]))))
+  [state k]
+  (:has-content? (cue-chains/grid-content (grid/chain state k))))
+
+(defn- selected
+  [state k]
+  (if-let [slot (grid/slot-of state k)]
+    (assoc-in state [:grid :selected-cell] slot)
+    state))
+
+(defn- trigger-key
+  [state k]
+  (if (and (grid/cue-key? k) (cue-content? state k))
+    (let [state (selected state k)
+          mode (ex/trigger-mode state (grid/chain state k))]
+      (log/debug "Grid cell pressed:" {:key k :trigger-mode mode})
+      (case mode
+        :toggle (or (h/toggle-chase state k)
+                    (playback/start-cue state k (ex/start-opts state)))
+        :held state
+        (playback/start-cue state k (ex/start-opts state))))
+    (selected state k)))
+
+(defn- activate-key
+  [state k]
+  (if (and (grid/cue-key? k) (cue-content? state k))
+    (playback/start-cue (selected state k) k (ex/start-opts state))
+    state))
+
+(defn- release-key
+  [state k]
+  (if (contains? (get-in state [:playback :active-cues]) k)
+    (update state :playback cue-timing/deactivate-cue k)
+    state))
 
 (defn- handle-grid-trigger-cell
   [{:keys [col row state]}]
-  (let [state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
-    (if (cue-content? state col row)
-      (let [mode (ex/trigger-mode state col row)]
-        (log/debug "Grid cell pressed:" {:col col :row row :trigger-mode mode})
-        (case mode
-          :toggle {:state (or (h/toggle-chase state-with-selected [col row])
-                              (playback/start-cue state-with-selected col row (ex/start-opts state)))}
-          :held {:state state-with-selected}
-          {:state (playback/start-cue state-with-selected col row (ex/start-opts state))}))
-      {:state state-with-selected})))
-
-(defn- handle-grid-activate-cell
-  [{:keys [col row state]}]
-  (if (cue-content? state col row)
-    {:state (playback/start-cue (assoc-in state [:grid :selected-cell] [col row]) col row (ex/start-opts state))}
-    {:state state}))
-
-(defn- handle-grid-release-cell
-  [{:keys [col row state]}]
-  (if (contains? (get-in state [:playback :active-cues]) [col row])
-    {:state (untrigger-cue state col row)}
-    {:state state}))
+  (let [state (assoc-in state [:grid :selected-cell] [col row])]
+    {:state (if-let [k (grid/key-at state :cues [col row])]
+              (trigger-key state k)
+              state)}))
 
 (defn- pad-key [col row] {:source :pad :id [col row]})
 
 (defn- pad-press
   [state col row]
-  (if (and (= :held (ex/trigger-mode state col row)) (cue-content? state col row))
-    (handle-grid-activate-cell
-     {:col col :row row
-      :state (assoc-in state [:trigger-runtime :activations (pad-key col row)]
-                       {:type :trigger-cue :target [col row] :behavior :momentary})})
-    {}))
+  (let [k (grid/key-at state :cues [col row])]
+    (if (and k (= :held (ex/trigger-mode state (grid/chain state k))) (cue-content? state k))
+      {:state (activate-key (assoc-in state [:trigger-runtime :activations (pad-key col row)]
+                                      {:type :trigger-cue :target k :behavior :momentary})
+                            k)}
+      {})))
 
 (defn- handle-grid-pad-release
   [{:keys [col row state]}]
-  (if-let [{[c r] :target} (get-in state [:trigger-runtime :activations (pad-key col row)])]
-    (handle-grid-release-cell {:col c :row r
-                               :state (update-in state [:trigger-runtime :activations] dissoc (pad-key col row))})
+  (if-let [{k :target} (get-in state [:trigger-runtime :activations (pad-key col row)])]
+    {:state (release-key (update-in state [:trigger-runtime :activations] dissoc (pad-key col row)) k)}
     {}))
 
 (defn- handle-grid-pointer
@@ -78,30 +85,17 @@
 
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
-  (let [cue-chain-data (get-in state [:chains :cue-chains [from-col from-row]])]
-    (if cue-chain-data
-      (let [active? (contains? (get-in state [:playback :active-cues]) [from-col from-row])
-            state* (-> state
-                       (update-in [:chains :cue-chains] dissoc [from-col from-row])
-                       (assoc-in [:chains :cue-chains [to-col to-row]] cue-chain-data)
-                       (update-in [:config :input :trigger-map]
-                                  refs/move-trigger-targets [from-col from-row] [to-col to-row] :trigger-cue)
-                       (refs/move-cue [from-col from-row] [to-col to-row])
-                       (cond-> (= (get-in state [:playback :active-cell]) [from-col from-row])
-                         (assoc-in [:playback :active-cell] [to-col to-row]))
-                       (cond-> active?
-                         (-> (update-in [:playback :active-cues] dissoc [from-col from-row])
-                             (assoc-in [:playback :active-cues [to-col to-row]]
-                               (get-in state [:playback :active-cues [from-col from-row]])))))]
-        {:state state*})
-      {:state state})))
+  {:state (grid/move state :cues [from-col from-row] [to-col to-row])})
 
 (defn- handle-grid-copy-cell
   [{:keys [col row state] :as event}]
-  (h/handle-copy-to-clipboard state
-                              [:chains :cue-chains [col row]]
-                              :cue-chain
-                              (timing/current-time-ms event)))
+  (if-let [k (grid/key-at state :cues [col row])]
+    (h/handle-copy-to-clipboard state (grid/path k) :cue-chain (timing/current-time-ms event))
+    {:state state}))
+
+(defn- put-cue
+  [state col row cue]
+  (first (grid/put state :cues [col row] (chains/fresh-ids cue))))
 
 (defn- handle-grid-paste-cell
   [{:keys [col row] :as event}]
@@ -112,34 +106,30 @@
         (notice/show-notice state "Timeline shows live in the Shows tab. Paste it there with New Show from Cue." :info)
 
         (clipboard/accepts? clip :cue-chain)
-        {:state (assoc-in state [:chains :cue-chains [col row]]
-                          (chains/fresh-ids (clipboard/payload clip :cue-chain)))}
+        {:state (put-cue state col row (clipboard/payload clip :cue-chain))}
 
         :else nil))))
 
 (defn- handle-grid-clear-cell
   [{:keys [col row state]}]
-  {:state (-> state
-              (update-in [:chains :cue-chains] dissoc [col row])
-              (update-in [:config :input :trigger-map] refs/remove-trigger-targets [col row] :trigger-cue)
-              (refs/remove-cue [col row])
-              (cond-> (contains? (get-in state [:playback :active-cues]) [col row])
-                (update :playback cue-timing/deactivate-cue [col row])))})
+  {:state (grid/delete state :cues [col row])})
 
 (defn- save-cue
   [state col row folder]
-  (cond
-    (cue-chains/timeline-cue? (get-in state [:chains :cue-chains [col row]]))
-    (notice/show-notice state "Timeline shows live in the Shows tab: save the show to keep this one." :info)
+  (let [k (grid/key-at state :cues [col row])
+        cue (grid/chain state k)]
+    (cond
+      (cue-chains/timeline-cue? cue)
+      (notice/show-notice state "Timeline shows live in the Shows tab: save the show to keep this one." :info)
 
-    (cue-content? state col row)
-    {:state state
-     :cell-file/write {:kind :cue
-                       :folder folder
-                       :cell (get-in state [:chains :cue-chains [col row]])
-                       :on-result {:event/type :browser/file-saved}}}
+      (and k (cue-content? state k))
+      {:state state
+       :cell-file/write {:kind :cue
+                         :folder folder
+                         :cell cue
+                         :on-result {:event/type :browser/file-saved}}}
 
-    :else {:state state}))
+      :else {:state state})))
 
 (defn- handle-grid-save-cue-to-project
   [{:keys [col row state]}]
@@ -155,7 +145,7 @@
 
 (defn- handle-grid-load-cue-file
   [{:keys [col row path state]}]
-  (if (and (string? path) (nat-int? col) (nat-int? row))
+  (if (and (string? path) (grid/slot? [col row]))
     {:state state
      :cell-file/read {:kind :cue
                       :path path
@@ -167,26 +157,26 @@
   (cond
     (not (h/same-document? state event)) {:state state}
     (string? error) (notice/show-notice state error :error)
-    (map? cell) {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cell))}
+    (and (map? cell) (grid/slot? [col row])) {:state (put-cue state col row cell)}
     :else {:state state}))
 
 (defn- handle-grid-drop-file
   [{:keys [col row path kind example-cell state] :as event}]
   (case kind
     :cue (handle-grid-load-cue-file event)
-    :example-cue (if-let [cue (when (and (nat-int? col) (nat-int? row)) (:cue (ex/browser-example state path :example-cue example-cell)))]
-                   {:state (assoc-in state [:chains :cue-chains [col row]] (chains/fresh-ids cue))}
+    :example-cue (if-let [cue (when (grid/slot? [col row]) (:cue (ex/browser-example state path :example-cue example-cell)))]
+                   {:state (put-cue state col row cue)}
                    {:state state})
     (:ilda :svg) {:state state
-           :dispatch {:event/type :ilda/chosen :file-path path
-                      :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}}
+                  :dispatch {:event/type :ilda/chosen :file-path path
+                             :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}}
     {:state state}))
 
 (defn- handle-grid-ilda-dropped
   [{:keys [col row item-id params state] :as event}]
-  (if (and (h/same-document? state event) (= :ilda item-id))
-    {:state (assoc-in state [:chains :cue-chains [col row]]
-                      {:items [(cue-chains/create-preset-instance :ilda {:params params})]})}
+  (if (and (h/same-document? state event) (= :ilda item-id) (grid/slot? [col row]))
+    {:state (first (grid/put state :cues [col row]
+                             {:items [(cue-chains/create-preset-instance :ilda {:params params})]}))}
     {:state state}))
 
 (defn- handle-grid-set-column-target
@@ -204,8 +194,9 @@
   [{:keys [event/type] :as event}]
   (case type
     :grid/trigger-cell (handle-grid-trigger-cell event)
-    :grid/activate-cell (handle-grid-activate-cell event)
-    :grid/release-cell (handle-grid-release-cell event)
+    :grid/trigger-key {:state (trigger-key (:state event) (:key event))}
+    :grid/activate-key {:state (activate-key (:state event) (:key event))}
+    :grid/release-key {:state (release-key (:state event) (:key event))}
     :grid/pointer (handle-grid-pointer event)
     :grid/pad-release (handle-grid-pad-release event)
     :grid/move-cell (handle-grid-move-cell event)

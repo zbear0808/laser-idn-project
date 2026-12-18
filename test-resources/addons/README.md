@@ -18,7 +18,7 @@ They are test fixtures only: never built or shipped as add-ons (OD-8).
 | `bundles-clojure/` | Has a `clojure/core__init.class` entry (a fake one) |
 | `read-eval/` | A descriptor with `#=(…)`, which must never be evaluated |
 | `windows-only/` | `:platforms [:windows]` |
-| `udp/` | A second good add-on, `:test/udp`, whose driver `:test/udp-stream` sends one datagram per frame to its `:host` and `:port`: the sending thread's name, the point count and the lit point count, as text. It needs `laser-show.output.api`, as a real add-on does. The UI test `addon-driver-appears-and-streams-from-the-ui-test` streams to it |
+| `udp/` | A second good add-on, `:test/udp`, whose driver `:test/udp-stream` sends one datagram per frame to its `:host` and `:port`: the sending thread's name, the point count and the lit point count, as text. It needs `laser-show.output.api`, and reads each frame only through its accessors, as a real add-on does. The UI test `addon-driver-appears-and-streams-from-the-ui-test` streams to it |
 
 **Every variant is the sample with its own files on top**: a jar from
 `windows-only/` has the sample's files, with `windows-only/laser-show-addon.edn`

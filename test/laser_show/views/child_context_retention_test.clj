@@ -15,6 +15,7 @@
             [laser-show.animation.registries :as registries]
             [laser-show.routing.reroute :as reroute]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -96,14 +97,14 @@
   [items]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
-      (assoc-in [:chains :effect-chains [0 0]] {:items items})))
+      (tg/with-fx [0 0] {:items items})))
 
 (deftest effect-editor-does-not-link-old-caches-test
   (let [u (random-uuid)
         state (effects-editor-state [(intensity u)])]
     (testing "600 names of cell [1 0], each rendered while the editor shows [0 0] and its effect: the newest cache leads to no older one"
       (is (= 1 (mounted state lru-512 effects-editor
-                        (for [i (range 600)] #(assoc-in % [:chains :effect-chains [1 0] :name] (str "Cell " i)))
+                        (for [i (range 600)] #(tg/assoc-fx-in % [1 0] [:name] (str "Cell " i)))
                         (comp harness/reachable-cache-atoms :ctx)))))
     (testing "its effect selected and not, by turns, so the list renders its rows each time"
       (is (= {:reachable 1 :shows "1 selected"}
@@ -117,8 +118,7 @@
   [g p e]
   (-> (initial-state)
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false})
-      (assoc-in [:chains :cue-chains [0 0]]
-                {:items [{:id g :type :group :name "Group" :collapsed? false :enabled? true
+      (tg/with-cue [0 0] {:items [{:id g :type :group :name "Group" :collapsed? false :enabled? true
                           :items [{:id p :type :preset :preset-id :circle :enabled? true
                                    :effects [(intensity e)]}]}]})
       (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{p} :last-selected-id p :renaming-id p})
@@ -295,12 +295,12 @@
           desc {:fx/type list-view/list-editor
                 :items [(intensity u)]
                 :component-id [:effect-chain 0 0]
-                :items-path [:chains :effect-chains [0 0] :items]
+                :items-path [:chains :effect-chains (tg/fid 0 0) :items]
                 :item-id-key :effect-id
                 :item-registry-fn effects/get-effect
                 :fallback-label "Unknown Effect"
                 :on-change-event :chain/set-items
-                :on-change-params {:domain :effect-chains :entity-key [0 0]}
+                :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                 :header-label "CHAIN"
                 :empty-text "No effects"}
           state (assoc-in (effects-editor-state [(intensity u)]) [:ui :clipboard]
@@ -319,7 +319,7 @@
     (let [effect (assoc (reroute/instance) :id (random-uuid) :params {:table {:auto/left :auto/right}})
           desc {:fx/type param-editor/effect-parameter-editor
                 :domain :effect-chains
-                :entity-key [0 0]
+                :entity-key (tg/fid 0 0)
                 :effect-path [0]
                 :effect effect
                 :effect-def (effects/get-effect :reroute)
@@ -327,7 +327,7 @@
           stage (volatile! nil)]
       (try
         (let [[before after]
-              (each-render (assoc-in (initial-state) [:chains :effect-chains [0 0]] {:items [effect]})
+              (each-render (tg/with-fx (initial-state) [0 0] {:items [effect]})
                            lru-512 desc
                            [#(assoc-in % [:zone-groups :probe] {:name "Probe group"})]
                            (fn [{:keys [^Parent root]}]

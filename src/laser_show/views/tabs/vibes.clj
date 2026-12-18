@@ -7,6 +7,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
+            [laser-show.subs :as subs]
             [laser-show.subs.vibes :as vibe-subs]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
@@ -193,13 +194,14 @@
 
 (defn tab-text
   "A tab's text: its name, then what it holds: \"HIT 4\", \"FLASH A6 + 1 fx\",
-   \"BACKGROUND –\"."
-  [vibe tab]
+   \"BACKGROUND –\", cell-name naming a cue key's cell (nil when it is nowhere)."
+  [vibe tab cell-name]
   (str (str/upper-case (name tab)) " "
        (if (tab-slots tab)
-         (let [[[col row :as cell] fx] (cue-and-fx vibe tab)
+         (let [[cell fx] (cue-and-fx vibe tab)
+               place (some-> cell cell-name)
                parts (cond-> []
-                       cell (conj (u/cell-label col row))
+                       place (conj place)
                        (seq fx) (conj (str (count fx) " fx")))]
            (if (seq parts) (str/join " + " parts) "–"))
          (count (library/slot-cells vibe tab)))))
@@ -214,7 +216,7 @@
                         :id (str "vibe-tab-" (name tab))
                         :style-class (cond-> ["vibe-slot"] (= tab (slot-tab slot)) (conj "vibe-slot-active"))
                         :focus-traversable false
-                        :text (tab-text vibe tab)
+                        :text (tab-text vibe tab #(some->> % (fx/sub-ctx context subs/key-slot) (apply u/cell-label)))
                         :on-action {:event/type :vibe/set-slot :slot (tab-slot vibe tab slot)}})
                      tabs)}))
 

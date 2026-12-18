@@ -4,6 +4,7 @@
    it moves."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
 (deftest footer-has-no-pattern-chip-test
@@ -11,7 +12,7 @@
     (let [state (desc/run (desc/starter-state) {:event/type :cue-chain/open-editor :col 0 :row 0})
           tree (desc/render (desc/context state) {:fx/type cue-editor/cue-chain-editor-dialog})]
       (is (nil? (desc/by-id tree "pattern-chip-cue")))
-      (is (= {:event/type :target-steps/add :cue-key [0 0]}
+      (is (= {:event/type :target-steps/add :cue-key (tg/ck 0 0)}
              (:on-action (last (:items (desc/by-id tree "target-chip-cue")))))
           "the Target menu ends in Steps…"))))
 
@@ -20,13 +21,13 @@
                                                   {:fx/type cue-editor/cue-chain-editor-dialog})
                                      "cue-reroute-chip"))
         s0 (desc/starter-state)
-        with (fn [fx] (assoc-in s0 [:chains :cue-chains [0 0] :reroutes] [fx]))
+        with (fn [fx] (tg/assoc-cue-in s0 [0 0] [:reroutes] [fx]))
         rr {:id #uuid "00000000-0000-0000-0000-0000000000e5" :effect-id :reroute :enabled? true
             :params {:table {:auto/right :auto/even :auto/left :auto/odd}}}]
     (is (= "None" (:text (open s0))))
-    (is (= {:event/type :reroute/add-to-cue :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
+    (is (= {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)} (:on-action (open s0))) "none: a click adds one")
     (is (= "Left → Odd, Right → Even" (:text (open (with rr)))))
-    (is (= {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key [0 0]}}
+    (is (= {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (tg/ck 0 0)}}
            (:on-action (open (with rr))))
         "one: a click opens it")
     (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")

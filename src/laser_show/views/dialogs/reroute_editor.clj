@@ -69,7 +69,7 @@
         cue-name (when (some? cue-key) (fx/sub-val context get-in (conj (shows/cue-path cue-key) :name)))]
     {:fx/type common/dialog-stage
      :dialog-id :reroute-editor
-     :title (common/cue-window-title "Reroute" cue-key cue-name)
+     :title (common/cue-window-title "Reroute" cue-key (fx/sub-ctx context subs/key-slot cue-key) cue-name)
      :min-width 640
      :min-height 480
      :content {:fx/type content}}))

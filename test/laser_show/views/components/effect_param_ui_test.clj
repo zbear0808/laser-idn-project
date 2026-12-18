@@ -10,6 +10,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
@@ -25,11 +26,11 @@
 (defn- with-effect
   [effect]
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :effect-chains [0 0]] {:active? true :items [(assoc effect :id fx-id :enabled? true)]})
+      (tg/with-fx [0 0] {:active? true :items [(assoc effect :id fx-id :enabled? true)]})
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
 
-(defn- stored-effect [state] (get-in state [:chains :effect-chains [0 0] :items 0]))
+(defn- stored-effect [state] (get-in state (tg/fx-path state [0 0] :items 0)))
 
 (defn- run-event
   [state event]
@@ -38,7 +39,7 @@
 (defn- editor
   [state]
   (let [effect (stored-effect state)]
-    (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key [0 0] :effect-path [0]
+    (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                                            :effect effect :effect-def (effects/get-effect (:effect-id effect))
                                            :dialog-data {} :size :full})))
 

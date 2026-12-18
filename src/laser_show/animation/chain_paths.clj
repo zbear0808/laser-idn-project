@@ -4,9 +4,9 @@
   (:require [laser-show.timeline.shows :as shows]))
 
 (defn chain-config
-  "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain
-   at entity-key: :effect-chains, :cue-chains, :projector-effects, or inside a
-   cue (:timeline-items, :timeline-tracks, :cue-reroutes, by playback key)."
+  "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain at
+   entity-key: an effect cell's id, a cue's id, a projector, or inside a cue
+   by playback key (:timeline-items, :timeline-tracks, :cue-reroutes)."
   [domain entity-key]
   (let [base-path (case domain
                     (:timeline-items :timeline-tracks :cue-reroutes) (shows/cue-path entity-key)

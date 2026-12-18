@@ -44,13 +44,13 @@
   {:dark? (estop? state) :resume? (blackout? state)})
 
 (defn trigger-mode
-  "How a press plays the cue at [col row]: the show's trigger mode, unless it
-   is :default, then the cue's own (:toggle when it has none): :toggle,
+  "How a press plays cue (its chain): the show's trigger mode, unless it is
+   :default, then the cue's own (:toggle when it has none): :toggle,
    :retrigger or :held (it plays while the press is held)."
-  [state col row]
+  [state cue]
   (let [global-mode (get-in state [:config :cue :trigger-mode])]
     (if (= global-mode :default)
-      (get-in state [:chains :cue-chains [col row] :trigger-mode] :toggle)
+      (get cue :trigger-mode :toggle)
       global-mode)))
 
 (defn active-cues
@@ -64,7 +64,9 @@
   [state]
   (:resync-rate (playback state)))
 
-(def ^:private grid-cols 8)
+(def grid-cols
+  "The columns of the cue grid and the effects grid: 8."
+  8)
 
 (def ^:private min-rows 4)
 
@@ -73,25 +75,25 @@
   26)
 
 (defn- rows-for
-  [cue-chains]
+  [layout]
   (let [last-row (reduce (fn [m k]
                            (if (and (vector? k) (= 2 (count k)) (nat-int? (nth k 1)))
                              (max m (long (nth k 1)))
                              m))
-                         -1 (keys cue-chains))]
+                         -1 (keys layout))]
     (-> (+ 2 last-row) (max min-rows) (min max-cue-rows))))
 
 (defn cue-grid-size
-  "[cols rows] of a cue grid of cue-chains ({[col row] cell}): 8 columns, and one
-   row past the last with a cell, so the bottom row is empty, 4 to max-cue-rows;
-   a key that isn't [col row] counts for nothing."
-  [cue-chains]
-  [grid-cols (rows-for cue-chains)])
+  "[cols rows] of a cue grid of layout ({[col row] cue-id}, [:grid :cues]): 8
+   columns, and one row past the last with a cue, so the bottom row is empty,
+   4 to max-cue-rows; a key that isn't [col row] counts for nothing."
+  [layout]
+  [grid-cols (rows-for layout)])
 
 (defn grid-size
   "[cols rows] of the cue grid in state (cue-grid-size)."
   [state]
-  (cue-grid-size (get-in state [:chains :cue-chains])))
+  (cue-grid-size (get-in state [:grid :cues])))
 
 (def effects-grid-size
   "[cols rows] of the effects grid: always 8 × 4."

@@ -24,7 +24,21 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:column-targets {}}},
+  :grid
+  {:column-targets {},
+   :cues
+   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+    [1 1] #uuid "63756500-0000-0000-0000-0000000003e9",
+    [3 0] #uuid "63756500-0000-0000-0000-000000000bb8",
+    [7 0] #uuid "63756500-0000-0000-0000-000000001b58",
+    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+    [5 0] #uuid "63756500-0000-0000-0000-000000001388",
+    [6 0] #uuid "63756500-0000-0000-0000-000000001770",
+    [0 1] #uuid "63756500-0000-0000-0000-000000000001",
+    [4 0] #uuid "63756500-0000-0000-0000-000000000fa0"},
+   :effects
+   {[1 2] #uuid "66780000-0000-0000-0000-0000000003ea"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -79,7 +93,7 @@
  "content.edn"
  {:chains
   {:cue-chains
-   {[0 0]
+   {#uuid "63756500-0000-0000-0000-000000000000"
     {:name "Selector to Left",
      :items
      [{:id "s00",
@@ -93,7 +107,37 @@
          :enabled? true,
          :params {:x-scale 0.5, :y-scale 0.5}}],
        :target :auto/left}]},
-    [1 0]
+    #uuid "63756500-0000-0000-0000-000000000fa0"
+    {:name "The first one has no zone",
+     :items
+     [{:id "s40",
+       :type :preset,
+       :preset-id :wave,
+       :enabled? true,
+       :params {:num-points 8},
+       :effects []}],
+     :target :auto/odd},
+    #uuid "63756500-0000-0000-0000-000000000001"
+    {:name "A selector with keyframes",
+     :items
+     [{:id "s01",
+       :type :preset,
+       :preset-id :circle,
+       :enabled? true,
+       :params {:num-points 9},
+       :effects [],
+       :target :left}]},
+    #uuid "63756500-0000-0000-0000-000000001388"
+    {:name "Its own zone beats its selector",
+     :items
+     [{:id "s50",
+       :type :preset,
+       :preset-id :circle,
+       :enabled? true,
+       :params {:num-points 7},
+       :effects [],
+       :target :auto/even}]},
+    #uuid "63756500-0000-0000-0000-0000000003e8"
     {:name "A disabled selector",
      :items
      [{:id "s10",
@@ -103,7 +147,7 @@
        :params {:num-points 8},
        :effects []}],
      :target :auto/right},
-    [1 1]
+    #uuid "63756500-0000-0000-0000-0000000003e9"
     {:name "Selector, no :enabled?",
      :items
      [{:id "s11",
@@ -114,57 +158,7 @@
        :effects [],
        :target :auto/right}],
      :target :graphics},
-    [3 0]
-    {:name "The first one off",
-     :items
-     [{:id "s30",
-       :type :preset,
-       :preset-id :star,
-       :enabled? true,
-       :params {:num-points 5},
-       :effects [],
-       :target :auto/center}],
-     :target :graphics},
-    [7 0]
-    {:name "Inside an effect group",
-     :items
-     [{:id "s70",
-       :type :preset,
-       :preset-id :star,
-       :enabled? true,
-       :params {:num-points 6},
-       :effects
-       [{:id "s70-g",
-         :type :group,
-         :name "Effects",
-         :enabled? true,
-         :items
-         [{:id "s70-fx",
-           :effect-id :rotation,
-           :enabled? true,
-           :params {:angle 30.0}}]}]}],
-     :target :auto/even},
-    [2 0]
-    {:name "Two selectors",
-     :items
-     [{:id "s20",
-       :type :preset,
-       :preset-id :triangle,
-       :enabled? true,
-       :params {:num-points 9},
-       :effects [],
-       :target :auto/right}]},
-    [5 0]
-    {:name "Its own zone beats its selector",
-     :items
-     [{:id "s50",
-       :type :preset,
-       :preset-id :circle,
-       :enabled? true,
-       :params {:num-points 7},
-       :effects [],
-       :target :auto/even}]},
-    [6 0]
+    #uuid "63756500-0000-0000-0000-000000001770"
     {:name "A group's selector",
      :items
      [{:id "s60g",
@@ -194,35 +188,54 @@
        :params {:num-points 6},
        :effects []}],
      :target :crowd},
-    [0 1]
-    {:name "A selector with keyframes",
+    #uuid "63756500-0000-0000-0000-0000000007d0"
+    {:name "Two selectors",
      :items
-     [{:id "s01",
+     [{:id "s20",
        :type :preset,
-       :preset-id :circle,
+       :preset-id :triangle,
        :enabled? true,
        :params {:num-points 9},
        :effects [],
-       :target :left}]},
-    [4 0]
-    {:name "The first one has no zone",
+       :target :auto/right}]},
+    #uuid "63756500-0000-0000-0000-000000001b58"
+    {:name "Inside an effect group",
      :items
-     [{:id "s40",
+     [{:id "s70",
        :type :preset,
-       :preset-id :wave,
+       :preset-id :star,
        :enabled? true,
-       :params {:num-points 8},
-       :effects []}],
-     :target :auto/odd}},
+       :params {:num-points 6},
+       :effects
+       [{:id "s70-g",
+         :type :group,
+         :name "Effects",
+         :enabled? true,
+         :items
+         [{:id "s70-fx",
+           :effect-id :rotation,
+           :enabled? true,
+           :params {:angle 30.0}}]}]}],
+     :target :auto/even},
+    #uuid "63756500-0000-0000-0000-000000000bb8"
+    {:name "The first one off",
+     :items
+     [{:id "s30",
+       :type :preset,
+       :preset-id :star,
+       :enabled? true,
+       :params {:num-points 5},
+       :effects [],
+       :target :auto/center}],
+     :target :graphics}},
    :shows {},
    :effect-chains
-   {[1 2]
+   {#uuid "66780000-0000-0000-0000-0000000003ea"
     {:active? true,
      :items
      [{:id "e12-fx",
        :effect-id :hue-shift,
        :enabled? true,
        :params
-       {:degrees {:type :sine, :min 0.0, :max 60.0, :period 2.0}}}]},
-    [2 2] {:active? false, :items []}},
+       {:degrees {:type :sine, :min 0.0, :max 60.0, :period 2.0}}}]}},
    :projector-effects {}}}}

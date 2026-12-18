@@ -213,7 +213,7 @@
   (.consume e))
 
 (defn- target-badge
-  [col row {:keys [text inherited? steps?]}]
+  [col row cue-key {:keys [text inherited? steps?]}]
   {:fx/type :h-box
    :id (format "grid-cell-badge-%d-%d" col row)
    :stack-pane/alignment :top-right
@@ -228,7 +228,7 @@
                text (conj {:fx/type :label :text text :mouse-transparent true
                            :style-class ["label" "grid-cell-target-badge-text"]})
                steps? (conj {:fx/type :label :id (format "grid-cell-steps-%d-%d" col row) :text "⇄"
-                             :user-data [col row]
+                             :user-data cue-key
                              :on-mouse-pressed keep-press!
                              :on-touch-pressed keep-touch!
                              :on-mouse-clicked open-steps!
@@ -236,7 +236,7 @@
 
 (defn- cell-learn-items
   [context cell-type action-type col row]
-  (let [target {:type action-type :target [col row]}]
+  (let [target (fx/sub-ctx context input-subs/cell-target action-type col row)]
     (trigger-bank/learn-menu-items
      context
      {:id-prefix (format "%s-cell-%d-%d" (name cell-type) col row) :noun "Control" :target target
@@ -249,13 +249,14 @@
    menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
+        cue-key (fx/sub-ctx context subs/cue-key-at col row)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context input-subs/cell-has-trigger? :trigger-cue col row)
         learning? (fx/sub-ctx context input-subs/cell-learning? :trigger-cue col row)
         held? (and (:active? display-data) (fx/sub-ctx context subs/output-held?))
         warning (fx/sub-ctx context subs/cue-warning col row)
         badge (fx/sub-ctx context routing-subs/cell-target-badge col row)
-        steps-text (fx/sub-ctx context routing-subs/cue-steps-text [col row])
+        steps-text (when cue-key (fx/sub-ctx context routing-subs/cue-steps-text cue-key))
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
                                  :held? held?
@@ -280,7 +281,7 @@
                            {:fx/type :menu-item
                             :id "export-ild-menu-item"
                             :text "Export .ild…"
-                            :on-action {:event/type :ilda/export :key [col row]}}
+                            :on-action {:event/type :ilda/export :key cue-key}}
                            {:fx/type :menu-item
                             :id "save-cue-to-project-menu-item"
                             :text "Save to Project Folder"
@@ -323,7 +324,7 @@
                    :on-drop {:event/type :grid/move-cell}}
      :label-fn cue-chains/label
      :tooltip-fn cue-tooltip
-     :badge (when (or badge steps-text) (target-badge col row (assoc badge :steps? (some? steps-text))))
+     :badge (when (or badge steps-text) (target-badge col row cue-key (assoc badge :steps? (some? steps-text))))
      :context-menu-items (into base-menu-items trigger-menu-items)}))
 
 (def ^:private reaction-groups

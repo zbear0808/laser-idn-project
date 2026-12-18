@@ -25,6 +25,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [taoensso.timbre :as timbre])
@@ -71,11 +72,11 @@
             (fn []
               (events/dispatch! {:event/type :timing/set-bpm :bpm 128.0})
               (Thread/sleep 50)
-              (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Written meanwhile")
-              (is (= "Written meanwhile" (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :name]))
+              (events/write-state! tg/assoc-cue-in [0 0] [:name] "Written meanwhile")
+              (is (= "Written meanwhile" (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :name)))
                   "written when write-state! returns")))
     (is (events/flush!))
-    (is (= "Written meanwhile" (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :name]))
+    (is (= "Written meanwhile" (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :name)))
         "the event's write-back didn't undo it")
     (is (= 128.0 (get-in (state/get-raw-state) [:timing :bpm])) "and the event's own change landed")))
 
@@ -236,7 +237,7 @@
       (catch clojure.lang.ExceptionInfo _ false))))
 
 (deftest retired-app-cannot-commit-after-restart-test
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Old show")
+  (events/write-state! tg/assoc-cue-in [0 0] [:name] "Old show")
   (let [old-show (h/document-id (state/get-raw-state))
         old-handler (current-handler)]
     (holding
@@ -251,7 +252,7 @@
          (is (events/flush!))
          (let [s (state/get-raw-state)]
            (is (= (h/document-id started) (h/document-id s)) "the new show is still the one open")
-           (is (not= "Old show" (get-in s [:chains :cue-chains [0 0] :name])) "the old one didn't come back")
+           (is (not= "Old show" (get-in s (tg/cue-path s [0 0] :name))) "the old one didn't come back")
            (is (not= 99.0 (get-in s [:timing :bpm])) "nor did the old event's own change")))))))
 
 (def ^:private unit "0A 1B 2C 3D")
@@ -319,7 +320,7 @@
 
 (deftest retired-app-learn-capture-commits-nothing-test
   (log-test/with-log
-    (let [target {:type :trigger-cue :target [0 0]}
+    (let [target {:type :trigger-cue :target (tg/ck 0 0)}
           release (promise)
           held (promise)
           waits (atom 0)
@@ -364,7 +365,7 @@
 
 (deftest stop-retires-an-outstanding-learn-test
   (log-test/with-log
-    (let [target {:type :trigger-cue :target [0 0]}]
+    (let [target {:type :trigger-cue :target (tg/ck 0 0)}]
       (testing "stopped while a learn waits: its listener and its waiter go"
         (start-learn! target)
         (is (events/flush!))
@@ -423,7 +424,7 @@
                 (deliver release true)))))))))
 
 (deftest new-show-learn-survives-the-old-callback-test
-  (let [target {:type :trigger-cue :target [0 0]}
+  (let [target {:type :trigger-cue :target (tg/ck 0 0)}
         entered (promise)
         resume (promise)
         waited (promise)
@@ -519,7 +520,7 @@
                  (is (zero? @exits) "and the old app's Exit didn't end the new one"))))))))))
 
 (deftest stop-clears-live-edits-test
-  (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+  (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0)
                                      :effect-path [0] :param-key :angle :value 1.0}])
   (is (seq (live-edits/entries)))
   (app/stop!)

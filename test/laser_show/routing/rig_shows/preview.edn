@@ -27,7 +27,13 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:column-targets {}}},
+  :grid
+  {:column-targets {},
+   :effects {},
+   :cues
+   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -82,7 +88,7 @@
  "content.edn"
  {:chains
   {:cue-chains
-   {[0 0]
+   {#uuid "63756500-0000-0000-0000-000000000000"
     {:name "Three places",
      :items
      [{:id "v00a",
@@ -111,7 +117,7 @@
          :params
          {:angle
           {:type :sine, :min 0.0, :max 120.0, :period 4.0}}}]}]},
-    [1 0]
+    #uuid "63756500-0000-0000-0000-0000000003e8"
     {:name "Pinned to Laser 2",
      :items
      [{:id "v10",
@@ -121,7 +127,7 @@
        :params {:num-points 5},
        :effects []}],
      :target :auto.laser/p2},
-    [2 0]
+    #uuid "63756500-0000-0000-0000-0000000007d0"
     {:name "Manual Left and the crowd",
      :items
      [{:id "v20a",

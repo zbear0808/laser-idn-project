@@ -12,6 +12,7 @@
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
    [laser-show.subs.projectors :as projector-subs]
+   [laser-show.test-support.grid :as tg]
    [laser-show.test-support.starter :as starter]
    [laser-show.test-support.subs :refer [base-state context runs-per-edit]]))
 
@@ -361,8 +362,8 @@
            (runs-per-edit {#'projector-subs/projector-effect-chain :projector-effect-chain}
                           s
                           #(fx/sub-ctx % projector-subs/projector-effect-chain :p1)
-                          [#(assoc-in % [:chains :cue-chains [1 0] :name] "Box")
-                           #(assoc-in % [:chains :effect-chains [0 3] :active?] false)
+                          [#(tg/assoc-cue-in % [1 0] [:name] "Box")
+                           #(tg/assoc-fx-in % [0 3] [:active?] false)
                            #(assoc-in % [:chains :projector-effects :p1 :items 0 :enabled?] false)]))
         "a cue's name, a cell's switch: no; its own chain: yes")
     (is (= [] (fx/sub-ctx (context s) projector-subs/projector-effect-chain :p2)) "a projector without a chain")))

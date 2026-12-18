@@ -8,6 +8,7 @@
    [laser-show.events.handlers :as handlers]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
+   [laser-show.test-support.grid :as tg]
    [laser-show.test-support.vibe-starter :as vibe-starter]))
 
 (def cue-chain {:name "Intro"
@@ -18,13 +19,13 @@
 
 (def base-state
   (-> (domains/build-initial-state)
-      (assoc-in [:chains :cue-chains] {[0 0] cue-chain
-                                       [1 0] {:items [{:type :preset :preset-id :line}]}})
-      (assoc-in [:chains :effect-chains] {[0 0] {:name "FX"
-                                                 :active? true
-                                                 :items [{:type :effect :effect-id :scale}
-                                                         {:type :effect :effect-id :rotate}]}})
-      (assoc-in [:playback :active-cues] {[0 0] {:run #uuid "00000000-0000-0000-0000-000000000001"}})
+      (tg/set-cues {[0 0] cue-chain
+                    [1 0] {:items [{:type :preset :preset-id :line}]}})
+      (tg/set-fxs {[0 0] {:name "FX"
+                          :active? true
+                          :items [{:type :effect :effect-id :scale}
+                                  {:type :effect :effect-id :rotate}]}})
+      (assoc-in [:playback :active-cues] {(tg/ck 0 0) {:run #uuid "00000000-0000-0000-0000-000000000001"}})
       (assoc-in [:grid :selected-cell] [0 0])))
 
 (defn context [s]

@@ -18,6 +18,7 @@
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.presets :as presets]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
@@ -112,8 +113,8 @@
 (defn- tick
   []
   (state/init-state! (-> (domains/build-initial-state)
-                         (assoc-in [:chains :cue-chains] (into {} (for [col (range 4)] [[col 0] (cue col)])))
-                         (assoc-in [:chains :effect-chains] {[0 3] {:name "FX set" :active? true :items four-effects}})
+                         (tg/set-cues (into {} (for [col (range 4)] [[col 0] (cue col)])))
+                         (tg/set-fxs {[0 3] {:name "FX set" :active? true :items four-effects}})
                          (assoc-in [:timing :bpm] 120.0)))
   (show-time/reset-runtime!)
   (output-errors/clear!)
@@ -213,12 +214,12 @@
      :loop {:enabled? true :start 0.0 :duration 64.0}
      :tracks [{:id track :type :track :name "Track" :collapsed? false}]
      :items (into [(assoc (get-in (cue 0) [:items 0]) :track-id track :timeline/start 0.0 :timeline/duration 64.0)
-                   {:id (java.util.UUID. 7 3) :type :fx :name "Punch" :fx/cell [1 1] :fx/beat-offset 0.0 :track-id track
+                   {:id (java.util.UUID. 7 3) :type :fx :name "Punch" :fx/cell (tg/fk 1 1) :fx/beat-offset 0.0 :track-id track
                     :effects [(effect 7 :scale {:x-scale {:type :envelope :active? true :source :hit :min 1.0 :max 1.25
                                                           :attack 0.0 :release 0.5 :curve :exp :hold? false}
                                                 :y-scale 1.0})]
                     :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
-                   {:id (java.util.UUID. 7 4) :type :fx :name "Hue" :fx/cell [2 1] :fx/beat-offset 0.0 :track-id track
+                   {:id (java.util.UUID. 7 4) :type :fx :name "Hue" :fx/cell (tg/fk 2 1) :fx/beat-offset 0.0 :track-id track
                     :effects [(effect 8 :hue-shift {:degrees 30.0})]
                     :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
                    {:id (java.util.UUID. 7 5) :type :automation :name "Intensity" :slot :slider-1 :track-id track
@@ -235,8 +236,8 @@
   []
   (state/init-state! (-> (domains/build-initial-state)
                          (assoc-in [:chains :shows plain-show-id] (replay-show))
-                         (assoc-in [:chains :effect-chains] {[0 3] {:name "FX set" :active? true :items four-effects}})
-                         (assoc-in [:vibe-runtime :fx-on] [[0 3]])
+                         (tg/set-fxs {[0 3] {:name "FX set" :active? true :items four-effects}})
+                         (assoc-in [:vibe-runtime :fx-on] [(tg/fk 0 3)])
                          (assoc-in [:timing :bpm] 120.0)))
   (show-time/reset-runtime!)
   (output-errors/clear!)
@@ -263,22 +264,22 @@
         k [:show plain-show-id]
         hit-run (java.util.UUID. 6 1)
         session {:id (java.util.UUID. 6 2) :show-id plain-show-id :key k :run (java.util.UUID. 6 3) :mode :replace
-                 :routes {:hit #{track} :fader-1 #{track}} :start {:t 0 :mode :playing} :live {hit-run [0 0]}
-                 :open {} :open-press {} :next-pass 1 :seq0 1 :master-cell [0 3]}
+                 :routes {:hit #{track} :fader-1 #{track}} :start {:t 0 :mode :playing} :live {hit-run (tg/ck 0 0)}
+                 :open {} :open-press {} :next-pass 1 :seq0 1 :master-cell (tg/fk 0 3)}
         fader-key [:midi 0 1]
         report {:event/type :recording/pass-ended :session (:id session) :show-id plain-show-id :pass 1
                 :span [0.0 16.0] :ended :wrap :last? false :loop? false :offsets {} :samples {}
                 :stamps (into {} (map (fn [i] [i (* 0.016 i)])) (range 1000))}]
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc-in [:chains :shows plain-show-id] show)
-                           (assoc-in [:chains :cue-chains [0 0]] (cue 0))
-                           (assoc-in [:chains :effect-chains [0 3]] {:name "Master" :active? true :items []})
+                           (tg/with-cue [0 0] (cue 0))
+                           (tg/with-fx [0 3] {:name "Master" :active? true :items []})
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:config :input :macro-map] {fader-key :slider-1})
                            (assoc-in [:playback :active-cues] {k {:run (:run session) :timeline? true :start-beat 0.0}
-                                                               [0 0] {:run hit-run}})
+                                                               (tg/ck 0 0) {:run hit-run}})
                            (assoc-in [:playback :playing?] true)
-                           (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run hit-run :mode :decay})
+                           (assoc-in [:vibe-runtime :voices :hit] {:cell (tg/ck 0 0) :run hit-run :mode :decay})
                            (assoc-in [:recording :session] session)
                            (assoc-in [:recording :log] [])))
     (show-time/reset-runtime!)
@@ -386,7 +387,7 @@
 (defn- tick-ilda []
   (let [{:keys [file]} (scorecard-ghost)]
     (state/init-state! (-> (domains/build-initial-state)
-                           (assoc-in [:chains :cue-chains] {[0 0] {:items [{:id (java.util.UUID. 5 1) :type :preset :preset-id :ilda
+                           (tg/set-cues {[0 0] {:items [{:id (java.util.UUID. 5 1) :type :preset :preset-id :ilda
                                                                             :enabled? true :effects []
                                                                             :params {:file file :playback :loop :timing :fps :fps 30.0}}]}})
                            (assoc-in [:timing :bpm] 120.0)))

@@ -86,7 +86,7 @@
       #{}
       (let [groups (library/audience-groups state)]
         (into #{}
-              (keep #(when (library/audience-cue? state (or (get-in % [:recorded :cell]) [0 0]) {:items [%]} groups) (:id %)))
+              (keep #(when (library/audience-cue? state (get-in % [:recorded :cell]) {:items [%]} groups) (:id %)))
               clips)))))
 
 (defn automated-params

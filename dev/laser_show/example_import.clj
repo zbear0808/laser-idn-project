@@ -107,14 +107,27 @@
       (throw (ex-info (str id " names two cues alike: " (vec twice)) {:id id})))
     named))
 
+(defn- slot-cells
+  [contents]
+  (let [cells (get-in contents ["content.edn" :chains :effect-chains])]
+    (into {} (keep (fn [[slot id]] (some->> (get cells id) (vector slot))))
+          (get-in contents ["project-metadata.edn" :grid :effects]))))
+
+(defn- slot-cues
+  [contents]
+  (let [cues (get-in contents ["content.edn" :chains :cue-chains])]
+    (into {} (keep (fn [[slot id]] (some->> (get cues id) (vector slot))))
+          (get-in contents ["project-metadata.edn" :grid :cues]))))
+
 (defn- example-contents
   [id contents]
   (let [cues (get-in contents ["content.edn" :chains :cue-chains])
         groups (into #{} (keep :target) (mapcat :items (vals cues)))
-        current (get-in (examples/read-example id) ["content.edn" :chains :cue-chains])]
+        current (slot-cues (examples/read-example id))]
     (-> contents
         (assoc-in ["content.edn" :chains :cue-chains] (named-cues id cues current))
-        (update-in ["hardware.edn" :zone-groups] #(apply dissoc % groups)))))
+        (update-in ["hardware.edn" :zone-groups] #(apply dissoc % groups))
+        default-show/with-slot-ids)))
 
 (defn import!
   "Export each example in pages from the converter's project of it in dir, its cues named by
@@ -131,8 +144,12 @@
   []
   (let [shown (persistent/read-default-show)
         cues (into {} (for [[cell [id at]] default-cues]
-                        [cell (or (get-in (examples/read-example id) ["content.edn" :chains :cue-chains at])
-                                  (throw (ex-info (str "No cue at " id " " at) {:id id :cell at})))]))]
+                        [cell (or (get (slot-cues (examples/read-example id)) at)
+                                  (throw (ex-info (str "No cue at " id " " at) {:id id :cell at})))]))
+        effects (slot-cells shown)]
     (default-show/export! (persistent/default-show-state (domains/build-initial-state)
-                                                         (assoc-in shown ["content.edn" :chains :cue-chains] cues))
+                                                         (-> shown
+                                                             (assoc-in ["content.edn" :chains :cue-chains] cues)
+                                                             (assoc-in ["content.edn" :chains :effect-chains] effects)
+                                                             default-show/with-slot-ids))
                           default-show/dir)))

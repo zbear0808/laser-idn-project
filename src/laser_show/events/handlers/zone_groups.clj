@@ -12,6 +12,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]))
 
@@ -91,7 +92,7 @@
   [state cells]
   (let [shown (take 6 cells)
         label (fn [[col row :as cell]]
-                (let [cue-name (get-in state [:chains :cue-chains cell :name])]
+                (let [cue-name (:name (grid/chain-at state :cues cell))]
                   (str (u/cell-label col row) (when-not (str/blank? cue-name) (str " " cue-name)))))
         more (- (count cells) (count shown))]
     (str/join " · " (cond-> (mapv label shown)
@@ -118,8 +119,8 @@
   "[cues cells shows]: the sorted sets of grid cells, effect cells and show
    ids whose content names ref (routing.refs' cues-using and the rest)."
   [state ref]
-  [(refs/cues-using (get-in state [:chains :cue-chains]) ref)
-   (refs/effect-cells-using (get-in state [:chains :effect-chains]) ref)
+  [(refs/cues-using (get-in state [:chains :cue-chains]) (grid/layout state :cues) ref)
+   (refs/effect-cells-using (get-in state [:chains :effect-chains]) (grid/layout state :effects) ref)
    (refs/shows-using (get-in state [:chains :shows]) ref)])
 
 (defn pinned-text

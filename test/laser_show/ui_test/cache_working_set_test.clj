@@ -9,6 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.subscription-cache :as subscription-cache]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
@@ -53,5 +54,5 @@
               (is (< 500 n) "the Grid's and both editors' views and subscriptions")
               (is (<= (* 2 n) subscription-cache/generation-size) (str n " entries"))))
           (testing "another cell's rename: only that cell's views run"
-            (let [descs (render! assoc-in [:chains :cue-chains [3 0] :name] "Renamed")]
+            (let [descs (render! tg/assoc-cue-in [3 0] [:name] "Renamed")]
               (is (= #{[3 0]} (into #{} (map (juxt :col :row)) descs))))))))))

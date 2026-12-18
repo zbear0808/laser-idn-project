@@ -1,82 +1,76 @@
 (ns laser-show.events.handlers.effects
   "Effects grid cell events (:effects/*): toggle, clear, copy, paste and
    move a cell, make an empty one a tap reaction, and effect files
-   (state.cell-file): a cell saved to one, one loaded into a cell, off.
-   Effect-level edits are :chain/* events with {:domain :effect-chains}."
+   (state.cell-file): a cell saved to one, one loaded into a cell, off. A
+   cell is placed by state.grid; effect-level edits are :chain/* events with
+   {:domain :effect-chains} and the cell's id."
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.common.notice :as notice]
-           [laser-show.events.helpers :as h]
            [laser-show.common.timing :as timing]
+           [laser-show.events.helpers :as h]
            [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
            [laser-show.state.extractors :as ex]
-           [laser-show.vibes.reactions :as reactions]
-           [laser-show.vibes.refs :as refs]))
+           [laser-show.state.grid :as grid]
+           [laser-show.vibes.reactions :as reactions]))
+
+(defn- toggled
+  [state k explicit]
+  (if-let [cell (grid/chain state k)]
+    (assoc-in state (grid/path k :active?) (if (some? explicit) explicit (not (:active? cell false))))
+    state))
 
 (defn- handle-effects-toggle-cell
   [{:keys [col row state] :as event}]
-  (let [explicit-value (get event :fx/event)
-        cell (get-in state [:chains :effect-chains [col row]])
-        current-active (:active? cell false)
-        new-active (if (some? explicit-value)
-                     explicit-value
-                     (not current-active))]
-    (if (nil? cell)
-      {:state (assoc-in state [:effects :selected-cell] [col row])}
-      {:state (-> state
-                  (assoc-in [:chains :effect-chains [col row] :active?] new-active)
-                  (assoc-in [:effects :selected-cell] [col row]))})))
+  (let [k (grid/key-at state :effects [col row])]
+    {:state (-> (cond-> state k (toggled k (get event :fx/event)))
+                (assoc-in [:effects :selected-cell] [col row]))}))
+
+(defn- handle-effects-toggle-key
+  [{:keys [key state] :as event}]
+  (if (and (grid/fx-key? key) (grid/chain state key))
+    {:state (toggled state key (get event :fx/event))}
+    {}))
 
 (defn- handle-effects-clear-cell
   [{:keys [col row state]}]
-  {:state (-> state
-              (update-in [:chains :effect-chains] dissoc [col row])
-              (update-in [:config :input :trigger-map] refs/remove-trigger-targets [col row] :trigger-effect)
-              (refs/remove-fx [col row]))})
+  {:state (grid/delete state :effects [col row])})
 
 (defn- handle-effects-copy-cell
   [{:keys [col row state] :as event}]
-  (h/handle-copy-to-clipboard state
-                              [:chains :effect-chains [col row]]
-                              :effects-cell
-                              (timing/current-time-ms event)))
+  (if-let [k (grid/key-at state :effects [col row])]
+    (h/handle-copy-to-clipboard state (grid/path k) :effects-cell (timing/current-time-ms event))
+    {:state state}))
 
 (defn- handle-effects-paste-cell
   [{:keys [col row] :as event}]
   (h/with-clipboard event
     (fn [state clip]
       (when (clipboard/accepts? clip :effects-cell)
-        {:state (assoc-in state [:chains :effect-chains [col row]]
-                          (chains/fresh-ids (clipboard/payload clip :effects-cell)))}))))
+        {:state (first (grid/put state :effects [col row]
+                                 (chains/fresh-ids (clipboard/payload clip :effects-cell))))}))))
 
 (defn- handle-effects-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
-  (let [cell-data (get-in state [:chains :effect-chains [from-col from-row]])]
-    (if (:has-content? (chains/stored-effect-content (:items cell-data)))
-      {:state (-> state
-                  (update-in [:chains :effect-chains] dissoc [from-col from-row])
-                  (assoc-in [:chains :effect-chains [to-col to-row]] cell-data)
-                  (update-in [:config :input :trigger-map]
-                             refs/move-trigger-targets [from-col from-row] [to-col to-row] :trigger-effect)
-                  (refs/move-fx [from-col from-row] [to-col to-row]))}
-      {:state state})))
+  (if (:has-content? (chains/stored-effect-content (:items (grid/chain-at state :effects [from-col from-row]))))
+    {:state (grid/move state :effects [from-col from-row] [to-col to-row])}
+    {:state state}))
 
 (defn- handle-effects-new-reaction
   [{:keys [col row kind state]}]
-  (if-let [cell (and (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
+  (if-let [cell (and (not (:has-content? (chains/stored-effect-content (:items (grid/chain-at state :effects [col row])))))
                      (reactions/reaction-cell kind nil))]
-    {:state (-> state
-                (assoc-in [:chains :effect-chains [col row]]
-                          (-> cell
-                              (update :items #(mapv chains/ensure-item-fields %))
-                              (assoc :active? (not= :flash-fx (:into (reactions/template kind))))))
+    {:state (-> (first (grid/put state :effects [col row]
+                                 (-> cell
+                                     (update :items #(mapv chains/ensure-item-fields %))
+                                     (assoc :active? (not= :flash-fx (:into (reactions/template kind)))))))
                 (assoc-in [:effects :selected-cell] [col row]))}
     {:state state}))
 
 (defn- effects-content?
   [state col row]
-  (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
+  (:has-content? (chains/stored-effect-content (:items (grid/chain-at state :effects [col row])))))
 
 (defn- save-effects
   [state col row folder]
@@ -84,7 +78,7 @@
     {:state state
      :cell-file/write {:kind :effect
                        :folder folder
-                       :cell (get-in state [:chains :effect-chains [col row]])
+                       :cell (grid/chain-at state :effects [col row])
                        :on-result {:event/type :browser/file-saved}}}
     {:state state}))
 
@@ -102,11 +96,11 @@
 
 (defn- loaded
   [state col row cell]
-  (assoc-in state [:chains :effect-chains [col row]] (assoc (chains/fresh-ids cell) :active? false)))
+  (first (grid/put state :effects [col row] (assoc (chains/fresh-ids cell) :active? false))))
 
 (defn- handle-effects-drop-file
   [{:keys [col row path kind example-cell state]}]
-  (if (and (string? path) (nat-int? col) (nat-int? row))
+  (if (and (string? path) (grid/slot? [col row]))
     (case kind
       :effect {:state state
                :cell-file/read {:kind :effect
@@ -123,46 +117,40 @@
   (cond
     (not (h/same-document? state event)) {:state state}
     (string? error) (notice/show-notice state error :error)
-    (map? cell) {:state (loaded state col row cell)}
+    (and (map? cell) (grid/slot? [col row])) {:state (loaded state col row cell)}
     :else {:state state}))
 
 (defn- handle-effect-chain-open-editor
   [{:keys [col row state]}]
-  {:state (-> state
-              (update-in [:ui :dialogs :effect-chain-editor] merge
-                         {:open? true
-                          :col col
-                          :row row
-                          :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
-                          :editing-name? false}))
-   :dispatch {:event/type :list/auto-select-single-item
-              :component-id [:effect-chain col row]
-              :items-path [:chains :effect-chains [col row] :items]}})
+  (let [[state k] (grid/ensure-at state :effects [col row])]
+    {:state (update-in state [:ui :dialogs :effect-chain-editor] merge
+                       {:open? true
+                        :cell (grid/key-id k)
+                        :col col
+                        :row row
+                        :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
+                        :editing-name? false})
+     :dispatch {:event/type :list/auto-select-single-item
+                :component-id [:effect-chain col row]
+                :items-path (grid/path k :items)}}))
 
 (defn- handle-effect-chain-set-name
   [{:keys [col row name state]}]
-  (let [name-path [:chains :effect-chains [col row] :name]]
+  (let [[state k] (grid/ensure-at state :effects [col row])]
     {:state (-> state
-                (assoc-in name-path (when (seq name) name))
+                (assoc-in (grid/path k :name) (when (seq name) name))
                 (assoc-in [:ui :dialogs :effect-chain-editor :editing-name?] false))}))
 
 (defn- handle-effect-chain-add-effect-from-bank
   [{:keys [col row item-id state]}]
   (if-let [params-map (effects/get-default-params item-id)]
     (let [new-effect (chains/ensure-item-fields {:effect-id item-id
-                                            :params params-map})
-          new-effect-id (:id new-effect)
-          ensure-cell (fn [s]
-                        (if (get-in s [:chains :effect-chains [col row]])
-                          s
-                          (assoc-in s [:chains :effect-chains [col row]] {:items [] :active? false})))
-          state-with-cell (ensure-cell state)
-          current-effects (get-in state-with-cell [:chains :effect-chains [col row] :items] [])]
-      {:state (-> state-with-cell
-                  (assoc-in [:chains :effect-chains [col row] :items] (conj current-effects new-effect)))
+                                                 :params params-map})
+          [state k] (grid/ensure-at state :effects [col row])]
+      {:state (update-in state (grid/path k :items) (fnil conj []) new-effect)
        :dispatch {:event/type :list/select-item
                   :component-id [:effect-chain col row]
-                  :item-id new-effect-id
+                  :item-id (:id new-effect)
                   :mode :single}})
     {:state state}))
 
@@ -171,6 +159,7 @@
   [{:keys [event/type] :as event}]
   (case type
     :effects/toggle-cell (handle-effects-toggle-cell event)
+    :effects/toggle-key (handle-effects-toggle-key event)
     :effects/clear-cell (handle-effects-clear-cell event)
     :effects/copy-cell (handle-effects-copy-cell event)
     :effects/paste-cell (handle-effects-paste-cell event)
@@ -180,10 +169,10 @@
     :effects/save-file (handle-effects-save-file event)
     :effects/drop-file (handle-effects-drop-file event)
     :effects/file-read (handle-effects-file-read event)
-    
+
     :effect-chain/open-editor (handle-effect-chain-open-editor event)
     :effect-chain/set-name (handle-effect-chain-set-name event)
-    
+
     :effect-chain/add-effect-from-bank (handle-effect-chain-add-effect-from-bank event)
-    
+
     {}))

@@ -9,6 +9,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
@@ -43,12 +44,12 @@
       (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-      (assoc-in [:chains :cue-chains [0 1]] (assoc shape :name "Pad"))
-      (assoc-in [:chains :cue-chains [1 1]] (assoc shape :name "Wash"))
-      (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
+      (tg/with-cue [0 1] (assoc shape :name "Pad"))
+      (tg/with-cue [1 1] (assoc shape :name "Wash"))
+      (tg/assoc-cue-in [2 0] [:target] :auto/left)
       (assoc-in [:grid :column-targets 0] :auto/right)
-      (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
-      (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
+      (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1))
+      (assoc-in [:config :vibes :library :vibe-2 :bed] (tg/ck 1 1))
       (assoc-in [:chains :shows s1] (model/normalize-timeline-cue show))
       (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id s1})
       (assoc-in [:recording :armed s1] #{t-hit t-vibe})))
@@ -80,13 +81,14 @@
 (deftest hit-press-logs-press-and-voice-test
   (let [s (a-press (a-recording (a-world)) :hit 100550)
         [press start] (a-log s)
-        cell (:cell start)]
+        cell (:cell start)
+        slot (tg/->slot cell)]
     (is (= [[3 :press] [4 :voice-start]] (kinds s)))
     (is (= {:seq 3 :t 100550 :kind :press :role :hit :src :input :vibe :vibe-1} press))
     (is (= {:seq 4 :t 100550 :kind :voice-start :voice :hit :role :hit :mode :decay :vibe :vibe-1 :cause 3}
            (select-keys start [:seq :t :kind :voice :role :mode :vibe :cause])))
-    (is (identical? (get-in s [:chains :cue-chains cell]) (:cue start)) "the cue, a reference")
-    (is (= (if (= [2 0] cell) :auto/left (if (zero? (first cell)) :auto/right :all)) (:target start))
+    (is (identical? (get-in s (tg/cue-path s cell)) (:cue start)) "the cue, a reference")
+    (is (= (if (= [2 0] slot) :auto/left (if (zero? (first slot)) :auto/right :all)) (:target start))
         "its resolved target: its own, else its column's, else :all")
     (is (= cell (get-in s [:recording :session :live (:run start)])) "the session's open voices")
     (testing "without a session the press goes to Capture's always-on log (R2), and the session is still none"
@@ -112,7 +114,7 @@
         [change end start] (a-log s)]
     (is (= {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad} (select-keys change [:kind :to :from :src :pulse?])))
     (is (= :voice-end (:kind end)) "the old bed")
-    (is (= {:kind :voice-start :voice :bed :role :vibe :cell [1 1] :cause (:seq change)}
+    (is (= {:kind :voice-start :voice :bed :role :vibe :cell (tg/ck 1 1) :cause (:seq change)}
            (select-keys start [:kind :voice :role :cell :cause])))
     (is (= 101400 (:t change)) "a VIBE key's press makes no entry; its change does")))
 
@@ -203,13 +205,13 @@
 (defn- look-cause-world
   []
   (-> (a-fresh-world)
-      (assoc-in [:chains :effect-chains [0 3]] {:name "Scale" :items [{:effect-id :scale}] :active? false})
-      (assoc-in [:chains :effect-chains [1 3]] {:name "Hue" :items [{:effect-id :hue-shift}] :active? false})
-      (assoc-in [:chains :effect-chains [2 3]] {:name "Strobe" :items [{:effect-id :intensity}] :active? false})
-      (assoc-in [:chains :effect-chains [3 3]] {:name "Spin" :items [{:effect-id :rotation}] :active? false})
-      (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])
-      (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [[2 3]])
-      (assoc-in [:config :vibes :library :vibe-2 :fx] [[0 3]])
+      (tg/with-fx [0 3] {:name "Scale" :items [{:effect-id :scale}] :active? false})
+      (tg/with-fx [1 3] {:name "Hue" :items [{:effect-id :hue-shift}] :active? false})
+      (tg/with-fx [2 3] {:name "Strobe" :items [{:effect-id :intensity}] :active? false})
+      (tg/with-fx [3 3] {:name "Spin" :items [{:effect-id :rotation}] :active? false})
+      (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 1 3)])
+      (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [(tg/fk 2 3)])
+      (assoc-in [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
       (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:vibe :fx})))
 
 (defn- look-logged
@@ -225,43 +227,43 @@
         rec (a-recording w)
         flash-held (a-press rec :flash 100500)]
     (testing "the look set when Record starts, each cell with its chain then"
-      (is (= {[1 3] {:by :set :chain (get-in w [:chains :effect-chains [1 3]]) :vibe :vibe-1 :vibe-name "Shapes"}}
+      (is (= {(tg/fk 1 3) {:by :set :chain (get-in w (tg/fx-path w [1 3])) :label "D2" :vibe :vibe-1 :vibe-name "Shapes"}}
              (get-in rec [:recording :session :look]))))
     (testing "what switches a look cell on or off, each entry naming the vibe the event left current"
       (doseq [[cause state event expected]
               [["HIT, which makes the first vibe current" (a-recording (look-cause-world))
                 {:event/type :vibe/press :role :hit :input-time 100500}
-                [[:fx-on [1 3] :set :vibe-1 "Shapes" :press]]]
+                [[:fx-on (tg/fk 1 3) :set :vibe-1 "Shapes" :press]]]
                ["FLASH held" rec {:event/type :vibe/press :role :flash :input-time 100500}
-                [[:fx-on [2 3] :flash :vibe-1 "Shapes" :press]]]
+                [[:fx-on (tg/fk 2 3) :flash :vibe-1 "Shapes" :press]]]
                ["FLASH let go" flash-held {:event/type :vibe/release :role :flash :input-time 100700}
-                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+                [[:fx-off (tg/fk 2 3) nil :vibe-1 "Shapes" :release]]]
                ["VIBE" (a-run rec {:event/type :vibe/press :role :vibe} 101950) {:event/type :vibe/release :role :vibe}
-                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-2 "Lines" :vibe-change] [:fx-on (tg/fk 0 3) :set :vibe-2 "Lines" :vibe-change]]]
                ["select" rec {:event/type :vibe/select :vibe :vibe-2}
-                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-2 "Lines" :vibe-change] [:fx-on (tg/fk 0 3) :set :vibe-2 "Lines" :vibe-change]]]
                ["auto-advance" (update rec :vibe-runtime assoc :rotation :armed :auto? true)
                 {:event/type :vibe/advance :reason :flash :from :vibe-1}
-                [[:fx-off [1 3] nil :vibe-2 "Lines" :vibe-change] [:fx-on [0 3] :set :vibe-2 "Lines" :vibe-change]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-2 "Lines" :vibe-change] [:fx-on (tg/fk 0 3) :set :vibe-2 "Lines" :vibe-change]]]
                ["release-all" flash-held {:event/type :vibe/release-all}
-                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
+                [[:fx-off (tg/fk 2 3) nil :vibe-1 "Shapes" :release]]]
                ["the watchdog" flash-held
                 {:event/type :vibe/release :role :flash :reason :watchdog :pulse (get-in flash-held [:playback :pulses :flash :id])}
-                [[:fx-off [2 3] nil :vibe-1 "Shapes" :release]]]
-               ["reconcile, after an edit of the vibe's FX set" rec {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell [3 3]}
-                [[:fx-on [3 3] :set :vibe-1 "Shapes" :self]]]
+                [[:fx-off (tg/fk 2 3) nil :vibe-1 "Shapes" :release]]]
+               ["reconcile, after an edit of the vibe's FX set" rec {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell (tg/fk 3 3)}
+                [[:fx-on (tg/fk 3 3) :set :vibe-1 "Shapes" :self]]]
                [":effects/toggle-cell off" rec {:event/type :effects/toggle-cell :col 1 :row 3}
-                [[:fx-off [1 3] nil :vibe-1 "Shapes" :self]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-1 "Shapes" :self]]]
                [":effects/toggle-cell on again" (a-run rec {:event/type :effects/toggle-cell :col 1 :row 3} 101000)
                 {:event/type :effects/toggle-cell :col 1 :row 3}
-                [[:fx-on [1 3] :set :vibe-1 "Shapes" :self]]]
+                [[:fx-on (tg/fk 1 3) :set :vibe-1 "Shapes" :self]]]
                ["BLACKOUT, which holds the look" rec {:event/type :vibe/press :role :blackout} []]
                ["Play after BLACKOUT" (a-press rec :blackout 100000) {:event/type :transport/play} []]
                ["E-STOP" rec {:event/type :vibe/press :role :estop}
-                [[:fx-off [1 3] nil :vibe-1 "Shapes" :self]]]]]
+                [[:fx-off (tg/fk 1 3) nil :vibe-1 "Shapes" :self]]]]]
         (is (= expected (look-logged state event 102000)) cause))))
   (testing "without a route that takes :fx, no look entries"
-    (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [[0 3]])
+    (let [s (-> (a-recording (a-run (assoc-in (a-fresh-world) [:config :vibes :library :vibe-2 :fx] [(tg/fk 0 3)])
                                     {:event/type :vibe/select :vibe :vibe-1} 99000))
                 (a-run {:event/type :vibe/press :role :vibe} 101000)
                 (a-run {:event/type :vibe/release :role :vibe} 101050))]
@@ -301,9 +303,9 @@
 (defn- section-7-2
   []
   (let [w (a-world)
-        bed0 (recording/voice-entry w :bed {:cell [0 1] :run :r0})
-        hit (-> (recording/voice-entry w :hit {:cell [2 0] :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
-        bed2 (assoc (recording/voice-entry w :bed {:cell [1 1] :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
+        bed0 (recording/voice-entry w :bed {:cell (tg/ck 0 1) :run :r0})
+        hit (-> (recording/voice-entry w :hit {:cell (tg/ck 2 0) :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
+        bed2 (assoc (recording/voice-entry w :bed {:cell (tg/ck 1 1) :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
         bed3 (assoc bed2 :run :r3)
         sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace
               :routes {:hit #{t-hit} :vibe #{t-vibe} :blackout #{t-vibe}}
@@ -339,7 +341,7 @@
     (is (close? 1.036 (:timeline/duration v1)) "durations to 1e-9: 9.536 − 8.5")
     (is (= "Shapes · A3" (:name v1)) "an unnamed cell is named as the grid names it, u/cell-label")
     (is (= :auto/left (:target v1)))
-    (is (= {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
+    (is (= {:role :hit :voice :hit :cell (tg/ck 2 0) :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
     (is (= [:press 8.5] [(:type p1) (:timeline/start p1)]))
     (is (close? 0.12 (:timeline/duration p1)))
     (is (= {:src :input :vibe :vibe-1} (:press p1)))
@@ -456,7 +458,7 @@
               :ended :stop :last? true :stamps {} :offsets {}}
           busy (fn [state] (-> state
                                (assoc-in [:recording :session :open-press] {:hit {:src :input}})
-                               (assoc-in [:recording :session :open] {:r9 (recording/voice-entry state :bed {:cell [1 1] :run :r9})})))]
+                               (assoc-in [:recording :session :open] {:r9 (recording/voice-entry state :bed {:cell (tg/ck 1 1) :run :r9})})))]
       (testing "both tracks' takes came from pass 1 and end before 20: the pass reuses them"
         (let [two (:state (recording-takes/write-pass (busy one) r2))]
           (is (= ["Take 1"] (names two t-hit) (names two t-vibe)))
@@ -863,10 +865,10 @@
 
 (deftest fader-samples-test
   (let [w0 (-> (c-world (-> (a-world)
-                            (assoc-in [:chains :effect-chains [0 3]] {:items [] :active? false})
+                            (tg/with-fx [0 3] {:items [] :active? false})
                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :fader-1 :fader-2})))
                (c-record 8.0))
-        w0 (assoc-in w0 [:state :recording :session :master-cell] [0 3])
+        w0 (assoc-in w0 [:state :recording :session :master-cell] (tg/fk 0 3))
         step (fn [w faders] (let [now (+ (:now w) tick-ms)
                                   {:keys [runtime reports]} (show-time/step (:rt w) (:state w) {:wall-ms (+ now o-ms) :faders faders} now)]
                               (-> (assoc w :rt runtime :now now)

@@ -13,6 +13,7 @@
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.domains :as domains]
             [laser-show.state.examples :as examples]
+            [laser-show.state.grid :as grid]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.serialization :as ser])
   (:import [java.io File]))
@@ -143,7 +144,10 @@
   []
   (let [index (edn/read-string (slurp (io/file effects-dir "index.edn")))
         state (persistent/default-show-state (domains/build-initial-state) (persistent/read-default-show))
-        master (get-in state [:chains :effect-chains [0 3]])
+        master (grid/chain-at state :effects [0 3])
         cells (assoc (into {} (map (fn [[at [bank name]]] [at (example-cell index bank name)])) default-effects)
                      [0 3] master)]
-    (default-show/export! (assoc-in state [:chains :effect-chains] cells) default-show/dir)))
+    (default-show/export! (-> state
+                              (assoc-in [:chains :effect-chains] (into {} (map (fn [[at cell]] [(default-show/slot-id :effects at) cell])) cells))
+                              (assoc-in [:grid :effects] (into {} (map (fn [[at]] [at (default-show/slot-id :effects at)])) cells)))
+                          default-show/dir)))
