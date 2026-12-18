@@ -145,7 +145,7 @@ There's no notice when `:notes` is empty.
 ;; a cue file: Club.edn with :ilda-files {"9f2c…" "club.svg.ild"} (cue_file.clj:45 ilda-stem), and club.svg.ild beside it
 ```
 
-**Would a build before it misread it?** No (file-format-versions §9.1, `plans/2026-12-13-file-format-versions/00-plan.md:166-167`). It's an ILDA clip and an `ilda/` member, exactly as today.
+**Would a build before it misread it?** No (file-format-versions §9.1, `plans/2026-12-13-file-format-versions/00-plan.md@6770f13d:166-167`). It's an ILDA clip and an `ilda/` member, exactly as today.
 
 ## 3. Text fonts (P2)
 
