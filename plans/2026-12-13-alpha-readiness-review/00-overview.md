@@ -1,6 +1,6 @@
 # Alpha-readiness review: overview
 
-**Status:** Review (2026-12-13): waves 1–2 landed (`f770308f`, `35ca7e51`); wave 3 (grid-addressing P0–P3, file-format-versions P3–P5) is built on the unmerged `alpha/integration3`   **Last verified against:** 5ad5a88d
+**Status:** Review (2026-12-13): waves 1–2 landed (`f770308f`, `35ca7e51`); wave 3 landed in `6770f13d` (grid-addressing P0–P2; file-format-versions P3–P5 without the add-on API version; grid P3 and file-format P1, P2, P6 dropped; both plans done and deleted)   **Last verified against:** 5ad5a88d
 
 The owner asked what limits a first public alpha. Seven read-only reviewers each took one view (brief: `brief.md`). This review had no separate check round, so a finding marked *Ran* was reproduced by its reviewer and one marked *Read* comes only from reading the code.
 

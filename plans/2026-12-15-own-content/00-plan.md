@@ -28,7 +28,7 @@ Phases. Each ships alone.
 
 Read first: `animation/ilda.clj`, `state/ilda_files.clj`, `animation/text.clj`, then §1.
 
-**Work in flight.** P1 drops an SVG onto a cell through the existing `:grid/ilda-dropped` (`events/handlers/grid.clj:184`), so when grid-addressing (`plans/2026-12-13-grid-addressing`) moves cells to ids, this follows it with no extra change. No new saved reference to a cue is added. file-format-versions (`plans/2026-12-13-file-format-versions`, P1 not built): P1 changes no saved file, and P2's `:font` is a key a build before it can ignore (contract §3). scanner-tuning (BG-1, `plans/2026-12-15-scanner-tuning`) would add corner dwell on output. Imported logos would gain it with no change here, as Text would.
+**Work in flight.** P1 drops an SVG onto a cell through the existing `:grid/ilda-dropped` (`events/handlers/grid.clj:184`), so when grid-addressing (`plans/2026-12-13-grid-addressing@6770f13d`) moves cells to ids, this follows it with no extra change. No new saved reference to a cue is added. file-format-versions (`plans/2026-12-13-file-format-versions@6770f13d`, P1 not built): P1 changes no saved file, and P2's `:font` is a key a build before it can ignore (contract §3). scanner-tuning (BG-1, `plans/2026-12-15-scanner-tuning`) would add corner dwell on output. Imported logos would gain it with no change here, as Text would.
 
 **Is the gap reproducible today?** Only outside the app: convert the SVG to `.ild` in another tool, then import it. Text can't draw accents or Greek or Cyrillic at all, and the fold runs when you type (`events/handlers/chain/params.clj:184`), so what you typed is lost.
 

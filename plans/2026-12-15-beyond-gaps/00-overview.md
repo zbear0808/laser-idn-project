@@ -1,6 +1,6 @@
 # BEYOND 5.8 feature gaps: what the app can't do, and the plan for each
 
-**Status:** Review (2026-12-15): wave 1 landed (`7755af57`); BG-1 P2 needs ST-1's safety yes, BG-3 P5–P6 need Q6 and Q7, BG-4 S5 is unblocked, BG-7 waits on grid-addressing P1   **Last verified against:** 5ad5a88d
+**Status:** Review (2026-12-15): wave 1 landed (`7755af57`); BG-1 P2 needs ST-1's safety yes, BG-3 P5–P6 need Q6 and Q7, BG-4 S5 is unblocked, BG-7 is unblocked (grid-addressing landed, `6770f13d`)   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** alpha-readiness 04 F1, F4, F9, F10, F11, F12; ux-review 04 (no exclusive cells, `plans/2026-12-03-ux-review/04-live-operation.md:187`); improvement-review 03 #17 (Corner Pin is bilinear)
 
 ## Start here
@@ -39,7 +39,7 @@ Each plan has its own owner questions. These are the places where two of them, o
 - **`animation/effects/shape.clj`:** BG-4 S1 adds Reveal and BG-3 P2 changes Corner Pin. They touch different functions.
 - **`views/components/preset_bank.clj`:** BG-5 adds an Abstract tab and BG-6 P1 renames the ILDA import button. Trivial merge.
 - **Modulator configs:** BG-4 S3 puts knobs in a modulator's Min and Max. param-automation P8's planned `modulated-config` skips a config whose `:min` and `:max` aren't both numbers, so whichever lands second fixes it.
-- **Grid cues:** BG-7 waits for grid-addressing P1 (cue ids) and estop-and-blackout S2 (`let-go-all`, `:resume?`).
+- **Grid cues:** BG-7's prerequisites, grid-addressing P1 (cue ids, `6770f13d`) and estop-and-blackout S2 (`dce04a40`), are on master.
 - **Text:** BG-6 P2 adds fonts. halve-review Q04-9, still open, would delete the Text preset, and taking its ★ removes BG-6 P2.
 
 ### A suggested order

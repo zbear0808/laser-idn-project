@@ -1,7 +1,7 @@
 # One at a time: a grid column that plays one cue
 
-**Status:** Ready (owner: all ★, 2026-12-15; waits for grid-addressing P1 on master)   **Last verified against:** 113fbdec
-**Depends on:** 2026-12-13-grid-addressing/P1   **Supersedes:** none   **Related findings:** beyond-gaps BG-7; ux-review 04 LV-11 (`plans/2026-12-03-ux-review/04-live-operation.md:185-189`), its feature 3 sketch (`:263-264`) and Q6 (`:327`)
+**Status:** Ready (owner: all ★, 2026-12-15; unblocked: grid-addressing P1 landed in `6770f13d`, estop-and-blackout in `dce04a40`)   **Last verified against:** 113fbdec (start path re-check due: grid-addressing moved the cue keys)
+**Depends on:** none (grid-addressing P1 is on master, `6770f13d`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-7; ux-review 04 LV-11 (`plans/2026-12-03-ux-review/04-live-operation.md:185-189`), its feature 3 sketch (`:263-264`) and Q6 (`:327`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen rows and EDN are in [01-contract.md](01-contract.md).
 
@@ -14,7 +14,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 - **This app's version.** A column can be set to **One at a time**, from the column number's menu, where its target is set. A press on a cue in that column then stops every other cue in that column, in the same event that starts the pressed one. The show clock's next frame draws the new cue and not the old one, so there's no gap and no doubled frame. With a column target (column 1 → Left), it's also "one cue on Left at a time".
 - **Tier 2:** a new saved key in the show (the `[:grid]` row of `project-metadata.edn`, `persistent-state-mapping`), and it changes what a start does to held cues under BLACKOUT and E-STOP (tier 2 item 5). It only ever stops cues. It never lights one.
 - **Phases:** P0 pins today's layering. P1 is the rule, the saved switch, Show Lock, undo, Save and Open. P2 is the menu item and the header's mark. P3 exists only if Q4 isn't ★.
-- **Next is** the owner's answers below. Then P0–P2 in order, by one agent, once grid-addressing P1 and estop-and-blackout S2 are on master: both change the start path this plan hooks (`grid.clj`, `cue_timing.clj`).
+- **Next is** P0–P2 in order, by one agent. Both prerequisites are on master (grid-addressing `6770f13d`, estop-and-blackout `dce04a40`), so first re-read the start path this plan hooks (`grid.clj`, `cue_timing.clj`) and refresh §1's citations.
 
 ### Questions for the owner (rule 13)
 
@@ -190,7 +190,7 @@ The fixture: column 2 (on screen "3") is one at a time. A3 = `[2 0]` holds `#a` 
 - **A toggle event** (`:grid/toggle-one-at-a-time`): rejected for a set that carries `:on?`, so a repeated queued map is harmless.
 - **The Effects grid**: effect cells switch on and off (`:effects/toggle-cell`) and stack by design; a One at a time effects column is a separate small plan.
 - **Pages**: none exist (grid-addressing G3). If they come, the column set is read per page, with no change to saved keys.
-- **Format**: a key an older build ignores (it plays the column layered) doesn't raise the file format (`plans/2026-12-13-file-format-versions/00-plan.md:167`).
+- **Format**: a key an older build ignores (it plays the column layered) doesn't raise the file format (`plans/2026-12-13-file-format-versions/00-plan.md@6770f13d:167`).
 - **Replace or refactor (rule 12): refactor in place.** `start-cue`, the handlers and the engine keep their shape. `press-cue` is one new entry used by two grid paths, and `let-go` is the body two existing fns already share.
 
 ## 10. Lanes and merge order

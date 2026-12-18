@@ -27,9 +27,9 @@ The owner answered all ★ (§11) and added: **every file we store is an EDN fil
 
 - **Reviews** (`review-correctness.md`, `review-quality.md`): fixed in `8a92d456`, except two deferred with reasons. The places/recent reader copy is gone instead: pinned folders are now `[:config :places]` in master's `settings.edn` (merge `d736bbcc`), so `state.places-file` and `places.edn` went. The third cell-key predicate (`extractors.clj` `rows-for`) is left: it's rewritten when P1 moves onto grid-addressing's layout (below).
 - **Owner, 2026-12-13, on the clash with `2026-12-13-grid-addressing` G3:** (b): the auto-growing grid replaces grid-addressing's size control.
-- **Where it stands:** grid-addressing P0–P3 is already built on `grid-addressing/p0-p3` and `grid-addressing/p2` (another session's alpha wave 3 lanes, being integrated in `alpha/integration3`). It keys cues by id with a layout `[:grid :cues] {[col row] id}` and adds the size control `:grid/set-size` that (b) replaces.
+- **Where it stands:** grid-addressing landed in `6770f13d` without its size control; the merge moved P1–P3 onto its layout (cell files and drops go through `state.grid/put`, the size follows the layout).
 
-Next is: once grid-addressing (built on the unmerged `alpha/integration3`) lands on master, move P1 onto its layout: the size follows the last placed slot (`[:grid :cues]` keys, not `[:chains :cue-chains]`), `:grid/set-size` and its control are deleted, and P2's handlers read and write cells through the layout (`state.grid`). P4 (inside other shows) after that.
+Next is P4 (browse into other shows' zips).
 
 ## 1. Current behaviour
 
