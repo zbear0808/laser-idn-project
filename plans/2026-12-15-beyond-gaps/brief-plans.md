@@ -29,9 +29,9 @@ Six planners each write one plan for a gap that a BEYOND 5.8 comparison found: s
 
 `scripts/lanes` (run from the worktree) lists them. The ones near these gaps:
 - **target-steps** (Ready, being built on `target-steps/p0-p1`, `p2`, `p3-p4`): zone patterns, the pattern pads and the step grid go. A cue's target becomes a list of groups it steps through. Plan: `/Users/zubair/Documents/github/laser-idn-worktrees/target-steps-plan/plans/2026-12-15-target-steps/00-plan.md`. Don't build on `:zone-pattern`.
-- **grid-addressing** (In progress on `grid-addressing/p2` and `alpha/integration3`): cues get stable ids, and the grid becomes a layout over them. `plans/2026-12-13-grid-addressing/00-plan.md`. New saved references to a cue should use its id, not `[col row]`.
+- **grid-addressing** (In progress on `grid-addressing/p2` and `alpha/integration3`): cues get stable ids, and the grid becomes a layout over them. `plans/2026-12-13-grid-addressing/00-plan.md@6770f13d`. New saved references to a cue should use its id, not `[col row]`.
 - **estop-and-blackout** (In progress, `../laser-idn-worktrees/estop-and-blackout-p1/plans/2026-12-15-estop-and-blackout/`): BLACKOUT is split into E-STOP and a plain BLACKOUT.
-- **file-format-versions** (In progress): saved files carry a format stamp. `plans/2026-12-13-file-format-versions/00-plan.md`.
+- **file-format-versions** (In progress): saved files carry a format stamp. `plans/2026-12-13-file-format-versions/00-plan.md@6770f13d`.
 - **param-automation** (In progress, P5–P8 planned): its P8 is modulation envelopes on clips. `plans/2026-12-04-param-automation/00-overview.md`.
 - **protocols** (In progress): DMX in and out, and MIDI/OSC feedback. `plans/2026-12-09-protocols/`.
 - On master at `113fbdec`: the Bend effect landed and Lens Distortion was deleted (`6ef250a3`).

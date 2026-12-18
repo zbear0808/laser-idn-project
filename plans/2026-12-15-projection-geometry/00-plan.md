@@ -391,7 +391,7 @@ Every phase looks at a contact sheet before and after (`laser-show.test-support.
 **Work in flight:**
 - **target-steps.** A cue's steps light groups, and groups can hold zones, so stepping across zones needs nothing here. P5 merges after target-steps P1 (`vibes/library.clj`). Nothing builds on `:zone-pattern`.
 - **grid-addressing.** Nothing here saves a cue reference.
-- **file-format-versions.** If the alpha has been tagged when P2 builds, a saved Corner Pin "given a new meaning" raises the rig file's format under that plan's rule (`plans/2026-12-13-file-format-versions/00-plan.md` § 9.1). Before the tag, No Users Yet holds.
+- **file-format-versions.** If the alpha has been tagged when P2 builds, a saved Corner Pin "given a new meaning" raises the rig file's format under that plan's rule (`plans/2026-12-13-file-format-versions/00-plan.md@6770f13d` § 9.1). Before the tag, No Users Yet holds.
 
 **Speed:** no claim. The calibration chain runs on each engine's thread, every frame. Corner Pin is in every laser's default chain, so P2 solves once a frame and keeps the rest path. The integrator reads the scorecard before and after P2 (`clj -M:<platform>:test scorecard`).
 
