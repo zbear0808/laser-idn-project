@@ -7,7 +7,9 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.target-steps :as target-steps]))
+            [laser-show.routing.target-steps :as target-steps]
+            [laser-show.test-support.rigs :as rigs]
+            [laser-show.test-support.walk :as walk]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -670,4 +672,39 @@
       (is (= [(join X P) 0] (draws [(cue frames)] r :p1)))
       (is (= {:L [X P] :whole [] :R []} (compose/cue-plan frames r :p2 false)) "p2: X and P in its left half")
       (is (nil? (compose/cue-plan frames r :p3 false)) "p3 is Right: neither"))))
+
+(deftest fan-out-is-contributions-for-every-laser-test
+  (let [check-all (fn [r zf]
+                    (let [fanned (compose/fan-out zf r)]
+                      (doseq [p (keys (:outputs r))]
+                        (is (= (compose/contributions zf r p) (get fanned p [])) (str p " " (keys zf))))
+                      (is (every? #(contains? (:outputs r) %) (keys fanned)))))]
+    (testing "E2, E3, shared-rig, empty cue, and 200-laser stress rig"
+      (let [e2-r (routing (rigs/rig-state 3 :middle :split :groups {2 [:g1] 3 [:g1 :g2]}))
+            e2-zf {:all A :g1 B [:g1 :g2] A :auto/left B :ghost A :g2 []}
+            e3-r (routing (rigs/rig-state 3 :middle :split :disabled #{2} :excluded #{3} :groups {3 [:g1 :g2]}))
+            shared-r (rigs/routing-on (rigs/shared-rig))
+            stress-r (rigs/routing-on (rigs/rig-state 200 :groups (into {} (map (fn [k] [k [(keyword (str "stress-g" k))]])) (range 1 201))))
+            stress-zf (into {} (map (fn [k] [(keyword (str "stress-g" k)) A])) (range 1 201))]
+        (check-all e2-r e2-zf)
+        (check-all e3-r e2-zf)
+        (check-all e2-r {})
+        (check-all e2-r {:g2 [] :all []})
+        (check-all shared-r {:front A :mid B [:back :front] A :all B :nobody A})
+        (check-all stress-r stress-zf)))
+    (testing "hand-built routing with duplicate entries for one laser in one ref"
+      (let [hand {:refs {:g1 [[:p1 :L :left] [:p1 :R :right]]}
+                  :outputs {:p1 {:regions {:L [-0.5 0.0 0.5] :R [0.5 0.0 0.5]}}}}]
+        (check-all hand {:g1 A})))
+    (testing "seeded walk of random rigs and zone-frames"
+      (doseq [seed (walk/seeds "COMPOSE_FUZZ" [20261218])]
+        (let [rng (java.util.Random. (long seed))
+              pool [A B []]]
+          (dotimes [_ 80]
+            (let [state (random-state rng)
+                  r (routing state)
+                  refs (into [:all :graphics :crowd :nowhere]
+                             (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
+                  zf (:zone-frames (random-cue rng refs pool [0 0]))]
+              (check-all r zf))))))))
 

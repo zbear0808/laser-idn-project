@@ -474,6 +474,26 @@
     (testing "without routing: none"
       (is (= {} (:projector-frames (frame-service/preview-data cues)))))))
 
+(deftest laser-frames-compose-the-tick-once-test
+  (let [state {:projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :zone-groups [:g1]}
+                            :p2 {:name "Laser 2" :host "10.0.0.2" :zone-groups [:g2]}
+                            :p3 {:name "Laser 3" :host "10.0.0.3" :zone-groups [:g3]}}
+               :zone-groups {:g1 {:name "G1"} :g2 {:name "G2"} :g3 {:name "G3"}}}
+        routing (rig/routing (rig/routing-inputs state))
+        a (square 0.0)
+        cues [{:cell [0 0] :zone-frames {:g1 a :g2 a :g3 a}}]
+        calls (atom 0)
+        orig compose/cue-pictures
+        expected (into {} (map (fn [pid] [pid (frame-service/laser-frame cues routing pid)])) [:p1 :p2 :p3])]
+    (with-redefs [compose/cue-pictures (fn [cs r] (swap! calls inc) (orig cs r))]
+      (let [unused (frame-service/laser-frames cues routing)]
+        (is (= 3 (count unused)))
+        (is (zero? @calls) "a tick no laser reads never fans out"))
+      (let [composed (frame-service/laser-frames cues routing)]
+        (doseq [pid [:p1 :p2 :p3]]
+          (is (= (get expected pid) @(get composed pid))))
+        (is (= 1 @calls) "forcing every laser's delay calls cue-pictures once")))))
+
 (defn- reroute-fx
   [id table]
   {:id id :effect-id :reroute :enabled? true :params {:table table}})
