@@ -87,6 +87,42 @@
        (in-key-order (comp first :keys))
        vec))
 
+(defn- append!
+  [acc k v]
+  (assoc! acc k (if-let [cur (get acc k)] (conj cur v) [v])))
+
+(defn fan-out
+  "{pid [contribution …]} of one cue's lit keys, pushed out through (:refs
+   routing) in key order. Equal to contributions for every laser in
+   (:outputs routing); lasers nothing reaches are absent."
+  [zone-frames routing]
+  (let [refs (:refs routing)
+        ordered (in-key-order key (filter #(seq (val %)) zone-frames))]
+    (persistent!
+     (reduce (fn [acc [k f]]
+               (let [ks (rig/key-refs k)
+                     first-es (when (== 1 (count ks)) (get refs (nth ks 0)))]
+                 (if (and first-es (== 1 (count first-es)))
+                   (let [entry (nth first-es 0)]
+                     (append! acc (nth entry 0)
+                              {:keys [k] :frame f :region (nth entry 1) :side (nth entry 2)}))
+                   (let [per-pid (reduce (fn [m ref]
+                                           (reduce (fn [m entry] (append! m (nth entry 0) entry))
+                                                   m
+                                                   (get refs ref)))
+                                         (transient {})
+                                         ks)]
+                     (reduce-kv (fn [acc pid entries]
+                                  (append! acc pid
+                                           {:keys [k]
+                                            :frame f
+                                            :region (region-of (map #(nth % 1) entries))
+                                            :side (agreed (map #(nth % 2) entries))}))
+                                acc
+                                (persistent! per-pid))))))
+             (transient {})
+             ordered))))
+
 (defn merge-pictures
   "contribs with identical? frames merged into one picture, keys together,
    regions merged (a whole wins; halves make :both), a side only when shared."
@@ -100,6 +136,14 @@
               (conj acc c)))
           []
           contribs))
+
+(defn cue-pictures
+  "[{pid [picture …]} …], one map per cue in order: fan-out of each cue's
+   zone-frames with identical? frames merged."
+  [cues routing]
+  (mapv (fn [cue]
+          (update-vals (fan-out (:zone-frames cue) routing) merge-pictures))
+        cues))
 
 (defn- pictures [zone-frames routing pid]
   (merge-pictures (contributions zone-frames routing pid)))
@@ -177,21 +221,24 @@
 
 (defn projector-frame
   "{:frame :regions} pid draws of the tick's cues, before its projector
-   effects, :regions its halves drawn (0-2); nil when nothing reaches it. With
-   no room for halves it draws its whole content once, :no-room? true."
-  [cues routing pid]
-  (when-let [out (get-in routing [:outputs pid])]
-    (let [per-cue (mapv #(pictures (:zone-frames %) routing pid) cues)]
-      (when (some seq per-cue)
-        (let [regions (:regions out)
-              split? (boolean (and regions (tagged-apart? (into [] cat per-cue))))
-              plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)]
-          (cond-> {:frame (or (frames/concatenate-frames (if (== 1 (count plans))
-                                                           (pieces (nth plans 0) regions)
-                                                           (u/mapcatv #(pieces % regions) plans)))
-                              [])
-                   :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
-            (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true)))))))
+   effects, :regions 0-2; nil when nothing reaches it. The 4-arity reads
+   pid's pictures from pictures (cue-pictures)."
+  ([cues routing pid]
+   (when (contains? (:outputs routing) pid)
+     (projector-frame cues (cue-pictures cues routing) routing pid)))
+  ([_cues pictures routing pid]
+   (when-let [out (get-in routing [:outputs pid])]
+     (let [per-cue (mapv #(get % pid []) pictures)]
+       (when (some seq per-cue)
+         (let [regions (:regions out)
+               split? (boolean (and regions (tagged-apart? (into [] cat per-cue))))
+               plans (into [] (comp (filter seq) (map #(plan-of % regions split?))) per-cue)]
+           (cond-> {:frame (or (frames/concatenate-frames (if (== 1 (count plans))
+                                                            (pieces (nth plans 0) regions)
+                                                            (u/mapcatv #(pieces % regions) plans)))
+                               [])
+                    :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
+             (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true))))))))
 
 (defn cue-points
   "How many points pid draws of one cue (plan-points), 0 when the cue
@@ -234,22 +281,27 @@
    each cue a laser it reaches would draw under its :min-fps, at its worst
    laser; an estimate, counting a Decimate's budget, with what to set it to."
   [cues routing]
-  (into {}
-        (keep (fn [{:keys [cell zone-frames]}]
-                (when-let [worst (->> (:outputs routing)
-                                      (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
-                                              (let [own (cue-points zone-frames routing pid)
-                                                    decimated? (and decimate-budget (< (long decimate-budget) own))
-                                                    points (if decimated? (long decimate-budget) own)
-                                                    fps (when (pos? points) (/ (double scan-rate) points))]
-                                                (when (and fps (< fps (double (:min-fps fit))))
-                                                  (let [settings (when decimated? (decimate-settings out))]
-                                                    (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
-                                                             :scan-rate scan-rate :index index}
-                                                      (seq settings) (assoc :decimate settings)))))))
-                                      (sort-by (juxt :fps #(or (:index %) Long/MAX_VALUE) (comp str :projector)))
-                                      first)]
-                  [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
-                          (cond-> (dissoc worst :index)
-                            item (assoc :item item)))])))
-        cues))
+  (if (seq (:outputs routing))
+    (into {}
+          (keep (fn [{:keys [cell zone-frames]}]
+                  (let [by-pid (fan-out zone-frames routing)]
+                    (when-let [worst (->> (:outputs routing)
+                                          (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
+                                                  (let [own (if-let [cs (get by-pid pid)]
+                                                              (plan-points (plan-of (merge-pictures cs) (:regions out) false))
+                                                              0)
+                                                        decimated? (and decimate-budget (< (long decimate-budget) own))
+                                                        points (if decimated? (long decimate-budget) own)
+                                                        fps (when (pos? points) (/ (double scan-rate) points))]
+                                                    (when (and fps (< fps (double (:min-fps fit))))
+                                                      (let [settings (when decimated? (decimate-settings out))]
+                                                        (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
+                                                                 :scan-rate scan-rate :index index}
+                                                          (seq settings) (assoc :decimate settings)))))))
+                                          (sort-by (juxt :fps #(or (:index %) Long/MAX_VALUE) (comp str :projector)))
+                                          first)]
+                      [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
+                              (cond-> (dissoc worst :index)
+                                item (assoc :item item)))]))))
+          cues)
+    {}))

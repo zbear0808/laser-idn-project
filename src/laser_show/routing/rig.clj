@@ -344,14 +344,46 @@
    the resolver puts under :refs."
   [inputs]
   (let [{:keys [order enabled member-of groups]} inputs
-        members (fn [g] (into [] (comp (filter enabled)
-                                       (filter #(some #{g} (get member-of %)))
-                                       (map whole))
-                              order))
+        by-group (reduce (fn [acc id]
+                           (if (contains? enabled id)
+                             (let [entry (whole id)]
+                               (reduce (fn [acc g] (update acc g (fnil conj []) entry))
+                                       acc
+                                       (distinct (get member-of id))))
+                             acc))
+                         {}
+                         order)
         custom (into (set groups) (mapcat val) member-of)]
     (-> (auto-groups inputs)
         (assoc :all (mapv whole (e-order inputs)))
-        (into (map (fn [g] [g (members g)])) custom))))
+        (into (map (fn [g] [g (get by-group g [])])) custom))))
+
+(defn groups-of
+  "{pid [ref …]} for every enabled projector in inputs (rig-inputs), in join
+   order: :all unless excluded, its custom groups in its own order, its
+   automatic groups in auto-refs order, and its own :auto.laser/<id>."
+  [inputs]
+  (let [{:keys [order enabled excluded member-of]} inputs
+        groups (auto-groups inputs)
+        auto-of (reduce (fn [acc ref]
+                          (reduce (fn [acc entry]
+                                    (let [id (nth entry 0)
+                                          cur (get acc id [])]
+                                      (if (= ref (peek cur))
+                                        acc
+                                        (assoc acc id (conj cur ref)))))
+                                  acc
+                                  (get groups ref)))
+                        {}
+                        auto-refs)]
+    (into {}
+          (keep (fn [id]
+                  (when (contains? enabled id)
+                    [id (-> (if (contains? excluded id) [] [:all])
+                            (into (get member-of id))
+                            (into (get auto-of id))
+                            (conj (laser-ref id)))])))
+          order)))
 
 (def ^:private min-box
   0.05)
@@ -399,9 +431,9 @@
     (catch Exception _ nil)))
 
 (defn routing
-  "{:refs {ref [entry …]} :by-laser {ref {pid [entry …]}} :outputs {pid
-   {:index :scan-rate :fit :regions :decimate-budget :decimate-kpps
-   :decimate-fps}}} of every enabled laser, scan rates capped as engines cap them."
+  "{:refs :by-laser :groups-of :outputs} of every enabled laser: ref entries,
+   entries grouped by laser, each laser's refs, and per-output limits (scan
+   rates capped as engines cap them)."
   [{:keys [rig projectors zone-groups projector-effects drivers]}]
   (let [inputs (rig-inputs {:rig rig :projectors projectors :zone-groups zone-groups})
         index (zipmap (e-order inputs) (range))
@@ -409,6 +441,7 @@
         refs (ref-entries inputs)]
     {:refs refs
      :by-laser (update-vals refs #(group-by first %))
+     :groups-of (groups-of inputs)
      :outputs (into {}
                     (keep (fn [id]
                             (when (contains? (:enabled inputs) id)
@@ -447,20 +480,6 @@
     (let [r (routing inputs)]
       [{:inputs inputs :routing r} r])))
 
-(defn- compute-refs
-  [state]
-  (let [inputs (rig-inputs state)
-        groups (auto-groups inputs)
-        in? (fn [ref id] (some #(= id (first %)) (get groups ref)))]
-    (into {}
-          (keep (fn [id]
-                  (when (contains? (:enabled inputs) id)
-                    [id (-> (if (contains? (:excluded inputs) id) [] [:all])
-                            (into (get (:member-of inputs) id))
-                            (into (filter #(in? % id)) auto-refs)
-                            (conj (laser-ref id)))])))
-          (:order inputs))))
-
 (defonce ^:private !refs
   (atom nil))
 
@@ -474,7 +493,7 @@
         cached @!refs]
     (if (and cached (identical? projectors (:projectors cached)) (identical? rig (:rig cached)))
       (get (:refs cached) id)
-      (let [refs (compute-refs state)]
+      (let [refs (groups-of (rig-inputs state))]
         (reset! !refs {:projectors projectors :rig rig :refs refs})
         (get refs id)))))
 
