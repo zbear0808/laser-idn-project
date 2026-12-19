@@ -1,6 +1,6 @@
 # Routing index: each laser's groups, each group's lasers, and a tick composed once per cue
 
-**Status:** Proposed (2026-12-18)   **Last verified against:** 0636c4ed
+**Status:** Approved (2026-12-18; Q1–Q3 all ★)   **Last verified against:** 5b82f788
 **Depends on:** none   **Supersedes:** none   **Related findings:** stress-200 02 F1, F2, F4 (`plans/2026-12-18-stress-200/02-routing.md`); 01 R2 (`01-render.md`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. Tier 1 by the planning guide's paths (routing and compose are pure and touch no saved file, wire format or lifecycle), written out in full because the algorithm needs examples, and because `refs-for` feeds audience gating (Q2).
