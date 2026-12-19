@@ -176,3 +176,15 @@
     (testing "on the shared rig, the first laser of a group"
       (is (= :p71 (:projector (warnings (rigs/shared-rig) {:back heavy})))))
     (is (nil? (warnings state {:all (circle 500 [1.0 1.0 1.0])})) "a light cue: none")))
+
+(deftest stress-200-lasers-frames-match-three-arity-test
+  (let [n 200
+        group-of (fn [k] (keyword (str "stress-g" k)))
+        state (rigs/rig-state n :groups (into {} (map (fn [k] [k [(group-of k)]])) (range 1 (inc n))))
+        r (rigs/routing-on state)
+        cues [{:cell [0 0] :zone-frames (into {} (map (fn [k] [(group-of k) (circle (+ 10 (mod k 7)) [1.0 0.0 0.0])])) (range 1 (inc n)))}]
+        pictures (compose/cue-pictures cues r)]
+    (doseq [k (range 1 (inc n))
+            :let [pid (rigs/pid k)]]
+      (is (= (compose/projector-frame cues r pid)
+             (compose/projector-frame cues pictures r pid))))))
