@@ -35,13 +35,11 @@
 (def ^:private budget-ms (/ tick-ns 1e6))
 (def ^:private cores (.availableProcessors (Runtime/getRuntime)))
 
-(defn- stress-group [k] (keyword (str "stress-g" k)))
-
 (defn- stress-item
   [n k]
   (let [f (/ (double k) n)]
     {:id (java.util.UUID. 9 k) :type :preset :preset-id :circle :enabled? true
-     :target (stress-group k)
+     :target (rigs/stress-group k)
      :params {:num-points points :radius (+ 0.3 (* 0.4 f)) :red 1.0 :green f :blue (- 1.0 f)}
      :effects [{:id (java.util.UUID. 10 k) :effect-id :rotation :enabled? true
                 :params {:angle {:type :sine :min 0.0 :max 360.0 :period (+ 1.0 (mod k 4)) :phase f
@@ -50,14 +48,14 @@
 (defn- stress-state
   [n port]
   (let [ks (range 1 (inc n))
-        rig (rigs/rig-state n :groups (into {} (map (fn [k] [k [(stress-group k)]])) ks))]
+        rig (rigs/stress-rig n)]
     (-> (domains/build-initial-state)
         (assoc :projectors (cond-> (:projectors rig)
                              port (update-vals #(assoc % :host "127.0.0.1" :port port)))
                :rig (:rig rig)
-               :zone-groups (into {} (map (fn [k] [(stress-group k) {:name (str "Group " k)}])) ks))
+               :zone-groups (:zone-groups rig))
         (tg/set-cues {[0 0] {:items (mapv #(stress-item n %) ks)}})
-        (assoc-in [:timing :bpm] 120.0))))
+        (assoc-in [:timing :bpm] domains/default-bpm))))
 
 (defn- pids [n] (mapv rigs/pid (range 1 (inc n))))
 
@@ -118,8 +116,8 @@
 
 (defn- probe-stages!
   [n]
-  (play! n nil)
   (try
+    (play! n nil)
     (with-redefs [events/dispatch! (fn [_])]
       (let [ps (pids n)
             first-frames (frames-of (show-clock/tick! 0) ps)
@@ -274,8 +272,8 @@
         ticks (ConcurrentLinkedQueue.)
         starts (ConcurrentLinkedQueue.)
         tick! show-clock/tick!]
-    (play! lasers (:port sink))
     (try
+      (play! lasers (:port sink))
       (with-redefs [events/dispatch! (fn [_])
                     show-clock/tick! (fn timed
                                        ([now-ns] (timed now-ns (System/currentTimeMillis)))

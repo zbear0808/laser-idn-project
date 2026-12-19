@@ -87,9 +87,9 @@
        (in-key-order (comp first :keys))
        vec))
 
-(defn- add-contrib!
-  [acc pid c]
-  (assoc! acc pid (if-let [cur (get acc pid)] (conj cur c) [c])))
+(defn- append!
+  [acc k v]
+  (assoc! acc k (if-let [cur (get acc k)] (conj cur v) [v])))
 
 (defn fan-out
   "{pid [contribution …]} of one cue's lit keys, pushed out through (:refs
@@ -104,23 +104,20 @@
                      first-es (when (== 1 (count ks)) (get refs (nth ks 0)))]
                  (if (and first-es (== 1 (count first-es)))
                    (let [entry (nth first-es 0)]
-                     (add-contrib! acc (nth entry 0)
-                                   {:keys [k] :frame f :region (nth entry 1) :side (nth entry 2)}))
+                     (append! acc (nth entry 0)
+                              {:keys [k] :frame f :region (nth entry 1) :side (nth entry 2)}))
                    (let [per-pid (reduce (fn [m ref]
-                                           (reduce (fn [m entry]
-                                                     (let [pid (nth entry 0)
-                                                           cur (get m pid)]
-                                                       (assoc! m pid (if cur (conj cur entry) [entry]))))
+                                           (reduce (fn [m entry] (append! m (nth entry 0) entry))
                                                    m
                                                    (get refs ref)))
                                          (transient {})
                                          ks)]
                      (reduce-kv (fn [acc pid entries]
-                                  (add-contrib! acc pid
-                                                {:keys [k]
-                                                 :frame f
-                                                 :region (region-of (map #(nth % 1) entries))
-                                                 :side (agreed (map #(nth % 2) entries))}))
+                                  (append! acc pid
+                                           {:keys [k]
+                                            :frame f
+                                            :region (region-of (map #(nth % 1) entries))
+                                            :side (agreed (map #(nth % 2) entries))}))
                                 acc
                                 (persistent! per-pid))))))
              (transient {})
@@ -227,7 +224,8 @@
    effects, :regions 0-2; nil when nothing reaches it. The 4-arity reads
    pid's pictures from pictures (cue-pictures)."
   ([cues routing pid]
-   (projector-frame cues (cue-pictures cues routing) routing pid))
+   (when (contains? (:outputs routing) pid)
+     (projector-frame cues (cue-pictures cues routing) routing pid)))
   ([_cues pictures routing pid]
    (when-let [out (get-in routing [:outputs pid])]
      (let [per-cue (mapv #(get % pid []) pictures)]
@@ -283,25 +281,27 @@
    each cue a laser it reaches would draw under its :min-fps, at its worst
    laser; an estimate, counting a Decimate's budget, with what to set it to."
   [cues routing]
-  (into {}
-        (keep (fn [{:keys [cell zone-frames]}]
-                (let [by-pid (fan-out zone-frames routing)]
-                  (when-let [worst (->> (:outputs routing)
-                                        (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
-                                                (let [own (if-let [cs (get by-pid pid)]
-                                                            (plan-points (plan-of (merge-pictures cs) (:regions out) false))
-                                                            0)
-                                                      decimated? (and decimate-budget (< (long decimate-budget) own))
-                                                      points (if decimated? (long decimate-budget) own)
-                                                      fps (when (pos? points) (/ (double scan-rate) points))]
-                                                  (when (and fps (< fps (double (:min-fps fit))))
-                                                    (let [settings (when decimated? (decimate-settings out))]
-                                                      (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
-                                                               :scan-rate scan-rate :index index}
-                                                        (seq settings) (assoc :decimate settings)))))))
-                                        (sort-by (juxt :fps #(or (:index %) Long/MAX_VALUE) (comp str :projector)))
-                                        first)]
-                    [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
-                            (cond-> (dissoc worst :index)
-                              item (assoc :item item)))]))))
-        cues))
+  (if (seq (:outputs routing))
+    (into {}
+          (keep (fn [{:keys [cell zone-frames]}]
+                  (let [by-pid (fan-out zone-frames routing)]
+                    (when-let [worst (->> (:outputs routing)
+                                          (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
+                                                  (let [own (if-let [cs (get by-pid pid)]
+                                                              (plan-points (plan-of (merge-pictures cs) (:regions out) false))
+                                                              0)
+                                                        decimated? (and decimate-budget (< (long decimate-budget) own))
+                                                        points (if decimated? (long decimate-budget) own)
+                                                        fps (when (pos? points) (/ (double scan-rate) points))]
+                                                    (when (and fps (< fps (double (:min-fps fit))))
+                                                      (let [settings (when decimated? (decimate-settings out))]
+                                                        (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
+                                                                 :scan-rate scan-rate :index index}
+                                                          (seq settings) (assoc :decimate settings)))))))
+                                          (sort-by (juxt :fps #(or (:index %) Long/MAX_VALUE) (comp str :projector)))
+                                          first)]
+                      [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
+                              (cond-> (dissoc worst :index)
+                                item (assoc :item item)))]))))
+          cues)
+    {}))

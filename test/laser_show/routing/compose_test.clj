@@ -684,8 +684,8 @@
             e2-zf {:all A :g1 B [:g1 :g2] A :auto/left B :ghost A :g2 []}
             e3-r (routing (rigs/rig-state 3 :middle :split :disabled #{2} :excluded #{3} :groups {3 [:g1 :g2]}))
             shared-r (rigs/routing-on (rigs/shared-rig))
-            stress-r (rigs/routing-on (rigs/rig-state 200 :groups (into {} (map (fn [k] [k [(keyword (str "stress-g" k))]])) (range 1 201))))
-            stress-zf (into {} (map (fn [k] [(keyword (str "stress-g" k)) A])) (range 1 201))]
+            stress-r (rigs/routing-on (rigs/stress-rig 200))
+            stress-zf (into {} (map (fn [k] [(rigs/stress-group k) A])) (range 1 201))]
         (check-all e2-r e2-zf)
         (check-all e3-r e2-zf)
         (check-all e2-r {})

@@ -179,10 +179,9 @@
 
 (deftest stress-200-lasers-frames-match-three-arity-test
   (let [n 200
-        group-of (fn [k] (keyword (str "stress-g" k)))
-        state (rigs/rig-state n :groups (into {} (map (fn [k] [k [(group-of k)]])) (range 1 (inc n))))
+        state (rigs/stress-rig n)
         r (rigs/routing-on state)
-        cues [{:cell [0 0] :zone-frames (into {} (map (fn [k] [(group-of k) (circle (+ 10 (mod k 7)) [1.0 0.0 0.0])])) (range 1 (inc n)))}]
+        cues [{:cell [0 0] :zone-frames (into {} (map (fn [k] [(rigs/stress-group k) (circle (+ 10 (mod k 7)) [1.0 0.0 0.0])])) (range 1 (inc n)))}]
         pictures (compose/cue-pictures cues r)]
     (doseq [k (range 1 (inc n))
             :let [pid (rigs/pid k)]]

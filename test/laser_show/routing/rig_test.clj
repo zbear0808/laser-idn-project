@@ -9,7 +9,8 @@
             [laser-show.animation.safety :as safety]
             [laser-show.routing.rig :as rig]
             [laser-show.test-support.grid :as tg]
-            [laser-show.test-support.rigs :as rigs]))
+            [laser-show.test-support.rigs :as rigs]
+            [laser-show.test-support.walk :as walk]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -732,7 +733,7 @@
 (deftest groups-of-is-refs-for-test
   (let [e1 (rigs/rig-state 3 :middle :split :groups {2 [:g1] 3 [:g1 :g2]})
         e3 (rigs/rig-state 3 :middle :split :disabled #{2} :excluded #{3} :groups {3 [:g1 :g2]})
-        stress (rigs/rig-state 200 :groups (into {} (map (fn [k] [k [(keyword (str "stress-g" k))]])) (range 1 201)))]
+        stress (rigs/stress-rig 200)]
     (is (= {:p1 [:all :auto/left :auto/odd :auto.laser/p1]
             :p2 [:all :g1 :auto/left :auto/right :auto/center :auto/even :auto.laser/p2]
             :p3 [:all :g1 :g2 :auto/right :auto/odd :auto.laser/p3]}
@@ -745,17 +746,18 @@
                   g (:groups-of r)]
             p (conj (keys (:projectors s)) :unknown)]
       (is (= (rig/refs-for s p) (get g p)) (str p)))
-    (let [rng (java.util.Random. 20261218)
-          pick (fn [xs] (nth xs (.nextInt rng (count xs))))]
-      (dotimes [_ 100]
-        (let [n (.nextInt rng 12)
-              gpool [:g1 :g2 :g3 :g4]
-              groups (into {} (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.6)]
-                                [k (vec (distinct (repeatedly (.nextInt rng 4) #(pick gpool))))]))
-              disabled (set (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.25)] k))
-              excluded (set (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.25)] k))
-              s (rigs/rig-state n :middle (pick [:split :both :left :right :none])
-                                :groups groups :disabled disabled :excluded excluded)
-              g (:groups-of (rigs/routing-on s))]
-          (doseq [p (conj (keys (:projectors s)) :unknown)]
-            (is (= (rig/refs-for s p) (get g p)))))))))
+    (doseq [seed (walk/seeds "ROUTING_FUZZ" [20261218])]
+      (let [rng (java.util.Random. (long seed))
+            pick (fn [xs] (nth xs (.nextInt rng (count xs))))]
+        (dotimes [_ 100]
+          (let [n (.nextInt rng 12)
+                gpool [:g1 :g2 :g3 :g4]
+                groups (into {} (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.6)]
+                                  [k (vec (distinct (repeatedly (.nextInt rng 4) #(pick gpool))))]))
+                disabled (set (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.25)] k))
+                excluded (set (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.25)] k))
+                s (rigs/rig-state n :middle (pick [:split :both :left :right :none])
+                                  :groups groups :disabled disabled :excluded excluded)
+                g (:groups-of (rigs/routing-on s))]
+            (doseq [p (conj (keys (:projectors s)) :unknown)]
+              (is (= (rig/refs-for s p) (get g p))))))))))

@@ -467,7 +467,8 @@
    composition through the fit guard, {:frame :fit :regions :no-room?}, or
    nil when nothing reaches pid. The 4-arity reads pictures (cue-pictures)."
   ([cues routing pid]
-   (laser-frame cues (compose/cue-pictures cues routing) routing pid))
+   (when (contains? (:outputs routing) pid)
+     (laser-frame cues (compose/cue-pictures cues routing) routing pid)))
   ([cues pictures routing pid]
    (when-let [{:keys [frame regions no-room?]} (compose/projector-frame cues pictures routing pid)]
      (let [{:keys [scan-rate fit]} (get-in routing [:outputs pid])]

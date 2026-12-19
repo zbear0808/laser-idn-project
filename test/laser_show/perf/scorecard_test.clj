@@ -438,11 +438,10 @@
 
 (defn- tick-pictures-200 []
   (let [n 200
-        group-of (fn [k] (keyword (str "stress-g" k)))
-        state (rigs/rig-state n :groups (into {} (map (fn [k] [k [(group-of k)]])) (range 1 (inc n))))
+        state (rigs/stress-rig n)
         routing (rigs/routing-on state)
         frame (circle-frame 10)
-        cues [{:cell [0 0] :zone-frames (into {} (map (fn [k] [(group-of k) frame])) (range 1 (inc n)))}]
+        cues [{:cell [0 0] :zone-frames (into {} (map (fn [k] [(rigs/stress-group k) frame])) (range 1 (inc n)))}]
         pids (mapv rigs/pid (range 1 (inc n)))
         run (fn [_]
               (let [pictures (compose/cue-pictures cues routing)]

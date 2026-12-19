@@ -53,3 +53,15 @@
   (let [member-of (fn [k] (vec (keep (fn [[g [lo hi]]] (when (<= lo k hi) g)) (sort-by (comp first val) shared-groups))))]
     (-> (rig-state 100 :groups (into {} (map (fn [k] [k (member-of k)])) (range 1 101)))
         (update :zone-groups merge {:front {:name "Front"} :mid {:name "Mid"} :back {:name "Back"}}))))
+
+(defn stress-group
+  "Laser k's own zone group keyword in stress-rig: :stress-g<k>."
+  [k]
+  (keyword (str "stress-g" k)))
+
+(defn stress-rig
+  "n lasers (rig-state), each in its own :stress-g<k> zone group."
+  [n]
+  (let [ks (range 1 (inc n))]
+    (-> (rig-state n :groups (into {} (map (fn [k] [k [(stress-group k)]])) ks))
+        (assoc :zone-groups (into {} (map (fn [k] [(stress-group k) {:name (str "Group " k)}])) ks)))))
