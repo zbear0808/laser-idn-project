@@ -373,7 +373,9 @@
   (trigger! 0 0)
   (let [calls (atom [])
         projector-frame compose/projector-frame]
-    (with-redefs [compose/projector-frame (fn [cues routing pid] (swap! calls conj pid) (projector-frame cues routing pid))]
+    (with-redefs [compose/projector-frame (fn
+                                            ([cues routing pid] (swap! calls conj pid) (projector-frame cues routing pid))
+                                            ([cues pictures routing pid] (swap! calls conj pid) (projector-frame cues pictures routing pid)))]
       (let [s (show-clock/tick! 16666667)
             cells (into {} (for [pid [:p1 :p2]] [pid (get-in @(:preview s) [:projector-frames pid])]))]
         (is (= [] @calls) "nothing composed until asked")
@@ -1061,7 +1063,7 @@
         (is (= {(tg/ck 0 0) 1} (:target-steps next-tick)) "the next tick steps it")
         (is (= #{:auto/right} (drawn-keys next-tick)))
         (is (= 1 (get-in next-tick [:pulses :zone-step :count])) "the clock stamped it as any source")
-        (is (= #{:refs :by-laser :outputs} (set (keys (:routing next-tick)))) "the routing as made, nothing of a map")))))
+        (is (= #{:refs :by-laser :groups-of :outputs} (set (keys (:routing next-tick)))) "the routing as made, nothing of a map")))))
 
 (deftest target-steps-follow-the-clock-test
   (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right]

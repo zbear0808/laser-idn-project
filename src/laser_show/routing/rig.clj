@@ -349,7 +349,7 @@
                              (let [entry (whole id)]
                                (reduce (fn [acc g] (update acc g (fnil conj []) entry))
                                        acc
-                                       (get member-of id)))
+                                       (distinct (get member-of id))))
                              acc))
                          {}
                          order)
