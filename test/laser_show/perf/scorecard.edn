@@ -130,4 +130,8 @@
                   ;; keys cached at registration (5,914 -> 4,754). Lowered by target
                   ;; steps P3 (2026-12-15, macOS arm64): the Alternate zone
                   ;; pattern is gone, a Reroute alone (4,754 -> 1,234)
-                  :zone-params 1234}}
+                  :zone-params 1234
+                  ;; cue-pictures plus projector-frame for all 200 lasers on
+                  ;; the stress rig (routing-index R3): counted on macOS arm64
+                  ;; only, 2026-12-18, in the commit that adds it
+                  :tick-pictures-200 932554}}

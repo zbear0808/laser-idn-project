@@ -465,20 +465,24 @@
 (defn laser-frame
   "What laser pid draws of the tick's cues before calibration: its
    composition through the fit guard, {:frame :fit :regions :no-room?}, or
-   nil when nothing reaches pid. Reads the cues and routing only."
-  [cues routing pid]
-  (when-let [{:keys [frame regions no-room?]} (compose/projector-frame cues routing pid)]
-    (let [{:keys [scan-rate fit]} (get-in routing [:outputs pid])]
-      (cond-> (assoc (fit-guard/guard frame scan-rate fit) :regions regions)
-        no-room? (assoc :no-room? true)))))
+   nil when nothing reaches pid. The 4-arity reads pictures (cue-pictures)."
+  ([cues routing pid]
+   (when (contains? (:outputs routing) pid)
+     (laser-frame cues (compose/cue-pictures cues routing) routing pid)))
+  ([cues pictures routing pid]
+   (when-let [{:keys [frame regions no-room?]} (compose/projector-frame cues pictures routing pid)]
+     (let [{:keys [scan-rate fit]} (get-in routing [:outputs pid])]
+       (cond-> (assoc (fit-guard/guard frame scan-rate fit) :regions regions)
+         no-room? (assoc :no-room? true))))))
 
 (defn laser-frames
-  "{pid (delay (laser-frame cues routing pid))} per laser of routing ({}
-   with no cues): the tick's :composed. The engine and the preview read the
-   same delay, so a laser composes once a tick; a throw rethrows to each."
+  "{pid (delay (laser-frame cues pictures routing pid))} per laser of
+   routing ({} with no cues): the tick's :composed. All lasers share one
+   delayed cue-pictures, so a cue fans out once; a throw rethrows to each."
   [cues routing]
   (if (seq cues)
-    (into {} (map (fn [pid] [pid (delay (laser-frame cues routing pid))])) (keys (:outputs routing)))
+    (let [pictures (delay (compose/cue-pictures cues routing))]
+      (into {} (map (fn [pid] [pid (delay (laser-frame cues @pictures routing pid))])) (keys (:outputs routing))))
     {}))
 
 (defn preview-data
