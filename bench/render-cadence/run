@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+if [[ $# != 3 ]]; then
+  echo "Usage: $0 <sibling-repos-dir> <platform> <new-results.ednl>" >&2
+  exit 2
+fi
+repos=$(cd "$1" && pwd)
+platform=$2
+raw=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+if [[ -e "$raw" ]]; then echo "Won't overwrite $raw" >&2; exit 1; fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+snapshot() {
+  mkdir -p "$tmp/$1"
+  git -C "$repos/$1" archive "$2" | tar -xf - -C "$tmp/$1"
+}
+snapshot laser-idn-project 36643f7bd239fc069363ca773fa58532cecd2379
+snapshot laser-show-pangolin-addon ac3bb0f6570048f4c0b123bea94f8b6c4947360a
+snapshot idn-mock-pangolin-addon 374768f3436570d640ceffd5687da3a01cd255b4
+snapshot idn-mock-receiver e5620d12018eaebc6c90ce449d38a7df574487b9
+snapshot laser-show-ildawave-addon 17e7d232f83f5765e9e45c1adcda754c2a03fa0a
+cd "$tmp/laser-idn-project"
+refs='{:aliases {:pair {:extra-paths ["../laser-show-ildawave-addon/test" "../idn-mock-pangolin-addon/interop"] :extra-deps {io.github.zbear0808/idn-mock-receiver {:local/root "../idn-mock-receiver"} ildawave/ilw {:local/root "../laser-show-ildawave-addon"} pangolin/flashback {:local/root "../laser-show-pangolin-addon"} flashback-mock/flashback-mock {:local/root "../idn-mock-pangolin-addon"}}}}}'
+export CADENCE_OUT="$raw"
+clj -J-XX:+UseZGC -J-Xmx3g -J-Dlaser-show.log-level=WARN -Sdeps "$refs" -M:"$platform":dev:test-ui-headless:pair -i "$here/probe.clj" -i "$here/check.clj" -e '
+(try
+  (render-cadence.probe/execute!
+    (case (System/getenv "CADENCE_RUN")
+      "smoke" [[60 499 [:fb3 :fb4] 30 77 8]]
+      "replacement" [[60 499 [:fb3 :fb4] 30 77 20] [120 499 [:fb3 :fb4] 30 104 120] [60 499 [:fb3 :fb4] 30 104 120]]
+      (concat [[120 499 [:fb3 :fb4] 30 77 20]]
+              (for [rep (range 4) n (if (even? rep) [499 1499] [1499 499])
+                  hz (if (even? (+ rep (if (= n 499) 0 1))) [60 120] [120 60])]
+              [hz n [:fb3 :fb4] 30 (+ 100 rep) 120])))
+    (System/getenv "CADENCE_OUT"))
+  (System/exit 0)
+  (catch Throwable t (.printStackTrace t) (System/exit 1)))'
