@@ -30,11 +30,13 @@
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.input.store :as store]
+            [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.alloc :as alloc])
+            [laser-show.test-support.alloc :as alloc]
+            [laser-show.test-support.rigs :as rigs])
   (:import [java.io File]
            [java.util Map]
            [java.util.concurrent TimeUnit]))
@@ -434,6 +436,24 @@
      :floor {:bytes 0 :what "nothing: the instance's params over their defaults"}
      :table (:table (resolve 0))}))
 
+(defn- tick-pictures-200 []
+  (let [n 200
+        group-of (fn [k] (keyword (str "stress-g" k)))
+        state (rigs/rig-state n :groups (into {} (map (fn [k] [k [(group-of k)]])) (range 1 (inc n))))
+        routing (rigs/routing-on state)
+        frame (circle-frame 10)
+        cues [{:cell [0 0] :zone-frames (into {} (map (fn [k] [(group-of k) frame])) (range 1 (inc n)))}]
+        pids (mapv rigs/pid (range 1 (inc n)))
+        run (fn [_]
+              (let [pictures (compose/cue-pictures cues routing)]
+                (reduce (fn [c pid]
+                          (if (compose/projector-frame cues pictures routing pid) (inc c) c))
+                        0
+                        pids)))]
+    {:bytes (bytes-per-call run)
+     :floor {:bytes 0 :what "200 single-laser contributions"}
+     :lasers (run 0)}))
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
@@ -460,7 +480,8 @@
    [:tick-ilda (tick-ilda)]
    [:text-still-hit (text-still-hit)]
    [:text-scroll (text-scroll)]
-   [:zone-params (zone-params)]])
+   [:zone-params (zone-params)]
+   [:tick-pictures-200 (tick-pictures-200)]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -581,6 +602,8 @@
             (is (= 1 (count (get-in by-metric [:tick-ilda :points]))) "tick-ilda: the one ILDA cue drew")
             (is (= {:auto/left :auto/right :auto/right :auto/left} (get-in by-metric [:zone-params :table]))
                 "zone-params: the Reroute's table, its own")
+            (is (= 200 (get-in by-metric [:tick-pictures-200 :lasers]))
+                "tick-pictures-200: every one of the 200 lasers gets a frame")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
           (doseq [[metric {:keys [bytes]}] results
