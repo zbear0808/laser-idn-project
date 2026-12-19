@@ -721,3 +721,9 @@
     (is (false? (rig/audience? {:tags #{:graphics} :zone-groups [:graphics]})))
     (is (false? (rig/audience? {})))
     (is (false? (rig/audience? nil)))))
+
+(deftest ref-entries-unchanged-test
+  (let [records (edn/read-string (slurp "test-resources/routing/ref-entries-golden.edn"))]
+    (is (= 37 (count records)))
+    (doseq [{:keys [inputs entries]} records]
+      (is (= entries (rig/ref-entries inputs))))))
