@@ -94,6 +94,12 @@
   []
   (boolean (seq @errors)))
 
+(defn failures
+  "The map of every failing key to its entry, as it is (no copy): for a
+   contains? on every frame. Entries carry more keys than snapshot's."
+  []
+  @errors)
+
 (defn snapshot
   "{key {:message :count :first-ms :last-ms :logged-ms}} of every failing key."
   []
