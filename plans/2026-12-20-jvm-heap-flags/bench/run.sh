@@ -4,14 +4,15 @@
 #   machine-name:   the output folder under .local/jvm-flags/ (default: the alias)
 # Env: BENCH_REPS (5), BENCH_WARM_S (15), BENCH_MEASURE_S (60), BENCH_WORKLOADS ("12 200"),
 #      BENCH_ARMS ("base fixed4g pretouch tuned pause10"), BENCH_SEED (42),
-#      BENCH_POLL_S (120), BENCH_GATE_WINDOW_S (10), BENCH_MAX_WAIT_S (14400),
+#      BENCH_POLL_S (120), BENCH_GATE_WINDOW_S (10), BENCH_GATE_QUIET_WINDOWS (3), BENCH_MAX_WAIT_S (14400),
 #      BENCH_OUT_ROOT (.local/jvm-flags), BENCH_PLAN_ONLY (1: print the schedule and exit),
 #      BENCH_NO_GATE (1: no busy-JVM gate or discard, for a smoke test only)
 # One fresh JVM per run. Before each run, the gate waits until no other java process
-# used more than 25% of a core over a BENCH_GATE_WINDOW_S window (polling every
-# BENCH_POLL_S); a run during which one did is discarded and redone. A single wait
-# longer than BENCH_MAX_WAIT_S stops the script (exit 2). A finished run's raw EDN
-# is kept, so rerunning resumes.
+# used more than 25% of a core in any of BENCH_GATE_QUIET_WINDOWS consecutive
+# BENCH_GATE_WINDOW_S windows (polling every BENCH_POLL_S while one does); a run
+# during which one did is discarded and redone. More than BENCH_MAX_WAIT_S without a
+# kept run, counting discarded runs as waiting, stops the script (exit 2). A
+# finished run's raw EDN is kept, so rerunning resumes.
 set -euo pipefail
 
 platform=${1:?usage: run.sh <platform-alias> [machine-name]}
@@ -29,6 +30,7 @@ seed=${BENCH_SEED:-42}
 poll_s=${BENCH_POLL_S:-120}
 window_s=${BENCH_GATE_WINDOW_S:-10}
 max_wait_s=${BENCH_MAX_WAIT_S:-14400}
+quiet_windows=${BENCH_GATE_QUIET_WINDOWS:-3}
 busy_pct=25
 
 shipped="-XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:CompileThresholdScaling=0.1"
@@ -92,20 +94,34 @@ busy_others() {
 
 log() { echo "$(date '+%F %T') $*" | tee -a "$out/gate.log"; }
 
+wait_start=""
+
+give_up_check() {
+  if [ -n "$wait_start" ] && [ $(( $(date +%s) - wait_start )) -ge "$max_wait_s" ]; then
+    log "gate: gave up, $max_wait_s s without a quiet machine and a kept run"
+    exit 2
+  fi
+}
+
 gate() {
-  local busy wait_start=""
+  local busy quiet
   if [ "${BENCH_NO_GATE:-}" = 1 ]; then return 0; fi
   while true; do
-    busy=$(busy_others "")
+    give_up_check
+    quiet=0
+    busy=""
+    while [ "$quiet" -lt "$quiet_windows" ]; do
+      busy=$(busy_others "")
+      if [ -n "$busy" ]; then break; fi
+      quiet=$((quiet + 1))
+    done
     if [ -z "$busy" ]; then
-      if [ -n "$wait_start" ]; then log "gate: quiet after waiting $(( $(date +%s) - wait_start )) s"; fi
+      if [ -n "$wait_start" ]; then log "gate: quiet, $(( $(date +%s) - wait_start )) s since the last kept run or quiet machine"; fi
       return 0
     fi
-    if [ -z "$wait_start" ]; then wait_start=$(date +%s); log "gate: waiting, busy JVMs: $busy"; fi
-    if [ $(( $(date +%s) - wait_start )) -ge "$max_wait_s" ]; then
-      log "gate: gave up after $max_wait_s s of waiting, busy JVMs: $busy"
-      exit 2
-    fi
+    if [ -z "$wait_start" ]; then wait_start=$(date +%s); fi
+    log "gate: waiting, busy JVMs: $busy"
+    give_up_check
     sleep "$poll_s"
   done
 }
@@ -130,6 +146,7 @@ run_one() {
   flags="$shipped $(arm_flags "$arm")"
   busyfile="$out/log/$tag.busy"
   : >"$busyfile"
+  run_start=$(date +%s)
   local jflags=()
   for f in $flags; do jflags+=("-J$f"); done
   BENCH_N="$n" BENCH_WARM_S="$warm" BENCH_MEASURE_S="$measure" BENCH_TAG="$tag" \
@@ -153,9 +170,10 @@ run_one() {
   grep -E '^bench ' "$out/log/$tag.log" || tail -20 "$out/log/$tag.log"
   if [ -s "$busyfile" ]; then
     log "discard $tag attempt $attempt: another JVM was busy: $(tr '\n' ' ' <"$busyfile")"
-    for f in "$out/raw/$tag.edn" "$out/gc/$tag.log" "$out/log/$tag.log" "$busyfile"; do
-      [ -e "$f" ] && mv "$f" "$out/discarded/$(basename "$f").a$attempt"
+    for f in raw/$tag.edn gc/$tag.log log/$tag.log log/$tag.busy; do
+      if [ -e "$out/$f" ]; then mv "$out/$f" "$out/discarded/${f//\//-}.a$attempt"; fi
     done
+    if [ -z "$wait_start" ]; then wait_start=$run_start; fi
     return 1
   fi
   rm -f "$busyfile"
@@ -164,6 +182,7 @@ run_one() {
     exit 1
   fi
   log "done $tag"
+  wait_start=""
   return 0
 }
 
