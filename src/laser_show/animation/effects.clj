@@ -253,11 +253,23 @@
     @shared
     (mod/make-base-context (merge {:time-ms time-ms :bpm bpm :point-count point-count} (timing-of ctx)))))
 
+(def ^:private ^ThreadLocal last-mod-context
+  (ThreadLocal.))
+
+(defn- shared-mod-context
+  [timing-ctx]
+  (let [held ^objects (.get last-mod-context)]
+    (if (and (some? held) (identical? timing-ctx (aget held 0)))
+      (aget held 1)
+      (let [d (delay (mod/make-context timing-ctx))]
+        (.set last-mod-context (object-array [timing-ctx d]))
+        d))))
+
 (defn- frame-context
   [point-count timing-ctx]
   {:point-count point-count
    :timing-ctx timing-ctx
-   :mod-ctx (delay (mod/make-context timing-ctx))
+   :mod-ctx (shared-mod-context timing-ctx)
    :base-ctx (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))})
 
 (defn clamp-after?
