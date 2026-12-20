@@ -39,7 +39,7 @@
         pids (vec (sort-by #(get-in r [:outputs % :index]) (keys (:outputs r))))
         cs (cues zone-of)
         tick (micros #(doseq [p pids] (compose/projector-frame cs r p)) 20 100)
-        warnings (micros #(compose/cue-warnings cs r) 20 100)
+        warnings (micros #(compose/cue-warnings cs (compose/cue-pictures cs r) r) 20 100)
         routing (micros #(rig/routing inputs) 20 100)]
     (println (format "scale probe, %s: %d lasers, 10 cues of 3 keys at 1,000 points (%s)" label (count pids) (machine/describe)))
     (println (format "  every laser's projector-frame, one tick: median %.0f µs, mean %.0f µs (%.1f µs a laser)"

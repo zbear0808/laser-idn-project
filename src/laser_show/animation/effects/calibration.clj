@@ -56,6 +56,7 @@
 
 (effects/register-effect!
  {:id :rgb-curves
+  :reads-time? false
   :name "RGB Curves"
   :category :calibration
   :ui-hints {:renderer :rgb-curves}
@@ -80,6 +81,7 @@
 
 (effects/register-effect!
  {:id :axis-transform
+  :reads-time? false
   :transforms-xy? true
   :name "Axis Transform"
   :category :calibration
@@ -109,6 +111,7 @@
 
 (effects/register-effect!
  {:id :lens
+  :reads-time? false
   :transforms-xy? true
   :name "Lens"
   :category :calibration
@@ -135,6 +138,7 @@
 
 (effects/register-effect!
  {:id :scanner-geometry
+  :reads-time? false
   :transforms-xy? true
   :name "Scanner Geometry"
   :category :calibration
@@ -151,6 +155,7 @@
 
 (effects/register-effect!
  {:id :grid-warp
+  :reads-time? false
   :transforms-xy? true
   :name "Grid Warp"
   :category :calibration

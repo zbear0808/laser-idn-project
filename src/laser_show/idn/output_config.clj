@@ -53,25 +53,29 @@
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))
 
-(defn normalized->output-xy
-  "A normalized coordinate (-1..1) as a signed output value (IDN-Stream §3.4.7):
-   ±32767 at 16 bits, ±127 at 8. NaN gives 0. Primitive in and out, so the
-   encoder boxes nothing."
-  ^long [^double value bit-depth]
-  (let [clamped (t/clamp-coord value)]
-    (if (= bit-depth BIT_DEPTH_16)
-      (long (* clamped 32767))
-      (long (Math/rint (* clamped 127.0))))))
+(defn xy->16
+  "A normalized coordinate as a 16-bit signed output value: clamped to
+   -1..1, scaled to ±32767 and truncated. NaN gives 0."
+  ^long [^double value]
+  (long (* (t/clamp-coord value) 32767.0)))
 
-(defn normalized->output-color
-  "A normalized colour (0..1) as an output value: 0-65535 at 16 bits,
-   0-255 at 8. NaN gives 0. Primitive in and out, so the encoder boxes
-   nothing."
-  ^long [^double value bit-depth]
-  (let [clamped (t/clamp-unit value)]
-    (if (= bit-depth BIT_DEPTH_16)
-      (long (* clamped 65535))
-      (long (* clamped 255)))))
+(defn xy->8
+  "A normalized coordinate as an 8-bit signed output value: clamped to
+   -1..1, scaled to ±127 and rounded half to even. NaN gives 0."
+  ^long [^double value]
+  (long (Math/rint (* (t/clamp-coord value) 127.0))))
+
+(defn color->16
+  "A normalized colour as a 16-bit output value: clamped to 0..1, scaled
+   to 0-65535 and truncated. NaN gives 0."
+  ^long [^double value]
+  (long (* (t/clamp-unit value) 65535.0)))
+
+(defn color->8
+  "A normalized colour as an 8-bit output value: clamped to 0..1, scaled
+   to 0-255 and truncated. NaN gives 0."
+  ^long [^double value]
+  (long (* (t/clamp-unit value) 255.0)))
 
 (defn config-name
   "Get a human-readable name for the configuration."

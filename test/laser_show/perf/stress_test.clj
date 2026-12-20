@@ -35,26 +35,15 @@
 (def ^:private budget-ms (/ tick-ns 1e6))
 (def ^:private cores (.availableProcessors (Runtime/getRuntime)))
 
-(defn- stress-item
-  [n k]
-  (let [f (/ (double k) n)]
-    {:id (java.util.UUID. 9 k) :type :preset :preset-id :circle :enabled? true
-     :target (rigs/stress-group k)
-     :params {:num-points points :radius (+ 0.3 (* 0.4 f)) :red 1.0 :green f :blue (- 1.0 f)}
-     :effects [{:id (java.util.UUID. 10 k) :effect-id :rotation :enabled? true
-                :params {:angle {:type :sine :min 0.0 :max 360.0 :period (+ 1.0 (mod k 4)) :phase f
-                                 :time-unit :beats :loop-mode :loop}}}]}))
-
 (defn- stress-state
   [n port]
-  (let [ks (range 1 (inc n))
-        rig (rigs/stress-rig n)]
+  (let [rig (rigs/stress-rig n)]
     (-> (domains/build-initial-state)
         (assoc :projectors (cond-> (:projectors rig)
                              port (update-vals #(assoc % :host "127.0.0.1" :port port)))
                :rig (:rig rig)
                :zone-groups (:zone-groups rig))
-        (tg/set-cues {[0 0] {:items (mapv #(stress-item n %) ks)}})
+        (tg/set-cues {[0 0] {:items (rigs/stress-items n points)}})
         (assoc-in [:timing :bpm] domains/default-bpm))))
 
 (defn- pids [n] (mapv rigs/pid (range 1 (inc n))))
@@ -100,7 +89,8 @@
 (defn- stage-ticks
   [ps ticks]
   (let [qs (into {} (map (fn [k] [k (ConcurrentLinkedQueue.)])) [:tick :frames :sanitize :packet :total])
-        buf (stream/create-packet-buffer)]
+        enc (stream/encoder output-config/standard-config 0 stream/DEFAULT_SERVICE_ID stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+        buf (stream/create-packet-buffer hello/HEADER_SIZE)]
     (dotimes [i ticks]
       (lap (:total qs)
            (fn []
@@ -108,9 +98,9 @@
                    frames (lap (:frames qs) #(frames-of snapshot ps))
                    clean (lap (:sanitize qs) #(mapv (fn [f] (frame-rules/sanitize-frame f)) frames))]
                (lap (:packet qs)
-                    #(run! (fn [f] (hello/wrap-channel-message
-                                    (stream/frame->packet buf f 0 1000 40040 :output-config output-config/standard-config)
-                                    {:sequence 1}))
+                    #(run! (fn [f]
+                             (stream/write-message! buf enc f hello/HEADER_SIZE 1000 40040 false false false)
+                             (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 1))
                            clean))))))
     (update-vals qs (comp ms-stats vec))))
 
