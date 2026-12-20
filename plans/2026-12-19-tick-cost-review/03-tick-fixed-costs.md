@@ -197,3 +197,8 @@ Nothing in this lane allocates more than 0.15% of the tick.
 | F4, F5, F6 | The scorecard's `tick!` bytes per call; the stage probe's tick median and max |
 | F7 | Profile again with `-XX:+DebugNonSafepoints` |
 | GC estimate (25–31 MB a tick) | ThreadMXBean `getThreadAllocatedBytes` around one `tick!` on the stress state (a count) |
+
+## Verification of the High findings (2026-12-19)
+
+- **F2 (the p95 is GC): confirmed for G1, measured.** `:test-timing` sets no GC, so the stage probe runs G1 (256 MB start, 4 GB max). A counting reviewer saw 33 young GCs in 600 tick laps (5.5%), spread over tick numbers mod 15, not on the stats tick. The stage probe under `-Xlog:gc` logged about 240 young pauses of 5.8–6.0 ms each over the run: the p95 plateau is those pauses. The shipped app runs ZGC (`deps.edn` `:laser-show`, which `build.clj` ships), where there are no such pauses but the mutator pays more: see 00-overview § Measured after the reports. The cut is fewer bytes either way; the GC is an owner decision.
+- Counted bytes: `tick!` at 200 lasers allocates 33.5 MB (median, 33.51–33.90), backing lane 07's 33 MB rather than this report's 25–31 MB.

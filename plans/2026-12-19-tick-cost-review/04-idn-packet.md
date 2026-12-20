@@ -185,3 +185,7 @@ The stage probe's packet column should change with P2 and P3 to time the session
 - **P3 and P4:** the stage probe (P3); a live run of the engines' CPU per laser (P4).
 - **P5:** JFR `jdk.ThreadCPULoad` system time on `idn-streaming-*`.
 - **P6:** a stage probe variant that runs sanitize and packet per laser back to back. If the packet column drops with no code change, the memory share is real.
+
+## Verification of the High findings (2026-12-19, a second reviewer at HEAD)
+
+- **P1 (one writer per layout): confirmed, gain slightly overstated.** The byte-compare probe re-ran: 16,000 frames × 4 layouts, 4,780,776 points, 0 mismatches (it covers `frame->packet`; the with-config path shares `write-point!`). Session configs are checked to `#{8 16}` (`output/driver.clj:170-186`), so choosing the writer in `open` is safe and can't go stale; a plain-map config with another depth would throw in the writer's `case`, where today it encodes as 8-bit. The "86% dispatch" share counts the `Util.equiv` identity fast path (skid from cold point loads) as removable. Sanitize walks the same 100 k cold points in 3.66 ms, so the walk's memory floor is about 1.5–2 ms; plus 1–1.3 ms of real work. **Corrected gain: about 7–8 ms of 10.67 ms**; live about 0.4–0.5 cores.

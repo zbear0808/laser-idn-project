@@ -171,3 +171,8 @@ Probes that settle the claims, all on a quiet machine by the one timing agent:
 - the stage probe's `tick!` median A/B/A (F1, F2, F3);
 - new scorecard cases: `apply-effect-chain` for 501 points × {rotation by a sine, rotation + scale + intensity, three identity effects}, and `generate-frames-by-zone` of the stress cue (F2, F5, F6);
 - a CPU profile of the stage probe after F1, to see whether `[unknown_Java];dcos|dsin` drops by about 1,959 samples. That would also confirm where the unwalkable trig samples came from.
+
+## Verification of the High findings (2026-12-19, a second reviewer at HEAD)
+
+- **F1 (rotation trig per point): confirmed.** A `:sine` angle without spread resolves to one `ConstantNumber` a frame; `[unknown_Java];dcos|dsin` is 1,959 samples against the generator's 1,808 for the same call count: about 0.85 ms a tick on the show clock's thread. Hoisting is bit-identical, NaN angles included.
+- **F5 (k point effects, k points a point): confirmed but overstated; Medium, not High.** A fused pass removes (k−1)/k of the allocation and re-reads, not each kernel's math: about 0.6–0.7 ms and 6.7 MB a tick in the 80 k point-effect example, 0.1–0.2 ms in a typical show (5 k points × 3 effects), 0 here. Missed: `apply-effect-chain` also runs each projector's calibration inside `projector-frame`, which `verify-safety-stage` covers (unknown effect dark, the one-by-one fallback), so the fused path needs that TLC run and an identical fallback. Built-in effects can get private kernels first (`warp/point-xf` already uses a `double[]`).

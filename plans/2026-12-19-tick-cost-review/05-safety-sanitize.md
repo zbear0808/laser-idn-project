@@ -146,3 +146,9 @@ Two shapes:
 - F2: a stage probe whose stress rig has `:limits` (half the frames wholly inside, half crossing), before and after.
 - F4: a live run with 200 seeded failing keys, comparing engine cores.
 - F5, F6, F7: the live run's engine CPU, and the scorecard's bytes per `projector-frame` call.
+
+## Verification of the High findings (2026-12-19, a second reviewer at HEAD)
+
+- **F1 (`good-point?` fast path): confirmed, gain overstated.** 500 cases (20 point shapes × 25 values, including `vector-of`, subvec, list, ArrayChunk, records, `object-array`, int-keyed maps, MapEntry, Ratio, BigDecimal 1e400, BigInt, Float NaN, ±Inf, nil, strings, chars): 0 mismatches against today's `good-point?`. `finite`'s self time is partly where each boxed Double is first loaded, which the fast path still pays. **Corrected: sanitize 3.66 → about 1.0–1.6 ms, a cut of about 2.0–2.7 ms** (unverified).
+- **F2 (`safety/finite-point?` fast path): confirmed but overstated, and the shared-predicate option would move light.** Zero in the stress probe (no `:limits`). One shared `t/finite-point?` can't hold both rules: sanitize keeps points the zone drops (`object-array`, int-keyed maps); only a shared `PersistentVector` branch may be factored out. High only at 200 zoned lasers (about 0.2 ms a tick at 10); the +3.7–8 ms is an extrapolation.
+- **F4 (`report-skips!` copies the error map): confirmed; it is the safety stage too.** `report-skips!` runs inside `projector-frame` and `guard-safety`'s test-pattern path and is a P4 status path in `verify-safety-stage`: it needs the owner's yes, TLC and a `Safety-reviewed:` trailer. Cost grows with the square of failing lasers; better to read the error map once per call, uncopied.

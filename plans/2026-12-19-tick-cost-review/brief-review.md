@@ -12,7 +12,7 @@ At 200 lasers, one 60 Hz tick costs 23 ms of CPU in the stage probe (one thread,
 
 ## What was measured (Apple M1, 8 cores, alone, 2026-12-19, master `edc7d171`)
 
-Stage probe medians in ms (`profile/stage-probe.txt`):
+Stage probe medians in ms (`debug-output/verify/stage-probe.txt` in the main checkout, not committed):
 
 | Stage | 50 | 100 | 200 lasers |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Stage probe medians in ms (`profile/stage-probe.txt`):
 | every laser's IDN packet | 2.73 | 5.27 | 10.67 |
 | all of it | 6.28 | 11.59 | 23.16 |
 
-A CPU and an allocation profile (clj-async-profiler, the stage probe at 200 lasers, 900 ticks) are summarised per stage in `profile/cpu-summary.txt` and `profile/alloc-summary.txt`: each stage's share, its top self frames, and its top inclusive frames. The raw collapsed stacks (one stack per line, then a count) are `/Users/zubair/Documents/github/laser-idn-project/debug-output/verify/cpu-collapsed.txt` and `alloc-collapsed.txt`; grep them for your functions. CPU shares of all samples: packet 36%, tick 24%, sanitize 12%, frames 2%, other (JIT, GC, the probe) 26%. Allocation: tick 91%, packet 4.5%, frames 4.5%, sanitize ~0.
+A CPU and an allocation profile (clj-async-profiler, the stage probe at 200 lasers, 900 ticks) are summarised per stage in `debug-output/verify/cpu-summary.txt` and `alloc-summary.txt` in the main checkout (not committed; made at `edc7d171` by a clj-async-profiler run of the stress test's `probe-stages!`): each stage's share, its top self frames, and its top inclusive frames. The raw collapsed stacks (one stack per line, then a count) are `/Users/zubair/Documents/github/laser-idn-project/debug-output/verify/cpu-collapsed.txt` and `alloc-collapsed.txt`; grep them for your functions. CPU shares of all samples: packet 36%, tick 24%, sanitize 12%, frames 2%, other (JIT, GC, the probe) 26%. Allocation: tick 91%, packet 4.5%, frames 4.5%, sanitize ~0.
 
 Hot self frames and who calls them (from the collapsed CPU stacks):
 - `Util.equiv` 14% of all samples: `output-config/normalized->output-xy` 80%, `normalized->output-color` 15%, `bytes-per-color` 4%.
