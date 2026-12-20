@@ -3,6 +3,7 @@
    descriptions, from the warning the show clock writes: ⚠ on the cell, the editors'
    line naming the laser and heaviest item, none once it stops."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.test-support.desc :as desc]
@@ -20,9 +21,10 @@
   [state item?]
   (let [frames (cond-> {:all (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))}
                  item? (with-meta {:item-points [[ring-id {:all 3000}]]}))]
-    (get (#'show-clock/cue-warnings {:cues [{:cell [0 0] :zone-frames frames}]
-                                     :routing (rig/routing (rig/routing-inputs state))})
-         [0 0])))
+    (let [cues [{:cell [0 0] :zone-frames frames}]
+          routing (rig/routing (rig/routing-inputs state))]
+      (get (#'show-clock/cue-warnings {:cues cues :pictures (delay (compose/cue-pictures cues routing)) :routing routing})
+           [0 0]))))
 
 (def ^:private line
   "⚠ ~3,000 points: about 8 fps on Laser A (25 kpps). Most points: Circle (3,000). Simplify it, or lower Laser A's minimum.")

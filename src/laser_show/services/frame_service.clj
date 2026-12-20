@@ -476,14 +476,16 @@
          no-room? (assoc :no-room? true))))))
 
 (defn laser-frames
-  "{pid (delay (laser-frame cues pictures routing pid))} per laser of
+  "{pid (delay (laser-frame cues @pictures routing pid))} per laser of
    routing ({} with no cues): the tick's :composed. All lasers share one
-   delayed cue-pictures, so a cue fans out once; a throw rethrows to each."
-  [cues routing]
-  (if (seq cues)
-    (let [pictures (delay (compose/cue-pictures cues routing))]
-      (into {} (map (fn [pid] [pid (delay (laser-frame cues @pictures routing pid))])) (keys (:outputs routing))))
-    {}))
+   delayed cue-pictures, so a cue fans out once; a throw rethrows to each.
+   The 2-arity delays its own pictures."
+  ([cues routing]
+   (laser-frames cues (delay (compose/cue-pictures cues routing)) routing))
+  ([cues pictures routing]
+   (if (seq cues)
+     (into {} (map (fn [pid] [pid (delay (laser-frame cues @pictures routing pid))])) (keys (:outputs routing)))
+     {})))
 
 (defn preview-data
   "What the preview shows for one tick, or nil when nothing rendered:

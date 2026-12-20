@@ -125,7 +125,7 @@
 (defn- cue-warnings
   [snapshot]
   (not-empty
-   (update-vals (compose/cue-warnings (:cues snapshot) (:routing snapshot))
+   (update-vals (compose/cue-warnings (:cues snapshot) @(:pictures snapshot) (:routing snapshot))
                 (fn [w] (cond-> (-> w
                                     (update :points fit-guard/tens)
                                     (update :fps fit-guard/whole)
@@ -237,7 +237,8 @@
          {:keys [cues] :as rendered} (render live input-values (:global runtime)
                                              (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
                                              (:recording runtime))
-         composed (frame-service/laser-frames cues routing)
+         pictures (delay (compose/cue-pictures cues routing))
+         composed (frame-service/laser-frames cues pictures routing)
          [runtime stats-due?] (stats-step runtime now-ms)
          target-steps (cue-steps cues)
          snapshot (show-time/publish! (cond-> (assoc rendered
@@ -254,6 +255,7 @@
                                                      :recording (:recording runtime)
                                                      :routing routing
                                                      :engine-inputs (me/engine-inputs state wall-ms)
+                                                     :pictures pictures
                                                      :composed composed
                                                      :preview (delay (frame-service/preview-data cues composed)))
                                         (seq target-steps) (assoc :target-steps target-steps)))
