@@ -90,6 +90,21 @@
   [effect-id]
   (:name (effects/get-effect effect-id) (name effect-id)))
 
+(defn- report-chain!
+  [projector-id chain errors]
+  (let [unknown (unknown-in chain)
+        skipped (filterv #(and (some? (effects/get-effect (:effect-id %)))
+                               (contains? errors (effects/effect-error-key %)))
+                         chain)]
+    (if (seq unknown)
+      (output-errors/report! [:projector-effects projector-id] (unknown-calibration-message unknown))
+      (output-errors/ok! [:projector-effects projector-id]))
+    (if (seq skipped)
+      (output-errors/report! [:calibration projector-id]
+                             (str (str/join ", " (map (comp effect-name :effect-id) skipped))
+                                  " skipped"))
+      (output-errors/ok! [:calibration projector-id]))))
+
 (defn- report-skips!
   [projector-id projector-effects]
   (let [errors (output-errors/failures)]
@@ -98,18 +113,7 @@
         (if (empty? chain)
           (do (output-errors/ok! [:projector-effects projector-id])
               (output-errors/ok! [:calibration projector-id]))
-          (let [unknown (unknown-in chain)
-                skipped (filterv #(and (some? (effects/get-effect (:effect-id %)))
-                                       (contains? errors (effects/effect-error-key %)))
-                                 chain)]
-            (if (seq unknown)
-              (output-errors/report! [:projector-effects projector-id] (unknown-calibration-message unknown))
-              (output-errors/ok! [:projector-effects projector-id]))
-            (if (seq skipped)
-              (output-errors/report! [:calibration projector-id]
-                                     (str (str/join ", " (map (comp effect-name :effect-id) skipped))
-                                          " skipped"))
-              (output-errors/ok! [:calibration projector-id]))))))))
+          (report-chain! projector-id chain errors))))))
 
 (def ^:private chain-failed
   (Object.))
