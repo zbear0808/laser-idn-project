@@ -351,6 +351,24 @@
       (is (= (:accumulated-beats r) (show-time/cue-beats s (tg/ck 0 0))))
       (is (nil? (show-time/cue-beats s (tg/ck 1 0))) "not playing"))))
 
+(deftest untimed-preset-frames-carry-over-between-ticks-test
+  (init! {[0 0] {:items [(preset :circle)]} [1 0] (cue :circle)})
+  (trigger! 0 0)
+  (trigger! 1 0)
+  (let [s1 (ticks! 1)
+        s2 (show-clock/tick! 16666667)
+        frame (fn [s cell] (get-in (first (filter #(= cell (:cell %)) (:cues s))) [:zone-frames :all]))]
+    (is (identical? (frame s1 (tg/ck 0 0)) (frame s2 (tg/ck 0 0))) "no effects: the very frame of the last tick")
+    (is (not= (frame s1 (tg/ck 1 0)) (frame s2 (tg/ck 1 0))) "a rotating one moves on")
+    (is (= 2 (count (:preset-frames @show-time/!runtime))) "both circles kept, in the clock's runtime")
+    (is (not (contains? s2 :preset-frames)) "not in the snapshot")
+    (trigger! 0 0)
+    (trigger! 1 0)
+    (show-clock/tick! 33333333)
+    (is (empty? (:preset-frames @show-time/!runtime)) "nothing playing: nothing kept")
+    (show-time/reset-runtime!)
+    (is (nil? (:preset-frames @show-time/!runtime)))))
+
 (defn- two-lasers! []
   (state/swap-state! assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :enabled? true :zone-groups []}
                                         :p2 {:name "Laser R" :host "10.0.0.2" :enabled? true :zone-groups []}}))
