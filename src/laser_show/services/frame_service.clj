@@ -240,12 +240,6 @@
 
         :else {}))))
 
-(defn- apply-global-effects-to-frame
-  [frame global-effects global-ctx]
-  (if global-effects
-    (guarded-chain [:global-effects] frame global-effects global-ctx)
-    frame))
-
 (defn- map-frames-once
   [frames-by-key f]
   (let [done (java.util.IdentityHashMap.)]
@@ -268,9 +262,12 @@
     (into {} (filter (comp seq val)) frames-by-key)))
 
 (defn apply-global-effects-once
-  "Apply the effects grid's chain once per distinct picture in this cue."
+  "This cue's pictures without its empty ones, each distinct picture through
+   the effects grid's chain once; with no chain, the frames as they are."
   [frames-by-key global-effects global-ctx]
-  (map-frames-once frames-by-key #(apply-global-effects-to-frame % global-effects global-ctx)))
+  (if global-effects
+    (map-frames-once frames-by-key #(guarded-chain [:global-effects] % global-effects global-ctx))
+    (without-empty frames-by-key)))
 
 (defn- render-track-tree
   [tracks clip-maps-by-track timing-ctx]
@@ -330,7 +327,7 @@
   [v]
   (when (< (double v) 1.0)
     {:offset 0.0 :cells [:dimmer]
-     :effects [{:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}}]}))
+     :effects [(effects/made-each-tick {:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}})]}))
 
 (defn cue-render
   "One playing cue's render in a tick, {:ctx :render-ctx}: its timing
@@ -471,9 +468,7 @@
                  (run-zone-stage combined-by-zone stage-fx zone-ctx))
          staged (if stage (:frames stage) combined-by-zone)
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
-         pictures (if global-effects
-                    (apply-global-effects-once looked global-effects grid-ctx)
-                    (without-empty looked))]
+         pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
        (or item-points? ts)

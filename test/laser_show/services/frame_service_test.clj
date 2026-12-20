@@ -339,19 +339,20 @@
         (is (identical? shared (:auto/left out)))
         (is (identical? shared (:auto/right out)))))
     (testing "an empty frame is left out, as before"
-      (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} grid-scale grid-ctx))))))))
+      (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} grid-scale grid-ctx)))))
+      (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} nil grid-ctx))))))
+    (testing "no chain and nothing empty: the very map"
+      (let [frames {:auto/left shared :all other}]
+        (is (identical? frames (frame-service/apply-global-effects-once frames nil grid-ctx)))))))
 
 (deftest no-grid-effects-skip-the-grid-pass-test
-  (let [calls (atom 0)
-        orig frame-service/apply-global-effects-once
-        cue {:items [{:id :a :type :preset :preset-id :circle :enabled? true :effects [] :target :auto/left}
-                     {:id :b :type :preset :preset-id :square :enabled? true :effects [] :target :auto/right}]}]
-    (with-redefs [frame-service/apply-global-effects-once (fn [& args] (swap! calls inc) (apply orig args))]
-      (let [frames (frame-service/generate-frames-by-zone cue test-timing-ctx {})]
-        (is (= #{:auto/left :auto/right} (set (keys frames))))
-        (is (zero? @calls) "no grid chain: no pass over the cue's frames"))
-      (frame-service/generate-frames-by-zone cue test-timing-ctx {:global-effects grid-scale :global-ctx grid-ctx})
-      (is (= 1 @calls)))))
+  (let [cue {:items [{:id :a :type :preset :preset-id :circle :enabled? true :effects [] :target :auto/left}
+                     {:id :b :type :preset :preset-id :square :enabled? true :effects [] :target :auto/right}]}
+        [frames calls] (counting-chains #(frame-service/generate-frames-by-zone cue test-timing-ctx {}))]
+    (is (= #{:auto/left :auto/right} (set (keys frames))))
+    (is (zero? calls) "no grid chain: no pass over the cue's frames")
+    (is (= 2 (second (counting-chains #(frame-service/generate-frames-by-zone cue test-timing-ctx {:global-effects grid-scale :global-ctx grid-ctx}))))
+        "a grid chain: one run per picture")))
 
 (deftest distinct-frames-are-not-shared-test
   (let [a (square 0.0)
@@ -1206,3 +1207,14 @@
 (deftest a-cue-without-steps-carries-no-step-test
   (is (nil? (meta (render-with (circle-cue) 1.0 1.0))) "no :target-step, no meta")
   (is (not (contains? (meta (render-with (circle-cue (reroute-fx :p {:all :auto/left})) 1.0 1.0)) :target-step))))
+
+(deftest a-replayed-fader-curve-stops-filling-the-setup-cache-test
+  (let [^java.util.Map setups @#'effects/setups
+        show (model/normalize-timeline-cue (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+        dims (atom 0)
+        dimmer @#'frame-service/dimmer]
+    (.clear setups)
+    (with-redefs [frame-service/dimmer (fn [v] (when-let [d (dimmer v)] (swap! dims inc) d))]
+      (played-frames {replay-show-id show} [16.0] identity))
+    (is (< 40 @dims) "the dimmer ran on most of the ticks")
+    (is (<= (.size setups) 16) "one setup per effect instance, not one a tick")))

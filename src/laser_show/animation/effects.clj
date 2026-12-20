@@ -300,24 +300,25 @@
   [ctx]
   (:clamp-after? ctx true))
 
+(defn- keyframe-kind
+  [effect-instance]
+  (let [km (:keyframe-modulator effect-instance)]
+    (cond
+      (not (and km (:enabled? km))) :none
+      (mod/keyframe-modulator-requires-per-point? effect-instance) :spatial
+      :else :timed)))
+
 (defn- instance-params
   [effect-instance effect-def frame-ctx]
   (let [timing-ctx (:timing-ctx frame-ctx)
         keyframe-mod (:keyframe-modulator effect-instance)
-        keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
-        spatial-driver? (and keyframe-enabled?
-                             (mod/keyframe-modulator-requires-per-point? effect-instance))
-        user-params (cond
-                      spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
-                      keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
-                      :else (:params effect-instance))
+        kind (keyframe-kind effect-instance)
+        user-params (case kind
+                      :spatial (create-spatial-keyframe-params keyframe-mod effect-def)
+                      :timed (kf/eval-keyframe keyframe-mod (mod-context frame-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
+                      :none (:params effect-instance))
         user-params (automated user-params effect-instance effect-def timing-ctx)]
-    (merge-with-defaults (:effect-id effect-instance) (in-declared-ranges user-params effect-def keyframe-enabled?))))
-
-(defn- timed-keyframes?
-  [effect-instance]
-  (let [km (:keyframe-modulator effect-instance)]
-    (boolean (and km (:enabled? km) (not (mod/keyframe-modulator-requires-per-point? effect-instance))))))
+    (merge-with-defaults (:effect-id effect-instance) (in-declared-ranges user-params effect-def (not= :none kind)))))
 
 (deftype InstanceKey [instance]
   Object
@@ -344,18 +345,26 @@
   (when (>= (.size setups) setup-limit)
     (.clear setups))
   (.put setups (InstanceKey. effect-instance)
-        (Setup. effect-def nan-key (timed-keyframes? effect-instance) params)))
+        (Setup. effect-def nan-key (= :timed (keyframe-kind effect-instance)) params)))
+
+(defn made-each-tick
+  "effect-instance marked as made afresh each tick (its params a value of
+   that tick), so the setup cache, which remembers an instance by identity,
+   sets it up every time without remembering it."
+  [effect-instance]
+  (vary-meta effect-instance assoc ::made-each-tick true))
 
 (defn- setup-params
   [effect-instance effect-def frame-ctx]
-  (let [automated? (automating? effect-instance (:timing-ctx frame-ctx))
-        ^Setup setup (when-not automated? (remembered-setup effect-instance effect-def))
+  (let [uncached? (or (automating? effect-instance (:timing-ctx frame-ctx))
+                      (::made-each-tick (meta effect-instance)))
+        ^Setup setup (when-not uncached? (remembered-setup effect-instance effect-def))
         nan-key (if setup (.-nan-key setup) (nan-param effect-instance))]
     (report-nan-param! effect-instance effect-def nan-key)
     (if (and setup (not (.-timed setup)))
       (.-params setup)
       (let [params (instance-params effect-instance effect-def frame-ctx)]
-        (when-not (or automated? setup)
+        (when-not (or uncached? setup)
           (remember-setup! effect-instance effect-def nan-key params))
         params))))
 

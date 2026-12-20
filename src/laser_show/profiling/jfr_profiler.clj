@@ -1,7 +1,16 @@
 (ns laser-show.profiling.jfr-profiler
   "Java Flight Recorder: the show clock's FrameGenerationEvent for each
    tick's render (compile it once with clj -T:build compile-java). Record
-   with the :jfr alias or jcmd, and open .jfr files in JDK Mission Control.")
+   with the :jfr alias or jcmd, and open .jfr files in JDK Mission Control."
+  (:import [jdk.jfr FlightRecorder Recording RecordingState]))
+
+(defn recording?
+  "Is a JFR recording running now? False when the flight recorder was never
+   started, without starting it."
+  []
+  (and (FlightRecorder/isInitialized)
+       (boolean (some #(= RecordingState/RUNNING (.getState ^Recording %))
+                      (.getRecordings (FlightRecorder/getFlightRecorder))))))
 
 (def ^:private frame-event-method
   (delay
