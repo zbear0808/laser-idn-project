@@ -4,6 +4,7 @@
    clock shows (no player state), ilda-frame keeps decoded frames
    (ilda-store). encode, or file-start, frame-section and file-end, write one."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.types :as t])
   (:import [java.io ByteArrayOutputStream]
@@ -203,8 +204,12 @@
   (when-let [e (too-many-frames n)]
     (throw e)))
 
+(defn- five-finite? [frame ^long k]
+  (let [pt (frame/point frame k)]
+    (and (vector? pt) (= 5 (count pt)) (every? #(some? (cue-timing/finite %)) pt))))
+
 (defn- check-frame [i frame]
-  (let [points (count frame)]
+  (let [points (frame/n frame)]
     (cond
       (zero? points)
       (throw (ex-info (str "Frame " i " has no points: an ILDA frame has at least one.") {:reason :empty-frame :frame i}))
@@ -213,7 +218,7 @@
       (throw (ex-info (str "Frame " i " has " points " points, more than an ILDA frame holds (" max-points ").")
                       {:reason :too-many-points :frame i :points points}))
 
-      (not-every? (fn [pt] (and (vector? pt) (= 5 (count pt)) (every? #(some? (cue-timing/finite %)) pt))) frame)
+      (not-every? #(five-finite? frame %) (range points))
       (throw (ex-info (str "Frame " i " has a point that isn't five finite numbers.") {:reason :not-finite :frame i})))))
 
 (defn- name-field
@@ -238,11 +243,11 @@
     (.put (byte 0))
     (.put (byte 0))))
 
-(defn- coord ^long [v]
-  (Math/max -32768 (Math/min 32767 (Math/round (* (double v) 32768.0)))))
+(defn- coord ^long [^double v]
+  (Math/max -32768 (Math/min 32767 (Math/round (* v 32768.0)))))
 
-(defn- colour-byte ^long [v]
-  (long (* (t/clamp-unit (double v)) 255.0)))
+(defn- colour-byte ^long [^double v]
+  (long (* (t/clamp-unit v) 255.0)))
 
 (def ^:private palette-levels [1.0 0.75 0.5 0.25])
 
@@ -252,10 +257,13 @@
          (mapv #(long (Math/floor (* (double level) (double %)))) [r g b]))))
 
 (defn- no-brighter-index
-  ^long [pt ^long r ^long g ^long b]
-  (let [pr (t/clamp-unit (double (nth pt t/R)))
-        pg (t/clamp-unit (double (nth pt t/G)))
-        pb (t/clamp-unit (double (nth pt t/B)))]
+  ^long [frame ^long i]
+  (let [pr (t/clamp-unit (frame/r frame i))
+        pg (t/clamp-unit (frame/g frame i))
+        pb (t/clamp-unit (frame/b frame i))
+        r (colour-byte pr)
+        g (colour-byte pg)
+        b (colour-byte pb)]
     (loop [k 0
            best -1
            best-d Long/MAX_VALUE]
@@ -272,16 +280,17 @@
             (recur (inc k) best best-d)))))))
 
 (defn- put-point!
-  [^ByteBuffer buf ^long fmt pt last?]
-  (let [r (colour-byte (nth pt t/R))
-        g (colour-byte (nth pt t/G))
-        b (colour-byte (nth pt t/B))
+  [^ByteBuffer buf ^long fmt frame ^long i]
+  (let [r (colour-byte (frame/r frame i))
+        g (colour-byte (frame/g frame i))
+        b (colour-byte (frame/b frame i))
+        last? (== i (dec (frame/n frame)))
         lit? (not (and (zero? r) (zero? g) (zero? b)))
-        index (if (and lit? (== fmt 1)) (no-brighter-index pt r g b) -1)
+        index (if (and lit? (== fmt 1)) (no-brighter-index frame i) -1)
         dark? (or (not lit?) (and (== fmt 1) (neg? index)))
         status (bit-or (if last? last-point-bit 0) (if dark? blanking-bit 0))]
-    (.putShort buf (unchecked-short (coord (nth pt t/X))))
-    (.putShort buf (unchecked-short (coord (nth pt t/Y))))
+    (.putShort buf (unchecked-short (coord (frame/x frame i))))
+    (.putShort buf (unchecked-short (coord (frame/y frame i))))
     (.put buf (unchecked-byte status))
     (if (== fmt 1)
       (.put buf (unchecked-byte (if dark? 0 index)))
@@ -314,12 +323,11 @@
   ^bytes [{fmt :format cue-name :name} n i frame]
   (check-frame i frame)
   (let [fmt (long fmt)
-        points (count frame)
-        last-k (dec points)
+        points (frame/n frame)
         buf (ByteBuffer/allocate (+ (long header-bytes) (* points (long (get record-bytes fmt)))))]
     (put-header! buf fmt (name-field cue-name) points i n)
-    (doseq [[k pt] (map-indexed vector frame)]
-      (put-point! buf fmt pt (== (long k) last-k)))
+    (dotimes [k points]
+      (put-point! buf fmt frame k))
     (.array buf)))
 
 (defn file-end
