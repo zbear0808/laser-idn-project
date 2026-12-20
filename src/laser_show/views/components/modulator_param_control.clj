@@ -192,7 +192,7 @@
                  :text (str value)
                  :pref-width 100
                  :style-class ["text-field" "param-text-field"]
-                 :style "-fx-background-color: #404040; -fx-text-fill: white; -fx-font-size: 10;"
+                 :style "-fx-font-size: 10;"
                  :on-commit (fn [typed] (assoc event :text typed))}]}))
 
 (defn- modulator-param-boolean
@@ -442,7 +442,7 @@
                                                             (param-controls/int-text static-value)
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
-                                                    :style "-fx-background-color: #404040; -fx-text-fill: white; -fx-font-size: 10; -fx-padding: 2 4;"
+                                                    :style "-fx-font-size: 10; -fx-padding: 2 4;"
                                                     :event static-text-event}]})
                                      (when automated
                                        {:fx/type param-readout/readout

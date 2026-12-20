@@ -13,6 +13,10 @@
    :border       "#505050"
    :hover        "#606060"
    :text-muted   "#808080"
+   :inset        "#0A0A0A"
+   :raised       "#1E1E1E"
+   :ring         "#C8C8C8"
+   :shadow       "#00000099"
    
    :green   "#3D8B40"
    :blue    "#4992db"
@@ -27,7 +31,8 @@
 (def semantic-colors
   "Colors with semantic meaning - use these in your code.
    Maps meaningful UI concepts to base color values."
-  (let [{:keys [bg-base interactive border hover text-muted green blue orange red]} base-colors]
+  (let [{:keys [bg-base interactive border hover text-muted green blue orange red
+                inset raised ring shadow]} base-colors]
     {:bg-primary     bg-base
      :bg-surface     bg-base
      :bg-elevated    bg-base
@@ -48,6 +53,19 @@
      :accent-danger  red
      
      :selection-bg   blue
+
+     :bg-field           inset
+     :border-field       interactive
+     :border-field-hover border
+     :focus-ring         "#B0B0B0"
+     :bg-popup           raised
+     :border-popup       interactive
+     :popup-shadow       shadow
+     :highlight          interactive
+     :slider-track       border
+     :slider-thumb       ring
+     :bg-check           "#2A2A2A"
+     :bg-check-hover     "#4A4A4A"
 
      :canvas-bg            "#000000"
      :canvas-grid          "#303030"
@@ -130,7 +148,8 @@
                   text-primary text-secondary text-muted
                   border-subtle border-default
                   accent-success accent-info accent-warning accent-danger
-                  selection-bg]} semantic-colors
+                  selection-bg
+                  bg-field focus-ring highlight border-field-hover]} semantic-colors
           {:keys [accent-success-hover accent-danger-hover]} computed-colors]
       
       {
@@ -161,7 +180,17 @@
        {:-fx-base bg-primary
         :-fx-background bg-primary
         :-fx-text-background-color text-primary
-        :-fx-text-fill text-primary}
+        :-fx-text-fill text-primary
+        :-fx-accent accent-info
+        :-fx-focus-color focus-ring
+        :-fx-faint-focus-color "transparent"
+        :-fx-selection-bar highlight
+        :-fx-selection-bar-non-focused highlight
+        :-fx-cell-focus-inner-border "transparent"
+        :-fx-control-inner-background bg-field
+        :-fx-highlight-fill border-field-hover
+        :-fx-highlight-text-fill text-primary
+        :-fx-prompt-text-fill text-muted}
 
        ".panel-primary"
        {:-fx-background-color bg-primary}
