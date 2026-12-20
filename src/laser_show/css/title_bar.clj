@@ -1,5 +1,6 @@
 (ns laser-show.css.title-bar
-  "The dark menu and context menu styles (menu-theme): items, separators, hover."
+  "The menu bar and context menu styles (menu-theme): a menu's title, and an item under
+   the pointer or keyboard, grey; menus raised over the window with a shadow."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
@@ -9,8 +10,8 @@
    This creates a registered cljfx/css style map that can be loaded as a URL.
    The URL is available at (::css/url menu-theme)."
   (css/register ::menu-theme
-    (let [{:keys [bg-elevated bg-hover bg-interactive
-                  text-primary text-muted
+    (let [{:keys [bg-popup border-popup popup-shadow highlight
+                  text-primary text-secondary text-muted
                   border-default bg-primary]} theme/semantic-colors]
       
       {".header-bar"
@@ -34,51 +35,50 @@
        ".menu-label"
        {:-fx-text-fill text-primary}
 
+       ".menu-bar-transparent > .container > .menu-button"
+       {:-fx-background-color "transparent"
+        :-fx-background-radius 0
+        :-fx-padding ["3px" "8px"]
+
+        ":hover" {:-fx-background-color highlight}
+        ":focused" {:-fx-background-color highlight}
+        ":showing" {:-fx-background-color highlight}
+        " > .label" {:-fx-text-fill text-primary}}
+
        ".menu"
-       {:-fx-padding "2px"
-        :-fx-background-radius "4px"
-        
-        ":hover"
-        {:-fx-background-color bg-interactive}
-        
-        " > .arrow-button"
+       {" > .arrow-button"
         {:-fx-padding "0"
          :-fx-min-width "0"
          :-fx-pref-width "0"
-         :-fx-max-width "0"} 
+         :-fx-max-width "0"}
         " > .arrow-button > .arrow"
         {:-fx-padding "0"
          :-fx-min-width "0"
          :-fx-pref-width "0"
-         :-fx-max-width "0"
-         :-fx-shape ""}}
+         :-fx-max-width "0"}}
 
        ".context-menu"
-       {:-fx-background-color bg-elevated
-        :-fx-border-color border-default
-        :-fx-border-width "1px"
-        :-fx-background-radius "4px"
-        :-fx-border-radius "4px"}
+       {:-fx-background-color (str border-popup ", " bg-popup)
+        :-fx-background-insets "0, 1"
+        :-fx-background-radius 2
+        :-fx-padding ["4px" "1px"]
+        :-fx-effect (str "dropshadow(gaussian, " popup-shadow ", 10, 0, 0, 3)")}
 
        ".menu-item"
-       {:-fx-background-color bg-elevated
+       {:-fx-background-color "transparent"
         :-fx-text-fill text-primary
-        :-fx-background-radius "2px"
+        :-fx-background-radius 0
+        :-fx-padding ["4px" "22px" "4px" "14px"]
 
-        ":hover"
-        {:-fx-background-color bg-hover
-         :-fx-cursor "hand"}
+        ":hover" {:-fx-background-color highlight}
+        ":focused" {:-fx-background-color highlight}
 
-        ":focused"
-        {:-fx-background-color bg-interactive
-         :-fx-border-width "1px"}
-
-        " .label"
-        {:-fx-text-fill text-primary}}
+        " .label" {:-fx-text-fill text-primary}
+        " .accelerator-text" {:-fx-text-fill text-muted}
+        " > .right-container > .arrow" {:-fx-background-color text-secondary}}
 
        ".menu-item:disabled"
        {:-fx-opacity 0.4
-        :-fx-cursor "default"
 
         " .label"
         {:-fx-text-fill text-muted}}

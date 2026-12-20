@@ -959,6 +959,16 @@
   [region]
   (some-> (background-fill region) color-hex))
 
+(defn face-hex
+  "region's last background fill, the face drawn over any edge or focus ring, as
+   #RRGGBB (color-hex), or nil."
+  [^Region region]
+  (some-> (run-on-fx-thread!
+           #(do (.applyCss region)
+                (when-let [^BackgroundFill fill (some-> region .getBackground .getFills last)]
+                  (.getFill fill))))
+          color-hex))
+
 (defn node-pixels
   "The pixels of the first node matching selector, from a snapshot on the FX
    thread: a vector of ARGB ints, row by row, the snapshot's :width and
