@@ -16,8 +16,7 @@
    when it reads that channel leniently."
   0x7ff8dead0000beef)
 
-(defn no-number?
-  "Is v the NaN a run puts in a channel whose value isn't a number?"
+(defn- no-number?
   [^double v]
   (== (Double/doubleToRawLongBits v) no-number-bits))
 
