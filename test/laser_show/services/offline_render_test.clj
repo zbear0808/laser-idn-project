@@ -12,6 +12,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.input.store :as store]
             [laser-show.services.offline-render :as offline-render]
+            [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.rig-shows :as rig-shows]))
 
@@ -144,3 +145,15 @@
     (is (seq (stm-frames-at 4.0 {})))
     (is (= (stm-frames-at 4.0 {}) (stm-frames-at knob given)) "CC 22 at 1.0: the cue plays at 4x, as Speed 4 does")
     (is (not= (stm-frames-at 0.25 {}) (stm-frames-at knob given)) "not at the knob's Min")))
+
+(deftest a-played-cue-keeps-its-untimed-frames-test
+  (let [circle {:id :c :type :preset :preset-id :circle :enabled? true :effects [] :params {:radius 0.3}}
+        abstract {:id :a :type :preset :preset-id :abstract :enabled? true :effects [] :params {:phase-speed 0.0} :target :graphics}
+        state (tg/set-cues (domains/build-initial-state) {[0 0] {:items [circle abstract]}})
+        ticks (vals (offline-render/cue-ticks state (tg/ck 0 0) [0.0 0.5 1.0] {}))
+        frames (fn [k] (map #(get-in % [:cues 0 :zone-frames k]) ticks))
+        one? (fn [fs] (every? #(identical? (first fs) %) fs))]
+    (is (= 3 (count (filter some? (frames :all)))))
+    (is (one? (frames :all)) "an untimed preset: the one frame, beat after beat")
+    (is (not (one? (frames :graphics))) "a timed one: drawn again each beat")
+    (is (every? #(not (contains? % :preset-frames)) ticks) "the memo stays out of the ticks")))

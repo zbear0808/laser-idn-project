@@ -90,12 +90,14 @@
       (and timeline-open? (some? show-id)) (conj (shows/play-key show-id)))))
 
 (defn- render
-  [state input-values global-clock runs pulses zone-ctx rec]
+  [state input-values global-clock runs pulses zone-ctx rec preset-frames]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
     (let [bpm (ex/bpm state)
           t0 (System/nanoTime)
-          render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
+          memo (frame-service/preset-memo preset-frames)
+          render-ctx (assoc (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
+                            :preset-memo memo)
           edited (edited-cells state)
           recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
@@ -107,6 +109,7 @@
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
+       :preset-frames (frame-service/preset-frames memo)
        :automation (show-automation state cues)
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
@@ -206,7 +209,9 @@
 (defn tick!
   "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen] unless
    E-STOP is on, then dispatch the step's reports, vibe mode's and the status. now-ms is ms
-   since the first tick after a reset; wall-ms the tick's one wall clock."
+   since the first tick after a reset; wall-ms the tick's one wall clock. The render keeps
+   untimed presets' frames (frame-service/preset-memo) in show time's runtime as :preset-frames,
+   never in the snapshot."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
    (let [state (state/get-raw-state)
@@ -234,14 +239,15 @@
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         {:keys [cues] :as rendered} (render live input-values (:global runtime)
-                                             (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
-                                             (:recording runtime))
+         {:keys [cues preset-frames] :as rendered} (render live input-values (:global runtime)
+                                                           (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
+                                                           (:recording runtime) (:preset-frames runtime))
+         runtime (assoc runtime :preset-frames preset-frames)
          pictures (delay (compose/cue-pictures cues routing))
          composed (frame-service/laser-frames cues pictures routing)
          [runtime stats-due?] (stats-step runtime now-ms)
          target-steps (cue-steps cues)
-         snapshot (show-time/publish! (cond-> (assoc rendered
+         snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames)
                                                      :at-ns (System/nanoTime)
                                                      :now-ns now-ns
                                                      :beat-index (int (mod beats 4.0))

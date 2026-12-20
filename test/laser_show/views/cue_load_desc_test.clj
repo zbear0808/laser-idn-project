@@ -20,11 +20,11 @@
 (defn- clock-warning
   [state item?]
   (let [frames (cond-> {:all (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))}
-                 item? (with-meta {:item-points [[ring-id {:all 3000}]]}))]
-    (let [cues [{:cell [0 0] :zone-frames frames}]
-          routing (rig/routing (rig/routing-inputs state))]
-      (get (#'show-clock/cue-warnings {:cues cues :pictures (delay (compose/cue-pictures cues routing)) :routing routing})
-           [0 0]))))
+                 item? (with-meta {:item-points [[ring-id {:all 3000}]]}))
+        cues [{:cell [0 0] :zone-frames frames}]
+        routing (rig/routing (rig/routing-inputs state))]
+    (get (#'show-clock/cue-warnings {:cues cues :pictures (delay (compose/cue-pictures cues routing)) :routing routing})
+         [0 0])))
 
 (def ^:private line
   "⚠ ~3,000 points: about 8 fps on Laser A (25 kpps). Most points: Circle (3,000). Simplify it, or lower Laser A's minimum.")

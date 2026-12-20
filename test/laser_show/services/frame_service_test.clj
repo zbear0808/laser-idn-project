@@ -357,6 +357,91 @@
         (is (= 2 calls))
         (is (not (identical? (:auto/left frames) (:auto/right frames))))))))
 
+(defn- memo-tick
+  [cues prev]
+  (let [memo (frame-service/preset-memo prev)]
+    [(into {} (map (fn [[cell cue]]
+                     [cell (frame-service/generate-frames-by-zone cue test-timing-ctx {:preset-memo memo :cell cell})]))
+           cues)
+     (frame-service/preset-frames memo)]))
+
+(defn- memo-off
+  [cue]
+  (frame-service/generate-frames-by-zone cue test-timing-ctx {}))
+
+(defn- one-item
+  [id preset-id params]
+  {:items [{:id id :type :preset :preset-id preset-id :enabled? true :effects [] :params params}]})
+
+(deftest preset-memo-returns-the-same-frame-until-params-change-test
+  (let [u1 #uuid "00000000-0000-0000-0000-0000000000b1"
+        c1 (one-item u1 :circle {:radius 0.5})
+        [t1 m1] (memo-tick {[0 0] c1} nil)
+        [t2 m2] (memo-tick {[0 0] c1} m1)
+        c3 (one-item u1 :circle {:radius 0.6})
+        [t3 m3] (memo-tick {[0 0] c3} m2)
+        c4 (one-item u1 :square {:radius 0.6})
+        [t4 m4] (memo-tick {[0 0] c4} m3)]
+    (is (= (memo-off c1) (get t1 [0 0])) "memo on draws what memo off draws")
+    (is (= 1 (count m1)))
+    (is (identical? (get-in t1 [[0 0] :all]) (get-in t2 [[0 0] :all])) "nothing changed: the very frame of the last tick")
+    (is (= (memo-off c3) (get t3 [0 0])) "an edit misses")
+    (is (not= (get t1 [0 0]) (get t3 [0 0])))
+    (is (= 1 (count m3)) "the 0.5 frame falls out after one tick")
+    (is (= (memo-off c4) (get t4 [0 0])) "another preset with the same params misses")
+    (is (= 1 (count m4)))
+    (testing "with an equal params map that isn't the same object, a hit"
+      (let [[t5] (memo-tick {[0 0] (one-item u1 :square (into {} {:radius 0.6}))} m4)]
+        (is (identical? (get-in t4 [[0 0] :all]) (get-in t5 [[0 0] :all])))))
+    (testing "the bits decide: 0.5 and 1/2 miss, and so do 0.0 and -0.0"
+      (let [[t6] (memo-tick {[0 0] (one-item u1 :circle {:radius 1/2})} m1)
+            [z1 mz] (memo-tick {[0 0] (one-item u1 :circle {:radius 0.0})} nil)
+            [z2] (memo-tick {[0 0] (one-item u1 :circle {:radius -0.0})} mz)]
+        (is (not (identical? (get-in t1 [[0 0] :all]) (get-in t6 [[0 0] :all]))))
+        (is (not (identical? (get-in z1 [[0 0] :all]) (get-in z2 [[0 0] :all]))))))
+    (testing "nothing playing: nothing kept"
+      (let [[_ m] (memo-tick {} m4)]
+        (is (zero? (count m)))))
+    (testing "a time-driven preset is never kept"
+      (let [ab (one-item u1 :abstract {})
+            [a1 ma] (memo-tick {[0 0] ab} nil)
+            [a2] (memo-tick {[0 0] ab} ma)]
+        (is (zero? (count ma)))
+        (is (= (memo-off ab) (get a1 [0 0])))
+        (is (not (identical? (get-in a1 [[0 0] :all]) (get-in a2 [[0 0] :all]))))))
+    (testing "a generator that throws keeps nothing"
+      (with-redefs [presets/generate-frame-with-params (fn [& _] (throw (ex-info "boom" {})))]
+        (let [memo (frame-service/preset-memo m1)]
+          (is (thrown? Exception (frame-service/generate-frames-by-zone (one-item u1 :star {:radius 0.5}) test-timing-ctx
+                                                                       {:preset-memo memo :cell [0 0]})))
+          (is (zero? (count (frame-service/preset-frames memo)))))))))
+
+(deftest preset-memo-never-shares-a-frame-between-slots-test
+  (let [u1 #uuid "00000000-0000-0000-0000-0000000000b1"
+        u2 #uuid "00000000-0000-0000-0000-0000000000b2"
+        params {:radius 0.5}
+        cues {[0 0] (one-item u1 :circle params) [0 1] (one-item u2 :circle params)}
+        [t1 m1] (memo-tick cues nil)
+        [t2] (memo-tick cues m1)]
+    (is (= (get-in t1 [[0 0] :all]) (get-in t1 [[0 1] :all])))
+    (doseq [t [t1 t2]]
+      (is (not (identical? (get-in t [[0 0] :all]) (get-in t [[0 1] :all]))) "equal params, two cells: two frame objects"))
+    (is (identical? (get-in t1 [[0 1] :all]) (get-in t2 [[0 1] :all])) "each slot keeps its own")
+    (testing "one item id in two cells"
+      (let [cues {[0 0] (one-item u1 :circle params) [1 0] (one-item u1 :circle params)}
+            [t1 m1] (memo-tick cues nil)
+            [t2] (memo-tick cues m1)]
+        (doseq [t [t1 t2]]
+          (is (not (identical? (get-in t [[0 0] :all]) (get-in t [[1 0] :all])))))))
+    (testing "one item id twice in one cue: a second hit in a tick draws its own"
+      (let [twice {:items [{:id u1 :type :preset :preset-id :circle :enabled? true :effects [] :params params :target :auto/left}
+                           {:id u1 :type :preset :preset-id :circle :enabled? true :effects [] :params params :target :auto/right}]}
+            [t1 m1] (memo-tick {[0 0] twice} nil)
+            [t2] (memo-tick {[0 0] twice} m1)]
+        (is (= (memo-off twice) (get t1 [0 0])))
+        (doseq [t [t1 t2]]
+          (is (not (identical? (get-in t [[0 0] :auto/left]) (get-in t [[0 0] :auto/right])))))))))
+
 (deftest frame-keys-are-normal-targets-test
   (let [item (fn [id zone] {:id id :type :preset :preset-id :square :enabled? true :effects [] :target zone})
         render #(frame-service/generate-frames-by-zone {:items %} test-timing-ctx)]

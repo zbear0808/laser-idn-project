@@ -55,9 +55,10 @@
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
 (defn- render
-  [state inputs global runs pulses zone-ctx rec]
+  [state inputs global runs pulses zone-ctx rec memo]
   (let [bpm (ex/bpm state)
-        render-ctx (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
+        render-ctx (assoc (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
+                          :preset-memo memo)
         recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [audition (shows/audition-at state cell)
@@ -75,13 +76,13 @@
                              :input-values (:input-values render-ctx)))}))
 
 (defn- tick
-  [state runtime inputs now-ms]
+  [state runtime inputs now-ms memo]
   (let [pulses (show-time/pulse-view runtime)
         global (:global runtime)
         routing (rig/routing (rig/routing-inputs state))
         zone-ctx (zone-remap/routing-ctx routing)
         {:keys [cues] :as rendered} (render state inputs global (show-time/active-runs state runtime) pulses zone-ctx
-                                             (:recording runtime))
+                                             (:recording runtime) memo)
         composed (frame-service/laser-frames cues routing)]
     (assoc rendered
            :routing routing
@@ -112,13 +113,16 @@
         ms (ms-per-beat state cue)
         wanted (set (map double beats))]
     (loop [runtime (fresh-runtime state)
+           preset-frames nil
            [b & more] (seq (tick-beats beats ms))]
       (when (some? b)
         (let [now-ms (* (double b) ms)
               runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
-          (when (contains? wanted b)
-            (f b (tick playing runtime inputs now-ms)))
-          (recur runtime more))))))
+          (if (contains? wanted b)
+            (let [memo (frame-service/preset-memo preset-frames)]
+              (f b (tick playing runtime inputs now-ms memo))
+              (recur runtime (frame-service/preset-frames memo) more))
+            (recur runtime preset-frames more)))))))
 
 (defn cue-ticks
   "{beat snapshot} for the cue at playback key k in state, played alone
