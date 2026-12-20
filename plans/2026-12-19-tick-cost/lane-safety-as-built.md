@@ -38,6 +38,12 @@ Each commit that changes `src/` has a `Safety-reviewed:` trailer.
 - On the test-pattern path, `test-pattern/safety-layer` normalizes a third time (`test_pattern.clj:70`). That file isn't this lane's, and the path only runs while a laser calibrates or is identified. Left as is.
 - The skill's `multi_engine.clj` line cites moved with the code, in the sync commits. No step, order, branch, failure path or key changed, so the model did not change.
 
+- **`output-errors/failures`, not the review's `failing-key?`.** `report-skips!` asks about several keys a frame, and one read of the map serves them all with one consistent picture; a `failing-key?` would deref once per key. `failures` hands out the live map, which never changes, so its docstring says its entries are internal and are read through `snapshot` (integrator's fix after the safety review).
+
+## Safety review (integrator, 2026-12-19)
+
+Five `reviewer` agents, one lens each (correctness, light reaching somewhere new, fail-dark, concurrency, structure), all `VERDICT: land`. One lens checked 2,642 point shapes × values against the old `good-point?` with 0 mismatches. The integrator applied their nits on `tick-cost/integration`: the `failures` and `*reporting?*` docstrings, `report-chain!` named in `verify-safety-stage`'s trigger list, and `frame-rules-test/a-vector-of-doubles-skips-the-general-finite-read-test`, which fails if the fast path stops being taken.
+
 ## Left
 
 - For the integrator: the full safety gate in AGENTS.md § Safety Stage, which this lane does not run. That means several reviewer lenses, the `:sanitize-stress` scorecard case, and a timing probe on a quiet machine.

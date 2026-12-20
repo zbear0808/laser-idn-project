@@ -170,3 +170,14 @@
                               :array-chunk false :list false :seq false :record false
                               :vector-short false :map-entry false :array-list false}]
           (is (= lit? (fp-general-good-point? (shape shapes))) (str shape)))))))
+
+(deftest a-vector-of-doubles-skips-the-general-finite-read-test
+  (let [good-point? @#'frame-rules/good-point?
+        calls (atom 0)
+        finite cue-timing/finite]
+    (with-redefs [cue-timing/finite (fn [v] (swap! calls inc) (finite v))]
+      (is (good-point? [0.1 -0.2 1.0 0.0 0.5]))
+      (is (not (good-point? [0.1 ##NaN 1.0 0.0 0.5])))
+      (is (zero? @calls) "a PersistentVector of Doubles is read with .nth")
+      (is (good-point? [0 0 1 1 1]))
+      (is (pos? @calls) "a Long still goes through cue-timing/finite"))))
