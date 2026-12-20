@@ -103,7 +103,7 @@
         frames (fn [intervals-us]
                  (reduce (fn [[stats t] dt]
                            (let [t (+ t (* 1000 dt))]
-                             [(update-stats stats t 400 1 target-us) t]))
+                             [(update-stats stats t 400 1 target-us nil nil) t]))
                          [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                          intervals-us))
         [first-frame] (frames [0])
@@ -121,7 +121,7 @@
   (let [run (fn [interval-us duration-us]
               (first (reduce (fn [[stats t] _]
                                (let [t (+ t (* 1000 interval-us))]
-                                 [(update-stats stats t duration-us 1 16666) t]))
+                                 [(update-stats stats t duration-us 1 16666 nil nil) t]))
                              [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                              (range 60))))
         near? (fn [expected actual] (< (Math/abs (- expected (double actual))) 0.2))]
@@ -152,7 +152,7 @@
     (let [run (fn [intervals-us duration-us]
                 (first (reduce (fn [[stats t] dt]
                                  (let [t (+ t (* 1000 dt))]
-                                   [(update-stats stats t duration-us 1 16666) t]))
+                                   [(update-stats stats t duration-us 1 16666 nil nil) t]))
                                [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                                intervals-us)))
           near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
@@ -624,6 +624,22 @@
       (#'se/send-frame! engine frame ::session owner :normal (#'se/instant-ctx))
       (is (zero? (.get hashes)) (str (.get hashes) " point hashes for one send"))
       (is (identical? frame (get-in (se/thumbnail engine) [:last-ok :frame])) "the outcome is recorded"))))
+
+(deftest one-stats-update-per-frame-test
+  (testing "each frame sent writes the stats once"
+    (let [rec (rd/recording-driver)
+          seen (atom [0 0])
+          engine (se/create-driver-engine (:driver rec) {:k 1} (constantly [[0.0 0.0 1.0 1.0 1.0]]) :id :rec)]
+      (add-watch (:stats engine) ::count (fn [_ _ _ stats] (swap! seen (fn [[writes _]] [(inc writes) (:frames-sent stats)]))))
+      (se/start! engine)
+      (try
+        (is (dac/wait-for! #(<= 2 (second @seen)) 2000))
+        (let [[w0 f0] @seen]
+          (is (dac/wait-for! #(<= (+ f0 10) (second @seen)) 2000))
+          (let [[w1 f1] @seen]
+            (is (<= (- w1 w0) (inc (- f1 f0))) (str (- w1 w0) " stats writes for " (- f1 f0) " frames"))))
+        (finally
+          (test-engines/stop! engine))))))
 
 (deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
   (with-redefs [se/STOP_JOIN_MS 100]
