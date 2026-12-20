@@ -875,6 +875,81 @@
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
                                           (assoc clip-ctx :automation-touch {e7 #{:x-scale}})))))))
 
+(defn- setups-built
+  [f]
+  (let [calls (atom 0)
+        merge-with-defaults effects/merge-with-defaults]
+    (with-redefs [effects/merge-with-defaults (fn [id ps] (swap! calls inc) (merge-with-defaults id ps))]
+      (f))
+    @calls))
+
+(defn- x-of [frame] (mapv #(% t/X) frame))
+
+(deftest instance-setup-cache-misses-on-edit-test
+  (let [frame (make-test-frame [-0.5 0.0 0.5])
+        fx {:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 0.5}}
+        play (fn [fx] (effects/apply-effect-chain frame {:effects [fx]} (into {} half-a-beat-in)))]
+    (testing "the same instance, tick after tick: set up once"
+      (is (= 1 (setups-built #(dotimes [_ 5] (play fx)))))
+      (is (= [-0.25 0.0 0.25] (x-of (play fx)))))
+    (testing "an edited instance misses, and plays its edit"
+      (let [edited (assoc-in fx [:params :x-scale] 2.0)]
+        (is (= 1 (setups-built #(dotimes [_ 5] (play edited)))))
+        (is (= [-1.0 0.0 1.0] (x-of (play edited))))))
+    (testing "an equal instance that isn't the same one misses too"
+      (is (= 1 (setups-built #(play (into {} fx))))))
+    (testing "an effect registered again misses, and plays its new defaults"
+      (let [scale (effects/get-effect :scale)
+            defaulted {:id (random-uuid) :effect-id :scale :enabled? true :params {}}]
+        (try
+          (play defaulted)
+          (effects/register-effect! (assoc-in scale [:parameters 0 :default] 0.5))
+          (is (= 1 (setups-built #(play defaulted))))
+          (is (= [-0.25 0.0 0.25] (x-of (play defaulted))))
+          (finally
+            (effects/register-effect! scale)))))
+    (testing "time keyframes are set up again each tick, at the tick's time"
+      (let [keyed (merge fx (time-keyframes :x-scale 2.0))]
+        (is (= 3 (setups-built #(dotimes [_ 3] (play keyed)))))
+        (is (= [-1.0 0.0 1.0] (x-of (play keyed))))))
+    (testing "spatial keyframes are set up once"
+      (let [spatial (merge fx (assoc-in (time-keyframes :x-scale 2.0) [:keyframe-modulator :driver] :pos-x))]
+        (is (= 1 (setups-built #(dotimes [_ 3] (play spatial)))))))))
+
+(deftest cached-setup-reports-a-nan-every-tick-test
+  (output-errors/clear!)
+  (try
+    (log-test/with-log
+      (let [fx {:id :nan-tick :effect-id :intensity :enabled? true :params {:amount ##NaN}}
+            play #(effects/apply-effect-chain [[0.0 0.0 1.0 1.0 1.0]] {:effects [fx]})]
+        (is (= 1 (setups-built #(dotimes [_ 4] (play)))))
+        (is (= 4 (get-in (output-errors/snapshot) [[:effect-params :nan-tick] :count]))
+            "each tick it plays counts again, from the cached answer")
+        (output-errors/clear!)
+        (play)
+        (is (= #{[:effect-params :nan-tick]} (set (keys (output-errors/snapshot))))
+            "cleared, the next tick reports it again")))
+    (finally (output-errors/clear!))))
+
+(deftest automation-bypasses-the-setup-cache-test
+  (let [frame (make-test-frame [-0.5 0.0 0.5])
+        fx (scale-fx {:x-scale 1.0} {:automation {:x-scale [[0.0 0.55] [4.0 0.6]]}})
+        at-beat (fn [beat] (assoc clip-ctx :clip-own-beats beat))
+        play (fn [fx ctx] (effects/apply-effect-chain frame {:effects [fx]} ctx))]
+    (testing "an envelope in a clip: set up each tick, at the clip's beat"
+      (is (= 3 (setups-built #(doseq [beat [0.0 2.0 4.0]] (play fx (at-beat beat))))))
+      (is (close? -0.25 (first (x-of (play fx (at-beat 0.0))))) "0.55 of -5..5: a scale of 0.5")
+      (is (close? -0.5 (first (x-of (play fx (at-beat 4.0))))) "0.6: a scale of 1"))
+    (testing "the same instance outside a clip plays its own params, cached"
+      (is (= 1 (setups-built #(dotimes [_ 3] (play fx (dissoc clip-ctx :clip-own-beats)))))))
+    (testing "a track's curve: set up each tick, at the curve's value"
+      (let [track (fn [v] (assoc clip-ctx :param-automation {e7 {:x-scale v}}))
+            tracked {:id e7 :effect-id :scale :enabled? true :params {:x-scale 1.0}}
+            cached (play tracked clip-ctx)]
+        (is (= 2 (setups-built #(doseq [v [0.5 0.6]] (play tracked (track v))))))
+        (is (not= (play tracked (track 0.5)) (play tracked (track 0.6))))
+        (is (= cached (play tracked clip-ctx)) "and without it, its own params again")))))
+
 (deftest constant-zero-resolvers-test
   (let [r #(effects/make-param-resolver :a {:a %} 0.0 120.0 {:point-count 4})]
     (is (every? effects/constant-zero? (map r [0 0.0 -0.0])) "a static 0")
