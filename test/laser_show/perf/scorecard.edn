@@ -13,7 +13,11 @@
 ;; encoder) lower the ones they beat, :encode among them, on macOS arm64
 ;; alone. Helper-reuse (2026-12-07: defaults cached at registration, eager
 ;; keyframe searches, run! in the encoder) lowered every metric, on macOS
-;; arm64 alone. A metric fails above 115 %
+;; arm64 alone. Tick-cost (2026-12-19) lowered the ticks (the preset memo
+;; and the effect setup cache), :calibration and :projector-frame (the setup
+;; cache), the text metrics (shapes' colours boxed once) and :encode (now
+;; the session's in-place write, 22,554 -> 5,914), on macOS arm64 alone.
+;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
 ;; commit.
@@ -138,11 +142,6 @@
                   ;; the stress rig (routing-index R3): counted on macOS arm64
                   ;; only, 2026-12-18, in the commit that adds it
                   :tick-pictures-200 932554
-                  ;; Lowered by tick-cost (2026-12-19, macOS arm64): the ticks
-                  ;; by the preset memo and the effect setup cache, calibration
-                  ;; and projector-frame by the setup cache, text by the shapes'
-                  ;; colours boxed once, encode now the session's in-place write
-                  ;; (22,554 -> 5,914)
                   ;; The 10-laser stress tick (tick-cost, macOS arm64,
                   ;; 2026-12-19): 1,698,878 before the preset memo and the
                   ;; effect cuts, measured at 06ef2524
