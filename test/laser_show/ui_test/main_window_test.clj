@@ -244,7 +244,7 @@
   [^Stage stage name-field]
   (let [root (scene-root stage)]
     {:background (ui/fill-hex root)
-     :field (ui/fill-hex (ui/on-fx-thread #(.lookup root name-field)))}))
+     :field (ui/face-hex (ui/on-fx-thread #(.lookup root name-field)))}))
 
 (defn- inline-colours
   [root]
