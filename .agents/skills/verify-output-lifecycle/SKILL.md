@@ -45,7 +45,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 | `SessionInfoCall` | `laser-show.backend.streaming-engine/open-session!`'s `laser-show.backend.streaming-engine/session-info` calls the driver's `:session-info`, before the second `@running?` | P2 |
 | `SessionInfoReturns` | that `:session-info` returns or throws (logged); on to the second `@running?` | P2 |
 | `OpenRechecks` | `laser-show.backend.streaming-engine/open-session!`'s second `@running?`: true goes to `laser-show.backend.streaming-engine/streaming-loop`; false CASes `:session` to nil, closes it with `laser-show.backend.streaming-engine/close-session!` and ends the thread | P2 |
-| `LoopSeesRunning` | `laser-show.backend.streaming-engine/streaming-loop` (a push driver) reads `@running?` true (the `while`, then the `when` after its park) and goes on to `:ready?` or the frame provider | P1, P2 |
+| `LoopSeesRunning` | `laser-show.backend.streaming-engine/streaming-loop` (a push driver) reads `@running?` true (the `while`, then the `when` after its park: the frame-signal's `:await`, which `:wake!` ends once `:running?` is false, or `park-until`) and goes on to `:ready?` or the frame provider | P1, P2 |
 | `LoopEnds` | either loop reads `@running?` false, or `reopen` is set, and `laser-show.backend.streaming-engine/end-loop!` runs: to `laser-show.backend.streaming-engine/drop-session!` after a reopen, to `laser-show.backend.streaming-engine/send-dark-tail!` when a frame went out and `last-threw` is false, else the thread ends | P1 |
 | `LoopReady` | the loop's `:ready?` in `laser-show.backend.streaming-engine/await-ready!` (a device-paced driver) starts | P2 |
 | `LoopReadyReturns` | that `:ready?` returns: true goes to the frame provider, false skips the frame | P1, P2 |
@@ -72,7 +72,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 | `SendDarkReturns` | that `[]` returns; the tail parks for the next | P1 |
 | `SendDarkThrows` | that `[]` throws, plain or `{:reopen? true}`: `laser-show.backend.streaming-engine/dark-frame!` catches it and the tail ends | P1, P2 |
 | `StopSetsDeadline` | `laser-show.backend.streaming-engine/stop-all!` resets `:stop-deadline` to now + `STOP_JOIN_MS` | P1 |
-| `StopClearsRunning` | `laser-show.backend.streaming-engine/stop-all!`'s `compare-and-set!` of `:running?` from true to false | P1, P2, P3 |
+| `StopClearsRunning` | `laser-show.backend.streaming-engine/stop-all!`'s `compare-and-set!` of `:running?` from true to false; the stopping engines' frame-signal `:wake!` follows, before the first join | P1, P2, P3 |
 | `JoinEnds` | `laser-show.backend.streaming-engine/join-within` returns because the streaming thread ended | P1, P3 |
 | `JoinTimesOut` | `laser-show.backend.streaming-engine/join-within` runs out at the stop's deadline with the thread alive: "closing its session under it" | P1, P2 |
 | `JoinGivesUp` | `laser-show.backend.streaming-engine/join-within` runs out or is interrupted with the thread alive; once `drain!` has interrupted the lifecycle thread, at once | P3 |
@@ -127,7 +127,7 @@ The Recorded cell is what the runner compares with. A Recorded break is a known 
 
 **FV7 needs a stall.** `drain!` returns with an engine running only when the lifecycle thread sits between `laser-show.backend.output-runtime/register!` and the `reset!` of `:running?` in `laser-show.backend.streaming-engine/start!` for all of `drain!`'s waits: the rest of the first (`timeout-ms`, 2000 in the app; none for `drain! 0`, the walk's) and all of the second (`CLOSE_MS`, 500 ms; 10 ms in the walk's `drain! 0` with `:interrupt :during`, whose interrupt ends it). No driver call lies in that window (`start!` calls none, C-7), so no driver can cause it; a stop-the-world GC pause stops `drain!`'s thread too, so one pause ends at most the first wait. What can: the OS not scheduling the lifecycle thread while `drain!`'s runs, about 10 ms in the walk on a loaded machine, 2.5 s in the app. With such a stall allowed, or without `stop-lifecycle!`'s second wait, the model breaks P3a again (10 and 9 steps). Rank it low; its fix is cheap.
 
-Sync: `83f2968b` (`src/` and `docs/OUTPUT_DRIVERS.md` are unchanged from 1bace63d at it; move it only after confirming the models describe the code at the new commit, in a commit of its own)
+Sync: `ca0ce503` (the covered files differ from 0d0a57cf at it only in stop-all!'s docstring; move it only after confirming the models describe the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/streaming_engine.clj` (`streaming-loop` and `pull-loop`), `src/laser_show/backend/output_runtime.clj`,
   `docs/OUTPUT_DRIVERS.md` §1.4 and §1.6a and §1.7
