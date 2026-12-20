@@ -165,10 +165,10 @@
     (swap! (:thumbnail engine)
            (fn [slot]
              (if (and slot (= run (:run-token slot)) (= session (:session-token slot)))
-               (case outcome
-                 :unknown (assoc slot :knowledge :unknown)
-                 :retired (assoc slot :session-token nil :knowledge :unknown :last-ok nil)
-                 (assoc slot :knowledge :returned :last-ok outcome))
+               (cond
+                 (identical? :unknown outcome) (assoc slot :knowledge :unknown)
+                 (identical? :retired outcome) (assoc slot :session-token nil :knowledge :unknown :last-ok nil)
+                 :else (assoc slot :knowledge :returned :last-ok outcome))
                slot)))
     (catch Throwable _))
   nil)

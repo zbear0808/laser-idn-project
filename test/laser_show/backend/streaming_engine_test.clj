@@ -14,6 +14,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd])
   (:import [java.net DatagramSocket URL URLClassLoader]
+           [java.util.concurrent.atomic AtomicLong]
            [java.util.concurrent.locks LockSupport]))
 
 (use-fixtures :each rd/keeps-the-contract)
@@ -553,6 +554,22 @@
         (is (fn? (:cancelled? ctx)) "which can say the open was given up on (G3)"))
       (is (= #{"output-streaming-rec"} (set (map second (calls-of :send @(:threads rec)))))
           "sent on the engine's own thread, named for a driver other than IDN"))))
+
+(deftest record-outcome-does-not-hash-the-frame-test
+  (testing "a send's outcome goes on the thumbnail without hashing the frame's points"
+    (let [hashes (AtomicLong.)
+          point (fn [] (reify
+                         Object
+                         (hashCode [_] (.incrementAndGet hashes) 0)
+                         clojure.lang.IHashEq
+                         (hasheq [_] (.incrementAndGet hashes) 0)))
+          driver {:id :test/hash :send-frame! (fn [_ _ _] {:transfers 1 :duration-us 100.0})}
+          engine (se/create-driver-engine driver {} (constantly []) :id :hash)
+          owner (#'se/open-observation! engine (#'se/claim-run! engine))
+          frame (vec (repeatedly 500 point))]
+      (#'se/send-frame! engine frame ::session owner :normal (#'se/instant-ctx))
+      (is (zero? (.get hashes)) (str (.get hashes) " point hashes for one send"))
+      (is (identical? frame (get-in (se/thumbnail engine) [:last-ok :frame])) "the outcome is recorded"))))
 
 (deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
   (with-redefs [se/STOP_JOIN_MS 100]
