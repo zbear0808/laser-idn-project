@@ -45,7 +45,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 | `SessionInfoCall` | `laser-show.backend.streaming-engine/open-session!`'s `laser-show.backend.streaming-engine/session-info` calls the driver's `:session-info`, before the second `@running?` | P2 |
 | `SessionInfoReturns` | that `:session-info` returns or throws (logged); on to the second `@running?` | P2 |
 | `OpenRechecks` | `laser-show.backend.streaming-engine/open-session!`'s second `@running?`: true goes to `laser-show.backend.streaming-engine/streaming-loop`; false CASes `:session` to nil, closes it with `laser-show.backend.streaming-engine/close-session!` and ends the thread | P2 |
-| `LoopSeesRunning` | `laser-show.backend.streaming-engine/streaming-loop` (a push driver) reads `@running?` true (the `while`, then the `when` after its park) and goes on to `:ready?` or the frame provider | P1, P2 |
+| `LoopSeesRunning` | `laser-show.backend.streaming-engine/streaming-loop` (a push driver) reads `@running?` true (the `while`, then the `when` after its park: the frame-signal's `:await`, which `:wake!` ends once `:running?` is false, or `park-until`) and goes on to `:ready?` or the frame provider | P1, P2 |
 | `LoopEnds` | either loop reads `@running?` false, or `reopen` is set, and `laser-show.backend.streaming-engine/end-loop!` runs: to `laser-show.backend.streaming-engine/drop-session!` after a reopen, to `laser-show.backend.streaming-engine/send-dark-tail!` when a frame went out and `last-threw` is false, else the thread ends | P1 |
 | `LoopReady` | the loop's `:ready?` in `laser-show.backend.streaming-engine/await-ready!` (a device-paced driver) starts | P2 |
 | `LoopReadyReturns` | that `:ready?` returns: true goes to the frame provider, false skips the frame | P1, P2 |
@@ -72,7 +72,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 | `SendDarkReturns` | that `[]` returns; the tail parks for the next | P1 |
 | `SendDarkThrows` | that `[]` throws, plain or `{:reopen? true}`: `laser-show.backend.streaming-engine/dark-frame!` catches it and the tail ends | P1, P2 |
 | `StopSetsDeadline` | `laser-show.backend.streaming-engine/stop-all!` resets `:stop-deadline` to now + `STOP_JOIN_MS` | P1 |
-| `StopClearsRunning` | `laser-show.backend.streaming-engine/stop-all!`'s `compare-and-set!` of `:running?` from true to false | P1, P2, P3 |
+| `StopClearsRunning` | `laser-show.backend.streaming-engine/stop-all!`'s `compare-and-set!` of `:running?` from true to false; the stopping engines' frame-signal `:wake!` follows, before the first join | P1, P2, P3 |
 | `JoinEnds` | `laser-show.backend.streaming-engine/join-within` returns because the streaming thread ended | P1, P3 |
 | `JoinTimesOut` | `laser-show.backend.streaming-engine/join-within` runs out at the stop's deadline with the thread alive: "closing its session under it" | P1, P2 |
 | `JoinGivesUp` | `laser-show.backend.streaming-engine/join-within` runs out or is interrupted with the thread alive; once `drain!` has interrupted the lifecycle thread, at once | P3 |
