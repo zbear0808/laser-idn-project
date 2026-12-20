@@ -727,8 +727,13 @@
   (reset! (:thread engine) nil)
   (log/info "Streaming engine stopped:" (:id engine)))
 
+(defn- wake-waiting!
+  [engines]
+  (run! (fn [wake!] (wake!)) (distinct (keep (comp :wake! :frame-signal) engines))))
+
 (defn stop-all!
-  "Stop engines together: clear each running? flag, end each run, join each
+  "Stop engines together: clear each running? flag, end each run, wake the
+   engines waiting for a tick (their frame-signal's :wake!), join each
    thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside
    it), then close its session. An interrupt shortens no wait and stays set."
   [engines]
@@ -737,6 +742,7 @@
         _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
         stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
     (run! revoke-run! stopping)
+    (wake-waiting! stopping)
     (try
       (doseq [engine stopping]
         (when-let [^Thread thread @(:thread engine)]

@@ -14,6 +14,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd])
   (:import [java.net DatagramSocket URL URLClassLoader]
+           [java.util.concurrent Semaphore TimeUnit]
            [java.util.concurrent.atomic AtomicLong]
            [java.util.concurrent.locks LockSupport]))
 
@@ -349,6 +350,27 @@
         (show-time/set-clock-running! false)
         (show-time/reset-runtime!)))))
 
+(deftest frame-signal-wake-ends-a-wait-that-should-stop-test
+  (testing "a wait for a tick whose keep-waiting? turned false ends at :wake!, not at its deadline"
+    (show-time/set-clock-running! true)
+    (try
+      (let [{:keys [tick await wake!]} show-time/frame-signal
+            waiting? (atom true)
+            entered (promise)
+            waited (future
+                     (let [t0 (System/nanoTime)]
+                       (await (tick) (+ t0 2000000000) (fn [] (deliver entered true) @waiting?))
+                       (- (System/nanoTime) t0)))]
+        (deref entered 1000 nil)
+        (Thread/sleep 20)
+        (reset! waiting? false)
+        (wake!)
+        (is (< (long (deref waited 3000 Long/MAX_VALUE)) 1000000000)
+            "woken at once, not at the 2 s deadline"))
+      (finally
+        (show-time/set-clock-running! false)
+        (show-time/reset-runtime!)))))
+
 (deftest engine-records-tick-to-send-test
   (with-clock-engine
     (fn [fake engine port]
@@ -554,6 +576,38 @@
         (is (fn? (:cancelled? ctx)) "which can say the open was given up on (G3)"))
       (is (= #{"output-streaming-rec"} (set (map second (calls-of :send @(:threads rec)))))
           "sent on the engine's own thread, named for a driver other than IDN"))))
+
+(defn- latched-signal
+  [ends waiting?]
+  (let [sem (Semaphore. 0)]
+    {:tick (constantly 0)
+     :running? (constantly true)
+     :wake! (fn [] (.release sem))
+     :await (fn [_seen deadline-ns keep-waiting?]
+              (reset! waiting? true)
+              (let [left (- (long deadline-ns) (System/nanoTime))
+                    woken? (and (keep-waiting?) (pos? left) (.tryAcquire sem left TimeUnit/NANOSECONDS))]
+                (reset! waiting? false)
+                (swap! ends conj [(if woken? :wake :deadline) (System/nanoTime)])))}))
+
+(deftest stop-wakes-a-waiting-engine-at-once-test
+  (testing "stop-all! wakes an engine waiting for a tick, which would otherwise wait to its
+            keepalive deadline (200 ms at 5 fps)"
+    (let [ends (atom [])
+          waiting? (atom false)
+          rec (rd/recording-driver)
+          engine (start-driver-engine! rec (constantly [[0.0 0.0 1.0 1.0 1.0]]) :fps 5
+                                       :frame-signal (latched-signal ends waiting?))]
+      (try
+        (is (dac/wait-for! #(and @waiting? (seq (calls-of :send @(:calls rec)))) 2000))
+        (Thread/sleep 20)
+        (let [t0 (System/nanoTime)]
+          (se/stop-all! [engine])
+          (let [[how at] (peek @ends)]
+            (is (= :wake how) "the wait ended at the stop's wake")
+            (is (< (- (long at) t0) 50000000) "within 50 ms of the stop")))
+        (finally
+          (test-engines/stop! engine))))))
 
 (deftest record-outcome-does-not-hash-the-frame-test
   (testing "a send's outcome goes on the thumbnail without hashing the frame's points"
