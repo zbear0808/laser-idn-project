@@ -6,6 +6,8 @@
 
 Host paths below are under `src/laser_show/` unless specified; add-on paths under `src/pangolin/flashback/` at `ac3bb0f`; data paths under `bench/render-cadence/` at `03b3c3c6`. Read code and analyzed the retained EDN; no new timing/TLC run. From `36643f7b` to master, `backend/streaming_engine.clj:459–575` and `animation/point_budget.clj:6–18` have no executable pacing/fill change. The safety/error path did change (`backend/multi_engine.clj:143–152,165–176`); master exposes opaque frame accessors (`output/api.clj:15–50`), not the old add-on's `api/X` (`fb3/driver.clj:183`). The data explain a policy, not current-master performance or interoperability.
 
+**Independent check:** F1 confirmed as an observation at `12606491`, not as a causal explanation. The within-seed FB4 playback medians moved in opposite directions (44.19→43.39 and 44.73→46.21 ms). Without the input-read, publish and provider-take timestamps the phase explanation is unverified.
+
 1. **High — A 5 ms shorter modeled queue did not deliver a 5 ms faster cue.** At 500 points / 30 kpps / 60 Hz, scan and render periods both equal 16.67 ms. At refill the provider takes the latest publication (`backend/multi_engine.clj:252–269`; `services/show_clock.clj:39,235,317–326`). The publication→refill delay can stay nearly fixed within a session, not average 8.33 ms; its phase determines whether a change makes this refill or the next. After changed receipt, the ideal FIFO must play the committed backlog **plus the prefix before the first changed point**, not the whole new scan.
 
    | FB4 lead | Cue → changed receipt p50 (measured) | Receipt → first changed point p50 (derived) | Cue → first changed point p50 (derived) |

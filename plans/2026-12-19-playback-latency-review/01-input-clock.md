@@ -4,6 +4,8 @@
 
 **Sources:** Read-only, no timing run. Host paths below are under `src/laser_show/` at master `48f07a97`. `bench/` means `bench/render-cadence/` at `03b3c3c6` (measured host `36643f7b`, Pangolin `ac3bb0f`, mock `374768f`); native docs are `proj-beyond-fb/beyond58/docs/` at `fe08c88`.
 
+**Independent check:** F1 and F2 confirmed at `12606491`. The timestamp is *before enqueue*, not state visibility; FB3 arrival is the mock transfer-completion event. The earlier cadence effect sizes reproduce from four clean blocks. Uniform-phase sampling arithmetic does not identify the actual end-to-end gain of a tick.
+
 ### 1. High — The benchmark starts at a state write, not at any of the three live inputs
 
 | Input | Path to visibility on master |

@@ -4,6 +4,8 @@
 
 **Summary.** There is no measured native trigger-to-light denominator. The useful question is how much time remains after finishing the *old* scan, before promising half of the *same* native latency percentile. For FB4, small frames leave a plausible experimental budget; a 50 ms scan leaves essentially none at the median and a negative budget in the tail under the default native model. FB3 needs its own refill and committed-lead measurements before setting a numeric target. No new timing or hardware checks were run. Below, `bench/` means `bench/render-cadence/` at `03b3c3c6`; host source paths are under `src/laser_show/` at `48f07a97` unless noted.
 
+**Independent check:** F1 and F2 confirmed at `12606491`. Each headroom cell reproduces. Use actual switch opportunities rather than packet lengths; if both apps have the same fixed blank prefix of duration b, the demonstrated zero-prefix half-target headroom shrinks by b/2. Quantiles of overlapping stages cannot simply be added.
+
 ### 1. High · Native update rates are not the denominator (read)
 
 **Measured:** BEYOND 5.8.0.2193 on Windows sent 10,971 FB4 mock updates at 30 kpps, including 3,681 idle blanks, 50/41/72 updates per second in three windows. No trigger markers, device playback or optics (`proj-beyond-fb@fe08c88:beyond58/docs/fb4-traces/live-session-2193.md:29–42`). Our 500-source-point / 30 kpps FB4 sweep at 30 ms lead measured **16.87 / 24.21 ms** p50/p95 from enqueue to changed mock receipt; **44.69 / 51.66** from enqueue to first changed point is *inferred* with an ideal FIFO (`bench/app-timings.csv:31`; `bench/native-comparison.md:5–16`). Neither column gives a real speed ratio.
