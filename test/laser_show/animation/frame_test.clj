@@ -110,7 +110,13 @@
     (testing "point i as a vector"
       (is (identical? (nth fr 0) (frame/point fr 0)))
       (is (= [0.5 -0.5 1.0 0.0 0.0] (frame/point fr 1)))
-      (is (vector? (frame/point fr 1))))))
+      (is (vector? (frame/point fr 1))))
+    (testing "the frame as vectors"
+      (is (= [[0.1 0.2 0.3 0.4 0.5] [0.5 -0.5 1.0 0.0 0.0]] (subvec (frame/->vectors fr) 0 2)))
+      (is (every? vector? (frame/->vectors fr)))
+      (is (identical? (nth fr 3) (nth (frame/->vectors fr) 3)))
+      (is (= [] (frame/->vectors [])))
+      (is (vector? (frame/->vectors nil))))))
 
 (deftest builder-builds-what-the-makers-made-test
   (let [b (frame/builder 2)
