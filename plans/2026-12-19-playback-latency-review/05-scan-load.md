@@ -4,6 +4,8 @@
 
 **Decision:** Keep one shared show-time snapshot and whole-shape playback. A faster renderer can make a cue eligible earlier; it cannot make the scanner finish the same path sooner. On small cues there is room to improve freshness; on long cues even an instantaneous renderer cannot meet some proposed half-latency targets. No physical BEYOND baseline exists. Evidence below is **read** from the pins; no new timing run. Host source paths omit `src/laser_show/`; benchmark paths omit `bench/render-cadence/`.
 
+**Independent check:** F1 and F2 confirmed at `12606491`. The residual-scan bound assumes uniform phase in continuous, non-interrupted fixed scans, not USB packet boundaries. At 250/30k, four copies actually occurred on one initial provider call per output per retained session, not every refill. No optical equivalence follows from count alone.
+
 ### 1. High — Test the target against the *old* scan first
 
 **Derived**, for an unpredictable lit→lit change uniformly phased within uninterrupted whole scans. At constant rate, a scan of `N` emitted samples takes `T = 1000 N / PPS` ms (sum section times for mixed rates). With zero render time, zero queue and an immediately distinguishable new point, the residual **old** scan alone costs `T/2` on average and `0.95 T` at p95. Add the new scan's unchanged/blank prefix, not its entire length, to reach first changed light. This is a lower bound for matched whole scans, not for aborting a picture halfway through it. It does not add render time that overlaps the residual.
