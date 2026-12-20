@@ -61,10 +61,11 @@
    allowed area larger: nothing is grown, moved or dropped. Malformed data
    (a missing corner, a non-number, a NaN, a limit with no width or height,
    a key other than :limit and :blocked) throws, so the safety stage fails
-   closed."
+   closed. nil and default-safety itself give default-safety itself."
   [s]
   (cond
     (nil? s) default-safety
+    (identical? s default-safety) s
     (not (map? s)) (bad "A safety zone must be a map" {:zone s})
     (reduce-kv unknown-key-step false s)
     (let [unknown (sort (map pr-str (remove zone-keys (keys s))))]
