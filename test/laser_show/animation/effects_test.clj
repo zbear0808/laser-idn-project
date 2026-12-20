@@ -1045,3 +1045,23 @@
           (str "every point dark through " (mapv :effect-id chain))))
     (is (empty? (output-errors/snapshot)) "nothing skipped")
     (output-errors/clear!)))
+
+(deftest a-point-kernel-factory-must-return-a-kernel-test
+  (let [moved (fn [frame] (mapv #(assoc % 0 0.9) frame))]
+    (effects/register-effect! {:id :test-kernel-returns-op :name "Test: kernel returns an op" :category :shape
+                               :parameters [] :touches :xy :point-kernel (fn [_ _ _ _] moved)})
+    (effects/register-effect! {:id :test-op-returns-text :name "Test: op returns text" :category :shape
+                               :parameters [] :frame-op (fn [_ _ _ _] "no op")})
+    (output-errors/clear!)
+    (try
+      (log-test/with-log
+        (let [frame [[0.1 0.2 1.0 1.0 1.0]]]
+          (is (= frame (effects/apply-effect-chain frame {:effects [(kernel-fx :test-kernel-returns-op {})]}))
+              "a :point-kernel factory's fn is not run as a frame-op")
+          (is (= frame (effects/apply-effect-chain frame {:effects [(kernel-fx :test-op-returns-text {})]})))
+          (is (= #{[:effect :test-kernel-returns-op-k] [:effect :test-op-returns-text-k]}
+                 (set (keys (output-errors/snapshot))))
+              "each reported, as a factory that throws is")))
+      (finally
+        (output-errors/clear!)
+        (swap! effects/!effect-registry dissoc :test-kernel-returns-op :test-op-returns-text)))))
