@@ -61,6 +61,7 @@
 
 (effects/register-effect!
  {:id :decimate
+  :reads-time? false
   :name "Decimate"
   :category #{:shape :calibration}
   :parameters [kpps-param fps-param]

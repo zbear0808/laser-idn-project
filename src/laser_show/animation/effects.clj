@@ -12,7 +12,8 @@
    [laser-show.backend.output-errors :as output-errors]
    [laser-show.animation.param-curves :as curves])
   (:import
-   [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
+   [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]
+   [java.util.concurrent ConcurrentHashMap]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -54,16 +55,24 @@
                   (when (contains? specs key) {:key key :label label})))
           (:parameters effect-def))))
 
+(defn reads-time?
+  "Does effect-def's transducer read the frame's time itself, beyond its
+   parameters' modulators: its :reads-time?, true when it doesn't say, as
+   an add-on's may not?"
+  [effect-def]
+  (not (false? (:reads-time? effect-def))))
+
 (defn register-effect!
-  "Register effect-def {:id :name :category :parameters :apply-transducer},
-   optional :transforms-xy? :scope :run-zones :reach, caching its defaults,
-   number specs and fixed keys in its metadata, which = doesn't see."
+  "Register effect-def {:id :name :category :parameters :apply-transducer}
+   and optional :transforms-xy? :scope :run-zones :reach :reads-time?; its
+   defaults, number specs and fixed keys cached in metadata, which = ignores."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
          (valid-category? (:category effect-def))
          (vector? (:parameters effect-def))
-         (fn? (:apply-transducer effect-def))]}
+         (fn? (:apply-transducer effect-def))
+         (or (not (contains? effect-def :reads-time?)) (boolean? (:reads-time? effect-def)))]}
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
                     ::defaults (default-params effect-def)
@@ -110,11 +119,23 @@
           params
           (:parameters effect-def)))
 
+(defn- clip-beat
+  [instance timing-ctx]
+  (when (:automation instance) (:clip-own-beats timing-ctx)))
+
+(defn- track-curves
+  [instance timing-ctx]
+  (when-let [pa (:param-automation timing-ctx)] (get pa (:id instance))))
+
+(defn- automating?
+  [instance timing-ctx]
+  (or (some? (clip-beat instance timing-ctx)) (some? (track-curves instance timing-ctx))))
+
 (defn- automated
   [user-params instance effect-def timing-ctx]
   (let [env (:automation instance)
-        own (when env (:clip-own-beats timing-ctx))
-        track (when-let [pa (:param-automation timing-ctx)] (get pa (:id instance)))]
+        own (clip-beat instance timing-ctx)
+        track (track-curves instance timing-ctx)]
     (if (and (nil? own) (nil? track))
       user-params
       (let [specs (::number-specs (meta effect-def))
@@ -231,9 +252,9 @@
        " is not a number (NaN), so its points go dark"))
 
 (defn- report-nan-param!
-  [effect-instance effect-def]
-  (if-let [k (nan-param effect-instance)]
-    (output-errors/report! (param-error-key effect-instance) (nan-message effect-def k))
+  [effect-instance effect-def nan-key]
+  (if nan-key
+    (output-errors/report! (param-error-key effect-instance) (nan-message effect-def nan-key))
     (when (output-errors/failing?)
       (output-errors/ok! (param-error-key effect-instance)))))
 
@@ -253,11 +274,23 @@
     @shared
     (mod/make-base-context (merge {:time-ms time-ms :bpm bpm :point-count point-count} (timing-of ctx)))))
 
+(def ^:private ^ThreadLocal last-mod-context
+  (ThreadLocal.))
+
+(defn- shared-mod-context
+  [timing-ctx]
+  (let [^objects held (.get last-mod-context)]
+    (if (and (some? held) (identical? timing-ctx (aget held 0)))
+      (aget held 1)
+      (let [d (delay (mod/make-context timing-ctx))]
+        (.set last-mod-context (object-array [timing-ctx d]))
+        d))))
+
 (defn- frame-context
   [point-count timing-ctx]
   {:point-count point-count
    :timing-ctx timing-ctx
-   :mod-ctx (delay (mod/make-context timing-ctx))
+   :mod-ctx (shared-mod-context timing-ctx)
    :base-ctx (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))})
 
 (defn clamp-after?
@@ -267,29 +300,77 @@
   [ctx]
   (:clamp-after? ctx true))
 
+(defn- instance-params
+  [effect-instance effect-def frame-ctx]
+  (let [timing-ctx (:timing-ctx frame-ctx)
+        keyframe-mod (:keyframe-modulator effect-instance)
+        keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
+        spatial-driver? (and keyframe-enabled?
+                             (mod/keyframe-modulator-requires-per-point? effect-instance))
+        user-params (cond
+                      spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
+                      keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
+                      :else (:params effect-instance))
+        user-params (automated user-params effect-instance effect-def timing-ctx)]
+    (merge-with-defaults (:effect-id effect-instance) (in-declared-ranges user-params effect-def keyframe-enabled?))))
+
+(defn- timed-keyframes?
+  [effect-instance]
+  (let [km (:keyframe-modulator effect-instance)]
+    (boolean (and km (:enabled? km) (not (mod/keyframe-modulator-requires-per-point? effect-instance))))))
+
+(deftype InstanceKey [instance]
+  Object
+  (hashCode [_] (System/identityHashCode instance))
+  (equals [_ other]
+    (and (instance? InstanceKey other) (identical? instance (.-instance ^InstanceKey other)))))
+
+(deftype Setup [effect-def nan-key timed params])
+
+(def ^:private ^:const setup-limit
+  4096)
+
+(def ^:private ^ConcurrentHashMap setups
+  (ConcurrentHashMap.))
+
+(defn- remembered-setup
+  [effect-instance effect-def]
+  (let [^Setup setup (.get setups (InstanceKey. effect-instance))]
+    (when (and (some? setup) (identical? effect-def (.-effect-def setup)))
+      setup)))
+
+(defn- remember-setup!
+  [effect-instance effect-def nan-key params]
+  (when (>= (.size setups) setup-limit)
+    (.clear setups))
+  (.put setups (InstanceKey. effect-instance)
+        (Setup. effect-def nan-key (timed-keyframes? effect-instance) params)))
+
+(defn- setup-params
+  [effect-instance effect-def frame-ctx]
+  (let [automated? (automating? effect-instance (:timing-ctx frame-ctx))
+        ^Setup setup (when-not automated? (remembered-setup effect-instance effect-def))
+        nan-key (if setup (.-nan-key setup) (nan-param effect-instance))]
+    (report-nan-param! effect-instance effect-def nan-key)
+    (if (and setup (not (.-timed setup)))
+      (.-params setup)
+      (let [params (instance-params effect-instance effect-def frame-ctx)]
+        (when-not (or automated? setup)
+          (remember-setup! effect-instance effect-def nan-key params))
+        params))))
+
 (defn make-effect-transducer
-  "The transducer of effect-instance in frame-ctx, nil when it is disabled:
-   its params each in its declared range, a throw reported. An id no effect
-   has is reported and gives a transducer that apply-effect-chain plays dark."
+  "effect-instance's transducer in frame-ctx, nil when disabled; a throw, a
+   NaN param (each call) and an unknown id (played dark) reported. Params set
+   up once per identical? instance and def, unless automated or time-keyed."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (if-let [effect-def (get-effect effect-id)]
         (try
-          (report-nan-param! effect-instance effect-def)
           (let [xf-fn (:apply-transducer effect-def)
-                {:keys [time-ms bpm]} (:timing-ctx frame-ctx)
-                keyframe-mod (:keyframe-modulator effect-instance)
-                keyframe-enabled? (and keyframe-mod (:enabled? keyframe-mod))
-                spatial-driver? (and keyframe-enabled?
-                                     (mod/keyframe-modulator-requires-per-point? effect-instance))
-                user-params (cond
-                              spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
-                              keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
-                              :else (:params effect-instance))
-                user-params (automated user-params effect-instance effect-def (:timing-ctx frame-ctx))
-                merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
-            (xf-fn time-ms bpm merged-params
+                {:keys [time-ms bpm]} (:timing-ctx frame-ctx)]
+            (xf-fn time-ms bpm (setup-params effect-instance effect-def frame-ctx)
                    (cond-> frame-ctx
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
                      (assoc :clamp-after? false))))
