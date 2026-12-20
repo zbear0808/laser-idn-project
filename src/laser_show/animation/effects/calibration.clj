@@ -48,7 +48,7 @@
         (reify PointKernel
           (run [_ a base _]
             (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-              (when-not (effects/blanked-rgb? r g b)
+              (when-not (effects/dark? a base)
                 (effects/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b))))))))))
 
 (effects/register-effect!

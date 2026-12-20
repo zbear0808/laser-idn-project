@@ -1034,3 +1034,14 @@
   (doseq [[id params] [[:hue-shift {:degrees 0.0}] [:saturation {:amount 1.0}] [:oklab-hue-shift {:degrees 0.0}]]]
     (is (some? (effects/make-effect-stage (kernel-fx id params) {:point-count 1 :timing-ctx nil}))
         (str id " at rest still runs: its colour round trip isn't exact"))))
+
+(deftest enabled-blackout-darkens-points-whose-colour-is-no-number-test
+  (let [frame [[0.1 0.2 nil nil nil] [0.3 0.4 1.0 1.0 1.0] [0.5 0.6 "red" 0.2 :b]]]
+    (output-errors/clear!)
+    (doseq [chain [[(kernel-fx :blackout {:enabled true})]
+                   [(kernel-fx :rotation {:angle 30.0}) (kernel-fx :blackout {:enabled true})]
+                   [(kernel-fx :blackout {:enabled true}) (kernel-fx :hue-shift {:degrees 40.0})]]]
+      (is (every? #(= [0.0 0.0 0.0] (subvec % 2 5)) (effects/apply-effect-chain frame {:effects chain}))
+          (str "every point dark through " (mapv :effect-id chain))))
+    (is (empty? (output-errors/snapshot)) "nothing skipped")
+    (output-errors/clear!)))

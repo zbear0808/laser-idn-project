@@ -417,7 +417,7 @@
 (def ^:private blank-lit-kernel
   (reify PointKernel
     (run [_ a base _]
-      (when-not (effects/blanked-rgb? (aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4)))
+      (when-not (effects/dark? a base)
         (effects/set-rgb! a base 0.0 0.0 0.0)))))
 
 (defn- reveal-op
@@ -441,7 +441,7 @@
   :name "Reveal"
   :category :shape
   :parameters reveal-params
-  :touches :rgb
+  :touches :rgb-write
   :frame-op reveal-op})
 
 (def ^:private clip-params
@@ -544,5 +544,5 @@
   :category :shape
   :parameters clip-params
   :ui-hints {:renderer :clip-2d}
-  :touches :rgb
+  :touches :rgb-write
   :frame-op clip-op})
