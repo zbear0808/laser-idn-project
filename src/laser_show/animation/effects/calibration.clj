@@ -63,10 +63,6 @@
   :touches :rgb
   :point-kernel rgb-curves-kernel})
 
-(defn- at-rest
-  [clamp?]
-  (when clamp? effects/clamp-xy-kernel))
-
 (defn- axis-transform-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolved (effects/resolve-params-global params time-ms bpm ctx)
@@ -82,7 +78,7 @@
                 final-x (if swap-axes? y' x')
                 final-y (if swap-axes? x' y')]
             (effects/set-xy! a base (effects/bound-xy final-x clamp?) (effects/bound-xy final-y clamp?)))))
-      (at-rest clamp?))))
+      (effects/xy-at-rest clamp?))))
 
 (effects/register-effect!
  {:id :axis-transform
@@ -110,7 +106,7 @@
   (let [clamp? (effects/clamp-after? ctx)
         k (cue-timing/finite-in (:amount (effects/resolve-params-global params time-ms bpm ctx)) (- lens-limit) lens-limit 0.0)]
     (if (zero? k)
-      (at-rest clamp?)
+      (effects/xy-at-rest clamp?)
       (warped clamp? (fn [io ^long _] (warp/lens! k io))))))
 
 (effects/register-effect!
@@ -138,7 +134,7 @@
         resolved (effects/resolve-params-global params time-ms bpm ctx)
         terms (double-array (map #(cue-timing/finite-in (get resolved %) (- term-limit) term-limit 0.0) warp/scanner-terms))]
     (if (every? zero? terms)
-      (at-rest clamp?)
+      (effects/xy-at-rest clamp?)
       (warped clamp? (fn [io ^long _] (warp/terms! terms io))))))
 
 (effects/register-effect!
@@ -157,7 +153,7 @@
   (let [clamp? (effects/clamp-after? ctx)]
     (if-let [plan (warp/mesh-plan (:mesh params))]
       (warped clamp? (fn [io ^long _] (warp/mesh! plan io)))
-      (at-rest clamp?))))
+      (effects/xy-at-rest clamp?))))
 
 (effects/register-effect!
  {:id :grid-warp

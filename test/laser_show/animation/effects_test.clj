@@ -1018,3 +1018,19 @@
           "rotation throws on :x and is skipped; intensity runs on every point"))
     (is (= #{[:effect :rotation-k]} (set (keys (output-errors/snapshot)))))
     (output-errors/clear!)))
+
+(deftest no-op-stages-return-their-input-test
+  (let [frame [[-0.0 -0.5 1.0 1.0 1.0] [##Inf 0.2 1.0 1.0 1.0] [0.4 0.3 0.5 0.25 0.0]]]
+    (doseq [[id params] [[:rotation {:angle 0.0}]
+                         [:translate {:x 0.0 :y 0.0}]
+                         [:scale {:x-scale 1.0 :y-scale 1.0}]
+                         [:intensity {:amount 1.0}]
+                         [:color-filter {:r-mult 1.0 :g-mult 1.0 :b-mult 1.0}]
+                         [:blackout {:enabled false}]]
+            clamp-after [true false]]
+      (testing [id clamp-after]
+        (is (identical? frame (effects/apply-effect-chain frame {:effects [(assoc (kernel-fx id params) :clamp-after? clamp-after)]}))
+            "at the value that moves nothing: the frame itself, -0.0 and the infinite point's partner kept"))))
+  (doseq [[id params] [[:hue-shift {:degrees 0.0}] [:saturation {:amount 1.0}] [:oklab-hue-shift {:degrees 0.0}]]]
+    (is (some? (effects/make-effect-stage (kernel-fx id params) {:point-count 1 :timing-ctx nil}))
+        (str id " at rest still runs: its colour round trip isn't exact"))))

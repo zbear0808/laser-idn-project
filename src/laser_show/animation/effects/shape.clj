@@ -54,8 +54,10 @@
         get-y-scale (if (true? (:uniform? params))
                       get-x-scale
                       (effects/make-param-resolver :y-scale params time-ms bpm ctx))]
-    (if (true? (:smart? params))
-      (scale-around-content get-x-scale get-y-scale clamp?)
+    (cond
+      (true? (:smart? params)) (scale-around-content get-x-scale get-y-scale clamp?)
+      (and (effects/constant-one? get-x-scale) (effects/constant-one? get-y-scale)) (effects/xy-at-rest clamp?)
+      :else
       (reify PointKernel
         (run [_ a base idx]
           (let [px (aget a base)
@@ -84,13 +86,15 @@
   (let [clamp? (effects/clamp-after? ctx)
         get-x (effects/make-param-resolver :x params time-ms bpm ctx)
         get-y (effects/make-param-resolver :y params time-ms bpm ctx)]
-    (reify PointKernel
-      (run [_ a base idx]
-        (let [px (aget a base)
-              py (aget a (inc base))
-              dx (effects/at get-x px py idx)
-              dy (effects/at get-y px py idx)]
-          (effects/set-xy! a base (effects/bound-xy (+ px dx) clamp?) (effects/bound-xy (+ py dy) clamp?)))))))
+    (if (and (effects/constant-zero? get-x) (effects/constant-zero? get-y))
+      (effects/xy-at-rest clamp?)
+      (reify PointKernel
+        (run [_ a base idx]
+          (let [px (aget a base)
+                py (aget a (inc base))
+                dx (effects/at get-x px py idx)
+                dy (effects/at get-y px py idx)]
+            (effects/set-xy! a base (effects/bound-xy (+ px dx) clamp?) (effects/bound-xy (+ py dy) clamp?))))))))
 
 (effects/register-effect!
  {:id :translate
@@ -107,7 +111,9 @@
 (defn- rotation-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-angle (effects/make-param-resolver :angle params time-ms bpm ctx)]
-    (if (instance? ConstantNumber get-angle)
+    (cond
+      (effects/constant-zero? get-angle) (effects/xy-at-rest clamp?)
+      (instance? ConstantNumber get-angle)
       (let [radians (Math/toRadians (.-d ^ConstantNumber get-angle))
             cos-a (Math/cos radians)
             sin-a (Math/sin radians)]
@@ -118,6 +124,7 @@
               (effects/set-xy! a base
                                (effects/bound-xy (- (* x cos-a) (* y sin-a)) clamp?)
                                (effects/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?))))))
+      :else
       (reify PointKernel
         (run [_ a base idx]
           (let [x (aget a base)
@@ -163,14 +170,10 @@
                                       (aget ^doubles identity-corners k))))
     c))
 
-(defn- at-rest
-  [clamp?]
-  (when clamp? effects/clamp-xy-kernel))
-
 (defn- constant-pin-kernel
   [^doubles c clamp?]
   (cond
-    (java.util.Arrays/equals c ^doubles identity-corners) (at-rest clamp?)
+    (java.util.Arrays/equals c ^doubles identity-corners) (effects/xy-at-rest clamp?)
     (warp/convex-corners? c) (let [h (warp/solve-homography! c (double-array 8))]
                                (warp/point-kernel (fn [io ^long _] (warp/apply-homography! c h io)) clamp?))
     :else (warp/point-kernel (fn [io ^long _] (warp/apply-bilinear! c io)) clamp?)))
@@ -234,7 +237,7 @@
         get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)
         get-squareness (effects/make-param-resolver :squareness params time-ms bpm ctx)]
     (if (and (effects/constant-zero? get-amount) (effects/constant-zero? get-squareness))
-      (at-rest clamp?)
+      (effects/xy-at-rest clamp?)
       (reify PointKernel
         (run [_ a base idx]
           (let [x (aget a base)
