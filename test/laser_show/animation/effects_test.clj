@@ -449,7 +449,7 @@
   (let [frame (make-test-frame [-0.5 0.0 0.5])]
     (testing "three modulated parameters share the chain's one context"
       (is (= {:make-context 1 :make-base-context 0}
-             (contexts-built #(effects/apply-effect-chain frame three-modulated-params half-a-beat-in)))))
+             (contexts-built #(effects/apply-effect-chain frame three-modulated-params (into {} half-a-beat-in))))))
     (testing "per-point parameters without a compiled form share one base context"
       (with-redefs [mod/compile-per-point-modulator (constantly nil)]
         (is (= {:make-context 0 :make-base-context 1}
@@ -480,6 +480,24 @@
                   frame))
           frame
           (:effects chain)))
+
+(deftest mod-context-is-built-once-per-timing-context-test
+  (let [frame (make-test-frame [-0.5 0.0 0.5])
+        timing-ctx (into {} half-a-beat-in)
+        later (assoc timing-ctx :accumulated-beats 0.75 :effective-beats 0.75)
+        items (fn [ctx] (mapv (fn [_] (effects/apply-effect-chain frame three-modulated-params ctx)) (range 3)))]
+    (testing "three items' chains at one timing context share its one context"
+      (is (= {:make-context 1 :make-base-context 0} (contexts-built #(items timing-ctx)))))
+    (testing "what they draw is what a context per parameter draws"
+      (is (= (repeat 3 (each-param-its-own-context frame three-modulated-params timing-ctx)) (items timing-ctx))))
+    (testing "a changed timing context, though equal, gets a context of its own, never the last one"
+      (is (= {:make-context 1 :make-base-context 0} (contexts-built #(items (into {} timing-ctx))))))
+    (testing "a later timing context reads its own time"
+      (let [expected (repeat 3 (each-param-its-own-context frame three-modulated-params later))
+            drawn (atom nil)]
+        (is (= {:make-context 1 :make-base-context 0} (contexts-built #(reset! drawn (items later)))))
+        (is (= expected @drawn)))
+      (is (not= (items timing-ctx) (items later))))))
 
 (deftest chain-takes-a-timing-context-test
   (let [frame [[-0.5 0.0 1.0 0.2 0.0] [0.0 0.0 0.0 1.0 0.3] [0.5 0.0 0.4 0.1 0.9]]
