@@ -110,7 +110,7 @@
       (let [rng (SplittableRandom. (long seed))
             cs (vec (repeatedly 200 #(.nextDouble rng)))
             data (ilda/encode [(mapv (fn [c] [0 0 c c c]) cs)] {:format 5 :name "x"})]
-        (is (= (mapv #(output-config/normalized->output-color % output-config/BIT_DEPTH_8) cs)
+        (is (= (mapv output-config/color->8 cs)
                (mapv #(u8 data (+ 32 (* 8 (long %)) 7)) (range (count cs))))
             (str "seed " seed ": each red byte is the one an 8-bit IDN laser is sent"))))))
 

@@ -173,18 +173,24 @@
 (defn- d-watched-engine
   [world engine]
   (let [stopped-at (atom nil)
-        {:keys [await] :as signal} (:frame-signal engine)]
+        woken-at (atom nil)
+        {:keys [await wake!] :as signal} (:frame-signal engine)]
     (add-watch (:running? engine) ::d-stop
                (fn [_ _ was now]
                  (when (and was (not now))
                    (reset! stopped-at (System/nanoTime)))))
     (assoc engine :frame-signal
-           (assoc signal :await
+           (assoc signal
+                  :wake! (when wake!
+                           (fn []
+                             (reset! woken-at (System/nanoTime))
+                             (wake!)))
+                  :await
                   (fn [seen deadline-ns keep-waiting?]
                     (let [entered (System/nanoTime)
                           result (await seen deadline-ns keep-waiting?)
                           returned (System/nanoTime)
-                          stopped @stopped-at]
+                          stopped (when-let [s @stopped-at] (max (long s) (long (or @woken-at s))))]
                       (when (and stopped
                                  (< entered (long stopped))
                                  (< (+ (long stopped) (* D_WAKE_MARGIN_MS 1000000)) (long deadline-ns))

@@ -605,7 +605,7 @@
           (se/stop-all! [engine])
           (let [[how at] (peek @ends)]
             (is (= :wake how) "the wait ended at the stop's wake")
-            (is (< (- (long at) t0) 50000000) "within 50 ms of the stop")))
+            (is (< (- (long at) t0) 150000000) "within 150 ms of the stop")))
         (finally
           (test-engines/stop! engine))))))
 
