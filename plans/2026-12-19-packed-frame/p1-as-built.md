@@ -46,3 +46,13 @@ Branch `packed-frame/accessors` from `packed-frame/plan` at `a90b103b`. All thre
 
 - Port `test/laser_show/test_support/rasterizer.clj` to `frame/` (Requests in the reply).
 - P4 flips `frame.clj`; `dim`, `thin-with`, `fit-region`'s colours and the producers still build vectors.
+
+## Integration review (2026-12-20)
+
+A reviewer found two should-fixes, both fixed on this branch:
+- `frame/channel`, `blanked-at?` and `drawn-at?` read a point by the same rule as `x` … `b` (`.nth` on an Indexed point, `get` on a map, else `nth`), with NaN where there is no number. Before, they went through `t/*`, which threw on map, array and list points. Pinned by `frame-test/every-point-read-reads-a-channel-the-same-way-test`, which threw on the old fns.
+- `frames/blank-at` reads the raw value again, so a nil or Long x at a join passes through as before (sanitize drops a nil), instead of throwing or becoming a Double.
+
+Left for P4:
+- `ilda/five-finite?` now accepts an array or map point with five finite channels. The old code refused anything that wasn't a 5-vector. Export runs after sanitize, and producers make vectors.
+- `test_support/rasterizer.clj` still reads points as vectors. P4 ports it with the rest of the tests (Q1 (b)).

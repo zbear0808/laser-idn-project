@@ -26,6 +26,13 @@
     (instance? Map p) (get p c)
     :else (nth p c)))
 
+(defn- value-or-nil
+  [p ^long c]
+  (cond
+    (instance? Indexed p) (.nth ^Indexed p (int c) nil)
+    (instance? Map p) (get p c)
+    :else (nth p c nil)))
+
 (defn n
   "How many points frame f has."
   ^long [f]
@@ -59,22 +66,30 @@
   (double (value (point-at f i) t/B)))
 
 (defn channel
-  "Channel c (t/X … t/B) of point i in f as a drawing reads a point that may
-   be bad: NaN where the point has no number there (t/channel)."
+  "Channel c (t/X … t/B) of point i in f, read as x … b read it, as a
+   drawing reads a point that may be bad: NaN where the point has no number
+   there (nil, text, a short point)."
   ^double [f ^long i ^long c]
-  (t/channel (point-at f i) c))
+  (let [v (value-or-nil (point-at f i) c)]
+    (if (number? v) (double v) Double/NaN)))
 
 (defn blanked-at?
-  "Whether point i of f is dark: every colour below 1e-6, a NaN counting as
-   dark (t/blanked?)."
+  "Whether point i of f is dark: every colour below 1e-6 by channel, a NaN
+   counting as dark."
   [f ^long i]
-  (t/blanked? (point-at f i)))
+  (not (or (>= (channel f i t/R) 1e-6)
+           (>= (channel f i t/G) 1e-6)
+           (>= (channel f i t/B) 1e-6))))
 
 (defn drawn-at?
   "Whether the preview and the rasterizer draw point i of f: finite x, y and
-   colour with a channel at least 1e-6 (t/drawn?)."
+   colour by channel, with a colour at least 1e-6. Stricter than
+   (not (blanked-at? f i))."
   [f ^long i]
-  (t/drawn? (point-at f i)))
+  (let [r (channel f i t/R) g (channel f i t/G) b (channel f i t/B)]
+    (and (Double/isFinite (channel f i t/X)) (Double/isFinite (channel f i t/Y))
+         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
+         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
 
 (defn point
   "Point i of f as an [x y r g b] vector: the point itself when it is one,
