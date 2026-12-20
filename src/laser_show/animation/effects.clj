@@ -63,9 +63,9 @@
   (not (false? (:reads-time? effect-def))))
 
 (defn register-effect!
-  "Register effect-def {:id :name :category :parameters :apply-transducer},
-   optional :transforms-xy? :scope :run-zones :reach :reads-time? (boolean);
-   its defaults, number specs and fixed keys cached in metadata, = unseen."
+  "Register effect-def {:id :name :category :parameters :apply-transducer}
+   and optional :transforms-xy? :scope :run-zones :reach :reads-time?; its
+   defaults, number specs and fixed keys cached in metadata, which = ignores."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -279,7 +279,7 @@
 
 (defn- shared-mod-context
   [timing-ctx]
-  (let [held ^objects (.get last-mod-context)]
+  (let [^objects held (.get last-mod-context)]
     (if (and (some? held) (identical? timing-ctx (aget held 0)))
       (aget held 1)
       (let [d (delay (mod/make-context timing-ctx))]
@@ -325,7 +325,9 @@
   (equals [_ other]
     (and (instance? InstanceKey other) (identical? instance (.-instance ^InstanceKey other)))))
 
-(def ^:private setup-limit
+(deftype Setup [effect-def nan-key timed params])
+
+(def ^:private ^:const setup-limit
   4096)
 
 (def ^:private ^ConcurrentHashMap setups
@@ -333,32 +335,29 @@
 
 (defn- remembered-setup
   [effect-instance effect-def]
-  (let [setup (.get setups (InstanceKey. effect-instance))]
-    (when (and (some? setup) (identical? effect-def (nth setup 0)))
+  (let [^Setup setup (.get setups (InstanceKey. effect-instance))]
+    (when (and (some? setup) (identical? effect-def (.-effect-def setup)))
       setup)))
 
 (defn- remember-setup!
   [effect-instance effect-def nan-key params]
-  (when (>= (.size setups) (long setup-limit))
+  (when (>= (.size setups) setup-limit)
     (.clear setups))
   (.put setups (InstanceKey. effect-instance)
-        [effect-def nan-key (not (timed-keyframes? effect-instance)) params]))
+        (Setup. effect-def nan-key (timed-keyframes? effect-instance) params)))
 
 (defn- setup-params
   [effect-instance effect-def frame-ctx]
-  (if (automating? effect-instance (:timing-ctx frame-ctx))
-    (do (report-nan-param! effect-instance effect-def (nan-param effect-instance))
-        (instance-params effect-instance effect-def frame-ctx))
-    (if-let [setup (remembered-setup effect-instance effect-def)]
-      (do (report-nan-param! effect-instance effect-def (nth setup 1))
-          (if (nth setup 2)
-            (nth setup 3)
-            (instance-params effect-instance effect-def frame-ctx)))
-      (let [nan-key (nan-param effect-instance)]
-        (report-nan-param! effect-instance effect-def nan-key)
-        (let [params (instance-params effect-instance effect-def frame-ctx)]
-          (remember-setup! effect-instance effect-def nan-key params)
-          params)))))
+  (let [automated? (automating? effect-instance (:timing-ctx frame-ctx))
+        ^Setup setup (when-not automated? (remembered-setup effect-instance effect-def))
+        nan-key (if setup (.-nan-key setup) (nan-param effect-instance))]
+    (report-nan-param! effect-instance effect-def nan-key)
+    (if (and setup (not (.-timed setup)))
+      (.-params setup)
+      (let [params (instance-params effect-instance effect-def frame-ctx)]
+        (when-not (or automated? setup)
+          (remember-setup! effect-instance effect-def nan-key params))
+        params))))
 
 (defn make-effect-transducer
   "effect-instance's transducer in frame-ctx, nil when disabled; a throw, a
