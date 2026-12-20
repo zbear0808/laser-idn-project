@@ -301,20 +301,16 @@
 (defn cue-warnings
   "{cell {:projector :points :fps :min-fps :scan-rate :item :decimate}} per cue a
    laser would draw under its :min-fps, at its worst laser, counting a Decimate's
-   budget; an estimate. The 3-arity reads the cues' pictures (cue-pictures)."
-  ([cues routing]
-   (if (seq (:outputs routing))
-     (cue-warnings cues (cue-pictures cues routing) routing)
-     {}))
-  ([cues pictures routing]
-   (if (seq (:outputs routing))
-     (into {}
-           (keep identity)
-           (map (fn [{:keys [cell zone-frames]} by-pid]
-                  (when-let [worst (worst-laser routing by-pid)]
-                    [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
-                            (cond-> (dissoc worst :index)
-                              item (assoc :item item)))]))
-                cues
-                pictures))
-     {})))
+   budget; an estimate, read from the cues' pictures (cue-pictures)."
+  [cues pictures routing]
+  (if (seq (:outputs routing))
+    (into {}
+          (keep identity)
+          (map (fn [{:keys [cell zone-frames]} by-pid]
+                 (when-let [worst (worst-laser routing by-pid)]
+                   [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
+                           (cond-> (dissoc worst :index)
+                             item (assoc :item item)))]))
+               cues
+               pictures))
+    {}))

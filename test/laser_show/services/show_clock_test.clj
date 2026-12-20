@@ -760,7 +760,7 @@
       (let [s (show-clock/tick! 0)]
         (run! deref (vals (:composed s)))
         (is (= 2 @fan-outs) "each cue fans out once a tick, for the lasers and the warnings together")
-        (is (= (keys (compose/cue-warnings (:cues s) (:routing s))) (keys (cue-warnings))))
+        (is (= (keys (compose/cue-warnings (:cues s) (compose/cue-pictures (:cues s) (:routing s)) (:routing s))) (keys (cue-warnings))))
         (is (contains? (cue-warnings) (tg/ck 0 0)))))))
 
 (deftest cue-warnings-round-only-finite-numbers-test
