@@ -13,7 +13,7 @@
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.modulation :as mod]
             [laser-show.backend.output-errors :as output-errors])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 

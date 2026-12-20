@@ -2,7 +2,7 @@
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
    compared and scaled, a lit circle, and an effect run over a frame."
   (:require [laser-show.animation.effects :as effects])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn finite-point?
   "Whether every value of pt is a finite number."

@@ -2,9 +2,10 @@
   "Colour effects: kernels over a point's r g b, which keep a dark point as
    it is (but Color Filter) and clamp the new colour to 0..1."
   (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.colors :as colors]
             [laser-show.animation.types :as t])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -14,15 +15,15 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (effects/dark? a base)
+          (when-not (k/dark? a base)
             (let [degrees (effects/at get-degrees (aget a base) (aget a (inc base)) idx)
                   s (colors/hsv-saturation r g b)
                   v (colors/hsv-value r g b)
                   new-h (rem (+ (colors/hsv-hue r g b) degrees) 360.0)]
-              (effects/set-rgb! a base
-                                (t/clamp-unit (colors/hsv-channel new-h s v 0))
-                                (t/clamp-unit (colors/hsv-channel new-h s v 1))
-                                (t/clamp-unit (colors/hsv-channel new-h s v 2))))))))))
+              (k/set-rgb! a base
+                          (colors/hsv-channel new-h s v 0)
+                          (colors/hsv-channel new-h s v 1)
+                          (colors/hsv-channel new-h s v 2)))))))))
 
 (effects/register-effect!
  {:id :hue-shift
@@ -39,15 +40,15 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (effects/dark? a base)
+          (when-not (k/dark? a base)
             (let [amount (effects/at get-amount (aget a base) (aget a (inc base)) idx)
                   h (colors/hsv-hue r g b)
                   v (colors/hsv-value r g b)
                   new-s (t/clamp-unit (* (colors/hsv-saturation r g b) amount))]
-              (effects/set-rgb! a base
-                                (t/clamp-unit (colors/hsv-channel h new-s v 0))
-                                (t/clamp-unit (colors/hsv-channel h new-s v 1))
-                                (t/clamp-unit (colors/hsv-channel h new-s v 2))))))))))
+              (k/set-rgb! a base
+                          (colors/hsv-channel h new-s v 0)
+                          (colors/hsv-channel h new-s v 1)
+                          (colors/hsv-channel h new-s v 2)))))))))
 
 (effects/register-effect!
  {:id :saturation
@@ -71,10 +72,7 @@
                 r-mult (effects/at get-r-mult x y idx)
                 g-mult (effects/at get-g-mult x y idx)
                 b-mult (effects/at get-b-mult x y idx)]
-            (effects/set-rgb! a base
-                              (t/clamp-unit (* r r-mult))
-                              (t/clamp-unit (* g g-mult))
-                              (t/clamp-unit (* b b-mult)))))))))
+            (k/set-rgb! a base (* r r-mult) (* g g-mult) (* b b-mult))))))))
 
 (effects/register-effect!
  {:id :color-filter
@@ -95,12 +93,12 @@
               _h (colors/hsv-hue r g b)
               s (colors/hsv-saturation r g b)
               v (colors/hsv-value r g b)]
-          (when (and (pos? v) (not (effects/dark? a base)))
+          (when (and (pos? v) (not (k/dark? a base)))
             (let [hue (effects/at get-hue (aget a base) (aget a (inc base)) idx)]
-              (effects/set-rgb! a base
-                                (t/clamp-unit (colors/hsv-channel hue s v 0))
-                                (t/clamp-unit (colors/hsv-channel hue s v 1))
-                                (t/clamp-unit (colors/hsv-channel hue s v 2))))))))))
+              (k/set-rgb! a base
+                          (colors/hsv-channel hue s v 0)
+                          (colors/hsv-channel hue s v 1)
+                          (colors/hsv-channel hue s v 2)))))))))
 
 (effects/register-effect!
  {:id :set-hue
@@ -118,12 +116,12 @@
         get-blue (effects/make-param-resolver :blue params time-ms bpm ctx)]
     (reify PointKernel
       (run [_ a base idx]
-        (when-not (effects/dark? a base)
+        (when-not (k/dark? a base)
           (let [x (aget a base) y (aget a (inc base))
                 red (effects/at get-red x y idx)
                 green (effects/at get-green x y idx)
                 blue (effects/at get-blue x y idx)]
-            (effects/set-rgb! a base (t/clamp-unit red) (t/clamp-unit green) (t/clamp-unit blue))))))))
+            (k/set-rgb! a base red green blue)))))))
 
 (effects/register-effect!
  {:id :set-color
@@ -142,13 +140,13 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (effects/dark? a base)
+          (when-not (k/dark? a base)
             (let [degrees (effects/at get-degrees (aget a base) (aget a (inc base)) idx)]
               (colors/let-oklab [[L la lb] [r g b]]
                 (colors/let-oklch [[C h] [la lb]]
                   (colors/let-oklab-of-oklch [[la' lb'] [C (rem (+ h degrees) 360.0)]]
                     (colors/let-rgb-of-oklab [[nr ng nb] [L la' lb']]
-                      (effects/set-rgb! a base (t/clamp-unit nr) (t/clamp-unit ng) (t/clamp-unit nb)))))))))))))
+                      (k/set-rgb! a base nr ng nb))))))))))))
 
 (effects/register-effect!
  {:id :oklab-hue-shift

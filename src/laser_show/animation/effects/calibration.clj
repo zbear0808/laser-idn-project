@@ -5,10 +5,11 @@
    Grid Warp)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -48,8 +49,8 @@
         (reify PointKernel
           (run [_ a base _]
             (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-              (when-not (effects/dark? a base)
-                (effects/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b))))))))))
+              (when-not (k/dark? a base)
+                (k/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b))))))))))
 
 (effects/register-effect!
  {:id :rgb-curves
@@ -77,7 +78,7 @@
                 y' (if mirror-y? (- y) y)
                 final-x (if swap-axes? y' x')
                 final-y (if swap-axes? x' y')]
-            (effects/set-xy! a base (effects/bound-xy final-x clamp?) (effects/bound-xy final-y clamp?)))))
+            (k/set-xy! a base final-x final-y clamp?))))
       (effects/xy-at-rest clamp?))))
 
 (effects/register-effect!

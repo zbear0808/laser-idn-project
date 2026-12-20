@@ -5,10 +5,10 @@
    ! fns move an io double[2] in place, point-kernel runs one per point, and
    mesh-plan caches a mesh's plan. No registry: effects and routing share it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.effects PointKernel]
+  (:import [laser_show.animation.kernel PointKernel]
            [clojure.lang IFn$OLO]))
 
 (set! *warn-on-reflection* true)
@@ -24,7 +24,7 @@
         (aset io 0 (aget a base))
         (aset io 1 (aget a (inc base)))
         (.invokePrim ^IFn$OLO move! io idx)
-        (effects/set-xy! a base (effects/bound-xy (aget io 0) clamp?) (effects/bound-xy (aget io 1) clamp?))))))
+        (k/set-xy! a base (aget io 0) (aget io 1) clamp?)))))
 
 (defn- xy-of
   [move! x y]

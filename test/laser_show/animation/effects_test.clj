@@ -5,6 +5,7 @@
             [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
@@ -20,7 +21,7 @@
             [laser-show.routing.reroute :as reroute]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.test-support.points :as points])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn make-test-frame
   "Create a test frame with points at specified x positions.
@@ -197,8 +198,7 @@
   [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters [] :touches :xy
     :point-kernel (fn [_ _ _ _] (reify PointKernel
                                   (run [_ a base _]
-                                    (effects/set-xy! a base (effects/bound-xy (+ (aget a base) 0.25) true)
-                                                      (effects/bound-xy (aget a (inc base)) true)))))}
+                                    (k/set-xy! a base (+ (aget a base) 0.25) (aget a (inc base)) true))))}
    {:id :test-halve-red :name "Test: halve red" :category :color :parameters [] :touches :rgb
     :point-kernel (fn [_ _ _ _] (reify PointKernel
                                   (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}

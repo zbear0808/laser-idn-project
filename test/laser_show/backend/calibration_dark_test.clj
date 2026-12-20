@@ -14,7 +14,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn- calibration-dark-fixture
   [f]

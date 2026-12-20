@@ -1,9 +1,9 @@
 (ns laser-show.animation.effects.intensity
   (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.time :as time]
-            [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -15,10 +15,10 @@
       (reify PointKernel
         (run [_ a base idx]
           (let [amount (effects/at get-amount (aget a base) (aget a (inc base)) idx)]
-            (effects/set-rgb! a base
-                              (t/clamp-unit (* (aget a (+ base 2)) amount))
-                              (t/clamp-unit (* (aget a (+ base 3)) amount))
-                              (t/clamp-unit (* (aget a (+ base 4)) amount)))))))))
+            (k/set-rgb! a base
+                        (* (aget a (+ base 2)) amount)
+                        (* (aget a (+ base 3)) amount)
+                        (* (aget a (+ base 4)) amount))))))))
 
 (effects/register-effect!
  {:id :intensity
@@ -32,7 +32,7 @@
 (def ^:private blackout
   (reify PointKernel
     (run [_ a base _]
-      (effects/set-rgb! a base 0.0 0.0 0.0))))
+      (k/set-rgb! a base 0.0 0.0 0.0))))
 
 (defn- blackout-kernel [time-ms bpm params ctx]
   (when (:enabled (effects/resolve-params-global params time-ms bpm ctx))
@@ -54,7 +54,7 @@
         (let [threshold (effects/at get-threshold (aget a base) (aget a (inc base)) idx)
               max-val (Math/max (Math/max (aget a (+ base 2)) (aget a (+ base 3))) (aget a (+ base 4)))]
           (when (< max-val threshold)
-            (effects/set-rgb! a base 0.0 0.0 0.0)))))))
+            (k/set-rgb! a base 0.0 0.0 0.0)))))))
 
 (effects/register-effect!
  {:id :threshold
@@ -117,10 +117,10 @@
                                  fade (calculate-fade wave-shape t)]
                              (+ min-val (* (- 1.0 min-val) fade)))
                            min-val)]
-           (effects/set-rgb! a base
-                             (t/clamp-unit (* (aget a (+ base 2)) intensity))
-                             (t/clamp-unit (* (aget a (+ base 3)) intensity))
-                             (t/clamp-unit (* (aget a (+ base 4)) intensity))))))))
+           (k/set-rgb! a base
+                       (* (aget a (+ base 2)) intensity)
+                       (* (aget a (+ base 3)) intensity)
+                       (* (aget a (+ base 4)) intensity)))))))
 
 (effects/register-effect!
  {:id :trace-fade

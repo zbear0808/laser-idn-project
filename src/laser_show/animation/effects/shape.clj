@@ -1,10 +1,12 @@
 (ns laser-show.animation.effects.shape
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.effects ConstantNumber PointKernel]))
+  (:import [laser_show.animation.effects ConstantNumber]
+           [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -39,9 +41,7 @@
               py (aget a (inc base))
               x-scale (effects/at get-x-scale px py idx)
               y-scale (effects/at get-y-scale px py idx)]
-          (effects/set-xy! a base
-                           (effects/bound-xy (+ cx (* (- px cx) x-scale)) clamp?)
-                           (effects/bound-xy (+ cy (* (- py cy) y-scale)) clamp?)))))))
+          (k/set-xy! a base (+ cx (* (- px cx) x-scale)) (+ cy (* (- py cy) y-scale)) clamp?))))))
 
 (defn- scale-around-content
   [get-x-scale get-y-scale clamp?]
@@ -64,9 +64,7 @@
                 py (aget a (inc base))
                 x-scale (effects/at get-x-scale px py idx)
                 y-scale (effects/at get-y-scale px py idx)]
-            (effects/set-xy! a base
-                             (effects/bound-xy (* px x-scale) clamp?)
-                             (effects/bound-xy (* py y-scale) clamp?))))))))
+            (k/set-xy! a base (* px x-scale) (* py y-scale) clamp?)))))))
 
 (effects/register-effect!
  {:id :scale
@@ -94,7 +92,7 @@
                 py (aget a (inc base))
                 dx (effects/at get-x px py idx)
                 dy (effects/at get-y px py idx)]
-            (effects/set-xy! a base (effects/bound-xy (+ px dx) clamp?) (effects/bound-xy (+ py dy) clamp?))))))))
+            (k/set-xy! a base (+ px dx) (+ py dy) clamp?)))))))
 
 (effects/register-effect!
  {:id :translate
@@ -121,9 +119,7 @@
           (run [_ a base _]
             (let [x (aget a base)
                   y (aget a (inc base))]
-              (effects/set-xy! a base
-                               (effects/bound-xy (- (* x cos-a) (* y sin-a)) clamp?)
-                               (effects/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?))))))
+              (k/set-xy! a base (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)))))
       :else
       (reify PointKernel
         (run [_ a base idx]
@@ -133,9 +129,7 @@
                 radians (Math/toRadians angle)
                 cos-a (Math/cos radians)
                 sin-a (Math/sin radians)]
-            (effects/set-xy! a base
-                             (effects/bound-xy (- (* x cos-a) (* y sin-a)) clamp?)
-                             (effects/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?))))))))
+            (k/set-xy! a base (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)))))))
 
 (effects/register-effect!
  {:id :rotation
@@ -244,9 +238,7 @@
                 y (aget a (inc base))
                 amount (effects/at get-amount x y idx)
                 squareness (effects/at get-squareness x y idx)]
-            (effects/set-xy! a base
-                             (effects/bound-xy (bent-x x squareness) clamp?)
-                             (effects/bound-xy (bent-y x y amount) clamp?))))))))
+            (k/set-xy! a base (bent-x x squareness) (bent-y x y amount) clamp?)))))))
 
 (effects/register-effect!
  {:id :bend
@@ -417,8 +409,8 @@
 (def ^:private blank-lit-kernel
   (reify PointKernel
     (run [_ a base _]
-      (when-not (effects/dark? a base)
-        (effects/set-rgb! a base 0.0 0.0 0.0)))))
+      (when-not (k/dark? a base)
+        (k/set-rgb! a base 0.0 0.0 0.0)))))
 
 (defn- reveal-op
   [time-ms bpm params ctx]
