@@ -5,6 +5,7 @@
    cards' thumbnails (output-thumbnail). Points are [x y r g b], x y in -1..1, r g b in
    0..1."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.backend.output-runtime :as output-runtime]
@@ -33,8 +34,8 @@
 (def ^:private message-font
   (delay (Font. "System" 14.0)))
 
-(defn- as-vector [points]
-  (if (vector? points) points (vec points)))
+(defn- any-points? [f]
+  (pos? (frame/n f)))
 
 (defn- draw-background
   [^GraphicsContext gc ^double width ^double height]
@@ -48,16 +49,16 @@
 (defn- draw-lines!
   [^GraphicsContext gc points ^double w ^double h]
   (.setLineWidth gc 2.0)
-  (let [n (count points)]
+  (let [n (frame/n points)]
     (loop [i 0
            before? false
            x0 0.0 y0 0.0
            r0 0.0 g0 0.0 b0 0.0
            sr -1.0 sg -1.0 sb -1.0]
       (when (< i n)
-        (let [p (nth points i)
-              x (t/channel p t/X) y (t/channel p t/Y) r (t/channel p t/R) g (t/channel p t/G) b (t/channel p t/B)
-              drawn? (t/drawn? p)
+        (let [x (frame/channel points i t/X) y (frame/channel points i t/Y)
+              r (frame/channel points i t/R) g (frame/channel points i t/G) b (frame/channel points i t/B)
+              drawn? (frame/drawn-at? points i)
               cx (* (+ x 1.0) 0.5 w)
               cy (* (- 1.0 y) 0.5 h)]
           (if (and drawn? before?)
@@ -71,13 +72,13 @@
 
 (defn- draw-dots!
   [^GraphicsContext gc points ^double w ^double h]
-  (let [n (count points)]
+  (let [n (frame/n points)]
     (loop [i 0
            fr -1.0 fg -1.0 fb -1.0]
       (when (< i n)
-        (let [p (nth points i)
-              x (t/channel p t/X) y (t/channel p t/Y) r (t/channel p t/R) g (t/channel p t/G) b (t/channel p t/B)]
-          (if (t/drawn? p)
+        (let [x (frame/channel points i t/X) y (frame/channel points i t/Y)
+              r (frame/channel points i t/R) g (frame/channel points i t/G) b (frame/channel points i t/B)]
+          (if (frame/drawn-at? points i)
             (let [same? (and (== r fr) (== g fg) (== b fb))]
               (when-not same?
                 (.setFill gc (Color/color (Math/clamp r 0.0 1.0) (Math/clamp g 0.0 1.0) (Math/clamp b 0.0 1.0))))
@@ -99,10 +100,9 @@
         width (.getWidth canvas)
         height (.getHeight canvas)]
     (draw-background gc width height)
-    (if (seq points)
-      (let [points (as-vector points)]
-        (draw-lines! gc points width height)
-        (draw-dots! gc points width height))
+    (if (any-points? points)
+      (do (draw-lines! gc points width height)
+          (draw-dots! gc points width height))
       (draw-message gc width height message))))
 
 (defn cell-points
@@ -130,13 +130,13 @@
   (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
         preview (when-not stale? (some-> snapshot :preview deref))
         points (cell-points preview {:target target})
-        message (empty-message {:stale? stale? :playing? (boolean (seq (:points preview))) :target-name target-name})
-        drawn [(not-empty points) message width height]
+        message (empty-message {:stale? stale? :playing? (any-points? (:points preview)) :target-name target-name})
+        drawn [(when (any-points? points) points) message width height]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
-      (clock-view/set-accessible-text! canvas (if (seq points) "Laser preview" message)))))
+      (clock-view/set-accessible-text! canvas (if (any-points? points) "Laser preview" message)))))
 
 (def ^:private limit-color
   (Color/rgb 70 70 70))
@@ -161,8 +161,8 @@
       (stroke-area! gc w h limit)
       (doseq [area blocked]
         (stroke-area! gc w h area)))
-    (when (seq points)
-      (draw-lines! gc (as-vector points) w h))))
+    (when (any-points? points)
+      (draw-lines! gc points w h))))
 
 (def ^:const RETURN_FRESH_MS
   "How long a driver call's normal return keeps a thumbnail fresh: from this
@@ -192,7 +192,7 @@
                (= :off observation) :off
                (or (not= :returned knowledge) (nil? age) (neg? age)) :unknown
                (>= age (* RETURN_FRESH_MS 1000000)) :stale
-               (seq frame) :frame
+               (any-points? frame) :frame
                (= :recovery source) :empty-retry
                :else :empty)]
     (assoc (thumbnail-looks kind)
