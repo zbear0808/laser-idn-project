@@ -481,19 +481,29 @@
                (bit-or covered (covers t))))
       (plan write strict))))
 
+(defn- value-at
+  [pt ^long i]
+  (try
+    (cond
+      (instance? Indexed pt) (.nth ^Indexed pt (int i) nil)
+      (instance? IFn pt) (.invoke ^IFn pt i)
+      :else (nth pt i nil))
+    (catch Exception _ nil)))
+
 (defn- strict
-  ^double [^Indexed pt ^long i]
-  (double (.nth pt (int i))))
+  ^double [pt ^long i]
+  (if (instance? Indexed pt)
+    (double (.nth ^Indexed pt (int i)))
+    (double (.invoke ^IFn pt i))))
 
 (defn- lenient
-  ^double [^Indexed pt ^long i]
-  (let [v (.nth pt (int i) nil)]
+  ^double [pt ^long i]
+  (let [v (value-at pt i)]
     (if (instance? Number v) (.doubleValue ^Number v) (Double/longBitsToDouble k/no-number-bits))))
 
 (defn- read-point!
   [pt ^doubles a ^long plan]
-  (let [pt ^Indexed pt
-        strict-bits (bit-shift-right plan 2)]
+  (let [strict-bits (bit-shift-right plan 2)]
     (if (zero? (bit-and strict-bits touch-xy))
       (do (aset a 0 (lenient pt 0)) (aset a 1 (lenient pt 1)))
       (do (aset a 0 (strict pt 0)) (aset a 1 (strict pt 1))))
@@ -513,8 +523,8 @@
   (== (Double/doubleToRawLongBits (aget a i)) (Double/doubleToRawLongBits (aget in i))))
 
 (defn- channel-out
-  [^Indexed pt ^doubles a ^doubles in ^long i]
-  (if (same-bits? a in i) (.nth pt (int i)) (box (aget a i))))
+  [pt ^doubles a ^doubles in ^long i]
+  (if (same-bits? a in i) (value-at pt i) (box (aget a i))))
 
 (defn- written
   [pt ^doubles a ^doubles in ^long touch]
@@ -523,12 +533,11 @@
     (if (and (or (not xy?) (and (same-bits? a in 0) (same-bits? a in 1)))
              (or (not rgb?) (and (same-bits? a in 2) (same-bits? a in 3) (same-bits? a in 4))))
       pt
-      (let [pt ^Indexed pt]
-        [(if xy? (channel-out pt a in 0) (.nth pt 0))
-         (if xy? (channel-out pt a in 1) (.nth pt 1))
-         (if rgb? (channel-out pt a in 2) (.nth pt 2))
-         (if rgb? (channel-out pt a in 3) (.nth pt 3))
-         (if rgb? (channel-out pt a in 4) (.nth pt 4))]))))
+      [(if xy? (channel-out pt a in 0) (value-at pt 0))
+       (if xy? (channel-out pt a in 1) (value-at pt 1))
+       (if rgb? (channel-out pt a in 2) (value-at pt 2))
+       (if rgb? (channel-out pt a in 3) (value-at pt 3))
+       (if rgb? (channel-out pt a in 4) (value-at pt 4))])))
 
 (defn- changed-from
   [frame ^long i q]

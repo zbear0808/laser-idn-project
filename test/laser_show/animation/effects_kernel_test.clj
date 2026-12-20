@@ -132,3 +132,11 @@
           "a resolver no faster than a fn gets x and y as the point holds them, nil for a channel that isn't a number"))
     (is (empty? (output-errors/snapshot)))
     (output-errors/clear!)))
+
+(deftest enabled-blackout-darkens-a-frame-with-a-map-point-test
+  (output-errors/clear!)
+  (is (= [[nil nil 0.0 0.0 0.0] [0.1 0.2 0.0 0.0 0.0]]
+         (effects/apply-effect-chain [{:x 1} [0.1 0.2 0.5 0.5 0.5]] {:effects [(kernel-fx :blackout {:enabled true})]}))
+      "a point that isn't a vector becomes (pt 0) (pt 1) and dark, as Blackout made it; the rest dark")
+  (is (empty? (output-errors/snapshot)))
+  (output-errors/clear!))
