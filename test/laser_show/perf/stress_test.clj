@@ -100,7 +100,8 @@
 (defn- stage-ticks
   [ps ticks]
   (let [qs (into {} (map (fn [k] [k (ConcurrentLinkedQueue.)])) [:tick :frames :sanitize :packet :total])
-        buf (stream/create-packet-buffer)]
+        enc (stream/encoder output-config/standard-config 0 stream/DEFAULT_SERVICE_ID stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+        buf (stream/create-packet-buffer hello/HEADER_SIZE)]
     (dotimes [i ticks]
       (lap (:total qs)
            (fn []
@@ -108,9 +109,9 @@
                    frames (lap (:frames qs) #(frames-of snapshot ps))
                    clean (lap (:sanitize qs) #(mapv (fn [f] (frame-rules/sanitize-frame f)) frames))]
                (lap (:packet qs)
-                    #(run! (fn [f] (hello/wrap-channel-message
-                                    (stream/frame->packet buf f 0 1000 40040 :output-config output-config/standard-config)
-                                    {:sequence 1}))
+                    #(run! (fn [f]
+                             (stream/write-message! buf enc f hello/HEADER_SIZE 1000 40040 false false false)
+                             (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 1))
                            clean))))))
     (update-vals qs (comp ms-stats vec))))
 
