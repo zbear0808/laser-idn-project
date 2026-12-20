@@ -511,7 +511,9 @@
       (not (zero? (bit-and strict-bits touch-rgb)))
       (do (aset a 2 (strict pt 2)) (aset a 3 (strict pt 3)) (aset a 4 (strict pt 4)))
       (not (zero? (bit-and plan touch-rgb)))
-      (do (aset a 2 (lenient pt 2)) (aset a 3 (lenient pt 3)) (aset a 4 (lenient pt 4))))
+      (do (aset a 2 (lenient pt 2)) (aset a 3 (lenient pt 3)) (aset a 4 (lenient pt 4)))
+      :else
+      (do (aset a 2 0.0) (aset a 3 0.0) (aset a 4 0.0)))
     nil))
 
 (defn- box
