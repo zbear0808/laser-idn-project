@@ -44,19 +44,17 @@
   (let [rb (t/unit-box (double red))
         gb (t/unit-box (double green))
         bb (t/unit-box (double blue))
-        cx' 0.0
-        cy' 0.0
         radius' (double radius)
         num-pts (long num-points)
-        first-x (+ cx' radius')
+        first-x (+ 0.0 radius')
         num-segments (double (dec num-pts))]
-    (into-points [(t/blanked-point first-x cy')]
+    (into-points [(t/blanked-point first-x 0.0)]
                  num-pts
                  (fn [^long i]
                    (let [angle (* TWO-PI (/ (double i) num-segments))
-                         x (+ cx' (* radius' (Math/cos angle)))
-                         y (+ cy' (* radius' (Math/sin angle)))]
-                     [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))))
+                         x (+ 0.0 (* radius' (Math/cos angle)))
+                         y (+ 0.0 (* radius' (Math/sin angle)))]
+                     (t/point-boxed x y rb gb bb))))))
 
 (defn- generate-line
   [{:keys [num-points start end red green blue]}]
@@ -75,26 +73,24 @@
                    (let [t (/ (double i) num-segments)
                          x (lerp x1' x2' t)
                          y (lerp y1' y2' t)]
-                     [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))))
+                     (t/point-boxed x y rb gb bb))))))
 
 (defn- generate-square
   [{:keys [num-points size red green blue]}]
   (let [rb (t/unit-box (double red))
         gb (t/unit-box (double green))
         bb (t/unit-box (double blue))
-        cx' 0.0
-        cy' 0.0
         half (/ (double size) 2.0)
-        corners [[(- cx' half) (- cy' half)]
-                 [(+ cx' half) (- cy' half)]
-                 [(+ cx' half) (+ cy' half)]
-                 [(- cx' half) (+ cy' half)]
-                 [(- cx' half) (- cy' half)]]
+        corners [[(- 0.0 half) (- 0.0 half)]
+                 [(+ 0.0 half) (- 0.0 half)]
+                 [(+ 0.0 half) (+ 0.0 half)]
+                 [(- 0.0 half) (+ 0.0 half)]
+                 [(- 0.0 half) (- 0.0 half)]]
         [first-x first-y] (nth corners 0)]
     (into [(t/blanked-point first-x first-y)]
           (comp
            (u/sliding 2 1)
-           (points-along-segment-xf num-points (fn [^double x ^double y] [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))
+           (points-along-segment-xf num-points (fn [^double x ^double y] (t/point-boxed x y rb gb bb))))
           corners)))
 
 (defn- generate-triangle
@@ -102,18 +98,16 @@
   (let [rb (t/unit-box (double red))
         gb (t/unit-box (double green))
         bb (t/unit-box (double blue))
-        cx' 0.0
-        cy' 0.0
         size' (double size)
-        top [cx' (+ cy' (* size' 0.577))]
-        left [(- cx' (/ size' 2.0)) (- cy' (* size' 0.289))]
-        right [(+ cx' (/ size' 2.0)) (- cy' (* size' 0.289))]
+        top [0.0 (+ 0.0 (* size' 0.577))]
+        left [(- 0.0 (/ size' 2.0)) (- 0.0 (* size' 0.289))]
+        right [(+ 0.0 (/ size' 2.0)) (- 0.0 (* size' 0.289))]
         corners [top right left top]
         [first-x first-y] (nth corners 0)]
     (into [(t/blanked-point first-x first-y)]
           (comp
            (u/sliding 2 1)
-           (points-along-segment-xf num-points (fn [^double x ^double y] [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))
+           (points-along-segment-xf num-points (fn [^double x ^double y] (t/point-boxed x y rb gb bb))))
           corners)))
 
 (defn- generate-spiral
@@ -121,47 +115,43 @@
   (let [rb (t/unit-box (double red))
         gb (t/unit-box (double green))
         bb (t/unit-box (double blue))
-        cx' 0.0
-        cy' 0.0
         start-radius' (double start-radius)
         end-radius' (double end-radius)
         turns' (double turns)
         num-pts (long num-points)
-        first-x (+ cx' start-radius')
+        first-x (+ 0.0 start-radius')
         num-segments (double (dec num-pts))]
-    (into-points [(t/blanked-point first-x cy')]
+    (into-points [(t/blanked-point first-x 0.0)]
                  num-pts
                  (fn [^long i]
                    (let [t (/ (double i) num-segments)
                          angle (* TWO-PI turns' t)
                          radius (lerp start-radius' end-radius' t)
-                         x (+ cx' (* radius (Math/cos angle)))
-                         y (+ cy' (* radius (Math/sin angle)))]
-                     [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))))
+                         x (+ 0.0 (* radius (Math/cos angle)))
+                         y (+ 0.0 (* radius (Math/sin angle)))]
+                     (t/point-boxed x y rb gb bb))))))
 
 (defn- generate-star
   [{:keys [num-points spikes outer-radius inner-radius red green blue]}]
   (let [rb (t/unit-box (double red))
         gb (t/unit-box (double green))
         bb (t/unit-box (double blue))
-        cx' 0.0
-        cy' 0.0
         outer-radius' (double outer-radius)
         inner-radius' (double inner-radius)
         spikes' (long spikes)
         half-step (/ Math/PI (double spikes'))
         vertex-count (* 2 spikes')
-        first-x (+ cx' outer-radius')]
-    (into [(t/blanked-point first-x cy')]
+        first-x (+ 0.0 outer-radius')]
+    (into [(t/blanked-point first-x 0.0)]
           (comp
            (map (fn [i]
                   (let [idx (mod (long i) vertex-count)
                         angle (* (double idx) half-step)
                         radius (if (even? idx) outer-radius' inner-radius')]
-                    [(+ cx' (* radius (Math/cos angle)))
-                     (+ cy' (* radius (Math/sin angle)))])))
+                    [(+ 0.0 (* radius (Math/cos angle)))
+                     (+ 0.0 (* radius (Math/sin angle)))])))
            (u/sliding 2 1)
-           (points-along-segment-xf num-points (fn [^double x ^double y] [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))
+           (points-along-segment-xf num-points (fn [^double x ^double y] (t/point-boxed x y rb gb bb))))
           (range (inc vertex-count)))))
 
 (defn- generate-horizontal-line
@@ -182,7 +172,7 @@
            (let [t (/ (double i) divisor)
                  x (- t 0.5)
                  y (* amplitude' (Math/sin (* TWO-PI frequency' t)))]
-             [(t/clamp-coord x) (t/clamp-coord y) rb gb bb]))
+             (t/point-boxed x y rb gb bb)))
          (into-points [(t/blanked-point -0.5 0.0)] num-pts))))
 
 (defn- generate-beam-fan
@@ -206,7 +196,7 @@
     (->> all-positions
          (u/mapcatv (fn [x]
                       (into [(t/blanked-point x y)]
-                            (conj (vec (repeat visible-count [(t/clamp-coord x) (t/clamp-coord y) rb gb bb]))
+                            (conj (vec (repeat visible-count (t/point-boxed x y rb gb bb)))
                                   (t/blanked-point x y))))))))
 
 (defn- frame-generator
@@ -312,6 +302,6 @@
                                 (* mix (Math/sin (* TWO-PI (+ (* fx2 s) q))))))
                       y (* k (+ (* one-mix (Math/sin (* TWO-PI (+ (* fy s) p))))
                                 (* mix (Math/sin (* TWO-PI (+ (* fy2 s) q p))))))]
-                  [(t/clamp-coord x) (t/clamp-coord y) rb gb bb]))
+                  (t/point-boxed x y rb gb bb)))
         [x0 y0] (.invokePrim ^IFn$LO point 0)]
     (into-points [(t/blanked-point x0 y0)] n point)))
