@@ -88,8 +88,8 @@
 (def ^:const STREAM_LOG_INTERVAL 300)
 
 (defn- log-send!
-  [session frame length seq-num log-count]
-  (when (zero? (mod log-count STREAM_LOG_INTERVAL))
+  [session frame length seq-num]
+  (when (zero? (mod (swap! stream-log-counter inc) STREAM_LOG_INTERVAL))
     (log/debug (format "Streaming [%s:%d svc=%d ch=%d]: frame-points=%d, packets=1, packet-size=%d, seq=%d"
                        (:target-host session) (:target-port session) (:service-id session)
                        (:channel-id session) (count frame) length seq-num))))
@@ -101,8 +101,7 @@
         now-ns (timing/nanotime)
         include-config? (config-due? @(:last-config-ns session) @(:last-send-ns session) now-ns
                                      (:frame-interval-us session))
-        duration-us (wire-duration-us session frame include-config?)
-        log-count (swap! stream-log-counter inc)]
+        duration-us (wire-duration-us session frame include-config?)]
     (stream/write-message! buf (:encoder session) frame hello/HEADER_SIZE
                            (current-timestamp-us session now-ns) duration-us include-config? false false)
     (let [seq-num (get-next-sequence! session)
@@ -110,7 +109,7 @@
       (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 seq-num)
       (.setLength packet length)
       (when (dev-config/idn-stream-logging?)
-        (log-send! session frame length seq-num log-count))
+        (log-send! session frame length seq-num))
       (hello/send-packet-to (:socket session) packet (target-address! session) (:target-port session)))
     (reset! (:last-send-ns session) now-ns)
     (when include-config?
