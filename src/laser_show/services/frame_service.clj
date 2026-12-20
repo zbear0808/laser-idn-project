@@ -264,6 +264,12 @@
      {}
      frames-by-key)))
 
+(defn- without-empty
+  [frames-by-key]
+  (if (reduce-kv (fn [_ _ frame] (if (seq frame) true (reduced false))) true frames-by-key)
+    frames-by-key
+    (into {} (filter (comp seq val)) frames-by-key)))
+
 (defn apply-global-effects-once
   "Apply the effects grid's chain once per distinct picture in this cue."
   [frames-by-key global-effects global-ctx]
@@ -469,7 +475,9 @@
                  (run-zone-stage combined-by-zone stage-fx zone-ctx))
          staged (if stage (:frames stage) combined-by-zone)
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
-         pictures (apply-global-effects-once looked global-effects grid-ctx)]
+         pictures (if global-effects
+                    (apply-global-effects-once looked global-effects grid-ctx)
+                    (without-empty looked))]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
        (or item-points? ts)

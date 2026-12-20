@@ -341,6 +341,18 @@
     (testing "an empty frame is left out, as before"
       (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} grid-scale grid-ctx))))))))
 
+(deftest no-grid-effects-skip-the-grid-pass-test
+  (let [calls (atom 0)
+        orig frame-service/apply-global-effects-once
+        cue {:items [{:id :a :type :preset :preset-id :circle :enabled? true :effects [] :target :auto/left}
+                     {:id :b :type :preset :preset-id :square :enabled? true :effects [] :target :auto/right}]}]
+    (with-redefs [frame-service/apply-global-effects-once (fn [& args] (swap! calls inc) (apply orig args))]
+      (let [frames (frame-service/generate-frames-by-zone cue test-timing-ctx {})]
+        (is (= #{:auto/left :auto/right} (set (keys frames))))
+        (is (zero? @calls) "no grid chain: no pass over the cue's frames"))
+      (frame-service/generate-frames-by-zone cue test-timing-ctx {:global-effects grid-scale :global-ctx grid-ctx})
+      (is (= 1 @calls)))))
+
 (deftest distinct-frames-are-not-shared-test
   (let [a (square 0.0)
         b (into [] (square 0.0))
