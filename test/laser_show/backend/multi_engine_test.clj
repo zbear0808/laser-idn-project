@@ -517,6 +517,37 @@
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
+(deftest report-skips-does-not-copy-the-error-map-test
+  (run! effects/register-effect! failing-calibration-effects)
+  (output-errors/clear!)
+  (try
+    (let [frame [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]
+          fails {:id #uuid "00000000-0000-0000-0000-0000000000c3" :effect-id :test-calibration-fails-per-point :enabled? true :params {}}
+          curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
+                  :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
+                           :g-curve-points [[0.0 0.0] [1.0 1.0]]
+                           :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+          apply-projector-effects #'me/apply-projector-effects
+          copies (atom 0)
+          snapshot output-errors/snapshot]
+      (dotimes [i 50] (output-errors/report! [:engine i] "test: engine down"))
+      (with-redefs-fn {#'output-errors/snapshot (fn [] (swap! copies inc) (snapshot))}
+        (fn []
+          (dotimes [_ 3] (apply-projector-effects frame :proj-a [fails curves] {:time-ms 0 :bpm 120.0}))
+          (output-errors/report! [:projector-effects :proj-b] "test: stale")
+          (output-errors/report! [:calibration :proj-b] "test: stale")
+          (apply-projector-effects frame :proj-b [] {:time-ms 0 :bpm 120.0})))
+      (is (zero? @copies) "no copy of the error map, while 50 keys fail")
+      (let [errors (output-errors/snapshot)]
+        (is (= "Test: corner pin fails skipped" (get-in errors [[:calibration :proj-a] :message])))
+        (is (not (contains? errors [:projector-effects :proj-a])))
+        (testing "an empty chain clears both of the laser's calibration keys"
+          (is (not (contains? errors [:projector-effects :proj-b])))
+          (is (not (contains? errors [:calibration :proj-b]))))))
+    (finally
+      (output-errors/clear!)
+      (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
+
 (deftest unknown-calibration-effect-darkens-the-laser-test
   (output-errors/clear!)
   (try

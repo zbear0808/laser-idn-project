@@ -40,25 +40,45 @@
    dark (C-13)."
   3)
 
+(defrecord Stats
+  [^long frames-sent
+   ^long packets-sent
+   ^long fragments-sent
+   ^long frames-skipped
+   last-send-ns
+   last-attempt-ns
+   opening-since-ns
+   ^long frame-duration-us
+   ^double interval-us
+   ^double frame-time-us
+   ^double send-fps
+   ^double draw-fps
+   scan-limited?
+   tick-to-send-us
+   fit
+   queued-points
+   lead-us
+   ^long underruns])
+
 (def ^:private initial-stats
-  {:frames-sent 0
-   :packets-sent 0
-   :fragments-sent 0
-   :frames-skipped 0
-   :last-send-ns nil
-   :last-attempt-ns nil
-   :opening-since-ns nil
-   :frame-duration-us 0
-   :interval-us 0.0
-   :frame-time-us 0.0
-   :send-fps 0.0
-   :draw-fps 0.0
-   :scan-limited? false
-   :tick-to-send-us nil
-   :fit nil
-   :queued-points nil
-   :lead-us nil
-   :underruns 0})
+  (map->Stats {:frames-sent 0
+               :packets-sent 0
+               :fragments-sent 0
+               :frames-skipped 0
+               :last-send-ns nil
+               :last-attempt-ns nil
+               :opening-since-ns nil
+               :frame-duration-us 0
+               :interval-us 0.0
+               :frame-time-us 0.0
+               :send-fps 0.0
+               :draw-fps 0.0
+               :scan-limited? false
+               :tick-to-send-us nil
+               :fit nil
+               :queued-points nil
+               :lead-us nil
+               :underruns 0}))
 
 (def ^:const KEEPALIVE_INTERVALS
   "A send comes at most this many frame intervals after the last attempt
@@ -165,10 +185,10 @@
     (swap! (:thumbnail engine)
            (fn [slot]
              (if (and slot (= run (:run-token slot)) (= session (:session-token slot)))
-               (case outcome
-                 :unknown (assoc slot :knowledge :unknown)
-                 :retired (assoc slot :session-token nil :knowledge :unknown :last-ok nil)
-                 (assoc slot :knowledge :returned :last-ok outcome))
+               (cond
+                 (identical? :unknown outcome) (assoc slot :knowledge :unknown)
+                 (identical? :retired outcome) (assoc slot :session-token nil :knowledge :unknown :last-ok nil)
+                 :else (assoc slot :knowledge :returned :last-ok outcome))
                slot)))
     (catch Throwable _))
   nil)
@@ -272,35 +292,42 @@
                   false))))))
 
 (defn- update-stats
-  ([stats now-ns duration-us packet-count target-us]
-   (update-stats stats now-ns duration-us packet-count target-us nil))
-  ([{:keys [frames-sent packets-sent fragments-sent last-send-ns interval-us frame-time-us] :as stats}
-    now-ns duration-us packet-count target-us tick-to-send-us]
-   (let [interval (if last-send-ns
-                    (/ (- now-ns last-send-ns) 1000.0)
-                    (double target-us))
-         smooth (fn [old x]
-                  (if (pos? frames-sent)
-                    (+ (* 0.9 old) (* 0.1 x))
-                    x))
-         interval' (smooth interval-us interval)
-         frame-time' (smooth frame-time-us (double duration-us))]
-     (cond-> (assoc stats
-                    :frames-sent (inc frames-sent)
-                    :packets-sent (+ packets-sent packet-count)
-                    :fragments-sent (if (> packet-count 1)
-                                      (+ fragments-sent packet-count)
-                                      fragments-sent)
-                    :last-send-ns now-ns
-                    :frame-duration-us duration-us
-                    :interval-us interval'
-                    :frame-time-us frame-time'
-                    :send-fps (/ 1e6 interval')
-                    :draw-fps (/ 1e6 (max interval' frame-time'))
-                    :scan-limited? (> frame-time' (* 1.02 interval')))
-       tick-to-send-us (update :tick-to-send-us
-                               #(if % (+ (* 0.9 (double %)) (* 0.1 (double tick-to-send-us)))
-                                    (double tick-to-send-us)))))))
+  [stats now-ns duration-us packet-count target-us tick-to-send-us fit]
+  (let [now (long now-ns)
+        frames-sent (long (:frames-sent stats))
+        packets (long packet-count)
+        fragments (long (:fragments-sent stats))
+        last-send-ns (:last-send-ns stats)
+        duration (double duration-us)
+        interval (if last-send-ns
+                   (/ (- now (long last-send-ns)) 1000.0)
+                   (double target-us))
+        first? (zero? frames-sent)
+        interval' (if first? interval (+ (* 0.9 (double (:interval-us stats))) (* 0.1 interval)))
+        frame-time' (if first? duration (+ (* 0.9 (double (:frame-time-us stats))) (* 0.1 duration)))
+        old-tick-to-send (:tick-to-send-us stats)
+        tick-to-send (cond
+                       (nil? tick-to-send-us) old-tick-to-send
+                       old-tick-to-send (+ (* 0.9 (double old-tick-to-send)) (* 0.1 (double tick-to-send-us)))
+                       :else (double tick-to-send-us))]
+    (Stats. (inc frames-sent)
+            (+ (long (:packets-sent stats)) packets)
+            (if (> packets 1) (+ fragments packets) fragments)
+            (long (:frames-skipped stats))
+            now
+            now
+            (:opening-since-ns stats)
+            (long duration-us)
+            interval'
+            frame-time'
+            (/ 1e6 interval')
+            (/ 1e6 (max interval' frame-time'))
+            (> frame-time' (* 1.02 interval'))
+            tick-to-send
+            fit
+            (:queued-points stats)
+            (:lead-us stats)
+            (long (:underruns stats)))))
 
 (defn- dark-frame!
   [engine session owner woke interval-ns in-time?]
@@ -351,12 +378,11 @@
         frame (prepare frame)]
     (when (and frame @(:running? engine))
       (let [send-start (System/nanoTime)
-            [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick))
-            sent (System/nanoTime)]
+            [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick produce-start))
+            sent (System/nanoTime)
+            tick-to-send (tick-to-send-us frame-tick at-ns sent)]
         (profiler/record-idn-streaming! (/ (+ (- produced (long produce-start)) (- sent send-start)) 1000.0))
-        (swap! (:stats engine) #(assoc (update-stats % sent duration-us packet-count target-us
-                                                     (tick-to-send-us frame-tick at-ns sent))
-                                       :fit fit))
+        (swap! (:stats engine) #(update-stats % sent duration-us packet-count target-us tick-to-send fit))
         sent))))
 
 (defn- recover!
@@ -409,11 +435,14 @@
         last-attempt (volatile! nil)
         seen (volatile! -1)
         {:keys [last-sent last-threw reopen await-gap!] :as loop-state} (new-loop-state engine (quot interval-ns 2))
-        send-opts {:max-points (session-max-points engine)
-                   :target-us (timing/nanos->micros interval-ns)
-                   :tick-to-send-us (fn [frame-tick at-ns sent]
-                                      (when (and frame-tick at-ns (> (long frame-tick) (long @seen)))
-                                        (/ (- (long sent) (long at-ns)) 1000.0)))}]
+        clock-opts {:max-points (session-max-points engine)
+                    :target-us (timing/nanos->micros interval-ns)
+                    :prepare identity
+                    :ctx-of (fn [t start] (send-ctx t start start nil))
+                    :tick-to-send-us (fn [frame-tick at-ns sent]
+                                       (when (and frame-tick at-ns (> (long frame-tick) (long @seen)))
+                                         (/ (- (long sent) (long at-ns)) 1000.0)))}
+        self-opts (assoc clock-opts :prepare (fn [f] (await-gap!) f))]
     
     (log/info (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
     
@@ -426,31 +455,32 @@
           (timing/park-until @deadline keep-running?))
         (when @running?
           (let [tick (volatile! (when frame-signal ((:tick frame-signal))))
-                woke (System/nanoTime)]
-            (try
-              (if (and device-paced?
-                       (not (await-ready! driver session woke interval-ns keep-running?)))
-                (swap! stats update :frames-skipped inc)
-                (let [produce-start (System/nanoTime)
-                      frame (frame-provider)
-                      frame-tick (:tick (meta frame))
-                      _ (when frame-tick (vreset! tick frame-tick))
-                      sent (send-provided! engine session owner frame produce-start
-                                           (assoc send-opts
-                                                  :prepare (fn [f] (when-not paced? (await-gap!)) f)
-                                                  :ctx-of (fn [t] (send-ctx t produce-start produce-start nil))))]
-                  (when sent
-                    (vreset! last-sent sent)
-                    (vreset! last-threw false)
-                    (report-ok! engine run))))
-              
-              (catch Throwable e
-                (recover! engine session owner e loop-state)))
+                woke (System/nanoTime)
+                sent (try
+                       (if (and device-paced?
+                                (not (await-ready! driver session woke interval-ns keep-running?)))
+                         (do (swap! stats update :frames-skipped inc)
+                             nil)
+                         (let [produce-start (System/nanoTime)
+                               frame (frame-provider)
+                               frame-tick (:tick (meta frame))
+                               _ (when frame-tick (vreset! tick frame-tick))
+                               sent (send-provided! engine session owner frame produce-start
+                                                    (if paced? clock-opts self-opts))]
+                           (when sent
+                             (vreset! last-sent sent)
+                             (vreset! last-threw false)
+                             (report-ok! engine run))
+                           sent))
+                       (catch Throwable e
+                         (recover! engine session owner e loop-state)
+                         nil))]
             (when-let [t @tick]
               (vswap! seen max (long t)))
             (let [now (System/nanoTime)]
               (vreset! last-attempt now)
-              (swap! stats assoc :last-attempt-ns now)
+              (when-not sent
+                (swap! stats assoc :last-attempt-ns now))
               (if paced?
                 (vreset! deadline (+ now interval-ns))
                 (vswap! deadline timing/next-deadline now interval-ns)))))))
@@ -534,17 +564,19 @@
                                                                (not (and room (> (count f) (long room)))) (do (await-gap!) f)
                                                                keepalive? (do (await-gap!) (t/empty-frame))
                                                                :else (do (vreset! over (- (count f) (long room))) nil)))
-                                                  :ctx-of (fn [t] (send-ctx t produce-start present-at-ns budget))))]
+                                                  :ctx-of (fn [t start] (send-ctx t start present-at-ns budget))))]
                   (when sent
                     (vreset! last-sent sent)
                     (vreset! last-threw false)
                     (report-ok! engine run))
-                  (if (pos? (long @over))
+                  (cond
+                    (pos? (long @over))
                     (let [rate (double (or (:scan-rate state) (:scan-rate info)))
                           drain-ns (long (/ (* 1e9 (double @over)) rate))
                           due-ns (+ (long @last-attempt) keepalive-ns)]
                       (timing/park-until (min due-ns (+ (System/nanoTime) (max gap-ns drain-ns))) keep-running?))
-                    (attempted!))))]
+                    sent (vreset! last-attempt sent)
+                    :else (attempted!))))]
     (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (not @reopen))
       (let [now (System/nanoTime)
@@ -727,16 +759,21 @@
   (reset! (:thread engine) nil)
   (log/info "Streaming engine stopped:" (:id engine)))
 
+(defn- wake-waiting!
+  [engines]
+  (run! (fn [wake!] (wake!)) (distinct (keep (comp :wake! :frame-signal) engines))))
+
 (defn stop-all!
-  "Stop engines together: clear each running? flag, end each run, join each
-   thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside
-   it), then close its session. An interrupt shortens no wait and stays set."
+  "Stop engines together: clear each running? flag, end each run, wake each :frame-signal's waits,
+   join each thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside it), then
+   close its session. An interrupt shortens no wait and stays set."
   [engines]
   (let [interrupted? (volatile! (Thread/interrupted))
         deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
         _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
         stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
     (run! revoke-run! stopping)
+    (wake-waiting! stopping)
     (try
       (doseq [engine stopping]
         (when-let [^Thread thread @(:thread engine)]

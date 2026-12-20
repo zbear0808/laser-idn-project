@@ -35,9 +35,8 @@
   {:jvm-opts ["-Djavafx.enablePreview=true"
               "-Djavafx.suppressPreviewWarning=true"
               "--enable-native-access=ALL-UNNAMED"
-              ;; Low-latency GC settings
-              "-XX:+UseZGC"
-              "-XX:NewRatio=1"
+              "-XX:+UseG1GC"
+              "-XX:+UseCompactObjectHeaders"
               ;; JIT optimization - compile hot methods earlier for faster warm-up
               "-XX:CompileThresholdScaling=0.1"]
    :main-opts ["-m" "laser-show.app"]}

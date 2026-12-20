@@ -13,8 +13,8 @@
 
 (def ^:dynamic *reporting?*
   "False on a thread rendering away from the live output (an .ild export,
-   without-reports): report!, ok! and forget! change nothing there. failing?
-   and snapshot still read the live map."
+   without-reports): report!, ok! and forget! change nothing there. failing?,
+   failures and snapshot still read the live map."
   true)
 
 (defmacro without-reports
@@ -93,6 +93,13 @@
   "True if any key is failing."
   []
   (boolean (seq @errors)))
+
+(defn failures
+  "The map of every failing key as it was when read, a value that never
+   changes, for asking which keys fail with no copy on every frame. Its
+   entries are internal: read them through snapshot."
+  []
+  @errors)
 
 (defn snapshot
   "{key {:message :count :first-ms :last-ms :logged-ms}} of every failing key."

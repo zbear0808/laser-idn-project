@@ -167,7 +167,9 @@
   (let [heavy (circle 2000 [1.0 1.0 1.0])
         state (assoc-in (rigs/rig-state 100) [:projectors :p37 :scan-rate] 12000)
         warnings (fn [state zone-frames]
-                   (get (compose/cue-warnings [{:cell [0 0] :zone-frames zone-frames}] (rigs/routing-on state)) [0 0]))]
+                   (let [cues [{:cell [0 0] :zone-frames zone-frames}]
+                         r (rigs/routing-on state)]
+                     (get (compose/cue-warnings cues (compose/cue-pictures cues r) r) [0 0])))]
     (is (= {:projector :p37 :points 2000 :fps 6.0 :min-fps 20 :scan-rate 12000}
            (warnings state {:all heavy}))
         "of 100 lasers, the slowest")

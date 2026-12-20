@@ -1,10 +1,12 @@
 (ns laser-show.idn.frame-rules-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.test-support.walk :as walk])
-  (:import [java.util SplittableRandom]))
+  (:import [clojure.lang ArrayChunk MapEntry]
+           [java.util ArrayList SplittableRandom]))
 
 (defn- d [x y] [x y 0.0 0.0 0.0])
 
@@ -113,3 +115,69 @@
           (when-let [problem (cut-problem frame n)]
             (let [{small :steps} (walk/shrink frame (fn [pts] (cut-problem (vec pts) n)))]
               (is false (str "seed " seed ", n " n ": " problem " for " (pr-str (vec small)))))))))))
+
+(defrecord FastPathPoint [x y r g b])
+
+(defn- fp-general-good-point? [pt]
+  (boolean
+   (and (cue-timing/finite (get pt t/X))
+        (cue-timing/finite (get pt t/Y))
+        (cue-timing/finite (get pt t/R))
+        (cue-timing/finite (get pt t/G))
+        (cue-timing/finite (get pt t/B)))))
+
+(def ^:private fp-values
+  [0.5 -0.0 0.0 1.0 -1.0 Double/MAX_VALUE Double/MIN_VALUE 1.5
+   ##NaN ##Inf ##-Inf Float/NaN Float/POSITIVE_INFINITY (float 0.25)
+   1 -1 1/2 1e400M 0.5M 1N (byte 1) (short 1) (int 1)
+   nil "1" \a true false :x])
+
+(defn- fp-shapes
+  [vs]
+  (let [[a b c d e] vs]
+    {:vector [a b c d e]
+     :vector-with-meta (with-meta [a b c d e] {:m 1})
+     :vector-short [a b c d]
+     :vector-6 [a b c d e 1.0]
+     :vector-long (into [a b c d e] (repeat 40 0.5))
+     :vector-from-array (vec (object-array vs))
+     :vector-of (try (apply vector-of :double vs) (catch Exception _ nil))
+     :subvec (subvec [0.5 a b c d e] 1)
+     :list (apply list vs)
+     :seq (seq vs)
+     :lazy-seq (map identity vs)
+     :array-chunk (ArrayChunk. (object-array vs))
+     :record (->FastPathPoint a b c d e)
+     :object-array (object-array vs)
+     :int-keyed-map {0 a 1 b 2 c 3 d 4 e}
+     :array-list (ArrayList. ^java.util.Collection vs)
+     :map-entry (MapEntry. a b)}))
+
+(deftest fast-path-accepts-what-the-general-path-accepts-test
+  (let [good-point? @#'frame-rules/good-point?]
+    (doseq [v fp-values
+            slot (range 5)
+            :let [vs (assoc [0.5 0.5 0.5 0.5 0.5] slot v)]
+            [shape pt] (fp-shapes vs)
+            :when (some? pt)]
+      (is (= (fp-general-good-point? pt) (boolean (good-point? pt)))
+          (str shape " with " (pr-str v) " at " slot)))
+    (doseq [pt [nil "12345" 1 (Long/valueOf 5) [] {}]]
+      (is (= (fp-general-good-point? pt) (boolean (good-point? pt))) (pr-str pt)))
+    (testing "today's answers for the shapes the fast path must not change"
+      (let [shapes (fp-shapes [0.5 0.5 0.5 0.5 0.5])]
+        (doseq [[shape lit?] {:vector true :object-array true :int-keyed-map true
+                              :array-chunk false :list false :seq false :record false
+                              :vector-short false :map-entry false :array-list false}]
+          (is (= lit? (fp-general-good-point? (shape shapes))) (str shape)))))))
+
+(deftest a-vector-of-doubles-skips-the-general-finite-read-test
+  (let [good-point? @#'frame-rules/good-point?
+        calls (atom 0)
+        finite cue-timing/finite]
+    (with-redefs [cue-timing/finite (fn [v] (swap! calls inc) (finite v))]
+      (is (good-point? [0.1 -0.2 1.0 0.0 0.5]))
+      (is (not (good-point? [0.1 ##NaN 1.0 0.0 0.5])))
+      (is (zero? @calls) "a PersistentVector of Doubles is read with .nth")
+      (is (good-point? [0 0 1 1 1]))
+      (is (pos? @calls) "a Long still goes through cue-timing/finite"))))

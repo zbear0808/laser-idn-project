@@ -29,7 +29,7 @@
   ([x y r g b] [x y r g b]))
 
 (deftest endpoints-test
-  (testing "x and y, signed: ±(2^(n-1) - 1), as IDN's normalized->output-xy"
+  (testing "x and y, signed: ±(2^(n-1) - 1), as IDN's xy->16 and xy->8"
     (is (= -32767 (sf/scale-xy -1.0 :s16)))
     (is (= 32767 (sf/scale-xy 1.0 :s16)))
     (is (= 0 (sf/scale-xy 0.0 :s16)))

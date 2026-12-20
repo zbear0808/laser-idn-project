@@ -8,14 +8,29 @@
    driver still ends dark. Range clamping stays in the encoder."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.safety :as safety]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t])
+  (:import [clojure.lang PersistentVector]))
+
+(set! *warn-on-reflection* true)
+
+(defn- finite-value? [v]
+  (if (instance? Double v)
+    (Double/isFinite (.doubleValue ^Double v))
+    (some? (cue-timing/finite v))))
 
 (defn- good-point? [pt]
-  (and (cue-timing/finite (get pt t/X))
-       (cue-timing/finite (get pt t/Y))
-       (cue-timing/finite (get pt t/R))
-       (cue-timing/finite (get pt t/G))
-       (cue-timing/finite (get pt t/B))))
+  (if (and (instance? PersistentVector pt) (<= 5 (.count ^PersistentVector pt)))
+    (let [^PersistentVector p pt]
+      (and (finite-value? (.nth p t/X))
+           (finite-value? (.nth p t/Y))
+           (finite-value? (.nth p t/R))
+           (finite-value? (.nth p t/G))
+           (finite-value? (.nth p t/B))))
+    (and (cue-timing/finite (get pt t/X))
+         (cue-timing/finite (get pt t/Y))
+         (cue-timing/finite (get pt t/R))
+         (cue-timing/finite (get pt t/G))
+         (cue-timing/finite (get pt t/B)))))
 
 (defn- all-good?
   [frame]

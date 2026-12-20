@@ -174,11 +174,13 @@
   "Map of preset ID to preset definition."
   (u/map-into :id all-presets))
 
+(def ^:private default-params-by-id
+  (update-vals presets-by-id #(u/map-into :key :default (:parameters %))))
+
 (defn get-default-params
   "Get the default parameters for a preset as a map."
   [preset-id]
-  (when-let [preset (presets-by-id preset-id)]
-    (u/map-into :key :default (:parameters preset))))
+  (default-params-by-id preset-id))
 
 (defn- run-generator [preset params timing-ctx]
   (if-let [timed (:timed-generator preset)]

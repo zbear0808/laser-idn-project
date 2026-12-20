@@ -70,8 +70,9 @@
   (let [base-time-us (timing/nanos->micros (long render-ns))
         effect-count (count (:effects global-effects))]
     (profiler/record-frame-timing! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count})
-    (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
-                            :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)})))
+    (when (jfr/recording?)
+      (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
+                              :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)}))))
 
 (defn- edited-cells
   [state]
@@ -82,12 +83,14 @@
       (and timeline-open? (some? show-id)) (conj (shows/play-key show-id)))))
 
 (defn- render
-  [state input-values global-clock runs pulses zone-ctx rec]
+  [state input-values global-clock runs pulses zone-ctx rec preset-frames]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
     (let [bpm (ex/bpm state)
           t0 (System/nanoTime)
-          render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
+          memo (frame-service/preset-memo preset-frames)
+          render-ctx (assoc (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
+                            :preset-memo memo)
           edited (edited-cells state)
           recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
@@ -99,6 +102,7 @@
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
+       :preset-frames (frame-service/preset-frames memo)
        :automation (show-automation state cues)
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
@@ -117,7 +121,7 @@
 (defn- cue-warnings
   [snapshot]
   (not-empty
-   (update-vals (compose/cue-warnings (:cues snapshot) (:routing snapshot))
+   (update-vals (compose/cue-warnings (:cues snapshot) @(:pictures snapshot) (:routing snapshot))
                 (fn [w] (cond-> (-> w
                                     (update :points fit-guard/tens)
                                     (update :fps fit-guard/whole)
@@ -226,13 +230,15 @@
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         {:keys [cues] :as rendered} (render live input-values (:global runtime)
-                                             (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
-                                             (:recording runtime))
-         composed (frame-service/laser-frames cues routing)
+         {:keys [cues preset-frames] :as rendered} (render live input-values (:global runtime)
+                                                           (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
+                                                           (:recording runtime) (:preset-frames runtime))
+         runtime (assoc runtime :preset-frames preset-frames)
+         pictures (delay (compose/cue-pictures cues routing))
+         composed (frame-service/laser-frames cues pictures routing)
          [runtime stats-due?] (stats-step runtime now-ms)
          target-steps (cue-steps cues)
-         snapshot (show-time/publish! (cond-> (assoc rendered
+         snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames)
                                                      :at-ns (System/nanoTime)
                                                      :now-ns now-ns
                                                      :beat-index (int (mod beats 4.0))
@@ -246,6 +252,7 @@
                                                      :recording (:recording runtime)
                                                      :routing routing
                                                      :engine-inputs (me/engine-inputs state wall-ms)
+                                                     :pictures pictures
                                                      :composed composed
                                                      :preview (delay (frame-service/preview-data cues composed)))
                                         (seq target-steps) (assoc :target-steps target-steps)))

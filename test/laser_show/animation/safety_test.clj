@@ -18,6 +18,24 @@
     (is (= {:limit [-0.5 -0.25 0.5 1.0] :blocked [[-1.0 0.0 0.0 0.5]]}
            (safety/normalize {:limit [0.5 1.5 -0.5 -0.25] :blocked [[0 1/2 -2 0]]})))))
 
+(deftest default-zone-is-not-rebuilt-in-apply-safety-test
+  (testing "the default zone normalizes to itself"
+    (is (identical? safety/default-safety (safety/normalize safety/default-safety)))
+    (is (identical? safety/default-safety (safety/normalize nil))))
+  (testing "a frame through the zone guard-safety normalized from nil reads no rectangle"
+    (let [rects (atom 0)
+          rect @#'safety/rect
+          frame [(d 0.0 0.0) (w 0.5 0.5)]]
+      (with-redefs-fn {#'safety/rect (fn [r what] (swap! rects inc) (rect r what))}
+        (fn []
+          (is (identical? frame (safety/apply-safety (safety/normalize nil) frame)))
+          (is (zero? @rects))
+          (is (= safety/default-safety (safety/normalize {:limit [-1 -1 1 1]})) "a map equal to the default is still read")
+          (is (= 1 @rects))))))
+  (testing "an unreadable zone still throws"
+    (is (thrown? clojure.lang.ExceptionInfo (safety/normalize {:limit [0.0 0.0]})))
+    (is (thrown? clojure.lang.ExceptionInfo (safety/normalize (assoc safety/default-safety :foo 1))))))
+
 (deftest normalize-never-widens-test
   (let [s {:limit [-0.01 -0.01 0.01 0.01]
            :blocked (vec (for [i (range 9)] [(* i 0.001) 0.0 (+ (* i 0.001) 0.0001) 0.0001]))}]

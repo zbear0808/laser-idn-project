@@ -8,6 +8,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.target-steps :as target-steps]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.rigs :as rigs]
             [laser-show.test-support.walk :as walk]))
 
@@ -212,6 +213,10 @@
    [1200 2402 true 1442 true]
    [2000 4002 true 2402 true]])
 
+(defn- warnings-of
+  [cues routing]
+  (compose/cue-warnings cues (compose/cue-pictures cues routing) routing))
+
 (deftest two-halves-fit-guard-table-test
   (let [r (routing (rig-state 1))
         {:keys [scan-rate fit]} (get-in r [:outputs :p1])]
@@ -223,7 +228,7 @@
               {guarded :frame record :fit} (fit-guard/guard (:frame composed) scan-rate fit)]
           (is (= [twice 2] [(count (:frame composed)) (:regions composed)]) "drawn in each half: 2P + 2 points")
           (is (= twice (compose/cue-points zone-frames r :p1)) "as the cue warnings count it")
-          (is (= warned? (contains? (compose/cue-warnings [(cue zone-frames)] r) [0 0])) "the cue's ⚠, before the guard")
+          (is (= warned? (contains? (warnings-of [(cue zone-frames)] r) [0 0])) "the cue's ⚠, before the guard")
           (is (= after (count guarded) (:points record)) "after the guard")
           (is (= low? (< (double (:guard-fps record)) 20.0)) "LOW FPS"))))
     (testing "once, whole, as before: 2,000 points are thinned to the budget"
@@ -441,51 +446,51 @@
                        (assoc-in [:projectors :p2 :fit] {:min-fps 10})
                        (assoc-in [:projectors :p3 :scan-rate] 30000)))]
     (is (= {[0 0] {:projector :p1 :points 2000 :fps 12.5 :min-fps 20 :scan-rate 25000}}
-           (compose/cue-warnings [(cue [0 0] {:all heavy}) (cue [1 0] {:all (circle 100)})] r))
+           (warnings-of [(cue [0 0] {:all heavy}) (cue [1 0] {:all (circle 100)})] r))
         "12.5 fps on p1 and 15 on p3, both under 20, and p2's minimum is 10; the light cue: nothing")
     (is (= {:projector :p3 :points 2000 :fps 15.0 :min-fps 20 :scan-rate 30000}
-           (get (compose/cue-warnings [(cue [2 0] {:auto/right heavy})] r) [2 0]))
+           (get (warnings-of [(cue [2 0] {:auto/right heavy})] r) [2 0]))
         "Right: p2's half (fine at its 10) and p3 (15 fps)")
     (testing "ties go to the lower index, an excluded laser's last"
       (let [r (routing (rig-state 3 :excluded #{1}))]
-        (is (= :p2 (get-in (compose/cue-warnings [(cue {:all heavy :auto.laser/p1 heavy})] r) [[0 0] :projector])))
-        (is (= :p1 (get-in (compose/cue-warnings [(cue {:auto.laser/p1 heavy})] r) [[0 0] :projector])))))
+        (is (= :p2 (get-in (warnings-of [(cue {:all heavy :auto.laser/p1 heavy})] r) [[0 0] :projector])))
+        (is (= :p1 (get-in (warnings-of [(cue {:auto.laser/p1 heavy})] r) [[0 0] :projector])))))
     (testing "a cue nothing reaches, or that rendered nothing, has none"
-      (is (= {} (compose/cue-warnings [(cue {:nowhere heavy}) (cue [1 0] {})] r)))
-      (is (= {} (compose/cue-warnings [(cue {:all heavy})] nil))))
+      (is (= {} (warnings-of [(cue {:nowhere heavy}) (cue [1 0] {})] r)))
+      (is (= {} (warnings-of [(cue {:all heavy})] nil))))
     (testing "what the laser draws counts: each picture once in each half it is in"
       (let [r1 (routing (rig-state 1))]
         (let [c (circle 1300)]
-          (is (= 2602 (get-in (compose/cue-warnings [(cue {:auto/left c :auto/right c})] r1) [[0 0] :points]))
+          (is (= 2602 (get-in (warnings-of [(cue {:auto/left c :auto/right c})] r1) [[0 0] :points]))
               "one object in both halves: drawn in each, 2P + 2")
-          (is (= 1300 (get-in (compose/cue-warnings [(cue {[:all :auto/left :auto/right] c})] r1) [[0 0] :points]))
+          (is (= 1300 (get-in (warnings-of [(cue {[:all :auto/left :auto/right] c})] r1) [[0 0] :points]))
               "with a whole entry: once"))
-        (is (= 1502 (get-in (compose/cue-warnings [(cue {:auto/left (circle 750) :auto/right (circle 750)})] r1)
+        (is (= 1502 (get-in (warnings-of [(cue {:auto/left (circle 750) :auto/right (circle 750)})] r1)
                             [[0 0] :points])))))))
 
 (deftest cue-warnings-name-the-heaviest-item-test
   (let [r (routing (rig-state 2))
         frames (with-meta {:all (circle 1500) :auto/left (circle 600) :auto/right (circle 900)}
                  {:item-points [[:ring {:all 1500}] [:left-ring {:auto/left 600}] [:right-ring {:auto/right 900}]]})]
-    (is (= {:id :ring :points 1500} (get-in (compose/cue-warnings [(cue frames)] r) [[0 0] :item])))
+    (is (= {:id :ring :points 1500} (get-in (warnings-of [(cue frames)] r) [[0 0] :item])))
     (testing "only the items that reach that laser count"
       (let [frames (with-meta {:auto/left (circle 1300) :auto/right (circle 1300)}
                      {:item-points [[:a {:auto/left 1300}] [:b {:auto/right 1300}]]})
-            warnings (compose/cue-warnings [(cue frames)] r)]
+            warnings (warnings-of [(cue frames)] r)]
         (is (= :p1 (get-in warnings [[0 0] :projector])) "both at 19 fps; p1 has the lower index")
         (is (= {:id :a :points 1300} (get-in warnings [[0 0] :item])) "p1 draws only Left")))
     (testing "an item under two keys counts on both"
       (let [frames (with-meta {:all (circle 700) :auto/left (circle 700)}
                      {:item-points [[:a {:all 700 :auto/left 700}] [:b {:all 100}]]})]
-        (is (= {:id :a :points 1400} (get-in (compose/cue-warnings [(cue frames)] r) [[0 0] :item])))))
+        (is (= {:id :a :points 1400} (get-in (warnings-of [(cue frames)] r) [[0 0] :item])))))
     (testing "a union key: one laser has Left and Right on its halves"
       (let [r1 (routing (rig-state 1))
-            item (fn [k] (get-in (compose/cue-warnings [(cue (with-meta {k (circle 1300)} {:item-points [[:a {k 1300}]]}))] r1)
+            item (fn [k] (get-in (warnings-of [(cue (with-meta {k (circle 1300)} {:item-points [[:a {k 1300}]]}))] r1)
                                  [[0 0] :item]))]
         (is (= {:id :a :points 2600} (item [:auto/left :auto/right])) "on both halves: drawn in each")
         (is (= {:id :a :points 1300} (item [:all :auto/left :auto/right])) "with a whole entry: once")))
     (testing "without the counts (the cue's editor is closed), no item"
-      (is (not (contains? (get (compose/cue-warnings [(cue (with-meta frames nil))] r) [0 0]) :item))))))
+      (is (not (contains? (get (warnings-of [(cue (with-meta frames nil))] r) [0 0]) :item))))))
 
 (deftest cue-warnings-count-a-decimated-cue-at-its-budget-test
   (testing "a laser whose calibration chain has Decimate counts a cue at no more than Decimate's budget"
@@ -495,30 +500,30 @@
           on (fn [chains] (routing (reduce-kv #(assoc-in %1 [:chains :projector-effects %2 :items] %3) state chains)))
           heavy (cue {:all (circle 2000)})]
       (is (= {[0 0] {:projector :p1 :points 2000 :fps 12.5 :min-fps 20 :scan-rate 25000}}
-             (compose/cue-warnings [heavy] (routing state)))
+             (warnings-of [heavy] (routing state)))
           "without Decimate: 12.5 fps on both, p1 first")
       (is (= {[0 0] {:projector :p2 :points 2000 :fps 12.5 :min-fps 20 :scan-rate 25000}}
-             (compose/cue-warnings [heavy] (on {:p1 [(decimate)]})))
+             (warnings-of [heavy] (on {:p1 [(decimate)]})))
           "p1 decimates it to its target, 833 points at 30 fps: only p2 warns")
-      (is (= {} (compose/cue-warnings [heavy] (on {:p1 [(decimate)] :p2 [(decimate)]}))) "both do: no ⚠")
+      (is (= {} (warnings-of [heavy] (on {:p1 [(decimate)] :p2 [(decimate)]}))) "both do: no ⚠")
       (is (= {[0 0] {:projector :p1 :points 1666 :fps (/ 25000.0 1666) :min-fps 20 :scan-rate 25000 :decimate {:fps 20}}}
-             (compose/cue-warnings [heavy] (on {:p1 [(decimate :fps 15)] :p2 [(decimate)]})))
+             (warnings-of [heavy] (on {:p1 [(decimate :fps 15)] :p2 [(decimate)]})))
           "a target under the laser's minimum: counted at its 1,666 points, still too heavy, and Decimate's fps is why")
-      (is (= :p1 (get-in (compose/cue-warnings [heavy] (on {:p1 [(assoc (decimate) :enabled? false)]})) [[0 0] :projector]))
+      (is (= :p1 (get-in (warnings-of [heavy] (on {:p1 [(assoc (decimate) :enabled? false)]})) [[0 0] :projector]))
           "a disabled Decimate counts for nothing")
       (testing "a cue under the budget counts as it is"
         (let [state (assoc-in state [:projectors :p1 :fit] {:min-fps 30})
               light (cue {:auto.laser/p1 (circle 900)})]
-          (is (= {:points 900 :fps (/ 25000.0 900)} (select-keys (get (compose/cue-warnings [light] (routing state)) [0 0]) [:points :fps]))
+          (is (= {:points 900 :fps (/ 25000.0 900)} (select-keys (get (warnings-of [light] (routing state)) [0 0]) [:points :fps]))
               "900 points: 27.8 fps, under its 30")
-          (is (= {} (compose/cue-warnings [light] (routing (assoc-in state [:chains :projector-effects :p1 :items] [(decimate)]))))
+          (is (= {} (warnings-of [light] (routing (assoc-in state [:chains :projector-effects :p1 :items] [(decimate)]))))
               "Decimate takes it to 833, its 30 fps"))))))
 
 (deftest cue-warnings-say-which-decimate-setting-to-change-test
   (testing "when a laser's Decimate is what keeps the cue's count, :decimate is what to set it to so the laser reaches its minimum"
     (let [decimate (fn [kpps fps] {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps kpps :fps fps}})
           warning (fn [scan-rate chain n]
-                    (get (compose/cue-warnings [(cue {:all (circle n)})]
+                    (get (warnings-of [(cue {:all (circle n)})]
                                                (routing (-> (rig-state 1)
                                                             (assoc-in [:projectors :p1 :scan-rate] scan-rate)
                                                             (assoc-in [:chains :projector-effects :p1 :items] chain))))
@@ -541,7 +546,7 @@
 
 (defn- decimated-warning
   [laser kpps fps zone-frames]
-  (get (compose/cue-warnings [(cue zone-frames)]
+  (get (warnings-of [(cue zone-frames)]
                              (routing (-> (rig-state 1)
                                           (update-in [:projectors :p1] merge laser)
                                           (assoc-in [:chains :projector-effects :p1 :items]
@@ -708,3 +713,31 @@
                   zf (:zone-frames (random-cue rng refs pool [0 0]))]
               (check-all r zf))))))))
 
+
+(defn- memo-render
+  [cue-chains prev]
+  (let [memo (when prev (frame-service/preset-memo (:frames prev)))
+        ctx {:effective-beats 0.0 :accumulated-beats 0.0 :time-ms 0.0 :bpm 120.0}]
+    {:cues (mapv (fn [[cell chain]]
+                   (cue cell (frame-service/generate-frames-by-zone chain ctx (cond-> {:cell cell} memo (assoc :preset-memo memo)))))
+                 cue-chains)
+     :frames (some-> memo frame-service/preset-frames)}))
+
+(deftest equal-items-left-and-right-split-the-same-with-the-memo-test
+  (let [r (routing (rig-state 3 :middle :both))
+        item (fn [id side] {:id id :type :preset :preset-id :circle :enabled? true :effects [] :params {:radius 0.4} :target side})
+        u1 #uuid "00000000-0000-0000-0000-0000000000c1"
+        u2 #uuid "00000000-0000-0000-0000-0000000000c2"]
+    (doseq [[what chains] [["two equal items in one cue" [[[0 0] {:items [(item u1 :auto/left) (item u2 :auto/right)]}]]]
+                           ["one item id in two cells" [[[0 0] {:items [(item u1 :auto/left)]}]
+                                                        [[1 0] {:items [(item u1 :auto/right)]}]]]]]
+      (testing what
+        (let [off (:cues (memo-render chains nil))
+              ticks (reductions (fn [prev _] (memo-render chains prev)) (memo-render chains {:frames nil}) (range 3))]
+          (is (true? (compose/split-sides? off r :p2)) "memo off: two pictures, one each side")
+          (doseq [{:keys [cues]} ticks]
+            (is (= (compose/split-sides? off r :p2) (compose/split-sides? cues r :p2)))
+            (is (= (mapv :cell off) (mapv :cell cues)))
+            (doseq [p [:p1 :p2 :p3]]
+              (is (= (draws off r p) (draws cues r p)) (str p)))
+            (is (= (warnings-of off r) (warnings-of cues r)))))))))

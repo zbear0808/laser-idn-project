@@ -100,23 +100,32 @@
             2 (compare (str (key-show-id a)) (str (key-show-id b)))
             (compare (pr-str a) (pr-str b))))))))
 
-(defn- follows-mtc? [cue]
-  (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
+(defn chases-mtc?
+  "Does this cue follow incoming MIDI timecode?"
+  [cue]
+  (and (= :mtc (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
 
-(defn- follows-djlink? [cue]
-  (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))
+(defn chases-djlink?
+  "Does this cue follow the CDJs: the driving deck's
+   track position when that deck plays its track?"
+  [cue]
+  (and (= :djlink (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
 
-(defn- chased? [cue]
-  (or (follows-mtc? cue) (follows-djlink? cue)))
+(defn chases?
+  "Does this cue follow a chase source, timecode or the CDJs, so the
+   source drives it: it isn't played by hand and the transport leaves it
+   alone?"
+  [cue]
+  (or (chases-mtc? cue) (chases-djlink? cue)))
 
 (defn playable-shows
   "{(play-key id) show} of every show following MIDI timecode or the CDJs,
    and the cues that follow, by cue key: what the show clock chases."
   [state]
-  (let [grid (reduce-kv (fn [acc id cue] (if (chased? cue) (assoc acc (grid/cue-key id) cue) acc))
+  (let [grid (reduce-kv (fn [acc id cue] (if (chases? cue) (assoc acc (grid/cue-key id) cue) acc))
                         {}
                         (get-in state (grid/chains-path :cues)))]
-    (reduce-kv (fn [acc id show] (if (chased? show) (assoc acc (play-key id) show) acc))
+    (reduce-kv (fn [acc id show] (if (chases? show) (assoc acc (play-key id) show) acc))
                grid
                (get-in state [:chains :shows]))))
 
@@ -162,7 +171,7 @@
 (defn- enabled-ranges
   [shows]
   (reduce-kv (fn [acc id show]
-               (if-let [r (and (follows-mtc? show) (tc-range show))] (assoc acc id r) acc))
+               (if-let [r (and (chases-mtc? show) (tc-range show))] (assoc acc id r) acc))
              {}
              shows))
 
@@ -191,7 +200,7 @@
   [shows changed-ids]
   (let [ranges (enabled-ranges shows)
         changed (->> (set changed-ids)
-                     (filter #(follows-mtc? (get shows %)))
+                     (filter #(chases-mtc? (get shows %)))
                      (sort-by str))]
     (loop [kept (reduce dissoc ranges changed)
            [id & more :as ids] changed
@@ -235,7 +244,7 @@
   (into (invalid-timecode-ids shows changed-ids)
         (keep (fn [id]
                 (let [show (get shows id)]
-                  (when (follows-djlink? show)
+                  (when (chases-djlink? show)
                     (when-let [p (djlink-problem show)] [id p])))))
         (sort-by str (set changed-ids))))
 
@@ -243,11 +252,11 @@
   "Every MTC show with a timecode problem (no range, or an overlap with
    another), then every CDJ show that can't follow, as [[id problem] …]; [] when they all hold. For tests."
   [shows]
-  (let [enabled (by-id-str (filter #(follows-mtc? (val %)) shows))
+  (let [enabled (by-id-str (filter #(chases-mtc? (val %)) shows))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)
         ranged (sort-by (juxt (comp :start second) (comp str first))
                         (keep (fn [[id show]] (when-let [r (tc-range show)] [id r])) enabled))
-        djlink (keep (fn [[id show]] (when (follows-djlink? show)
+        djlink (keep (fn [[id show]] (when (chases-djlink? show)
                                        (when-let [p (djlink-problem show)] [id p])))
                      (by-id-str shows))]
     (-> (vec unranged)

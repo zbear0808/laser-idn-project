@@ -14,8 +14,8 @@
 
 (defn clamp-coord
   "v in -1..1 as u/clamp has a double there: -1.0 below, 1.0 above, else
-   v itself (NaN and -0.0 too). Public because make-point's inline
-   expansion calls it."
+   v itself (NaN and -0.0 too). Public because make-point's and
+   point-boxed's inline expansions call it."
   ^double [^double v]
   (if (< v -1.0) -1.0 (if (> v 1.0) 1.0 v)))
 
@@ -47,6 +47,15 @@
    (make-point x y 1.0 1.0 1.0))
   ([x y r g b]
    [(clamp-coord x) (clamp-coord y) (unit-box r) (unit-box g) (unit-box b)]))
+
+(defn point-boxed
+  "A LaserPoint of x, y clamped to -1..1 and r, g, b as they are: colours
+   already in 0..1 and boxed once for a whole frame (unit-box). Expanded
+   inline, so with-redefs never reaches a call."
+  {:inline (fn [x y r g b] `[(clamp-coord ~x) (clamp-coord ~y) ~r ~g ~b])
+   :inline-arities #{5}}
+  [x y r g b]
+  [(clamp-coord x) (clamp-coord y) r g b])
 
 (defn blanked-point
   "Create a blanked (invisible) point for beam repositioning.

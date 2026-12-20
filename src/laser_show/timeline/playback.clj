@@ -16,7 +16,8 @@
    is usable (cue-timing/tempo), else global-bpm, so a hand-edited or
    foreign file's text, 0 or ##Inf plays at the global BPM (review 03 #4)."
   [cue global-bpm]
-  (or (when (cue-chains/timeline-cue? cue) (cue-timing/tempo (:timeline/tempo-bpm cue)))
+  (or (when-some [t (:timeline/tempo-bpm cue)]
+        (when (cue-chains/timeline-cue? cue) (cue-timing/tempo t)))
       global-bpm))
 
 (defn timeline-cfg
@@ -57,22 +58,19 @@
            :bpm bpm)))
 
 (defn chases-mtc?
-  "Does this cue follow incoming MIDI timecode?"
+  "shows/chases-mtc?: does this cue follow incoming MIDI timecode?"
   [cue]
-  (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
+  (shows/chases-mtc? cue))
 
 (defn chases-djlink?
-  "Does this cue follow the CDJs: the driving deck's
-   track position when that deck plays its track?"
+  "shows/chases-djlink?: does this cue follow the CDJs?"
   [cue]
-  (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))
+  (shows/chases-djlink? cue))
 
 (defn chases?
-  "Does this cue follow a chase source, timecode or the CDJs, so the
-   source drives it: it isn't played by hand and the transport leaves it
-   alone?"
+  "shows/chases?: does a chase source, timecode or the CDJs, drive this cue?"
   [cue]
-  (and (cue-chains/timeline-cue? cue) (contains? #{:mtc :djlink} (:timeline/chase cue))))
+  (shows/chases? cue))
 
 (defn start-cue
   "active-cues with the cue under playback key k started as a new run (opts as
