@@ -327,7 +327,7 @@
   [v]
   (when (< (double v) 1.0)
     {:offset 0.0 :cells [:dimmer]
-     :effects [{:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}}]}))
+     :effects [(effects/made-each-tick {:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}})]}))
 
 (defn cue-render
   "One playing cue's render in a tick, {:ctx :render-ctx}: its timing

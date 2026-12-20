@@ -1207,3 +1207,14 @@
 (deftest a-cue-without-steps-carries-no-step-test
   (is (nil? (meta (render-with (circle-cue) 1.0 1.0))) "no :target-step, no meta")
   (is (not (contains? (meta (render-with (circle-cue (reroute-fx :p {:all :auto/left})) 1.0 1.0)) :target-step))))
+
+(deftest a-replayed-fader-curve-stops-filling-the-setup-cache-test
+  (let [^java.util.Map setups @#'effects/setups
+        show (model/normalize-timeline-cue (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+        dims (atom 0)
+        dimmer @#'frame-service/dimmer]
+    (.clear setups)
+    (with-redefs [frame-service/dimmer (fn [v] (when-let [d (dimmer v)] (swap! dims inc) d))]
+      (played-frames {replay-show-id show} [16.0] identity))
+    (is (< 40 @dims) "the dimmer ran on most of the ticks")
+    (is (<= (.size setups) 16) "one setup per effect instance, not one a tick")))
