@@ -77,22 +77,6 @@
   ^long [^double value]
   (long (* (t/clamp-unit value) 255.0)))
 
-(defn normalized->output-xy
-  "A normalized coordinate (-1..1) as a signed output value (IDN-Stream §3.4.7):
-   xy->16 at 16 bits, xy->8 at any other depth."
-  ^long [^double value ^long bit-depth]
-  (if (== bit-depth BIT_DEPTH_16)
-    (xy->16 value)
-    (xy->8 value)))
-
-(defn normalized->output-color
-  "A normalized colour (0..1) as an output value: color->16 at 16 bits,
-   color->8 at any other depth."
-  ^long [^double value ^long bit-depth]
-  (if (== bit-depth BIT_DEPTH_16)
-    (color->16 value)
-    (color->8 value)))
-
 (defn config-name
   "Get a human-readable name for the configuration."
   [{:keys [color-bit-depth xy-bit-depth]}]

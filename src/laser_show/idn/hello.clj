@@ -120,9 +120,9 @@
   ^bytes [^bytes idn-stream-message {:keys [client-group sequence]
                                      :or {client-group 0}}]
   (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group sequence)
-        result (byte-array (+ 4 (alength idn-stream-message)))]
-    (System/arraycopy header 0 result 0 4)
-    (System/arraycopy idn-stream-message 0 result 4 (alength idn-stream-message))
+        result (byte-array (+ HEADER_SIZE (alength idn-stream-message)))]
+    (System/arraycopy header 0 result 0 HEADER_SIZE)
+    (System/arraycopy idn-stream-message 0 result HEADER_SIZE (alength idn-stream-message))
     result))
 
 (defn parse-packet-header
