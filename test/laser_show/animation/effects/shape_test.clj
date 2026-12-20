@@ -417,9 +417,8 @@
         frame))
 
 (defn- rotate-directly [frame angle clamp?]
-  (into [] ((:apply-transducer (effects/get-effect :rotation)) 0.0 120.0 {:angle angle}
-            {:point-count (count frame) :clamp-after? clamp?})
-        frame))
+  (points/run-factory (effects/get-effect :rotation) {:angle angle} frame {:time-ms 0.0 :bpm 120.0}
+                      {:point-count (count frame) :clamp-after? clamp?}))
 
 (defn- random-coordinate [^java.util.Random rng]
   (case (.nextInt rng 12)

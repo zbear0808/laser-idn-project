@@ -1,8 +1,9 @@
 (ns laser-show.animation.effects
-  "Effects: each registered with an :apply-transducer, (fn [time-ms bpm params
-   frame-ctx] xf) over [x y r g b] points; a chain composes them into one pass.
-   A parameter may be a number or a modulator; a per-point effect reads it at
-   a point with at, and its index from map-points, with nothing boxed."
+  "Effects: each registered with a :point-kernel or :frame-op factory, called
+   once a frame. A PointKernel changes one point in place in a double array,
+   a frame-op the whole frame; a chain runs consecutive kernels in one pass.
+   A parameter may be a number or a modulator; a kernel reads it at a point
+   with at, with nothing boxed."
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.modulation :as mod]
@@ -12,7 +13,7 @@
    [laser-show.backend.output-errors :as output-errors]
    [laser-show.animation.param-curves :as curves])
   (:import
-   [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]
+   [clojure.lang AFn Fn IFn IFn$DDLD Indexed ITransientCollection]
    [java.util.concurrent ConcurrentHashMap]))
 
 (set! *warn-on-reflection* true)
@@ -55,23 +56,32 @@
                   (when (contains? specs key) {:key key :label label})))
           (:parameters effect-def))))
 
+(definterface PointKernel
+  (^void run [^doubles a ^long base ^long idx]))
+
 (defn reads-time?
-  "Does effect-def's transducer read the frame's time itself, beyond its
+  "Does effect-def's factory read the frame's time itself, beyond its
    parameters' modulators: its :reads-time?, true when it doesn't say, as
    an add-on's may not?"
   [effect-def]
   (not (false? (:reads-time? effect-def))))
 
+(def ^:private touch-kinds
+  #{:xy :rgb :all})
+
 (defn register-effect!
-  "Register effect-def {:id :name :category :parameters :apply-transducer}
-   and optional :transforms-xy? :scope :run-zones :reach :reads-time?; its
-   defaults, number specs and fixed keys cached in metadata, which = ignores."
+  "Register effect-def {:id :name :category :parameters} and one factory
+   (fn [time-ms bpm params frame-ctx] nil-kernel-or-op): :point-kernel with
+   :touches (:xy :rgb :all), or :frame-op; see make-effect-stage."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
          (valid-category? (:category effect-def))
          (vector? (:parameters effect-def))
-         (fn? (:apply-transducer effect-def))
+         (not= (fn? (:point-kernel effect-def)) (fn? (:frame-op effect-def)))
+         (if (fn? (:point-kernel effect-def))
+           (contains? touch-kinds (:touches effect-def))
+           (or (not (contains? effect-def :touches)) (contains? touch-kinds (:touches effect-def))))
          (or (not (contains? effect-def :reads-time?)) (boolean? (:reads-time? effect-def)))]}
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
@@ -201,10 +211,10 @@
           ks)))
 
 (def ^:private failed-to-build
-  (map identity))
+  (Object.))
 
 (def ^:private unknown-effect
-  (map identity))
+  (Object.))
 
 (defn- instance-key [effect-instance]
   (or (:id effect-instance) (:effect-id effect-instance)))
@@ -295,8 +305,8 @@
 
 (defn clamp-after?
   "Does an XY effect bound its points at once? ctx is the frame context its
-   transducer gets: false only when its instance asks to leave that to the
-   chain's end (make-effect-transducer), else true."
+   factory gets: false only when its instance asks to leave that to the
+   chain's end (make-effect-stage), else true."
   [ctx]
   (:clamp-after? ctx true))
 
@@ -368,37 +378,44 @@
           (remember-setup! effect-instance effect-def nan-key params))
         params))))
 
-(defn make-effect-transducer
-  "effect-instance's transducer in frame-ctx, nil when disabled; a throw, a
-   NaN param (each call) and an unknown id (played dark) reported. Params set
-   up once per identical? instance and def, unless automated or time-keyed."
+(defn- stage-of
+  [effect-def made]
+  (cond
+    (nil? made) nil
+    (instance? PointKernel made) {:kernel made :touches (:touches effect-def :all)}
+    :else {:op made}))
+
+(defn make-effect-stage
+  "effect-instance's stage in frame-ctx from its factory: {:kernel k :touches
+   t}, {:op (fn [frame] frame')}, nil when disabled or idle; reports a throw,
+   a NaN param and an unknown id (dark). Params cached per instance and def."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (if-let [effect-def (get-effect effect-id)]
         (try
-          (let [xf-fn (:apply-transducer effect-def)
+          (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
                 {:keys [time-ms bpm]} (:timing-ctx frame-ctx)]
-            (xf-fn time-ms bpm (setup-params effect-instance effect-def frame-ctx)
-                   (cond-> frame-ctx
-                     (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
-                     (assoc :clamp-after? false))))
+            (stage-of effect-def
+                      (factory time-ms bpm (setup-params effect-instance effect-def frame-ctx)
+                               (cond-> frame-ctx
+                                 (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
+                                 (assoc :clamp-after? false)))))
           (catch Throwable e
             (output-errors/report! (effect-error-key effect-instance) e)
             failed-to-build))
         (do (output-errors/report! (effect-error-key effect-instance) (str "Unknown effect " (pr-str effect-id)))
             unknown-effect)))))
 
-(defn- effect-transducers
+(defn- effect-stages
   [chain frame-ctx]
   (into []
-        (keep (fn [effect]
-                (when-let [xf (make-effect-transducer effect frame-ctx)]
-                  [effect xf])))
+        (comp (filter chains/item-enabled?)
+              (map (fn [effect] [effect (make-effect-stage effect frame-ctx)])))
         (chains/flatten-chain (:effects chain))))
 
-(defn- unknown-step [_ [_ xf]]
-  (if (identical? unknown-effect xf) (reduced true) false))
+(defn- unknown-step [_ [_ stage]]
+  (if (identical? unknown-effect stage) (reduced true) false))
 
 (defn- unknown-in? [pairs]
   (reduce unknown-step false pairs))
@@ -419,38 +436,196 @@
           (and (false? (:clamp-after? effect)) (:transforms-xy? (get-effect (:effect-id effect)))))
         pairs))
 
-(defn- compose-pairs [pairs clamp-final?]
-  (let [xf (apply comp (map second pairs))]
-    (if clamp-final? (comp xf (map t/clamp-point-xy)) xf)))
+(defmacro set-xy!
+  "Set x and y of the point at a[base] (a kernel's)."
+  [a base x y]
+  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base) x# (double ~x) y# (double ~y)]
+     (aset a# base# x#)
+     (aset a# (unchecked-inc base#) y#)))
+
+(defmacro set-rgb!
+  "Set r, g and b of the point at a[base] (a kernel's)."
+  [a base r g b]
+  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base) r# (double ~r) g# (double ~g) b# (double ~b)]
+     (aset a# (unchecked-add base# 2) r#)
+     (aset a# (unchecked-add base# 3) g#)
+     (aset a# (unchecked-add base# 4) b#)))
+
+(defn bound-xy
+  "Coordinate v as update-point-xy leaves it: clamped to -1..1 when clamp?
+   and finite, else v itself."
+  ^double [^double v clamp?]
+  (if (and clamp? (Double/isFinite v)) (Math/clamp v -1.0 1.0) v))
+
+(def clamp-xy-kernel
+  "A PointKernel bounding x and y as t/clamp-point-xy does: a finite
+   coordinate clamped to -1..1, one that isn't left as it is."
+  (reify PointKernel
+    (run [_ a base _]
+      (aset a base (bound-xy (aget a base) true))
+      (aset a (inc base) (bound-xy (aget a (inc base)) true)))))
+
+(def clamp-rgb-kernel
+  "A PointKernel clamping r, g and b to 0..1 as t/update-point-rgb does,
+   NaN and -0.0 left as they are."
+  (reify PointKernel
+    (run [_ a base _]
+      (aset a (+ base 2) (t/clamp-unit (aget a (+ base 2))))
+      (aset a (+ base 3) (t/clamp-unit (aget a (+ base 3))))
+      (aset a (+ base 4) (t/clamp-unit (aget a (+ base 4)))))))
+
+(defn blanked-rgb?
+  "t/blanked? of colour r g b: no channel at least 1e-6 (a NaN counts dark)."
+  [^double r ^double g ^double b]
+  (not (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6))))
+
+(def ^:private ^:const no-number-bits
+  0x7ff8dead0000beef)
+
+(def ^:private ^:const touch-xy 1)
+(def ^:private ^:const touch-rgb 2)
+
+(defn- touch-bits
+  ^long [touches]
+  (case touches :xy touch-xy :rgb touch-rgb 3))
+
+(defn- strict
+  ^double [^Indexed pt ^long i]
+  (double (.nth pt (int i))))
+
+(defn- lenient
+  ^double [^Indexed pt ^long i]
+  (let [v (.nth pt (int i) nil)]
+    (if (instance? Number v) (.doubleValue ^Number v) (Double/longBitsToDouble no-number-bits))))
+
+(defn- read-point!
+  [pt ^doubles a ^long touch]
+  (let [pt ^Indexed pt]
+    (if (zero? (bit-and touch touch-xy))
+      (do (aset a 0 (lenient pt 0)) (aset a 1 (lenient pt 1)))
+      (do (aset a 0 (strict pt 0)) (aset a 1 (strict pt 1))))
+    (when-not (zero? (bit-and touch touch-rgb))
+      (aset a 2 (strict pt 2)) (aset a 3 (strict pt 3)) (aset a 4 (strict pt 4)))))
+
+(def ^:private zero-box (Double/valueOf 0.0))
+(def ^:private one-box (Double/valueOf 1.0))
+
+(defn- box
+  [^double v]
+  (if (== v 1.0) one-box (if (== (Double/doubleToRawLongBits v) 0) zero-box v)))
+
+(defn- same-bits?
+  [^doubles a ^doubles in ^long i]
+  (== (Double/doubleToRawLongBits (aget a i)) (Double/doubleToRawLongBits (aget in i))))
+
+(defn- channel-out
+  [^Indexed pt ^doubles a ^doubles in ^long i]
+  (if (same-bits? a in i) (.nth pt (int i)) (box (aget a i))))
+
+(defn- written
+  [pt ^doubles a ^doubles in ^long touch]
+  (let [xy? (not (zero? (bit-and touch touch-xy)))
+        rgb? (not (zero? (bit-and touch touch-rgb)))]
+    (if (and (or (not xy?) (and (same-bits? a in 0) (same-bits? a in 1)))
+             (or (not rgb?) (and (same-bits? a in 2) (same-bits? a in 3) (same-bits? a in 4))))
+      pt
+      (let [pt ^Indexed pt]
+        [(if xy? (channel-out pt a in 0) (.nth pt 0))
+         (if xy? (channel-out pt a in 1) (.nth pt 1))
+         (if rgb? (channel-out pt a in 2) (.nth pt 2))
+         (if rgb? (channel-out pt a in 3) (.nth pt 3))
+         (if rgb? (channel-out pt a in 4) (.nth pt 4))]))))
+
+(defn- changed-from
+  [frame ^long i q]
+  (let [^ITransientCollection out (reduce conj! (transient []) (subvec frame 0 i))]
+    (.conj out q)))
+
+(defn- run-kernels
+  [frame ^objects kernels ^long touch]
+  (let [n (count frame)
+        m (alength kernels)
+        a (double-array 5)
+        in (double-array 5)]
+    (loop [i 0 out nil]
+      (if (< i n)
+        (let [pt (nth frame i)]
+          (read-point! pt a touch)
+          (System/arraycopy a 0 in 0 5)
+          (loop [k 0]
+            (when (< k m)
+              (.run ^PointKernel (aget kernels k) a 0 i)
+              (recur (inc k))))
+          (let [q (written pt a in touch)]
+            (recur (inc i) (cond
+                             (some? out) (.conj ^ITransientCollection out q)
+                             (identical? q pt) nil
+                             :else (changed-from frame i q)))))
+        (if (some? out) (persistent! out) frame)))))
+
+(defn run-kernel
+  "frame, a vector of points, through one PointKernel touching touches
+   (:xy :rgb :all); frame itself when no point changed. For a frame-op's
+   kernel half."
+  [frame kernel touches]
+  (run-kernels frame (object-array [kernel]) (touch-bits touches)))
+
+(defn- as-vector [frame]
+  (if (vector? frame) frame (vec frame)))
+
+(defn- run-touch
+  ^long [run]
+  (reduce (fn [^long bits stage] (bit-or bits (touch-bits (:touches stage)))) 0 run))
+
+(defn- run-stages
+  [frame stages]
+  (loop [frame frame
+         ss (seq stages)]
+    (if (nil? ss)
+      frame
+      (if-let [op (:op (first ss))]
+        (recur (as-vector (op frame)) (next ss))
+        (let [[run more] (split-with :kernel ss)]
+          (recur (run-kernels frame (object-array (map :kernel run)) (run-touch run))
+                 (seq more)))))))
+
+(def ^:private final-clamp
+  {:kernel clamp-xy-kernel :touches :xy})
+
+(defn- chain-stages
+  [pairs clamp-final?]
+  (cond-> (into [] (keep (fn [[_ stage]] (when-not (identical? stage failed-to-build) stage))) pairs)
+    clamp-final? (conj final-clamp)))
 
 (defn- apply-pairs-one-by-one
   [frame pairs clamp-final?]
-  (let [out (reduce (fn [frame [effect xf]]
-                      (if (identical? xf failed-to-build)
+  (let [out (reduce (fn [frame [effect stage]]
+                      (if (identical? stage failed-to-build)
                         frame
                         (let [k (effect-error-key effect)]
                           (try
-                            (let [out (into [] xf frame)]
+                            (let [out (if stage (run-stages frame [stage]) frame)]
                               (output-errors/ok! k)
                               out)
                             (catch Throwable e
                               (output-errors/report! k e)
                               frame)))))
-                    (into [] frame)
+                    frame
                     pairs)]
-    (if clamp-final? (mapv t/clamp-point-xy out) out)))
+    (if clamp-final? (run-stages out [final-clamp]) out)))
 
 (defn apply-effect-chain
-  "frame through chain's effects at timing-ctx, in one pass; when it throws,
-   one at a time, skipping each that throws. [] (dark) when one is unknown.
-   A standalone chain clamps deferred XY; a staged cue passes :defer-final-xy!."
+  "frame through chain's effects at timing-ctx in one pass per run of kernels,
+   or on a throw one at a time, skipping each that throws; [] when one is
+   unknown, frame itself when nothing changed. Deferred XY: see :defer-final-xy!."
   ([frame chain]
    (apply-effect-chain frame chain nil))
   ([frame chain timing-ctx]
    (if (or (nil? chain) (empty? (:effects chain)))
      frame
-     (let [frame-ctx (frame-context (count frame) timing-ctx)
-           pairs (effect-transducers chain frame-ctx)]
+     (let [frame (as-vector frame)
+           frame-ctx (frame-context (count frame) timing-ctx)
+           pairs (effect-stages chain frame-ctx)]
        (if (unknown-in? pairs)
          []
          (let [deferred? (deferred-xy? pairs)
@@ -458,10 +633,10 @@
                clamp-final? (and deferred? (not defer-final!))]
            (when (and deferred? defer-final!) (defer-final!))
            (try
-             (let [out (into [] (compose-pairs pairs clamp-final?) frame)]
+             (let [out (run-stages frame (chain-stages pairs clamp-final?))]
                (when (output-errors/failing?)
-                 (doseq [[effect xf] pairs
-                         :when (not (identical? xf failed-to-build))]
+                 (doseq [[effect stage] pairs
+                         :when (not (identical? stage failed-to-build))]
                    (output-errors/ok! (effect-error-key effect))))
                out)
              (catch Throwable _
@@ -497,40 +672,27 @@
   [r]
   (and (instance? ConstantNumber r) (zero? (.-d ^ConstantNumber r))))
 
-(defmacro at
-  "The value resolver r gives at a point as a primitive double, unboxed for
-   a number's or a compiled modulator's; (at r pt idx) reads x and y only
-   when r needs them, (at r x y idx) takes them as doubles."
-  ([r pt idx]
-   (let [rs (gensym "r") ps (gensym "pt") is (gensym "idx")]
-     `(let [~rs ~r ~ps ~pt ~is (long ~idx)]
-        (if (instance? ConstantNumber ~rs)
-          (.-d ~(with-meta rs {:tag `ConstantNumber}))
-          (if (instance? IFn$DDLD ~rs)
-            (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (double (~ps t/X)) (double (~ps t/Y)) ~is)
-            (double (~rs (~ps t/X) (~ps t/Y) ~is)))))))
-  ([r x y idx]
-   (let [rs (gensym "r") xs (gensym "x") ys (gensym "y") is (gensym "idx")]
-     `(let [~rs ~r ~xs (double ~x) ~ys (double ~y) ~is (long ~idx)]
-        (if (instance? IFn$DDLD ~rs)
-          (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) ~xs ~ys ~is)
-          (double (~rs ~xs ~ys ~is)))))))
+(defn number-read
+  "Coordinate x as at reads it: x, or a ClassCastException when it stands for
+   a point's x or y that isn't a number, which an :rgb run reads only when a
+   parameter needs it. Public for at's expansion."
+  ^double [^double x]
+  (if (== (Double/doubleToRawLongBits x) no-number-bits)
+    (throw (ClassCastException. "A point's x or y is not a number"))
+    x))
 
-(defn map-points
-  "map-indexed for a point effect's (f idx pt), passing the index unboxed
-   when f takes a primitive long; each use counts from 0."
-  [f]
-  (if (instance? IFn$LOO f)
-    (fn [rf]
-      (let [i (long-array 1)]
-        (fn
-          ([] (rf))
-          ([result] (rf result))
-          ([result pt]
-           (let [idx (aget i 0)]
-             (aset i 0 (unchecked-inc idx))
-             (rf result (.invokePrim ^IFn$LOO f idx pt)))))))
-    (map-indexed f)))
+(defmacro at
+  "The value resolver r gives at the point x y (doubles) of index idx as a
+   primitive double, unboxed for a number's or a compiled modulator's;
+   x and y are read only when r needs them."
+  [r x y idx]
+  (let [rs (gensym "r") is (gensym "idx")]
+    `(let [~rs ~r ~is (long ~idx)]
+       (if (instance? ConstantNumber ~rs)
+         (.-d ~(with-meta rs {:tag `ConstantNumber}))
+         (if (instance? IFn$DDLD ~rs)
+           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (number-read ~x) (number-read ~y) ~is)
+           (double (~rs (number-read ~x) (number-read ~y) ~is)))))))
 
 (defn make-param-resolver
   "(fn [x y idx] value) for param-key of params at time-ms and bpm in ctx: a

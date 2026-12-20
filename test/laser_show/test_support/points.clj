@@ -1,7 +1,8 @@
 (ns laser-show.test-support.points
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
    compared and scaled, a lit circle, and an effect run over a frame."
-  (:require [laser-show.animation.effects :as effects]))
+  (:require [laser-show.animation.effects :as effects])
+  (:import [laser_show.animation.effects PointKernel]))
 
 (defn finite-point?
   "Whether every value of pt is a finite number."
@@ -48,14 +49,24 @@
                       [_ _ r g b] frame]
                   (+ r g b))))
 
+(defn run-factory
+  "frame through what effect-def's factory makes of params (as they are) at
+   ctx's :time-ms and :bpm, in frame context frame-ctx: the frame itself for
+   nothing, its kernel run over the frame, or its frame-op applied."
+  [effect-def params frame ctx frame-ctx]
+  (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
+        made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]
+    (cond
+      (nil? made) frame
+      (instance? PointKernel made) (effects/run-kernel frame made (:touches effect-def))
+      :else (made frame))))
+
 (defn run-effect
   "The frame effect-id makes of frame with params (its defaults merged in),
    at ctx's :time-ms and :bpm."
   [effect-id params frame ctx]
-  (let [{:keys [apply-transducer]} (effects/get-effect effect-id)]
-    (into [] (apply-transducer (:time-ms ctx) (:bpm ctx) (effects/merge-with-defaults effect-id params)
-                               {:point-count (count frame) :timing-ctx ctx})
-          frame)))
+  (run-factory (effects/get-effect effect-id) (effects/merge-with-defaults effect-id params) frame ctx
+               {:point-count (count frame) :timing-ctx ctx}))
 
 (defn lit-circle
   "n white points on a circle of radius 0.5 about the middle."

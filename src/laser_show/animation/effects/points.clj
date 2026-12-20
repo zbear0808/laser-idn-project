@@ -1,8 +1,8 @@
 (ns laser-show.animation.effects.points
   "Decimate: thins a frame to a target fps at a scan rate, a budget of
    ⌊kpps · 1000 / fps⌋ points, never taking a point the fit guard keeps
-   (fit-guard/thin), with no floor. It buffers the whole frame; a per-point
-   modulator after it reads the count from before. chain-decimate reads a
+   (fit-guard/thin), with no floor: a frame-op. A per-point modulator after
+   it reads the count from before. chain-decimate reads a
    laser's for the cue warnings."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -26,22 +26,12 @@
       frame
       (fit-guard/thin frame (- n budget)))))
 
-(defn- decimate-xf
+(defn- decimate-op
   [time-ms bpm params ctx]
   (let [{:keys [kpps fps]} (effects/resolve-params-global params time-ms bpm ctx)
         kpps (cue-timing/finite-in-spec kpps kpps-param)
         fps (cue-timing/finite-in-spec fps fps-param)]
-    (fn [rf]
-      (let [points (volatile! (transient []))]
-        (fn
-          ([] (rf))
-          ([result]
-           (let [frame (persistent! @points)]
-             (vreset! points (transient []))
-             (rf (reduce rf result (decimate frame kpps fps)))))
-          ([result point]
-           (vswap! points conj! point)
-           result))))))
+    (fn [frame] (decimate frame kpps fps))))
 
 (defn chain-decimate
   "{:budget :kpps :fps} of the enabled Decimate in a calibration chain's items
@@ -65,4 +55,4 @@
   :name "Decimate"
   :category #{:shape :calibration}
   :parameters [kpps-param fps-param]
-  :apply-transducer decimate-xf})
+  :frame-op decimate-op})

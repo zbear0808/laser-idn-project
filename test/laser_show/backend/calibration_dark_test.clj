@@ -13,7 +13,8 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains])
+  (:import [laser_show.animation.effects PointKernel]))
 
 (defn- calibration-dark-fixture
   [f]
@@ -87,8 +88,9 @@
         (is (= "report failed" (error-message :safety :p)))))))
 
 (deftest a-skipped-effect-without-a-name-is-named-by-its-id-test
-  (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters []
-                             :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "fails" {})))))})
+  (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters [] :touches :xy
+                             :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                                           (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
   (swap! effects/!effect-registry update :test-nameless-fails dissoc :name)
   (try
     (#'me/apply-projector-effects dark-frame :proj-a

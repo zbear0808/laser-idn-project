@@ -18,7 +18,9 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.routing.reroute :as reroute]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.test-support.points :as points])
+  (:import [laser_show.animation.effects PointKernel]))
 
 (defn make-test-frame
   "Create a test frame with points at specified x positions.
@@ -192,14 +194,19 @@
         (is (= frame result))))))
 
 (def ^:private test-effects
-  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [pt] (t/update-point-xy pt (+ (pt t/X) 0.25) (pt t/Y)))))}
-   {:id :test-halve-red :name "Test: halve red" :category :color :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [pt] (assoc pt t/R (* 0.5 (pt t/R))))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (AssertionError. "test: per point")))))}
-   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
+  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ a base _]
+                                    (effects/set-xy! a base (effects/bound-xy (+ (aget a base) 0.25) true)
+                                                      (effects/bound-xy (aget a (inc base)) true)))))}
+   {:id :test-halve-red :name "Test: halve red" :category :color :parameters [] :touches :rgb
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}
+   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base _idx] (throw (AssertionError. "test: per point")))))}
+   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
 
 (defn- call-with-test-effects
   [f]
@@ -419,7 +426,7 @@
           composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
                                     (fn [& _] (throw (ex-info "the single pass fell back" {})))}
                      #(effects/apply-effect-chain frame chain timing-ctx))
-          one-by-one (with-redefs-fn {#'effects/compose-pairs
+          one-by-one (with-redefs-fn {#'effects/chain-stages
                                       (fn [& _] (throw (ex-info "the composed pass fails" {})))}
                        #(effects/apply-effect-chain frame chain timing-ctx))]
       (is (= composed one-by-one)
@@ -474,11 +481,7 @@
 (defn- each-param-its-own-context
   [frame chain timing-ctx]
   (reduce (fn [frame {:keys [effect-id params]}]
-            (into [] ((:apply-transducer (effects/get-effect effect-id))
-                      (:time-ms timing-ctx) (:bpm timing-ctx)
-                      (effects/merge-with-defaults effect-id params)
-                      {:point-count (count frame) :timing-ctx timing-ctx})
-                  frame))
+            (points/run-effect effect-id params frame timing-ctx))
           frame
           (:effects chain)))
 
@@ -699,8 +702,8 @@
     (is (= :zone (:category reroute)))
     (is (= #{:global} (:scope reroute)) "offered on the effects grid only")
     (is (effects/zone-stage-effect? reroute))
-    (is (= frame (into [] ((:apply-transducer reroute) 0.0 120.0 {} {:point-count 2}) frame))
-        "as a point effect it is identity: nothing reads it there")
+    (is (identical? frame (effects/apply-effect-chain frame {:effects [{:effect-id :reroute :params {}}]}))
+        "as a point effect it does nothing: nothing reads it there")
     (is (= reroute/parameters (:parameters reroute)))
     (is (= zone-remap/run-reroute (:run-zones reroute)) "the stage runs it")
     (is (= {:renderer :reroute} (:ui-hints reroute)))
@@ -718,8 +721,7 @@
     (is (not-any? :reach (remove effects/zone-stage-effect? (effects/list-effects))) "a point effect sends none anywhere")))
 
 (deftest at-reads-every-resolver-as-it-gives-test
-  (let [pt [0.25 -0.5 1.0 1.0 1.0]
-        ctx {:point-count 10}
+  (let [ctx {:point-count 10}
         resolvers {:number (effects/make-param-resolver :a {:a 3} 0 120 ctx)
                    :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}} 0 120
                                                         {:timing-ctx {:input-values {[:midi 0 1] 0.5}}})
@@ -729,20 +731,7 @@
     (doseq [[k r] resolvers
             idx [0 9 1000]]
       (testing k
-        (is (= (double (r 0.25 -0.5 idx)) (effects/at r pt idx)))
-        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))
-    (testing "a number's resolver doesn't read the point"
-      (is (== 3.0 (effects/at (:number resolvers) [:x nil 1.0 1.0 1.0] 0))))))
-
-(deftest map-points-counts-as-map-indexed-test
-  (let [frame (vec (for [i (range 300)] [(double i) 0.0 1.0 1.0 1.0]))
-        hinted (effects/map-points (fn [^long idx pt] (assoc pt 1 (double idx))))
-        boxed (effects/map-points (fn [idx pt] (assoc pt 1 (double idx))))
-        expected (into [] (map-indexed (fn [idx pt] (assoc pt 1 (double idx)))) frame)]
-    (is (= expected (into [] hinted frame)))
-    (is (= expected (into [] hinted frame)) "each use counts from 0")
-    (is (= expected (into [] boxed frame)))
-    (is (= (take 3 expected) (into [] (comp hinted (take 3)) frame)))))
+        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))))
 
 (deftest defaults-are-cached-when-an-effect-registers-test
   (let [scale (effects/get-effect :scale)]
@@ -765,9 +754,11 @@
         registered (effects/get-effect id)]
     (with-redefs [effects/get-effect (fn [effect-id]
                                        (if (= effect-id id)
-                                         (assoc registered :apply-transducer (fn [_ _ params _] (reset! got params) (map identity)))
+                                         (-> registered
+                                             (dissoc :point-kernel)
+                                             (assoc :frame-op (fn [_ _ params _] (reset! got params) nil)))
                                          (get @effects/!effect-registry effect-id)))]
-      (effects/make-effect-transducer instance {:point-count 1 :timing-ctx timing-ctx}))
+      (effects/make-effect-stage instance {:point-count 1 :timing-ctx timing-ctx}))
     @got))
 
 (def ^:private e1 #uuid "00000000-0000-4000-8000-0000000b00e1")
@@ -975,3 +966,55 @@
     (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
     (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
         "a number that isn't 0, and a per-point modulator")))
+
+(defn- kernel-fx [effect-id params]
+  {:id (keyword (str (name effect-id) "-k")) :effect-id effect-id :enabled? true :params params})
+
+(deftest register-effect-takes-one-of-kernel-or-op-test
+  (let [base {:id :test-registers :name "Test: registers" :category :shape :parameters []}
+        kernel (fn [_ _ _ _] nil)]
+    (try
+      (is (some? (effects/register-effect! (assoc base :point-kernel kernel :touches :xy))))
+      (is (some? (effects/register-effect! (assoc base :frame-op kernel))))
+      (is (some? (effects/register-effect! (assoc base :frame-op kernel :touches :rgb))) "a frame-op may say what its kernels touch")
+      (doseq [[why bad] [["neither" base]
+                         ["both" (assoc base :point-kernel kernel :frame-op kernel :touches :xy)]
+                         ["a kernel without :touches" (assoc base :point-kernel kernel)]
+                         ["an unknown :touches" (assoc base :point-kernel kernel :touches :x)]]]
+        (is (thrown? AssertionError (effects/register-effect! bad)) why))
+      (finally (swap! effects/!effect-registry dissoc :test-registers)))))
+
+(deftest fused-run-makes-one-point-a-point-test
+  (let [frame [[0.5 0.0 1.0 1.0 1.0]]
+        out (effects/apply-effect-chain frame {:effects [(kernel-fx :rotation {:angle 90.0}) (kernel-fx :intensity {:amount 0.5})]})]
+    (is (= [[3.061616997868383E-17 0.5 0.5 0.5 0.5]] out) "one run: rotation, then intensity, as two stages drew it"))
+  (let [frame [[0.3 -0.0 1.0 1.0 1.0] [1.7 0.2 1.0 1.0 1.0] [##NaN 0.0 1.0 1.0 1.0]]
+        out (effects/apply-effect-chain frame {:effects [(kernel-fx :axis-transform {})]})]
+    (is (= [0.3 1.0 0.2] [(get-in out [0 0]) (get-in out [1 0]) (get-in out [1 1])]))
+    (is (= (Double/doubleToRawLongBits -0.0) (Double/doubleToRawLongBits (get-in out [0 1]))) "-0.0 kept")
+    (is (identical? (nth frame 0) (nth out 0)) "an in-range point is the input's")
+    (is (identical? (nth frame 2) (nth out 2)) "and so is one a clamp leaves as it is")
+    (is (identical? (get-in frame [1 2]) (get-in out [1 2])) "a moved point keeps its colours' objects"))
+  (let [frame [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0]]]
+    (is (identical? frame (effects/apply-effect-chain frame {:effects [(kernel-fx :axis-transform {}) (kernel-fx :hue-shift {:degrees 0.0})]}))
+        "no point changed: the frame itself")))
+
+(deftest rgb-run-never-reads-xy-test
+  (let [frame [[:x nil 0.5 0.4 0.3]]]
+    (output-errors/clear!)
+    (is (= [[:x nil 0.25 0.2 0.15]] (effects/apply-effect-chain frame {:effects [(kernel-fx :intensity {:amount 0.5})]})))
+    (is (empty? (output-errors/snapshot)) "no failure: x and y are never cast")
+    (is (= frame (effects/apply-effect-chain frame {:effects [(kernel-fx :intensity {:amount {:type :pos-x :min 0.0 :max 1.0}})]}))
+        "a parameter that reads x does, and the stage is skipped, as before")
+    (is (= #{[:effect :intensity-k]} (set (keys (output-errors/snapshot)))))
+    (output-errors/clear!)))
+
+(deftest a-throw-reruns-one-by-one-from-the-input-test
+  (let [frame [[:x nil 0.5 0.4 0.3] [0.1 0.2 0.5 0.4 0.3]]]
+    (output-errors/clear!)
+    (log-test/with-log
+      (is (= [[:x nil 0.25 0.2 0.15] [0.1 0.2 0.25 0.2 0.15]]
+             (effects/apply-effect-chain frame {:effects [(kernel-fx :rotation {:angle 90.0}) (kernel-fx :intensity {:amount 0.5})]}))
+          "rotation throws on :x and is skipped; intensity runs on every point"))
+    (is (= #{[:effect :rotation-k]} (set (keys (output-errors/snapshot)))))
+    (output-errors/clear!)))
