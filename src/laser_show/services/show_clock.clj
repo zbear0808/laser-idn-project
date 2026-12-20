@@ -34,7 +34,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.rotation :as rotation]
-            [laser-show.vibes.watchdog :as watchdog]))
+            [laser-show.vibes.watchdog :as watchdog])
+  (:import [jdk.jfr FlightRecorder Recording RecordingState]))
 
 (def ^:const TICK_HZ 60)
 
@@ -65,13 +66,20 @@
             {}
             (sort-by :cell (shows/key-order state) shows))))
 
+(defn- jfr-recording?
+  []
+  (and (FlightRecorder/isInitialized)
+       (boolean (some #(= RecordingState/RUNNING (.getState ^Recording %))
+                      (.getRecordings (FlightRecorder/getFlightRecorder))))))
+
 (defn- record-render!
   [cues render-ns global-effects]
   (let [base-time-us (timing/nanos->micros (long render-ns))
         effect-count (count (:effects global-effects))]
     (profiler/record-frame-timing! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count})
-    (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
-                            :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)})))
+    (when (jfr-recording?)
+      (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
+                              :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)}))))
 
 (defn- edited-cells
   [state]
