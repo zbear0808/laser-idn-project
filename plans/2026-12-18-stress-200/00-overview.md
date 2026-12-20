@@ -1,13 +1,13 @@
 # The 200-laser stress review: where the time goes
 
-**Status:** Review (2026-12-18)   **Last verified against:** 0636c4ed
+**Status:** Review (2026-12-18)   **Last verified against:** 673433cb
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 Four read-only reviewers, one per section of the output path, on the scenario in [`brief-review.md`](brief-review.md) (`test/laser_show/perf/stress_test.clj`: 200 lasers, each with its own zone group and its own 500-point circle turned by a sine). Nothing in the reports was timed: each gain is *unverified* unless it comes from the brief's numbers, and each report ends with the probe that settles it.
 
 ## Start here
 
-The routing findings (02 F1, F2, F4; 01 R2) became [`../2026-12-18-routing-index/00-plan.md`](../2026-12-18-routing-index/00-plan.md). The rest is unplanned. Next is the owner's pick of which of the items below to plan.
+The routing findings (02 F1, F2, F4; 01 R2) are done: the routing index landed in `673433cb` (one fan-out of each cue a tick, `rig/groups-of`). Re-measured on the stage probe (Apple M1, alone, two runs each against `905ba8a5`): every laser's frame at 200 lasers 8.3 → 0.6 ms, the tick's p99 22.5–24.3 → 14.7 ms, all of it 32.3–33.5 → 23.2–23.3 ms. The rest is unplanned. Next is the owner's pick of which of the items below to plan.
 
 ## The top items across the four lanes
 

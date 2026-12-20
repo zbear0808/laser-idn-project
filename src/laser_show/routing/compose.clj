@@ -240,12 +240,16 @@
                     :regions (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R]))}
              (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true))))))))
 
+(defn- drawn-points
+  [contribs out]
+  (plan-points (plan-of (merge-pictures contribs) (:regions out) false)))
+
 (defn cue-points
   "How many points pid draws of one cue (plan-points), 0 when the cue
    doesn't reach it."
   [zone-frames routing pid]
   (if-let [out (get-in routing [:outputs pid])]
-    (plan-points (plan-of (pictures zone-frames routing pid) (:regions out) false))
+    (drawn-points (contributions zone-frames routing pid) out)
     0))
 
 (defn- heaviest-item
@@ -288,7 +292,7 @@
                     (when-let [worst (->> (:outputs routing)
                                           (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
                                                   (let [own (if-let [cs (get by-pid pid)]
-                                                              (plan-points (plan-of (merge-pictures cs) (:regions out) false))
+                                                              (drawn-points cs out)
                                                               0)
                                                         decimated? (and decimate-budget (< (long decimate-budget) own))
                                                         points (if decimated? (long decimate-budget) own)

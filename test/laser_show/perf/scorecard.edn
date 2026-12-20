@@ -98,13 +98,16 @@
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,
                   ;; 2026-12-04 (a laser's lone picture uncopied: 12,570 ->
-                  ;; 10,466, the other three 2,104 B each)
-                  :projector-frame 10098
-                  :projector-frame-blocked 39978
+                  ;; 10,466, the other three 2,104 B each). Three lowered on
+                  ;; macOS arm64 alone by the routing index, 2026-12-19 (a cue's
+                  ;; pictures fanned out once: 1,144 B each, measured 10,258 ->
+                  ;; 9,114 against the code before it)
+                  :projector-frame 9114
+                  :projector-frame-blocked 38994
                   :projector-frame-pin 147642
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
-                  :projector-frame-limit 100442
+                  :projector-frame-limit 99458
                   ;; ILDA clips (the ILDA import, I1): GHOST.ild's largest
                   ;; frame decoded, a kept frame read, and a tick of one
                   ;; cue looping GHOST.ild; counted on macOS arm64
