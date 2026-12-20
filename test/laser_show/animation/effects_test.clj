@@ -1065,3 +1065,13 @@
       (finally
         (output-errors/clear!)
         (swap! effects/!effect-registry dissoc :test-kernel-returns-op :test-op-returns-text)))))
+
+(deftest a-resolver-that-ignores-x-reads-no-point-test
+  (let [frame [[:x nil 0.5 0.4 0.3] [0.1 0.2 0.5 0.4 0.3]]]
+    (output-errors/clear!)
+    (with-redefs [effects/make-param-resolver (fn [& _] (fn [_x _y _idx] 0.5))]
+      (is (= [[:x nil 0.25 0.2 0.15] [0.1 0.2 0.25 0.2 0.15]]
+             (effects/apply-effect-chain frame {:effects [(kernel-fx :intensity {:amount 0.5})]}))
+          "a resolver no faster than a fn gets x and y as the point holds them, nil for a channel that isn't a number"))
+    (is (empty? (output-errors/snapshot)))
+    (output-errors/clear!)))

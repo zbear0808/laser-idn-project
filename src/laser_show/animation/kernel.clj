@@ -29,6 +29,13 @@
     (throw (ClassCastException. "A point's channel is not a number"))
     v))
 
+(defn value-read
+  "Channel value v as a resolver that takes objects gets it: nil when v
+   stands for a channel that isn't a number, else v. Public for at's
+   expansion."
+  [^double v]
+  (when-not (no-number? v) v))
+
 (defmacro set-xy!
   "Set x and y of the point at a[base], each as t/bound-xy leaves it."
   [a base x y clamp?]
