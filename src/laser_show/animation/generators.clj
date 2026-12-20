@@ -1,11 +1,8 @@
 (ns laser-show.animation.generators
-  "Shape generators for laser animations.
-   Each generator produces a sequence of LaserPoints that form a shape.
-   
-   Per IDN-Stream spec Section 6.2: All generators produce a blanked first point
-   for beam positioning before the visible shape points.
-   
-   All colors use NORMALIZED VALUES (0.0 to 1.0) for maximum precision."
+  "Shape generators for laser animations: each makes a frame of LaserPoints,
+   a blanked first point for beam positioning (IDN-Stream §6.2), then the
+   shape, colours normalized 0..1. A shape takes every param its preset
+   declares: presets merges in the defaults."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
@@ -43,13 +40,12 @@
                                  (.invokePrim ^IFn$DDO make-point-fn x y)))))))))
 
 (defn- generate-circle
-  [{:keys [num-points radius center red green blue]}]
-  (let [[cx cy] center
-        r (double red)
-        g (double green)
-        b (double blue)
-        cx' (double cx)
-        cy' (double cy)
+  [{:keys [num-points radius red green blue]}]
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
+        cx' 0.0
+        cy' 0.0
         radius' (double radius)
         num-pts (long num-points)
         first-x (+ cx' radius')
@@ -60,15 +56,15 @@
                    (let [angle (* TWO-PI (/ (double i) num-segments))
                          x (+ cx' (* radius' (Math/cos angle)))
                          y (+ cy' (* radius' (Math/sin angle)))]
-                     (t/make-point x y r g b))))))
+                     [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))))
 
 (defn- generate-line
   [{:keys [num-points start end red green blue]}]
   (let [[x1 y1] start
         [x2 y2] end
-        r (double red)
-        g (double green)
-        b (double blue)
+        rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
         x1' (double x1) y1' (double y1)
         x2' (double x2) y2' (double y2)
         num-pts (long num-points)
@@ -79,16 +75,15 @@
                    (let [t (/ (double i) num-segments)
                          x (lerp x1' x2' t)
                          y (lerp y1' y2' t)]
-                     (t/make-point x y r g b))))))
+                     [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))))
 
 (defn- generate-square
-  [{:keys [num-points size center red green blue]}]
-  (let [[cx cy] center
-        r (double red)
-        g (double green)
-        b (double blue)
-        cx' (double cx)
-        cy' (double cy)
+  [{:keys [num-points size red green blue]}]
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
+        cx' 0.0
+        cy' 0.0
         half (/ (double size) 2.0)
         corners [[(- cx' half) (- cy' half)]
                  [(+ cx' half) (- cy' half)]
@@ -99,17 +94,16 @@
     (into [(t/blanked-point first-x first-y)]
           (comp
            (u/sliding 2 1)
-           (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
+           (points-along-segment-xf num-points (fn [^double x ^double y] [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))
           corners)))
 
 (defn- generate-triangle
-  [{:keys [num-points size center red green blue]}]
-  (let [[cx cy] center
-        r (double red)
-        g (double green)
-        b (double blue)
-        cx' (double cx)
-        cy' (double cy)
+  [{:keys [num-points size red green blue]}]
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
+        cx' 0.0
+        cy' 0.0
         size' (double size)
         top [cx' (+ cy' (* size' 0.577))]
         left [(- cx' (/ size' 2.0)) (- cy' (* size' 0.289))]
@@ -119,17 +113,16 @@
     (into [(t/blanked-point first-x first-y)]
           (comp
            (u/sliding 2 1)
-           (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
+           (points-along-segment-xf num-points (fn [^double x ^double y] [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))
           corners)))
 
 (defn- generate-spiral
-  [{:keys [num-points turns start-radius end-radius center red green blue]}]
-  (let [[cx cy] center
-        r (double red)
-        g (double green)
-        b (double blue)
-        cx' (double cx)
-        cy' (double cy)
+  [{:keys [num-points turns start-radius end-radius red green blue]}]
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
+        cx' 0.0
+        cy' 0.0
         start-radius' (double start-radius)
         end-radius' (double end-radius)
         turns' (double turns)
@@ -144,16 +137,15 @@
                          radius (lerp start-radius' end-radius' t)
                          x (+ cx' (* radius (Math/cos angle)))
                          y (+ cy' (* radius (Math/sin angle)))]
-                     (t/make-point x y r g b))))))
+                     [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))))
 
 (defn- generate-star
-  [{:keys [num-points spikes outer-radius inner-radius center red green blue]}]
-  (let [[cx cy] center
-        r (double red)
-        g (double green)
-        b (double blue)
-        cx' (double cx)
-        cy' (double cy)
+  [{:keys [num-points spikes outer-radius inner-radius red green blue]}]
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
+        cx' 0.0
+        cy' 0.0
         outer-radius' (double outer-radius)
         inner-radius' (double inner-radius)
         spikes' (long spikes)
@@ -169,7 +161,7 @@
                     [(+ cx' (* radius (Math/cos angle)))
                      (+ cy' (* radius (Math/sin angle)))])))
            (u/sliding 2 1)
-           (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
+           (points-along-segment-xf num-points (fn [^double x ^double y] [(t/clamp-coord x) (t/clamp-coord y) rb gb bb])))
           (range (inc vertex-count)))))
 
 (defn- generate-horizontal-line
@@ -179,9 +171,9 @@
 
 (defn- generate-wave
   [{:keys [amplitude frequency num-points red green blue]}]
-  (let [r (double red)
-        g (double green)
-        b (double blue)
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
         amplitude' (double amplitude)
         frequency' (double frequency)
         num-pts (max 2 (long num-points))
@@ -190,14 +182,14 @@
            (let [t (/ (double i) divisor)
                  x (- t 0.5)
                  y (* amplitude' (Math/sin (* TWO-PI frequency' t)))]
-             (t/make-point x y r g b)))
+             [(t/clamp-coord x) (t/clamp-coord y) rb gb bb]))
          (into-points [(t/blanked-point -0.5 0.0)] num-pts))))
 
 (defn- generate-beam-fan
   [{:keys [num-points repeats-per-beam red green blue]}]
-  (let [r (double red)
-        g (double green)
-        b (double blue)
+  (let [rb (t/unit-box (double red))
+        gb (t/unit-box (double green))
+        bb (t/unit-box (double blue))
         x-min -0.99
         x-max 0.99
         y 0.0
@@ -214,62 +206,48 @@
     (->> all-positions
          (u/mapcatv (fn [x]
                       (into [(t/blanked-point x y)]
-                            (conj (vec (repeat visible-count (t/make-point x y r g b)))
+                            (conj (vec (repeat visible-count [(t/clamp-coord x) (t/clamp-coord y) rb gb bb]))
                                   (t/blanked-point x y))))))))
 
-(def ^:private white
-  {:red 1.0 :green 1.0 :blue 1.0})
-
-(def ^:private shape-defaults
-  {:circle (merge white {:num-points 64 :radius 0.5 :center [0 0]})
-   :square (merge white {:num-points 16 :size 0.5 :center [0 0]})
-   :triangle (merge white {:num-points 21 :size 0.5 :center [0 0]})
-   :spiral (merge white {:num-points 128 :turns 3 :start-radius 0.1 :end-radius 0.5 :center [0 0]})
-   :star (merge white {:num-points 8 :spikes 5 :outer-radius 0.5 :inner-radius 0.25 :center [0 0]})
-   :wave (merge white {:num-points 64 :amplitude 0.3 :frequency 2})
-   :beam-fan (merge white {:num-points 8 :repeats-per-beam 1})
-   :horizontal-line (merge white {:num-points 64 :length 1.0})})
-
 (defn- frame-generator
-  [shape generate]
-  (let [defaults (shape-defaults shape)]
-    (fn [params]
-      (t/make-frame (generate (merge defaults params))))))
+  [generate]
+  (fn [params]
+    (t/make-frame (generate params))))
 
 (def circle-frame
-  "A circle frame of params :radius, :center, :num-points and :red :green :blue."
-  (frame-generator :circle generate-circle))
+  "A circle frame of params :radius, :num-points and :red :green :blue."
+  (frame-generator generate-circle))
 
 (def square-frame
-  "A square frame of params :size, :center, :num-points and :red :green :blue."
-  (frame-generator :square generate-square))
+  "A square frame of params :size, :num-points and :red :green :blue."
+  (frame-generator generate-square))
 
 (def triangle-frame
-  "A triangle frame of params :size, :center, :num-points and :red :green :blue."
-  (frame-generator :triangle generate-triangle))
+  "A triangle frame of params :size, :num-points and :red :green :blue."
+  (frame-generator generate-triangle))
 
 (def spiral-frame
-  "A spiral frame of params :turns, :start-radius, :end-radius, :center, :num-points and :red :green :blue."
-  (frame-generator :spiral generate-spiral))
+  "A spiral frame of params :turns, :start-radius, :end-radius, :num-points and :red :green :blue."
+  (frame-generator generate-spiral))
 
 (def star-frame
-  "A star frame of params :spikes, :outer-radius, :inner-radius, :center, :num-points and :red :green :blue."
-  (frame-generator :star generate-star))
+  "A star frame of params :spikes, :outer-radius, :inner-radius, :num-points and :red :green :blue."
+  (frame-generator generate-star))
 
 (def wave-frame
   "A sine wave frame, starting with a blanked point where the wave starts, of
    params :amplitude, :frequency, :num-points (at least 2) and :red :green :blue."
-  (frame-generator :wave generate-wave))
+  (frame-generator generate-wave))
 
 (def beam-fan-frame
   "A horizontal fan of :num-points beams, snaking left to right and back, each
    repeated :repeats-per-beam times (brighter), blanked between."
-  (frame-generator :beam-fan generate-beam-fan))
+  (frame-generator generate-beam-fan))
 
 (def horizontal-line-frame
   "A horizontal line across the projection area, of params :length,
    :num-points and :red :green :blue."
-  (frame-generator :horizontal-line generate-horizontal-line))
+  (frame-generator generate-horizontal-line))
 
 (defn- abstract-spec [k label type default lo hi]
   {:key k :label label :type type :default default :min lo :max hi})
@@ -323,9 +301,9 @@
         beats (cue-timing/finite-or (:effective-beats timing-ctx) 0.0)
         p (u/mod-double (+ (abstract-number params :phase) (* (abstract-number params :phase-speed) beats)) 1.0)
         q (u/mod-double (+ (abstract-number params :phase-2) (* (abstract-number params :phase-2-speed) beats)) 1.0)
-        r (abstract-colour params :red)
-        g (abstract-colour params :green)
-        b (abstract-colour params :blue)
+        rb (t/unit-box (abstract-colour params :red))
+        gb (t/unit-box (abstract-colour params :green))
+        bb (t/unit-box (abstract-colour params :blue))
         segments (double (dec n))
         point (fn [^long i]
                 (let [s (/ (double i) segments)
@@ -334,6 +312,6 @@
                                 (* mix (Math/sin (* TWO-PI (+ (* fx2 s) q))))))
                       y (* k (+ (* one-mix (Math/sin (* TWO-PI (+ (* fy s) p))))
                                 (* mix (Math/sin (* TWO-PI (+ (* fy2 s) q p))))))]
-                  (t/make-point x y r g b)))
+                  [(t/clamp-coord x) (t/clamp-coord y) rb gb bb]))
         [x0 y0] (.invokePrim ^IFn$LO point 0)]
     (into-points [(t/blanked-point x0 y0)] n point)))

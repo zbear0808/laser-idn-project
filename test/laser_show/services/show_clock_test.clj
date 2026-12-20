@@ -35,6 +35,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.profiling.frame-profiler :as profiler]
+            [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as frame-service]
@@ -54,7 +55,8 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.vibes.faders :as faders]
             [laser-show.views.components.slider-meters :as slider-meters])
-  (:import [java.util.concurrent CountDownLatch]))
+  (:import [java.util.concurrent CountDownLatch]
+           [jdk.jfr Recording]))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 
@@ -348,6 +350,24 @@
       (is (= {(tg/ck 0 0) (:accumulated-beats r)} (:positions s)) "where each cue is, for the screen")
       (is (= (:accumulated-beats r) (show-time/cue-beats s (tg/ck 0 0))))
       (is (nil? (show-time/cue-beats s (tg/ck 1 0))) "not playing"))))
+
+(deftest untimed-preset-frames-carry-over-between-ticks-test
+  (init! {[0 0] {:items [(preset :circle)]} [1 0] (cue :circle)})
+  (trigger! 0 0)
+  (trigger! 1 0)
+  (let [s1 (ticks! 1)
+        s2 (show-clock/tick! 16666667)
+        frame (fn [s cell] (get-in (first (filter #(= cell (:cell %)) (:cues s))) [:zone-frames :all]))]
+    (is (identical? (frame s1 (tg/ck 0 0)) (frame s2 (tg/ck 0 0))) "no effects: the very frame of the last tick")
+    (is (not= (frame s1 (tg/ck 1 0)) (frame s2 (tg/ck 1 0))) "a rotating one moves on")
+    (is (= 2 (count (:preset-frames @show-time/!runtime))) "both circles kept, in the clock's runtime")
+    (is (not (contains? s2 :preset-frames)) "not in the snapshot")
+    (trigger! 0 0)
+    (trigger! 1 0)
+    (show-clock/tick! 33333333)
+    (is (empty? (:preset-frames @show-time/!runtime)) "nothing playing: nothing kept")
+    (show-time/reset-runtime!)
+    (is (nil? (:preset-frames @show-time/!runtime)))))
 
 (defn- two-lasers! []
   (state/swap-state! assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :enabled? true :zone-groups []}
@@ -689,6 +709,26 @@
 
 (defn- cue-warnings [] (get-in (state/get-raw-state) [:backend :streaming :cue-warnings]))
 
+(deftest render-counts-points-only-while-jfr-records-test
+  (init! {[0 0] (cue :circle)})
+  (trigger! 0 0)
+  (let [emitted (atom [])]
+    (with-redefs [jfr/emit-frame-event! #(swap! emitted conj %)]
+      (ticks! 2)
+      (is (= [] @emitted) "no recording: no event and no point count")
+      (let [recording (Recording.)]
+        (try
+          (.start recording)
+          (let [s (show-clock/tick! 50000000)
+                points (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + (:cues s))]
+            (is (pos? points))
+            (is (= [points] (map :point-count @emitted)) "a recording: the tick's points"))
+          (finally
+            (.close recording))))
+      (reset! emitted [])
+      (show-clock/tick! 66666667)
+      (is (= [] @emitted) "the recording closed: none again"))))
+
 (deftest cue-warnings-reach-app-state-test
   (testing "a playing cue too heavy for a laser, at most 4 times a second, rounded"
     (init! {[0 0] (heavy-cue) [1 0] (cue :circle)})
@@ -708,12 +748,27 @@
           (ticks! 20 50000000)
           (is (nil? (cue-warnings))))))))
 
+(deftest cue-warnings-read-the-ticks-pictures-test
+  (init! {[0 0] (heavy-cue) [1 0] (cue :circle)})
+  (two-lasers!)
+  (trigger! 0 0)
+  (trigger! 1 0)
+  (let [fan-outs (atom 0)
+        fan-out compose/fan-out]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
+                  compose/fan-out (fn [zf r] (swap! fan-outs inc) (fan-out zf r))]
+      (let [s (show-clock/tick! 0)]
+        (run! deref (vals (:composed s)))
+        (is (= 2 @fan-outs) "each cue fans out once a tick, for the lasers and the warnings together")
+        (is (= (keys (compose/cue-warnings (:cues s) (:routing s))) (keys (cue-warnings))))
+        (is (contains? (cue-warnings) (tg/ck 0 0)))))))
+
 (deftest cue-warnings-round-only-finite-numbers-test
   (testing "review 02 B5: a warning's number that isn't finite is nil, so the tick's status still goes"
     (with-redefs [compose/cue-warnings (constantly {(tg/ck 0 0) {:projector :p1 :points 2013 :fps ##NaN :min-fps nil
                                                            :scan-rate 25000 :item {:id :x :points ##Inf}}})]
       (is (= {(tg/ck 0 0) {:projector :p1 :points 2010 :fps nil :min-fps nil :scan-rate 25000 :item {:id :x :points nil}}}
-             (#'show-clock/cue-warnings {}))))))
+             (#'show-clock/cue-warnings {:pictures (delay [])}))))))
 
 (deftest edited-cue-names-its-heaviest-item-test
   (init! {[0 0] (heavy-cue)})

@@ -8,6 +8,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.target-steps :as target-steps]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.rigs :as rigs]
             [laser-show.test-support.walk :as walk]))
 
@@ -708,3 +709,31 @@
                   zf (:zone-frames (random-cue rng refs pool [0 0]))]
               (check-all r zf))))))))
 
+
+(defn- memo-render
+  [cue-chains prev]
+  (let [memo (when prev (frame-service/preset-memo (:frames prev)))
+        ctx {:effective-beats 0.0 :accumulated-beats 0.0 :time-ms 0.0 :bpm 120.0}]
+    {:cues (mapv (fn [[cell chain]]
+                   (cue cell (frame-service/generate-frames-by-zone chain ctx (cond-> {:cell cell} memo (assoc :preset-memo memo)))))
+                 cue-chains)
+     :frames (some-> memo frame-service/preset-frames)}))
+
+(deftest equal-items-left-and-right-split-the-same-with-the-memo-test
+  (let [r (routing (rig-state 3 :middle :both))
+        item (fn [id side] {:id id :type :preset :preset-id :circle :enabled? true :effects [] :params {:radius 0.4} :target side})
+        u1 #uuid "00000000-0000-0000-0000-0000000000c1"
+        u2 #uuid "00000000-0000-0000-0000-0000000000c2"]
+    (doseq [[what chains] [["two equal items in one cue" [[[0 0] {:items [(item u1 :auto/left) (item u2 :auto/right)]}]]]
+                           ["one item id in two cells" [[[0 0] {:items [(item u1 :auto/left)]}]
+                                                        [[1 0] {:items [(item u1 :auto/right)]}]]]]]
+      (testing what
+        (let [off (:cues (memo-render chains nil))
+              ticks (reductions (fn [prev _] (memo-render chains prev)) (memo-render chains {:frames nil}) (range 3))]
+          (is (true? (compose/split-sides? off r :p2)) "memo off: two pictures, one each side")
+          (doseq [{:keys [cues]} ticks]
+            (is (= (compose/split-sides? off r :p2) (compose/split-sides? cues r :p2)))
+            (is (= (mapv :cell off) (mapv :cell cues)))
+            (doseq [p [:p1 :p2 :p3]]
+              (is (= (draws off r p) (draws cues r p)) (str p)))
+            (is (= (compose/cue-warnings off r) (compose/cue-warnings cues r)))))))))
