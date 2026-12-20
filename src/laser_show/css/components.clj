@@ -103,12 +103,10 @@
         :-fx-padding 0}
        
        ".scroll-bar .increment-arrow"
-       {:-fx-shape ""
-        :-fx-padding 0}
+       {:-fx-padding 0}
        
        ".scroll-bar .decrement-arrow"
-       {:-fx-shape ""
-        :-fx-padding 0}
+       {:-fx-padding 0}
        
        ".scroll-bar:vertical"
        {:-fx-pref-width 6}

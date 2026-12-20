@@ -7,7 +7,6 @@
 {"laser_show/css/buttons.clj" 3
  "laser_show/css/canvas.clj" 17
  "laser_show/css/components.clj" 2
- "laser_show/css/forms.clj" 3
  "laser_show/css/list.clj" 7
  "laser_show/css/rekordbox_import.clj" 5
  "laser_show/css/shows.clj" 13
@@ -18,7 +17,7 @@
  "laser_show/views/components/grid_tab.clj" 1
  "laser_show/views/components/group_matrix.clj" 1
  "laser_show/views/components/identify_input.clj" 1
- "laser_show/views/components/modulator_param_control.clj" 10
+ "laser_show/views/components/modulator_param_control.clj" 6
  "laser_show/views/components/osc_settings.clj" 1
  "laser_show/views/components/preview.clj" 14
  "laser_show/views/components/rig_file_status.clj" 1
