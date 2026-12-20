@@ -87,6 +87,16 @@
       [(double (value p t/X)) (double (value p t/Y))
        (double (value p t/R)) (double (value p t/G)) (double (value p t/B))])))
 
+(defn ->vectors
+  "f as a vector of its points, each as point reads it; [] for none. For the
+   REPL, tests and readers off the per-frame path."
+  [f]
+  (let [cnt (n f)]
+    (loop [i 0 out (transient [])]
+      (if (< i cnt)
+        (recur (inc i) (conj! out (point f i)))
+        (persistent! out)))))
+
 (defn- box
   [^double v]
   (if (or (== v 1.0) (== 0 (Double/doubleToRawLongBits v)))
