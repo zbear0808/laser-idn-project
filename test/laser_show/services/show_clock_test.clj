@@ -35,6 +35,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.profiling.frame-profiler :as profiler]
+            [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as frame-service]
@@ -54,7 +55,8 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.vibes.faders :as faders]
             [laser-show.views.components.slider-meters :as slider-meters])
-  (:import [java.util.concurrent CountDownLatch]))
+  (:import [java.util.concurrent CountDownLatch]
+           [jdk.jfr Recording]))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 
@@ -688,6 +690,26 @@
            {:id :small :type :preset :preset-id :square :enabled? true :effects []}]})
 
 (defn- cue-warnings [] (get-in (state/get-raw-state) [:backend :streaming :cue-warnings]))
+
+(deftest render-counts-points-only-while-jfr-records-test
+  (init! {[0 0] (cue :circle)})
+  (trigger! 0 0)
+  (let [emitted (atom [])]
+    (with-redefs [jfr/emit-frame-event! #(swap! emitted conj %)]
+      (ticks! 2)
+      (is (= [] @emitted) "no recording: no event and no point count")
+      (let [recording (Recording.)]
+        (try
+          (.start recording)
+          (let [s (show-clock/tick! 50000000)
+                points (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + (:cues s))]
+            (is (pos? points))
+            (is (= [points] (map :point-count @emitted)) "a recording: the tick's points"))
+          (finally
+            (.close recording))))
+      (reset! emitted [])
+      (show-clock/tick! 66666667)
+      (is (= [] @emitted) "the recording closed: none again"))))
 
 (deftest cue-warnings-reach-app-state-test
   (testing "a playing cue too heavy for a laser, at most 4 times a second, rounded"
