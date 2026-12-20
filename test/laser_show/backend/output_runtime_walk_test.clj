@@ -2,8 +2,8 @@
   "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits,
    failing or blocking opens, sends and closes, drain! on an interrupted thread, clock pauses) through
    the real output runtime, to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
-   rd/violations after each settle, and the status every millisecond (inv 9).
-   OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+   rd/violations after each settle, the status every millisecond (inv 9), and that a stop ends a wait
+   for a tick before its deadline (inv 10). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
@@ -167,6 +167,33 @@
         (problem! world (str "inv 6: stop-all! of " (count stopped) " engine(s) took " (long ms) " ms")))
       stopped)))
 
+(def ^:private ^:const D_WAKE_MARGIN_MS
+  40)
+
+(defn- d-watched-engine
+  [world engine]
+  (let [stopped-at (atom nil)
+        {:keys [await] :as signal} (:frame-signal engine)]
+    (add-watch (:running? engine) ::d-stop
+               (fn [_ _ was now]
+                 (when (and was (not now))
+                   (reset! stopped-at (System/nanoTime)))))
+    (assoc engine :frame-signal
+           (assoc signal :await
+                  (fn [seen deadline-ns keep-waiting?]
+                    (let [entered (System/nanoTime)
+                          result (await seen deadline-ns keep-waiting?)
+                          returned (System/nanoTime)
+                          stopped @stopped-at]
+                      (when (and stopped
+                                 (< entered (long stopped))
+                                 (< (+ (long stopped) (* D_WAKE_MARGIN_MS 1000000)) (long deadline-ns))
+                                 (<= (long deadline-ns) returned))
+                        (problem! world (str "inv 10: " (:id engine) " was waiting for a tick at its stop, and waited "
+                                             (quot (- returned (long stopped)) 1000000) " ms to its deadline:"
+                                             " the stop's wake didn't end the wait")))
+                      result))))))
+
 (defn- walk-setup
   [seed]
   (let [r (SplittableRandom. (long seed))]
@@ -260,9 +287,12 @@
                                (assoc :projectors (projectors (:port (first dacs))))
                                (assoc-in [:backend :output :drivers] (driver/descriptors))))
         (with-redefs [se/create-driver-engine (fn [driver config provider & opts]
-                                                (let [id (:id (apply hash-map opts))]
-                                                  (apply create-driver-engine driver config provider
-                                                         :fps (get-in setup [:fps id] se/DEFAULT_FPS) opts)))
+                                                (let [id (:id (apply hash-map opts))
+                                                      engine (apply create-driver-engine driver config provider
+                                                                    :fps (get-in setup [:fps id] se/DEFAULT_FPS) opts)]
+                                                  (if (:frame-signal engine)
+                                                    (d-watched-engine world engine)
+                                                    engine)))
                       se/start! (tracking-start! world start!)
                       se/stop-all! (if timing? (timed-stop-all! world stop-all!) stop-all!)
                       output-errors/report! (fn [k e]
@@ -294,7 +324,8 @@
         ms #(+ 100 (.nextInt rng 1400))]
     (cond
       (< r 12) {:step :stream}
-      (< r 21) {:step :stop}
+      (< r 18) {:step :stop}
+      (< r 21) {:step :stop-while-waiting}
       (< r 27) {:step :enable :id (pick [:a :b :c :i])}
       (< r 33) {:step :disable :id (pick [:a :b :c :i])}
       (< r 38) {:step :edit-port}
@@ -323,6 +354,13 @@
   (case step
     :stream (dispatch! {:event/type :idn/start-multi-streaming})
     :stop (dispatch! {:event/type :idn/stop-multi-streaming})
+    :stop-while-waiting (do (when-not @(:clock-on? world)
+                              (set-walk-clock! world true))
+                            (dispatch! {:event/type :idn/start-multi-streaming})
+                            (dac/wait-for! #(not (:pending? (output-runtime/status))) 2000)
+                            (reset! (:paused-until world) (+ (System/nanoTime) (* 400 1000000)))
+                            (Thread/sleep 60)
+                            (dispatch! {:event/type :idn/stop-multi-streaming}))
     :enable (dispatch! {:event/type :projectors/set-enabled :projector-id id :enabled? true})
     :disable (dispatch! {:event/type :projectors/set-enabled :projector-id id :enabled? false})
     :edit-port (let [port (get-in (state/get-raw-state) [:projectors :i :port])]

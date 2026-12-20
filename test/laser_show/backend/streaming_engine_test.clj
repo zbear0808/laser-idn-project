@@ -14,6 +14,8 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd])
   (:import [java.net DatagramSocket URL URLClassLoader]
+           [java.util.concurrent Semaphore TimeUnit]
+           [java.util.concurrent.atomic AtomicLong]
            [java.util.concurrent.locks LockSupport]))
 
 (use-fixtures :each rd/keeps-the-contract)
@@ -101,7 +103,7 @@
         frames (fn [intervals-us]
                  (reduce (fn [[stats t] dt]
                            (let [t (+ t (* 1000 dt))]
-                             [(update-stats stats t 400 1 target-us) t]))
+                             [(update-stats stats t 400 1 target-us nil nil) t]))
                          [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                          intervals-us))
         [first-frame] (frames [0])
@@ -119,7 +121,7 @@
   (let [run (fn [interval-us duration-us]
               (first (reduce (fn [[stats t] _]
                                (let [t (+ t (* 1000 interval-us))]
-                                 [(update-stats stats t duration-us 1 16666) t]))
+                                 [(update-stats stats t duration-us 1 16666 nil nil) t]))
                              [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                              (range 60))))
         near? (fn [expected actual] (< (Math/abs (- expected (double actual))) 0.2))]
@@ -150,7 +152,7 @@
     (let [run (fn [intervals-us duration-us]
                 (first (reduce (fn [[stats t] dt]
                                  (let [t (+ t (* 1000 dt))]
-                                   [(update-stats stats t duration-us 1 16666) t]))
+                                   [(update-stats stats t duration-us 1 16666 nil nil) t]))
                                [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                                intervals-us)))
           near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
@@ -344,6 +346,27 @@
                                     (publish!)
                                     @waited))))]
         (is (zero? slow) (str slow " of 300 waits missed their tick")))
+      (finally
+        (show-time/set-clock-running! false)
+        (show-time/reset-runtime!)))))
+
+(deftest frame-signal-wake-ends-a-wait-that-should-stop-test
+  (testing "a wait for a tick whose keep-waiting? turned false ends at :wake!, not at its deadline"
+    (show-time/set-clock-running! true)
+    (try
+      (let [{:keys [tick await wake!]} show-time/frame-signal
+            waiting? (atom true)
+            entered (promise)
+            waited (future
+                     (let [t0 (System/nanoTime)]
+                       (await (tick) (+ t0 2000000000) (fn [] (deliver entered true) @waiting?))
+                       (- (System/nanoTime) t0)))]
+        (deref entered 1000 nil)
+        (Thread/sleep 20)
+        (reset! waiting? false)
+        (wake!)
+        (is (< (long (deref waited 3000 Long/MAX_VALUE)) 1000000000)
+            "woken at once, not at the 2 s deadline"))
       (finally
         (show-time/set-clock-running! false)
         (show-time/reset-runtime!)))))
@@ -553,6 +576,70 @@
         (is (fn? (:cancelled? ctx)) "which can say the open was given up on (G3)"))
       (is (= #{"output-streaming-rec"} (set (map second (calls-of :send @(:threads rec)))))
           "sent on the engine's own thread, named for a driver other than IDN"))))
+
+(defn- latched-signal
+  [ends waiting?]
+  (let [sem (Semaphore. 0)]
+    {:tick (constantly 0)
+     :running? (constantly true)
+     :wake! (fn [] (.release sem))
+     :await (fn [_seen deadline-ns keep-waiting?]
+              (reset! waiting? true)
+              (let [left (- (long deadline-ns) (System/nanoTime))
+                    woken? (and (keep-waiting?) (pos? left) (.tryAcquire sem left TimeUnit/NANOSECONDS))]
+                (reset! waiting? false)
+                (swap! ends conj [(if woken? :wake :deadline) (System/nanoTime)])))}))
+
+(deftest stop-wakes-a-waiting-engine-at-once-test
+  (testing "stop-all! wakes an engine waiting for a tick, which would otherwise wait to its
+            keepalive deadline (200 ms at 5 fps)"
+    (let [ends (atom [])
+          waiting? (atom false)
+          rec (rd/recording-driver)
+          engine (start-driver-engine! rec (constantly [[0.0 0.0 1.0 1.0 1.0]]) :fps 5
+                                       :frame-signal (latched-signal ends waiting?))]
+      (try
+        (is (dac/wait-for! #(and @waiting? (seq (calls-of :send @(:calls rec)))) 2000))
+        (Thread/sleep 20)
+        (let [t0 (System/nanoTime)]
+          (se/stop-all! [engine])
+          (let [[how at] (peek @ends)]
+            (is (= :wake how) "the wait ended at the stop's wake")
+            (is (< (- (long at) t0) 50000000) "within 50 ms of the stop")))
+        (finally
+          (test-engines/stop! engine))))))
+
+(deftest record-outcome-does-not-hash-the-frame-test
+  (testing "a send's outcome goes on the thumbnail without hashing the frame's points"
+    (let [hashes (AtomicLong.)
+          point (fn [] (reify
+                         Object
+                         (hashCode [_] (.incrementAndGet hashes) 0)
+                         clojure.lang.IHashEq
+                         (hasheq [_] (.incrementAndGet hashes) 0)))
+          driver {:id :test/hash :send-frame! (fn [_ _ _] {:transfers 1 :duration-us 100.0})}
+          engine (se/create-driver-engine driver {} (constantly []) :id :hash)
+          owner (#'se/open-observation! engine (#'se/claim-run! engine))
+          frame (vec (repeatedly 500 point))]
+      (#'se/send-frame! engine frame ::session owner :normal (#'se/instant-ctx))
+      (is (zero? (.get hashes)) (str (.get hashes) " point hashes for one send"))
+      (is (identical? frame (get-in (se/thumbnail engine) [:last-ok :frame])) "the outcome is recorded"))))
+
+(deftest one-stats-update-per-frame-test
+  (testing "each frame sent writes the stats once"
+    (let [rec (rd/recording-driver)
+          seen (atom [0 0])
+          engine (se/create-driver-engine (:driver rec) {:k 1} (constantly [[0.0 0.0 1.0 1.0 1.0]]) :id :rec)]
+      (add-watch (:stats engine) ::count (fn [_ _ _ stats] (swap! seen (fn [[writes _]] [(inc writes) (:frames-sent stats)]))))
+      (se/start! engine)
+      (try
+        (is (dac/wait-for! #(<= 2 (second @seen)) 2000))
+        (let [[w0 f0] @seen]
+          (is (dac/wait-for! #(<= (+ f0 10) (second @seen)) 2000))
+          (let [[w1 f1] @seen]
+            (is (<= (- w1 w0) (inc (- f1 f0))) (str (- w1 w0) " stats writes for " (- f1 f0) " frames"))))
+        (finally
+          (test-engines/stop! engine))))))
 
 (deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
   (with-redefs [se/STOP_JOIN_MS 100]

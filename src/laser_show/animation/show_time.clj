@@ -697,9 +697,6 @@
 (defn- newest-tick ^long []
   (long (or (:tick @!snapshot) 0)))
 
-(def ^:private ^:const max-wait-ns
-  5000000)
-
 (defn- await-tick
   [seen deadline-ns keep-waiting?]
   (let [seen (long seen)
@@ -712,13 +709,19 @@
                      (pos? remaining)
                      (= running? @!clock-running?)
                      (keep-waiting?))
-            (let [wait-ns (min remaining max-wait-ns)]
-              (.wait ^Object monitor (quot wait-ns 1000000) (int (rem wait-ns 1000000))))
+            (.wait ^Object monitor (quot remaining 1000000) (int (rem remaining 1000000)))
             (recur)))))))
 
+(defn- wake-waiters!
+  []
+  (locking monitor
+    (.notifyAll ^Object monitor)))
+
 (def frame-signal
-  "What an engine paces itself by: :tick (the newest tick's number), :running?
-   and :await [seen deadline-ns keep-waiting?] (await-tick)."
+  "What an engine paces itself by: :tick (the newest tick's number), :running?, :wake!, and
+   :await [seen deadline-ns keep-waiting?], which returns at a newer tick, a clock start or stop,
+   the deadline, or a :wake! once keep-waiting? is false."
   {:tick (fn [] (newest-tick))
    :running? (fn [] @!clock-running?)
-   :await (fn [seen deadline-ns keep-waiting?] (await-tick seen deadline-ns keep-waiting?))})
+   :await (fn [seen deadline-ns keep-waiting?] (await-tick seen deadline-ns keep-waiting?))
+   :wake! (fn [] (wake-waiters!))})
