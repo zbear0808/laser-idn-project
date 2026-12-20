@@ -458,7 +458,7 @@
       (is (= #{:reroute} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
-      (is (= (dissoc scale :point-kernel) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
+      (is (= (dissoc scale :frame-op) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
     (is (identical? offered (bank (published ctx) :item)) "published again, unchanged: the same")
     (try
       (effects/register-effect! (-> scale (assoc :name "Size") (assoc-in [:parameters 0 :default] 7.0)))

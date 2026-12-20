@@ -29,7 +29,7 @@
     (is (= :registries/published (:event/type event)))
     (is (= (set (map :id (effects/list-effects))) (set (keys effects))) "every registered effect")
     (is (= (set (keys @reg/!modulators)) (set (keys modulators))) "every modulator type")
-    (is (= (dissoc (effects/get-effect :scale) :point-kernel) (:scale effects)) "an effect without its function")
+    (is (= (dissoc (effects/get-effect :scale) :frame-op) (:scale effects)) "an effect without its function")
     (is (= (dissoc (reg/get-modulator :envelope) :evaluator) (:envelope modulators))
         "a modulator type without its evaluator")
     (is (data? effects))

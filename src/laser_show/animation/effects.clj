@@ -70,9 +70,8 @@
 
 (defn register-effect!
   "Register effect-def {:id :name :category :parameters} and one factory
-   (fn [time-ms bpm params frame-ctx] nil-kernel-or-op): :point-kernel with
-   :touches (:xy :rgb :all, or :rgb-write: sets r g b, reading them only
-   through kernel/dark?), or :frame-op; see make-effect-stage."
+   (fn [time-ms bpm params frame-ctx] …): :point-kernel, or :frame-op that may
+   also give a kernel; :touches :xy :rgb :all, or :rgb-write (dark? reads)."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -86,6 +85,7 @@
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
                     ::defaults (default-params effect-def)
+                    ::touches (:touches effect-def :all)
                     ::number-specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))
                     ::fixed-keys (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def))))
   effect-def)
@@ -382,13 +382,15 @@
   [effect-def made]
   (cond
     (nil? made) nil
-    (instance? PointKernel made) {:kernel made :touches (:touches effect-def :all)}
-    :else {:op made}))
+    (instance? PointKernel made) {:kernel made :touches (::touches (meta effect-def))}
+    (and (:frame-op effect-def) (fn? made)) {:op made}
+    :else (throw (ex-info (str (:name effect-def) ": its factory made neither nil nor a stage")
+                          {:effect-id (:id effect-def) :made (class made)}))))
 
 (defn make-effect-stage
-  "effect-instance's stage in frame-ctx from its factory: {:kernel k :touches
-   t}, {:op (fn [frame] frame')}, nil when disabled or idle; reports a throw,
-   a NaN param and an unknown id (dark). Params cached per instance and def."
+  "effect-instance's stage: {:kernel :touches} for a PointKernel, {:op} for a
+   :frame-op's fn, nil when disabled or idle; any other return, a throw, a NaN
+   param and an unknown id (dark) reported. Params cached per instance."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]

@@ -48,7 +48,7 @@
   (fn [frame]
     (effects/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy)))
 
-(defn- scale-kernel [time-ms bpm params ctx]
+(defn- scale-op [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
         get-y-scale (if (true? (:uniform? params))
@@ -78,7 +78,7 @@
                {:key :smart? :label "Smart Scale" :type :boolean :default false}]
   :ui-hints {:renderer :scale-2d}
   :touches :xy
-  :point-kernel scale-kernel})
+  :frame-op scale-op})
 
 (defn- translate-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
