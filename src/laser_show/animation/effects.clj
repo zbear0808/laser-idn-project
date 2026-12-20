@@ -409,9 +409,7 @@
 
 (defn- effect-stages
   [chain frame-ctx]
-  (into []
-        (comp (filter chains/item-enabled?)
-              (map (fn [effect] [effect (make-effect-stage effect frame-ctx)])))
+  (mapv (fn [effect] [effect (make-effect-stage effect frame-ctx)])
         (chains/flatten-chain (:effects chain))))
 
 (defn- unknown-step [_ [_ stage]]
