@@ -241,15 +241,15 @@
              (and (nil? regions) (some #(some :region %) per-cue)) (assoc :no-room? true))))))))
 
 (defn- drawn-points
-  [contribs out]
-  (plan-points (plan-of (merge-pictures contribs) (:regions out) false)))
+  [pictures out]
+  (plan-points (plan-of pictures (:regions out) false)))
 
 (defn cue-points
   "How many points pid draws of one cue (plan-points), 0 when the cue
    doesn't reach it."
   [zone-frames routing pid]
   (if-let [out (get-in routing [:outputs pid])]
-    (drawn-points (contributions zone-frames routing pid) out)
+    (drawn-points (merge-pictures (contributions zone-frames routing pid)) out)
     0))
 
 (defn- heaviest-item
@@ -280,32 +280,41 @@
       (and decimate-fps (< (double decimate-fps) min-fps))
       (assoc :fps (long (Math/ceil min-fps))))))
 
+(defn- worst-laser
+  [routing by-pid]
+  (->> (:outputs routing)
+       (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
+               (let [own (if-let [ps (get by-pid pid)]
+                           (drawn-points ps out)
+                           0)
+                     decimated? (and decimate-budget (< (long decimate-budget) own))
+                     points (if decimated? (long decimate-budget) own)
+                     fps (when (pos? points) (/ (double scan-rate) points))]
+                 (when (and fps (< fps (double (:min-fps fit))))
+                   (let [settings (when decimated? (decimate-settings out))]
+                     (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
+                              :scan-rate scan-rate :index index}
+                       (seq settings) (assoc :decimate settings)))))))
+       (sort-by (juxt :fps #(or (:index %) Long/MAX_VALUE) (comp str :projector)))
+       first))
+
 (defn cue-warnings
-  "{cell {:projector :points :fps :min-fps :scan-rate :item :decimate}} for
-   each cue a laser it reaches would draw under its :min-fps, at its worst
-   laser; an estimate, counting a Decimate's budget, with what to set it to."
-  [cues routing]
-  (if (seq (:outputs routing))
-    (into {}
-          (keep (fn [{:keys [cell zone-frames]}]
-                  (let [by-pid (fan-out zone-frames routing)]
-                    (when-let [worst (->> (:outputs routing)
-                                          (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
-                                                  (let [own (if-let [cs (get by-pid pid)]
-                                                              (drawn-points cs out)
-                                                              0)
-                                                        decimated? (and decimate-budget (< (long decimate-budget) own))
-                                                        points (if decimated? (long decimate-budget) own)
-                                                        fps (when (pos? points) (/ (double scan-rate) points))]
-                                                    (when (and fps (< fps (double (:min-fps fit))))
-                                                      (let [settings (when decimated? (decimate-settings out))]
-                                                        (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
-                                                                 :scan-rate scan-rate :index index}
-                                                          (seq settings) (assoc :decimate settings)))))))
-                                          (sort-by (juxt :fps #(or (:index %) Long/MAX_VALUE) (comp str :projector)))
-                                          first)]
-                      [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
-                              (cond-> (dissoc worst :index)
-                                item (assoc :item item)))]))))
-          cues)
-    {}))
+  "{cell {:projector :points :fps :min-fps :scan-rate :item :decimate}} per cue a
+   laser would draw under its :min-fps, at its worst laser, counting a Decimate's
+   budget; an estimate. The 3-arity reads the cues' pictures (cue-pictures)."
+  ([cues routing]
+   (if (seq (:outputs routing))
+     (cue-warnings cues (cue-pictures cues routing) routing)
+     {}))
+  ([cues pictures routing]
+   (if (seq (:outputs routing))
+     (into {}
+           (keep identity)
+           (map (fn [{:keys [cell zone-frames]} by-pid]
+                  (when-let [worst (worst-laser routing by-pid)]
+                    [cell (let [item (heaviest-item zone-frames routing (:projector worst))]
+                            (cond-> (dissoc worst :index)
+                              item (assoc :item item)))]))
+                cues
+                pictures))
+     {})))
