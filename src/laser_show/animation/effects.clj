@@ -388,9 +388,9 @@
                           {:effect-id (:id effect-def) :made (class made)}))))
 
 (defn make-effect-stage
-  "effect-instance's stage: {:kernel :touches} for a PointKernel, {:op} for a
-   :frame-op's fn, nil when disabled or idle; any other return, a throw, a NaN
-   param and an unknown id (dark) reported. Params cached per instance."
+  "effect-instance's stage: {:kernel :touches}, {:op} or nil (off, idle), made
+   each call and never cached, so a kernel holding scratch is fresh; a bad
+   return, a throw, a NaN param or an unknown id (dark) reported. Params cached."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
@@ -733,7 +733,7 @@
         items))
 
 (defn resolve-effect-params
-  "An effect instance's parameters at timing-ctx as its transducer gets them,
+  "An effect instance's parameters at timing-ctx as its factory gets them,
    resolved once, each in its declared range; a :modulatable? false one is
    its own. For zone-stage effects."
   [effect-instance timing-ctx]
