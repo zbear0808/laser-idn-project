@@ -55,16 +55,24 @@
                   (when (contains? specs key) {:key key :label label})))
           (:parameters effect-def))))
 
+(defn reads-time?
+  "Does effect-def's transducer read the frame's time itself, beyond its
+   parameters' modulators: its :reads-time?, true when it doesn't say, as
+   an add-on's may not?"
+  [effect-def]
+  (not (false? (:reads-time? effect-def))))
+
 (defn register-effect!
   "Register effect-def {:id :name :category :parameters :apply-transducer},
-   optional :transforms-xy? :scope :run-zones :reach, caching its defaults,
-   number specs and fixed keys in its metadata, which = doesn't see."
+   optional :transforms-xy? :scope :run-zones :reach :reads-time? (boolean);
+   its defaults, number specs and fixed keys cached in metadata, = unseen."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
          (valid-category? (:category effect-def))
          (vector? (:parameters effect-def))
-         (fn? (:apply-transducer effect-def))]}
+         (fn? (:apply-transducer effect-def))
+         (or (not (contains? effect-def :reads-time?)) (boolean? (:reads-time? effect-def)))]}
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
                     ::defaults (default-params effect-def)
@@ -353,12 +361,9 @@
           params)))))
 
 (defn make-effect-transducer
-  "The transducer of effect-instance in frame-ctx, nil when it is disabled:
-   its params each in its declared range, a throw reported, a NaN in them
-   reported each call. An id no effect has is reported and gives a
-   transducer that apply-effect-chain plays dark. Its params are set up once
-   per instance (identical?) and registered effect, again each call while
-   automation drives them or time keyframes play."
+  "effect-instance's transducer in frame-ctx, nil when disabled; a throw, a
+   NaN param (each call) and an unknown id (played dark) reported. Params set
+   up once per identical? instance and def, unless automated or time-keyed."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]

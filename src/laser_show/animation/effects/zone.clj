@@ -16,6 +16,7 @@
 
 (effects/register-effect!
  {:id :reroute
+  :reads-time? false
   :name "Reroute"
   :category :zone
   :scope #{:global}

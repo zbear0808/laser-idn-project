@@ -1,6 +1,7 @@
 (ns laser-show.animation.effects-test
   "Tests for effect chain groups functionality."
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest testing is]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
@@ -949,6 +950,17 @@
         (is (= 2 (setups-built #(doseq [v [0.5 0.6]] (play tracked (track v))))))
         (is (not= (play tracked (track 0.5)) (play tracked (track 0.6))))
         (is (= cached (play tracked clip-ctx)) "and without it, its own params again")))))
+
+(deftest every-effect-declares-whether-it-reads-time-test
+  (let [built-in (remove #(str/starts-with? (name (:id %)) "test-") (effects/list-effects))]
+    (is (seq built-in))
+    (doseq [effect-def built-in]
+      (is (boolean? (:reads-time? effect-def)) (str (:id effect-def) " declares :reads-time?")))
+    (is (= #{:trace-fade} (into #{} (comp (filter effects/reads-time?) (map :id)) built-in))
+        "trace fade reads the frame's time itself; the others only through their parameters"))
+  (testing "an effect without the key counts as reading time"
+    (is (true? (effects/reads-time? {:id :acme/mask})))
+    (is (false? (effects/reads-time? {:id :acme/mask :reads-time? false})))))
 
 (deftest constant-zero-resolvers-test
   (let [r #(effects/make-param-resolver :a {:a %} 0.0 120.0 {:point-count 4})]
