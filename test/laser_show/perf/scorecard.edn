@@ -36,32 +36,32 @@
                   ;; again by phase 2 (Corner Pin's resolvers unboxed), and by
                   ;; projection-geometry (2026-12-15: Corner Pin at its identity
                   ;; passes points through, and clamp-point-xy boxes nothing)
-                  :calibration 10826
+                  :calibration 9794
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
-                  :encode 22554
-                  :tick 2910637
+                  :encode 5914
+                  :tick 2345138
                   ;; One show of four tracks and 200 clips, no takes:
                   ;; counted on macOS arm64 only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,867 -> 220,527)
-                  :tick-show-plain 220527
+                  :tick-show-plain 154689
                   ;; The plain show with an envelope on two tracks' clips and
                   ;; a :param curve on a third's Scale (parameter automation
                   ;; P1): counted on macOS arm64 only, 2026-12-11, in the
                   ;; commit that adds it
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (807,915 -> 325,885)
-                  :tick-show-param-curves 325885
+                  :tick-show-param-curves 261445
                   ;; The same show with three takes a track: counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (742,625 -> 650,237: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (640,616 -> 244,284)
-                  :tick-show-takes 244284
+                  :tick-show-takes 178446
                   ;; The plain show with a recording session open:
                   ;; counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
@@ -72,7 +72,7 @@
                   ;; changes only its runtime's :last
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (774,300 -> 476,911)
-                  :tick-recording 476911
+                  :tick-recording 291921
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
@@ -85,7 +85,7 @@
                   ;; 2,005,965 -> 1,999,053
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,999,053 -> 743,211: its effects and generators box less)
-                  :tick-show 731554
+                  :tick-show 595061
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
@@ -93,7 +93,7 @@
                   ;; (719,640 -> 626,485: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,866 -> 220,529)
-                  :tick-capture 220529
+                  :tick-capture 154689
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,
@@ -102,7 +102,7 @@
                   ;; macOS arm64 alone by the routing index, 2026-12-19 (a cue's
                   ;; pictures fanned out once: 1,144 B each, measured 10,258 ->
                   ;; 9,114 against the code before it)
-                  :projector-frame 9114
+                  :projector-frame 8186
                   :projector-frame-blocked 38994
                   :projector-frame-pin 147642
                   ;; A limit that clips the frame (frame-copying phase 3):
@@ -122,8 +122,8 @@
                   ;; drawn each call; counted on macOS arm64 (Homebrew
                   ;; 25.0.5, Apple M1) only, 2026-12-08, in the commit that
                   ;; adds them
-                  :text-still-hit 4138
-                  :text-scroll 32288
+                  :text-still-hit 2738
+                  :text-scroll 27000
                   ;; A Reroute resolved (effects/resolve-effect-params), the zone
                   ;; stage's per-tick resolve (zone maps removal follow-ups,
                   ;; item 4): counted on macOS arm64 (Homebrew 25.0.5, Apple
@@ -137,4 +137,13 @@
                   ;; cue-pictures plus projector-frame for all 200 lasers on
                   ;; the stress rig (routing-index R3): counted on macOS arm64
                   ;; only, 2026-12-18, in the commit that adds it
-                  :tick-pictures-200 932554}}
+                  :tick-pictures-200 932554
+                  ;; Lowered by tick-cost (2026-12-19, macOS arm64): the ticks
+                  ;; by the preset memo and the effect setup cache, calibration
+                  ;; and projector-frame by the setup cache, text by the shapes'
+                  ;; colours boxed once, encode now the session's in-place write
+                  ;; (22,554 -> 5,914)
+                  ;; The 10-laser stress tick (tick-cost, macOS arm64,
+                  ;; 2026-12-19): 1,698,878 before the preset memo and the
+                  ;; effect cuts, measured at 06ef2524
+                  :tick-stress-10 770346}}

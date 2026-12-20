@@ -35,26 +35,15 @@
 (def ^:private budget-ms (/ tick-ns 1e6))
 (def ^:private cores (.availableProcessors (Runtime/getRuntime)))
 
-(defn- stress-item
-  [n k]
-  (let [f (/ (double k) n)]
-    {:id (java.util.UUID. 9 k) :type :preset :preset-id :circle :enabled? true
-     :target (rigs/stress-group k)
-     :params {:num-points points :radius (+ 0.3 (* 0.4 f)) :red 1.0 :green f :blue (- 1.0 f)}
-     :effects [{:id (java.util.UUID. 10 k) :effect-id :rotation :enabled? true
-                :params {:angle {:type :sine :min 0.0 :max 360.0 :period (+ 1.0 (mod k 4)) :phase f
-                                 :time-unit :beats :loop-mode :loop}}}]}))
-
 (defn- stress-state
   [n port]
-  (let [ks (range 1 (inc n))
-        rig (rigs/stress-rig n)]
+  (let [rig (rigs/stress-rig n)]
     (-> (domains/build-initial-state)
         (assoc :projectors (cond-> (:projectors rig)
                              port (update-vals #(assoc % :host "127.0.0.1" :port port)))
                :rig (:rig rig)
                :zone-groups (:zone-groups rig))
-        (tg/set-cues {[0 0] {:items (mapv #(stress-item n %) ks)}})
+        (tg/set-cues {[0 0] {:items (rigs/stress-items n points)}})
         (assoc-in [:timing :bpm] domains/default-bpm))))
 
 (defn- pids [n] (mapv rigs/pid (range 1 (inc n))))

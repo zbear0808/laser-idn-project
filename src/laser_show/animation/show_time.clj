@@ -55,8 +55,11 @@
                  #{:look slot}}} (what an operator's input or a fader move
                  handed back to the live vibe and faders, and where each fader
                  was when its show began)
-                 :routing-cache {:inputs :routing}}, the last routing and what it
-                 was worked out from, routing.rig/cached-routing). Only the show
+                 :routing-cache {:inputs :routing} (the last routing and what it
+                 was worked out from, routing.rig/cached-routing)
+                 :preset-frames (services.frame-service/preset-frames: the
+                 untimed preset frames the last tick drew, the next tick's memo;
+                 never in the snapshot)}. Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
   !runtime
   (atom initial-runtime))
