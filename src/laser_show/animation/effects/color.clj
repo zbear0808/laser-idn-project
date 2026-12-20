@@ -62,17 +62,19 @@
   (let [get-r-mult (effects/make-param-resolver :r-mult params time-ms bpm ctx)
         get-g-mult (effects/make-param-resolver :g-mult params time-ms bpm ctx)
         get-b-mult (effects/make-param-resolver :b-mult params time-ms bpm ctx)]
-    (reify PointKernel
-      (run [_ a base idx]
-        (let [x (aget a base) y (aget a (inc base))
-              r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))
-              r-mult (effects/at get-r-mult x y idx)
-              g-mult (effects/at get-g-mult x y idx)
-              b-mult (effects/at get-b-mult x y idx)]
-          (effects/set-rgb! a base
-                            (t/clamp-unit (* r r-mult))
-                            (t/clamp-unit (* g g-mult))
-                            (t/clamp-unit (* b b-mult))))))))
+    (if (and (effects/constant-one? get-r-mult) (effects/constant-one? get-g-mult) (effects/constant-one? get-b-mult))
+      effects/clamp-rgb-kernel
+      (reify PointKernel
+        (run [_ a base idx]
+          (let [x (aget a base) y (aget a (inc base))
+                r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))
+                r-mult (effects/at get-r-mult x y idx)
+                g-mult (effects/at get-g-mult x y idx)
+                b-mult (effects/at get-b-mult x y idx)]
+            (effects/set-rgb! a base
+                              (t/clamp-unit (* r r-mult))
+                              (t/clamp-unit (* g g-mult))
+                              (t/clamp-unit (* b b-mult)))))))))
 
 (effects/register-effect!
  {:id :color-filter

@@ -446,8 +446,11 @@
             angle (random-angle rng)
             clamp? (.nextBoolean rng)
             expected (rotation-bits (per-point-trig frame angle clamp?))]
-        (is (= expected (rotation-bits (rotate-directly frame angle clamp?)))
-            (str "a constant angle " angle ", clamp? " clamp? ", on " (pr-str frame)))
+        (is (= (if (zero? angle)
+                 (rotation-bits (if clamp? (mapv t/clamp-point-xy frame) frame))
+                 expected)
+               (rotation-bits (rotate-directly frame angle clamp?)))
+            (str "a constant angle " angle " (at 0 only the clamp), clamp? " clamp? ", on " (pr-str frame)))
         (is (= expected (rotation-bits (with-redefs [effects/make-param-resolver (fn [& _] (fn [_ _ _] angle))]
                                          (rotate-directly frame angle clamp?))))
             (str "a per-point angle " angle))))))

@@ -672,6 +672,18 @@
   [r]
   (and (instance? ConstantNumber r) (zero? (.-d ^ConstantNumber r))))
 
+(defn constant-one?
+  "Is resolver r (make-param-resolver) a number's that is 1 at every point:
+   a static 1, or a global modulator at 1 this frame?"
+  [r]
+  (and (instance? ConstantNumber r) (== 1.0 (.-d ^ConstantNumber r))))
+
+(defn xy-at-rest
+  "The stage of an XY effect at a value that moves no point: the clamp it
+   would apply (clamp-xy-kernel), or nil when it leaves that to the chain."
+  [clamp?]
+  (when clamp? clamp-xy-kernel))
+
 (defn number-read
   "Coordinate x as at reads it: x, or a ClassCastException when it stands for
    a point's x or y that isn't a number, which an :rgb run reads only when a
