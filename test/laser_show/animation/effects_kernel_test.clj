@@ -9,7 +9,9 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
-            [laser-show.backend.output-errors :as output-errors]))
+            [laser-show.animation.kernel :as k]
+            [laser-show.backend.output-errors :as output-errors])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn- kernel-fx [effect-id params]
   {:id (keyword (str (name effect-id) "-k")) :effect-id effect-id :enabled? true :params params})
@@ -140,3 +142,18 @@
       "a point that isn't a vector becomes (pt 0) (pt 1) and dark, as Blackout made it; the rest dark")
   (is (empty? (output-errors/snapshot)))
   (output-errors/clear!))
+
+(deftest an-rgb-write-kernel-throws-or-sets-every-colour-test
+  (let [ctx {:point-count 1 :timing-ctx nil}
+        no-number (Double/longBitsToDouble k/no-number-bits)
+        colours [[no-number no-number no-number] [1.0 no-number no-number] [0.0 0.0 no-number]
+                 [0.0 0.0 0.0] [0.5 0.2 0.9] [##NaN 0.0 0.0]]]
+    (doseq [[id params] [[:blackout {:enabled true}] [:set-color {:red 0.2 :green 0.4 :blue 0.6}]
+                         [:reveal {:start 0.6 :end 0.3}] [:clip {:x-min 0.5 :x-max -0.5}]]
+            [r g b] colours]
+      (let [{:keys [kernel touches]} (effects/make-effect-stage (kernel-fx id params) ctx)
+            a (double-array [0.1 0.2 r g b])
+            threw? (try (.run ^PointKernel kernel a 0 0) false (catch ClassCastException _ true))]
+        (is (= :rgb-write touches) (str id))
+        (is (or threw? (not-any? #(== (Double/doubleToRawLongBits (aget a %)) k/no-number-bits) [2 3 4]))
+            (str id " over " [r g b] ": threw, or left r g b numbers"))))))

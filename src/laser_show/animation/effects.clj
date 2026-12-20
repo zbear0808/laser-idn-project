@@ -70,9 +70,9 @@
   #{:xy :rgb :all :rgb-write})
 
 (defn register-effect!
-  "Register effect-def {:id :name :category :parameters} and one factory
-   (fn [time-ms bpm params frame-ctx] …): :point-kernel, or :frame-op that may
-   also give a kernel; :touches :xy :rgb :all, or :rgb-write (dark? reads)."
+  "Register effect-def {:id :name :category :parameters} with one factory,
+   :point-kernel or :frame-op (which may give a kernel too); :touches :xy :rgb
+   :all, or :rgb-write: reads r g b by dark? only, then throws or sets all 3."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
