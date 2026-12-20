@@ -44,8 +44,26 @@
 (def ^:private bits-inf-colour-frame
   [[0.1 0.2 ##Inf ##Inf 0.5] [0.3 -0.4 0.5 0.4 0.3] [-0.0 0.9 1.0 0.0 0.0]])
 
+(def ^:private bits-nil-colour-frame
+  [[0.1 0.2 nil nil nil] [0.3 -0.4 0.5 0.4 0.3] [0.2 0.1 1.0 nil nil] [-0.5 0.5 0.0 nil 0.3]
+   [0.6 0.6 0.0 0.0 nil] [0.7 -0.7 0.9 0.2 0.1] [-0.2 -0.3 0.0 0.0 0.0]])
+
+(def ^:private bits-text-colour-frame
+  [[0.1 0.2 "red" "g" "b"] [0.3 -0.4 0.5 0.4 0.3] [0.2 0.1 1.0 :g :b] [0.4 0.4 0.0 "x" 0.2]
+   [-0.3 0.2 0.8 0.8 0.8]])
+
+(def ^:private bits-lit-nil-frame
+  [[0.2 0.1 1.0 nil nil] [0.3 -0.4 0.5 0.4 0.3] [-0.5 0.5 0.0 0.9 "x"] [0.1 0.1 0.0 0.0 0.7]])
+
+(def ^:private bits-odd-colour-frames
+  [bits-nil-colour-frame bits-lit-nil-frame bits-text-colour-frame])
+
+(def ^:private bits-type-frame
+  [[0 1 1 0 1] [(float 0.25) (float -0.5) (float 0.5) (float 1.0) (float 0.2)] [0.1 0.2 0.3 0.4 0.5 0.6]
+   [0.3 -1 1.0 (float 0.1) 0] [2 3 1 1 1] [(float 1.5) 0.2 0.5 0.5 0.5 :extra] [0.5 0.5 0 0 0]])
+
 (def ^:private bits-chain-frames
-  (conj bits-frames bits-odd-frame bits-inf-colour-frame))
+  (into (conj bits-frames bits-odd-frame bits-inf-colour-frame) bits-odd-colour-frames))
 
 (defn- bits-class-name [v]
   (some-> (class v) .getName))
@@ -97,6 +115,53 @@
      [[:effect (:id effect-def) :keyframes] [(:driver km) fi]
       (bits-chain-run frame [(assoc (bits-instance (:id effect-def) {} 2) :keyframe-modulator km)]
                       (first bits-contexts))])))
+
+(def ^:private bits-choice-bases
+  {:reveal {:start 0.2 :end 0.7 :offset 0.1}
+   :clip {:x-min -0.5 :x-max 0.6 :y-min -0.7 :y-max 0.4}
+   :scale {:x-scale 0.6 :y-scale 1.4}
+   :trace-fade {:tail-length 0.4 :min-brightness 0.1}})
+
+(defn- bits-choice-params
+  [effect-def]
+  (let [base (get bits-choice-bases (:id effect-def) {})]
+    (for [{:keys [key type choices]} (:parameters effect-def)
+          v (case type
+              :choice choices
+              (:bool :boolean) [true false]
+              nil)]
+      [key v (assoc base key v)])))
+
+(defn- bits-choice-cases
+  []
+  (for [effect-def (sort-by :id (effects/list-effects))
+        :when (not (effects/zone-stage-effect? effect-def))
+        [k v params] (bits-choice-params effect-def)
+        [fi frame] (map-indexed vector [(first bits-frames) bits-edge-frame bits-finite-edge-frame])
+        [ci ctx] (map-indexed vector bits-contexts)]
+    [[:choice (:id effect-def) k] [v fi ci]
+     (bits-chain-run frame [(bits-instance (:id effect-def) params 3)] ctx)]))
+
+(def ^:private bits-odd-extra-params
+  {:reveal [{:start 0.6 :end 0.3}]
+   :clip [{:x-min 0.5 :x-max -0.5} {:x-min 0.5 :x-max -0.5 :mode :outside}]
+   :blackout [{:enabled true}]})
+
+(defn- bits-odd-params
+  [effect-def]
+  (distinct (concat [{}]
+                    (map second (take 2 (#'pin/p2-variants effect-def)))
+                    (map #(nth % 2) (bits-choice-params effect-def))
+                    (get bits-odd-extra-params (:id effect-def)))))
+
+(defn- bits-odd-cases
+  [group frames]
+  (for [effect-def (sort-by :id (effects/list-effects))
+        :when (not (effects/zone-stage-effect? effect-def))
+        params (bits-odd-params effect-def)
+        [fi frame] (map-indexed vector frames)]
+    [[group (:id effect-def)] [params fi]
+     (bits-chain-run frame [(bits-instance (:id effect-def) params 4)] (first bits-contexts))]))
 
 (def ^:private bits-default-projector-effects
   [(bits-instance :rgb-curves {:r-curve-points curves/identity-points
@@ -172,7 +237,9 @@
      [[:chain label] [fi ci] (bits-chain-run frame chain ctx)])
    (for [label [:deferred :deferred-to-the-end :deferred-rotation :no-op-items]
          [fi frame] (map-indexed vector bits-chain-frames)]
-     [[:chain-staged label] fi (bits-staged-run frame (get bits-chains label) (first bits-contexts))])))
+     [[:chain-staged label] fi (bits-staged-run frame (get bits-chains label) (first bits-contexts))])
+   (for [[label chain] (sort-by key bits-chains)]
+     [[:odd-type-chain label] 0 (bits-chain-run bits-type-frame chain (first bits-contexts))])))
 
 (def ^:private bits-heavy-frame
   (vec (for [i (range 3000)]
@@ -211,7 +278,9 @@
   "Every case effects-bit-for-bit-test hashes, [group case digest]: compare
    two runs at the REPL to find the case whose bits moved."
   []
-  (vec (concat (bits-effect-cases) (bits-chain-cases) (bits-laser-frame-cases))))
+  (vec (concat (bits-effect-cases) (bits-choice-cases)
+               (bits-odd-cases :odd-colour bits-odd-colour-frames) (bits-odd-cases :odd-type [bits-type-frame])
+               (bits-chain-cases) (bits-laser-frame-cases))))
 
 (def ^:private bits-show-frame
   (vec (concat (take 40 (first bits-frames)) bits-edge-frame [[nil 0.0 1.0 1.0 1.0]])))
@@ -260,6 +329,16 @@
                                                                                   :calibrating calibrating :frame frame})))]
        (conj (bits-frame out) reports))]))
 
+(defn- bits-calibration-odd-cases
+  []
+  (for [[group frames] [[:calibration-odd-colour bits-odd-colour-frames] [:calibration-odd-type [bits-type-frame]]]
+        [label items] (sort-by key bits-calibration-chains)
+        [zi zone] (map-indexed vector bits-zones)
+        [fi frame] (map-indexed vector frames)]
+    [[group label] [zi fi]
+     (let [[out reports] (bits-reporting #(me/projector-frame :p (bits-snapshot {:items items :zone zone :frame frame})))]
+       (conj (bits-frame out) reports))]))
+
 (def ^:private bits-golden-file "test/laser_show/animation/effects_bits.edn")
 
 (defn record-golden!
@@ -272,7 +351,7 @@
               *print-namespace-maps* false]
       (println ";; {group [cases hash]} of every effect, chain and calibration chain's output bits (laser-show.animation.effects-bits-test).")
       (pprint/pprint {:effects (bits-group-hashes (bits-case-digests))
-                      :calibration (bits-group-hashes (bits-calibration-cases))}))))
+                      :calibration (bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))}))))
 
 (defn- bits-golden []
   (edn/read-string (slurp (io/resource "laser_show/animation/effects_bits.edn"))))
@@ -289,4 +368,4 @@
 
 (deftest calibration-chains-bit-for-bit-test
   (output-errors/clear!)
-  (bits-compare (:calibration (bits-golden)) (bits-group-hashes (bits-calibration-cases))))
+  (bits-compare (:calibration (bits-golden)) (bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))))
