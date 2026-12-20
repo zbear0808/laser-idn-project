@@ -5,6 +5,7 @@
    its driver gets it. Pure but for the input store's read and, outside
    ilda-export!, the stages' reports to backend.output-errors."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
@@ -134,7 +135,9 @@
     @ticks))
 
 (def ^:private dark-frame
-  [[0.0 0.0 0.0 0.0 0.0]])
+  (let [b (frame/builder 1)]
+    (.add b 0.0 0.0 0.0 0.0 0.0)
+    (.build b)))
 
 (defn sent-frame
   "Laser pid's frame of tick (a cue-ticks snapshot) as its driver is sent
@@ -142,7 +145,7 @@
    centre point when it draws nothing (IDTF §4.2.6: at least one point)."
   [pid tick]
   (let [frame (frame-rules/sanitize-frame (me/projector-frame pid tick) ilda/max-points)]
-    (if (seq frame) frame dark-frame)))
+    (if (pos? (frame/n frame)) frame dark-frame)))
 
 (defn frame-beats
   "The beats, from 0, of the frames of the first beats beats of the cue at
