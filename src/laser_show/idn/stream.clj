@@ -299,10 +299,9 @@
         (subvec (vec frame) 0 max-points)))))
 
 (defn write-message!
-  "Clear buf and write frame's IDN-Stream message into it from offset, laid
-   out by enc (encoder), with the channel configuration when include-config?
-   (close? sets its close flag); buf's position ends after it. Points past
-   one message are cut. Times in µs."
+  "Clear buf and write frame's IDN-Stream message from offset as enc lays it
+   out, with the channel configuration (close? its close flag) when
+   include-config?; buf's position ends after it, points past one message cut."
   [^ByteBuffer buf ^Encoder enc frame offset timestamp-us duration-us include-config? close? single-scan?]
   (let [points (limit-points frame (max-samples enc include-config?))
         total-size (+ (if include-config? (.-configured-overhead enc) (.-plain-overhead enc))
