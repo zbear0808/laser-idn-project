@@ -140,16 +140,18 @@
         ^doubles scales (:scales compiled)
         little (if (:little? compiled) 1 0)
         n-fields (alength sources)
-        n (max 0 (- end start))]
+        n (max 0 (- end start))
+        a (double-array 5)]
     (when (< (.remaining buf) (* n (long (:bytes-per-point compiled))))
       (throw (BufferOverflowException.)))
     (loop [i start]
       (when (< i end)
-        (let [x (frame/x frame i)
-              y (frame/y frame i)
-              r (frame/r frame i)
-              g (frame/g frame i)
-              b (frame/b frame i)]
+        (frame/read-point! frame i a)
+        (let [x (aget a 0)
+              y (aget a 1)
+              r (aget a 2)
+              g (aget a 3)
+              b (aget a 4)]
           (loop [j 0]
             (when (< j n-fields)
               (let [scale (aget scales j)
