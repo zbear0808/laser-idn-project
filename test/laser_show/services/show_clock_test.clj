@@ -730,12 +730,27 @@
           (ticks! 20 50000000)
           (is (nil? (cue-warnings))))))))
 
+(deftest cue-warnings-read-the-ticks-pictures-test
+  (init! {[0 0] (heavy-cue) [1 0] (cue :circle)})
+  (two-lasers!)
+  (trigger! 0 0)
+  (trigger! 1 0)
+  (let [fan-outs (atom 0)
+        fan-out compose/fan-out]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
+                  compose/fan-out (fn [zf r] (swap! fan-outs inc) (fan-out zf r))]
+      (let [s (show-clock/tick! 0)]
+        (run! deref (vals (:composed s)))
+        (is (= 2 @fan-outs) "each cue fans out once a tick, for the lasers and the warnings together")
+        (is (= (keys (compose/cue-warnings (:cues s) (:routing s))) (keys (cue-warnings))))
+        (is (contains? (cue-warnings) (tg/ck 0 0)))))))
+
 (deftest cue-warnings-round-only-finite-numbers-test
   (testing "review 02 B5: a warning's number that isn't finite is nil, so the tick's status still goes"
     (with-redefs [compose/cue-warnings (constantly {(tg/ck 0 0) {:projector :p1 :points 2013 :fps ##NaN :min-fps nil
                                                            :scan-rate 25000 :item {:id :x :points ##Inf}}})]
       (is (= {(tg/ck 0 0) {:projector :p1 :points 2010 :fps nil :min-fps nil :scan-rate 25000 :item {:id :x :points nil}}}
-             (#'show-clock/cue-warnings {}))))))
+             (#'show-clock/cue-warnings {:pictures (delay [])}))))))
 
 (deftest edited-cue-names-its-heaviest-item-test
   (init! {[0 0] (heavy-cue)})
