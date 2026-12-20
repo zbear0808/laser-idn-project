@@ -404,7 +404,7 @@
         "the keyframes' mode holds")))
 
 (defn- rotation-bits [frame]
-  (mapv (fn [pt] (mapv #(Double/doubleToRawLongBits (double %)) pt)) frame))
+  (mapv (fn [pt] (mapv #(Double/doubleToLongBits (double %)) pt)) frame))
 
 (defn- per-point-trig [frame angle clamp?]
   (mapv (fn [pt]
