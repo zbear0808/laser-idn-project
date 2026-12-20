@@ -16,6 +16,7 @@
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD Indexed ITransientCollection]
    [java.util.concurrent ConcurrentHashMap]
+   [java.util.function Supplier]
    [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
@@ -465,16 +466,20 @@
   ^long [touches]
   (if (= :rgb-write touches) touch-rgb 0))
 
-(defn- read-plan
-  ^long [touches-seq]
-  (loop [ts (seq touches-seq) write 0 strict 0 covered 0]
-    (if ts
-      (let [t (first ts)]
-        (recur (next ts)
+(defn- plan
+  ^long [^long write ^long strict]
+  (bit-or write (bit-shift-left strict 2)))
+
+(defn- run-plan
+  ^long [stages ^long from ^long to]
+  (loop [i from write 0 strict 0 covered 0]
+    (if (< i to)
+      (let [t (:touches (nth stages i))]
+        (recur (inc i)
                (bit-or write (writes t))
                (bit-or strict (bit-and (reads t) (bit-not covered)))
                (bit-or covered (covers t))))
-      (bit-or write (bit-shift-left strict 2)))))
+      (plan write strict))))
 
 (defn- strict
   ^double [^Indexed pt ^long i]
@@ -496,7 +501,8 @@
       (not (zero? (bit-and strict-bits touch-rgb)))
       (do (aset a 2 (strict pt 2)) (aset a 3 (strict pt 3)) (aset a 4 (strict pt 4)))
       (not (zero? (bit-and plan touch-rgb)))
-      (do (aset a 2 (lenient pt 2)) (aset a 3 (lenient pt 3)) (aset a 4 (lenient pt 4))))))
+      (do (aset a 2 (lenient pt 2)) (aset a 3 (lenient pt 3)) (aset a 4 (lenient pt 4))))
+    nil))
 
 (defn- box
   [^double v]
@@ -529,12 +535,16 @@
   (let [^ITransientCollection out (reduce conj! (transient []) (subvec frame 0 i))]
     (.conj out q)))
 
+(def ^:private ^ThreadLocal scratch
+  (ThreadLocal/withInitial (reify Supplier (get [_] (object-array [(double-array 5) (double-array 5)])))))
+
 (defn- run-kernels
   [frame ^objects kernels ^long touch]
   (let [n (count frame)
         m (alength kernels)
-        a (double-array 5)
-        in (double-array 5)]
+        ^objects s (.get scratch)
+        ^doubles a (aget s 0)
+        ^doubles in (aget s 1)]
     (loop [i 0 out nil]
       (if (< i n)
         (let [pt (nth frame i)]
@@ -556,30 +566,46 @@
    (:xy :rgb :all); frame itself when no point changed. For a frame-op's
    kernel half."
   [frame kernel touches]
-  (run-kernels frame (object-array [kernel]) (read-plan [touches])))
+  (run-kernels frame (object-array [kernel]) (plan (writes touches) (reads touches))))
 
 (defn- as-vector [frame]
   (if (vector? frame) frame (vec frame)))
 
+(defn- run-end
+  ^long [stages ^long from]
+  (let [n (count stages)]
+    (loop [j from]
+      (if (and (< j n) (:kernel (nth stages j))) (recur (inc j)) j))))
+
+(defn- run-of
+  ^objects [stages ^long from ^long to]
+  (let [ks (object-array (- to from))]
+    (dotimes [k (- to from)]
+      (aset ks k (:kernel (nth stages (+ from k)))))
+    ks))
+
 (defn- run-stages
   [frame stages]
-  (loop [frame frame
-         ss (seq stages)]
-    (if (nil? ss)
-      frame
-      (if-let [op (:op (first ss))]
-        (recur (as-vector (op frame)) (next ss))
-        (let [[run more] (split-with :kernel ss)]
-          (recur (run-kernels frame (object-array (map :kernel run)) (read-plan (map :touches run)))
-                 (seq more)))))))
+  (let [n (count stages)]
+    (loop [frame frame i 0]
+      (if (< i n)
+        (if-let [op (:op (nth stages i))]
+          (recur (as-vector (op frame)) (inc i))
+          (let [j (run-end stages i)]
+            (recur (run-kernels frame (run-of stages i j) (run-plan stages i j)) j)))
+        frame))))
 
 (def ^:private final-clamp
   {:kernel clamp-xy-kernel :touches :xy})
 
 (defn- chain-stages
   [pairs clamp-final?]
-  (cond-> (into [] (keep (fn [[_ stage]] (when-not (identical? stage failed-to-build) stage))) pairs)
-    clamp-final? (conj final-clamp)))
+  (let [stages (reduce (fn [acc pair]
+                         (let [stage (nth pair 1)]
+                           (if (or (nil? stage) (identical? stage failed-to-build)) acc (conj! acc stage))))
+                       (transient [])
+                       pairs)]
+    (persistent! (cond-> stages clamp-final? (conj! final-clamp)))))
 
 (defn- apply-pairs-one-by-one
   [frame pairs clamp-final?]
