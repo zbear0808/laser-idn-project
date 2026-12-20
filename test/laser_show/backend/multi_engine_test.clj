@@ -26,7 +26,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.playback :as playback])
-  (:import [laser_show.animation.effects PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn setup-test-state
   "Set up test state before each test"

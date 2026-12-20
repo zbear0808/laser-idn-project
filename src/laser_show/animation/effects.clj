@@ -6,6 +6,7 @@
    with at, with nothing boxed."
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.kernel :as k]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.types :as t]
    [laser-show.common.util :as u]
@@ -14,7 +15,8 @@
    [laser-show.animation.param-curves :as curves])
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD Indexed ITransientCollection]
-   [java.util.concurrent ConcurrentHashMap]))
+   [java.util.concurrent ConcurrentHashMap]
+   [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -56,9 +58,6 @@
                   (when (contains? specs key) {:key key :label label})))
           (:parameters effect-def))))
 
-(definterface PointKernel
-  (^void run [^doubles a ^long base ^long idx]))
-
 (defn reads-time?
   "Does effect-def's factory read the frame's time itself, beyond its
    parameters' modulators: its :reads-time?, true when it doesn't say, as
@@ -73,7 +72,7 @@
   "Register effect-def {:id :name :category :parameters} and one factory
    (fn [time-ms bpm params frame-ctx] nil-kernel-or-op): :point-kernel with
    :touches (:xy :rgb :all, or :rgb-write: sets r g b, reading them only
-   through dark?), or :frame-op; see make-effect-stage."
+   through kernel/dark?), or :frame-op; see make-effect-stage."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -435,56 +434,19 @@
           (and (false? (:clamp-after? effect)) (:transforms-xy? (get-effect (:effect-id effect)))))
         pairs))
 
-(defmacro set-xy!
-  "Set x and y of the point at a[base] (a kernel's)."
-  [a base x y]
-  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base) x# (double ~x) y# (double ~y)]
-     (aset a# base# x#)
-     (aset a# (unchecked-inc base#) y#)))
-
-(defmacro set-rgb!
-  "Set r, g and b of the point at a[base] (a kernel's)."
-  [a base r g b]
-  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base) r# (double ~r) g# (double ~g) b# (double ~b)]
-     (aset a# (unchecked-add base# 2) r#)
-     (aset a# (unchecked-add base# 3) g#)
-     (aset a# (unchecked-add base# 4) b#)))
-
-(defn bound-xy
-  "Coordinate v as update-point-xy leaves it: clamped to -1..1 when clamp?
-   and finite, else v itself."
-  ^double [^double v clamp?]
-  (if (and clamp? (Double/isFinite v)) (Math/clamp v -1.0 1.0) v))
-
 (def clamp-xy-kernel
   "A PointKernel bounding x and y as t/clamp-point-xy does: a finite
    coordinate clamped to -1..1, one that isn't left as it is."
   (reify PointKernel
     (run [_ a base _]
-      (aset a base (bound-xy (aget a base) true))
-      (aset a (inc base) (bound-xy (aget a (inc base)) true)))))
+      (k/set-xy! a base (aget a base) (aget a (inc base)) true))))
 
 (def clamp-rgb-kernel
-  "A PointKernel clamping r, g and b to 0..1 as t/update-point-rgb does,
-   NaN and -0.0 left as they are."
+  "A PointKernel clamping r, g and b to 0..1 (t/clamp-unit), NaN and -0.0
+   left as they are."
   (reify PointKernel
     (run [_ a base _]
-      (aset a (+ base 2) (t/clamp-unit (aget a (+ base 2))))
-      (aset a (+ base 3) (t/clamp-unit (aget a (+ base 3))))
-      (aset a (+ base 4) (t/clamp-unit (aget a (+ base 4)))))))
-
-(defmacro dark?
-  "t/blanked? of the point at a[base] (a kernel's): no channel at least
-   1e-6, a NaN counting dark; g is read only when r is dark and b when g
-   is, and a channel that isn't a number throws, as t/blanked? reads one."
-  [a base]
-  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base)]
-     (not (or (>= (number-read (aget a# (unchecked-add base# 2))) 1e-6)
-              (>= (number-read (aget a# (unchecked-add base# 3))) 1e-6)
-              (>= (number-read (aget a# (unchecked-add base# 4))) 1e-6)))))
-
-(def ^:private ^:const no-number-bits
-  0x7ff8dead0000beef)
+      (k/set-rgb! a base (aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4))))))
 
 (def ^:private ^:const touch-xy 1)
 (def ^:private ^:const touch-rgb 2)
@@ -519,7 +481,7 @@
 (defn- lenient
   ^double [^Indexed pt ^long i]
   (let [v (.nth pt (int i) nil)]
-    (if (instance? Number v) (.doubleValue ^Number v) (Double/longBitsToDouble no-number-bits))))
+    (if (instance? Number v) (.doubleValue ^Number v) (Double/longBitsToDouble k/no-number-bits))))
 
 (defn- read-point!
   [pt ^doubles a ^long plan]
@@ -534,12 +496,9 @@
       (not (zero? (bit-and plan touch-rgb)))
       (do (aset a 2 (lenient pt 2)) (aset a 3 (lenient pt 3)) (aset a 4 (lenient pt 4))))))
 
-(def ^:private zero-box (Double/valueOf 0.0))
-(def ^:private one-box (Double/valueOf 1.0))
-
 (defn- box
   [^double v]
-  (if (== v 1.0) one-box (if (== (Double/doubleToRawLongBits v) 0) zero-box v)))
+  (if (or (== v 1.0) (== 0 (Double/doubleToRawLongBits v))) (t/unit-box v) v))
 
 (defn- same-bits?
   [^doubles a ^doubles in ^long i]
@@ -707,15 +666,6 @@
   [clamp?]
   (when clamp? clamp-xy-kernel))
 
-(defn number-read
-  "Coordinate x as at reads it: x, or a ClassCastException when it stands for
-   a point's x or y that isn't a number, which an :rgb run reads only when a
-   parameter needs it. Public for at's expansion."
-  ^double [^double x]
-  (if (== (Double/doubleToRawLongBits x) no-number-bits)
-    (throw (ClassCastException. "A point's x or y is not a number"))
-    x))
-
 (defmacro at
   "The value resolver r gives at the point x y (doubles) of index idx as a
    primitive double, unboxed for a number's or a compiled modulator's;
@@ -726,8 +676,8 @@
        (if (instance? ConstantNumber ~rs)
          (.-d ~(with-meta rs {:tag `ConstantNumber}))
          (if (instance? IFn$DDLD ~rs)
-           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (number-read ~x) (number-read ~y) ~is)
-           (double (~rs (number-read ~x) (number-read ~y) ~is)))))))
+           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (k/number-read ~x) (k/number-read ~y) ~is)
+           (double (~rs (k/number-read ~x) (k/number-read ~y) ~is)))))))
 
 (defn make-param-resolver
   "(fn [x y idx] value) for param-key of params at time-ms and bpm in ctx: a

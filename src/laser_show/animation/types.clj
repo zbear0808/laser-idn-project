@@ -63,15 +63,18 @@
   [^double x ^double y]
   [(clamp-coord x) (clamp-coord y) 0.0 0.0 0.0])
 
+(defmacro blanked-rgb?
+  "Is colour r g b dark: no channel at least 1e-6, a NaN counting dark? g
+   is evaluated only when r is dark, and b only when g is."
+  [r g b]
+  `(not (or (>= (double ~r) 1e-6) (>= (double ~g) 1e-6) (>= (double ~b) 1e-6))))
+
 (defn blanked?
   "Check if a point is blanked (invisible).
    A point is blanked when all color channels are zero (or very close to zero).
    A NaN channel counts as dark."
   [point]
-  (let [epsilon 1e-6]
-    (not (or (>= (double (point R)) epsilon)
-             (>= (double (point G)) epsilon)
-             (>= (double (point B)) epsilon)))))
+  (blanked-rgb? (point R) (point G) (point B)))
 
 (defn channel
   "Value i of point p (X…B) as a double, read as a drawing reads a point
@@ -89,14 +92,18 @@
          (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
          (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
 
+(defn bound-xy
+  "Coordinate v clamped to -1..1 when clamp? and v is finite, else v
+   itself, so a non-finite one stays for the sanitizer to drop."
+  ^double [^double v clamp?]
+  (if (and clamp? (Double/isFinite v)) (Math/clamp v -1.0 1.0) v))
+
 (defn update-point-xy
-  "pt at x, y with its colour, finite coordinates clamped unless clamp? is
-   false; non-finite ones stay so the sanitizer drops them."
+  "pt at x, y with its colour, each coordinate as bound-xy leaves it,
+   clamp? true unless given."
   ([pt ^double new-x ^double new-y] (update-point-xy pt new-x new-y true))
   ([pt ^double new-x ^double new-y clamp?]
-   [(if (and clamp? (Double/isFinite new-x)) (Math/clamp new-x -1.0 1.0) new-x)
-    (if (and clamp? (Double/isFinite new-y)) (Math/clamp new-y -1.0 1.0) new-y)
-    (pt R) (pt G) (pt B)]))
+   [(bound-xy new-x clamp?) (bound-xy new-y clamp?) (pt R) (pt G) (pt B)]))
 
 (defn clamp-point-xy
   "Final XY bounds for an effect chain with deferred transforms. Keep
