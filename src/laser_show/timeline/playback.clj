@@ -58,22 +58,19 @@
            :bpm bpm)))
 
 (defn chases-mtc?
-  "Does this cue follow incoming MIDI timecode?"
+  "shows/chases-mtc?: does this cue follow incoming MIDI timecode?"
   [cue]
-  (and (= :mtc (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
+  (shows/chases-mtc? cue))
 
 (defn chases-djlink?
-  "Does this cue follow the CDJs: the driving deck's
-   track position when that deck plays its track?"
+  "shows/chases-djlink?: does this cue follow the CDJs?"
   [cue]
-  (and (= :djlink (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
+  (shows/chases-djlink? cue))
 
 (defn chases?
-  "Does this cue follow a chase source, timecode or the CDJs, so the
-   source drives it: it isn't played by hand and the transport leaves it
-   alone?"
+  "shows/chases?: does a chase source, timecode or the CDJs, drive this cue?"
   [cue]
-  (and (contains? #{:mtc :djlink} (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
+  (shows/chases? cue))
 
 (defn start-cue
   "active-cues with the cue under playback key k started as a new run (opts as
