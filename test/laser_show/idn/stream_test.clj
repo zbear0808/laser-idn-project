@@ -166,3 +166,13 @@
             [pin expected] pins]
       (testing (str config " " pin)
         (is (= expected (get-in now [config pin])))))))
+
+(deftest writer-is-chosen-once-per-session-test
+  (let [chosen (atom 0)
+        point-writer stream/point-writer]
+    (with-redefs [stream/point-writer (fn [config]
+                                        (swap! chosen inc)
+                                        (point-writer config))]
+      (let [sent (session-datagrams output-config/standard-config)]
+        (is (= (+ 2 (count session-sends)) (count sent)) "every frame and the close pair went out")
+        (is (= 1 @chosen) "the session's open chose it, and no frame did")))))
