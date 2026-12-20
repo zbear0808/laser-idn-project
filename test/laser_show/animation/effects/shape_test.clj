@@ -402,3 +402,53 @@
     (is (shown-close? [[-1.0 0.0 false] [-0.5 0.0 false] [0.0 0.0 false] [0.5 0.0 false] [0.75 0.0 false] [1.0 0.0 true]]
                       (reveal-shown (run :outside 1.0)))
         "the keyframes' mode holds")))
+
+(defn- rotation-bits [frame]
+  (mapv (fn [pt] (mapv #(Double/doubleToRawLongBits (double %)) pt)) frame))
+
+(defn- per-point-trig [frame angle clamp?]
+  (mapv (fn [pt]
+          (let [x (double (pt t/X))
+                y (double (pt t/Y))
+                radians (Math/toRadians (double angle))
+                cos-a (Math/cos radians)
+                sin-a (Math/sin radians)]
+            (t/update-point-xy pt (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)))
+        frame))
+
+(defn- rotate-directly [frame angle clamp?]
+  (into [] ((:apply-transducer (effects/get-effect :rotation)) 0.0 120.0 {:angle angle}
+            {:point-count (count frame) :clamp-after? clamp?})
+        frame))
+
+(defn- random-coordinate [^java.util.Random rng]
+  (case (.nextInt rng 12)
+    0 ##NaN
+    1 ##Inf
+    2 ##-Inf
+    3 -0.0
+    4 (* 4.0 (- (.nextDouble rng) 0.5))
+    (- (* 2.0 (.nextDouble rng)) 1.0)))
+
+(defn- random-angle [^java.util.Random rng]
+  (case (.nextInt rng 10)
+    0 ##NaN
+    1 ##Inf
+    2 -0.0
+    3 0.0
+    4 90.0
+    (* 1440.0 (- (.nextDouble rng) 0.5))))
+
+(deftest rotation-hoist-matches-per-point-trig-test
+  (let [rng (java.util.Random. 20261219)]
+    (dotimes [_ 200]
+      (let [frame (vec (repeatedly (inc (.nextInt rng 40))
+                                   #(vector (random-coordinate rng) (random-coordinate rng) 1.0 0.5 0.0)))
+            angle (random-angle rng)
+            clamp? (.nextBoolean rng)
+            expected (rotation-bits (per-point-trig frame angle clamp?))]
+        (is (= expected (rotation-bits (rotate-directly frame angle clamp?)))
+            (str "a constant angle " angle ", clamp? " clamp? ", on " (pr-str frame)))
+        (is (= expected (rotation-bits (with-redefs [effects/make-param-resolver (fn [& _] (fn [_ _ _] angle))]
+                                         (rotate-directly frame angle clamp?))))
+            (str "a per-point angle " angle))))))
