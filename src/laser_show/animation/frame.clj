@@ -105,5 +105,5 @@
   "A Builder for a frame of n points: add stores five doubles as given (the
    caller clamps), build returns the frame, [] for none. Its 0.0 and 1.0 are
    t/unit-box's boxes, so a point is make-point's, bit for bit. One thread."
-  ^laser_show.animation.frame.Builder [^long _n]
+  ^laser_show.animation.frame.Builder [_n]
   (->VectorBuilder (transient [])))
