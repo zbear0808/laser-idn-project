@@ -7,7 +7,8 @@
 
 (defn- blank-at
   [f ^long i]
-  [(frame/x f i) (frame/y f i) 0.0 0.0 0.0])
+  (let [p (frame/point f i)]
+    [(nth p 0 nil) (nth p 1 nil) 0.0 0.0 0.0]))
 
 (defn concatenate-frames
   "The frames joined into one, with a blanking jump into each after the

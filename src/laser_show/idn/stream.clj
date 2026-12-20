@@ -228,8 +228,9 @@
   (.putShort buf (unchecked-short (output-config/color->16 (frame/b frame i)))))
 
 (defn point-writer
-  "The fn [buf frame i] -> buf that puts point i's sample for output-config,
-   padded to bytes-per-sample: 16 bits for a depth of 16, 8 for any other."
+  "The fn [buf frame ^long i] -> buf that puts point i's sample for
+   output-config, padded to bytes-per-sample: 16 bits for a depth of 16, 8
+   for any other. Its i is a primitive long: write-message! calls it as one."
   [{:keys [color-bit-depth xy-bit-depth]}]
   (if (= xy-bit-depth output-config/BIT_DEPTH_16)
     (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy16-c16 write-xy16-c8)

@@ -140,3 +140,24 @@
       (is (= [1.5 1.4 -0.2 ##Inf] (let [[x _ r g bl] (first (.build b))] [x r g bl])))))
   (is (= [] (.build (frame/builder 0))) "no points: the vector []")
   (is (vector? (.build (frame/builder 0)))))
+
+(deftest every-point-read-reads-a-channel-the-same-way-test
+  (let [points {:vector [0.5 -0.5 1.0 0.0 0.0]
+                :map {0 0.5 1 -0.5 2 1.0 3 0.0 4 0.0}
+                :double-array (double-array [0.5 -0.5 1.0 0.0 0.0])
+                :list (list 0.5 -0.5 1.0 0.0 0.0)}]
+    (doseq [[shape p] points
+            :let [f [p]]]
+      (is (= [0.5 -0.5 1.0 0.0 0.0] (mapv #(frame/channel f 0 %) (range 5))) (str shape ": channel reads as x … b"))
+      (is (= [(frame/x f 0) (frame/r f 0)] [0.5 1.0]) (str shape))
+      (is (false? (frame/blanked-at? f 0)) (str shape ": lit"))
+      (is (true? (frame/drawn-at? f 0)) (str shape ": drawn")))
+    (testing "no number is NaN, never a throw"
+      (is (Double/isNaN (frame/channel [[nil 0.0 1.0 1.0 1.0]] 0 t/X)))
+      (is (Double/isNaN (frame/channel [[0.0 0.0 "x" nil nil]] 0 t/R)))
+      (is (Double/isNaN (frame/channel [[0.0 0.0]] 0 t/B)))
+      (is (Double/isNaN (frame/channel [{0 0.0}] 0 t/Y)))
+      (doseq [p [[nil 0.0 1.0 1.0 1.0] [0.0 0.0 "x" nil nil] [0.0 0.0] {0 0.0}]]
+        (is (not (frame/drawn-at? [p] 0)) (pr-str p)))
+      (is (not (frame/blanked-at? [[nil 0.0 1.0 1.0 1.0]] 0)) "a bad x with lit colours isn't dark")
+      (is (frame/blanked-at? [[0.0 0.0 "x" nil nil]] 0) "no colour number is dark"))))
