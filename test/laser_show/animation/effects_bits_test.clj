@@ -62,6 +62,15 @@
   [[0 1 1 0 1] [(float 0.25) (float -0.5) (float 0.5) (float 1.0) (float 0.2)] [0.1 0.2 0.3 0.4 0.5 0.6]
    [0.3 -1 1.0 (float 0.1) 0] [2 3 1 1 1] [(float 1.5) 0.2 0.5 0.5 0.5 :extra] [0.5 0.5 0 0 0]])
 
+(def ^:private bits-map-point-frame
+  [{:x 1} [0.1 0.2 0.5 0.5 0.5] {0 0.3 1 0.4 2 1.0 3 1.0 4 1.0} [-0.3 0.6 0.9 0.1 0.4]])
+
+(def ^:private bits-short-point-frame
+  [[0.1 0.2] [0.3 0.4 0.5] [0.5 -0.5 1.0 1.0 1.0] [0.2]])
+
+(def ^:private bits-odd-type-frames
+  [bits-type-frame bits-map-point-frame bits-short-point-frame])
+
 (def ^:private bits-chain-frames
   (into (conj bits-frames bits-odd-frame bits-inf-colour-frame) bits-odd-colour-frames))
 
@@ -239,7 +248,17 @@
          [fi frame] (map-indexed vector bits-chain-frames)]
      [[:chain-staged label] fi (bits-staged-run frame (get bits-chains label) (first bits-contexts))])
    (for [[label chain] (sort-by key bits-chains)]
-     [[:odd-type-chain label] 0 (bits-chain-run bits-type-frame chain (first bits-contexts))])))
+     [[:odd-type-chain label] 0 (bits-chain-run bits-type-frame chain (first bits-contexts))])
+   (for [[label chain] (sort-by key bits-chains)
+         [fi frame] (map-indexed vector (rest bits-odd-type-frames))]
+     [[:odd-shape-chain label] fi (bits-chain-run frame chain (first bits-contexts))])
+   (for [[label chain] [[:rot-bo [(bits-instance :rotation {:angle 30.0} 1) (bits-instance :blackout {:enabled true} 2)]]
+                        [:tr-bo [(bits-instance :translate {:x 0.1 :y 0.0} 1) (bits-instance :blackout {:enabled true} 2)]]
+                        [:tr-bo-rot [(bits-instance :translate {:x 0.1 :y 0.0} 1) (bits-instance :blackout {:enabled true} 2)
+                                     (bits-instance :rotation {:angle 30.0} 3)]]
+                        [:bo [(bits-instance :blackout {:enabled true} 1)]]]
+         [fi frame] (map-indexed vector (rest bits-odd-type-frames))]
+     [[:odd-shape-blackout label] fi (bits-chain-run frame chain (first bits-contexts))])))
 
 (def ^:private bits-heavy-frame
   (vec (for [i (range 3000)]
@@ -280,6 +299,7 @@
   []
   (vec (concat (bits-effect-cases) (bits-choice-cases)
                (bits-odd-cases :odd-colour bits-odd-colour-frames) (bits-odd-cases :odd-type [bits-type-frame])
+               (bits-odd-cases :odd-shape (rest bits-odd-type-frames))
                (bits-chain-cases) (bits-laser-frame-cases))))
 
 (def ^:private bits-show-frame
