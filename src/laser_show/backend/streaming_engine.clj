@@ -764,10 +764,9 @@
   (run! (fn [wake!] (wake!)) (distinct (keep (comp :wake! :frame-signal) engines))))
 
 (defn stop-all!
-  "Stop engines together: clear each running? flag, end each run, wake the
-   engines waiting for a tick (their frame-signal's :wake!), join each
-   thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside
-   it), then close its session. An interrupt shortens no wait and stays set."
+  "Stop engines together: clear each running? flag, end each run, wake each :frame-signal's waits,
+   join each thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside it), then
+   close its session. An interrupt shortens no wait and stays set."
   [engines]
   (let [interrupted? (volatile! (Thread/interrupted))
         deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
