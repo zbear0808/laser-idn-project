@@ -28,6 +28,7 @@
 
 (effects/register-effect!
  {:id :hue-shift
+  :reads-time? false
   :name "Hue Shift"
   :category :color
   :ui-hints {:renderer :hue-shift-strip}
@@ -52,6 +53,7 @@
 
 (effects/register-effect!
  {:id :saturation
+  :reads-time? false
   :name "Saturation"
   :category :color
   :parameters [{:key :amount :label "Amount" :type :float :default 1.0 :min 0.0 :max 2.0}]
@@ -71,6 +73,7 @@
 
 (effects/register-effect!
  {:id :color-filter
+  :reads-time? false
   :name "Color Filter"
   :category :color
   :parameters [{:key :r-mult :label "Red Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}
@@ -96,6 +99,7 @@
 
 (effects/register-effect!
  {:id :set-hue
+  :reads-time? false
   :name "Set Hue"
   :category :color
   :ui-hints {:renderer :hue-slider}
@@ -117,6 +121,7 @@
 
 (effects/register-effect!
  {:id :set-color
+  :reads-time? false
   :name "Set Color"
   :category :color
   :ui-hints {:renderer :set-color-picker}
@@ -141,6 +146,7 @@
 
 (effects/register-effect!
  {:id :oklab-hue-shift
+  :reads-time? false
   :name "Oklab Hue Shift"
   :category :color
   :ui-hints {:renderer :oklab-hue-shift-strip}

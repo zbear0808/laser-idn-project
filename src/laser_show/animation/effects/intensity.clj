@@ -17,6 +17,7 @@
 
 (effects/register-effect!
  {:id :intensity
+  :reads-time? false
   :name "Intensity"
   :category :intensity
   :parameters [{:key :amount :label "Amount" :type :float :default 1.0 :min 0.0 :max 3.0}]
@@ -32,6 +33,7 @@
 
 (effects/register-effect!
  {:id :blackout
+  :reads-time? false
   :name "Blackout"
   :category :intensity
   :parameters [{:key :enabled :label "Enabled" :type :bool :default false}]
@@ -50,6 +52,7 @@
 
 (effects/register-effect!
  {:id :threshold
+  :reads-time? false
   :name "Threshold"
   :category :intensity
   :parameters [{:key :threshold :label "Threshold" :type :float :default 0.04 :min 0.0 :max 1.0}]
@@ -114,6 +117,7 @@
 
 (effects/register-effect!
  {:id :trace-fade
+  :reads-time? true
   :name "Trace Fade (Comet)"
   :category :intensity
   :parameters [{:key :period :label "Period" :type :float :default 1.0 :min 0.1 :max 10.0}

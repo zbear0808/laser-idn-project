@@ -77,6 +77,7 @@
 
 (effects/register-effect!
  {:id :scale
+  :reads-time? false
   :transforms-xy? true
   :name "Scale"
   :category :shape
@@ -103,6 +104,7 @@
 
 (effects/register-effect!
  {:id :translate
+  :reads-time? false
   :transforms-xy? true
   :name "Translate"
   :category :shape
@@ -139,6 +141,7 @@
 
 (effects/register-effect!
  {:id :rotation
+  :reads-time? false
   :transforms-xy? true
   :name "Rotation"
   :category :shape
@@ -201,6 +204,7 @@
 
 (effects/register-effect!
  {:id :corner-pin
+  :reads-time? false
   :transforms-xy? true
   :name "Corner Pin"
   :category #{:shape :calibration}
@@ -244,6 +248,7 @@
 
 (effects/register-effect!
  {:id :bend
+  :reads-time? false
   :transforms-xy? true
   :name "Bend"
   :category :shape
@@ -432,6 +437,7 @@
 
 (effects/register-effect!
  {:id :reveal
+  :reads-time? false
   :name "Reveal"
   :category :shape
   :parameters reveal-params
@@ -531,6 +537,7 @@
 
 (effects/register-effect!
  {:id :clip
+  :reads-time? false
   :name "Clip"
   :category :shape
   :parameters clip-params
