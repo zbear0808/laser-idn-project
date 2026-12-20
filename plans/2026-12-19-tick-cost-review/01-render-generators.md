@@ -212,3 +212,10 @@ How the tick's 8.2 ms splits (samples per ms ≈ (16,981 tick + 1,959 lost trig)
 - **F6:** the stage probe with `-Xlog:gc`, the ticks above p90 matched against pauses.
 - **F7:** the stage probe from an AOT jar built with and without `:direct-linking`.
 - **The lost trig:** a CPU profile with `--cstack vm` (or `-XX:+PreserveFramePointer`), to confirm the `[unknown_Java];dcos` samples are `rotation-xf`'s.
+
+## Verification of the High findings (2026-12-19, a second reviewer at HEAD)
+
+- **F1 (preset memo): confirmed, but the design as written moves light.** Purity holds: the eight generator presets read only their merged params, and no automation, envelope, fader, reaction or input mapping reaches a preset's params. Gain confirmed: `generate_circle` is 55.8% of the tick's samples (about 4.1 ms) and 93,272 B a call (18.7 MB a tick). The flaw: `compose/merge-pictures` (`compose.clj:126`) and `tagged-apart?` (`:150`) treat `identical?` frames as one picture, and tests pin that. A value-keyed memo hands one frame object to every item with equal params, so two equal circles on `:auto/left` and `:auto/right` would draw as one whole picture instead of two halves. Condition: never give one frame object to two (cue, item) slots in a tick; key on cell + item id + preset id + params, or copy on a second hit in a tick; add a memo-on/memo-off test of the split and the merge.
+- **F2 (rotation trig): confirmed** (see 02 F1): about 0.85 ms, bit-identical.
+- **F3 (static chain cache): confirmed; gain 0 here, real but unmeasured in shows.** Only trace-fade reads time outside its params (`intensity.clj:72`); no effect is random. Same identity condition as F1; the static test must walk `chains/flatten-chain`, cover `:automation` with `:clip-own-beats` and `:param-automation`, and a hit must replay `defer-final!`.
+- **F6 (p95 is GC): confirmed by measurement** (see 00-overview § Measured after the reports).
