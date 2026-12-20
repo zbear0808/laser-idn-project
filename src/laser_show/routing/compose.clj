@@ -4,7 +4,8 @@
    the engines, the preview and the cue warnings agree. Each cue's pictures go
    to the laser's left half, whole or right half, fitted into each half, then
    the cues are joined in order (projector-frame)."
-  (:require [laser-show.animation.frames :as frames]
+  (:require [laser-show.animation.frame :as frame]
+            [laser-show.animation.frames :as frames]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]))
 
@@ -203,14 +204,17 @@
   "frame fitted into a half, [cx cy s]: each point (x, y) moves to
    (cx + s·x, cy + s·y), its colour unchanged."
   [frame [cx cy s]]
-  (let [cx (double cx) cy (double cy) s (double s)]
-    (mapv (fn [p]
-            (let [x (+ cx (* s (double (nth p 0))))
-                  y (+ cy (* s (double (nth p 1))))]
-              (if (== 5 (count p))
-                [x y (nth p 2) (nth p 3) (nth p 4)]
-                (assoc p 0 x 1 y))))
-          frame)))
+  (let [cx (double cx) cy (double cy) s (double s)
+        n (frame/n frame)]
+    (loop [i 0 out (transient [])]
+      (if (< i n)
+        (let [x (+ cx (* s (frame/x frame i)))
+              y (+ cy (* s (frame/y frame i)))
+              p (frame/point frame i)]
+          (recur (inc i) (conj! out (if (== 5 (count p))
+                                      [x y (nth p 2) (nth p 3) (nth p 4)]
+                                      (assoc p 0 x 1 y)))))
+        (persistent! out)))))
 
 (defn- pieces
   [plan fits]
