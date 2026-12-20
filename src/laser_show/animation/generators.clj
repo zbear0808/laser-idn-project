@@ -1,13 +1,8 @@
 (ns laser-show.animation.generators
-  "Shape generators for laser animations.
-   Each generator produces a sequence of LaserPoints that form a shape.
-   
-   Per IDN-Stream spec Section 6.2: All generators produce a blanked first point
-   for beam positioning before the visible shape points.
-   
-   All colors use NORMALIZED VALUES (0.0 to 1.0) for maximum precision.
-   A shape's frame takes every param its preset declares: presets merges
-   in the defaults."
+  "Shape generators for laser animations: each makes a frame of LaserPoints,
+   a blanked first point for beam positioning (IDN-Stream §6.2), then the
+   shape, colours normalized 0..1. A shape takes every param its preset
+   declares: presets merges in the defaults."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])

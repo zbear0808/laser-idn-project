@@ -135,12 +135,9 @@
       (presets/generate-frame preset-id timing-ctx))))
 
 (defn preset-memo
-  "One tick's memo of untimed preset frames (a preset with a :generator,
-   a function of its params alone), over prev: the last tick's
-   preset-frames, or nil. A frame is kept by [cell item-id preset-id params],
-   params by value, bit for bit; one the last tick drew is the same object
-   again. A second slot with the same key in a tick draws its own, so no two
-   slots share a frame object. Only the render's thread uses it."
+  "A tick's memo of :generator presets' frames over prev (the last tick's preset-frames,
+   or nil), by [cell item-id preset-id params], params bit for bit. A slot whose key
+   another took this tick draws its own: no two slots share a frame. One thread."
   [prev]
   {:prev prev :next (HashMap.)})
 
@@ -337,8 +334,8 @@
 
 (defn cue-render
   "One playing cue's render in a tick, {:ctx :render-ctx}: its timing
-   context with the tick's inputs and presses, the render context with its
-   column's target, and a replaying show's own presses, look and automation."
+   context with the tick's inputs and presses, the render context with its :cell
+   and column's target, and a replaying show's own presses, look and automation."
   [{:keys [cell cue-chain cue-timing replay params]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
@@ -406,10 +403,9 @@
 (declare render-frames)
 
 (defn generate-frames-by-zone
-  "A cue's frames, {target frame}: items as targets/resolve-item sends them
-   (the cue's own target at its step), the zone stage, the global point
-   effects. Meta :target-step k from steps. With render-ctx's :preset-memo
-   (preset-memo) and :cell, untimed presets' frames come from the memo."
+  "A cue's frames, {target frame}: items as targets/resolve-item sends them (the
+   cue's target at its step), the zone stage, the global point effects; untimed
+   presets' from render-ctx's :preset-memo. Meta :target-step k from steps."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
@@ -522,10 +518,9 @@
          no-room? (assoc :no-room? true))))))
 
 (defn laser-frames
-  "{pid (delay (laser-frame cues @pictures routing pid))} per laser of
-   routing ({} with no cues): the tick's :composed. All lasers share one
-   delayed cue-pictures, so a cue fans out once; a throw rethrows to each.
-   The 2-arity delays its own pictures."
+  "{pid (delay (laser-frame cues @pictures routing pid))} per laser of routing ({} with
+   no cues): the tick's :composed. All lasers share pictures, one delayed cue-pictures
+   (the 2-arity's own), so a cue fans out once; a throw rethrows to each."
   ([cues routing]
    (laser-frames cues (delay (compose/cue-pictures cues routing)) routing))
   ([cues pictures routing]
