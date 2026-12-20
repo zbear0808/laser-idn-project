@@ -913,6 +913,13 @@
       (let [keyed (merge fx (time-keyframes :x-scale 2.0))]
         (is (= 3 (setups-built #(dotimes [_ 3] (play keyed)))))
         (is (= [-1.0 0.0 1.0] (x-of (play keyed))))))
+    (testing "an instance made each tick is set up each time, and never remembered"
+      (let [fresh (effects/made-each-tick fx)
+            ^java.util.Map setups @#'effects/setups]
+        (.clear setups)
+        (is (= 3 (setups-built #(dotimes [_ 3] (play fresh)))))
+        (is (zero? (.size setups)))
+        (is (= [-0.25 0.0 0.25] (x-of (play fresh))))))
     (testing "spatial keyframes are set up once"
       (let [spatial (merge fx (assoc-in (time-keyframes :x-scale 2.0) [:keyframe-modulator :driver] :pos-x))]
         (is (= 1 (setups-built #(dotimes [_ 3] (play spatial)))))))))

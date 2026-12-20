@@ -347,16 +347,24 @@
   (.put setups (InstanceKey. effect-instance)
         (Setup. effect-def nan-key (= :timed (keyframe-kind effect-instance)) params)))
 
+(defn made-each-tick
+  "effect-instance marked as made afresh each tick (its params a value of
+   that tick), so the setup cache, which remembers an instance by identity,
+   sets it up every time without remembering it."
+  [effect-instance]
+  (vary-meta effect-instance assoc ::made-each-tick true))
+
 (defn- setup-params
   [effect-instance effect-def frame-ctx]
-  (let [automated? (automating? effect-instance (:timing-ctx frame-ctx))
-        ^Setup setup (when-not automated? (remembered-setup effect-instance effect-def))
+  (let [uncached? (or (automating? effect-instance (:timing-ctx frame-ctx))
+                      (::made-each-tick (meta effect-instance)))
+        ^Setup setup (when-not uncached? (remembered-setup effect-instance effect-def))
         nan-key (if setup (.-nan-key setup) (nan-param effect-instance))]
     (report-nan-param! effect-instance effect-def nan-key)
     (if (and setup (not (.-timed setup)))
       (.-params setup)
       (let [params (instance-params effect-instance effect-def frame-ctx)]
-        (when-not (or automated? setup)
+        (when-not (or uncached? setup)
           (remember-setup! effect-instance effect-def nan-key params))
         params))))
 
