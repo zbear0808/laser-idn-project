@@ -9,6 +9,7 @@
             [idn-mock.wire :as wire]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.common.timing :as timing]
+            [laser-show.dev-config :as dev-config]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config])
   (:import [java.util Random]))
@@ -160,3 +161,18 @@
     (doseq [gap [90 130 150 180]]
       (let [sent (stream-at! {} (range 0 1500 gap) (constantly lit))]
         (is (= [] (wire/check sent :commands fake-dac/app-commands)) (str gap " ms apart"))))))
+
+(deftest frames-count-for-the-stream-log-only-while-it-is-on-test
+  (let [counter @#'idn-driver/stream-log-counter
+        logging? (dev-config/idn-stream-logging?)]
+    (try
+      (dev-config/set-idn-stream-logging! false)
+      (let [before @counter]
+        (stream-at! {} (at-60-fps 0 5) (constantly lit))
+        (is (= before @counter) "logging off: no frame touches the shared counter"))
+      (dev-config/set-idn-stream-logging! true)
+      (let [before @counter]
+        (stream-at! {} (at-60-fps 0 5) (constantly lit))
+        (is (= (+ before 5) @counter) "logging on: each frame counts"))
+      (finally
+        (dev-config/set-idn-stream-logging! logging?)))))

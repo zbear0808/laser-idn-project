@@ -11,7 +11,8 @@
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.output.fields :as fields])
-  (:import [java.net DatagramSocket InetAddress]))
+  (:import [java.net DatagramPacket DatagramSocket InetAddress]
+           [java.nio ByteBuffer]))
 
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
@@ -21,9 +22,7 @@
 (defn- open
   [{:keys [host port channel-id service-id output-config]}
    {:keys [id scan-rate fps]}]
-  (let [max-samples {true (stream/max-points-per-message output-config true)
-                     false (stream/max-points-per-message output-config false)}
-        packet-buffer (stream/create-packet-buffer)
+  (let [packet-buffer (stream/create-packet-buffer hello/HEADER_SIZE)
         socket (hello/create-udp-socket)]
     {:id id
      :target-host host
@@ -34,8 +33,9 @@
      :fps fps
      :frame-interval-us (stream/frame-duration-us fps)
      :scan-rate scan-rate
-     :max-samples max-samples
+     :encoder (stream/encoder output-config channel-id service-id stream/SERVICE_MODE_GRAPHIC_DISCRETE)
      :packet-buffer packet-buffer
+     :packet (DatagramPacket. (.array ^ByteBuffer packet-buffer) 0 0)
      :socket socket
      :target-address (atom nil)
      :last-address (atom nil)
@@ -69,22 +69,9 @@
   ^long [session frame include-config?]
   (let [n (count frame)]
     (stream/frame-scan-duration-us
-     (min n (long (get (:max-samples session) (boolean include-config?))))
+     (min n (stream/max-samples (:encoder session) include-config?))
      (:scan-rate session)
      (:frame-interval-us session))))
-
-(defn- create-idn-stream-packets
-  [session frame include-config? timestamp-us duration-us]
-  (let [buf (:packet-buffer session)
-        channel-id (:channel-id session)
-        service-id (:service-id session)
-        output-cfg (:output-config session)]
-    [(if include-config?
-       (stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
-                                         :service-id service-id
-                                         :output-config output-cfg)
-       (stream/frame->packet buf frame channel-id timestamp-us duration-us
-                             :output-config output-cfg))]))
 
 (defn- get-next-sequence!
   [session]
@@ -100,37 +87,42 @@
 (def ^:private stream-log-counter (atom 0))
 (def ^:const STREAM_LOG_INTERVAL 300)
 
+(defn- log-send!
+  [session frame length seq-num]
+  (when (zero? (mod (swap! stream-log-counter inc) STREAM_LOG_INTERVAL))
+    (log/debug (format "Streaming [%s:%d svc=%d ch=%d]: frame-points=%d, packets=1, packet-size=%d, seq=%d"
+                       (:target-host session) (:target-port session) (:service-id session)
+                       (:channel-id session) (count frame) length seq-num))))
+
 (defn- send-frame!
   [session frame]
-  (let [{:keys [target-host target-port socket service-id channel-id]} session
+  (let [^ByteBuffer buf (:packet-buffer session)
+        ^DatagramPacket packet (:packet session)
         now-ns (timing/nanotime)
         include-config? (config-due? @(:last-config-ns session) @(:last-send-ns session) now-ns
                                      (:frame-interval-us session))
-        duration-us (wire-duration-us session frame include-config?)
-        idn-packets (create-idn-stream-packets session frame include-config?
-                                               (current-timestamp-us session now-ns) duration-us)
-        packet-count (count idn-packets)
-        log-count (swap! stream-log-counter inc)]
-    
-    (doseq [idn-packet idn-packets]
-      (let [seq-num (get-next-sequence! session)
-            hello-packet (hello/wrap-channel-message idn-packet {:sequence seq-num})]
-        
-        (when (and (dev-config/idn-stream-logging?)
-                   (zero? (mod log-count STREAM_LOG_INTERVAL)))
-          (log/debug (format "Streaming [%s:%d svc=%d ch=%d]: frame-points=%d, packets=%d, packet-size=%d, seq=%d"
-                             target-host target-port service-id channel-id
-                             (count frame) packet-count (alength hello-packet) seq-num)))
-        
-        (hello/send-packet-to socket hello-packet (target-address! session) target-port)))
+        duration-us (wire-duration-us session frame include-config?)]
+    (stream/write-message! buf (:encoder session) frame hello/HEADER_SIZE
+                           (current-timestamp-us session now-ns) duration-us include-config? false false)
+    (let [seq-num (get-next-sequence! session)
+          length (.position buf)]
+      (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 seq-num)
+      (.setLength packet length)
+      (when (dev-config/idn-stream-logging?)
+        (log-send! session frame length seq-num))
+      (hello/send-packet-to (:socket session) packet (target-address! session) (:target-port session)))
     (reset! (:last-send-ns session) now-ns)
     (when include-config?
       (reset! (:last-config-ns session) now-ns))
-    {:transfers packet-count :duration-us duration-us}))
+    {:transfers 1 :duration-us duration-us}))
 
 (defn- on-error
   [session _throwable]
   (reset! (:target-address session) nil))
+
+(defn- datagram
+  ^DatagramPacket [^bytes data]
+  (DatagramPacket. data (alength data)))
 
 (defn- send-close-pair!
   [session socket]
@@ -142,8 +134,8 @@
                                                      {:sequence (get-next-sequence! session)})
             rt-close-packet (hello/create-packet-header hello/CMD_RT_CLOSE 0
                                                         (get-next-sequence! session))]
-        (hello/send-packet-to socket hello-packet address (:target-port session))
-        (hello/send-packet-to socket rt-close-packet address (:target-port session)))
+        (hello/send-packet-to socket (datagram hello-packet) address (:target-port session))
+        (hello/send-packet-to socket (datagram rt-close-packet) address (:target-port session)))
       (catch Exception e
         (log/error "Error sending close packet:" (.getMessage e))))
     (log/debug "No close pair for" (:id session) "- its host was never resolved")))

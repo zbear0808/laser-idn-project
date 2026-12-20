@@ -27,17 +27,24 @@
 (def ^:const CMD_RT_ABORT 0x46)
 (def ^:const CMD_RT_ACKNOWLEDGE 0x47)
 
+(def ^:const HEADER_SIZE
+  "Bytes in an IDN-Hello packet header (Hello §2.1)."
+  4)
+
+(defn put-packet-header!
+  "Write the IDN-Hello packet header into buf's first 4 bytes, leaving its
+   position: command (0x00-0x7F), client-group (0-15), sequence (0-65535)."
+  [^ByteBuffer buf command client-group sequence]
+  (.put buf (int 0) (byte command))
+  (.put buf (int 1) (byte (bit-and client-group 0x0F)))
+  (.putShort buf (int 2) (unchecked-short sequence))
+  buf)
+
 (defn create-packet-header
-  "A 4-byte IDN-Hello packet header: command (0x00-0xFF), client-group
+  "A 4-byte IDN-Hello packet header: command (0x00-0x7F), client-group
    (0-15), sequence (0-65535)."
   [command client-group sequence]
-  (let [flags (bit-and client-group 0x0F)
-        buf (ByteBuffer/allocate 4)]
-    (.order buf ByteOrder/BIG_ENDIAN)
-    (.put buf (byte command))
-    (.put buf (byte flags))
-    (.putShort buf (unchecked-short sequence))
-    (.array buf)))
+  (.array ^ByteBuffer (put-packet-header! (ByteBuffer/allocate HEADER_SIZE) command client-group sequence)))
 
 (defn bytes-to-hex
   "Convert byte array to hex string for debugging"
@@ -53,10 +60,13 @@
    (DatagramSocket. (int port))))
 
 (defn send-packet-to
-  "Sends a byte array as a UDP datagram to an already-resolved address.
-   Use this on hot paths to avoid a DNS lookup per packet."
-  [^DatagramSocket socket ^bytes data ^InetAddress address port]
-  (.send socket (DatagramPacket. data (alength data) address (int port))))
+  "Sends packet, its data and length set, as a UDP datagram to an
+   already-resolved address and port. Use this on hot paths to avoid a DNS
+   lookup per packet; a session reuses one packet for every frame."
+  [^DatagramSocket socket ^DatagramPacket packet ^InetAddress address port]
+  (.setAddress packet address)
+  (.setPort packet (int port))
+  (.send socket packet))
 
 (defn send-packet
   "Sends a byte array as a UDP datagram packet to the specified host and port.
@@ -64,7 +74,7 @@
   ([^DatagramSocket socket ^bytes data ^String host port]
    (send-packet socket data host port nil))
   ([^DatagramSocket socket ^bytes data ^String host port log-fn]
-   (send-packet-to socket data (InetAddress/getByName host) port)
+   (send-packet-to socket (DatagramPacket. data (alength data)) (InetAddress/getByName host) port)
    (when log-fn
      (log-fn data))))
 
