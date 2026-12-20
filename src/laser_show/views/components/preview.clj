@@ -34,6 +34,9 @@
 (def ^:private message-font
   (delay (Font. "System" 14.0)))
 
+(defn- any-points? [f]
+  (pos? (frame/n f)))
+
 (defn- draw-background
   [^GraphicsContext gc ^double width ^double height]
   (.setFill gc Color/BLACK)
@@ -97,7 +100,7 @@
         width (.getWidth canvas)
         height (.getHeight canvas)]
     (draw-background gc width height)
-    (if (pos? (frame/n points))
+    (if (any-points? points)
       (do (draw-lines! gc points width height)
           (draw-dots! gc points width height))
       (draw-message gc width height message))))
@@ -127,13 +130,13 @@
   (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
         preview (when-not stale? (some-> snapshot :preview deref))
         points (cell-points preview {:target target})
-        message (empty-message {:stale? stale? :playing? (boolean (seq (:points preview))) :target-name target-name})
-        drawn [(not-empty points) message width height]
+        message (empty-message {:stale? stale? :playing? (any-points? (:points preview)) :target-name target-name})
+        drawn [(when (any-points? points) points) message width height]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
-      (clock-view/set-accessible-text! canvas (if (seq points) "Laser preview" message)))))
+      (clock-view/set-accessible-text! canvas (if (any-points? points) "Laser preview" message)))))
 
 (def ^:private limit-color
   (Color/rgb 70 70 70))
@@ -158,7 +161,7 @@
       (stroke-area! gc w h limit)
       (doseq [area blocked]
         (stroke-area! gc w h area)))
-    (when (pos? (frame/n points))
+    (when (any-points? points)
       (draw-lines! gc points w h))))
 
 (def ^:const RETURN_FRESH_MS
@@ -189,7 +192,7 @@
                (= :off observation) :off
                (or (not= :returned knowledge) (nil? age) (neg? age)) :unknown
                (>= age (* RETURN_FRESH_MS 1000000)) :stale
-               (seq frame) :frame
+               (any-points? frame) :frame
                (= :recovery source) :empty-retry
                :else :empty)]
     (assoc (thumbnail-looks kind)
