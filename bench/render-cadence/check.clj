@@ -12,4 +12,7 @@
   (assert (= [[0 1] [1 2]] (:marks b)))
   (assert (= [{:wire-ms 2.0 :play-ms 3.0} {:wire-ms 2.0 :play-ms 5.0}] (:samples r)))
   (assert (= 1 (:missed r)))
-  (assert (= [3.0] (:fifo-gaps r))))
+  (assert (= [3.0] (:fifo-gaps r)))
+  (let [mixed (#'probe/report [(assoc a :duration-ns 5000000) b c] [[2 9000000]] 10500000 20000000)]
+    (assert (= [{:wire-ms 2.0 :play-ms 7.0}] (:samples mixed)))
+    (assert (= [1.0] (:fifo-gaps mixed)))))

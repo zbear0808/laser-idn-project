@@ -28,6 +28,18 @@ clj -J-XX:+UseZGC -J-Xmx3g -J-Dlaser-show.log-level=WARN -Sdeps "$refs" -M:"$pla
   (render-cadence.probe/execute!
     (case (System/getenv "CADENCE_RUN")
       "smoke" [[60 499 [:fb3 :fb4] 30 77 8]]
+      "rate-check" [[60000 60 99 [:fb3 :fb4] 30 77 8] [20000 60 1499 [:fb3 :fb4] 30 77 8]]
+      "sweep" (let [done (when-let [f (System/getenv "CADENCE_PRIOR")]
+                           (with-open [r (clojure.java.io/reader f)]
+                             (into #{} (comp (map clojure.edn/read-string)
+                                             (filter #(empty? (:other-busy-jvms %)))
+                                             (map (juxt :rate :n :lead :seed))) (line-seq r))))
+                    cells (vec (concat (for [r [20000 30000 60000] n [100 250 383 500 1000 1500]] [r n 30])
+                                       [[30000 500 25] [30000 1500 25]]))]
+                (cons [30000 60 499 [:fb3 :fb4] 30 77 20]
+                      (for [rep [0 1] [rate n lead] (if (zero? rep) cells (reverse cells))
+                            :when (not (contains? done [rate (dec n) lead (+ 400 rep)]))]
+                        [rate 60 (dec n) [:fb3 :fb4] lead (+ 400 rep) 64])))
       "replacement" [[60 499 [:fb3 :fb4] 30 77 20] [120 499 [:fb3 :fb4] 30 104 120] [60 499 [:fb3 :fb4] 30 104 120]]
       (concat [[120 499 [:fb3 :fb4] 30 77 20]]
               (for [rep (range 4) n (if (even? rep) [499 1499] [1499 499])

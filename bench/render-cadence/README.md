@@ -4,6 +4,8 @@
 
 This tests the app's two buffered output engines, not BEYOND's scheduler. It does **not** compare a USB callback with a timer that writes unconditionally. The engines poll `:buffer-state` in both arms; the drivers estimate how many points are queued. FB3 writes to the mock over USB/IP and FB4 uses its native TCP route to the mock. Both are loopback-only and run simultaneously in one JVM. Only the show render interval changes; the engine's `:fps 60`, the per-projector lead (30 ms) and rate (30,000 points/s) stay fixed.
 
+For more point counts, scan rates, and the comparison with native BEYOND, see the [20-condition table](comparison-table.md) and [measurement boundaries and code traces](native-comparison.md).
+
 ## Results
 
 Times are ms, nearest rank, pooled across **four paired sessions of 120 unique changes** per cell (480 observations/device/size/Hz). Wire is observed on the mock's receive side (FB3: completed transfer); first changed point on playback is inferred from receive time, decoded point index and an ideal 30 kpps FIFO. The FB4 unit does not simulate a hardware FIFO. Startup and the stop tail are excluded from underrun counts. No physical projector, input controller or optical sensor was involved.
