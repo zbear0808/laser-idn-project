@@ -670,8 +670,8 @@
 
 (defmacro at
   "The value resolver r gives at the point x y (doubles) of index idx as a
-   primitive double, unboxed for a number's or a compiled modulator's;
-   x and y are read only when r needs them."
+   primitive double, unboxed for a number's or a compiled modulator's; x and
+   y are read only when r needs them (kernel/number-read, value-read)."
   [r x y idx]
   (let [rs (gensym "r") is (gensym "idx")]
     `(let [~rs ~r ~is (long ~idx)]
@@ -679,7 +679,7 @@
          (.-d ~(with-meta rs {:tag `ConstantNumber}))
          (if (instance? IFn$DDLD ~rs)
            (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (k/number-read ~x) (k/number-read ~y) ~is)
-           (double (~rs (k/number-read ~x) (k/number-read ~y) ~is)))))))
+           (double (~rs (k/value-read ~x) (k/value-read ~y) ~is)))))))
 
 (defn make-param-resolver
   "(fn [x y idx] value) for param-key of params at time-ms and bpm in ctx: a
