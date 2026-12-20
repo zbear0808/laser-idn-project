@@ -6,7 +6,8 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
             [laser-show.idn.output-config :as output-config])
-  (:import [java.nio ByteBuffer ByteOrder]))
+  (:import [clojure.lang IFn Indexed]
+           [java.nio ByteBuffer ByteOrder]))
 
 (def ^:const IDN_PORT
   "The UDP port IDN-Hello and IDN-Stream use."
@@ -153,12 +154,14 @@
     (quot (- MAX_MESSAGE_SIZE overhead) bytes-per-pt)))
 
 (defn create-packet-buffer
-  "Create a pre-allocated ByteBuffer for packet generation.
-   Buffer is sized for the largest message the spec allows.
-   Each streaming engine should have its own buffer."
-  []
-  (doto (ByteBuffer/allocate MAX_PACKET_SIZE)
-    (.order ByteOrder/BIG_ENDIAN)))
+  "Create a pre-allocated ByteBuffer for packet generation, sized for the
+   largest message the spec allows plus headroom bytes ahead of it (0
+   without). Each streaming engine should have its own buffer."
+  ([]
+   (create-packet-buffer 0))
+  ([headroom]
+   (doto (ByteBuffer/allocate (+ MAX_PACKET_SIZE (long headroom)))
+     (.order ByteOrder/BIG_ENDIAN))))
 
 (defn- write-channel-message-header!
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
@@ -190,37 +193,100 @@
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
   (.put buf (unchecked-byte (bit-and duration-us 0xFF))))
 
-(defn- write-point!
-  [^ByteBuffer buf point output-config]
-  (let [{:keys [color-bit-depth xy-bit-depth]} output-config
-        x-out (output-config/normalized->output-xy (double (point t/X)) xy-bit-depth)
-        y-out (output-config/normalized->output-xy (double (point t/Y)) xy-bit-depth)
-        r-out (output-config/normalized->output-color (double (point t/R)) color-bit-depth)
-        g-out (output-config/normalized->output-color (double (point t/G)) color-bit-depth)
-        b-out (output-config/normalized->output-color (double (point t/B)) color-bit-depth)]
-    (if (= xy-bit-depth output-config/BIT_DEPTH_16)
-      (do (.putShort buf (short x-out))
-          (.putShort buf (short y-out)))
-      (do (.put buf (unchecked-byte x-out))
-          (.put buf (unchecked-byte y-out))))
-    (if (= color-bit-depth output-config/BIT_DEPTH_16)
-      (do (.putShort buf (unchecked-short r-out))
-          (.putShort buf (unchecked-short g-out))
-          (.putShort buf (unchecked-short b-out)))
-      (do (.put buf (unchecked-byte r-out))
-          (.put buf (unchecked-byte g-out))
-          (.put buf (unchecked-byte b-out))))
-    (let [raw-bytes (+ (* 2 (output-config/bytes-per-xy output-config))
-                       (* 3 (output-config/bytes-per-color output-config)))
-          padded-bytes (output-config/bytes-per-sample output-config)
-          padding (- padded-bytes raw-bytes)]
-      (dotimes [_ padding]
-        (.put buf (unchecked-byte 0))))))
+(defn- indexed
+  ^Indexed [point]
+  (if (instance? Indexed point)
+    point
+    (let [^IFn f point]
+      [(f t/X) (f t/Y) (f t/R) (f t/G) (f t/B)])))
+
+(defn- write-xy16-c8
+  [^ByteBuffer buf point]
+  (let [p (indexed point)]
+    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/X)))))
+    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/Y)))))
+    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/R)))))
+    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/G)))))
+    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/B)))))
+    (.put buf (byte 0))))
+
+(defn- write-xy16-c16
+  [^ByteBuffer buf point]
+  (let [p (indexed point)]
+    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/X)))))
+    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/Y)))))
+    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/R)))))
+    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/G)))))
+    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/B)))))))
+
+(defn- write-xy8-c8
+  [^ByteBuffer buf point]
+  (let [p (indexed point)]
+    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/X)))))
+    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/Y)))))
+    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/R)))))
+    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/G)))))
+    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/B)))))
+    (.put buf (byte 0))))
+
+(defn- write-xy8-c16
+  [^ByteBuffer buf point]
+  (let [p (indexed point)]
+    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/X)))))
+    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/Y)))))
+    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/R)))))
+    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/G)))))
+    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/B)))))))
+
+(defn point-writer
+  "The fn [buf point] -> buf that puts one point's sample for output-config,
+   padded to bytes-per-sample: 16 bits for a depth of 16, 8 for any other."
+  [{:keys [color-bit-depth xy-bit-depth]}]
+  (if (= xy-bit-depth output-config/BIT_DEPTH_16)
+    (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy16-c16 write-xy16-c8)
+    (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy8-c16 write-xy8-c8)))
+
+(defrecord Encoder
+  [write-point
+   ^long bytes-per-sample
+   padded-tags
+   ^long scwc
+   ^long configured-overhead
+   ^long plain-overhead
+   ^long max-configured
+   ^long max-plain
+   channel-id
+   service-id
+   service-mode])
+
+(defn encoder
+  "How a session's messages are laid out, worked out once: output-config's
+   point writer, sample size, padded tags and limits, and the channel-id
+   (0-63), service-id and service-mode each message names."
+  [output-config channel-id service-id service-mode]
+  (let [[scwc padded-tags] (calculate-scwc (get-tags-for-config output-config))]
+    (->Encoder (point-writer output-config)
+               (output-config/bytes-per-sample output-config)
+               padded-tags
+               scwc
+               (packet-size-with-config 0 padded-tags output-config)
+               (packet-size-without-config 0 output-config)
+               (max-points-per-message output-config true)
+               (max-points-per-message output-config false)
+               channel-id
+               service-id
+               service-mode)))
+
+(defn max-samples
+  "How many samples one of enc's messages holds, with or without the
+   channel configuration."
+  ^long [^Encoder enc include-config?]
+  (if include-config? (.-max-configured enc) (.-max-plain enc)))
 
 (def ^:private last-truncation-warn-ms (atom 0))
 
 (defn- limit-points
-  [frame max-points]
+  [frame ^long max-points]
   (let [point-count (count frame)]
     (if (<= point-count max-points)
       frame
@@ -232,6 +298,35 @@
                     point-count "to" max-points "points."))
         (subvec (vec frame) 0 max-points)))))
 
+(defn write-message!
+  "Clear buf and write frame's IDN-Stream message into it from offset, laid
+   out by enc (encoder), with the channel configuration when include-config?
+   (close? sets its close flag); buf's position ends after it. Points past
+   one message are cut. Times in µs."
+  [^ByteBuffer buf ^Encoder enc frame offset timestamp-us duration-us include-config? close? single-scan?]
+  (let [points (limit-points frame (max-samples enc include-config?))
+        total-size (+ (if include-config? (.-configured-overhead enc) (.-plain-overhead enc))
+                      (* (.-bytes-per-sample enc) (count points)))
+        chunk-flags (if single-scan? 0x01 0x00)]
+    (.clear buf)
+    (.position buf (int offset))
+    (write-channel-message-header! buf total-size (.-channel-id enc)
+                                   CHUNK_TYPE_FRAME_SAMPLES timestamp-us include-config?)
+    (when include-config?
+      (write-channel-config-header! buf (.-scwc enc) (bit-or CFL_ROUTING (if close? CFL_CLOSE 0))
+                                    (.-service-id enc) (.-service-mode enc))
+      (write-service-config-tags! buf (.-padded-tags enc)))
+    (write-frame-chunk-header! buf chunk-flags duration-us)
+    (reduce (.-write-point enc) buf points)
+    buf))
+
+(defn- message-bytes
+  ^bytes [^ByteBuffer buf]
+  (let [result (byte-array (.position buf))]
+    (.position buf 0)
+    (.get buf result)
+    result))
+
 (defn frame->packet-with-config
   "The IDN-Stream message bytes for frame with its channel configuration;
    buf is cleared and written, points past one message cut. channel-id 0-63,
@@ -242,27 +337,8 @@
                                                                      output-config output-config/default-config
                                                                      close? false
                                                                      single-scan? false}}]
-  (let [points (limit-points frame (max-points-per-message output-config true))
-        point-count (count points)
-        tags (get-tags-for-config output-config)
-        [scwc padded-tags] (calculate-scwc tags)
-        total-size (packet-size-with-config point-count padded-tags output-config)
-        cfl-flags (bit-or CFL_ROUTING (if close? CFL_CLOSE 0))
-        chunk-flags (if single-scan? 0x01 0x00)]
-    (.clear buf)
-
-    (write-channel-message-header! buf total-size channel-id
-                                   CHUNK_TYPE_FRAME_SAMPLES timestamp-us true)
-    (write-channel-config-header! buf scwc cfl-flags service-id service-mode)
-    (write-service-config-tags! buf padded-tags)
-    (write-frame-chunk-header! buf chunk-flags duration-us)
-
-    (run! #(write-point! buf % output-config) points)
-
-    (let [result (byte-array total-size)]
-      (.position buf 0)
-      (.get buf result 0 total-size)
-      result)))
+  (message-bytes (write-message! buf (encoder output-config channel-id service-id service-mode)
+                                 frame 0 timestamp-us duration-us true close? single-scan?)))
 
 (defn frame->packet
   "The IDN-Stream message bytes for frame without the channel
@@ -271,23 +347,9 @@
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [output-config single-scan?]
                                                                 :or {output-config output-config/default-config
                                                                      single-scan? false}}]
-  (let [points (limit-points frame (max-points-per-message output-config false))
-        point-count (count points)
-        total-size (packet-size-without-config point-count output-config)
-        chunk-flags (if single-scan? 0x01 0x00)]
-
-    (.clear buf)
-
-    (write-channel-message-header! buf total-size channel-id
-                                   CHUNK_TYPE_FRAME_SAMPLES timestamp-us false)
-    (write-frame-chunk-header! buf chunk-flags duration-us)
-
-    (run! #(write-point! buf % output-config) points)
-
-    (let [result (byte-array total-size)]
-      (.position buf 0)
-      (.get buf result 0 total-size)
-      result)))
+  (message-bytes (write-message! buf (encoder output-config channel-id DEFAULT_SERVICE_ID
+                                              SERVICE_MODE_GRAPHIC_DISCRETE)
+                                 frame 0 timestamp-us duration-us false false single-scan?)))
 
 (defn close-channel-packet
   "Create a packet to close a channel.
