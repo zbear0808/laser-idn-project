@@ -15,7 +15,9 @@
         laser-show.events.core/flush! "AGENTS.md: waits for queued events, in tests and the REPL"
         laser-show.services.show-clock/start! "AGENTS.md: starts the show clock in test mode"
         laser-show.animation.frame/add "Builder's method: callers reach it by interop, (.add b x y r g b)"
-        laser-show.animation.frame/build "Builder's method: callers reach it by interop, (.build b)"}
+        laser-show.animation.frame/build "Builder's method: callers reach it by interop, (.build b)"
+        laser-show.animation.kernel/PointKernel "the interface: effects import it and reify it, by class name"
+        laser-show.animation.kernel/run "PointKernel's method: the runner reaches it by interop, (.run k a base idx)"}
  :staged {"laser-show\\.dmx\\.[a-z-]+/.*" "Art-Net and sACN receive, built before its node: plans/2026-12-09-protocols P3a-4 wires it"
           "laser-show\\.input\\.timecode-hub/.*artnet.*" "Art-Net timecode, fed once the DMX node is: plans/2026-12-09-protocols P3a-9"}
  :keep-public {"laser-show\\.animation\\.types/unit-box" "make-point's :inline expansion calls it"

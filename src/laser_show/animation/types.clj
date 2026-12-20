@@ -112,12 +112,6 @@
   (let [x (double (pt X)) y (double (pt Y))]
     (if (and (<= -1.0 x) (<= x 1.0) (<= -1.0 y) (<= y 1.0)) pt (update-point-xy pt x y))))
 
-(defn update-point-rgb
- "pt with r, g, b clamped to 0..1, its position kept, boxing nothing but
-  its new numbers."
- [pt ^double new-r ^double new-g ^double new-b]
- [(pt X) (pt Y) (unit-box new-r) (unit-box new-g) (unit-box new-b)])
-
 (defn make-frame
   "Create a LaserFrame (vector of points) from a sequence of points."
   [points]
