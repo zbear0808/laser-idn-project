@@ -101,10 +101,10 @@
             (compare (pr-str a) (pr-str b))))))))
 
 (defn- follows-mtc? [cue]
-  (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
+  (and (= :mtc (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
 
 (defn- follows-djlink? [cue]
-  (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))
+  (and (= :djlink (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
 
 (defn- chased? [cue]
   (or (follows-mtc? cue) (follows-djlink? cue)))
