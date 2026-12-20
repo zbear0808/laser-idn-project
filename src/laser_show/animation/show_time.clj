@@ -718,10 +718,9 @@
     (.notifyAll ^Object monitor)))
 
 (def frame-signal
-  "What an engine paces itself by: :tick (the newest tick's number), :running?,
-   :await [seen deadline-ns keep-waiting?] (await-tick: a newer tick, a clock
-   started or stopped, the deadline, or :wake! once keep-waiting? is false
-   ends it) and :wake! (every await re-checks keep-waiting?)."
+  "What an engine paces itself by: :tick (the newest tick's number), :running?, :wake!, and
+   :await [seen deadline-ns keep-waiting?], which returns at a newer tick, a clock start or stop,
+   the deadline, or a :wake! once keep-waiting? is false."
   {:tick (fn [] (newest-tick))
    :running? (fn [] @!clock-running?)
    :await (fn [seen deadline-ns keep-waiting?] (await-tick seen deadline-ns keep-waiting?))

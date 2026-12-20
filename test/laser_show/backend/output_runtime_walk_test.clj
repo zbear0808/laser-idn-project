@@ -2,9 +2,8 @@
   "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits,
    failing or blocking opens, sends and closes, drain! on an interrupted thread, clock pauses) through
    the real output runtime, to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
-   rd/violations after each settle, the status every millisecond (inv 9), and that a stop ends a
-   wait for a tick before its deadline (inv 10).
-   OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+   rd/violations after each settle, the status every millisecond (inv 9), and that a stop ends a wait
+   for a tick before its deadline (inv 10). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
