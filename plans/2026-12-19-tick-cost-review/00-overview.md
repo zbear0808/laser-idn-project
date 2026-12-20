@@ -1,12 +1,38 @@
 # The tick-cost review: where a 200-laser tick's time goes, and what to cut
 
-**Status:** Review (2026-12-19)   **Last verified against:** 7dd33844
+**Status:** Review (2026-12-19)   **Last verified against:** 570aca3c
 
 Seven read-only reviewers, one per part of the tick (brief: [`brief-review.md`](brief-review.md)), on the 200-laser stress scenario at master `48f07a97`, starting from the profiles in the brief and the last review ([`../2026-12-18-stress-200/00-overview.md`](../2026-12-18-stress-200/00-overview.md)). Fresh reviewers checked every High finding against the code; their verdicts close each area file. The GC and live numbers in § Measured were run after the reports by the one agent alone on the machine; every other gain is *unverified* arithmetic on the profiles.
 
 ## Start here
 
-The tick is 23.2 ms of CPU at 200 lasers (stage probe, one thread, G1), and three cuts that need no owner decision take about 12 ms of it: the IDN packet writers (04 P1, about 7–8 ms on the engine threads), a per-item preset memo (01 F1, about 4.1 ms and 18.7 MB a tick off the show clock), and the rotation trig hoist (02 F1, about 0.85 ms). Next after those is the sanitize fast path (05 F1, about 2–2.7 ms), which is the safety stage. Separately, the app's shipped garbage collector, ZGC, measured worse than G1 on every number at 200 lasers, and live it missed 60 Hz (D1). Reply to § Decisions, then this becomes one plan per phase.
+The owner approved every ★ (2026-12-19). Phases 1–3a landed from `tick-cost/integration`:
+- D1: the app ships G1 with compact object headers.
+- 01 F1 F5, 02 F1 F2 F3, 03 F1 F4 F5, 04 P1–P4, 05 F1 F3 F4 (the safety stage, through its full gate) and 06 F1 F2 F5.
+- D3's `:reads-time?` flag.
+
+Measured alone on an M1 against `06ef2524`, at 200 lasers:
+
+| Stage probe | Before | After |
+|---|---|---|
+| All of it, one tick | 24.3–24.6 ms | 7.7–8.0 ms |
+| Show clock tick | 8.5–8.6 ms | 3.6–3.7 ms |
+| Sanitize | 3.7–3.8 ms | 1.3 ms |
+| Packet | 11.3–11.5 ms | 2.1 ms |
+
+Live, the process went from 3.4 to 1.3–1.6 cores, and tick to send from 6.3 to 2.2–2.4 ms. The scorecard's 10-laser stress tick went from 1.70 to 0.77 MB.
+
+Next is Phase 3b, which needs its own plan:
+- D4: frame accessors, then point kernels (02 F5, 07 M2), then the packed frame (07 L1).
+- D3's static chain cache (01 F3), which reads `:reads-time?`.
+- The identity shortcuts (02 F6, 07 Q1). These need the owner's yes, because they run on the calibration path in the safety stage.
+
+Left open:
+- 05 F3(b): normalize a real zone once a frame. Today only the default zone skips the rebuild; doing it for every zone needs a trusted-zone apply step.
+- 06 F3 (D5): virtual threads. Re-measure first.
+- 06 F4: the parallel wake.
+- 04 P5: the cost of the UDP send itself.
+- A dev-only issue: reloading `idn/stream.clj` in the REPL breaks an open session's `Encoder` hint until the laser reopens.
 
 ## Measured after the reports (Apple M1, 8 cores, alone, master `48f07a97`)
 
