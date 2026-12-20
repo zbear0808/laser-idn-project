@@ -209,9 +209,7 @@
 (defn tick!
   "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen] unless
    E-STOP is on, then dispatch the step's reports, vibe mode's and the status. now-ms is ms
-   since the first tick after a reset; wall-ms the tick's one wall clock. The render keeps
-   untimed presets' frames (frame-service/preset-memo) in show time's runtime as :preset-frames,
-   never in the snapshot."
+   since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
    (let [state (state/get-raw-state)
