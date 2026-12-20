@@ -308,9 +308,7 @@
                       effects/resolve-params-global (fn
                                                       ([raw time-ms bpm] (global raw time-ms bpm nil))
                                                       ([raw time-ms bpm c] (global raw time-ms bpm c)))]
-          (when-let [xf (effects/make-effect-transducer {:effect-id effect-id :enabled? true :params params}
-                                                        {:point-count (count frame) :timing-ctx ctx})]
-            (into [] xf frame)))
+          (effects/apply-effect-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
         (finally (output-errors/clear!)))
       @read)))
 

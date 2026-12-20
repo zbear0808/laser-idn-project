@@ -2,34 +2,29 @@
   "The maths of projection geometry over -1..1: Lens's radial map, Scanner
    Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a homography
    when convex), and subdivide, which adds points along long lit lines. The
-   ! fns move an io double[2] in place, point-xf runs one per point, and
+   ! fns move an io double[2] in place, point-kernel runs one per point, and
    mesh-plan caches a mesh's plan. No registry: effects and routing share it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
-  (:import [clojure.lang IFn$OLO]))
+  (:import [laser_show.animation.effects PointKernel]
+           [clojure.lang IFn$OLO]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn point-xf
-  "A transducer moving each point by (move! io idx), io a double[2] holding
-   its x, y in and out and idx its index; clamp? as t/update-point-xy. Per
-   point it allocates only the new point."
+(defn point-kernel
+  "A PointKernel moving each point by (move! io idx), io a double[2] holding
+   its x, y in and out and idx its index; clamp? as t/update-point-xy."
   [move! clamp?]
-  (fn [rf]
-    (let [io (double-array 2)
-          i (long-array 1)]
-      (fn
-        ([] (rf))
-        ([result] (rf result))
-        ([result pt]
-         (let [idx (aget i 0)]
-           (aset i 0 (unchecked-inc idx))
-           (aset io 0 (double (pt t/X)))
-           (aset io 1 (double (pt t/Y)))
-           (.invokePrim ^IFn$OLO move! io idx)
-           (rf result (t/update-point-xy pt (aget io 0) (aget io 1) clamp?))))))))
+  (let [io (double-array 2)]
+    (reify PointKernel
+      (run [_ a base idx]
+        (aset io 0 (aget a base))
+        (aset io 1 (aget a (inc base)))
+        (.invokePrim ^IFn$OLO move! io idx)
+        (effects/set-xy! a base (effects/bound-xy (aget io 0) clamp?) (effects/bound-xy (aget io 1) clamp?))))))
 
 (defn- xy-of
   [move! x y]

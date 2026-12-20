@@ -45,13 +45,12 @@
 
 (defn- run-effect
   [effect-id params]
-  (let [{:keys [apply-transducer]} (effects/get-effect effect-id)
-        merged (effects/merge-with-defaults effect-id params)
+  (let [merged (effects/merge-with-defaults effect-id params)
         ctx {:point-count (count test-frame)
              :timing-ctx (cue-timing/get-cue-timing-context
                           {:accumulated-beats (/ (* time-ms bpm) 60000.0) :accumulated-ms time-ms :phase-offset 0.0}
                           bpm)}]
-    (into [] (apply-transducer time-ms bpm merged ctx) test-frame)))
+    (points/run-factory (effects/get-effect effect-id) merged test-frame {:time-ms time-ms :bpm bpm} ctx)))
 
 (defn- candidate-values
   [{:keys [type default min max choices]}]

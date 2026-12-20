@@ -25,7 +25,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.timeline.playback :as playback]))
+            [laser-show.timeline.playback :as playback])
+  (:import [laser_show.animation.effects PointKernel]))
 
 (defn setup-test-state
   "Set up test state before each test"
@@ -471,10 +472,11 @@
     (is (zero? @ex-count) "Idle frames should not build exceptions")))
 
 (def ^:private failing-calibration-effects
-  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: corner pin failed" {})))))}
-   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters []
-    :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
+  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base _idx] (throw (ex-info "test: corner pin failed" {})))))}
+   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
 
 (deftest failing-calibration-effect-skips-only-itself-test
   (run! effects/register-effect! failing-calibration-effects)

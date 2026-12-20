@@ -4,7 +4,7 @@
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.effects ConstantNumber]))
+  (:import [laser_show.animation.effects ConstantNumber PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -29,51 +29,42 @@
                    (Math/min min-y y) (Math/max max-y y)))
           [(* 0.5 (+ min-x max-x)) (* 0.5 (+ min-y max-y))])))))
 
-(defn- scale-around-content-xf
-  [get-x-scale get-y-scale clamp?]
-  (fn [rf]
-    (let [points (volatile! (transient []))]
-      (fn
-        ([] (rf))
-        ([result]
-         (let [frame (persistent! @points)
-               [cx cy] (content-center frame)
-               cx (double cx)
-               cy (double cy)]
-           (vreset! points (transient []))
-           (rf (let [n (count frame)]
-                 (loop [idx 0 acc result]
-                   (if (< idx n)
-                     (let [pt (nth frame idx)
-                           px (double (pt t/X))
-                           py (double (pt t/Y))
-                           x-scale (effects/at get-x-scale px py idx)
-                           y-scale (effects/at get-y-scale px py idx)
-                           acc (rf acc (t/update-point-xy pt
-                                                          (+ cx (* (- px cx) x-scale))
-                                                          (+ cy (* (- py cy) y-scale))
-                                                          clamp?))]
-                       (if (reduced? acc) @acc (recur (inc idx) acc)))
-                     acc))))))
-        ([result point]
-         (vswap! points conj! point)
-         result)))))
+(defn- scale-around
+  [get-x-scale get-y-scale [cx cy] clamp?]
+  (let [cx (double cx)
+        cy (double cy)]
+    (reify PointKernel
+      (run [_ a base idx]
+        (let [px (aget a base)
+              py (aget a (inc base))
+              x-scale (effects/at get-x-scale px py idx)
+              y-scale (effects/at get-y-scale px py idx)]
+          (effects/set-xy! a base
+                           (effects/bound-xy (+ cx (* (- px cx) x-scale)) clamp?)
+                           (effects/bound-xy (+ cy (* (- py cy) y-scale)) clamp?)))))))
 
-(defn- scale-xf [time-ms bpm params ctx]
+(defn- scale-around-content
+  [get-x-scale get-y-scale clamp?]
+  (fn [frame]
+    (effects/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy)))
+
+(defn- scale-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
         get-y-scale (if (true? (:uniform? params))
                       get-x-scale
                       (effects/make-param-resolver :y-scale params time-ms bpm ctx))]
     (if (true? (:smart? params))
-      (scale-around-content-xf get-x-scale get-y-scale clamp?)
-      (effects/map-points
-       (fn [^long idx pt]
-         (let [px (double (pt t/X))
-               py (double (pt t/Y))
-               x-scale (effects/at get-x-scale px py idx)
-               y-scale (effects/at get-y-scale px py idx)]
-           (t/update-point-xy pt (* px x-scale) (* py y-scale) clamp?)))))))
+      (scale-around-content get-x-scale get-y-scale clamp?)
+      (reify PointKernel
+        (run [_ a base idx]
+          (let [px (aget a base)
+                py (aget a (inc base))
+                x-scale (effects/at get-x-scale px py idx)
+                y-scale (effects/at get-y-scale px py idx)]
+            (effects/set-xy! a base
+                             (effects/bound-xy (* px x-scale) clamp?)
+                             (effects/bound-xy (* py y-scale) clamp?))))))))
 
 (effects/register-effect!
  {:id :scale
@@ -86,21 +77,20 @@
                {:key :uniform? :label "Uniform Scale" :type :boolean :default false}
                {:key :smart? :label "Smart Scale" :type :boolean :default false}]
   :ui-hints {:renderer :scale-2d}
-  :apply-transducer scale-xf})
+  :touches :xy
+  :point-kernel scale-kernel})
 
-(defn- translate-xf [time-ms bpm params ctx]
+(defn- translate-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-x (effects/make-param-resolver :x params time-ms bpm ctx)
         get-y (effects/make-param-resolver :y params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [px (double (pt t/X))
-             py (double (pt t/Y))
-             dx (effects/at get-x px py idx)
-             dy (effects/at get-y px py idx)]
-         (t/update-point-xy pt
-                            (+ px dx)
-                             (+ py dy) clamp?))))))
+    (reify PointKernel
+      (run [_ a base idx]
+        (let [px (aget a base)
+              py (aget a (inc base))
+              dx (effects/at get-x px py idx)
+              dy (effects/at get-y px py idx)]
+          (effects/set-xy! a base (effects/bound-xy (+ px dx) clamp?) (effects/bound-xy (+ py dy) clamp?)))))))
 
 (effects/register-effect!
  {:id :translate
@@ -111,33 +101,34 @@
   :parameters [{:key :x :label "X" :type :float :default 0.0 :min -2.0 :max 2.0}
                {:key :y :label "Y" :type :float :default 0.0 :min -2.0 :max 2.0}]
   :ui-hints {:renderer :spatial-2d}
-  :apply-transducer translate-xf})
+  :touches :xy
+  :point-kernel translate-kernel})
 
-(defn- rotation-xf [time-ms bpm params ctx]
+(defn- rotation-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-angle (effects/make-param-resolver :angle params time-ms bpm ctx)]
     (if (instance? ConstantNumber get-angle)
       (let [radians (Math/toRadians (.-d ^ConstantNumber get-angle))
             cos-a (Math/cos radians)
             sin-a (Math/sin radians)]
-        (effects/map-points
-         (fn [^long _idx pt]
-           (let [x (double (pt t/X))
-                 y (double (pt t/Y))]
-             (t/update-point-xy pt
-                                (- (* x cos-a) (* y sin-a))
-                                (+ (* x sin-a) (* y cos-a)) clamp?)))))
-      (effects/map-points
-       (fn [^long idx pt]
-         (let [x (double (pt t/X))
-               y (double (pt t/Y))
-               angle (effects/at get-angle x y idx)
-               radians (Math/toRadians angle)
-               cos-a (Math/cos radians)
-               sin-a (Math/sin radians)]
-           (t/update-point-xy pt
-                              (- (* x cos-a) (* y sin-a))
-                              (+ (* x sin-a) (* y cos-a)) clamp?)))))))
+        (reify PointKernel
+          (run [_ a base _]
+            (let [x (aget a base)
+                  y (aget a (inc base))]
+              (effects/set-xy! a base
+                               (effects/bound-xy (- (* x cos-a) (* y sin-a)) clamp?)
+                               (effects/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?))))))
+      (reify PointKernel
+        (run [_ a base idx]
+          (let [x (aget a base)
+                y (aget a (inc base))
+                angle (effects/at get-angle x y idx)
+                radians (Math/toRadians angle)
+                cos-a (Math/cos radians)
+                sin-a (Math/sin radians)]
+            (effects/set-xy! a base
+                             (effects/bound-xy (- (* x cos-a) (* y sin-a)) clamp?)
+                             (effects/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?))))))))
 
 (effects/register-effect!
  {:id :rotation
@@ -147,7 +138,8 @@
   :category :shape
   :parameters [{:key :angle :label "Angle (degrees)" :type :float :default 0.0 :min -360.0 :max 360.0}]
   :ui-hints {:renderer :rotation-dial}
-  :apply-transducer rotation-xf})
+  :touches :xy
+  :point-kernel rotation-kernel})
 
 (def corner-pin-identity
   "The corner pin's corners when it moves nothing: each at its corner of
@@ -171,20 +163,24 @@
                                       (aget ^doubles identity-corners k))))
     c))
 
-(defn- constant-pin-xf
+(defn- at-rest
+  [clamp?]
+  (when clamp? effects/clamp-xy-kernel))
+
+(defn- constant-pin-kernel
   [^doubles c clamp?]
   (cond
-    (java.util.Arrays/equals c ^doubles identity-corners) (if clamp? (map t/clamp-point-xy) identity)
+    (java.util.Arrays/equals c ^doubles identity-corners) (at-rest clamp?)
     (warp/convex-corners? c) (let [h (warp/solve-homography! c (double-array 8))]
-                               (warp/point-xf (fn [io ^long _] (warp/apply-homography! c h io)) clamp?))
-    :else (warp/point-xf (fn [io ^long _] (warp/apply-bilinear! c io)) clamp?)))
+                               (warp/point-kernel (fn [io ^long _] (warp/apply-homography! c h io)) clamp?))
+    :else (warp/point-kernel (fn [io ^long _] (warp/apply-bilinear! c io)) clamp?)))
 
-(defn- per-point-pin-xf
+(defn- per-point-pin-kernel
   [resolvers clamp?]
   (let [c (double-array 8)
         h (double-array 8)
         homography? (boolean-array 1)]
-    (warp/point-xf (fn [^doubles io ^long idx]
+    (warp/point-kernel (fn [^doubles io ^long idx]
                      (let [x (aget io 0) y (aget io 1)]
                        (dotimes [k 8] (aset c k (effects/at (nth resolvers k) x y idx))))
                      (when (zero? idx)
@@ -194,13 +190,13 @@
                        (warp/apply-bilinear! c io)))
                    clamp?)))
 
-(defn- corner-pin-xf
+(defn- corner-pin-kernel
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolvers (mapv #(effects/make-param-resolver % params time-ms bpm ctx) warp/corner-keys)]
     (if (every? #(instance? ConstantNumber %) resolvers)
-      (constant-pin-xf (held-corners resolvers) clamp?)
-      (per-point-pin-xf resolvers clamp?))))
+      (constant-pin-kernel (held-corners resolvers) clamp?)
+      (per-point-pin-kernel resolvers clamp?))))
 
 (effects/register-effect!
  {:id :corner-pin
@@ -217,7 +213,8 @@
                {:key :br-x :label "Bottom-Right X" :type :float :default (:br-x corner-pin-identity) :min (- corner-limit) :max corner-limit}
                {:key :br-y :label "Bottom-Right Y" :type :float :default (:br-y corner-pin-identity) :min (- corner-limit) :max corner-limit}]
   :ui-hints {:renderer :corner-pin-2d}
-  :apply-transducer corner-pin-xf})
+  :touches :xy
+  :point-kernel corner-pin-kernel})
 
 (defn bent-x
   "Where Bend at squareness puts a point at x (field units): x + (squareness/2)·x·(1 - x²),
@@ -231,20 +228,22 @@
   ^double [^double x ^double y ^double amount]
   (+ y (* amount (- 1.0 (* x x)))))
 
-(defn- bend-xf
+(defn- bend-kernel
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)
         get-squareness (effects/make-param-resolver :squareness params time-ms bpm ctx)]
     (if (and (effects/constant-zero? get-amount) (effects/constant-zero? get-squareness))
-      (if clamp? (map t/clamp-point-xy) identity)
-      (effects/map-points
-       (fn [^long idx pt]
-         (let [x (double (pt t/X))
-               y (double (pt t/Y))
-               amount (effects/at get-amount x y idx)
-               squareness (effects/at get-squareness x y idx)]
-           (t/update-point-xy pt (bent-x x squareness) (bent-y x y amount) clamp?)))))))
+      (at-rest clamp?)
+      (reify PointKernel
+        (run [_ a base idx]
+          (let [x (aget a base)
+                y (aget a (inc base))
+                amount (effects/at get-amount x y idx)
+                squareness (effects/at get-squareness x y idx)]
+            (effects/set-xy! a base
+                             (effects/bound-xy (bent-x x squareness) clamp?)
+                             (effects/bound-xy (bent-y x y amount) clamp?))))))))
 
 (effects/register-effect!
  {:id :bend
@@ -255,7 +254,8 @@
   :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
                {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
   :ui-hints {:renderer :bend-2d}
-  :apply-transducer bend-xf})
+  :touches :xy
+  :point-kernel bend-kernel})
 
 (def ^:private reveal-params
   [{:key :start :label "Start" :type :float :default 0.0 :min 0.0 :max 1.0}
@@ -411,7 +411,13 @@
   [pt]
   (if (t/blanked? pt) pt [(pt t/X) (pt t/Y) 0.0 0.0 0.0]))
 
-(defn- reveal-xf
+(def ^:private blank-lit-kernel
+  (reify PointKernel
+    (run [_ a base _]
+      (when-not (effects/blanked-rgb? (aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4)))
+        (effects/set-rgb! a base 0.0 0.0 0.0)))))
+
+(defn- reveal-op
   [time-ms bpm params ctx]
   (let [params (effects/resolve-params-global params time-ms bpm ctx)
         start (param-in reveal-params params :start)
@@ -419,21 +425,12 @@
         offset (param-in reveal-params params :offset)
         along (if (= :stroke (:along params)) :stroke :frame)]
     (cond
-      (and (<= start 0.0) (>= end 1.0)) identity
-      (<= end start) (map blank-lit)
+      (and (<= start 0.0) (>= end 1.0)) nil
+      (<= end start) blank-lit-kernel
       :else
       (let [window (window-pieces start end offset)]
-        (fn [rf]
-          (let [points (volatile! (transient []))]
-            (fn
-              ([] (rf))
-              ([result]
-               (let [frame (persistent! @points)]
-                 (vreset! points (transient []))
-                 (rf (reduce rf result (if (pos? (count frame)) (reveal frame window along) frame)))))
-              ([result point]
-               (vswap! points conj! point)
-               result))))))))
+        (fn [frame]
+          (if (pos? (count frame)) (reveal frame window along) frame))))))
 
 (effects/register-effect!
  {:id :reveal
@@ -441,7 +438,8 @@
   :name "Reveal"
   :category :shape
   :parameters reveal-params
-  :apply-transducer reveal-xf})
+  :touches :rgb
+  :frame-op reveal-op})
 
 (def ^:private clip-params
   [{:key :x-min :label "X Min" :type :float :default -1.0 :min -2.0 :max 2.0}
@@ -524,16 +522,17 @@
              (rf result q)
              (clip-lit rf result box seg outside? p q))))))))
 
-(defn- clip-xf
+(defn- clip-op
   [time-ms bpm params ctx]
   (let [params (effects/resolve-params-global params time-ms bpm ctx)
         box (double-array (map #(param-in clip-params params %) [:x-min :x-max :y-min :y-max]))
         outside? (= :outside (:mode params))
         none? (or (> (aget box 0) (aget box 1)) (> (aget box 2) (aget box 3)))]
     (cond
-      (and none? outside?) identity
-      none? (map blank-lit)
-      :else (clip-points box outside?))))
+      (and none? outside?) nil
+      none? blank-lit-kernel
+      :else (let [xf (clip-points box outside?)]
+              (fn [frame] (into [] xf frame))))))
 
 (effects/register-effect!
  {:id :clip
@@ -542,4 +541,5 @@
   :category :shape
   :parameters clip-params
   :ui-hints {:renderer :clip-2d}
-  :apply-transducer clip-xf})
+  :touches :rgb
+  :frame-op clip-op})

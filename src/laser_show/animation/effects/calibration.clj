@@ -6,9 +6,9 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
-            [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
-            [laser-show.common.util :as u]))
+            [laser-show.common.util :as u])
+  (:import [laser_show.animation.effects PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -39,20 +39,17 @@
       (swap! !lut-cache #(into [[curves luts]] (take (dec lut-cache-size)) %))
       luts)))
 
-(defn- rgb-curves-xf
+(defn- rgb-curves-kernel
   [time-ms bpm params ctx]
   (let [{r-points :r-curve-points g-points :g-curve-points b-points :b-curve-points}
         (effects/resolve-params-global params time-ms bpm ctx)]
-    (if (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
-      identity
+    (when-not (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
-        (map (fn [pt]
-               (if (t/blanked? pt)
-                 pt
-                 [(pt t/X) (pt t/Y)
-                  (curve-value r-lut (double (pt t/R)))
-                  (curve-value g-lut (double (pt t/G)))
-                  (curve-value b-lut (double (pt t/B)))])))))))
+        (reify PointKernel
+          (run [_ a base _]
+            (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
+              (when-not (effects/blanked-rgb? r g b)
+                (effects/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b))))))))))
 
 (effects/register-effect!
  {:id :rgb-curves
@@ -63,21 +60,29 @@
   :parameters [{:key :r-curve-points :label "Red Curve" :type :curve-points :default curves/identity-points}
                {:key :g-curve-points :label "Green Curve" :type :curve-points :default curves/identity-points}
                {:key :b-curve-points :label "Blue Curve" :type :curve-points :default curves/identity-points}]
-  :apply-transducer rgb-curves-xf})
+  :touches :rgb
+  :point-kernel rgb-curves-kernel})
 
-(defn- axis-transform-xf [time-ms bpm params ctx]
- (let [clamp? (effects/clamp-after? ctx)
-       resolved (effects/resolve-params-global params time-ms bpm ctx)
-       mirror-x? (:mirror-x? resolved)
-       mirror-y? (:mirror-y? resolved)
-       swap-axes? (:swap-axes? resolved)]
-   (map (fn [pt]
-          (let [x (double (pt t/X)) y (double (pt t/Y))
+(defn- at-rest
+  [clamp?]
+  (when clamp? effects/clamp-xy-kernel))
+
+(defn- axis-transform-kernel [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        resolved (effects/resolve-params-global params time-ms bpm ctx)
+        mirror-x? (:mirror-x? resolved)
+        mirror-y? (:mirror-y? resolved)
+        swap-axes? (:swap-axes? resolved)]
+    (if (or mirror-x? mirror-y? swap-axes?)
+      (reify PointKernel
+        (run [_ a base _]
+          (let [x (aget a base) y (aget a (inc base))
                 x' (if mirror-x? (- x) x)
                 y' (if mirror-y? (- y) y)
                 final-x (if swap-axes? y' x')
                 final-y (if swap-axes? x' y')]
-            (t/update-point-xy pt final-x final-y clamp?))))))
+            (effects/set-xy! a base (effects/bound-xy final-x clamp?) (effects/bound-xy final-y clamp?)))))
+      (at-rest clamp?))))
 
 (effects/register-effect!
  {:id :axis-transform
@@ -88,20 +93,19 @@
   :parameters [{:key :mirror-x? :label "Mirror X" :type :bool :default false}
                {:key :mirror-y? :label "Mirror Y" :type :bool :default false}
                {:key :swap-axes? :label "Swap Axes" :type :bool :default false}]
-  :apply-transducer axis-transform-xf})
-
-(defn- at-rest
-  [clamp?]
-  (if clamp? (map t/clamp-point-xy) identity))
+  :touches :xy
+  :point-kernel axis-transform-kernel})
 
 (defn- warped
   [clamp? move!]
-  (comp (warp/subdivide warp/max-step) (warp/point-xf move! clamp?)))
+  (let [subdivide (warp/subdivide warp/max-step)]
+    (fn [frame]
+      (effects/run-kernel (into [] subdivide frame) (warp/point-kernel move! clamp?) :xy))))
 
 (def ^:private ^:const lens-limit
   0.15)
 
-(defn- lens-xf
+(defn- lens-op
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         k (cue-timing/finite-in (:amount (effects/resolve-params-global params time-ms bpm ctx)) (- lens-limit) lens-limit 0.0)]
@@ -116,7 +120,8 @@
   :name "Lens"
   :category :calibration
   :parameters [{:key :amount :label "Barrel ↔ Pincushion" :type :float :default 0.0 :min (- lens-limit) :max lens-limit}]
-  :apply-transducer lens-xf})
+  :touches :xy
+  :frame-op lens-op})
 
 (def ^:private ^:const term-limit
   0.3)
@@ -127,7 +132,7 @@
    :linearity-x "Linearity X" :linearity-y "Linearity Y"
    :shear-x "Shear X" :shear-y "Shear Y"})
 
-(defn- scanner-geometry-xf
+(defn- scanner-geometry-op
   [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolved (effects/resolve-params-global params time-ms bpm ctx)
@@ -144,9 +149,10 @@
   :category :calibration
   :parameters (mapv (fn [k] {:key k :label (term-labels k) :type :float :default 0.0 :min (- term-limit) :max term-limit})
                     warp/scanner-terms)
-  :apply-transducer scanner-geometry-xf})
+  :touches :xy
+  :frame-op scanner-geometry-op})
 
-(defn- grid-warp-xf
+(defn- grid-warp-op
   [_time-ms _bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
     (if-let [plan (warp/mesh-plan (:mesh params))]
@@ -161,4 +167,5 @@
   :category :calibration
   :ui-hints {:renderer :grid-warp-2d}
   :parameters [{:key :mesh :label "Mesh" :type :mesh :default warp/default-mesh :modulatable? false}]
-  :apply-transducer grid-warp-xf})
+  :touches :xy
+  :frame-op grid-warp-op})
