@@ -1,0 +1,25 @@
+Reflection warning, cljfx/coerce.clj:89:16 - call to javafx.scene.image.Image ctor can't be resolved.
+2026-12-19 16:36:24.565 java[64264:36881264] CVDisplayLinkCreateWithActiveCGDisplays error: -6661
+2026-12-19 16:36:24.565 java[64264:36881264] CVDisplayLinkSetCurrentCGDisplay error: -6661
+2026-12-19 16:36:24.565 java[64264:36881264] CVDisplayLinkSetOutputCallback error: -6661
+2026-12-19 16:36:24.565 java[64264:36881264] CVDisplayLinkStart error: -6661
+Selected 1 of 11 tests matching "stage-times-at-200-lasers-test". Log: test-results/logs/20261219-163621-870.log
+Machine: Mac OS X aarch64, 8 cores, load 3.4, Java 25.0.5.0.3, no other busy JVM
+
+Running tests in #{"test/laser_show"}
+stress, stage probe on one thread: 200 lasers, each its own group and item, 500-point circles turned by a sine (Mac OS X aarch64, 8 cores, load 2.7, Java 25.0.5.0.3, no other busy JVM)
+  the show clock's tick        median   8.20 ms  p95  14.21  p99  14.67  max  15.93  mean   8.79
+  every laser's frame          median   0.61 ms  p95   0.66  p99   0.71  max   0.81  mean   0.61
+  every laser's sanitize       median   3.66 ms  p95   3.85  p99   3.98  max   4.06  mean   3.68
+  every laser's IDN packet     median  10.67 ms  p95  11.14  p99  11.56  max  18.10  mean  10.77
+  all of it, one tick          median  23.16 ms  p95  29.18  p99  30.24  max  35.55  mean  23.86
+  the tick is 49% of the 16.67 ms budget; the engines' share is 14.93 ms of CPU a tick (74.7 µs a laser), 1.87 ms spread over 8 cores
+  medians by laser count:
+     50 lasers: tick   2.45 ms, frames   0.18, sanitize   0.91, packet   2.73, all   6.28
+    100 lasers: tick   4.22 ms, frames   0.32, sanitize   1.78, packet   5.27, all  11.59
+    200 lasers: tick   8.20 ms, frames   0.61, sanitize   3.66, packet  10.67, all  23.16
+
+Ran 1 tests containing 4 assertions.
+0 failures, 0 errors.
+Slowest:  38.92s laser-show.perf.stress-test/stage-times-at-200-lasers-test
+Log: test-results/logs/20261219-163621-870.log  Times: test-results/test-times.tsv
