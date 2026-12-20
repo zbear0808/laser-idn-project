@@ -370,22 +370,29 @@
     (binding [*out* w
               *print-namespace-maps* false]
       (println ";; {group [cases hash]} of every effect, chain and calibration chain's output bits (laser-show.animation.effects-bits-test).")
-      (pprint/pprint {:effects (bits-group-hashes (bits-case-digests))
+      (pprint/pprint {:arch (System/getProperty "os.arch")
+                      :effects (bits-group-hashes (bits-case-digests))
                       :calibration (bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))}))))
 
 (defn- bits-golden []
   (edn/read-string (slurp (io/resource "laser_show/animation/effects_bits.edn"))))
 
 (defn- bits-compare
-  [golden now]
-  (is (= (set (keys golden)) (set (keys now))) "the same groups")
-  (doseq [[group v] golden]
-    (is (= v (get now group)) (str (pr-str group) " comes out otherwise than recorded"))))
+  [k now]
+  (let [{:keys [arch] :as golden} (bits-golden)]
+    (if (= arch (System/getProperty "os.arch"))
+      (let [golden (get golden k)
+            now (now)]
+        (is (= (set (keys golden)) (set (keys now))) "the same groups")
+        (doseq [[group v] golden]
+          (is (= v (get now group)) (str (pr-str group) " comes out otherwise than recorded"))))
+      (println (str "effects-bits: recorded on " arch ", not checked on " (System/getProperty "os.arch")
+                    ": Math's sin, cos and pow may differ in the last bit between CPUs")))))
 
 (deftest effects-bit-for-bit-test
   (output-errors/clear!)
-  (bits-compare (:effects (bits-golden)) (bits-group-hashes (bits-case-digests))))
+  (bits-compare :effects #(bits-group-hashes (bits-case-digests))))
 
 (deftest calibration-chains-bit-for-bit-test
   (output-errors/clear!)
-  (bits-compare (:calibration (bits-golden)) (bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))))
+  (bits-compare :calibration #(bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))))

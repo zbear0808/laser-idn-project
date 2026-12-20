@@ -1,5 +1,6 @@
 ;; {group [cases hash]} of every effect, chain and calibration chain's output bits (laser-show.animation.effects-bits-test).
-{:effects
+{:arch "aarch64",
+ :effects
  {[:chain :calibration-style] [30 -166938254],
   [:chain :clip-then-scale] [30 2033899192],
   [:chain :decimate-then-move] [30 -1155179601],
