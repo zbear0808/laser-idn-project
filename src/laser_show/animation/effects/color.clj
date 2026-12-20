@@ -14,7 +14,7 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (effects/blanked-rgb? r g b)
+          (when-not (effects/dark? a base)
             (let [degrees (effects/at get-degrees (aget a base) (aget a (inc base)) idx)
                   s (colors/hsv-saturation r g b)
                   v (colors/hsv-value r g b)
@@ -39,7 +39,7 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (effects/blanked-rgb? r g b)
+          (when-not (effects/dark? a base)
             (let [amount (effects/at get-amount (aget a base) (aget a (inc base)) idx)
                   h (colors/hsv-hue r g b)
                   v (colors/hsv-value r g b)
@@ -95,7 +95,7 @@
               _h (colors/hsv-hue r g b)
               s (colors/hsv-saturation r g b)
               v (colors/hsv-value r g b)]
-          (when (and (pos? v) (not (effects/blanked-rgb? r g b)))
+          (when (and (pos? v) (not (effects/dark? a base)))
             (let [hue (effects/at get-hue (aget a base) (aget a (inc base)) idx)]
               (effects/set-rgb! a base
                                 (t/clamp-unit (colors/hsv-channel hue s v 0))
@@ -118,7 +118,7 @@
         get-blue (effects/make-param-resolver :blue params time-ms bpm ctx)]
     (reify PointKernel
       (run [_ a base idx]
-        (when-not (effects/blanked-rgb? (aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4)))
+        (when-not (effects/dark? a base)
           (let [x (aget a base) y (aget a (inc base))
                 red (effects/at get-red x y idx)
                 green (effects/at get-green x y idx)
@@ -134,7 +134,7 @@
   :parameters [{:key :red :label "Red" :type :float :default 1.0 :min 0.0 :max 1.0}
                {:key :green :label "Green" :type :float :default 1.0 :min 0.0 :max 1.0}
                {:key :blue :label "Blue" :type :float :default 1.0 :min 0.0 :max 1.0}]
-  :touches :rgb
+  :touches :rgb-write
   :point-kernel set-color-kernel})
 
 (defn- oklab-hue-shift-kernel [time-ms bpm params ctx]
@@ -142,7 +142,7 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (effects/blanked-rgb? r g b)
+          (when-not (effects/dark? a base)
             (let [degrees (effects/at get-degrees (aget a base) (aget a (inc base)) idx)]
               (colors/let-oklab [[L la lb] [r g b]]
                 (colors/let-oklch [[C h] [la lb]]

@@ -67,12 +67,13 @@
   (not (false? (:reads-time? effect-def))))
 
 (def ^:private touch-kinds
-  #{:xy :rgb :all})
+  #{:xy :rgb :all :rgb-write})
 
 (defn register-effect!
   "Register effect-def {:id :name :category :parameters} and one factory
    (fn [time-ms bpm params frame-ctx] nil-kernel-or-op): :point-kernel with
-   :touches (:xy :rgb :all), or :frame-op; see make-effect-stage."
+   :touches (:xy :rgb :all, or :rgb-write: sets r g b, reading them only
+   through dark?), or :frame-op; see make-effect-stage."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -472,10 +473,15 @@
       (aset a (+ base 3) (t/clamp-unit (aget a (+ base 3))))
       (aset a (+ base 4) (t/clamp-unit (aget a (+ base 4)))))))
 
-(defn blanked-rgb?
-  "t/blanked? of colour r g b: no channel at least 1e-6 (a NaN counts dark)."
-  [^double r ^double g ^double b]
-  (not (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6))))
+(defmacro dark?
+  "t/blanked? of the point at a[base] (a kernel's): no channel at least
+   1e-6, a NaN counting dark; g is read only when r is dark and b when g
+   is, and a channel that isn't a number throws, as t/blanked? reads one."
+  [a base]
+  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base)]
+     (not (or (>= (number-read (aget a# (unchecked-add base# 2))) 1e-6)
+              (>= (number-read (aget a# (unchecked-add base# 3))) 1e-6)
+              (>= (number-read (aget a# (unchecked-add base# 4))) 1e-6)))))
 
 (def ^:private ^:const no-number-bits
   0x7ff8dead0000beef)
@@ -483,9 +489,28 @@
 (def ^:private ^:const touch-xy 1)
 (def ^:private ^:const touch-rgb 2)
 
-(defn- touch-bits
+(defn- writes
   ^long [touches]
-  (case touches :xy touch-xy :rgb touch-rgb 3))
+  (case touches :xy touch-xy (:rgb :rgb-write) touch-rgb 3))
+
+(defn- reads
+  ^long [touches]
+  (case touches :xy touch-xy :rgb touch-rgb :rgb-write 0 3))
+
+(defn- covers
+  ^long [touches]
+  (if (= :rgb-write touches) touch-rgb 0))
+
+(defn- read-plan
+  ^long [touches-seq]
+  (loop [ts (seq touches-seq) write 0 strict 0 covered 0]
+    (if ts
+      (let [t (first ts)]
+        (recur (next ts)
+               (bit-or write (writes t))
+               (bit-or strict (bit-and (reads t) (bit-not covered)))
+               (bit-or covered (covers t))))
+      (bit-or write (bit-shift-left strict 2)))))
 
 (defn- strict
   ^double [^Indexed pt ^long i]
@@ -497,13 +522,17 @@
     (if (instance? Number v) (.doubleValue ^Number v) (Double/longBitsToDouble no-number-bits))))
 
 (defn- read-point!
-  [pt ^doubles a ^long touch]
-  (let [pt ^Indexed pt]
-    (if (zero? (bit-and touch touch-xy))
+  [pt ^doubles a ^long plan]
+  (let [pt ^Indexed pt
+        strict-bits (bit-shift-right plan 2)]
+    (if (zero? (bit-and strict-bits touch-xy))
       (do (aset a 0 (lenient pt 0)) (aset a 1 (lenient pt 1)))
       (do (aset a 0 (strict pt 0)) (aset a 1 (strict pt 1))))
-    (when-not (zero? (bit-and touch touch-rgb))
-      (aset a 2 (strict pt 2)) (aset a 3 (strict pt 3)) (aset a 4 (strict pt 4)))))
+    (cond
+      (not (zero? (bit-and strict-bits touch-rgb)))
+      (do (aset a 2 (strict pt 2)) (aset a 3 (strict pt 3)) (aset a 4 (strict pt 4)))
+      (not (zero? (bit-and plan touch-rgb)))
+      (do (aset a 2 (lenient pt 2)) (aset a 3 (lenient pt 3)) (aset a 4 (lenient pt 4))))))
 
 (def ^:private zero-box (Double/valueOf 0.0))
 (def ^:private one-box (Double/valueOf 1.0))
@@ -566,14 +595,10 @@
    (:xy :rgb :all); frame itself when no point changed. For a frame-op's
    kernel half."
   [frame kernel touches]
-  (run-kernels frame (object-array [kernel]) (touch-bits touches)))
+  (run-kernels frame (object-array [kernel]) (read-plan [touches])))
 
 (defn- as-vector [frame]
   (if (vector? frame) frame (vec frame)))
-
-(defn- run-touch
-  ^long [run]
-  (reduce (fn [^long bits stage] (bit-or bits (touch-bits (:touches stage)))) 0 run))
 
 (defn- run-stages
   [frame stages]
@@ -584,7 +609,7 @@
       (if-let [op (:op (first ss))]
         (recur (as-vector (op frame)) (next ss))
         (let [[run more] (split-with :kernel ss)]
-          (recur (run-kernels frame (object-array (map :kernel run)) (run-touch run))
+          (recur (run-kernels frame (object-array (map :kernel run)) (read-plan (map :touches run)))
                  (seq more)))))))
 
 (def ^:private final-clamp

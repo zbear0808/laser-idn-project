@@ -44,7 +44,7 @@
   :name "Blackout"
   :category :intensity
   :parameters [{:key :enabled :label "Enabled" :type :bool :default false}]
-  :touches :rgb
+  :touches :rgb-write
   :point-kernel blackout-kernel})
 
 (defn- threshold-kernel [time-ms bpm params ctx]
