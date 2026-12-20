@@ -26,17 +26,38 @@ Every commit that changes `src/` carries `Safety-reviewed:`.
 ## The golden lines that moved (a36a35d1)
 
 - `[:effect :rotation nil]`, `[:effect :translate nil]`, `[:chain :no-op-items]`, `[:chain-staged :no-op-items]`, `[:chain :deferred-rotation]`, `[:chain-staged :deferred-rotation]`, and in effects_pin.edn `[:rotation nil]` and `[:translate nil]`. Every bit that differs is either -0.0 kept (it became +0.0) or an infinite coordinate's partner kept (it became NaN). On the odd-point frame, rotation at 0 no longer reads x, so it no longer throws on `:x`.
-- `[:laser-frame :rotation-0]`: **a finding.** The plan named this reader as the one not proven. The fit guard thins an over-budget frame holding `[Inf 0.2]` differently from one holding `[Inf NaN]`. The fit record is identical, but different points survive: 3582 finite points of 3602 against 3586. The difference starts at point 9. The sanitizer still drops the non-finite points. Calibration lines are unchanged.
+- `[:laser-frame :rotation-0]`: the plan named the fit guard's thinning as the one reader not proven. It thins an over-budget frame holding `[Inf 0.2]` differently from one holding `[Inf NaN]`. The fit record is identical, but different points survive: 3582 finite points of 3602 against 3586, starting at point 9. **Accepted by the integrator** (fix round): every survivor is original content, and the sanitizer drops the non-finite points. Calibration lines are unchanged.
 
 ## Deviations from the plan
 
 - Frame-ops build vectors (`into`, `reveal`, `fit-guard/thin`), not `frame/builder`: P1's `laser-show.animation.frame` isn't on this branch.
 - set-hue keeps its unused `_h` read (02 F7 not done). Dropping it changed four golden groups: it is what throws on an infinite colour, which `infinite-colours-fail-as-they-did-test` pins.
 - An `:rgb` run reads x and y leniently. A coordinate that isn't a number becomes a NaN with a private payload, and `effects/at` throws a ClassCastException on it only when a parameter reads the point (`number-read`). So a colour stage on `[:x nil …]` still fails exactly when it did. `at`'s pt arity is gone, along with `map-points` and their tests, and `decimate-passes-reduced-on-test` (a frame-op has no early stop).
-- Differences outside the golden: a written channel whose bits didn't change keeps the input's object, and an unchanged point stays as it came. So a Long, or a point with 6 elements, passes through where an always-writing effect used to box a 5-vector of Doubles. Blackout now reads r g b strictly, so a point whose colour isn't a number is skipped where it used to become `0.0`. Both are dark or dropped either way.
+- A written channel whose bits didn't change keeps the input's object, and an unchanged point stays as it came. So a Long or a Float passes through where an always-writing effect boxed a Double, and a point with 6 elements stays 6. The golden now shows these (`:odd-type*` groups, `54c9b39f`). Every value, read as a double from the first five, is the same.
+- **Corrected:** this note said Blackout reading r g b strictly was "dark or dropped either way". It wasn't: an enabled Blackout over a frame with one point whose colour isn't a number threw, was skipped for the whole frame, and left the other points lit (fail open). Fixed in `6698319f` (see the fix round below).
+- An item, cue or calibration chain whose every stage is at rest now hands on its input frame itself. So compose's `identical?` merge (`routing/compose.clj`) can join two keys' pictures, as it already did for items with no effects at all.
 - A kernel from a frame-op whose def has no `:touches` runs as `:all`.
 - Under Q2 (b), `multi_engine.clj`'s `run-chain` needed no change: there is no `:shortcuts?` option at all.
 
 ## Left for the integrator
 
 - The scorecard (`:chain-4fx`, `:calibration`, `:projector-frame`) and the NEW metrics `:chain-3fx-identity` and `:calibration-default`, which aren't added. The quiet-machine timing probe, the stress stage probe, and the safety gate's reviewer lenses. None of these ran here, so every speed claim is *unverified*.
+
+## Fix round (after the five safety-review lenses on `1f55ad3f`; merged master `9219132c`)
+
+| Commit | What |
+|---|---|
+| `22bbc7f7` | The golden gains frames whose colours are nil, text or keywords, and lit points with a nil after a lit channel. It also gains Long, Float and 6-element points, every choice and boolean parameter (Trace Fade's shape, direction and time unit, Reveal `:stroke`, Clip `:outside`, Scale `:uniform?`, the Axis Transform flags, Blackout on), Reveal and Clip at blank-every-lit, and the calibration chains over the odd frames. It is **recorded on master `057cf760`** (the transducer effects with P1's readers) from a `git archive` scratch copy, so it was red on this branch on purpose |
+| `6698319f` | **Must-fix.** `:touches :rgb-write` and `kernel/dark?`. A run reads a channel strictly only if a kernel reads it before an `:rgb-write` kernel has set it. Blackout, Set Color, Reveal and Clip are `:rgb-write`. The `:odd-colour`, `[:chain :group-and-disabled]` and `[:chain :pin-then-colour]` groups match the transducers' record. `enabled-blackout-darkens-points-whose-colour-is-no-number-test` was red before the fix |
+| `54c9b39f` | Accepts the `:odd-type*` groups and the at-rest groups from a36a35d1. Every moved case was compared with the old record: every one differs only by Long/Float/6-element pass-through, or by -0.0 and an infinite coordinate's partner kept (rotation at 0 reading no x), or it is the accepted laser-frame thinning |
+| `392c6fb4` | Structure (a)(b)(d). NEW `laser-show.animation.kernel` holds `PointKernel`, `set-xy!` (takes `clamp?`), `set-rgb!` (clamps), `dark?` and `number-read`. warp requires it, not effects. `t/bound-xy` and the `t/blanked-rgb?` macro are in types, `update-point-xy` and `blanked?` are built from them, and the boxes are `t/unit-box`'s. `t/blanked?` reads as before because the macro short-circuits |
+| `5ac4ed47` | (c) A `:point-kernel` factory gives nil or a PointKernel; a `:frame-op` factory gives nil, a PointKernel or a fn. Any other return is reported and the stage skipped. The `:touches` default is set once at registration. Smart scale is a frame-op, so Scale is registered `:frame-op`. `a-point-kernel-factory-must-return-a-kernel-test` was red first |
+| `99036171` | (e) and the concurrency nit, in docstrings |
+| `fb45ebaa` | `at` is no stricter than before for a plain-fn resolver: it gets nil for a channel that isn't a number (`kernel/value-read`; the transducers passed the raw `:x`). An `IFn$DDLD` resolver still throws, as `(double (pt X))` did. `a-resolver-that-ignores-x-reads-no-point-test` was red first. Left: a point whose real x is a NaN with exactly `kernel/no-number-bits` is read as "not a number" |
+| `b212b145` | callgraph: `:keep` entries for `kernel/PointKernel` and `kernel/run`; `t/update-point-rgb` deleted |
+| `8fbb83f2` | The kernel-contract tests moved to `laser-show.animation.effects-kernel-test`. The no-op test now also checks what `make-effect-stage` returns at rest |
+| `8aaacf36`, `8bfabf44`, `6c4d3474` | SKILL Covers lists `kernel.clj` and the rejected factory; deslop; Sync → `8bfabf44` |
+
+Results on `6c4d3474`: 24 focused namespaces, 348 tests, 0 failures. kondo `src test scripts`: no warnings. Reflection check passes at the baseline. `clojure -X:callgraph callgraph-test/run`: 16 tests, 0 failures. `clj -M:tlc .agents/skills/verify-safety-stage`: exit 0, every row as recorded; outcome in sync, no step moved. Contact sheets on `8fbb83f2` (`debug-output/p2-sheets/after-fix/`): all 28 files byte-identical to `before/`.
+
+Not done: `frame.clj`'s private `box` and the runner's are now the same three lines over `t/unit-box`; a shared `t/box` would need `frame.clj`, which this lane doesn't own.
