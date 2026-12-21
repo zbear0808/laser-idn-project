@@ -15,6 +15,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.presets :as presets]
@@ -60,9 +61,14 @@
 
 (defn- circle-frame
   [n]
-  (vec (for [i (range n)]
-         (let [a (* 2.0 Math/PI (/ i (double n)))]
-           [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) 1.0 0.6 0.2]))))
+  (frame/from-vectors
+   (for [i (range n)]
+     (let [a (* 2.0 Math/PI (/ i (double n)))]
+       [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) 1.0 0.6 0.2]))))
+
+(defn- dark-start
+  [f]
+  (frame/from-vectors (update (frame/->vectors f) 0 #(into (subvec % 0 2) [0.0 0.0 0.0]))))
 
 (defn- drive
   [lo hi]
@@ -92,17 +98,20 @@
     {:bytes (bytes-per-call (fn [_] (effects/apply-effect-chain frame chain ctx)))
      :floor (points-floor (count out))
      :changed? (not= frame out)
+     :frame? (frame/frame? out)
      :errors (output-errors/snapshot)}))
 
 (defn- encode []
-  (let [frame (circle-frame 1000)
+  (let [frame (dark-start (circle-frame 1000))
         enc (stream/encoder output-config/standard-config 0 stream/DEFAULT_SERVICE_ID stream/SERVICE_MODE_GRAPHIC_DISCRETE)
         buf (stream/create-packet-buffer hello/HEADER_SIZE)
+        sanitized? (identical? frame (frame-rules/sanitize-frame frame))
         encode (fn [_]
                  (stream/write-message! buf enc (frame-rules/sanitize-frame frame) hello/HEADER_SIZE 1000 40040 false false false)
                  (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 1))]
     {:bytes (bytes-per-call encode)
-     :floor {:bytes 0 :what "nothing: the session's buffer is written in place"}}))
+     :floor {:bytes 0 :what "nothing: the session's buffer is written in place"}
+     :kept? sanitized?}))
 
 (defn- cue
   [n]
@@ -131,7 +140,7 @@
         {:bytes per-call
          :floor (points-floor (reduce + (map count frames)))
          :points (mapv count frames)
-         :radius (reduce max 0.0 (for [frame frames [x y] frame] (Math/hypot x y)))
+         :radius (reduce max 0.0 (for [frame frames [x y] (frame/->vectors frame)] (Math/hypot x y)))
          :errors (output-errors/snapshot)}))
     (finally
       (store/clear-continuous-values!)
@@ -359,8 +368,9 @@
     {:bytes (bytes-per-call (fn [_] (#'me/projector-frame :p tick)))
      :floor (points-floor (count out))
      :points (count out)
-     :dark (count (filter (fn [[_ _ r g b]] (and (< (double r) 1e-6) (< (double g) 1e-6) (< (double b) 1e-6))) out))
-     :moved? (not= (mapv #(subvec % 0 2) frame) (mapv #(subvec % 0 2) out))
+     :frame? (frame/frame? out)
+     :dark (count (filter (fn [[_ _ r g b]] (and (< (double r) 1e-6) (< (double g) 1e-6) (< (double b) 1e-6))) (frame/->vectors out)))
+     :moved? (not= (mapv #(subvec % 0 2) (frame/->vectors frame)) (mapv #(subvec % 0 2) (frame/->vectors out)))
      :errors (output-errors/snapshot)}))
 
 (defn- scorecard-ghost []
@@ -454,11 +464,11 @@
      :lasers (run 0)}))
 
 (defn- tick-stress
-  [n]
+  [n items]
   (let [rig (rigs/stress-rig n)]
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc :projectors (:projectors rig) :rig (:rig rig) :zone-groups (:zone-groups rig))
-                           (tg/set-cues {[0 0] {:items (rigs/stress-items n 500)}})
+                           (tg/set-cues {[0 0] {:items items}})
                            (assoc-in [:timing :bpm] 120.0))))
   (show-time/reset-runtime!)
   (output-errors/clear!)
@@ -486,6 +496,9 @@
                           (effect 903 :translate {:x 0.0 :y {:type :sine :min -0.2 :max 0.2 :period 2.0 :spread 1.0}})])]
    [:chain-knob (chain [(effect 904 :scale {:x-scale {:type :sine :min 0.5 :period 1.0 :max (drive 1.0 1.5)} :y-scale 1.0})])]
    [:calibration (chain projector-handlers/DEFAULT_PROJECTOR_EFFECTS)]
+   [:chain-3fx-identity (chain [(effect 906 :scale {:x-scale 1.0 :y-scale 1.0})
+                                (effect 907 :rotation {:angle 0.0})
+                                (effect 908 :intensity {:amount 1.0})])]
    [:encode (encode)]
    [:tick (tick)]
    [:tick-show-plain (tick-show (plain-show))]
@@ -505,7 +518,8 @@
    [:text-scroll (text-scroll)]
    [:zone-params (zone-params)]
    [:tick-pictures-200 (tick-pictures-200)]
-   [:tick-stress-10 (tick-stress 10)]])
+   [:tick-stress-10 (tick-stress 10 (rigs/stress-items 10 500))]
+   [:tick-static-200 (tick-stress 200 (rigs/static-stress-items 200 500 30.0))]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -600,7 +614,10 @@
             (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
             (is (every? (comp effects/get-effect :effect-id) projector-handlers/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
             (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
+            (is (every? :frame? (map by-metric [:chain-1fx :chain-4fx :reveal :clip :chain-spread :chain-knob :calibration :chain-3fx-identity]))
+                "each chain takes a packed Frame and gives one, as a preset's frame is")
             (is (zero? (get-in by-metric [:encode :floor :bytes])) "encode writes the session's buffer in place")
+            (is (true? (get-in by-metric [:encode :kept?])) "encode's frame starts dark, as every preset's does, so the sanitizer hands it back")
             (is (= [1000 1000 1000 1000] (get-in by-metric [:tick :points])) "the tick: four cues of 1,000 points, in one zone each")
             (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
             (is (= 406 (get-in by-metric [:tick-show-plain :points])) "the show: four 100-point circles in one frame, joined by blanking")
@@ -613,6 +630,8 @@
             (is (true? (get-in by-metric [:tick-show :replays?])) "the recorded show replays")
             (is (= 1000 (get-in by-metric [:tick-show :points])) "its one circle")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
+              (is (every? :frame? (map by-metric [:projector-frame :projector-frame-blocked :projector-frame-pin :projector-frame-limit]))
+                  "projector-frame takes the cue's packed Frame and gives one")
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")
               (is (pos? (:dark (frame-of :projector-frame-blocked))) "the blocked area cuts the circle: dark points")
@@ -626,6 +645,7 @@
             (is (= {:auto/left :auto/right :auto/right :auto/left} (get-in by-metric [:zone-params :table]))
                 "zone-params: the Reroute's table, its own")
             (is (= (repeat 10 501) (get-in by-metric [:tick-stress-10 :points])) "tick-stress-10: each of the 10 circles drew")
+            (is (= (repeat 200 501) (get-in by-metric [:tick-static-200 :points])) "tick-static-200: each of the 200 circles drew")
             (is (= 200 (get-in by-metric [:tick-pictures-200 :lasers]))
                 "tick-pictures-200: every one of the 200 lasers gets a frame")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))

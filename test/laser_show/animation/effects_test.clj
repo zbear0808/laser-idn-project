@@ -5,6 +5,7 @@
             [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
@@ -18,14 +19,15 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.routing.reroute :as reroute]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.test-support.points :as points])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn make-test-frame
   "Create a test frame with points at specified x positions.
    All points start white (r=g=b=1.0)."
   [x-positions]
-  (t/make-frame
-   (mapv (fn [x] (t/make-point x 0.0 1.0 1.0 1.0)) x-positions)))
+  (mapv (fn [x] [x 0.0 1.0 1.0 1.0]) x-positions))
 
 (defn point-r [point] (point t/R))
 (defn point-g [point] (point t/G))
@@ -60,9 +62,9 @@
 
 (deftest set-hue-with-position-modulator-test
   (testing "set-hue with pos-x modulator produces different hues"
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
+    (let [frame [[-1.0 0.0 1.0 0.0 0.0]
+                 [0.0 0.0 1.0 0.0 0.0]
+                 [1.0 0.0 1.0 0.0 0.0]]
           
           effect-chain {:effects [{:effect-id :set-hue
                                    :enabled? true
@@ -84,9 +86,9 @@
 
 (deftest hue-shift-with-position-modulator-test
   (testing "hue-shift with pos-x modulator shifts hues differently"
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
+    (let [frame [[-1.0 0.0 1.0 0.0 0.0]
+                 [0.0 0.0 1.0 0.0 0.0]
+                 [1.0 0.0 1.0 0.0 0.0]]
           
           effect-chain {:effects [{:effect-id :hue-shift
                                    :enabled? true
@@ -104,9 +106,9 @@
 
 (deftest simple-position-modulator-trace-test
   (testing "pos-x modulator on the red channel"
-    (let [point-left (t/make-point -1.0 0.0 1.0 1.0 1.0)
-          point-right (t/make-point 1.0 0.0 1.0 1.0 1.0)
-          frame (t/make-frame [point-left point-right])
+    (let [point-left [-1.0 0.0 1.0 1.0 1.0]
+          point-right [1.0 0.0 1.0 1.0 1.0]
+          frame [point-left point-right]
           effect-chain {:effects [{:effect-id :set-color
                                    :enabled? true
                                    :params {:red {:type :pos-x :min 0.0 :max 1.0}
@@ -159,10 +161,10 @@
 
 (deftest all-position-modulators-integration-test
   (testing "all position modulators work with set-color effect"
-    (let [points [(t/make-point -1.0 -1.0 1.0 1.0 1.0)
-                  (t/make-point 0.0 0.0 1.0 1.0 1.0)
-                  (t/make-point 1.0 1.0 1.0 1.0 1.0)]
-          frame (t/make-frame points)]
+    (let [points [[-1.0 -1.0 1.0 1.0 1.0]
+                  [0.0 0.0 1.0 1.0 1.0]
+                  [1.0 1.0 1.0 1.0 1.0]]
+          frame points]
       
       (let [effect-chain {:effects [{:effect-id :set-color
                                      :enabled? true
@@ -192,14 +194,18 @@
         (is (= frame result))))))
 
 (def ^:private test-effects
-  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [pt] (t/update-point-xy pt (+ (pt t/X) 0.25) (pt t/Y)))))}
-   {:id :test-halve-red :name "Test: halve red" :category :color :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [pt] (assoc pt t/R (* 0.5 (pt t/R))))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (AssertionError. "test: per point")))))}
-   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
+  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ a base _]
+                                    (k/set-xy! a base (+ (aget a base) 0.25) (aget a (inc base)) true))))}
+   {:id :test-halve-red :name "Test: halve red" :category :color :parameters [] :touches :rgb
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}
+   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base _idx] (throw (AssertionError. "test: per point")))))}
+   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
 
 (defn- call-with-test-effects
   [f]
@@ -419,7 +425,7 @@
           composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
                                     (fn [& _] (throw (ex-info "the single pass fell back" {})))}
                      #(effects/apply-effect-chain frame chain timing-ctx))
-          one-by-one (with-redefs-fn {#'effects/compose-pairs
+          one-by-one (with-redefs-fn {#'effects/chain-stages
                                       (fn [& _] (throw (ex-info "the composed pass fails" {})))}
                        #(effects/apply-effect-chain frame chain timing-ctx))]
       (is (= composed one-by-one)
@@ -474,11 +480,7 @@
 (defn- each-param-its-own-context
   [frame chain timing-ctx]
   (reduce (fn [frame {:keys [effect-id params]}]
-            (into [] ((:apply-transducer (effects/get-effect effect-id))
-                      (:time-ms timing-ctx) (:bpm timing-ctx)
-                      (effects/merge-with-defaults effect-id params)
-                      {:point-count (count frame) :timing-ctx timing-ctx})
-                  frame))
+            (points/run-effect effect-id params frame timing-ctx))
           frame
           (:effects chain)))
 
@@ -699,8 +701,8 @@
     (is (= :zone (:category reroute)))
     (is (= #{:global} (:scope reroute)) "offered on the effects grid only")
     (is (effects/zone-stage-effect? reroute))
-    (is (= frame (into [] ((:apply-transducer reroute) 0.0 120.0 {} {:point-count 2}) frame))
-        "as a point effect it is identity: nothing reads it there")
+    (is (identical? frame (effects/apply-effect-chain frame {:effects [{:effect-id :reroute :params {}}]}))
+        "as a point effect it does nothing: nothing reads it there")
     (is (= reroute/parameters (:parameters reroute)))
     (is (= zone-remap/run-reroute (:run-zones reroute)) "the stage runs it")
     (is (= {:renderer :reroute} (:ui-hints reroute)))
@@ -718,8 +720,7 @@
     (is (not-any? :reach (remove effects/zone-stage-effect? (effects/list-effects))) "a point effect sends none anywhere")))
 
 (deftest at-reads-every-resolver-as-it-gives-test
-  (let [pt [0.25 -0.5 1.0 1.0 1.0]
-        ctx {:point-count 10}
+  (let [ctx {:point-count 10}
         resolvers {:number (effects/make-param-resolver :a {:a 3} 0 120 ctx)
                    :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}} 0 120
                                                         {:timing-ctx {:input-values {[:midi 0 1] 0.5}}})
@@ -729,20 +730,7 @@
     (doseq [[k r] resolvers
             idx [0 9 1000]]
       (testing k
-        (is (= (double (r 0.25 -0.5 idx)) (effects/at r pt idx)))
-        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))
-    (testing "a number's resolver doesn't read the point"
-      (is (== 3.0 (effects/at (:number resolvers) [:x nil 1.0 1.0 1.0] 0))))))
-
-(deftest map-points-counts-as-map-indexed-test
-  (let [frame (vec (for [i (range 300)] [(double i) 0.0 1.0 1.0 1.0]))
-        hinted (effects/map-points (fn [^long idx pt] (assoc pt 1 (double idx))))
-        boxed (effects/map-points (fn [idx pt] (assoc pt 1 (double idx))))
-        expected (into [] (map-indexed (fn [idx pt] (assoc pt 1 (double idx)))) frame)]
-    (is (= expected (into [] hinted frame)))
-    (is (= expected (into [] hinted frame)) "each use counts from 0")
-    (is (= expected (into [] boxed frame)))
-    (is (= (take 3 expected) (into [] (comp hinted (take 3)) frame)))))
+        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))))
 
 (deftest defaults-are-cached-when-an-effect-registers-test
   (let [scale (effects/get-effect :scale)]
@@ -765,9 +753,11 @@
         registered (effects/get-effect id)]
     (with-redefs [effects/get-effect (fn [effect-id]
                                        (if (= effect-id id)
-                                         (assoc registered :apply-transducer (fn [_ _ params _] (reset! got params) (map identity)))
+                                         (-> registered
+                                             (dissoc :point-kernel)
+                                             (assoc :frame-op (fn [_ _ params _] (reset! got params) nil)))
                                          (get @effects/!effect-registry effect-id)))]
-      (effects/make-effect-transducer instance {:point-count 1 :timing-ctx timing-ctx}))
+      (effects/make-effect-stage instance {:point-count 1 :timing-ctx timing-ctx}))
     @got))
 
 (def ^:private e1 #uuid "00000000-0000-4000-8000-0000000b00e1")

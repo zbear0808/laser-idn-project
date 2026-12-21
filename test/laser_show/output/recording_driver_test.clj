@@ -154,8 +154,8 @@
 (deftest c-13-dark-tail-before-close-test
   (doseq [[why opts sends clauses] [["a lit frame, then 3 empty ones" {} [good-frame [] [] []] []]
                                     ["a lit frame last" {} [good-frame] [[:c-13 :close]]]
-                                    ["2 empty frames are not the tail" {} [good-frame [] []] [[:c-13 :close]]]
-                                    ["a lit frame among the last 3" {} [[] [] good-frame [] []] [[:c-13 :close]]]
+                                    ["one empty frame last is dark" {} [good-frame []] []]
+                                    ["a lit frame after empty ones" {} [[] [] good-frame] [[:c-13 :close]]]
                                     ["nothing sent" {} [] []]
                                     ["only empty frames: never lit" {} [[]] []]
                                     ["a reopen: C-8" {:fail-send? #(when (= 1 %) {:reopen? true})} [good-frame good-frame] []]

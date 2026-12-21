@@ -125,6 +125,19 @@
           "the sent row what the engine sends")
       (is (not= (get frames "Laser 3\ncomposed") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
 
+(deftest rig-shows-route-as-recorded-from-packed-presets-test
+  (let [expected (golden)]
+    (rig-shows/with-packed-presets
+     (fn []
+       (doseq [show rig-shows/show-names
+               :let [opened (rig-shows/open-show show)]
+               cell (cue-cells opened)]
+         (testing (str show " " cell)
+           (let [got (rig-shows/digests (rig-shows/play opened cell))]
+             (doseq [b rig-shows/beats]
+               (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers])) (str "every laser at beat " b))
+               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview])) (str "every preview cell at beat " b))))))))))
+
 (def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
 
 (defn- beyond-the-fixtures

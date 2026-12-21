@@ -15,7 +15,7 @@
                        :b-curve-points [[0.0 0.0] [1.0 1.0]]}}]})
 
 (deftest rgb-curves-keep-blanked-points-dark-test
-  (let [[blank lit nan-red] (effects/apply-effect-chain [(t/blanked-point 0.5 0.5)
+  (let [[blank lit nan-red] (effects/apply-effect-chain [[0.5 0.5 0.0 0.0 0.0]
                                                          [0.2 0.2 0.0 1.0 0.0]
                                                          [0.3 0.3 ##NaN 1.0 0.0]]
                                                         raised-red)]
@@ -70,7 +70,7 @@
 
 (deftest raised-curve-keeps-dark-points-dark-test
   (let [raised [[0.0 0.2] [1.0 1.0]]
-        dark [(t/blanked-point 0.5 0.5) [0.1 0.1 0.0 0.0 0.0] [0.2 0.2 1.0e-7 5.0e-7 0.0] [0.3 0.3 9.0e-7 9.0e-7 9.0e-7]]
+        dark [[0.5 0.5 0.0 0.0 0.0] [0.1 0.1 0.0 0.0 0.0] [0.2 0.2 1.0e-7 5.0e-7 0.0] [0.3 0.3 9.0e-7 9.0e-7 9.0e-7]]
         out (effects/apply-effect-chain (conj dark [0.4 0.4 0.5 0.0 1.0]) {:effects [(d-curves raised raised raised)]})]
     (testing "every channel lifted to 0.2, and still the points below t/blanked?'s 1e-6 stay as they were"
       (is (= dark (pop out)))

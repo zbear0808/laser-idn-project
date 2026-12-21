@@ -5,6 +5,7 @@
    their point records; and each SHALL the writer is subject to has a test
    named after its clause."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.types :as t]
             [laser-show.idn.output-config :as output-config]
@@ -23,7 +24,7 @@
     (Arrays/copyOfRange data offset (+ offset (* (long records) size)))))
 
 (defn- decoded [^bytes data]
-  (mapv #(ilda/decode-frame data %) (:frames (ilda/index data))))
+  (mapv #(frame/->vectors (ilda/decode-frame data %)) (:frames (ilda/index data))))
 
 (defn- format-0-as-format-1
   ^bytes [^bytes records]
@@ -215,7 +216,7 @@
   (let [data (ilda/encode [[pt]] {:format 1 :name "x"})
         {[frame] :frames} (ilda/index data)]
     {:index (u8 data (+ palette-at 5))
-     :point (first (ilda/decode-frame data frame))}))
+     :point (frame/point (ilda/decode-frame data frame) 0)}))
 
 (deftest format-1-palette-test
   (let [table (appendix-a-table)

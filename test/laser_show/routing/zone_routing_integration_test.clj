@@ -6,6 +6,7 @@
    in two groups receiving both their frames (routing.compose)."
   (:require
    [clojure.test :refer [deftest is testing use-fixtures]]
+   [laser-show.animation.frame :as frame]
    [laser-show.animation.types :as t]
    [laser-show.routing.compose :as compose]
    [laser-show.routing.rig :as rig]
@@ -194,8 +195,8 @@
                                        :target :right
                                        :params {:size 0.3 :num-points 4 :red 0.0 :green 1.0 :blue 0.0}}]}]}
           frames-by-zone (render cue-chain (make-timing-ctx 0.0))
-          left-pts (filterv #(not (t/blanked? %)) (:left frames-by-zone))
-          right-pts (filterv #(not (t/blanked? %)) (:right frames-by-zone))]
+          left-pts (filterv #(not (t/blanked? %)) (frame/->vectors (:left frames-by-zone)))
+          right-pts (filterv #(not (t/blanked? %)) (frame/->vectors (:right frames-by-zone)))]
       (is (pos? (count left-pts)) "Left has visible points")
       (is (pos? (count right-pts)) "Right has visible points")
       (is (every? (fn [pt] (and (== 1.0 (nth pt 2)) (== 0.0 (nth pt 3)))) left-pts)

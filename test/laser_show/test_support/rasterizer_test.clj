@@ -1,5 +1,6 @@
 (ns laser-show.test-support.rasterizer-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.test-support.rasterizer :as rasterizer])
   (:import [java.awt.image BufferedImage]
            [java.io ByteArrayInputStream]
@@ -105,3 +106,13 @@
     (let [v (.getRGB img 64 8)]
       (is (> 32 (bit-and (bit-shift-right v 16) 0xff)) "on black"))
     (is (> (alength bytes) (alength ^bytes (rasterizer/jpeg c 0.1))) "lower quality, fewer bytes")))
+
+(deftest a-frame-draws-as-its-vectors-test
+  (let [rng (java.util.Random. 20261221)]
+    (dotimes [_ 40]
+      (let [points (vec (repeatedly (.nextInt rng 30)
+                                    #(vector (- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0)
+                                             (if (.nextBoolean rng) 0.0 (.nextDouble rng)) (.nextDouble rng)
+                                             (if (zero? (.nextInt rng 9)) ##NaN (* 1.5 (.nextDouble rng))))))]
+        (is (= (pixels (drawn 16 12 points)) (pixels (drawn 16 12 (frame/from-vectors points))))
+            (pr-str points))))))

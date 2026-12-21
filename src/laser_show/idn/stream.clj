@@ -4,10 +4,11 @@
    from frames of normalized points, at 8 or 16 bits for colour and XY."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.types :as t]
+            [laser-show.animation.frame :as frame]
             [laser-show.idn.output-config :as output-config])
-  (:import [clojure.lang IFn Indexed]
-           [java.nio ByteBuffer ByteOrder]))
+  (:import [clojure.lang IFn$OOLO]
+           [java.nio ByteBuffer ByteOrder]
+           [laser_show.animation.frame Frame]))
 
 (def ^:const IDN_PORT
   "The UDP port IDN-Hello and IDN-Stream use."
@@ -193,58 +194,42 @@
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
   (.put buf (unchecked-byte (bit-and duration-us 0xFF))))
 
-(defn- indexed
-  ^Indexed [point]
-  (if (instance? Indexed point)
-    point
-    (let [^IFn f point]
-      [(f t/X) (f t/Y) (f t/R) (f t/G) (f t/B)])))
-
-(defn- write-xy16-c8
-  [^ByteBuffer buf point]
-  (let [p (indexed point)]
-    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/X)))))
-    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/Y)))))
-    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/R)))))
-    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/G)))))
-    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/B)))))
-    (.put buf (byte 0))))
-
-(defn- write-xy16-c16
-  [^ByteBuffer buf point]
-  (let [p (indexed point)]
-    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/X)))))
-    (.putShort buf (unchecked-short (output-config/xy->16 (double (.nth p t/Y)))))
-    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/R)))))
-    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/G)))))
-    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/B)))))))
-
-(defn- write-xy8-c8
-  [^ByteBuffer buf point]
-  (let [p (indexed point)]
-    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/X)))))
-    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/Y)))))
-    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/R)))))
-    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/G)))))
-    (.put buf (unchecked-byte (output-config/color->8 (double (.nth p t/B)))))
-    (.put buf (byte 0))))
-
-(defn- write-xy8-c16
-  [^ByteBuffer buf point]
-  (let [p (indexed point)]
-    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/X)))))
-    (.put buf (unchecked-byte (output-config/xy->8 (double (.nth p t/Y)))))
-    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/R)))))
-    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/G)))))
-    (.putShort buf (unchecked-short (output-config/color->16 (double (.nth p t/B)))))))
+(defmacro ^:private writer
+  [xy color]
+  (let [xy-put (if (= xy 16)
+                 (fn [v] `(.putShort ~'buf (unchecked-short (output-config/xy->16 ~v))))
+                 (fn [v] `(.put ~'buf (unchecked-byte (output-config/xy->8 ~v)))))
+        color-put (if (= color 16)
+                    (fn [v] `(.putShort ~'buf (unchecked-short (output-config/color->16 ~v))))
+                    (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
+        pad? (odd? (+ (* 2 (quot xy 8)) (* 3 (quot color 8))))]
+    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
+       (if (instance? Frame ~'frame)
+         (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
+               ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
+               ~'at (frame/slot ~'f ~'i 0)]
+           ~(xy-put `(aget ~'a ~'at))
+           ~(xy-put `(aget ~'a (+ ~'at 1)))
+           ~(color-put `(aget ~'a (+ ~'at 2)))
+           ~(color-put `(aget ~'a (+ ~'at 3)))
+           ~(color-put `(aget ~'a (+ ~'at 4))))
+         (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/point ~'frame ~'i)]
+           ~(xy-put `(double (.nth ~'p (int 0))))
+           ~(xy-put `(double (.nth ~'p (int 1))))
+           ~(color-put `(double (.nth ~'p (int 2))))
+           ~(color-put `(double (.nth ~'p (int 3))))
+           ~(color-put `(double (.nth ~'p (int 4))))))
+       ~@(when pad? [`(.put ~'buf (byte 0))])
+       ~'buf)))
 
 (defn point-writer
-  "The fn [buf point] -> buf that puts one point's sample for output-config,
-   padded to bytes-per-sample: 16 bits for a depth of 16, 8 for any other."
+  "The fn [buf frame ^long i] -> buf that puts point i's sample for
+   output-config, padded to bytes-per-sample: 16 bits for a depth of 16, 8
+   for any other. Its i is a primitive long: write-message! calls it as one."
   [{:keys [color-bit-depth xy-bit-depth]}]
   (if (= xy-bit-depth output-config/BIT_DEPTH_16)
-    (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy16-c16 write-xy16-c8)
-    (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy8-c16 write-xy8-c8)))
+    (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 16 16) (writer 16 8))
+    (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 8 16) (writer 8 8))))
 
 (defrecord Encoder
   [write-point
@@ -287,7 +272,7 @@
 
 (defn- limit-points
   [frame ^long max-points]
-  (let [point-count (count frame)]
+  (let [point-count (frame/n frame)]
     (if (<= point-count max-points)
       frame
       (let [now (System/currentTimeMillis)
@@ -296,7 +281,7 @@
                    (compare-and-set! last-truncation-warn-ms last-ms now))
           (log/warn "Frame exceeds IDN message size limit (0xFF00). Truncating from"
                     point-count "to" max-points "points."))
-        (subvec (vec frame) 0 max-points)))))
+        (frame/take frame max-points)))))
 
 (defn write-message!
   "Clear buf and write frame's IDN-Stream message from offset as enc lays it
@@ -305,7 +290,7 @@
   [^ByteBuffer buf ^Encoder enc frame offset timestamp-us duration-us include-config? close? single-scan?]
   (let [points (limit-points frame (max-samples enc include-config?))
         total-size (+ (if include-config? (.-configured-overhead enc) (.-plain-overhead enc))
-                      (* (.-bytes-per-sample enc) (count points)))
+                      (* (.-bytes-per-sample enc) (frame/n points)))
         chunk-flags (if single-scan? 0x01 0x00)]
     (.clear buf)
     (.position buf (int offset))
@@ -316,7 +301,12 @@
                                     (.-service-id enc) (.-service-mode enc))
       (write-service-config-tags! buf (.-padded-tags enc)))
     (write-frame-chunk-header! buf chunk-flags duration-us)
-    (reduce (.-write-point enc) buf points)
+    (let [^IFn$OOLO write (.-write-point enc)
+          n (frame/n points)]
+      (loop [i 0]
+        (when (< i n)
+          (.invokePrim write buf points i)
+          (recur (inc i)))))
     buf))
 
 (defn- message-bytes

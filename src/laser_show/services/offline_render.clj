@@ -5,6 +5,7 @@
    its driver gets it. Pure but for the input store's read and, outside
    ilda-export!, the stages' reports to backend.output-errors."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
@@ -55,10 +56,11 @@
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
 (defn- render
-  [state inputs global runs pulses zone-ctx rec memo]
+  [state inputs global runs pulses zone-ctx rec {:keys [presets chains]}]
   (let [bpm (ex/bpm state)
         render-ctx (assoc (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
-                          :preset-memo memo)
+                          :preset-memo presets
+                          :chain-memo chains)
         recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [audition (shows/audition-at state cell)
@@ -113,16 +115,19 @@
         ms (ms-per-beat state cue)
         wanted (set (map double beats))]
     (loop [runtime (fresh-runtime state)
-           preset-frames nil
+           kept nil
            [b & more] (seq (tick-beats beats ms))]
       (when (some? b)
         (let [now-ms (* (double b) ms)
               runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
           (if (contains? wanted b)
-            (let [memo (frame-service/preset-memo preset-frames)]
+            (let [memo {:presets (frame-service/preset-memo (:presets kept))
+                        :chains (frame-service/chain-memo (:chains kept))}]
               (f b (tick playing runtime inputs now-ms memo))
-              (recur runtime (frame-service/preset-frames memo) more))
-            (recur runtime preset-frames more)))))))
+              (recur runtime {:presets (frame-service/preset-frames (:presets memo))
+                              :chains (frame-service/chain-frames (:chains memo))}
+                     more))
+            (recur runtime kept more)))))))
 
 (defn cue-ticks
   "{beat snapshot} for the cue at playback key k in state, played alone
@@ -134,7 +139,9 @@
     @ticks))
 
 (def ^:private dark-frame
-  [[0.0 0.0 0.0 0.0 0.0]])
+  (let [b (frame/builder 1)]
+    (.add b 0.0 0.0 0.0 0.0 0.0)
+    (.build b)))
 
 (defn sent-frame
   "Laser pid's frame of tick (a cue-ticks snapshot) as its driver is sent
@@ -142,7 +149,7 @@
    centre point when it draws nothing (IDTF §4.2.6: at least one point)."
   [pid tick]
   (let [frame (frame-rules/sanitize-frame (me/projector-frame pid tick) ilda/max-points)]
-    (if (seq frame) frame dark-frame)))
+    (if (frame/any-points? frame) frame dark-frame)))
 
 (defn frame-beats
   "The beats, from 0, of the frames of the first beats beats of the cue at

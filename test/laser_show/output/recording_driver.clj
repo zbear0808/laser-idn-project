@@ -3,6 +3,7 @@
    call against what the app owes a driver. Not a
    -test namespace: tests require it."
   (:require [clojure.test :as test :refer [is]]
+            [laser-show.animation.frame :as frame]
             [laser-show.output.api :as api]
             [laser-show.output.driver :as driver])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
@@ -10,7 +11,7 @@
 (def clauses
   "The driver contract's clauses a recording driver checks, the
    keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
-   [] after a failed call, :c-13 the dark tail before a stop's close."
+   [] after a failed call, :c-13 a dark frame last before a stop's close."
   #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers
@@ -59,15 +60,16 @@
   (and (vector? p) (= 5 (count p)) (every? finite-number? p)))
 
 (defn- frame-problems
-  [frame limit]
-  (if-not (vector? frame)
-    [[:c-1 (str "a frame that isn't a vector: " (pr-str frame))]]
-    (let [n (count frame)
+  [f limit]
+  (if-not (or (vector? f) (frame/frame? f))
+    [[:c-1 (str "a frame that isn't a frame: " (pr-str f))]]
+    (let [frame (if (frame/frame? f) (frame/->vectors f) f)
+          n (count frame)
           points? (every? point? frame)]
       (cond-> []
         (not points?) (conj [:c-1 (str "a point that isn't 5 finite numbers: " (pr-str (first (remove point? frame))))])
         (= 1 n) (conj [:c-1 "a frame of one point"])
-        (and points? (pos? n) (not (api/blanked-at? frame 0))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
+        (and points? (pos? n) (not (api/blanked-at? f 0))) (conj [:c-1 (str "a lit first point " (pr-str (first frame)))])
         (and limit (> n (long limit))) (conj [:c-12 (str n " points, over its :max-points-per-frame of " limit)])))))
 
 (defn- thread-problems
@@ -76,12 +78,11 @@
     [[:c-7 (str "on " thread ", not " (expected-thread call id))]]))
 
 (defn- no-dark-tail?
-  [{:keys [last-sends in reopened? send-threw?]}]
-  (and (seq last-sends)
+  [{:keys [last-lit? in reopened? send-threw?]}]
+  (and last-lit?
        (not reopened?)
        (empty? in)
-       (not send-threw?)
-       (boolean (some false? last-sends))))
+       (not send-threw?)))
 
 (defn- call-problems
   [{:keys [id opened? closes in reopened? dark-next?] :as session} {:keys [call thread frame sender-alive?]}]
@@ -96,8 +97,8 @@
      (when (and (#{:send :ready? :buffer-state :session-info} call) (seq in))
        [[:c-3 (str "while its " (first in) " runs")]])
      (thread-problems call id thread)
-     (when (and (= :send call) dark-next? (seq frame))
-       [[:c-2 (str "sent " (count frame) " points after a call that threw, not []")]])
+     (when (and (= :send call) dark-next? (pos? (api/point-count frame)))
+       [[:c-2 (str "sent " (api/point-count frame) " points after a call that threw, not []")]])
      (when (and (= :close call) (zero? (long closes)) (not sender-alive?) (no-dark-tail? session))
        [[:c-13 "closed after a lit frame with no dark tail"]]))))
 
@@ -108,8 +109,7 @@
                #(cond-> %
                   (= :close call) (update :closes inc)
                   (#{:send :ready? :buffer-state :session-info} call) (update :in conj call)
-                  (= :send call) (-> (assoc :dark-next? false)
-                                     (update :last-sends conj-kept 3 (empty? frame)))))
+                  (= :send call) (assoc :dark-next? false :last-lit? (pos? (api/point-count frame)))))
     state))
 
 (defn- left
@@ -127,7 +127,7 @@
   (cond-> (update state :opening dissoc session)
     (= :ok outcome) (assoc-in [:sessions session]
                               {:id (get-in state [:opening session]) :opened? true :closes 0 :in #{}
-                               :last-sends []})))
+                               :last-lit? false})))
 
 (defn- step
   [state {:keys [call at session thread frame limit id] :as event}]

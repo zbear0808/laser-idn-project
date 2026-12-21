@@ -4,9 +4,14 @@
    the engines, the preview and the cue warnings agree. Each cue's pictures go
    to the laser's left half, whole or right half, fitted into each half, then
    the cues are joined in order (projector-frame)."
-  (:require [laser-show.animation.frames :as frames]
+  (:require [laser-show.animation.frame :as frame]
+            [laser-show.animation.frames :as frames]
             [laser-show.common.util :as u]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig])
+  (:import [java.util Arrays]
+           [laser_show.animation.frame Frame]))
+
+(set! *warn-on-reflection* true)
 
 (defn- ref-order [ref]
   (if (keyword? ref)
@@ -77,7 +82,7 @@
   [zone-frames routing pid]
   (->> zone-frames
        (keep (fn [[k f]]
-               (when (seq f)
+               (when (frame/any-points? f)
                  (let [entries (u/mapcatv #(rig/resolve-ref-for routing % pid) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
@@ -97,7 +102,7 @@
    (:outputs routing); lasers nothing reaches are absent."
   [zone-frames routing]
   (let [refs (:refs routing)
-        ordered (in-key-order key (filter #(seq (val %)) zone-frames))]
+        ordered (in-key-order key (filter #(frame/any-points? (val %)) zone-frames))]
     (persistent!
      (reduce (fn [acc [k f]]
                (let [ks (rig/key-refs k)
@@ -199,18 +204,35 @@
       0
       (+ (transduce (comp cat (map count)) + 0 buckets) (* 2 (dec n))))))
 
+(defn- fit-packed
+  [^Frame frame ^double cx ^double cy ^double s]
+  (let [n (.-n frame)
+        len (* 5 n)
+        a (Arrays/copyOf ^doubles (.-a frame) (int len))]
+    (loop [at 0]
+      (when (< at len)
+        (aset a at (+ cx (* s (aget a at))))
+        (aset a (inc at) (+ cy (* s (aget a (inc at)))))
+        (recur (+ at 5))))
+    (frame/of-doubles a n)))
+
 (defn fit-region
   "frame fitted into a half, [cx cy s]: each point (x, y) moves to
-   (cx + s·x, cy + s·y), its colour unchanged."
+   (cx + s·x, cy + s·y), its colour unchanged; a Frame's is a Frame."
   [frame [cx cy s]]
   (let [cx (double cx) cy (double cy) s (double s)]
-    (mapv (fn [p]
-            (let [x (+ cx (* s (double (nth p 0))))
-                  y (+ cy (* s (double (nth p 1))))]
-              (if (== 5 (count p))
-                [x y (nth p 2) (nth p 3) (nth p 4)]
-                (assoc p 0 x 1 y))))
-          frame)))
+    (if (instance? Frame frame)
+      (fit-packed frame cx cy s)
+      (let [n (frame/n frame)]
+        (loop [i 0 out (transient [])]
+          (if (< i n)
+            (let [x (+ cx (* s (frame/x frame i)))
+                  y (+ cy (* s (frame/y frame i)))
+                  p (frame/point frame i)]
+              (recur (inc i) (conj! out (if (== 5 (count p))
+                                          [x y (nth p 2) (nth p 3) (nth p 4)]
+                                          (assoc p 0 x 1 y)))))
+            (persistent! out)))))))
 
 (defn- pieces
   [plan fits]
