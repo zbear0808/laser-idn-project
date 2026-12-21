@@ -336,15 +336,14 @@
 
 (defn- dark-frame!
   [engine session owner ready?]
-  (let [driver (:driver engine)]
-    (try
-      (when (ready?)
-        (send-frame! engine (t/empty-frame) session owner :stop (instant-ctx)))
-      true
-      (catch Throwable e
-        (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
-                   (:id engine) "closed; closing it now")
-        false))))
+  (try
+    (when (ready?)
+      (send-frame! engine (t/empty-frame) session owner :stop (instant-ctx)))
+    true
+    (catch Throwable e
+      (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
+                 (:id engine) "closed; closing it now")
+      false)))
 
 (defn- send-dark-tail!
   [engine session owner interval-ns last-sent]
