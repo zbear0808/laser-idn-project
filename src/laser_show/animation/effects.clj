@@ -733,18 +733,6 @@
     (run-frame-kernels frame (object-array [kernel]))
     (run-kernels frame (object-array [kernel]) (plan (writes touches) (reads touches)))))
 
-(defn on-vectors
-  "frame-op op, over vectors of [x y r g b] points, for a Frame too: the Frame
-   read as frame/->vectors, op's result made a Frame (frame/from-vectors), or
-   the Frame itself when op hands its input back; a vector goes to op as is."
-  [op]
-  (fn [f]
-    (if (instance? Frame f)
-      (let [points (frame/->vectors f)
-            out (op points)]
-        (if (identical? out points) f (frame/from-vectors out)))
-      (op f))))
-
 (defn- as-frame [f]
   (if (or (instance? Frame f) (vector? f)) f (vec f)))
 
