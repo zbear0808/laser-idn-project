@@ -15,6 +15,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.presets :as presets]
@@ -131,7 +132,7 @@
         {:bytes per-call
          :floor (points-floor (reduce + (map count frames)))
          :points (mapv count frames)
-         :radius (reduce max 0.0 (for [frame frames [x y] frame] (Math/hypot x y)))
+         :radius (reduce max 0.0 (for [frame frames [x y] (frame/->vectors frame)] (Math/hypot x y)))
          :errors (output-errors/snapshot)}))
     (finally
       (store/clear-continuous-values!)
