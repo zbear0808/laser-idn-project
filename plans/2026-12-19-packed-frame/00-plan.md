@@ -1,6 +1,6 @@
 # Packed frame end to end: accessors, point kernels, the static chain cache, the packed Frame
 
-**Status:** Ready (2026-12-19)   **Last verified against:** f67d202d
+**Status:** In progress (2026-12-19)   **Last verified against:** f67d202d
 **Depends on:** tick-cost-review/D3(a) (landed in f67d202d)   **Supersedes:** plans/2026-12-04-frame-copying phase 6, Q5 and Q8   **Related findings:** 07 M1, M2, L1 A-D, L2, L3; 02 F5, F6; 01 F3; 05
 
 ## Start here
@@ -403,16 +403,7 @@ Each phase lands alone; lanes inside a phase fork from its branch after its cont
 
 ## 11. Questions for the owner
 
-Only decisions the review's answers (D1–D5, 2026-12-19) don't already settle.
+Answered by the owner, 2026-12-19:
 
-- **Q1. Keep a frame's "looks like a list of points" view, or delete it** (07 D3). After P4 a frame is a packed block of numbers, not a list of `[x y r g b]` points. The view lets tests and the REPL still treat it as one (`(first frame)`, `(nth frame 3)`, printing), at the price of a slow path that hot code could slip onto. Nothing on stage changes either way.
-  - (a) ★ **Keep it, guarded:** the counter test (§8 P4, P5) fails if the show clock or an engine ever reads a point through it. Costs nothing more; about 53 test files that read points by `nth`/`first` and 65 with point literals (07's counts) keep working. Why ★: the guard catches the risk, and porting the tests buys no light or speed.
-  - (b) **Delete it:** port those tests to `frame/point`/`frame/->vectors`, and every `seq`/`empty?` on a frame in `src/` to `frame/n`. Costs about M more in P6; a hot-path slip becomes a compile error instead of a test failure.
-  - Blocks: P6 only. P1–P5 build the view either way.
-- **Q2. Identity shortcuts on each laser's calibration chain** (02 F6, 07 Q1). When a laser's calibration effect sits at its do-nothing setting (Axis Transform with no flag, curves straight, Corner Pin at its corners), or every effect in the chain does, P2 can hand the frame on untouched instead of rebuilding it. That chain runs inside the safety stage, which your D2(a) didn't cover. Every new laser's default chain is like this, so it is a 7.5 KB rebuild a laser-frame today, 69.5 KB with Axis Transform at rest (07 F2, counted).
-  - (a) **Item and cue chains only:** calibration keeps a pass for every enabled effect and always a new frame. Costs a NEW `:shortcuts? false` from `run-chain` (`multi_engine.clj:121-127`) and keeps the per-laser rebuild.
-  - (b) ★ **Calibration too.** On the calibration path every shortcut is bit-identical: the calibration effects at rest only clamp, as they do today (E5; `at-rest`, `calibration.clj:93-95`; identity curves, `:46-47`), so no number changes, no point lights or moves differently, and the wire bytes can't differ; only the frame object is the input's. P2 carries the safety gate anyway (TLC, reviewers, scorecard, `Safety-reviewed:`), and `calibration-chains-bit-for-bit-test` pins it. Why ★: the gain is on every real rig and the risk is nil by construction.
-  - What *can* differ is on item and cue chains, already approved (the review's Phase 1 item 5): rotation or translate at 0 keep a `-0.0` they turn into `+0.0` today, and rotation at 0 keeps an `##Inf` coordinate's partner where today it becomes NaN (E6). The safety zone and the sanitizer drop every such non-finite point either way, and every encoder writes `-0.0` and `0.0` as the same code (`output_config.clj:56-78`, `sample_format.clj:36-44`), so wire bytes don't change; the one reader not proven is the fit guard's thinning of an over-budget frame holding a non-finite point (`fit_guard.clj:70-80`), which `effects-bits-test` covers with such a frame through `laser-frame`.
-  - Blocks: only P2-calibration's lane (§10); the golden, the runner and the other lanes start now.
-
-Reply all ★, or name the ids you'd change.
+- **Q1 (b): delete the vector view.** After P4 a `Frame` is not a list of points: there is no `nth` to a fresh point, no `seq` of points, and no `=` with vector literals. Tests and the REPL read through `frame/point` and `frame/->vectors`. Every `seq`, `empty?`, `first`, `nth` or `count` on a frame in `src/` goes through `frame/`, so a hot-path slip is a compile or type error. P4 builds `Frame` without the view. The counter test (§8 P4, P5) is dropped, since there is no view to count. Porting the tests that read points by `nth` or `first` (about 53 files), and those that compare a frame to point literals (about 65), moves from P6 into P4, in the lanes that own each test's area.
+- **Q2 (b): identity shortcuts run on calibration too.** `run-chain` (`multi_engine.clj:121-127`) takes the same shortcuts as item and cue chains. `calibration-chains-bit-for-bit-test` pins every value as bit-identical, and P2 carries the full safety gate.
