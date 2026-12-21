@@ -226,9 +226,6 @@
     effects
     (filterv #(model/active-at? % current-beats) effects)))
 
-(defn- any-points? [f]
-  (pos? (frame/n f)))
-
 (defn- clamp-xy [f]
   (if (frame/frame? f)
     (kr/run-kernel f kr/clamp-xy-kernel :xy)
@@ -274,7 +271,7 @@
             {}
             (if-let [frame (render-preset item timing-ctx)]
               (let [frame-with-fx (apply-item-effects frame item timing-ctx chain-memo cell target)]
-                (if (any-points? frame-with-fx)
+                (if (frame/any-points? frame-with-fx)
                   {target frame-with-fx}
                   {}))
               {})))
@@ -290,7 +287,7 @@
           (reduce-kv
            (fn [acc zone-id sub-frame]
              (let [processed-frame (apply-item-effects sub-frame item timing-ctx chain-memo cell zone-id)]
-               (if (any-points? processed-frame)
+               (if (frame/any-points? processed-frame)
                  (assoc acc zone-id processed-frame)
                  acc)))
            {}
@@ -303,7 +300,7 @@
   (let [done (java.util.IdentityHashMap.)]
     (reduce-kv
      (fn [acc zone-id zone-frame]
-       (if (any-points? zone-frame)
+       (if (frame/any-points? zone-frame)
          (assoc acc zone-id (if (.containsKey done zone-frame)
                               (.get done zone-frame)
                               (let [out (f zone-frame)]
@@ -315,9 +312,9 @@
 
 (defn- without-empty
   [frames-by-key]
-  (if (reduce-kv (fn [_ _ frame] (if (any-points? frame) true (reduced false))) true frames-by-key)
+  (if (reduce-kv (fn [_ _ frame] (if (frame/any-points? frame) true (reduced false))) true frames-by-key)
     frames-by-key
-    (into {} (filter (comp any-points? val)) frames-by-key)))
+    (into {} (filter (comp frame/any-points? val)) frames-by-key)))
 
 (defn apply-global-effects-once
   "This cue's pictures without its empty ones, each distinct picture through
@@ -337,7 +334,7 @@
              (if (seq (:effects track))
                (reduce-kv (fn [acc zone-id frame]
                             (let [f (apply-item-effects frame track timing-ctx nil nil nil)]
-                              (if (any-points? f) (assoc acc zone-id f) acc)))
+                              (if (frame/any-points? f) (assoc acc zone-id f) acc)))
                           {} inner)
                inner)))
          tracks)))
