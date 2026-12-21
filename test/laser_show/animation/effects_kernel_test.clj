@@ -179,7 +179,13 @@
     (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :axis-transform {}) (kernel-fx :hue-shift {:degrees 0.0})]}))
         "no double changed: the Frame itself")
     (is (identical? in (effects/apply-effect-chain in {:effects []})))
-    (is (= [] (effects/apply-effect-chain in {:effects [(kernel-fx :acme/mask {})]})) "unknown: dark, []")))
+    (is (= [] (effects/apply-effect-chain in {:effects [(kernel-fx :acme/mask {})]})) "unknown: dark, []"))
+  (let [pts [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0] [1.7 -2.5 1.0 1.0 1.0] [0.1 1.2 1.0 1.0 1.0]]
+        in (frame/from-vectors pts)
+        out (effects/apply-effect-chain in {:effects [(kernel-fx :axis-transform {})]})]
+    (is (= [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0] [1.0 -1.0 1.0 1.0 1.0] [0.1 1.0 1.0 1.0 1.0]] (frame/->vectors out))
+        "the first change on the third point: the two before it as they were, the rest clamped")
+    (is (= pts (frame/->vectors in)))))
 
 (deftest a-frame-sweeps-each-kernel-over-every-point-test
   (let [order (atom [])
@@ -194,7 +200,8 @@
       (effects/register-effect! {:id :test-sweep-b :name "B" :category :shape :parameters [] :touches :xy :point-kernel (tagged-op :b)})
       (let [in (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.1 0.0 1.0 1.0 1.0] [0.2 0.0 1.0 1.0 1.0]])
             out (effects/apply-effect-chain in {:effects [(kernel-fx :test-sweep-a {}) (kernel-fx :test-sweep-b {})]})]
-        (is (= [[:a 0 0] [:a 1 5] [:a 2 10] [:b 0 0] [:b 1 5] [:b 2 10]] @order) "kernel by kernel, base 5i")
+        (is (= [[:a 0 0] [:b 0 0] [:a 1 5] [:a 2 10] [:b 1 5] [:b 2 10]] @order)
+            "the first point on scratch, where it changes; the rest kernel by kernel over the copy, base 5i")
         (is (= [0.5 0.6 0.7] (mapv #(frame/x out %) (range 3)))))
       (finally
         (swap! effects/!effect-registry dissoc :test-sweep-a :test-sweep-b)))))
