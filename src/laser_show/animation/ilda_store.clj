@@ -11,9 +11,8 @@
 (set! *warn-on-reflection* true)
 
 (def decoded-point-budget
-  "The most decoded points the store keeps, over every file: about 160 MB
-   at the 160 B a point a decoded frame of ILDA's sample GHOST.ild took
-   (Apple M1, JDK 25, 2026-12-08)."
+  "The most decoded points the store keeps, over every file: about 40 MB,
+   a decoded frame being a Frame of five doubles, 40 B, a point."
   1000000)
 
 (defonce ^:private files (atom {}))

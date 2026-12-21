@@ -1,5 +1,6 @@
 (ns laser-show.animation.ilda-store-test
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.test-support.ilda :as ilda-support]))
@@ -22,7 +23,8 @@
   (put-ghost! "g")
   (let [a (ilda/frame "g" 10)
         b (ilda/frame "g" 10)]
-    (is (seq a))
+    (is (true? (frame/frame? a)) "the store keeps Frames")
+    (is (pos? (count a)))
     (is (identical? a b))
     (is (= a (ilda/decode-frame @ghost-bytes (nth (:frames (:index (store/entry "g"))) 10))))))
 

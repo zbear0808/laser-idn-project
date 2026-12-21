@@ -1,12 +1,16 @@
 (ns laser-show.animation.abstraction-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.abstraction :as abstraction]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t])
   (:import [java.util SplittableRandom]))
 
-(defn- abn-frame [params seconds]
+(defn- abn-raw [params seconds]
   (presets/generate-frame-with-params :abstraction params {:time-ms (* 1000.0 (double seconds)) :effective-beats 0.0}))
+
+(defn- abn-frame [params seconds]
+  (frame/->vectors (abn-raw params seconds)))
 
 (defn- abn-xy [pt] [(double (pt 0)) (double (pt 1))])
 
@@ -70,6 +74,12 @@
   (testing "bank 1's X and Y always add; a Z generator draws nothing without Use Z"
     (is (= (abn-frame abn-circle 0.0) (abn-frame (merge abn-circle {:b1-x-mode :off :b1-y-mode :multiplier}) 0.0)))
     (is (= (abn-frame abn-circle 0.0) (abn-frame (merge abn-circle {:b1-z-amp 0.5 :swap-xz? false}) 0.0)))))
+
+(deftest abstraction-builds-a-frame-test
+  (doseq [params [{} {:mirror-x? true} {:red 1.5 :green -0.2 :blue 0.3}]]
+    (let [f (abn-raw params 1.0)]
+      (is (true? (frame/frame? f)) (pr-str params))
+      (is (every? (fn [[_ _ r g b]] (every? #(<= 0.0 (double %) 1.0) [r g b])) (frame/->vectors f))))))
 
 (deftest add-bound-test
   (let [rng (SplittableRandom. 6)
@@ -179,7 +189,7 @@
       (doseq [bad [##NaN "7" nil]]
         (is (= default (abn-frame {:red bad} 1.0)))
         (is (= (abn-frame {} 0.0)
-               (presets/generate-frame-with-params :abstraction {} {:time-ms bad :effective-beats 0.0})))))
+               (frame/->vectors (presets/generate-frame-with-params :abstraction {} {:time-ms bad :effective-beats 0.0}))))))
     (testing "out of range clamps to the range"
       (is (= (abn-frame {:b1-x-per 100.0} 1.0) (abn-frame {:b1-x-per 500.0} 1.0)))
       (is (= (abn-frame {:b2-m-amp 2.0} 1.0) (abn-frame {:b2-m-amp 9.0} 1.0)))
