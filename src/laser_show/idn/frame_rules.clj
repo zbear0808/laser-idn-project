@@ -61,24 +61,25 @@
    first n - edge-dwell points and edge-dwell dark copies of the last of
    those, so the beam is held still, dark, before the jump back to the
    frame's start (safety/edge-dwell). An n below edge-dwell + 1 counts as
-   edge-dwell + 1. frame is a Frame or []; a Frame gives a Frame."
+   edge-dwell + 1. A Frame gives a Frame; anything else, [] or not a frame
+   at all, gives []."
   [frame n]
-  (if (frame/any-points? frame)
+  (if (frame/frame? frame)
     (cut-packed frame (max (long n) (inc safety/edge-dwell)))
-    frame))
+    []))
 
 (defn sanitize-frame
   "Drop every point with a non-finite x, y, r, g or b. If the first
    remaining point is lit, put a dark copy of it in front; if only one point
    remains, send it twice. An empty frame stays empty. With max-points (nil:
    no limit), the result is then cut to it (cut-frame). The result has no
-   metadata. frame is a Frame or []: a Frame gives a Frame, itself when it
-   needs none of this and has no metadata, or [] for no point."
+   metadata. A Frame gives a Frame, itself when it needs none of this and
+   has no metadata, or [] for no point; anything else, [] or not a frame at
+   all (nil, a vector of points), gives []."
   ([frame]
-   (cond
-     (frame/any-points? frame) (sanitize-packed frame)
-     (meta frame) (with-meta frame nil)
-     :else frame))
+   (if (frame/frame? frame)
+     (sanitize-packed frame)
+     []))
   ([frame max-points]
    (cond-> (sanitize-frame frame)
      max-points (cut-frame max-points))))
