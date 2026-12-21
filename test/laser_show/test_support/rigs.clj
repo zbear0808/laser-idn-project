@@ -80,3 +80,9 @@
                         :params {:angle {:type :sine :min 0.0 :max 360.0 :period (+ 1.0 (mod k 4)) :phase f
                                          :time-unit :beats :loop-mode :loop}}}]}))
         (range 1 (inc n))))
+
+(defn static-stress-items
+  "stress-items with every rotation at angle degrees, a number: a chain
+   that reads no time."
+  [n points angle]
+  (mapv #(assoc-in % [:effects 0 :params :angle] angle) (stress-items n points)))

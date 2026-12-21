@@ -454,11 +454,11 @@
      :lasers (run 0)}))
 
 (defn- tick-stress
-  [n]
+  [n items]
   (let [rig (rigs/stress-rig n)]
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc :projectors (:projectors rig) :rig (:rig rig) :zone-groups (:zone-groups rig))
-                           (tg/set-cues {[0 0] {:items (rigs/stress-items n 500)}})
+                           (tg/set-cues {[0 0] {:items items}})
                            (assoc-in [:timing :bpm] 120.0))))
   (show-time/reset-runtime!)
   (output-errors/clear!)
@@ -508,7 +508,8 @@
    [:text-scroll (text-scroll)]
    [:zone-params (zone-params)]
    [:tick-pictures-200 (tick-pictures-200)]
-   [:tick-stress-10 (tick-stress 10)]])
+   [:tick-stress-10 (tick-stress 10 (rigs/stress-items 10 500))]
+   [:tick-static-200 (tick-stress 200 (rigs/static-stress-items 200 500 30.0))]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -629,6 +630,7 @@
             (is (= {:auto/left :auto/right :auto/right :auto/left} (get-in by-metric [:zone-params :table]))
                 "zone-params: the Reroute's table, its own")
             (is (= (repeat 10 501) (get-in by-metric [:tick-stress-10 :points])) "tick-stress-10: each of the 10 circles drew")
+            (is (= (repeat 200 501) (get-in by-metric [:tick-static-200 :points])) "tick-static-200: each of the 200 circles drew")
             (is (= 200 (get-in by-metric [:tick-pictures-200 :lasers]))
                 "tick-pictures-200: every one of the 200 lasers gets a frame")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
