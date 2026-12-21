@@ -6,6 +6,9 @@
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.modulator-evaluators :as mod-eval]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def source-labels
   "How the editor names what a reaction follows (a :choice param's :labels);
    a cue's steps' Step on and Restart on take the same words."
