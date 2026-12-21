@@ -1,5 +1,5 @@
 (ns laser-show.animation.generators
-  "Shape generators for laser animations: each makes a frame of LaserPoints,
+  "Shape generators for laser animations: each builds a Frame,
    a blanked first point for beam positioning (IDN-Stream §6.2), then the
    shape, colours normalized 0..1. A shape takes every param its preset
    declares: presets merges in the defaults."
