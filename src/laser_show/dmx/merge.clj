@@ -7,6 +7,9 @@
   (:require [laser-show.dmx.bytes :as dmx-bytes]
             [laser-show.dmx.sacn :as sacn]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def empty-state
   "A merge that has seen no packet."
   {:universes {}})
