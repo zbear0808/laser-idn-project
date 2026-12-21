@@ -78,6 +78,14 @@
     (testing "equal effects that aren't the same objects: a hit"
       (let [[t4] (cue-tick {[0 0] {:items [(item 1 [(into {} (assoc-in scale-08 [:params :x-scale] 0.7))])]}} k3)]
         (is (identical? (get-in t3 [[0 0] :all]) (get-in t4 [[0 0] :all])))))
+    (testing "the bits decide: 0.0 and -0.0 miss"
+      (let [at (fn [v] {:items [(item 1 [(fx 1 :scale {:x-scale v :y-scale 1.0})])]})
+            bits (fn [frames] (mapv #(mapv (fn [v] (Double/doubleToLongBits v)) %) (get-in frames [[0 0] :all])))
+            [z1 kz] (cue-tick {[0 0] (at 0.0)} nil)
+            [z2] (cue-tick {[0 0] (at -0.0)} kz)]
+        (is (= (bits {[0 0] (memo-off (at 0.0))}) (bits z1)))
+        (is (= (bits {[0 0] (memo-off (at -0.0))}) (bits z2)) "-0.0 draws what memo off draws for it")
+        (is (not (identical? (get-in z1 [[0 0] :all]) (get-in z2 [[0 0] :all]))))))
     (testing "an effect outside its window is dropped, and the chain left the same: a hit on the rest"
       (let [late (assoc (fx 2 :intensity {:amount 0.5}) :timeline/start 100.0 :timeline/duration 1.0)
             c {:items [(item 1 [scale-08 late])]}
