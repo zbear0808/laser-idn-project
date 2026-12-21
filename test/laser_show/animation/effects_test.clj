@@ -259,7 +259,7 @@
   (let [frame [[0.75 0.25 1.0 0.0 0.0]]]
     (doseq [value [##Inf ##-Inf ##NaN] clamp? [true false]]
       (let [stage {:effect-id :scale :clamp-after? clamp? :params {:x-scale value}}]
-        (is (empty? (frame-rules/sanitize-frame (points/run-chain frame {:effects [stage]})))
+        (is (empty? (frame-rules/sanitize-frame (effects/apply-effect-chain (frame/from-vectors frame) {:effects [stage]})))
             (str "invalid coordinate " value ", clamp after transform: " clamp?))))))
 
 (deftest intermediate-clamp-on-other-xy-transforms-test

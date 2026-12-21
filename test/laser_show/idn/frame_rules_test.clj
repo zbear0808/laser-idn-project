@@ -1,14 +1,19 @@
 (ns laser-show.idn.frame-rules-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.test-support.walk :as walk])
-  (:import [clojure.lang ArrayChunk MapEntry]
-           [java.util ArrayList SplittableRandom]))
+  (:import [java.util SplittableRandom]))
 
 (defn- d [x y] [x y 0.0 0.0 0.0])
+
+(defn- sanitized
+  ([points] (frame/->vectors (frame-rules/sanitize-frame (frame/from-vectors points))))
+  ([points max-points] (frame/->vectors (frame-rules/sanitize-frame (frame/from-vectors points) max-points))))
+
+(defn- cut-of [points n] (frame/->vectors (frame-rules/cut-frame (frame/from-vectors points) n)))
 
 (deftest sanitize-examples-test
   (doseq [[input output]
@@ -16,14 +21,14 @@
            [[[0.5 0.5 1.0 1.0 1.0]] [[0.5 0.5 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]]]
            [[[0.0 0.0 0.0 0.0 0.0]] [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 0.0 0.0 0.0]]]
            [[(d 0.0 0.0) [##NaN ##NaN 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]] [(d 0.0 0.0) [0.5 0.0 1.0 1.0 1.0]]]
-           [[(d 0.0 0.0) [0.2 nil 1.0 1.0 1.0]] [(d 0.0 0.0) (d 0.0 0.0)]]
+           [[(d 0.0 0.0) [0.2 ##-Inf 1.0 1.0 1.0]] [(d 0.0 0.0) (d 0.0 0.0)]]
            [[(d 0.0 0.0) [0.2 0.2 ##NaN 1.0 1.0]] [(d 0.0 0.0) (d 0.0 0.0)]]
            [[[##NaN ##NaN 1.0 1.0 1.0]] []]
            [[[##Inf 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]] [[0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]]
            [[(d -0.5 0.0) [2.0 0.0 1.0 1.0 1.0]] [(d -0.5 0.0) [2.0 0.0 1.0 1.0 1.0]]]]]
-    (is (= output (frame-rules/sanitize-frame input)) (pr-str input))))
+    (is (= output (sanitized input)) (pr-str input))))
 
-(def ^:private bad-values [##NaN ##Inf ##-Inf nil])
+(def ^:private bad-values [##NaN ##Inf ##-Inf ##NaN])
 
 (defn- random-frame
   [^java.util.Random rng]
@@ -43,15 +48,15 @@
   (let [rng (java.util.Random. 20261116)]
     (dotimes [_ 2000]
       (let [input (random-frame rng)
-            output (frame-rules/sanitize-frame input)
+            output (sanitized input)
             good (filterv finite-point? input)]
         (testing (pr-str input)
-          (is (every? finite-point? output) "no nil, NaN or ±Inf value")
+          (is (every? finite-point? output) "no NaN or ±Inf value")
           (when (seq output)
             (is (t/blanked? (first output)) "starts dark")
             (is (<= 2 (count output)) "at least 2 samples"))
           (is (= (empty? good) (empty? output)) "empty only when no good point is left")
-          (is (= output (frame-rules/sanitize-frame output)) "idempotent")
+          (is (= output (sanitized output)) "idempotent")
           (is (= (set (map #(subvec % 0 2) good)) (set (map #(subvec % 0 2) output)))
               "never moves a point and adds no new position")
           (is (= (set (remove t/blanked? good)) (set (remove t/blanked? output)))
@@ -72,15 +77,16 @@
                            [[(d 0.0 0.0) cut-a cut-b (d 0.9 0.9) cut-e] 4 [(d 0.0 0.0) cut-a cut-b (d 0.9 0.9)]]
                            [[(d 0.0 0.0) cut-a cut-b cut-c cut-e] 2 [(d 0.0 0.0) (d 0.0 0.0)]]
                            [[(d 0.0 0.0) cut-a cut-b cut-c cut-e] 5 [(d 0.0 0.0) cut-a cut-b cut-c cut-e]]]]
-      (is (= cut (frame-rules/cut-frame frame n)) (str n " of " (pr-str frame)))))
+      (is (= cut (cut-of frame n)) (str n " of " (pr-str frame)))))
   (testing "a frame of n points or fewer comes back as it is"
-    (doseq [frame [[] [(d 0.0 0.0) cut-a] [(d 0.0 0.0) cut-a cut-b cut-c]]]
-      (is (identical? frame (frame-rules/cut-frame frame 4)))))
+    (doseq [points [[] [(d 0.0 0.0) cut-a] [(d 0.0 0.0) cut-a cut-b cut-c]]
+            :let [f (frame/from-vectors points)]]
+      (is (identical? f (frame-rules/cut-frame f 4)))))
   (testing "sanitize-frame cuts after its dark point goes in front, and only with a limit"
     (let [frame [cut-a cut-b cut-c cut-e]]
-      (is (= [(d 0.1 0.1) cut-a cut-b (d 0.2 0.2)] (frame-rules/sanitize-frame frame 4)))
-      (is (= (frame-rules/sanitize-frame frame) (frame-rules/sanitize-frame frame nil)))
-      (is (= 5 (count (frame-rules/sanitize-frame frame)))))))
+      (is (= [(d 0.1 0.1) cut-a cut-b (d 0.2 0.2)] (sanitized frame 4)))
+      (is (= (sanitized frame) (sanitized frame nil)))
+      (is (= 5 (count (sanitized frame)))))))
 
 (def ^:private cut-seeds (walk/seeds "CUT_FUZZ" [20261208]))
 
@@ -93,13 +99,15 @@
 
 (defn- cut-problem
   [frame n]
-  (let [out (frame-rules/cut-frame frame n)
+  (let [f (frame/from-vectors frame)
+        cut-f (frame-rules/cut-frame f n)
+        out (frame/->vectors cut-f)
         lit (fn [f] (count (remove t/blanked? f)))
         k (count out)
         tail (subvec out (min k (count (take-while true? (map = out frame)))))]
     (cond
       (> k (max n 2)) "more than n points"
-      (and (<= (count frame) n) (not (identical? frame out))) "a frame that fits isn't the same vector"
+      (and (<= (count frame) n) (not (identical? f cut-f))) "a frame that fits isn't the same frame"
       (and (> (count frame) n) (not= k n)) "a cut frame isn't n points"
       (not-every? t/blanked? tail) "not a prefix of the frame plus dark points"
       (not-every? (fn [pt] (some #(= (subvec pt 0 2) (subvec % 0 2)) frame)) tail) "a dark point where the frame never went"
@@ -115,69 +123,3 @@
           (when-let [problem (cut-problem frame n)]
             (let [{small :steps} (walk/shrink frame (fn [pts] (cut-problem (vec pts) n)))]
               (is false (str "seed " seed ", n " n ": " problem " for " (pr-str (vec small)))))))))))
-
-(defrecord FastPathPoint [x y r g b])
-
-(defn- fp-general-good-point? [pt]
-  (boolean
-   (and (cue-timing/finite (get pt t/X))
-        (cue-timing/finite (get pt t/Y))
-        (cue-timing/finite (get pt t/R))
-        (cue-timing/finite (get pt t/G))
-        (cue-timing/finite (get pt t/B)))))
-
-(def ^:private fp-values
-  [0.5 -0.0 0.0 1.0 -1.0 Double/MAX_VALUE Double/MIN_VALUE 1.5
-   ##NaN ##Inf ##-Inf Float/NaN Float/POSITIVE_INFINITY (float 0.25)
-   1 -1 1/2 1e400M 0.5M 1N (byte 1) (short 1) (int 1)
-   nil "1" \a true false :x])
-
-(defn- fp-shapes
-  [vs]
-  (let [[a b c d e] vs]
-    {:vector [a b c d e]
-     :vector-with-meta (with-meta [a b c d e] {:m 1})
-     :vector-short [a b c d]
-     :vector-6 [a b c d e 1.0]
-     :vector-long (into [a b c d e] (repeat 40 0.5))
-     :vector-from-array (vec (object-array vs))
-     :vector-of (try (apply vector-of :double vs) (catch Exception _ nil))
-     :subvec (subvec [0.5 a b c d e] 1)
-     :list (apply list vs)
-     :seq (seq vs)
-     :lazy-seq (map identity vs)
-     :array-chunk (ArrayChunk. (object-array vs))
-     :record (->FastPathPoint a b c d e)
-     :object-array (object-array vs)
-     :int-keyed-map {0 a 1 b 2 c 3 d 4 e}
-     :array-list (ArrayList. ^java.util.Collection vs)
-     :map-entry (MapEntry. a b)}))
-
-(deftest fast-path-accepts-what-the-general-path-accepts-test
-  (let [good-point? @#'frame-rules/good-point?]
-    (doseq [v fp-values
-            slot (range 5)
-            :let [vs (assoc [0.5 0.5 0.5 0.5 0.5] slot v)]
-            [shape pt] (fp-shapes vs)
-            :when (some? pt)]
-      (is (= (fp-general-good-point? pt) (boolean (good-point? pt)))
-          (str shape " with " (pr-str v) " at " slot)))
-    (doseq [pt [nil "12345" 1 (Long/valueOf 5) [] {}]]
-      (is (= (fp-general-good-point? pt) (boolean (good-point? pt))) (pr-str pt)))
-    (testing "today's answers for the shapes the fast path must not change"
-      (let [shapes (fp-shapes [0.5 0.5 0.5 0.5 0.5])]
-        (doseq [[shape lit?] {:vector true :object-array true :int-keyed-map true
-                              :array-chunk false :list false :seq false :record false
-                              :vector-short false :map-entry false :array-list false}]
-          (is (= lit? (fp-general-good-point? (shape shapes))) (str shape)))))))
-
-(deftest a-vector-of-doubles-skips-the-general-finite-read-test
-  (let [good-point? @#'frame-rules/good-point?
-        calls (atom 0)
-        finite cue-timing/finite]
-    (with-redefs [cue-timing/finite (fn [v] (swap! calls inc) (finite v))]
-      (is (good-point? [0.1 -0.2 1.0 0.0 0.5]))
-      (is (not (good-point? [0.1 ##NaN 1.0 0.0 0.5])))
-      (is (zero? @calls) "a PersistentVector of Doubles is read with .nth")
-      (is (good-point? [0 0 1 1 1]))
-      (is (pos? @calls) "a Long still goes through cue-timing/finite"))))
