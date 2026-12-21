@@ -11,7 +11,6 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
-            [laser-show.animation.types :as t]
             [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
@@ -32,13 +31,12 @@
     :reroute})
 
 (def ^:private test-frame
-  (t/make-frame
-   [(t/make-point 0.3 0.2 1.0 0.2 0.0)
-    (t/make-point -0.4 0.5 0.1 0.8 0.3)
-    (t/make-point 0.5 -0.3 0.0 0.4 0.9)
-    (t/make-point -0.2 -0.6 0.7 0.7 0.1)
-    (t/make-point 0.1 0.4 0.5 0.0 0.6)
-    (t/make-point -0.5 -0.1 0.02 0.03 0.01)]))
+  [[0.3 0.2 1.0 0.2 0.0]
+   [-0.4 0.5 0.1 0.8 0.3]
+   [0.5 -0.3 0.0 0.4 0.9]
+   [-0.2 -0.6 0.7 0.7 0.1]
+   [0.1 0.4 0.5 0.0 0.6]
+   [-0.5 -0.1 0.02 0.03 0.01]])
 
 (def ^:private time-ms 250.0)
 (def ^:private bpm 120.0)

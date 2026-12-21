@@ -151,9 +151,9 @@
     (is (frame/frame? out))
     (is (= 2 (frame/n out) (count out)))
     (is (= [[0.1 0.2 1.0 0.5 0.0] [-0.0 0.3 0.0 0.0 0.0]] (frame/->vectors out)))
-    (is (= (mapv #(mapv bits %) [(t/make-point 0.1 0.2 1.0 0.5 0.0) (t/make-point -0.0 0.3 0.0 0.0 0.0)])
+    (is (= (mapv #(mapv bits %) [[0.1 0.2 1.0 0.5 0.0] [-0.0 0.3 0.0 0.0 0.0]])
            (mapv #(mapv bits %) (frame/->vectors out)))
-        "bit for bit what make-point makes")
+        "bit for bit as given")
     (is (== (Double/doubleToRawLongBits -0.0) (Double/doubleToRawLongBits (frame/x out 1))) "-0.0 kept"))
   (testing "add stores what it is given: the caller clamps"
     (let [b (frame/builder 1)]
@@ -248,7 +248,6 @@
       (is (= (mapv bits (pts i)) (mapv #(bits (frame/channel f i %)) (range 5))))
       (is (= (mapv bits (pts i)) (mapv bits (frame/point f i))))
       (is (vector? (frame/point f i)))
-      (is (= (mapv bits (pts i)) (mapv bits (frame/indexed-at f i))))
       (frame/read-point! f i a)
       (is (= (mapv bits (pts i)) (mapv bits a)))
       (is (= (t/blanked? (pts i)) (frame/blanked-at? f i)) (pr-str (pts i)))

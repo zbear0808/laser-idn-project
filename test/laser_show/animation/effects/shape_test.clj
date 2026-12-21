@@ -183,7 +183,7 @@
     (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 false] [1.0 0.0 false]] (subvec shown 0 5)))
     (is (shown-close? [[-1.0 0.5 true] [-0.5 0.5 true] [0.0 0.5 true] [0.5 0.5 false] [1.0 0.5 false]] (subvec shown 7 12))))
   (testing "along the whole frame, half its drawn length is the first line"
-    (is (shown-close? (reveal-shown (mapv #(t/blanked-point (% 0) (% 1)) (subvec two-lines 5)))
+    (is (shown-close? (reveal-shown (mapv (fn [p] [(p 0) (p 1) 0.0 0.0 0.0]) (subvec two-lines 5)))
                       (reveal-shown (subvec (reveal two-lines {:end 0.5}) 5))))
     (is (= (subvec two-lines 0 5) (subvec (reveal two-lines {:end 0.5}) 0 5)))))
 
