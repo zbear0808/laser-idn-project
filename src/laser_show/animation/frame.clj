@@ -235,7 +235,7 @@
 (defn from-vectors
   "The Frame of points, [x y r g b] points whose first five values are numbers
    (read with nth and double, throwing where one isn't), or points itself when
-   a Frame; [] for none. For tests, the REPL and files read from disk."
+   a Frame; [] for none. For tests and the REPL."
   [points]
   (if (instance? Frame points)
     points

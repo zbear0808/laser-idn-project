@@ -1,9 +1,9 @@
 (ns laser-show.animation.types
   "A LaserPoint [x y r g b]: x and y in -1..1 (+x right, +y up; an effect
-   chain may pass them on the way), r g b in 0..1, blanked when r = g = b =
-   0. The channel indexes, the clamps and the checks on one point; a frame
-   of them is laser-show.animation.frame's. The output driver converts to
-   the wire.")
+   chain may pass them on the way), r g b in 0..1, blanked when r = g = b = 0:
+   what frame/from-vectors takes, ->vectors gives and the REPL shows. The
+   channel indexes and clamps; a frame is a packed Frame, read and built
+   through laser-show.animation.frame. The output driver converts to the wire.")
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -51,22 +51,6 @@
   [point]
   (blanked-rgb? (point R) (point G) (point B)))
 
-(defn channel
-  "Value i of point p (X…B) as a double, read as a drawing reads a point
-   that may be bad: NaN where p has no number (nil, text, a short point)."
-  ^double [p ^long i]
-  (let [v (nth p i nil)]
-    (if (number? v) (double v) Double/NaN)))
-
-(defn drawn?
-  "Do the preview and the rasterizer draw p: finite x, y and colour with a
-   channel at least 1e-6? Stricter than (not (blanked? p))."
-  [p]
-  (let [r (channel p R) g (channel p G) b (channel p B)]
-    (and (Double/isFinite (channel p X)) (Double/isFinite (channel p Y))
-         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
-         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
-
 (defn bound-xy
   "Coordinate v clamped to -1..1 when clamp? and v is finite, else v
    itself, so a non-finite one stays for the sanitizer to drop; inline."
@@ -84,20 +68,6 @@
       (if (== v Double/NEGATIVE_INFINITY) v -1.0)
       (if (> v 1.0) (if (== v Double/POSITIVE_INFINITY) v 1.0) v))
     v))
-
-(defn update-point-xy
-  "pt at x, y with its colour, each coordinate as bound-xy leaves it,
-   clamp? true unless given."
-  ([pt ^double new-x ^double new-y] (update-point-xy pt new-x new-y true))
-  ([pt ^double new-x ^double new-y clamp?]
-   [(bound-xy new-x clamp?) (bound-xy new-y clamp?) (pt R) (pt G) (pt B)]))
-
-(defn clamp-point-xy
-  "Final XY bounds for an effect chain with deferred transforms. Keep
-   in-range points as-is, including blank travel, and leave NaN/Inf invalid."
-  [pt]
-  (let [x (double (pt X)) y (double (pt Y))]
-    (if (and (<= -1.0 x) (<= x 1.0) (<= -1.0 y) (<= y 1.0)) pt (update-point-xy pt x y))))
 
 (defn empty-frame
   []
