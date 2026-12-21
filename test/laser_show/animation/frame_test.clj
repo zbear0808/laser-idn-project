@@ -185,7 +185,7 @@
     (is (thrown? IndexOutOfBoundsException (.addPoints (frame/builder 1) f 2 4)))
     (is (thrown? Exception (.addPoints (frame/builder 1) [[nil 0.0 1.0 1.0 1.0]] 0 1)) "a vector's point with no number")))
 
-(defn- seeded-frame-points
+(defn- contract-seeded-points
   [^SplittableRandom rng]
   (vec (for [_ (range (inc (.nextInt rng 12)))]
          (vec (repeatedly 5 #(case (.nextInt rng 8)
@@ -196,7 +196,7 @@
   (doseq [seed frame-seeds]
     (let [rng (SplittableRandom. (long seed))]
       (dotimes [_ 500]
-        (let [pts (seeded-frame-points rng)
+        (let [pts (contract-seeded-points rng)
               f (frame/from-vectors pts)
               same (frame/from-vectors pts)]
           (is (= f same) (str "seed " seed ": " (pr-str pts)))

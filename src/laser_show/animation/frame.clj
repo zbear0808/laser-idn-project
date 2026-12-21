@@ -1,14 +1,9 @@
 (ns laser-show.animation.frame
-  "A frame's points read and built here alone, so what a frame is made of
-   can change in one namespace. A frame is a Frame, n points packed into a
-   double array, x y r g b of point i at 5i … 5i+4, built through builder;
-   [] is the frame with no points. Every reader here also takes a vector of
-   [x y r g b] points (a test's literal, the test pattern), whose channel is
-   read by .nth on an Indexed point, by get on a map, else by nth, as
-   sanitize-frame's check read it. A Frame is no collection of points: no
-   seq, nth or first, and never = to a vector; read it with n, x … b,
-   point or ->vectors. Pure: x … b, channel and the predicates allocate
-   nothing."
+  "A frame's points read and built here alone. A frame is a Frame, n points
+   of x y r g b packed in a double array (point i at 5i), made by builder, or
+   [] for none; every reader takes a vector of [x y r g b] points too. A Frame
+   is no collection of points: no seq, nth or first, never = to a vector.
+   Pure: x … b, channel and the predicates allocate nothing."
   (:refer-clojure :exclude [take])
   (:require [laser-show.animation.types :as t])
   (:import [clojure.lang Counted IHashEq IMeta IObj Indexed Murmur3]
@@ -102,10 +97,9 @@
   (if (instance? Frame f) (.-n ^Frame f) (count f)))
 
 (defn x
-  "Point i's x in f, -1 (left) to 1 (right). Throws an
-   IndexOutOfBoundsException for an i outside f, and on a vector a
-   ClassCastException or NullPointerException where the point has no
-   number."
+  "Point i's x in f, -1 (left) to 1 (right). Throws an IndexOutOfBoundsException
+   for an i outside f, and on a vector a ClassCastException or
+   NullPointerException where the point has no number."
   ^double [f ^long i]
   (read-channel f i t/X))
 
@@ -142,10 +136,9 @@
      (box (aget a (+ at 3))) (box (aget a (+ at 4)))]))
 
 (defn indexed-at
-  "Point i of f as an Indexed whose 0 … 4 are x … b as x … b read them: on
-   a vector the point itself when it is Indexed, else its five channels; on
-   a Frame a new [x y r g b]. For a reader that wants all five of a point
-   with one lookup."
+  "Point i of f as an Indexed of x … b as x … b read them, for one lookup: a
+   vector's Indexed point itself, else its five channels; on a Frame a new
+   [x y r g b]."
   ^Indexed [f ^long i]
   (if (instance? Frame f)
     (frame-point f i)
@@ -260,10 +253,9 @@
       out)))
 
 (defn builder
-  "A Builder for a frame of about n points (it grows past n): add stores
-   five doubles as given (the caller clamps); addPoints copies points from
-   … to (exclusive) of a frame, as x … b read them; build returns the Frame,
-   [] for none, once. One thread."
+  "A one-thread Builder for about n points (it grows): add stores five doubles
+   as given (the caller clamps), addPoints copies points from … to (exclusive)
+   of a frame, build returns the Frame, [] for none, once."
   ^laser_show.animation.frame.Builder [n]
   (->FrameBuilder (double-array (* 5 (max 0 (long n)))) 0))
 

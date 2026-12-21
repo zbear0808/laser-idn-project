@@ -161,19 +161,19 @@
         (is (or threw? (not-any? #(== (Double/doubleToRawLongBits (aget a %)) k/no-number-bits) [2 3 4]))
             (str id " over " [r g b] ": threw, or left r g b numbers"))))))
 
-(defn- frame-bits [f]
+(defn- kernel-frame-bits [f]
   (mapv #(mapv (fn [v] (Double/doubleToLongBits v)) %) (frame/->vectors f)))
 
 (deftest a-frame-runs-in-one-copy-and-comes-out-a-frame-test
   (let [in (frame/from-vectors [[0.5 0.0 1.0 1.0 1.0] [0.1 -0.2 0.4 0.2 0.0]])
-        before (frame-bits in)
+        before (kernel-frame-bits in)
         out (effects/apply-effect-chain in {:effects [(kernel-fx :rotation {:angle 90.0}) (kernel-fx :intensity {:amount 0.5})]})]
     (is (frame/frame? out))
-    (is (= (frame-bits (frame/from-vectors (effects/apply-effect-chain (frame/->vectors in)
+    (is (= (kernel-frame-bits (frame/from-vectors (effects/apply-effect-chain (frame/->vectors in)
                                                                        {:effects [(kernel-fx :rotation {:angle 90.0}) (kernel-fx :intensity {:amount 0.5})]})))
-           (frame-bits out))
+           (kernel-frame-bits out))
         "the doubles the vector run draws")
-    (is (= before (frame-bits in)) "its input as it was")
+    (is (= before (kernel-frame-bits in)) "its input as it was")
     (is (not (identical? (.-a ^Frame in) (.-a ^Frame out))) "a new array"))
   (let [in (frame/from-vectors [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0]])]
     (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :axis-transform {}) (kernel-fx :hue-shift {:degrees 0.0})]}))
@@ -208,17 +208,17 @@
 
 (deftest a-throw-on-a-frame-reruns-one-by-one-from-the-input-test
   (let [in (frame/from-vectors [[0.1 0.2 ##Inf ##Inf 0.5] [0.3 -0.4 0.5 0.4 0.3]])
-        before (frame-bits in)
+        before (kernel-frame-bits in)
         chain {:effects [(kernel-fx :hue-shift {:degrees 30.0}) (kernel-fx :intensity {:amount 0.5}) (kernel-fx :translate {:x 0.1 :y 0.0})]}]
     (output-errors/clear!)
     (log-test/with-log
       (let [out (effects/apply-effect-chain in chain)]
         (is (frame/frame? out))
-        (is (= (frame-bits (frame/from-vectors (effects/apply-effect-chain (frame/->vectors in) chain))) (frame-bits out))
+        (is (= (kernel-frame-bits (frame/from-vectors (effects/apply-effect-chain (frame/->vectors in) chain))) (kernel-frame-bits out))
             "hue-shift throws on ##Inf and is skipped; the others run, as on vectors")
         (is (= [0.2 0.25] [(frame/x out 0) (frame/b out 0)]))))
     (is (= #{[:effect :hue-shift-k]} (set (keys (output-errors/snapshot)))))
-    (is (= before (frame-bits in)) "its input as it was, though the fused run wrote a copy first")
+    (is (= before (kernel-frame-bits in)) "its input as it was, though the fused run wrote a copy first")
     (output-errors/clear!)))
 
 (deftest frame-ops-take-a-frame-and-give-one-test
@@ -234,7 +234,7 @@
       (let [out (effects/apply-effect-chain in {:effects effects})
             as-vectors (effects/apply-effect-chain (frame/->vectors in) {:effects effects})]
         (is (frame/frame? out) (str label))
-        (is (= (frame-bits (frame/from-vectors as-vectors)) (frame-bits out)) (str label ": as on vectors"))))))
+        (is (= (kernel-frame-bits (frame/from-vectors as-vectors)) (kernel-frame-bits out)) (str label ": as on vectors"))))))
 
 (deftest on-vectors-hands-a-frame-back-when-op-does-test
   (let [in (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0]])
