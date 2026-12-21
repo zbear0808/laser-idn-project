@@ -374,6 +374,25 @@
             false))
         true))))
 
+(defmacro ^:private cut-packed!
+  [z w b a from qa n]
+  `(let [z# ~z w# ~w b# ~b a# ~a from# (long ~from) qa# (long ~qa) n# (long ~n)
+         px# (aget a# from#) py# (aget a# (+ from# 1))
+         qx# (aget a# qa#) qy# (aget a# (+ qa# 1))
+         r# (aget a# (+ qa# 2)) g# (aget a# (+ qa# 3)) bl# (aget a# (+ qa# 4))]
+     (dotimes [k# n#]
+       (let [t0# (aget w# (+ a-at (* 2 k#)))
+             t1# (aget w# (+ a-at (* 2 k#) 1))]
+         (when (> t0# 0.0)
+           (add-dark! b# z# (+ px# (* t0# (- qx# px#))) (+ py# (* t0# (- qy# py#)))))
+         (if (== 1.0 t1#)
+           (.add b# qx# qy# r# g# bl#)
+           (.add b# (Math/max (aget z# 0) (Math/min (aget z# 2) (+ px# (* t1# (- qx# px#)))))
+                 (Math/max (aget z# 1) (Math/min (aget z# 3) (+ py# (* t1# (- qy# py#)))))
+                 r# g# bl#))))
+     (when (or (zero? n#) (< (aget w# (+ a-at (* 2 (dec n#)) 1)) 1.0))
+       (add-dark! b# z# qx# qy#))))
+
 (defn- clip-packed
   [^doubles z ^doubles w ^Frame f]
   (let [^doubles a (.-a f)
@@ -393,25 +412,8 @@
 
             :else
             (let [from (if (neg? pa) qa pa)
-                  px (aget a from)
-                  py (aget a (+ from 1))
-                  n (parts-of z w px py qx qy)]
-              (if (full? w n)
-                (.addPoints b f i (inc i))
-                (do (loop [k 0]
-                      (when (< k n)
-                        (let [t0 (aget w (+ a-at (* 2 k)))
-                              t1 (aget w (+ a-at (* 2 k) 1))]
-                          (when (> t0 0.0)
-                            (add-dark! b z (+ px (* t0 (- qx px))) (+ py (* t0 (- qy py)))))
-                          (if (== 1.0 t1)
-                            (.addPoints b f i (inc i))
-                            (.add b (Math/max (aget z 0) (Math/min (aget z 2) (+ px (* t1 (- qx px)))))
-                                  (Math/max (aget z 1) (Math/min (aget z 3) (+ py (* t1 (- qy py)))))
-                                  (aget a (+ qa 2)) (aget a (+ qa 3)) (aget a (+ qa 4))))
-                          (recur (inc k)))))
-                    (when (or (zero? n) (< (aget w (+ a-at (* 2 (dec n)) 1)) 1.0))
-                      (add-dark! b z qx qy))))
+                  n (parts-of z w (aget a from) (aget a (+ from 1)) qx qy)]
+              (if (full? w n) (.addPoints b f i (inc i)) (cut-packed! z w b a from qa n))
               (recur (inc i) qa))))
         (.build b)))))
 
@@ -429,11 +431,28 @@
                 (allowed-at? z w a (* 5 (dec j)) (* 5 j)) (recur (inc j))
                 :else true)))))
 
+(defn- hold-stretch-packed!
+  [^doubles z ^doubles w ^Builder b ^Frame f before s0 e boundary?]
+  (let [^doubles a (.-a f)
+        before (long before) s0 (long s0) e (long e)]
+    (if (or boundary? (held-packed? z w a before s0 e))
+      (do (when-not (neg? before) (add-dark-copies! b a (* 5 before) edge-dwell))
+          (.addPoints b f s0 e)
+          (add-dark-copies! b a (* 5 (dec e)) edge-dwell))
+      (.addPoints b f s0 e))))
+
+(defn- any-lit?
+  [^doubles a ^long cnt]
+  (loop [i 0]
+    (cond (>= i cnt) false
+          (dark-at? a (* 5 i)) (recur (inc i))
+          :else true)))
+
 (defn- hold-packed
   [^doubles z ^doubles w ^Frame f]
   (let [^doubles a (.-a f)
         cnt (.-n f)]
-    (if-not (loop [i 0] (cond (>= i cnt) false (dark-at? a (* 5 i)) (recur (inc i)) :else true))
+    (if-not (any-lit? a cnt)
       f
       (let [b (frame/builder (+ cnt 16))]
         (loop [i 0 before -1 s0 -1]
@@ -441,15 +460,8 @@
             (if (and (not end?) (dark-at? a (* 5 i)))
               (recur (inc i) before (if (neg? s0) i s0))
               (do (cond
-                    (>= s0 0)
-                    (if (or end? (neg? before) (held-packed? z w a before s0 i))
-                      (do (when-not (neg? before) (add-dark-copies! b a (* 5 before) edge-dwell))
-                          (.addPoints b f s0 i)
-                          (add-dark-copies! b a (* 5 (dec i)) edge-dwell))
-                      (.addPoints b f s0 i))
-
+                    (>= s0 0) (hold-stretch-packed! z w b f before s0 i (or end? (neg? before)))
                     end? (add-dark-copies! b a (* 5 before) edge-dwell)
-
                     (neg? before) (add-dark-copies! b a (* 5 i) (inc edge-dwell)))
                   (if end?
                     (.build b)
