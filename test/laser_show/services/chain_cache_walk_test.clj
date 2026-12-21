@@ -212,8 +212,9 @@
                   (when (not= (digest off) (digest on)) ["memo on drew other frames than memo off"])
                   (when (not= (update-vals off-errors :count) (update-vals on-errors :count))
                     [(str "failures, by key and count: memo off " (update-vals off-errors :count) ", memo on " (update-vals on-errors :count))])
-                  (let [extra (remove (shared off) (shared on))]
-                    (when (seq extra) [(str "one frame object in two places: " (vec extra))])))]
+                  (let [on-shared (shared on) off-shared (shared off)]
+                    (when (not= off-shared on-shared)
+                      [(str "frame objects in two places: memo off " (vec off-shared) ", memo on " (vec on-shared))])))]
     [(-> world
          (assoc-in [:on :kept] {:presets (frame-service/preset-frames (:presets memos))
                                 :chains (frame-service/chain-frames (:chains memos))})
