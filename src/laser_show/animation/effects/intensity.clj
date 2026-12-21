@@ -1,6 +1,7 @@
 (ns laser-show.animation.effects.intensity
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.time :as time]
             [laser-show.common.util :as u])
   (:import [laser_show.animation.kernel PointKernel]))
@@ -11,7 +12,7 @@
 (defn- intensity-kernel [time-ms bpm params ctx]
   (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
     (if (effects/constant-one? get-amount)
-      effects/clamp-rgb-kernel
+      kr/clamp-rgb-kernel
       (reify PointKernel
         (run [_ a base idx]
           (let [amount (effects/at get-amount (aget a base) (aget a (inc base)) idx)]

@@ -9,11 +9,11 @@
            [java.io File StringReader]))
 
 (def ^:private fa-readers
-  '#{laser-show.animation.effects
-     laser-show.animation.effects.shape
+  '#{laser-show.animation.effects.shape
      laser-show.animation.fit-guard
      laser-show.animation.frame
      laser-show.animation.frames
+     laser-show.animation.kernel-run
      laser-show.animation.point-budget
      laser-show.animation.safety
      laser-show.animation.warp
