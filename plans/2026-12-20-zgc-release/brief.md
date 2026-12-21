@@ -1,6 +1,6 @@
 # Ship ZGC instead of G1 (brief)
 
-**Status:** Proposed (2026-12-20; the flag change is the branch's second commit; its evidence predates master's packed frames: re-measure first, see below)   **Last verified against:** eaa9be5d
+**Status:** Proposed (2026-12-20; the flag change is the branch's second commit; re-measured on master 9deaf82d, see below)   **Last verified against:** eaa9be5d
 **Depends on:** none   **Supersedes:** none   **Related findings:** jvm-heap-flags (branch `jvm-flags/bench`, `c2f10246`)
 
 ## Start here
@@ -75,7 +75,23 @@ Stage probe at 200 lasers, G1, Mac, alone:
 
 Live 200: 1.25 cores (show clock 0.15). G1's young pauses should now be far fewer and shorter. ZGC's per-read barrier cost doesn't shrink with allocation.
 
-**So:** the Evidence above predates the change that removed most of what made G1 pause. Re-run both workloads at `9deaf82d` or later on both machines, alone on each, with GC logs, before answering Q1. The `jvm-flags/bench` session (agent `40c45433`) offered to rerun its harness with a `zgc` arm next to `base` and `pause10` for exactly this, once it has both machines to itself.
+**Re-measured on master `9deaf82d` (2026-12-21):** full tables are in `plans/2026-12-21-gc-rerun/results.md` on branch `gc-rerun/bench`.
+
+At 200 lasers on Linux, neither collector misses a frame now. Before, G1 missed 9-19 a minute and ZGC 23-31. ZGC is slightly ahead: 3 ticks a minute over 20 ms late, against G1's 7.
+
+| | Linux G1 | Linux ZGC | Mac G1 | Mac ZGC |
+|---|---|---|---|---|
+| Longest pause at 200 lasers | 7.7 ms (was 14-54 ms) | under 1 ms | 2.9 ms | under 1 ms |
+| Longest pause at 12 lasers | 17.6 ms | under 1 ms | 11.5 ms | under 1 ms |
+| Extra RSS over G1 | | +2-3.3 GB | | +2-3.3 GB |
+| Extra RSS with `SoftMaxHeapSize=1g` | | +0.7-0.8 GB | | +0.7-0.8 GB |
+
+- **ZGC's cost on the tick:** about 20% on the M1, none on Linux.
+- **Pull probe, FB4 at a 30 ms lead:**
+  - at N=96, empty-queue sends a minute fell from 3-82 (G1) to 0 (ZGC);
+  - at N=128, from 307-869 to 2-50;
+  - the lead used, at p99.99, is 2-3× lower with ZGC.
+- **What it means for Q1:** the brief's reason against ZGC at 200 lasers no longer holds. The trade is now memory for pause-free ticks.
 
 ## Q1. Which collector ships?
 On stage: with G1 a pause can drop a frame on any rig. With ZGC a small rig never drops one to a pause, but a
