@@ -16,6 +16,7 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.safety-as-before-test :as before]
             [laser-show.test-support.walk :as walk])
@@ -54,11 +55,6 @@
     2 (let [f (frame/from-vectors points)] (if (frame/frame? f) (with-meta f {:tick 7}) f))
     (frame/from-vectors points)))
 
-(defn- sf-bits [v] (Double/doubleToLongBits (double v)))
-
-(defn- sf-point-bits [f]
-  (mapv #(mapv sf-bits %) (frame/->vectors f)))
-
 (defn- sf-outcome
   [f]
   (try {:value (f)}
@@ -68,7 +64,7 @@
   [input {:keys [value thrown unreadable]}]
   (if thrown
     [:thrown (.getName ^Class thrown) unreadable]
-    [(identical? value input) (frame/n value) (hash (sf-point-bits value))]))
+    [(identical? value input) (frame/n value) (hash (points/frame-bits value))]))
 
 (defn- sf-vector-digest
   [s f]
@@ -86,11 +82,11 @@
 (defn- sf-difference
   [s f]
   (let [expected (sf-vector-digest s f)
-        before (sf-point-bits f)
+        before (points/frame-bits f)
         out (sf-outcome #(safety/apply-safety s f))
         digest (sf-digest f out)
         kind (sf-kind f out)
-        written? (not= before (sf-point-bits f))]
+        written? (not= before (points/frame-bits f))]
     (when (or (not= expected digest) written?
               (and (frame/frame? f) (not (#{:thrown :itself :frame :empty} kind))))
       {:zone s :points (frame/->vectors f) :vector expected :packed digest :kind kind :written? written?})))

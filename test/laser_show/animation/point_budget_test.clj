@@ -4,6 +4,7 @@
    POINT_BUDGET_FUZZ_SEED=<seed> for one seed, POINT_BUDGET_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom]))
@@ -44,9 +45,6 @@
                    (or (= out frame) (<= (count out) cap)))
               (pr-str {:seed seed :n n :budget budget :cap cap :out (count out)})))))))
 
-(defn- budget-bits [f]
-  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
-
 (deftest a-frame-fills-as-its-vector-test
   (doseq [seed (walk/seeds "POINT_BUDGET_FUZZ" [20261221])]
     (let [rng (SplittableRandom. (long seed))]
@@ -63,6 +61,6 @@
               out (point-budget/fill packed budget cap)
               why (pr-str {:seed seed :n n :budget budget :cap cap})]
           (is (frame/frame? out) why)
-          (is (= (budget-bits want) (budget-bits out)) why)
+          (is (= (points/frame-bits want) (points/frame-bits out)) why)
           (when (identical? points want)
             (is (identical? packed out) why)))))))

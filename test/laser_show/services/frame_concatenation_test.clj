@@ -1,6 +1,7 @@
 (ns laser-show.services.frame-concatenation-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.types :as t]
             [laser-show.test-support.walk :as walk])
@@ -53,9 +54,6 @@
       (is (= p1 (first result)))
       (is (= p4 (last result))))))
 
-(defn- joins-bits [f]
-  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
-
 (def ^:private joins-odd-values [0.0 -0.0 1.0 0.5 -1.0 ##NaN ##Inf ##-Inf 1.7 -0.2])
 
 (defn- joins-points [^SplittableRandom rng n]
@@ -84,11 +82,11 @@
               why (pr-str {:seed seed :frames vs})]
           (cond
             (empty? lit) (is (nil? out) why)
-            (== 1 (count lit)) (do (is (= (joins-bits (first lit)) (joins-bits out)) why)
+            (== 1 (count lit)) (do (is (= (points/frame-bits (first lit)) (points/frame-bits out)) why)
                                    (is (nil? (meta out)) why)
                                    (when-not (meta (first lit)) (is (identical? (first lit) out) why)))
             :else (do (is (frame/frame? out) why)
-                      (is (= (joins-bits want) (joins-bits out)) why))))))))
+                      (is (= (points/frame-bits want) (points/frame-bits out)) why))))))))
 
 (deftest a-vector-among-frames-joins-as-vectors-test
   (let [out (frames/concatenate-frames [(frame/from-vectors [p1 p2]) [p3] [] (frame/from-vectors [p4])])]
