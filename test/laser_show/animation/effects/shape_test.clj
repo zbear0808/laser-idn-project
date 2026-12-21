@@ -183,7 +183,7 @@
     (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 false] [1.0 0.0 false]] (subvec shown 0 5)))
     (is (shown-close? [[-1.0 0.5 true] [-0.5 0.5 true] [0.0 0.5 true] [0.5 0.5 false] [1.0 0.5 false]] (subvec shown 7 12))))
   (testing "along the whole frame, half its drawn length is the first line"
-    (is (shown-close? (reveal-shown (mapv #(t/blanked-point (% 0) (% 1)) (subvec two-lines 5)))
+    (is (shown-close? (reveal-shown (mapv (fn [p] [(p 0) (p 1) 0.0 0.0 0.0]) (subvec two-lines 5)))
                       (reveal-shown (subvec (reveal two-lines {:end 0.5}) 5))))
     (is (= (subvec two-lines 0 5) (subvec (reveal two-lines {:end 0.5}) 0 5)))))
 
@@ -403,9 +403,6 @@
                       (reveal-shown (run :outside 1.0)))
         "the keyframes' mode holds")))
 
-(defn- rotation-bits [frame]
-  (mapv (fn [pt] (mapv #(Double/doubleToLongBits (double %)) pt)) frame))
-
 (defn- per-point-trig [frame angle clamp?]
   (mapv (fn [pt]
           (let [x (double (pt t/X))
@@ -445,12 +442,12 @@
                                    #(vector (random-coordinate rng) (random-coordinate rng) 1.0 0.5 0.0)))
             angle (random-angle rng)
             clamp? (.nextBoolean rng)
-            expected (rotation-bits (per-point-trig frame angle clamp?))]
+            expected (points/frame-bits (per-point-trig frame angle clamp?))]
         (is (= (if (zero? angle)
-                 (rotation-bits (if clamp? (mapv t/clamp-point-xy frame) frame))
+                 (points/frame-bits (if clamp? (mapv t/clamp-point-xy frame) frame))
                  expected)
-               (rotation-bits (rotate-directly frame angle clamp?)))
+               (points/frame-bits (rotate-directly frame angle clamp?)))
             (str "a constant angle " angle " (at 0 only the clamp), clamp? " clamp? ", on " (pr-str frame)))
-        (is (= expected (rotation-bits (with-redefs [effects/make-param-resolver (fn [& _] (fn [_ _ _] angle))]
+        (is (= expected (points/frame-bits (with-redefs [effects/make-param-resolver (fn [& _] (fn [_ _ _] angle))]
                                          (rotate-directly frame angle clamp?))))
             (str "a per-point angle " angle))))))

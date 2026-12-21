@@ -1,8 +1,16 @@
 (ns laser-show.test-support.points
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
    compared and scaled, a lit circle, and an effect run over a frame."
-  (:require [laser-show.animation.effects :as effects])
+  (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel-run :as kr]
+            [laser-show.animation.frame :as frame])
   (:import [laser_show.animation.kernel PointKernel]))
+
+(defn frame-bits
+  "Frame f's points, each a vector of its channels' Double/doubleToLongBits:
+   what two runs that should agree bit for bit are compared by."
+  [f]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
 
 (defn finite-point?
   "Whether every value of pt is a finite number."
@@ -23,7 +31,7 @@
   [a b]
   (apply max 0.0 (for [[pos zones] a
                        [zone frame] zones
-                       [p q] (map vector frame (get-in b [pos zone]))
+                       [p q] (map vector (frame/->vectors frame) (frame/->vectors (get-in b [pos zone])))
                        i (range 5)]
                    (Math/abs (- (double (p i)) (double (q i)))))))
 
@@ -38,7 +46,7 @@
                                                   (if rgb?
                                                     [x y (* k cr) (* k cg) (* k cb)]
                                                     [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
-                                                frame)))))))
+                                                (frame/->vectors frame))))))))
 
 (defn snapshot-brightness
   "The sum of every point's r, g and b over the zone frames of a show-clock
@@ -46,7 +54,7 @@
   [snapshot]
   (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot)
                       [_ frame] zone-frames
-                      [_ _ r g b] frame]
+                      [_ _ r g b] (frame/->vectors frame)]
                   (+ r g b))))
 
 (defn run-factory
@@ -58,7 +66,7 @@
         made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]
     (cond
       (nil? made) frame
-      (instance? PointKernel made) (effects/run-kernel frame made (:touches effect-def))
+      (instance? PointKernel made) (kr/run-kernel frame made (:touches effect-def))
       :else (made frame))))
 
 (defn run-effect

@@ -363,7 +363,7 @@
 
 (defn- kt-reds
   [km beats]
-  (let [frame (t/make-frame (mapv (fn [i] (t/make-point (- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0)) (range 5)))
+  (let [frame (mapv (fn [i] [(- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0]) (range 5))
         out (effects/apply-effect-chain frame
                                         {:effects [{:id :c :effect-id :set-color :enabled? true
                                                     :params {:red 1.0 :green 1.0 :blue 1.0}

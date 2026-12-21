@@ -27,8 +27,7 @@
   "Create a test frame with points at specified x positions.
    All points start white (r=g=b=1.0)."
   [x-positions]
-  (t/make-frame
-   (mapv (fn [x] (t/make-point x 0.0 1.0 1.0 1.0)) x-positions)))
+  (mapv (fn [x] [x 0.0 1.0 1.0 1.0]) x-positions))
 
 (defn point-r [point] (point t/R))
 (defn point-g [point] (point t/G))
@@ -63,9 +62,9 @@
 
 (deftest set-hue-with-position-modulator-test
   (testing "set-hue with pos-x modulator produces different hues"
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
+    (let [frame [[-1.0 0.0 1.0 0.0 0.0]
+                 [0.0 0.0 1.0 0.0 0.0]
+                 [1.0 0.0 1.0 0.0 0.0]]
           
           effect-chain {:effects [{:effect-id :set-hue
                                    :enabled? true
@@ -87,9 +86,9 @@
 
 (deftest hue-shift-with-position-modulator-test
   (testing "hue-shift with pos-x modulator shifts hues differently"
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
+    (let [frame [[-1.0 0.0 1.0 0.0 0.0]
+                 [0.0 0.0 1.0 0.0 0.0]
+                 [1.0 0.0 1.0 0.0 0.0]]
           
           effect-chain {:effects [{:effect-id :hue-shift
                                    :enabled? true
@@ -107,9 +106,9 @@
 
 (deftest simple-position-modulator-trace-test
   (testing "pos-x modulator on the red channel"
-    (let [point-left (t/make-point -1.0 0.0 1.0 1.0 1.0)
-          point-right (t/make-point 1.0 0.0 1.0 1.0 1.0)
-          frame (t/make-frame [point-left point-right])
+    (let [point-left [-1.0 0.0 1.0 1.0 1.0]
+          point-right [1.0 0.0 1.0 1.0 1.0]
+          frame [point-left point-right]
           effect-chain {:effects [{:effect-id :set-color
                                    :enabled? true
                                    :params {:red {:type :pos-x :min 0.0 :max 1.0}
@@ -162,10 +161,10 @@
 
 (deftest all-position-modulators-integration-test
   (testing "all position modulators work with set-color effect"
-    (let [points [(t/make-point -1.0 -1.0 1.0 1.0 1.0)
-                  (t/make-point 0.0 0.0 1.0 1.0 1.0)
-                  (t/make-point 1.0 1.0 1.0 1.0 1.0)]
-          frame (t/make-frame points)]
+    (let [points [[-1.0 -1.0 1.0 1.0 1.0]
+                  [0.0 0.0 1.0 1.0 1.0]
+                  [1.0 1.0 1.0 1.0 1.0]]
+          frame points]
       
       (let [effect-chain {:effects [{:effect-id :set-color
                                      :enabled? true

@@ -8,10 +8,15 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.backend.output-errors :as output-errors])
-  (:import [laser_show.animation.kernel PointKernel]))
+  (:import [laser_show.animation.frame Frame]
+           [laser_show.animation.kernel PointKernel]))
 
 (defn- kernel-fx [effect-id params]
   {:id (keyword (str (name effect-id) "-k")) :effect-id effect-id :enabled? true :params params})
@@ -79,8 +84,8 @@
             "at the value that moves nothing: the frame itself, -0.0 and the infinite point's partner kept"))))
   (let [ctx {:point-count 1 :timing-ctx nil}
         stage (fn [id params clamp-after] (effects/make-effect-stage (assoc (kernel-fx id params) :clamp-after? clamp-after) ctx))
-        xy-clamp {:kernel effects/clamp-xy-kernel :touches :xy}
-        rgb-clamp {:kernel effects/clamp-rgb-kernel :touches :rgb}]
+        xy-clamp {:kernel kr/clamp-xy-kernel :touches :xy}
+        rgb-clamp {:kernel kr/clamp-rgb-kernel :touches :rgb}]
     (doseq [id [:rotation :translate :scale]]
       (testing id
         (let [at-rest ({:rotation {:angle 0.0} :translate {:x 0.0 :y 0.0} :scale {:x-scale 1.0 :y-scale 1.0}} id)]
@@ -157,3 +162,100 @@
         (is (= :rgb-write touches) (str id))
         (is (or threw? (not-any? #(== (Double/doubleToRawLongBits (aget a %)) k/no-number-bits) [2 3 4]))
             (str id " over " [r g b] ": threw, or left r g b numbers"))))))
+
+(deftest a-frame-runs-in-one-copy-and-comes-out-a-frame-test
+  (let [in (frame/from-vectors [[0.5 0.0 1.0 1.0 1.0] [0.1 -0.2 0.4 0.2 0.0]])
+        before (points/frame-bits in)
+        out (effects/apply-effect-chain in {:effects [(kernel-fx :rotation {:angle 90.0}) (kernel-fx :intensity {:amount 0.5})]})]
+    (is (frame/frame? out))
+    (is (= (points/frame-bits (frame/from-vectors (effects/apply-effect-chain (frame/->vectors in)
+                                                                       {:effects [(kernel-fx :rotation {:angle 90.0}) (kernel-fx :intensity {:amount 0.5})]})))
+           (points/frame-bits out))
+        "the doubles the vector run draws")
+    (is (= before (points/frame-bits in)) "its input as it was")
+    (is (not (identical? (.-a ^Frame in) (.-a ^Frame out))) "a new array"))
+  (let [in (frame/from-vectors [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0]])]
+    (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :axis-transform {}) (kernel-fx :hue-shift {:degrees 0.0})]}))
+        "no double changed: the Frame itself")
+    (is (identical? in (effects/apply-effect-chain in {:effects []})))
+    (is (= [] (effects/apply-effect-chain in {:effects [(kernel-fx :acme/mask {})]})) "unknown: dark, []"))
+  (let [pts [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0] [1.7 -2.5 1.0 1.0 1.0] [0.1 1.2 1.0 1.0 1.0]]
+        in (frame/from-vectors pts)
+        out (effects/apply-effect-chain in {:effects [(kernel-fx :axis-transform {})]})]
+    (is (= [[0.3 0.4 1.0 0.5 0.0] [-0.2 0.9 0.0 0.0 0.0] [1.0 -1.0 1.0 1.0 1.0] [0.1 1.0 1.0 1.0 1.0]] (frame/->vectors out))
+        "the first change on the third point: the two before it as they were, the rest clamped")
+    (is (= pts (frame/->vectors in)))))
+
+(deftest a-frame-sweeps-each-kernel-over-every-point-test
+  (let [order (atom [])
+        kernel (fn [tag]
+                 (reify PointKernel
+                   (run [_ a base idx]
+                     (swap! order conj [tag idx base])
+                     (aset a base (+ (aget a base) 0.25)))))
+        tagged-op (fn [tag] (fn [_ _ _ _] (kernel tag)))]
+    (try
+      (effects/register-effect! {:id :test-sweep-a :name "A" :category :shape :parameters [] :touches :xy :point-kernel (tagged-op :a)})
+      (effects/register-effect! {:id :test-sweep-b :name "B" :category :shape :parameters [] :touches :xy :point-kernel (tagged-op :b)})
+      (let [in (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.1 0.0 1.0 1.0 1.0] [0.2 0.0 1.0 1.0 1.0]])
+            out (effects/apply-effect-chain in {:effects [(kernel-fx :test-sweep-a {}) (kernel-fx :test-sweep-b {})]})]
+        (is (= [[:a 0 0] [:b 0 0] [:a 1 5] [:a 2 10] [:b 1 5] [:b 2 10]] @order)
+            "the first point on scratch, where it changes; the rest kernel by kernel over the copy, base 5i")
+        (is (= [0.5 0.6 0.7] (mapv #(frame/x out %) (range 3)))))
+      (finally
+        (swap! effects/!effect-registry dissoc :test-sweep-a :test-sweep-b)))))
+
+(deftest a-throw-on-a-frame-reruns-one-by-one-from-the-input-test
+  (let [in (frame/from-vectors [[0.1 0.2 ##Inf ##Inf 0.5] [0.3 -0.4 0.5 0.4 0.3]])
+        before (points/frame-bits in)
+        chain {:effects [(kernel-fx :hue-shift {:degrees 30.0}) (kernel-fx :intensity {:amount 0.5}) (kernel-fx :translate {:x 0.1 :y 0.0})]}]
+    (output-errors/clear!)
+    (log-test/with-log
+      (let [out (effects/apply-effect-chain in chain)]
+        (is (frame/frame? out))
+        (is (= (points/frame-bits (frame/from-vectors (effects/apply-effect-chain (frame/->vectors in) chain))) (points/frame-bits out))
+            "hue-shift throws on ##Inf and is skipped; the others run, as on vectors")
+        (is (= [0.2 0.25] [(frame/x out 0) (frame/b out 0)]))))
+    (is (= #{[:effect :hue-shift-k]} (set (keys (output-errors/snapshot)))))
+    (is (= before (points/frame-bits in)) "its input as it was, though the fused run wrote a copy first")
+    (output-errors/clear!)))
+
+(deftest frame-ops-take-a-frame-and-give-one-test
+  (let [in (frame/from-vectors (vec (for [i (range 400)]
+                                      [(Math/cos (* i 0.05)) (* 0.5 (Math/sin (* i 0.05))) 1.0 (if (even? i) 1.0 0.0) 0.5])))]
+    (doseq [[label effects] [[:smart-scale [(kernel-fx :scale {:x-scale 0.5 :y-scale 0.7 :smart? true})]]
+                             [:reveal [(kernel-fx :reveal {:start 0.2 :end 0.7})]]
+                             [:clip [(kernel-fx :clip {:x-min -0.5 :x-max 0.5})]]
+                             [:decimate [(kernel-fx :decimate {:kpps 1 :fps 120})]]
+                             [:lens [(kernel-fx :lens {:amount 0.1})]]
+                             [:op-then-kernels [(kernel-fx :clip {:x-min -0.5 :x-max 0.5}) (kernel-fx :rotation {:angle 30.0})
+                                                (kernel-fx :intensity {:amount 0.5})]]]]
+      (let [out (effects/apply-effect-chain in {:effects effects})
+            as-vectors (effects/apply-effect-chain (frame/->vectors in) {:effects effects})]
+        (is (frame/frame? out) (str label))
+        (is (= (points/frame-bits (frame/from-vectors as-vectors)) (points/frame-bits out)) (str label ": as on vectors"))))))
+
+(deftest a-kernel-changes-only-what-it-declares-on-both-paths-test
+  (let [seen (atom [])
+        writes-x (fn [_ _ _ _] (reify PointKernel (run [_ a base _] (aset a base 0.75))))
+        writes-r (fn [_ _ _ _] (reify PointKernel
+                                 (run [_ a base _]
+                                   (swap! seen conj [(aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4))])
+                                   (aset a (+ base 2) 0.25)
+                                   (aset a base (+ (aget a base) 0.125)))))
+        pts [[0.1 0.2 1.0 0.5 0.3] [-0.3 0.4 0.6 0.7 0.8]]]
+    (try
+      (effects/register-effect! {:id :test-rgb-writes-x :name "R" :category :color :parameters [] :touches :rgb :point-kernel writes-x})
+      (effects/register-effect! {:id :test-xy-writes-r :name "X" :category :shape :parameters [] :touches :xy :point-kernel writes-r})
+      (doseq [[label in] [["a Frame" (frame/from-vectors pts)] ["a vector" pts]]]
+        (testing label
+          (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :test-rgb-writes-x {})]}))
+              "a kernel declared :rgb that writes x changes nothing")
+          (reset! seen [])
+          (let [out (effects/apply-effect-chain in {:effects [(kernel-fx :test-xy-writes-r {})]})]
+            (is (= [[0.0 0.0 0.0] [0.0 0.0 0.0]] @seen) "a kernel declared :xy reads r g b as 0")
+            (is (= [[0.225 0.2 1.0 0.5 0.3] [-0.175 0.4 0.6 0.7 0.8]] (vec (frame/->vectors out)))
+                "and its write to r is dropped"))
+          (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :test-rgb-writes-x {}) (kernel-fx :intensity {:amount 1.0})]}))
+              "in a run of kernels too")))
+      (finally (swap! effects/!effect-registry dissoc :test-rgb-writes-x :test-xy-writes-r)))))
