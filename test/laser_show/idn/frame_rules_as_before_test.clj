@@ -8,7 +8,9 @@
    an array or nil; their points have bad values (nil, NaN, the
    infinities, a string), other kinds of numbers and other shapes. Frames
    longer than 40 points, and half the shorter ones, are made of points a
-   Frame holds, a NaN put in after. The test counts the cases the old body
+   Frame holds, a NaN put in after. One case in 50 leads with a double array
+   (the old copy throws) and one in 10 has a non-finite point put in, so
+   :throws and :some-dropped don't ride on chance. The test counts the cases the old body
    reached on each of its paths over the points compared, against a floor;
    :throws, which only a point a Frame can't hold reaches, is counted over
    the frames as made. sanitize-frame is on AGENTS.md's safety list. A
@@ -131,6 +133,24 @@
   [^SplittableRandom rng]
   (p4-frame-of rng (fn [n] (if (or (> (long n) 40) (.nextBoolean rng)) #(p4-holdable-point rng) #(p4-point rng)))))
 
+(defn- p4-throwing-frame
+  [^SplittableRandom rng]
+  (cons (double-array (repeatedly 5 #(.nextDouble rng))) (seq (p4-compared-frame rng))))
+
+(defn- p4-dropping-frame
+  [^SplittableRandom rng]
+  (let [points (vec (seq (p4-compared-frame rng)))
+        bad [(.nextDouble rng) (p4-pick rng [##NaN ##Inf ##-Inf]) 1.0 1.0 1.0]
+        at (.nextInt rng (inc (count points)))]
+    (into (conj (subvec points 0 at) bad) (subvec points at))))
+
+(defn- p4-case-frame
+  [^SplittableRandom rng ^long i]
+  (case (int (mod i 10))
+    0 (if (zero? (mod i 50)) (p4-throwing-frame rng) (p4-compared-frame rng))
+    1 (p4-dropping-frame rng)
+    (p4-compared-frame rng)))
+
 (defn- p4-sanitized
   [sanitize frame]
   (try {:frame (sanitize frame)} (catch Throwable e {:throws (class e)})))
@@ -180,8 +200,8 @@
     (let [rng (SplittableRandom. (long seed))
           seen (volatile! {})
           problems (volatile! [])]
-      (dotimes [_ 20000]
-        (let [frame (p4-compared-frame rng)
+      (dotimes [i 20000]
+        (let [frame (p4-case-frame rng i)
               f (p4-packed frame)
               v (frame/->vectors f)
               diffs (p4-differences f v)]
