@@ -3,11 +3,11 @@
          '[laser-show.backend.output-runtime :as rt]
          '[laser-show.idn.frame-rules :as fr]
          '[laser-show.animation.effects.calibration]
-         '[laser-show.animation.safety :as safety]
-         '[laser-show.animation.types :as t])
+         '[laser-show.animation.frame :as frame]
+         '[laser-show.animation.safety :as safety])
 
 (def show-frame
-  [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0] [0.0 0.5 1.0 1.0 1.0]])
+  (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0] [0.0 0.5 1.0 1.0 1.0]]))
 
 (def unknown-effect
   {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}})
@@ -34,7 +34,7 @@
 (defn send! [label inputs]
   (let [wire (fr/sanitize-frame (or (me/projector-frame :p (snapshot inputs)) []) nil)]
     (println (format "  %-44s lit points on the wire: %d, status: %s"
-                     label (count (remove t/blanked? wire)) (pr-str (status inputs))))))
+                     label (count (remove #(frame/blanked-at? wire %) (range (frame/n wire)))) (pr-str (status inputs))))))
 
 (println "FS1, DarkWhenCalibrationUnknown: the test pattern with an unknown calibration effect")
 (oe/clear!)
