@@ -11,6 +11,7 @@
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
   (:import [clojure.lang IFn$OLO]
+           [laser_show.animation.frame Frame]
            [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
@@ -121,7 +122,10 @@
 (defn- warped
   [clamp? move!]
   (let [xf (comp (warp/subdivide warp/max-step) (moved move! clamp?))]
-    (effects/on-vectors (fn [frame] (into [] xf frame)))))
+    (fn [frame]
+      (if (instance? Frame frame)
+        (warp/subdivide-moving frame warp/max-step move! clamp?)
+        (into [] xf frame)))))
 
 (def ^:private ^:const lens-limit
   0.15)
