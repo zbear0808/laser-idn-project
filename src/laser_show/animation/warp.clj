@@ -1,10 +1,9 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry over -1..1: Lens's radial map, Scanner
-   Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a homography
-   when convex), and subdivide-moving, which adds points along long lit
-   lines as it moves them. The
-   ! fns move an io double[2] in place, point-kernel runs one per point, and
-   mesh-plan caches a mesh's plan. No registry: effects and routing share it."
+   Geometry's terms, Grid Warp's mesh, a quad's map (a homography when convex),
+   and subdivide-moving, which adds points along long lit lines as it moves
+   them. The ! fns move an io double[2] in place, point-kernel runs one per
+   point, mesh-plan caches a mesh's plan. No registry: effects and routing share it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
@@ -101,11 +100,9 @@
     0))
 
 (defn subdivide-moving
-  "Frame f with evenly spaced points, in its colour, added before each lit
-   point more than step from the one before (none before the first, and
-   none beside a non-finite x or y), then each point moved by (move! io
-   idx) as point-kernel moves it, idx counting the points out: one pass,
-   built through frame/builder."
+  "Frame f with points, in its colour, every step or less before each lit point
+   far from the one before (none before the first or beside a non-finite x or
+   y), each moved by (move! io idx) as point-kernel moves it: one pass."
   [^Frame f step move! clamp?]
   (let [^doubles a (.-a f)
         n (.-n f)

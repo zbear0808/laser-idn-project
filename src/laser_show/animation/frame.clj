@@ -1,14 +1,14 @@
 (ns laser-show.animation.frame
-  "A frame's points read and built here alone: a Frame, n points x y r g b
-   in a double array (point i at 5i), or [] for none. builder, of-doubles,
-   from-vectors and take make one, never written after. Readers take a vector
-   of points too. A Frame is no collection: no seq, nth or first, never = to
-   a vector. Pure: x … b, channel and the predicates allocate nothing."
+  "A frame's points read and built here alone: a Frame, n points x y r g b in
+   a double array (point i at 5i), or [] for none, made by builder, of-doubles,
+   from-vectors and take and never written after. No collection: no seq, nth or
+   =, but [x y r g b] vectors in and out (from-vectors, ->vectors) for tests,
+   the REPL and files. Pure: x … b, channel and the predicates allocate nothing."
   (:refer-clojure :exclude [take])
   (:require [laser-show.animation.types :as t])
-  (:import [clojure.lang Counted IHashEq IMeta IObj Indexed Murmur3]
+  (:import [clojure.lang Counted IHashEq IMeta IObj Murmur3]
            [java.io Writer]
-           [java.util Arrays Map]))
+           [java.util Arrays]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -79,42 +79,33 @@
        (Double/isFinite (aget a (+ at 3)))
        (Double/isFinite (aget a (+ at 4)))))
 
-(defn- point-at
-  [f ^long i]
-  (if (instance? Indexed f) (.nth ^Indexed f (int i)) (nth f i)))
+(defn- not-a-frame
+  ^long [f]
+  (throw (IllegalArgumentException.
+          (str "A frame is a Frame or [], not a " (.getName (class f)) ": frame/from-vectors makes one of [x y r g b] points"))))
 
-(defn- value
-  [p ^long c]
-  (cond
-    (instance? Indexed p) (.nth ^Indexed p (int c))
-    (instance? Map p) (get p c)
-    :else (nth p c)))
-
-(defn- value-or-nil
-  [p ^long c]
-  (cond
-    (instance? Indexed p) (.nth ^Indexed p (int c) nil)
-    (instance? Map p) (get p c)
-    :else (nth p c nil)))
+(defn n
+  "How many points frame f, a Frame, [] or nil, has; throws an
+   IllegalArgumentException for anything else with points."
+  ^long [f]
+  (if (instance? Frame f)
+    (.-n ^Frame f)
+    (let [c (count f)]
+      (if (zero? c) 0 (not-a-frame f)))))
 
 (defn slot
-  "Where channel c (t/X … t/B) of point i sits in Frame f's array; throws
-   an IndexOutOfBoundsException for an i outside f."
-  ^long [^Frame f ^long i ^long c]
-  (when-not (and (<= 0 i) (< i (.-n f)))
-    (throw (IndexOutOfBoundsException. (str "Point " i " of a frame of " (.-n f)))))
+  "Where channel c (t/X … t/B) of point i sits in frame f's array; throws
+   an IndexOutOfBoundsException for an i outside f ([] has no point)."
+  ^long [f ^long i ^long c]
+  (let [cnt (n f)]
+    (when-not (and (<= 0 i) (< i cnt))
+      (throw (IndexOutOfBoundsException. (str "Point " i " of a frame of " cnt)))))
   (+ (* 5 i) c))
 
 (defn- read-channel
   ^double [f ^long i ^long c]
-  (if (instance? Frame f)
-    (aget ^doubles (.-a ^Frame f) (slot f i c))
-    (double (value (point-at f i) c))))
-
-(defn n
-  "How many points frame f has."
-  ^long [f]
-  (if (instance? Frame f) (.-n ^Frame f) (count f)))
+  (let [at (slot f i c)]
+    (aget ^doubles (.-a ^Frame f) at)))
 
 (defn any-points?
   "Has frame f a point? nil has none."
@@ -123,8 +114,7 @@
 
 (defn x
   "Point i's x in f, -1 (left) to 1 (right). Throws an IndexOutOfBoundsException
-   for an i outside f, and on a vector a ClassCastException or
-   NullPointerException where the point has no number."
+   for an i outside f."
   ^double [f ^long i]
   (read-channel f i t/X))
 
@@ -154,42 +144,18 @@
     (t/unit-box v)
     v))
 
-(defn- frame-point
-  [^Frame f ^long i]
-  (let [^doubles a (.-a f) at (slot f i 0)]
-    [(box (aget a at)) (box (aget a (+ at 1))) (box (aget a (+ at 2)))
-     (box (aget a (+ at 3))) (box (aget a (+ at 4)))]))
-
 (defn read-point!
   "Point i of f into a[0 … 4] as x … b read it, finding the point once:
    for a reader that wants all five. Throws as x does. Returns nil."
   [f ^long i ^doubles a]
-  (if (instance? Frame f)
-    (System/arraycopy (.-a ^Frame f) (slot f i 0) a 0 5)
-    (let [p (point-at f i)]
-      (if (instance? Indexed p)
-        (let [p ^Indexed p]
-          (aset a 0 (double (.nth p (int t/X))))
-          (aset a 1 (double (.nth p (int t/Y))))
-          (aset a 2 (double (.nth p (int t/R))))
-          (aset a 3 (double (.nth p (int t/G))))
-          (aset a 4 (double (.nth p (int t/B)))))
-        (do (aset a 0 (double (value p t/X)))
-            (aset a 1 (double (value p t/Y)))
-            (aset a 2 (double (value p t/R)))
-            (aset a 3 (double (value p t/G)))
-            (aset a 4 (double (value p t/B)))))))
+  (let [at (slot f i 0)]
+    (System/arraycopy (.-a ^Frame f) at a 0 5))
   nil)
 
 (defn channel
-  "Channel c (t/X … t/B) of point i in f, read as x … b read it, as a
-   drawing reads a point that may be bad: NaN where a vector's point has no
-   number there (nil, text, a short point)."
+  "Channel c (t/X … t/B) of point i in f; throws as x does."
   ^double [f ^long i ^long c]
-  (if (instance? Frame f)
-    (aget ^doubles (.-a ^Frame f) (slot f i c))
-    (let [v (value-or-nil (point-at f i) c)]
-      (if (number? v) (double v) Double/NaN))))
+  (read-channel f i c))
 
 (defn blanked-at?
   "Whether point i of f is dark: every colour below 1e-6 by channel, a NaN
@@ -210,21 +176,17 @@
          (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
 
 (defn point
-  "Point i of f as an [x y r g b] vector: a new one on a Frame; on a vector
-   the point itself when it is one, else its five channels read as x … b
-   read them."
+  "Point i of f as a new [x y r g b] vector, 0.0 and 1.0 boxed as
+   t/unit-box shares them; throws as x does."
   [f ^long i]
-  (if (instance? Frame f)
-    (frame-point f i)
-    (let [p (point-at f i)]
-      (if (vector? p)
-        p
-        [(double (value p t/X)) (double (value p t/Y))
-         (double (value p t/R)) (double (value p t/G)) (double (value p t/B))]))))
+  (let [at (slot f i 0)
+        ^doubles a (.-a ^Frame f)]
+    [(box (aget a at)) (box (aget a (+ at 1))) (box (aget a (+ at 2)))
+     (box (aget a (+ at 3))) (box (aget a (+ at 4)))]))
 
 (defn ->vectors
-  "f as a vector of its points, each as point reads it; [] for none. For the
-   REPL, tests and readers off the per-frame path."
+  "f as a vector of its points, each as point gives it; [] for none. For
+   the REPL, tests and readers off the per-frame path."
   [f]
   (let [cnt (n f)]
     (loop [i 0 out (transient [])]
@@ -246,23 +208,17 @@
     nil)
   (addClamped [this x y r g b]
     (.add this (t/clamp-coord x) (t/clamp-coord y) r g b))
-  (addPoints [this f from to]
+  (addPoints [_ f from to]
     (let [k (- to from)]
       (when (pos? k)
-        (if (instance? Frame f)
-          (let [^Frame f f
-                len (* 5 k)]
-            (slot f from 0)
-            (slot f (dec to) 0)
-            (when (> (+ at len) (alength a))
-              (set! a (Arrays/copyOf a (int (max (+ at len) (* 2 (alength a)))))))
-            (System/arraycopy (.-a f) (* 5 from) a at len)
-            (set! at (+ at len))
-            nil)
-          (loop [i from]
-            (when (< i to)
-              (.add this (x f i) (y f i) (r f i) (g f i) (b f i))
-              (recur (inc i))))))))
+        (let [len (* 5 k)]
+          (slot f from 0)
+          (slot f (dec to) 0)
+          (when (> (+ at len) (alength a))
+            (set! a (Arrays/copyOf a (int (max (+ at len) (* 2 (alength a)))))))
+          (System/arraycopy (.-a ^Frame f) (* 5 from) a at len)
+          (set! at (+ at len))
+          nil))))
   (build [_]
     (let [out (of-doubles a (quot at 5))]
       (set! a nil)
@@ -272,33 +228,34 @@
 (defn builder
   "A one-thread Builder for about n points (it grows): add stores five doubles
    as given, addClamped with x and y clamped (t/clamp-coord), addPoints copies
-   points from … to (exclusive) of a frame, build gives the Frame or [] once."
+   points from … to (exclusive) of a Frame, build gives the Frame or [] once."
   ^laser_show.animation.frame.Builder [n]
   (->FrameBuilder (double-array (* 5 (max 0 (long n)))) 0))
 
 (defn from-vectors
-  "The Frame of points, a seqable of [x y r g b] points whose channels are
-   numbers (each read as x … b read it, throwing where one isn't); [] for
-   none. For tests, the REPL and a reader of vectors."
+  "The Frame of points, [x y r g b] points whose first five values are numbers
+   (read with nth and double, throwing where one isn't), or points itself when
+   a Frame; [] for none. For tests, the REPL and files read from disk."
   [points]
   (if (instance? Frame points)
     points
     (let [v (vec points)
           cnt (count v)
           ^Builder bld (builder cnt)]
-      (.addPoints bld v 0 cnt)
+      (dotimes [i cnt]
+        (let [p (nth v i)]
+          (.add bld (double (nth p 0)) (double (nth p 1)) (double (nth p 2)) (double (nth p 3)) (double (nth p 4)))))
       (.build bld))))
 
 (defn take
   "The first k points of f: f itself when it has no more than k, [] when
-   k is 0 or less; a Frame's shares f's array."
+   k is 0 or less, else a Frame sharing f's array."
   [f ^long k]
   (let [cnt (n f)]
     (cond
       (<= cnt k) f
       (<= k 0) []
-      (instance? Frame f) (Frame. (.-a ^Frame f) k nil)
-      :else (subvec (vec f) 0 k))))
+      :else (Frame. (.-a ^Frame f) k nil))))
 
 (defmethod print-method Frame [f ^Writer w]
   (.write w "#frame ")

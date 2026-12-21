@@ -1,9 +1,8 @@
 (ns laser-show.animation.effects-bits-test
-  "Every point effect, chain of effects, laser frame and calibrated laser
-   frame, run on a Frame, comes out as recorded in effects_bits_frames.edn,
-   bit for bit: each Double by Double/doubleToLongBits (NaN canonical, -0.0
-   apart from 0.0), with the failures each run reported. A group whose
-   every case effects_bits.edn recorded on the vector code holds only
+  "Every point effect, chain, laser frame and calibrated laser frame, run on a
+   Frame, comes out as effects_bits_frames.edn recorded it, bit for bit (each
+   Double by Double/doubleToLongBits), with the failures each run reported; a
+   group whose every case effects_bits.edn recorded on the vector code held only
    doubles comes out as that file has it too."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]

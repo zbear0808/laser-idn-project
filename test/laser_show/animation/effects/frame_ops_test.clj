@@ -1,10 +1,9 @@
 (ns laser-show.animation.effects.frame-ops-test
-  "Reveal, Clip, Smart Scale, Lens, Scanner Geometry and Grid Warp read a
-   Frame's array: on seeded random frames and params each gives a Frame (or
-   []), never writes its input, and draws, bit for bit, what
-   frame_ops_golden.edn recorded for seeds 1 to 3 on the vector code.
-   FRAME_OPS_FUZZ_SEED=<n> runs one seed, FRAME_OPS_FUZZ_SEEDS=<n> seeds 1
-   to n."
+  "Reveal, Clip, Smart Scale, Lens, Scanner Geometry and Grid Warp read a Frame's
+   array: on seeded random frames and params each gives a Frame or [], never writes
+   its input, and draws, bit for bit, what frame_ops_golden.edn recorded for seeds
+   1 to 3 on the vector code. FRAME_OPS_FUZZ_SEED=<n> runs one seed,
+   FRAME_OPS_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]

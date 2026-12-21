@@ -3,6 +3,7 @@
    descriptions, from the warning the show clock writes: ⚠ on the cell, the editors'
    line naming the laser and heaviest item, none once it stops."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
@@ -19,7 +20,7 @@
 
 (defn- clock-warning
   [state item?]
-  (let [frames (cond-> {:all (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))}
+  (let [frames (cond-> {:all (frame/from-vectors (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))}
                  item? (with-meta {:item-points [[ring-id {:all 3000}]]}))
         cues [{:cell [0 0] :zone-frames frames}]
         routing (rig/routing (rig/routing-inputs state))]

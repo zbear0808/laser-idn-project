@@ -37,36 +37,6 @@
 (defn- bits [v]
   (if (double? v) (Double/doubleToLongBits v) v))
 
-(deftest accessors-read-odd-points-test
-  (let [fr [[0.1 0.2 0.3 0.4 0.5]
-            (double-array [0.5 -0.5 1.0 0.0 0.0])
-            (vector-of :double 0.25 0.75 0.0 0.0 0.0)
-            [1 1/2 0 0 1 :extra]
-            [0.0 nil "1" 0.0 0.0]]]
-    (is (= 5 (frame/n fr)))
-    (is (= [0.1 0.2 0.3 0.4 0.5] (mapv #(% fr 0) [frame/x frame/y frame/r frame/g frame/b])))
-    (is (= [0.5 -0.5 1.0 0.0 0.0] (mapv #(% fr 1) [frame/x frame/y frame/r frame/g frame/b])) "an array point")
-    (is (= [0.25 0.75] [(frame/x fr 2) (frame/y fr 2)]))
-    (is (= [1.0 0.5 0.0 0.0 1.0] (mapv #(% fr 3) [frame/x frame/y frame/r frame/g frame/b])))
-    (is (true? (frame/blanked-at? fr 2)))
-    (is (false? (frame/blanked-at? fr 3)))
-    (is (true? (frame/drawn-at? fr 0)))
-    (is (false? (frame/drawn-at? fr 4)) "no number at y")
-    (is (Double/isNaN (frame/channel fr 4 t/Y)))
-    (is (Double/isNaN (frame/channel fr 4 t/R)) "text is no number")
-    (is (== 0.5 (frame/channel fr 3 t/Y)))
-    (is (thrown? IndexOutOfBoundsException (frame/x fr 5)))
-    (testing "point i as a vector"
-      (is (identical? (nth fr 0) (frame/point fr 0)))
-      (is (= [0.5 -0.5 1.0 0.0 0.0] (frame/point fr 1)))
-      (is (vector? (frame/point fr 1))))
-    (testing "the frame as vectors"
-      (is (= [[0.1 0.2 0.3 0.4 0.5] [0.5 -0.5 1.0 0.0 0.0]] (subvec (frame/->vectors fr) 0 2)))
-      (is (every? vector? (frame/->vectors fr)))
-      (is (identical? (nth fr 3) (nth (frame/->vectors fr) 3)))
-      (is (= [] (frame/->vectors [])))
-      (is (vector? (frame/->vectors nil))))))
-
 (deftest builder-builds-what-the-makers-made-test
   (let [b (frame/builder 2)
         _ (.add b 0.1 0.2 1.0 0.5 0.0)
@@ -97,17 +67,16 @@
 
 (deftest builder-adds-points-of-a-frame-test
   (let [f (frame/from-vectors [[0.1 0.2 1.0 0.0 0.0] [0.3 0.4 0.0 1.0 0.0] [0.5 0.6 0.0 0.0 1.0]])
-        v [[-0.1 -0.2 0.5 0.5 0.5] [1 -1 0 0 1]]
         b (frame/builder 2)]
     (.addPoints b f 1 3)
     (.add b 0.9 0.9 0.0 0.0 0.0)
-    (.addPoints b v 0 2)
+    (.addPoints b f 0 1)
     (.addPoints b f 2 2)
-    (is (= [[0.3 0.4 0.0 1.0 0.0] [0.5 0.6 0.0 0.0 1.0] [0.9 0.9 0.0 0.0 0.0] [-0.1 -0.2 0.5 0.5 0.5] [1.0 -1.0 0.0 0.0 1.0]]
+    (is (= [[0.3 0.4 0.0 1.0 0.0] [0.5 0.6 0.0 0.0 1.0] [0.9 0.9 0.0 0.0 0.0] [0.1 0.2 1.0 0.0 0.0]]
            (frame/->vectors (.build b))))
     (is (= [[0.1 0.2 1.0 0.0 0.0] [0.3 0.4 0.0 1.0 0.0] [0.5 0.6 0.0 0.0 1.0]] (frame/->vectors f)) "its source as it was")
     (is (thrown? IndexOutOfBoundsException (.addPoints (frame/builder 1) f 2 4)))
-    (is (thrown? Exception (.addPoints (frame/builder 1) [[nil 0.0 1.0 1.0 1.0]] 0 1)) "a vector's point with no number")))
+    (is (thrown? Exception (.addPoints (frame/builder 1) [[0.0 0.0 1.0 1.0 1.0]] 0 1)) "a vector is no frame")))
 
 (defn- contract-seeded-points
   [^SplittableRandom rng]
@@ -191,8 +160,7 @@
     (is (= [] (frame/take f -2)))
     (is (= (subvec pts 0 2) (frame/->vectors (frame/take f 2))))
     (is (frame/frame? (frame/take f 2)))
-    (is (= (subvec pts 0 1) (frame/take pts 1)) "a vector's is its subvec")
-    (is (identical? pts (frame/take pts 3)))))
+    (is (identical? [] (frame/take [] 3)) "[] has no point to take")))
 
 (deftest of-doubles-and-from-vectors-test
   (is (= [] (frame/of-doubles (double-array 10) 0)))
@@ -201,38 +169,23 @@
   (is (= [] (frame/from-vectors nil)))
   (let [f (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0]])]
     (is (identical? f (frame/from-vectors f))))
-  (is (thrown? Exception (frame/from-vectors [[0.1 nil 1.0 1.0 1.0]]))))
+  (is (thrown? Exception (frame/from-vectors [[0.1 nil 1.0 1.0 1.0]])))
+  (is (= [[1.0 0.5 0.0 0.0 1.0] [0.5 -0.5 1.0 0.0 0.0] [0.25 0.75 0.0 0.0 0.0]]
+         (frame/->vectors (frame/from-vectors [[1 1/2 0 0 1 :extra] (double-array [0.5 -0.5 1.0 0.0 0.0])
+                                               (vector-of :double 0.25 0.75 0.0 0.0 0.0)])))
+      "the first five values of each point, read with nth and double"))
 
-(deftest every-point-read-reads-a-channel-the-same-way-test
-  (let [points {:vector [0.5 -0.5 1.0 0.0 0.0]
-                :map {0 0.5 1 -0.5 2 1.0 3 0.0 4 0.0}
-                :double-array (double-array [0.5 -0.5 1.0 0.0 0.0])
-                :list (list 0.5 -0.5 1.0 0.0 0.0)}]
-    (doseq [[shape p] points
-            :let [f [p]]]
-      (is (= [0.5 -0.5 1.0 0.0 0.0] (mapv #(frame/channel f 0 %) (range 5))) (str shape ": channel reads as x … b"))
-      (is (= [(frame/x f 0) (frame/r f 0)] [0.5 1.0]) (str shape))
-      (is (false? (frame/blanked-at? f 0)) (str shape ": lit"))
-      (is (true? (frame/drawn-at? f 0)) (str shape ": drawn")))
-    (testing "no number is NaN, never a throw"
-      (is (Double/isNaN (frame/channel [[nil 0.0 1.0 1.0 1.0]] 0 t/X)))
-      (is (Double/isNaN (frame/channel [[0.0 0.0 "x" nil nil]] 0 t/R)))
-      (is (Double/isNaN (frame/channel [[0.0 0.0]] 0 t/B)))
-      (is (Double/isNaN (frame/channel [{0 0.0}] 0 t/Y)))
-      (doseq [p [[nil 0.0 1.0 1.0 1.0] [0.0 0.0 "x" nil nil] [0.0 0.0] {0 0.0}]]
-        (is (not (frame/drawn-at? [p] 0)) (pr-str p)))
-      (is (not (frame/blanked-at? [[nil 0.0 1.0 1.0 1.0]] 0)) "a bad x with lit colours isn't dark")
-      (is (frame/blanked-at? [[0.0 0.0 "x" nil nil]] 0) "no colour number is dark"))))
-
-(deftest read-point-reads-as-x-to-b-test
-  (let [a (double-array 5)]
-    (doseq [p [[0.5 -0.5 1.0 0.0 0.25] [1 -1 1 0 0] (with-meta [0.1 0.2 0.3 0.4 0.5] {:m 1}) [0.1 0.2 0.3 0.4 0.5 0.6]
-               (double-array [0.5 -0.5 1.0 0.0 0.25]) {0 0.5 1 -0.5 2 1.0 3 0.0 4 0.25} (vector-of :double 0.1 0.2 0.3 0.4 0.5)]
-            :let [f [[0.0 0.0 0.0 0.0 0.0] p]]]
-      (frame/read-point! f 1 a)
-      (is (= (mapv #(Double/doubleToLongBits %) [(frame/x f 1) (frame/y f 1) (frame/r f 1) (frame/g f 1) (frame/b f 1)])
-             (mapv #(Double/doubleToLongBits %) a))
-          (pr-str p)))))
+(deftest a-vector-with-points-is-no-frame-test
+  (let [v [[0.1 0.2 0.3 0.4 0.5]]]
+    (doseq [[label read] [["n" #(frame/n v)] ["x" #(frame/x v 0)] ["channel" #(frame/channel v 0 2)]
+                          ["blanked-at?" #(frame/blanked-at? v 0)] ["point" #(frame/point v 0)]
+                          ["->vectors" #(frame/->vectors v)] ["take" #(frame/take v 0)]]]
+      (is (thrown-with-msg? IllegalArgumentException #"frame/from-vectors" (read)) label)))
+  (testing "[] and nil have no point"
+    (is (zero? (frame/n [])))
+    (is (zero? (frame/n nil)))
+    (is (= [] (frame/->vectors [])))
+    (is (thrown? IndexOutOfBoundsException (frame/x [] 0)))))
 
 (defn- packed-number-bits [v]
   (if (number? v) (Double/doubleToLongBits (double v)) [(some-> (class v) .getName) v]))

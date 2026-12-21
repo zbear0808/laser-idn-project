@@ -351,7 +351,7 @@
         frames @(ns-resolve (jar/fixture-ns built "sample.driver") 'frames)
         calls @(ns-resolve (jar/fixture-ns built "sample.driver") 'calls)
         session ((:open d) {} {:id :p :scan-rate 30000 :fps 60})
-        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]
+        frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
         on-thread (fn [thread-name f]
                     (let [result (promise)
                           thread (Thread. ^Runnable #(deliver result (try (f) :sent (catch Throwable e e)))
@@ -407,7 +407,7 @@
         buf (byte-array 512)
         packet (DatagramPacket. buf (alength buf))
         session ((:open d) {:host "127.0.0.1" :port (.getLocalPort receiver)} {:id :p :scan-rate 30000 :fps 60})
-        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]]]
+        frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]])]
     (try
       (.setSoTimeout receiver 5000)
       (is (= :loaded (:state status)))
