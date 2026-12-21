@@ -43,7 +43,7 @@
         (is (= 1000000 timestamp) "Timestamp should match input"))))
 
   (testing "CNL byte structure - bit 7 always set for channel messages"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf1 (stream/create-packet-buffer)
           buf2 (stream/create-packet-buffer)
           packet-with-config (stream/frame->packet-with-config buf1 frame 5 1000 33333)
@@ -54,7 +54,7 @@
       (is (bit-test cnl-without 7) "Bit 7 (channel msg) should ALWAYS be set even without config")))
 
   (testing "CCLF bit (bit 6) is set when config is present"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf frame 5 1000 33333)
           cnl-byte (get-byte packet 2)]
@@ -62,7 +62,7 @@
       (is (= 5 (bit-and cnl-byte 0x3F)) "Channel ID should be in lower 6 bits")))
 
   (testing "CCLF bit (bit 6) is clear when config is absent"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 5 1000 33333)
           cnl-byte (get-byte packet 2)]
@@ -71,7 +71,7 @@
 
 (deftest channel-config-header-test
   (testing "Configuration header has correct structure"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf frame 0 1000 33333)
           config-offset 8
@@ -86,7 +86,7 @@
       (is (= 0x02 service-mode) "Service mode should be GRAPHIC_DISCRETE")))
 
   (testing "Close flag is set when requested"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf frame 0 1000 33333 :close? true)
           cfl (get-byte packet 9)]
@@ -97,7 +97,7 @@
     (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/tags-16bit-xy-8bit-color)))
 
   (testing "Tags are written correctly to packet"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf frame 0 1000 33333)
           tags-offset 12
@@ -121,7 +121,7 @@
                             [(output-config/make-config 16 8)
                              [0x4200 0x4210 0x527E 0x4010 0x5214 0x4010 0x51CC 0x4010]]]]
       (let [packet (stream/frame->packet-with-config (stream/create-packet-buffer)
-                                                     [(t/make-point 0 0 0 0 0) (t/make-point 0.5 0.5 1.0 1.0 1.0)]
+                                                     [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]]
                                                      0 1000 33333 :output-config config)
             scwc (get-byte packet 8)]
         (is (= (count words) (* 2 scwc)) (output-config/config-name config))
@@ -130,7 +130,7 @@
 
 (deftest frame-chunk-header-test
   (testing "Frame chunk header has correct structure"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 33333)
           chunk-offset 8
@@ -146,7 +146,7 @@
       (is (= 33333 duration) "Duration should match input")))
 
   (testing "Once flag is set when single-scan requested"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 33333 :single-scan? true)
           flags (get-byte packet 8)]
@@ -154,8 +154,8 @@
 
 (deftest sample-data-test
   (testing "Point data is written in correct format (8-bit color, standard config)"
-    (let [point (t/make-point 0.5 -0.5 1.0 0.5 0.25)
-          frame (t/make-frame [point])
+    (let [point [0.5 -0.5 1.0 0.5 0.25]
+          frame [point]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 33333
                                        :output-config output-config/standard-config)
@@ -177,10 +177,10 @@
         (is (= 63 b) "Blue should be 63 (0.25 normalized)"))))
 
   (testing "Multiple points are written sequentially (8-bit color)"
-    (let [points [(t/make-point 0 0 1.0 0 0)
-                  (t/make-point 0.5 0.5 0 1.0 0)
-                  (t/make-point -0.5 -0.5 0 0 1.0)]
-          frame (t/make-frame points)
+    (let [points [[0.0 0.0 1.0 0.0 0.0]
+                  [0.5 0.5 0.0 1.0 0.0]
+                  [-0.5 -0.5 0.0 0.0 1.0]]
+          frame points
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 33333
                                        :output-config output-config/standard-config)]
@@ -189,10 +189,10 @@
           "Packet size should be header + 3 points * 8 bytes each")))
 
   (testing "Multiple points with 16-bit color (default config)"
-    (let [points [(t/make-point 0 0 1.0 0 0)
-                  (t/make-point 0.5 0.5 0 1.0 0)
-                  (t/make-point -0.5 -0.5 0 0 1.0)]
-          frame (t/make-frame points)
+    (let [points [[0.0 0.0 1.0 0.0 0.0]
+                  [0.5 0.5 0.0 1.0 0.0]
+                  [-0.5 -0.5 0.0 0.0 1.0]]
+          frame points
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 33333)]
       (is (= (+ 12 (* 10 3)) (alength packet))
@@ -200,9 +200,9 @@
 
 (deftest signed-xy-wire-format-test
   (testing "8-bit XY is written as signed octets (Section 3.4.7)"
-    (let [frame (t/make-frame [(t/make-point -1.0 1.0 0 0 0)
-                               (t/make-point 0.0 0.0 0 0 0)
-                               (t/make-point 0.5 -0.5 0 0 0)])
+    (let [frame [[-1.0 1.0 0.0 0.0 0.0]
+                 [0.0 0.0 0.0 0.0 0.0]
+                 [0.5 -0.5 0.0 0.0 0.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 16666
                                        :output-config output-config/compact-config)
@@ -214,8 +214,8 @@
       (is (= [64 -64] (xy 2)))))
 
   (testing "16-bit XY is written as big-endian signed shorts (X/Y + precision tag)"
-    (let [frame (t/make-frame [(t/make-point -1.0 1.0 0 0 0)
-                               (t/make-point 0.0 0.0 0 0 0)])
+    (let [frame [[-1.0 1.0 0.0 0.0 0.0]
+                 [0.0 0.0 0.0 0.0 0.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000 16666
                                        :output-config output-config/standard-config)]
@@ -227,14 +227,14 @@
 
 (deftest packet-validation-test
   (testing "A configured frame and one without keep every rule a DAC reads them by"
-    (let [frame (t/make-frame [(t/make-point 0 0 0 0 0) (t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           configured (stream/frame->packet-with-config buf frame 0 1000 33333)
           plain (stream/frame->packet buf frame 0 2000 33333)]
       (is (= [] (wire/check (idn-datagrams/datagrams [configured plain]))))))
 
   (testing "A DAC reads the headers as written"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf frame 3 5000000 33333)
           [msg] (wire/decode-all (idn-datagrams/datagrams [packet]))]
@@ -249,14 +249,14 @@
 
 (deftest timestamp-wrapping-test
   (testing "Normal timestamp values work correctly"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet buf frame 0 1000000 33333)
           timestamp (get-int packet 4)]
       (is (= 1000000 timestamp) "Normal timestamp should be written correctly")))
 
   (testing "Timestamp near 32-bit signed max works without overflow"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           large-timestamp 2147483647
           packet (stream/frame->packet buf frame 0 large-timestamp 33333)
@@ -264,7 +264,7 @@
       (is (= large-timestamp read-timestamp) "Max signed int timestamp should work")))
 
   (testing "Timestamp beyond 32-bit signed max wraps correctly"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           overflow-timestamp 3000000000
           packet (stream/frame->packet buf frame 0 overflow-timestamp 33333)
@@ -273,7 +273,7 @@
           "Timestamp should wrap correctly within 32-bit range")))
 
   (testing "Timestamp wrapping at 32-bit unsigned boundary"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           max-unsigned-32 0xFFFFFFFF
           packet (stream/frame->packet buf frame 0 max-unsigned-32 33333)
@@ -281,7 +281,7 @@
       (is (= -1 read-timestamp) "Max unsigned 32-bit reads as -1 in signed int (0xFFFFFFFF)")))
 
   (testing "Very large timestamp beyond 32-bit wraps around"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           very-large-timestamp 5000000000
           packet (stream/frame->packet buf frame 0 very-large-timestamp 33333)
@@ -291,7 +291,7 @@
           "Very large timestamp should wrap by masking to lower 32 bits")))
 
   (testing "Timestamp wrapping in packet-with-config"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+    (let [frame [[0.0 0.0 1.0 1.0 1.0]]
           buf (stream/create-packet-buffer)
           overflow-timestamp 3000000000
           packet (stream/frame->packet-with-config buf frame 0 overflow-timestamp 33333)
@@ -310,7 +310,7 @@
   (filterv (comp #{:message-size} :rule) (wire/check (idn-datagrams/datagrams [packet]))))
 
 (defn- n-points [n]
-  (vec (repeat n (t/make-point 0.25 -0.25 1.0 0.5 0.0))))
+  (vec (repeat n [0.25 -0.25 1.0 0.5 0.0])))
 
 (deftest large-message-test
   (testing "Message over 32,767 bytes encodes with unsigned Total Size"

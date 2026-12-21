@@ -28,8 +28,7 @@
         laser-show.animation.safety/endStretch "HoldSink's method: add and build reach it by interop, (.endStretch this boundary)"}
  :staged {"laser-show\\.dmx\\.[a-z-]+/.*" "Art-Net and sACN receive, built before its node: plans/2026-12-09-protocols P3a-4 wires it"
           "laser-show\\.input\\.timecode-hub/.*artnet.*" "Art-Net timecode, fed once the DMX node is: plans/2026-12-09-protocols P3a-9"}
- :keep-public {"laser-show\\.animation\\.types/unit-box" "make-point's :inline expansion calls it"
-               "laser-show\\.routing\\.zone-effects/log-once\\*" "the log-once macro expands to it"
+ :keep-public {"laser-show\\.routing\\.zone-effects/log-once\\*" "the log-once macro expands to it"
                "laser-show\\.state\\.core/register-domain!" "the defstate macro expands to it"
                "laser-show\\.routing\\.zone-effects/routing-debug\\?" "the log-once macro expands to it"
                "laser-show\\.animation\\.colors/(srgb->linear|linear->srgb)" "the let-oklab macros expand to them"

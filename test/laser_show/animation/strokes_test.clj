@@ -33,7 +33,7 @@
                                              0.5 [1.5 -0.2 0.3]))]
     (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 0.0 0.3] [0.5 0.0 1.0 0.0 0.3] [1.0 0.0 1.0 0.0 0.3] [1.0 0.0 1.0 0.0 0.3]]
            frame)
-        "x clamped to -1..1 and colours to 0..1 as make-point did")))
+        "x clamped to -1..1 and colours to 0..1")))
 
 (deftest nothing-to-draw-is-empty-test
   (is (= [] (strokes/draw [] 1.0 0.0 -1.0 1.0 0.1 [1.0 1.0 1.0])))

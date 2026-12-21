@@ -137,7 +137,7 @@
   (let [xy #(case (.nextInt rng 10) 0 -1.0 1 1.0 (uniform rng -1.0 1.0))
         c #(case (.nextInt rng 6) 0 0.0 1 1.0 (uniform rng 0.0 1.0))]
     (if (zero? (.nextInt rng 3))
-      (t/blanked-point (xy) (xy))
+      [(xy) (xy) 0.0 0.0 0.0]
       [(xy) (xy) (c) (c) (c)])))
 
 (defn- random-frame [^SplittableRandom rng]
