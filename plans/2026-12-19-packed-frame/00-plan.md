@@ -1,6 +1,6 @@
 # Packed frame end to end: accessors, point kernels, the static chain cache, the packed Frame
 
-**Status:** Done (2026-12-21): P1 to P6 built; P6 on `packed-frame/docs` (`p6-as-built.md`)   **Last verified against:** 57fe8c25
+**Status:** Done (2026-12-21): P1 to P6 built; P6 on `packed-frame/docs` (`p6-as-built.md`)   **Last verified against:** 58ca594c
 **Depends on:** tick-cost-review/D3(a) (landed in f67d202d)   **Supersedes:** plans/2026-12-04-frame-copying phase 6, Q5 and Q8   **Related findings:** 07 M1, M2, L1 A-D, L2, L3; 02 F5, F6; 01 F3; 05
 
 ## Start here
