@@ -144,7 +144,7 @@
       (frame/read-point! f i a)
       (is (= (mapv bits (pts i)) (mapv bits a)))
       (is (= (t/blanked? (pts i)) (frame/blanked-at? f i)) (pr-str (pts i)))
-      (is (= (t/drawn? (pts i)) (frame/drawn-at? f i)) (pr-str (pts i))))
+      (is (= ([true false false] i) (frame/drawn-at? f i)) (pr-str (pts i))))
     (doseq [read [#(frame/x f %) #(frame/b f %) #(frame/channel f % 0) #(frame/point f %) #(frame/read-point! f % a)]
             i [-1 3 4]]
       (is (thrown? IndexOutOfBoundsException (read i)) (str "point " i)))

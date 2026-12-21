@@ -421,7 +421,8 @@
                 radians (Math/toRadians (double angle))
                 cos-a (Math/cos radians)
                 sin-a (Math/sin radians)]
-            (t/update-point-xy pt (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)))
+            [(t/bound-xy (- (* x cos-a) (* y sin-a)) clamp?) (t/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?)
+             (pt t/R) (pt t/G) (pt t/B)]))
         frame))
 
 (defn- rotate-directly [frame angle clamp?]
@@ -455,7 +456,7 @@
             clamp? (.nextBoolean rng)
             expected (points/frame-bits (per-point-trig frame angle clamp?))]
         (is (= (if (zero? angle)
-                 (points/frame-bits (if clamp? (mapv t/clamp-point-xy frame) frame))
+                 (points/frame-bits (if clamp? (mapv (fn [[x y r g b]] [(t/bound-xy x true) (t/bound-xy y true) r g b]) frame) frame))
                  expected)
                (points/frame-bits (rotate-directly frame angle clamp?)))
             (str "a constant angle " angle " (at 0 only the clamp), clamp? " clamp? ", on " (pr-str frame)))
