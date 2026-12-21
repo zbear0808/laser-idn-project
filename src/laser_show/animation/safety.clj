@@ -339,14 +339,6 @@
             false))
         true))))
 
-(defn- finite-at?
-  [^doubles a ^long at]
-  (and (Double/isFinite (aget a at))
-       (Double/isFinite (aget a (+ at 1)))
-       (Double/isFinite (aget a (+ at 2)))
-       (Double/isFinite (aget a (+ at 3)))
-       (Double/isFinite (aget a (+ at 4)))))
-
 (defn- dark-at?
   [^doubles a ^long at]
   (t/blanked-rgb? (aget a (+ at 2)) (aget a (+ at 3)) (aget a (+ at 4))))
@@ -364,7 +356,7 @@
     (loop [i 0]
       (if (< i cnt)
         (let [at (* 5 i)]
-          (if (and (finite-at? a at) (in-rect? z 0 (aget a at) (aget a (+ at 1))))
+          (if (and (frame/finite-at? a at) (in-rect? z 0 (aget a at) (aget a (+ at 1))))
             (recur (inc i))
             false))
         true))))
@@ -398,7 +390,7 @@
               qx (aget a qa)
               qy (aget a (+ qa 1))]
           (cond
-            (not (finite-at? a qa)) (recur (inc i) pa)
+            (not (frame/finite-at? a qa)) (recur (inc i) pa)
 
             (dark-at? a qa)
             (do (if (in-rect? z 0 qx qy) (.addPoints b f i (inc i)) (add-dark! b z qx qy))

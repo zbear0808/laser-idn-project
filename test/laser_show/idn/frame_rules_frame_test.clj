@@ -1,8 +1,9 @@
 (ns laser-show.idn.frame-rules-frame-test
   "sanitize-frame, cut-frame and the encoders on a packed Frame against the
    vector path on the same points (frame/->vectors), compared by bits: the
-   points, the frame itself where it comes back, and every byte of each IDN
-   layout's message and of a sample layout's. The frames are
+   points, the frame itself where it comes back (without its metadata, as
+   vec leaves a vector), and every byte of each IDN layout's message and of
+   a sample layout's. The frames are
    frame-rules-as-before-test's, each packed as a Frame holds it: its points
    of five numbers, made by from-vectors, the builder, a take of a longer
    Frame (the array runs on past its points), or with metadata. The vector
@@ -18,6 +19,7 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.frame-rules-as-before-test :as before]
             [laser-show.idn.hello :as hello]
@@ -27,7 +29,8 @@
             [laser-show.output.sample-format :as sf]
             [laser-show.test-support.walk :as walk])
   (:import [java.nio BufferOverflowException ByteBuffer]
-           [java.util SplittableRandom]))
+           [java.util SplittableRandom]
+           [laser_show.animation.frame Frame]))
 
 (def ^:private fr-default-seed 20261221)
 
@@ -62,20 +65,21 @@
     2 (let [f (frame/from-vectors points)] (if (frame/frame? f) (with-meta f {:tick 7}) f))
     (frame/from-vectors points)))
 
-(defn- fr-bits [v] (Double/doubleToLongBits (double v)))
-
-(defn- fr-point-bits [f]
-  (mapv #(mapv fr-bits %) (frame/->vectors f)))
-
 (defn- fr-outcome
   [f]
   (try {:value (f)} (catch Throwable e {:thrown (class e)})))
+
+(defn- fr-itself?
+  [value input]
+  (or (identical? value input)
+      (and (frame/frame? value) (frame/frame? input) (some? (meta input)) (nil? (meta value))
+           (identical? (.-a ^Frame value) (.-a ^Frame input)) (== (frame/n value) (frame/n input)))))
 
 (defn- fr-digest
   [input {:keys [value thrown]}]
   (if thrown
     [:thrown (.getName ^Class thrown)]
-    [(identical? value input) (frame/n value) (hash (fr-point-bits value))]))
+    [(fr-itself? value input) (frame/n value) (hash (points/frame-bits value))]))
 
 (def ^:private fr-limits [nil 0 1 2 3 4 31 32 33 1056])
 
@@ -101,14 +105,14 @@
 
 (defn- fr-packed-digest
   [[f limit cut]]
-  (let [before (fr-point-bits f)
+  (let [before (points/frame-bits f)
         outcomes [(fr-outcome #(frame-rules/sanitize-frame f))
                   (fr-outcome #(frame-rules/sanitize-frame f limit))
                   (fr-outcome #(frame-rules/cut-frame f cut))]]
     {:digests (mapv #(fr-digest f %) outcomes)
-     :kinds (mapv (fn [{:keys [value]}] (cond (identical? value f) :itself (frame/frame? value) :frame (= [] value) :empty :else (class value)))
+     :kinds (mapv (fn [{:keys [value]}] (cond (fr-itself? value f) :itself (frame/frame? value) :frame (= [] value) :empty :else (class value)))
                   outcomes)
-     :written? (not= before (fr-point-bits f))}))
+     :written? (not= before (points/frame-bits f))}))
 
 (defn- fr-differences
   [cases]
@@ -237,6 +241,14 @@
       (println ";; [cases hash] of sanitize-frame's and cut-frame's vector path over each seed's Frames as ->vectors (laser-show.idn.frame-rules-frame-test).")
       (pprint/pprint {:sanitize {fr-default-seed (fr-summary (fr-run fr-default-seed))}
                        :packets (fr-packets-summary)}))))
+
+(deftest a-frame-sanitizes-without-its-metadata-test
+  (doseq [[label f] [["a vector" (with-meta [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]] {:tick 7})]
+                     ["a Frame" (with-meta (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]]) {:tick 7})]]]
+    (testing label
+      (let [out (frame-rules/sanitize-frame f)]
+        (is (nil? (meta out)) "nothing to change: its points, without metadata")
+        (is (= (frame/->vectors f) (frame/->vectors out)))))))
 
 (deftest packed-packets-as-vectors-test
   (testing "IDN-Stream messages: the vector path writes as recorded"

@@ -1,9 +1,9 @@
 (ns laser-show.animation.frame
-  "A frame's points read and built here alone. A frame is a Frame, n points
-   of x y r g b packed in a double array (point i at 5i), made by builder, or
-   [] for none; every reader takes a vector of [x y r g b] points too. A Frame
-   is no collection of points: no seq, nth or first, never = to a vector.
-   Pure: x … b, channel and the predicates allocate nothing."
+  "A frame's points read and built here alone: a Frame, n points x y r g b
+   in a double array (point i at 5i), or [] for none. builder, of-doubles,
+   from-vectors and take make one, never written after. Readers take a vector
+   of points too. A Frame is no collection: no seq, nth or first, never = to
+   a vector. Pure: x … b, channel and the predicates allocate nothing."
   (:refer-clojure :exclude [take])
   (:require [laser-show.animation.types :as t])
   (:import [clojure.lang Counted IHashEq IMeta IObj Indexed Murmur3]
@@ -15,6 +15,7 @@
 
 (definterface Builder
   (^void add [^double x ^double y ^double r ^double g ^double b])
+  (^void addClamped [^double x ^double y ^double r ^double g ^double b])
   (^void addPoints [f ^long from ^long to])
   (build []))
 
@@ -61,6 +62,15 @@
   [^doubles a ^long n]
   (if (zero? n) [] (Frame. a n nil)))
 
+(defn finite-at?
+  "Are x … b of the point at a[at] … a[at+4], a Frame's array, all finite?"
+  [^doubles a ^long at]
+  (and (Double/isFinite (aget a at))
+       (Double/isFinite (aget a (+ at 1)))
+       (Double/isFinite (aget a (+ at 2)))
+       (Double/isFinite (aget a (+ at 3)))
+       (Double/isFinite (aget a (+ at 4)))))
+
 (defn- point-at
   [f ^long i]
   (if (instance? Indexed f) (.nth ^Indexed f (int i)) (nth f i)))
@@ -79,7 +89,9 @@
     (instance? Map p) (get p c)
     :else (nth p c nil)))
 
-(defn- slot
+(defn slot
+  "Where channel c (t/X … t/B) of point i sits in Frame f's array; throws
+   an IndexOutOfBoundsException for an i outside f."
   ^long [^Frame f ^long i ^long c]
   (when-not (and (<= 0 i) (< i (.-n f)))
     (throw (IndexOutOfBoundsException. (str "Point " i " of a frame of " (.-n f)))))
@@ -95,6 +107,11 @@
   "How many points frame f has."
   ^long [f]
   (if (instance? Frame f) (.-n ^Frame f) (count f)))
+
+(defn any-points?
+  "Has frame f a point? nil has none."
+  [f]
+  (pos? (n f)))
 
 (defn x
   "Point i's x in f, -1 (left) to 1 (right). Throws an IndexOutOfBoundsException
@@ -134,18 +151,6 @@
   (let [^doubles a (.-a f) at (slot f i 0)]
     [(box (aget a at)) (box (aget a (+ at 1))) (box (aget a (+ at 2)))
      (box (aget a (+ at 3))) (box (aget a (+ at 4)))]))
-
-(defn indexed-at
-  "Point i of f as an Indexed of x … b as x … b read them, for one lookup: a
-   vector's Indexed point itself, else its five channels; on a Frame a new
-   [x y r g b]."
-  ^Indexed [f ^long i]
-  (if (instance? Frame f)
-    (frame-point f i)
-    (let [p (point-at f i)]
-      (if (instance? Indexed p)
-        p
-        [(value p t/X) (value p t/Y) (value p t/R) (value p t/G) (value p t/B)]))))
 
 (defn read-point!
   "Point i of f into a[0 … 4] as x … b read it, finding the point once:
@@ -199,7 +204,7 @@
 (defn point
   "Point i of f as an [x y r g b] vector: a new one on a Frame; on a vector
    the point itself when it is one, else its five channels read as x … b
-   read them. For the REPL, tests and readers off the per-frame path."
+   read them."
   [f ^long i]
   (if (instance? Frame f)
     (frame-point f i)
@@ -231,6 +236,8 @@
     (aset a (+ at 4) b)
     (set! at (+ at 5))
     nil)
+  (addClamped [this x y r g b]
+    (.add this (t/clamp-coord x) (t/clamp-coord y) r g b))
   (addPoints [this f from to]
     (let [k (- to from)]
       (when (pos? k)
@@ -256,8 +263,8 @@
 
 (defn builder
   "A one-thread Builder for about n points (it grows): add stores five doubles
-   as given (the caller clamps), addPoints copies points from … to (exclusive)
-   of a frame, build returns the Frame, [] for none, once."
+   as given, addClamped with x and y clamped (t/clamp-coord), addPoints copies
+   points from … to (exclusive) of a frame, build gives the Frame or [] once."
   ^laser_show.animation.frame.Builder [n]
   (->FrameBuilder (double-array (* 5 (max 0 (long n)))) 0))
 

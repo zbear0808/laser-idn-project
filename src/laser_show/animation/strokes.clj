@@ -10,14 +10,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defmacro ^:private lit!
-  [bld x y r g b]
-  `(.add ~bld (t/clamp-coord ~x) (t/clamp-coord ~y) ~r ~g ~b))
-
-(defmacro ^:private dark!
-  [bld x y]
-  `(.add ~bld (t/clamp-coord ~x) (t/clamp-coord ~y) 0.0 0.0 0.0))
-
 (defn draw-into!
   "Adds to bld the points draw makes of strokes (its arguments after bld):
    x and y clamped to -1..1, colours to 0..1."
@@ -33,8 +25,8 @@
         (if (= 1 n)
           (let [x (+ dx (* scale (aget s 0))) y (* scale (aget s 1))]
             (when (and (<= lo x) (<= x hi))
-              (dark! bld x y)
-              (lit! bld x y r g b)))
+              (.addClamped bld x y 0.0 0.0 0.0)
+              (.addClamped bld x y r g b)))
           (loop [i 1 lit? false]
             (when (< i n)
               (let [ax (+ dx (* scale (aget s (* 2 (dec i)))))
@@ -55,11 +47,11 @@
                         rx (- x2 x1) ry (- y2 y1)
                         steps (max 1 (long (Math/ceil (/ (Math/sqrt (+ (* rx rx) (* ry ry))) spacing))))]
                     (when (or (not lit?) (pos? t0))
-                      (dark! bld x1 y1)
-                      (lit! bld x1 y1 r g b))
+                      (.addClamped bld x1 y1 0.0 0.0 0.0)
+                      (.addClamped bld x1 y1 r g b))
                     (dotimes [j steps]
                       (let [f (/ (double (inc j)) (double steps))]
-                        (lit! bld (+ x1 (* f rx)) (+ y1 (* f ry)) r g b)))
+                        (.addClamped bld (+ x1 (* f rx)) (+ y1 (* f ry)) r g b)))
                     (recur (inc i) (>= t1 1.0))))))))))
     nil))
 
