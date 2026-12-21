@@ -37,7 +37,7 @@
 
 (def ^:private ^:const fr-cases 20000)
 
-(def ^:private fr-frame @#'before/p4-frame)
+(def ^:private fr-frame before/p4-frame)
 
 (def ^:private fr-samples-golden-file "test/laser_show/idn/sample_layouts_golden.edn")
 
