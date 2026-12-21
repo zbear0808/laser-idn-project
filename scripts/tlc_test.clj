@@ -40,6 +40,14 @@
 (deftest reads-a-pass
   (is (= {:version "2.19" :states 5 :passed? true} (output "StopRaceFixed"))))
 
+(deftest reads-the-last-count-not-a-progress-line
+  (let [{:keys [out] :as r} (raw "StopRaceFixed")
+        progress "Progress(2) at 2026-12-21 00:00:03: 3 states generated (3 s/min), 2 distinct states found (2 ds/min), 1 states left on queue."
+        lines (str/split-lines out)
+        at (count (take-while #(not (str/includes? % "distinct states found")) lines))
+        out' (str/join "\n" (concat (take at lines) [progress] (drop at lines)))]
+    (is (= 5 (:states (tlc/read-output (assoc r :out out')))))))
+
 (deftest reads-a-violation-by-the-initial-state
   (is (= {:invariant "Zero"
           :trace [{:action "Initial predicate" :line nil
