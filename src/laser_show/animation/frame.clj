@@ -65,6 +65,35 @@
   ^double [f ^long i]
   (double (value (point-at f i) t/B)))
 
+(defn indexed-at
+  "Point i of f as an Indexed whose 0 … 4 are x … b as x … b read them: the
+   point itself when it is Indexed, else its five channels. For a reader
+   that wants all five of a point with one lookup."
+  ^Indexed [f ^long i]
+  (let [p (point-at f i)]
+    (if (instance? Indexed p)
+      p
+      [(value p t/X) (value p t/Y) (value p t/R) (value p t/G) (value p t/B)])))
+
+(defn read-point!
+  "Point i of f into a[0 … 4] as x … b read it, finding the point once:
+   for a reader that wants all five. Throws as x does. Returns nil."
+  [f ^long i ^doubles a]
+  (let [p (point-at f i)]
+    (if (instance? Indexed p)
+      (let [p ^Indexed p]
+        (aset a 0 (double (.nth p (int t/X))))
+        (aset a 1 (double (.nth p (int t/Y))))
+        (aset a 2 (double (.nth p (int t/R))))
+        (aset a 3 (double (.nth p (int t/G))))
+        (aset a 4 (double (.nth p (int t/B)))))
+      (do (aset a 0 (double (value p t/X)))
+          (aset a 1 (double (value p t/Y)))
+          (aset a 2 (double (value p t/R)))
+          (aset a 3 (double (value p t/G)))
+          (aset a 4 (double (value p t/B)))))
+    nil))
+
 (defn channel
   "Channel c (t/X … t/B) of point i in f, read as x … b read it, as a
    drawing reads a point that may be bad: NaN where the point has no number
