@@ -64,10 +64,9 @@
     nil))
 
 (defn draw
-  "The frame of strokes scaled by scale, moved dx in x, lit where lo <= x <= hi,
-   in colour rgb: each run opens with a blanked point where its first lit one
-   is, and each segment takes max(1, ceil(length / spacing)) steps; [] for
-   none."
+  "The Frame of strokes scaled by scale, moved dx in x, lit where lo <= x <= hi,
+   in colour rgb ([] for none): each run opens with a blanked point where its
+   first lit one is, each segment in max(1, ceil(length / spacing)) steps."
   [strokes scale dx lo hi spacing rgb]
   (let [bld (frame/builder 256)]
     (draw-into! bld strokes scale dx lo hi spacing rgb)
