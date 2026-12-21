@@ -1,13 +1,17 @@
 (ns laser-show.animation.text-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fonts :as fonts]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.text :as text]
             [laser-show.animation.types :as t]
             [laser-show.test-support.points :as points]))
 
-(defn- text-at [params beats]
+(defn- text-raw [params beats]
   (presets/generate-frame-with-params :text params {:effective-beats beats :time-ms 0.0}))
+
+(defn- text-at [params beats]
+  (frame/->vectors (text-raw params beats)))
 
 (defn- still [params] (text-at params 0.0))
 
@@ -143,7 +147,8 @@
   (is (every? t/blanked? (still {:text "HI" :red 0.0 :green 0.0 :blue 0.0}))))
 
 (deftest still-cache-returns-same-frame-test
-  (is (identical? (still {:text "SAME"}) (still {:text "SAME"})))
+  (is (true? (frame/frame? (text-raw {:text "SAME"} 0.0))))
+  (is (identical? (text-raw {:text "SAME"} 0.0) (text-raw {:text "SAME"} 0.0)))
   (is (= (still {:text "cafe" :font :simplex}) (still {:text "café" :font :simplex}))))
 
 (deftest scroll-moves-with-beats-test
@@ -176,7 +181,7 @@
 
 (deftest bad-beats-read-as-zero-test
   (doseq [ctx [{:effective-beats ##NaN} {} {:effective-beats "4"}]]
-    (is (= (text-at banner 0.0) (presets/generate-frame-with-params :text banner ctx)) (pr-str ctx))))
+    (is (= (text-at banner 0.0) (frame/->vectors (presets/generate-frame-with-params :text banner ctx))) (pr-str ctx))))
 
 (def ^:private golden-cases
   [{:text "HI"}
