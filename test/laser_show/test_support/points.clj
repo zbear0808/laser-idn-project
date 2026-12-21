@@ -7,10 +7,11 @@
   (:import [laser_show.animation.kernel PointKernel]))
 
 (defn frame-bits
-  "Frame f's points, each a vector of its channels' Double/doubleToLongBits:
-   what two runs that should agree bit for bit are compared by."
+  "The points of f, a Frame or a vector of [x y r g b], each a vector of its
+   channels' Double/doubleToLongBits: what two runs that should agree bit
+   for bit are compared by."
   [f]
-  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (if (frame/frame? f) (frame/->vectors f) f)))
 
 (defn finite-point?
   "Whether every value of pt is a finite number."
@@ -57,10 +58,18 @@
                       [_ _ r g b] (frame/->vectors frame)]
                   (+ r g b))))
 
+(defn run-chain
+  "points, [x y r g b] vectors, through effects/apply-effect-chain as a Frame
+   (frame/from-vectors), the output read back as points (frame/->vectors)."
+  ([points chain] (run-chain points chain nil))
+  ([points chain ctx]
+   (frame/->vectors (effects/apply-effect-chain (frame/from-vectors points) chain ctx))))
+
 (defn run-factory
-  "frame through what effect-def's factory makes of params (as they are) at
-   ctx's :time-ms and :bpm, in frame context frame-ctx: the frame itself for
-   nothing, its kernel run over the frame, or its frame-op applied."
+  "frame, a Frame, through what effect-def's factory makes of params (as
+   they are) at ctx's :time-ms and :bpm, in frame context frame-ctx: the
+   frame itself for nothing, its kernel run over the frame, or its frame-op
+   applied."
   [effect-def params frame ctx frame-ctx]
   (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
         made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]
@@ -70,11 +79,13 @@
       :else (made frame))))
 
 (defn run-effect
-  "The frame effect-id makes of frame with params (its defaults merged in),
-   at ctx's :time-ms and :bpm."
-  [effect-id params frame ctx]
-  (run-factory (effects/get-effect effect-id) (effects/merge-with-defaults effect-id params) frame ctx
-               {:point-count (count frame) :timing-ctx ctx}))
+  "The points effect-id makes of points, [x y r g b] vectors run as a Frame
+   (frame/from-vectors), with params (its defaults merged in), at ctx's
+   :time-ms and :bpm, read back as points (frame/->vectors)."
+  [effect-id params points ctx]
+  (frame/->vectors (run-factory (effects/get-effect effect-id) (effects/merge-with-defaults effect-id params)
+                                (frame/from-vectors points) ctx
+                                {:point-count (count points) :timing-ctx ctx})))
 
 (defn lit-circle
   "n white points on a circle of radius 0.5 about the middle."

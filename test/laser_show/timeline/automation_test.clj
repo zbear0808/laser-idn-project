@@ -8,6 +8,7 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.param-curves :as curves]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
@@ -127,7 +128,7 @@
   (let [beat (double beat)
         clip (first (filter #(and (= :preset (:type %)) (nil? (:take-id %)) (model/active-at? % beat)) (:items cue)))
         ctx (playback/clip-timing-ctx {:effective-beats beat :accumulated-beats beat :time-ms 0.0 :bpm 120.0} clip 120.0)]
-    (/ (double (ffirst (effects/apply-effect-chain [[0.1 0.0 1.0 1.0 1.0]] {:effects (:effects clip)} ctx))) 0.1)))
+    (/ (double (frame/x (effects/apply-effect-chain (frame/from-vectors [[0.1 0.0 1.0 1.0 1.0]]) {:effects (:effects clip)} ctx) 0)) 0.1)))
 
 (deftest split-and-trim-keep-an-envelope-in-place-test
   (let [cue (show)

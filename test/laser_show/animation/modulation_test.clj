@@ -10,6 +10,7 @@
             [laser-show.animation.modulator-evaluators :as mod-eval]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.registries :as registries]
+            [laser-show.test-support.points :as points]
             [laser-show.timeline.playback :as playback]))
 
 (defn- approx=
@@ -389,7 +390,7 @@
    (let [ctx (cue-timing/get-cue-timing-context t bpm)
          effect (cond-> {:id :fx :effect-id :scale :enabled? true :params params}
                   keyframe-mod (assoc :keyframe-modulator keyframe-mod))]
-     (get-in (effects/apply-effect-chain [[0.5 0.0 1.0 1.0 1.0]] {:effects [effect]} ctx)
+     (get-in (points/run-chain [[0.5 0.0 1.0 1.0 1.0]] {:effects [effect]} ctx)
              [0 0]))))
 
 (def ^:private once-saw {:type :sawtooth :min 0.0 :max 1.0 :period 4.0 :loop-mode :once})
@@ -803,7 +804,7 @@
         (let [chain {:effects [{:id :fx :effect-id :scale :enabled? true
                                 :params {:x-scale {:type :envelope :source :hit :min 1.0 :max 3.0 :attack 0.0
                                                    :release 1.0 :curve :linear :hold? false}}}]}]
-          (is (approx= 1.0 (ffirst (effects/apply-effect-chain [[0.5 0.0 1.0 1.0 1.0]] chain ctx)) 1e-9)
+          (is (approx= 1.0 (ffirst (points/run-chain [[0.5 0.0 1.0 1.0 1.0]] chain ctx)) 1e-9)
               "half a beat into a one-beat release from 3x: 2x"))))))
 
 (deftest restart-on-once-and-decay-test
