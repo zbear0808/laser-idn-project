@@ -27,21 +27,6 @@
   [bld x y]
   `(.add ~(with-meta bld {:tag `Builder}) (t/clamp-coord ~x) (t/clamp-coord ~y) 0.0 0.0 0.0))
 
-(defn- add-segments!
-  [^Builder bld corners num-points red green blue]
-  (let [num-pts (long num-points)
-        num-segments (double (dec num-pts))
-        r (double red) g (double green) b (double blue)
-        corners (vec corners)]
-    (dotimes [c (dec (count corners))]
-      (let [[x1 y1] (corners c)
-            [x2 y2] (corners (inc c))
-            x1' (double x1) y1' (double y1)
-            x2' (double x2) y2' (double y2)]
-        (dotimes [i num-pts]
-          (let [t (/ (double i) num-segments)]
-            (lit! bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))))))
-
 (defn- colour
   ^double [v]
   (t/clamp-unit (double v)))
@@ -78,10 +63,21 @@
 
 (defn- corners-frame
   [corners num-points red green blue]
-  (let [[first-x first-y] (first corners)
-        bld (frame/builder (inc (* (dec (count corners)) (max 0 (long num-points)))))]
+  (let [corners (vec corners)
+        num-pts (long num-points)
+        num-segments (double (dec num-pts))
+        r (colour red) g (colour green) b (colour blue)
+        [first-x first-y] (first corners)
+        bld (frame/builder (inc (* (dec (count corners)) (max 0 num-pts))))]
     (dark! bld (double first-x) (double first-y))
-    (add-segments! bld corners num-points (colour red) (colour green) (colour blue))
+    (dotimes [c (dec (count corners))]
+      (let [[x1 y1] (corners c)
+            [x2 y2] (corners (inc c))
+            x1' (double x1) y1' (double y1)
+            x2' (double x2) y2' (double y2)]
+        (dotimes [i num-pts]
+          (let [t (/ (double i) num-segments)]
+            (lit! bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))))
     (.build bld)))
 
 (defn square-frame
