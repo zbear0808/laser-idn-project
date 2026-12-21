@@ -6,6 +6,7 @@
    - Files are organized correctly
    - Load/save round-trips work"
   (:require [laser-show.state.grid :as grid-layout]
+            [laser-show.animation.frame :as frame]
             [laser-show.test-support.grid :as tg] [clojure.edn]
             [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -1083,7 +1084,7 @@
       (is (java.util.Arrays/equals ^bytes (:bytes ghost) ^bytes (:bytes (ilda-store/entry (:sha ghost)))) "GHOST.ild's bytes are in the store again")
       (is (java.util.Arrays/equals ^bytes (:bytes dac) ^bytes (:bytes (ilda-store/entry (:sha dac)))))
       (is (= 916 (count (:frames (:index (ilda-store/entry (:sha ghost))))))))
-    (is (seq (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0}))
+    (is (pos? (frame/n (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0})))
         "and its clips play")))
 
 (deftest svg-clip-round-trips-test
