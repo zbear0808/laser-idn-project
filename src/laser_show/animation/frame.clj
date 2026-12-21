@@ -62,6 +62,14 @@
   [^doubles a ^long n]
   (if (zero? n) [] (Frame. a n nil)))
 
+(defmacro dark-at?
+  "Is the point at a[at] … a[at+4], a Frame's array, dark: t/blanked-rgb? of
+   its colours, read in that order. A macro, so a per-point check costs no
+   call."
+  [a at]
+  `(let [a# ~(with-meta a {:tag 'doubles}) at# (long ~at)]
+     (t/blanked-rgb? (aget a# (unchecked-add at# 2)) (aget a# (unchecked-add at# 3)) (aget a# (unchecked-add at# 4)))))
+
 (defn finite-at?
   "Are x … b of the point at a[at] … a[at+4], a Frame's array, all finite?"
   [^doubles a ^long at]
