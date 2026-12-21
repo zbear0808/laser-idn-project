@@ -2,7 +2,8 @@
   "Effects: each registered with a :point-kernel or :frame-op factory, called
    once a frame. A PointKernel changes one point in place in a double array,
    a frame-op the whole frame; a chain runs consecutive kernels in one pass.
-   A Frame's run copies its array once and sweeps each kernel over the copy;
+   A Frame's run reads each point into scratch until one changes, then
+   copies its array once and sweeps each kernel over the rest of the copy;
    a vector's reads each point into scratch. A parameter may be a number or
    a modulator; a kernel reads it at a point with at, with nothing boxed."
   (:require
@@ -688,17 +689,17 @@
         (if (nil? out) frame (persistent! out)))
       (finally (.finish run)))))
 
-(defn- same-raw-bits?
-  [^doubles a ^doubles b ^long len]
-  (loop [i 0]
-    (cond
-      (>= i len) true
-      (== (Double/doubleToRawLongBits (aget a i)) (Double/doubleToRawLongBits (aget b i))) (recur (inc i))
-      :else false)))
+(defn- same-point?
+  [^doubles s ^doubles in ^long base]
+  (and (== (Double/doubleToRawLongBits (aget s 0)) (Double/doubleToRawLongBits (aget in base)))
+       (== (Double/doubleToRawLongBits (aget s 1)) (Double/doubleToRawLongBits (aget in (+ base 1))))
+       (== (Double/doubleToRawLongBits (aget s 2)) (Double/doubleToRawLongBits (aget in (+ base 2))))
+       (== (Double/doubleToRawLongBits (aget s 3)) (Double/doubleToRawLongBits (aget in (+ base 3))))
+       (== (Double/doubleToRawLongBits (aget s 4)) (Double/doubleToRawLongBits (aget in (+ base 4))))))
 
 (defn- sweep!
-  [^doubles a ^long n ^PointKernel kernel]
-  (loop [i 0 base 0]
+  [^doubles a ^long from ^long n ^PointKernel kernel]
+  (loop [i from base (* 5 from)]
     (when (< i n)
       (.run kernel a base i)
       (recur (inc i) (+ base 5)))))
@@ -706,13 +707,25 @@
 (defn- run-frame-kernels
   [^Frame f ^objects kernels]
   (let [n (.-n f)
-        len (* 5 n)
         in (.-a f)
-        a (double-array len)]
-    (System/arraycopy in 0 a 0 len)
-    (dotimes [k (alength kernels)]
-      (sweep! a n (aget kernels k)))
-    (if (same-raw-bits? a in len) f (frame/of-doubles a n))))
+        m (alength kernels)
+        s (double-array 5)]
+    (loop [i 0]
+      (if (< i n)
+        (let [base (* 5 i)]
+          (System/arraycopy in base s 0 5)
+          (dotimes [k m]
+            (.run ^PointKernel (aget kernels k) s 0 i))
+          (if (same-point? s in base)
+            (recur (inc i))
+            (let [len (* 5 n)
+                  a (double-array len)]
+              (System/arraycopy in 0 a 0 len)
+              (System/arraycopy s 0 a base 5)
+              (dotimes [k m]
+                (sweep! a (inc i) n (aget kernels k)))
+              (frame/of-doubles a n))))
+        f))))
 
 (defn run-kernel
   "frame through one PointKernel touching touches (:xy :rgb :all); frame
