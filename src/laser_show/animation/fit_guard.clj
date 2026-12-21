@@ -195,14 +195,11 @@
 (defn- dim-packed
   [^Frame frame ^double f]
   (let [n (.-n frame)
-        len (* 5 n)
-        a (Arrays/copyOf ^doubles (.-a frame) (int len))]
-    (loop [at 2]
-      (when (< at len)
-        (aset a at (* f (aget a at)))
-        (aset a (+ at 1) (* f (aget a (+ at 1))))
-        (aset a (+ at 2) (* f (aget a (+ at 2))))
-        (recur (+ at 5))))
+        a (Arrays/copyOf ^doubles (.-a frame) (int (* 5 n)))]
+    (frame/do-points [_ at 0 n]
+      (aset a (+ at 2) (* f (aget a (+ at 2))))
+      (aset a (+ at 3) (* f (aget a (+ at 3))))
+      (aset a (+ at 4) (* f (aget a (+ at 4)))))
     (frame/of-doubles a n)))
 
 (defn- dim

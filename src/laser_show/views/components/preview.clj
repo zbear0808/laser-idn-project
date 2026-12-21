@@ -7,7 +7,6 @@
   (:require [cljfx.api :as fx]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.animation.types :as t]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.css.core :as css]
@@ -26,6 +25,9 @@
            [javafx.scene.layout Pane]
            [javafx.scene.paint Color]
            [javafx.scene.text Font]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:private grid-color (Color/rgb 40 40 40))
 
@@ -46,16 +48,18 @@
 (defn- draw-lines!
   [^GraphicsContext gc points ^double w ^double h]
   (.setLineWidth gc 2.0)
-  (let [n (frame/n points)]
+  (let [n (frame/n points)
+        a (frame/array points)]
     (loop [i 0
            before? false
            x0 0.0 y0 0.0
            r0 0.0 g0 0.0 b0 0.0
            sr -1.0 sg -1.0 sb -1.0]
       (when (< i n)
-        (let [x (frame/channel points i t/X) y (frame/channel points i t/Y)
-              r (frame/channel points i t/R) g (frame/channel points i t/G) b (frame/channel points i t/B)
-              drawn? (frame/drawn-at? points i)
+        (let [at (* 5 i)
+              x (aget a at) y (aget a (+ at 1))
+              r (aget a (+ at 2)) g (aget a (+ at 3)) b (aget a (+ at 4))
+              drawn? (frame/drawn? x y r g b)
               cx (* (+ x 1.0) 0.5 w)
               cy (* (- 1.0 y) 0.5 h)]
           (if (and drawn? before?)
@@ -69,13 +73,15 @@
 
 (defn- draw-dots!
   [^GraphicsContext gc points ^double w ^double h]
-  (let [n (frame/n points)]
+  (let [n (frame/n points)
+        a (frame/array points)]
     (loop [i 0
            fr -1.0 fg -1.0 fb -1.0]
       (when (< i n)
-        (let [x (frame/channel points i t/X) y (frame/channel points i t/Y)
-              r (frame/channel points i t/R) g (frame/channel points i t/G) b (frame/channel points i t/B)]
-          (if (frame/drawn-at? points i)
+        (let [at (* 5 i)
+              x (aget a at) y (aget a (+ at 1))
+              r (aget a (+ at 2)) g (aget a (+ at 3)) b (aget a (+ at 4))]
+          (if (frame/drawn? x y r g b)
             (let [same? (and (== r fr) (== g fg) (== b fb))]
               (when-not same?
                 (.setFill gc (Color/color (Math/clamp r 0.0 1.0) (Math/clamp g 0.0 1.0) (Math/clamp b 0.0 1.0))))
@@ -187,8 +193,8 @@
         age (when (and (int? at-ns) (int? now-ns)) (- (long now-ns) (long at-ns)))
         kind (cond
                (= :off observation) :off
-               (or (not= :returned knowledge) (nil? age) (neg? age)) :unknown
-               (>= age (* RETURN_FRESH_MS 1000000)) :stale
+               (or (not= :returned knowledge) (nil? age) (neg? (long age))) :unknown
+               (>= (long age) (* RETURN_FRESH_MS 1000000)) :stale
                (frame/any-points? frame) :frame
                (= :recovery source) :empty-retry
                :else :empty)]
@@ -345,12 +351,14 @@
   "The px side of each square preview canvas for a cols × rows layout in width × height,
    label-height above each; as if 400×400 before layout."
   [cols rows width height label-height]
-  (let [inner-w (if width (- width (* 2 grid-padding)) 400)
-        inner-h (if height (- height (* 2 grid-padding)) 400)
-        cell-w (/ (- inner-w (* cell-spacing (dec cols))) cols)
-        cell-h (/ (- inner-h (* cell-spacing (dec rows))) rows)]
-    (max 0 (long (Math/floor (double (min (- cell-w (* 2 cell-border))
-                                          (- cell-h label-height (* 2 cell-border)))))))))
+  (let [cols (long cols)
+        rows (long rows)
+        inner-w (if width (- (double width) (* 2 (long grid-padding))) 400.0)
+        inner-h (if height (- (double height) (* 2 (long grid-padding))) 400.0)
+        cell-w (/ (- inner-w (* (long cell-spacing) (dec cols))) cols)
+        cell-h (/ (- inner-h (* (long cell-spacing) (dec rows))) rows)]
+    (max 0 (long (Math/floor (min (- cell-w (* 2 (long cell-border)))
+                                  (- cell-h (long label-height) (* 2 (long cell-border)))))))))
 
 (defn- preview-cell
   [{:keys [fx/context cell-index width height]}]
@@ -367,8 +375,8 @@
         popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
         popup-open? (= popup-open-cell cell-index)
         label-height (if show-labels? zone-label-height 0)
-        canvas-width (- width (* 2 cell-border))
-        canvas-height (- height label-height (* 2 cell-border))]
+        canvas-width (- (long width) (* 2 (long cell-border)))
+        canvas-height (- (long height) (long label-height) (* 2 (long cell-border)))]
     {:fx/type :v-box
      :style (str "-fx-border-color: " zone-color "; -fx-border-width: 2; -fx-background-color: #121212;")
      :children (filterv some?
@@ -409,12 +417,12 @@
                    :alignment :center
                    :children (vec
                               (for [col (range cols)]
-                                (let [idx (+ col (* row cols))]
+                                (let [idx (+ (long col) (* (long row) (long cols)))]
                                   {:fx/type preview-cell
                                    :fx/key idx
                                    :cell-index idx
-                                   :width (+ side (* 2 cell-border))
-                                   :height (+ side label-height (* 2 cell-border))})))}))}))
+                                   :width (+ (long side) (* 2 (long cell-border)))
+                                   :height (+ (long side) (long label-height) (* 2 (long cell-border)))})))}))}))
 
 (defn frame-stats-label
   "Header text for the preview frame stats.

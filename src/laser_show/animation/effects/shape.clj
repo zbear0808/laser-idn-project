@@ -415,26 +415,24 @@
         shown (boolean-array n)
         s (double-array n)]
     (System/arraycopy in 0 out 0 (* 5 n))
-    (dotimes [i n]
-      (let [at (* 5 i)
-            on? (not (frame/dark-at? in at))]
+    (frame/do-points [i at 0 n]
+      (let [on? (not (frame/dark-at? in at))]
         (aset lit i on?)
         (when (pos? i)
           (aset s i (+ (aget s (dec i))
                        (if on? (span-length (aget in (- at 5)) (aget in (- at 4)) (aget in at) (aget in (inc at))) 0.0))))))
     (reveal-ranges! f out lit shown s window along)
-    (dotimes [i n]
+    (frame/do-points [i at 0 n]
       (when (and (aget lit i) (not (aget shown i)))
-        (let [at (* 5 i)]
-          (aset out (+ at 2) 0.0)
-          (aset out (+ at 3) 0.0)
-          (aset out (+ at 4) 0.0))))
+        (aset out (+ at 2) 0.0)
+        (aset out (+ at 3) 0.0)
+        (aset out (+ at 4) 0.0)))
     (frame/of-doubles out n)))
 
 (def ^:private blank-lit-kernel
   (reify PointKernel
     (run [_ a base _]
-      (when-not (k/dark? a base)
+      (when-not (frame/dark-at? a base)
         (k/set-rgb! a base 0.0 0.0 0.0)))))
 
 (defn- reveal-op
@@ -535,9 +533,8 @@
         n (.-n f)
         seg (double-array 9)
         b (frame/builder (+ n clip-room))]
-    (dotimes [i n]
-      (let [qa (* 5 i)
-            qx (aget a qa)
+    (frame/do-points [i qa 0 n]
+      (let [qx (aget a qa)
             qy (aget a (inc qa))]
         (cond
           (frame/dark-at? a qa)

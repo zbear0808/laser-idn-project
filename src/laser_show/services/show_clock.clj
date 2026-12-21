@@ -36,6 +36,9 @@
             [laser-show.vibes.rotation :as rotation]
             [laser-show.vibes.watchdog :as watchdog]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const TICK_HZ 60)
 
 (defn- render-cue
@@ -299,7 +302,7 @@
     :else
     {:tick? true}))
 
-(def ^:private waiting-log-ms 1000)
+(def ^:private ^:const waiting-log-ms 1000)
 
 (defn- step!
   [prev]

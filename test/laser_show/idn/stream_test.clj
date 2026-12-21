@@ -179,11 +179,10 @@
         (is (= (+ 2 (count session-sends)) (count sent)) "every frame and the close pair went out")
         (is (= 1 @chosen) "the session's open chose it, and no frame did")))))
 
-(deftest a-point-writer-refuses-a-point-outside-its-frame-test
+(deftest a-point-writer-writes-only-its-frames-points-test
   (let [f (frame/take (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0] [0.3 0.4 0.0 0.0 0.0] [0.5 0.6 1.0 1.0 1.0]]) 2)]
     (doseq [config [output-config/standard-config output-config/default-config output-config/compact-config (output-config/make-config 16 8)]
             :let [write (stream/point-writer config)]]
-      (is (some? (write (ByteBuffer/allocate 16) f 1)))
-      (doseq [i [-1 2]]
-        (is (thrown-with-msg? IndexOutOfBoundsException #"Point -?\d of a frame of 2" (write (ByteBuffer/allocate 16) f i))
-            (str "point " i ", the array running on past the frame's two"))))))
+      (is (= (* 2 (output-config/bytes-per-sample config)) (.position ^ByteBuffer (write (ByteBuffer/allocate 64) f)))
+          "two samples, the array running on past the frame's two")
+      (is (zero? (.position ^ByteBuffer (write (ByteBuffer/allocate 64) []))) "none for []"))))

@@ -3,6 +3,9 @@
    state. Pure."
   (:require [laser-show.timeline.shows :as shows]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn chain-config
   "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain at
    entity-key: an effect cell's id, a cue's id, a projector, or inside a cue

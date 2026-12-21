@@ -237,4 +237,5 @@
 
  :hooks
  {:analyze-call
-  {laser-show.state.core/defstate hooks.laser-show.state.core/defstate}}}
+  {laser-show.state.core/defstate hooks.laser-show.state.core/defstate
+   laser-show.animation.frame/do-points hooks.laser-show.animation.frame/do-points}}}

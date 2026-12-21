@@ -5,6 +5,9 @@
    [1 :items 0]; a disabled item or group is skipped when flattened."
   (:require [clojure.walk :as cwalk]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn group?
   "Check if an item is a group (contains nested items).
    Groups have {:type :group :items [...]}."
@@ -30,7 +33,7 @@
     (apply max
            (map (fn [item]
                   (if (group? item)
-                    (inc (nesting-depth (:items item [])))
+                    (inc (long (nesting-depth (:items item []))))
                     0))
                 items))))
 
@@ -117,8 +120,8 @@
   (reduce
    (fn [acc item]
      (if (group? item)
-       (+ acc (count-items-recursive (:items item [])))
-       (inc acc)))
+       (+ (long acc) (long (count-items-recursive (:items item []))))
+       (inc (long acc))))
    0
    items))
 

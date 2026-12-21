@@ -23,6 +23,9 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn input-values
   "The input values a cue of state renders with now: one read of the input
    store, each fader looked up in state's macro map (faders/tick-inputs),
@@ -51,7 +54,7 @@
 
 (defn- tick-beats
   [beats ms-per-beat]
-  (let [step (loop [s 0.25] (if (> (* s (double ms-per-beat)) 1000.0) (recur (/ s 2.0)) s))
+  (let [step (double (loop [s 0.25] (if (> (* s (double ms-per-beat)) 1000.0) (recur (/ s 2.0)) s)))
         n (long (Math/floor (/ (double (apply max beats)) step)))]
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
@@ -109,7 +112,7 @@
   [state k beats inputs f]
   (let [k (cue-key k)
         cue (cue-of state k)
-        _ (when-not (and (seq beats) (every? #(some-> (cue-timing/finite %) (>= 0.0)) beats))
+        _ (when-not (and (seq beats) (every? #(when-let [d (cue-timing/finite %)] (>= (double d) 0.0)) beats))
             (throw (ex-info "beats: at least one, each a finite number, none negative" {:beats beats})))
         playing (played-alone state k)
         ms (ms-per-beat state cue)
@@ -175,5 +178,5 @@
      (play! state k frame-at inputs
             (fn [_ tick]
               (write! (ilda/frame-section encoding n @i (sent-frame projector tick)))
-              (vswap! i inc))))
+              (vswap! i (fn [n] (inc (long n)))))))
     (write! (ilda/file-end encoding n))))

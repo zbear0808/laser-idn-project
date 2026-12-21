@@ -12,6 +12,9 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def defaults
   "A cue's new target steps: Left then Right, a step a beat, counted from the
    cue's start."
@@ -112,7 +115,7 @@
     (cond
       (<= n 1) 0
       (= :bounce path) (let [span (- (* 2 n) 2)
-                             m (mod step span)]
+                             m (long (mod step span))]
                          (if (< m n) m (- span m)))
       :else (mod step n))))
 
@@ -179,13 +182,13 @@
    with an even count), then the pair one further out, and so on, then the
    middle again."
   [rows n]
-  (let [c (count rows)]
+  (let [c (long (count rows))]
     (if (zero? c)
       (vec (repeat n []))
       (let [lo (quot (dec c) 2)
             hi (quot c 2)
-            rings (vec (for [i (range (inc lo))]
-                         (in-row-order rows [(nth rows (- lo i)) (nth rows (+ hi i))])))]
+            rings (vec (for [i (range (inc (long lo)))]
+                         (in-row-order rows [(nth rows (- (long lo) (long i))) (nth rows (+ (long hi) (long i)))])))]
         (mapv #(nth rings (mod % (count rings))) (range n))))))
 
 (defn fill
@@ -193,7 +196,7 @@
    lit style's lit-set, Center-out or All on; any other style gives rests."
   [ts style n]
   (let [rs (targets/steps-rows ts)
-        n (max min-length (min max-length (long n)))]
+        n (max (long min-length) (min (long max-length) (long n)))]
     (assoc ts :steps
            (case style
              :center-out (center-out rs n)
@@ -209,7 +212,7 @@
               targets/rest-step))
           (grid-steps {:steps steps}))))
 
-(def ^:private cache-size 16)
+(def ^:private ^:const cache-size 16)
 
 (defonce ^:private !cache
   (atom []))

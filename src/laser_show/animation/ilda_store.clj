@@ -9,6 +9,7 @@
            [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def decoded-point-budget
   "The most decoded points the store keeps, over every file: about 40 MB,
