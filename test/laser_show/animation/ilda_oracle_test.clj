@@ -4,6 +4,7 @@
    bytes say. Never edit a file to make a test pass."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.types :as t])
   (:import [java.nio ByteBuffer]))
@@ -26,7 +27,7 @@
     (is (= #{0} (set (map :format frames))))
     (testing "every frame decodes to its record count, in range"
       (doseq [f frames
-              :let [frame (ilda/decode-frame data f)]]
+              :let [frame (frame/->vectors (ilda/decode-frame data f))]]
         (is (= (:records f) (count frame)))
         (is (every? (fn [[x y r g b]] (and (<= -1.0 x 1.0) (<= -1.0 y 1.0) (<= 0.0 r 1.0) (<= 0.0 g 1.0) (<= 0.0 b 1.0))) frame))))))
 
@@ -35,7 +36,7 @@
     (testing file-name
       (let [data (oracle-bytes file-name)
             {:keys [frames]} (ilda/index data)
-            frame (ilda/decode-frame data (first frames))]
+            frame (frame/->vectors (ilda/decode-frame data (first frames)))]
         (is (= [n] (mapv :records frames)))
         (is (some (complement t/blanked?) frame))
         (is (some t/blanked? frame) "a test pattern blanks between its figures")))))
@@ -43,7 +44,7 @@
 (deftest laser-dac-is-true-colour-test
   (let [data (oracle-bytes "laser-dac-test.ild")
         {:keys [frames]} (ilda/index data)
-        lit (into #{} (comp (mapcat #(ilda/decode-frame data %)) (remove t/blanked?) (map #(subvec % 2 5))) frames)]
+        lit (into #{} (comp (mapcat #(frame/->vectors (ilda/decode-frame data %))) (remove t/blanked?) (map #(subvec % 2 5))) frames)]
     (is (= 57 (count frames)) "57 sections, though each header says 56")
     (is (= 56 (header-total-frames data)))
     (is (= #{5} (set (map :format frames))))

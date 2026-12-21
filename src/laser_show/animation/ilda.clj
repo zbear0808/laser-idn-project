@@ -132,13 +132,8 @@
                              (conj sections {:offset body :records records :format fmt :projector projector
                                              :palette (get palettes projector standard-palette)}))))))))))
 
-(defn- palette-point [palette ^double x ^double y ^long colour-index]
-  (if-let [[r g b] (get palette colour-index)]
-    (t/make-point x y (double r) (double g) (double b))
-    (t/blanked-point x y)))
-
 (defn decode-frame
-  "The LaserFrame of an entry of (index data)'s :frames: x and y v / 32768,
+  "The Frame of an entry of (index data)'s :frames: x and y v / 32768,
    colours c / 255, a blanking bit or an index past the palette dark."
   [^bytes data {:keys [offset records format palette]}]
   (let [buf (ByteBuffer/wrap data)
@@ -147,24 +142,23 @@
         records (long records)
         step (long (get record-bytes fmt))
         status-at (if (or (== fmt 0) (== fmt 4)) 6 4)
-        indexed? (< fmt 2)]
-    (loop [k 0
-           acc (transient [])]
-      (if (== k records)
-        (persistent! acc)
-        (let [p (+ offset (* k step))
-              x (/ (double (.getShort buf (int p))) 32768.0)
-              y (/ (double (.getShort buf (int (+ p 2)))) 32768.0)
-              status-byte (+ p status-at)]
-          (recur (inc k)
-                 (conj! acc
-                        (cond
-                          (bit-test (u8 buf status-byte) 6) (t/blanked-point x y)
-                          indexed? (palette-point palette x y (u8 buf (+ status-byte 1)))
-                          :else (t/make-point x y
-                                              (unit (u8 buf (+ status-byte 3)))
-                                              (unit (u8 buf (+ status-byte 2)))
-                                              (unit (u8 buf (+ status-byte 1))))))))))))
+        indexed? (< fmt 2)
+        bld (frame/builder records)]
+    (dotimes [k records]
+      (let [p (+ offset (* k step))
+            x (t/clamp-coord (/ (double (.getShort buf (int p))) 32768.0))
+            y (t/clamp-coord (/ (double (.getShort buf (int (+ p 2)))) 32768.0))
+            status-byte (+ p status-at)]
+        (cond
+          (bit-test (u8 buf status-byte) 6) (.add bld x y 0.0 0.0 0.0)
+          indexed? (if-let [[r g b] (get palette (u8 buf (+ status-byte 1)))]
+                     (.add bld x y (t/clamp-unit (double r)) (t/clamp-unit (double g)) (t/clamp-unit (double b)))
+                     (.add bld x y 0.0 0.0 0.0))
+          :else (.add bld x y
+                      (t/clamp-unit (unit (u8 buf (+ status-byte 3))))
+                      (t/clamp-unit (unit (u8 buf (+ status-byte 2))))
+                      (t/clamp-unit (unit (u8 buf (+ status-byte 1))))))))
+    (.build bld)))
 
 ;; IDTF §4.2.5: the company name, eight ASCII characters
 (def ^:private company "LaserSho")
@@ -397,7 +391,7 @@
 
 (defn frame
   "Frame i of the file with sha, decoded the first time and then the same
-   vector each time (laser-show.animation.ilda-store), or [] when the store
+   Frame each time (laser-show.animation.ilda-store), or [] when the store
    hasn't read the file."
   [sha i]
   (or (store/cached sha i)
