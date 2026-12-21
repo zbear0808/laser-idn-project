@@ -207,9 +207,7 @@
        (if (instance? Frame ~'frame)
          (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
                ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
-               ~'at (* 5 ~'i)]
-           (when-not (and (<= 0 ~'i) (< ~'i (.-n ~'f)))
-             (throw (IndexOutOfBoundsException. (str "Point " ~'i " of a frame of " (.-n ~'f)))))
+               ~'at (frame/slot ~'f ~'i 0)]
            ~(xy-put `(aget ~'a ~'at))
            ~(xy-put `(aget ~'a (+ ~'at 1)))
            ~(color-put `(aget ~'a (+ ~'at 2)))
