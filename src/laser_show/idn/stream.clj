@@ -351,9 +351,13 @@
     (.array buf)))
 
 (defn frame-duration-us
-  "Calculate frame duration in microseconds for given FPS"
+  "Calculate frame duration in microseconds for given FPS. Throws
+  IllegalArgumentException unless fps is positive."
   [fps]
-  (long (/ 1000000.0 (double fps))))
+  (let [fps (double fps)]
+    (when-not (pos? fps)
+      (throw (IllegalArgumentException. (str "fps must be positive: " fps))))
+    (long (/ 1000000.0 fps))))
 
 (def ^:const DEFAULT_SCAN_RATE
   "Points per second a projector draws unless it is set otherwise."

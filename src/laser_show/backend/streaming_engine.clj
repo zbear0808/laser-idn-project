@@ -19,7 +19,6 @@
            [java.util.concurrent.locks LockSupport]))
 
 (set! *warn-on-reflection* true)
-(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const DEFAULT_FPS 60)
 
