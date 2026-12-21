@@ -59,7 +59,10 @@
                  was worked out from, routing.rig/cached-routing)
                  :preset-frames (services.frame-service/preset-frames: the
                  untimed preset frames the last tick drew, the next tick's memo;
-                 never in the snapshot)}. Only the show
+                 never in the snapshot)
+                 :chain-frames (services.frame-service/chain-frames: the static
+                 item and group chains the last tick ran, kept as :preset-frames
+                 is)}. Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
   !runtime
   (atom initial-runtime))

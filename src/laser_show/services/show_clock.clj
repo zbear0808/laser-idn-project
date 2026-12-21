@@ -83,14 +83,16 @@
       (and timeline-open? (some? show-id)) (conj (shows/play-key show-id)))))
 
 (defn- render
-  [state input-values global-clock runs pulses zone-ctx rec preset-frames]
+  [state input-values global-clock runs pulses zone-ctx rec {:keys [preset-frames chain-frames]}]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
     (let [bpm (ex/bpm state)
           t0 (System/nanoTime)
           memo (frame-service/preset-memo preset-frames)
+          chains (frame-service/chain-memo chain-frames)
           render-ctx (assoc (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
-                            :preset-memo memo)
+                            :preset-memo memo
+                            :chain-memo chains)
           edited (edited-cells state)
           recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
@@ -103,6 +105,7 @@
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
        :preset-frames (frame-service/preset-frames memo)
+       :chain-frames (frame-service/chain-frames chains)
        :automation (show-automation state cues)
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
@@ -230,15 +233,15 @@
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         {:keys [cues preset-frames] :as rendered} (render live input-values (:global runtime)
-                                                           (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
-                                                           (:recording runtime) (:preset-frames runtime))
-         runtime (assoc runtime :preset-frames preset-frames)
+         {:keys [cues preset-frames chain-frames] :as rendered} (render live input-values (:global runtime)
+                                                                        (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
+                                                                        (:recording runtime) runtime)
+         runtime (assoc runtime :preset-frames preset-frames :chain-frames chain-frames)
          pictures (delay (compose/cue-pictures cues routing))
          composed (frame-service/laser-frames cues pictures routing)
          [runtime stats-due?] (stats-step runtime now-ms)
          target-steps (cue-steps cues)
-         snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames)
+         snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames :chain-frames)
                                                      :at-ns (System/nanoTime)
                                                      :now-ns now-ns
                                                      :beat-index (int (mod beats 4.0))
