@@ -1,9 +1,11 @@
 (ns laser-show.animation.frame
   "A frame's points read and built here alone. A frame is a Frame, n points
-   of x y r g b packed in a double array (point i at 5i), made by builder, or
-   [] for none; every reader takes a vector of [x y r g b] points too. A Frame
-   is no collection of points: no seq, nth or first, never = to a vector.
-   Pure: x … b, channel and the predicates allocate nothing."
+   of x y r g b packed in a double array (point i at 5i), or [] for none; a
+   Frame is made by builder, of-doubles (an array it then owns), from-vectors
+   or take (the first points of one), and never written once made. Every
+   reader takes a vector of [x y r g b] points too. A Frame is no collection
+   of points: no seq, nth or first, never = to a vector. Pure: x … b,
+   channel and the predicates allocate nothing."
   (:refer-clojure :exclude [take])
   (:require [laser-show.animation.types :as t])
   (:import [clojure.lang Counted IHashEq IMeta IObj Indexed Murmur3]
@@ -152,18 +154,6 @@
     [(box (aget a at)) (box (aget a (+ at 1))) (box (aget a (+ at 2)))
      (box (aget a (+ at 3))) (box (aget a (+ at 4)))]))
 
-(defn indexed-at
-  "Point i of f as an Indexed of x … b as x … b read them, for one lookup: a
-   vector's Indexed point itself, else its five channels; on a Frame a new
-   [x y r g b]."
-  ^Indexed [f ^long i]
-  (if (instance? Frame f)
-    (frame-point f i)
-    (let [p (point-at f i)]
-      (if (instance? Indexed p)
-        p
-        [(value p t/X) (value p t/Y) (value p t/R) (value p t/G) (value p t/B)]))))
-
 (defn read-point!
   "Point i of f into a[0 … 4] as x … b read it, finding the point once:
    for a reader that wants all five. Throws as x does. Returns nil."
@@ -216,7 +206,7 @@
 (defn point
   "Point i of f as an [x y r g b] vector: a new one on a Frame; on a vector
    the point itself when it is one, else its five channels read as x … b
-   read them. For the REPL, tests and readers off the per-frame path."
+   read them."
   [f ^long i]
   (if (instance? Frame f)
     (frame-point f i)

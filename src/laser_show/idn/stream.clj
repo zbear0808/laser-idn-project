@@ -213,7 +213,7 @@
            ~(color-put `(aget ~'a (+ ~'at 2)))
            ~(color-put `(aget ~'a (+ ~'at 3)))
            ~(color-put `(aget ~'a (+ ~'at 4))))
-         (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/indexed-at ~'frame ~'i)]
+         (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/point ~'frame ~'i)]
            ~(xy-put `(double (.nth ~'p (int 0))))
            ~(xy-put `(double (.nth ~'p (int 1))))
            ~(color-put `(double (.nth ~'p (int 2))))
