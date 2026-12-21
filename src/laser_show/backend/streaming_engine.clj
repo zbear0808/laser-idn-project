@@ -329,12 +329,16 @@
             (:lead-us stats)
             (long (:underruns stats)))))
 
+(def ^:const LATE_DARK_MARGIN_MS
+  "How long before the stop's deadline, at most, the late [] must start (C-13): an eighth
+   of a frame interval, or this, whichever is less."
+  2)
+
 (defn- dark-frame!
-  [engine session owner woke interval-ns in-time?]
+  [engine session owner ready?]
   (let [driver (:driver engine)]
     (try
-      (when (or (nil? (:ready? driver))
-                (await-ready! driver session woke interval-ns in-time?))
+      (when (ready?)
         (send-frame! engine (t/empty-frame) session owner :stop (instant-ctx)))
       true
       (catch Throwable e
@@ -344,20 +348,26 @@
 
 (defn- send-dark-tail!
   [engine session owner interval-ns last-sent]
-  (let [deadline (long @(:stop-deadline engine))
+  (let [{:keys [driver]} engine
+        ready? (:ready? driver)
+        deadline (long @(:stop-deadline engine))
         cutoff (- deadline (quot (long interval-ns) 4))
+        late-by (- deadline (min (quot (long interval-ns) 8) (timing/ms->nanos LATE_DARK_MARGIN_MS)))
         held? (fn [] (identical? session @(:session engine)))
         in-time? (fn [] (and (< (System/nanoTime) cutoff) (held?)))
-        awaited? (fn [] (and (< (System/nanoTime) deadline) (held?)))]
+        late? (fn [] (and (< (System/nanoTime) late-by) (held?)))
+        late-ready? (fn [] (or (nil? ready?)
+                               (and (driver/with-loader driver #(ready? session)) (late?))))]
     (loop [i 0
            at (+ (long last-sent) (quot (long interval-ns) 2))]
       (when (< i DARK_FRAMES)
         (timing/park-until (if (< at cutoff) at (System/nanoTime)) in-time?)
         (let [woke (System/nanoTime)]
           (cond
-            (in-time?) (when (dark-frame! engine session owner woke interval-ns in-time?)
+            (in-time?) (when (dark-frame! engine session owner
+                                          #(or (nil? ready?) (await-ready! driver session woke interval-ns in-time?)))
                          (recur (inc i) (+ woke (long interval-ns))))
-            (and (zero? i) (awaited?)) (dark-frame! engine session owner woke interval-ns awaited?)))))))
+            (and (zero? i) (late?)) (dark-frame! engine session owner late-ready?)))))))
 
 (defn- session-max-points
   [engine]
