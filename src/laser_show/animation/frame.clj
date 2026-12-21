@@ -62,6 +62,15 @@
   [^doubles a ^long n]
   (if (zero? n) [] (Frame. a n nil)))
 
+(defn finite-at?
+  "Are x … b of the point at a[at] … a[at+4], a Frame's array, all finite?"
+  [^doubles a ^long at]
+  (and (Double/isFinite (aget a at))
+       (Double/isFinite (aget a (+ at 1)))
+       (Double/isFinite (aget a (+ at 2)))
+       (Double/isFinite (aget a (+ at 3)))
+       (Double/isFinite (aget a (+ at 4)))))
+
 (defn- point-at
   [f ^long i]
   (if (instance? Indexed f) (.nth ^Indexed f (int i)) (nth f i)))
