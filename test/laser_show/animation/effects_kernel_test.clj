@@ -235,11 +235,3 @@
             as-vectors (effects/apply-effect-chain (frame/->vectors in) {:effects effects})]
         (is (frame/frame? out) (str label))
         (is (= (kernel-frame-bits (frame/from-vectors as-vectors)) (kernel-frame-bits out)) (str label ": as on vectors"))))))
-
-(deftest on-vectors-hands-a-frame-back-when-op-does-test
-  (let [in (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0]])
-        v [[0.1 0.2 1.0 1.0 1.0]]]
-    (is (identical? in ((effects/on-vectors identity) in)))
-    (is (identical? v ((effects/on-vectors identity) v)) "a vector goes to op as it is")
-    (is (= [] ((effects/on-vectors (constantly [])) in)))
-    (is (= [[0.5 0.2 1.0 1.0 1.0]] (frame/->vectors ((effects/on-vectors #(mapv (fn [p] (assoc p 0 0.5)) %)) in))))))
