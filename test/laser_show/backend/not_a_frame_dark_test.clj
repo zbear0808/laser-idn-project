@@ -1,12 +1,9 @@
 (ns laser-show.backend.not-a-frame-dark-test
-  "Anything that isn't a Frame, a vector of lit points included, ends dark at
-   every stage that decides what reaches the wire: the sanitizer, the safety
-   zone (the default, a limit, blocked areas), projector-frame's safety
-   guard with and without a calibration, and an engine sending what its
-   provider gives. Nothing lit gets through as a collection of points.
-
-   This is a safety test (AGENTS.md, Safety Stage): when it fails, fix the
-   code or stop and report."
+  "Anything but a Frame, lit points included, ends dark: the sanitizer, the
+   safety zone (default, a limit, blocked areas), projector-frame's guard with
+   and without a calibration (an empty vector, or a throw for a non-collection),
+   and an engine's provider, a throw included (no sample sent). A safety test:
+   when it fails, fix the code or stop and report."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.animation.effects.calibration]

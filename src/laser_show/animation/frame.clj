@@ -1,9 +1,9 @@
 (ns laser-show.animation.frame
-  "A frame's points read and built here alone: a Frame, n points x y r g b in
-   a double array (point i at 5i), or [] for none, made by builder, of-doubles,
-   from-vectors and take and never written after. No collection: no seq, nth or
-   =, but [x y r g b] vectors in and out (from-vectors, ->vectors) for tests,
-   the REPL and files. Pure: x … b, channel and the predicates allocate nothing."
+  "A frame's points read and built here alone: a Frame, n points x y r g b in a
+   double array (point i at 5i), or [] for none, made by builder, of-doubles,
+   from-vectors and take, never written after. No seq or nth; Frames are = by
+   their bits, never = to a vector; from-vectors and ->vectors take and give
+   [x y r g b] vectors. Pure: x … b, channel and the predicates allocate nothing."
   (:refer-clojure :exclude [take])
   (:require [laser-show.animation.types :as t])
   (:import [clojure.lang Counted IHashEq IMeta IObj Murmur3]

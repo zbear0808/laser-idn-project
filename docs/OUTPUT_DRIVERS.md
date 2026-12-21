@@ -32,7 +32,7 @@ A **point** has five numbers, `x y r g b`:
 - `r`, `g` and `b` are normalized to 0.0 … 1.0;
 - a point is **dark** (blanked) when all three colours are below 1e-6. There is no separate blanking or intensity value.
 
-A **frame** is its points, drawn in order, packed: the x y r g b of every point in one array of doubles, or `[]` when it has none. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `encode-points!` (§2) and `cut-frame`, which gives a frame of the same kind. It is no collection of points: `seq`, `first` and `nth` on it throw. Its Clojure type can change in any release. A frame is never written once built: every stage that changes one builds a new one, so a driver may keep a frame it was given.
+A **frame** is its points, drawn in order, packed: the x y r g b of every point in one array of doubles, or `[]` when it has none. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `encode-points!` (§2) and `cut-frame`, which on a frame with points gives a frame of the same kind, and `[]` on anything else. It is no collection of points: `seq`, `first` and `nth` on it throw. Its Clojure type can change in any release. A frame is never written once built: every stage that changes one builds a new one, so a driver may keep a frame it was given.
 
 ### 1.2 The driver map
 
