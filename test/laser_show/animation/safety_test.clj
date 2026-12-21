@@ -371,3 +371,9 @@
       (is (false? (whole? {:blocked [[-0.2 -0.2 0.2 0.2]]})))
       (doseq [s [{:limit nil} {:limit [##NaN -1 1 1]} {:limit [##-Inf -1 1 1]} {:limit [-1 -1 ##Inf 1]} {:limit ["-1" -1 1 1]}]]
         (is (= clojure.lang.ExceptionInfo (whole? s)) (pr-str s))))))
+
+(deftest anything-but-a-frame-comes-back-empty-test
+  (doseq [s [nil safety/default-safety {:limit [-0.5 -0.5 0.5 0.5]} zone]
+          x [nil () {} [] [[0.5 0.5 1.0 1.0 1.0] [0.9 0.9 1.0 1.0 1.0]] (list (w 0.0 0.0)) {:x 1} "frame" 42]
+          :let [out (safety/apply-safety s x)]]
+    (is (and (vector? out) (empty? out)) (pr-str [s x]))))

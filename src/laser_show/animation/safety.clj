@@ -383,15 +383,18 @@
    areas the light switched only where the beam stands still. The default
    zone, or a frame that is already wholly inside a zone with no blocked
    areas, comes back as it is (identical?); with blocked areas the frame is
-   always a new one. frame is a Frame or []; the result a Frame, or an
-   empty vector for no point."
+   always a new one. The result is a Frame, or an empty vector for no
+   point. Anything but a Frame, [] or not a frame at all (nil, a vector of
+   points), gives an empty vector in every zone: [] with no blocked areas, a
+   new one with them."
   [s frame]
   (let [{:keys [limit blocked] :as zone} (normalize s)]
-    (if (and (= (:limit default-safety) limit) (empty? blocked))
-      frame
+    (cond
+      (not (frame/frame? frame)) (if (empty? blocked) [] (persistent! (transient [])))
+      (and (= (:limit default-safety) limit) (empty? blocked)) frame
+      :else
       (let [z (zone-doubles zone)]
         (cond
-          (not (frame/any-points? frame)) (if (empty? blocked) frame (persistent! (transient [])))
           (and (empty? blocked) (packed-inside? z frame)) frame
           (empty? blocked) (clip-packed z (scratch z) frame (frame/builder (+ (frame/n frame) 8)))
           :else (clip-and-hold z frame))))))

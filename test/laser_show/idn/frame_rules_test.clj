@@ -123,3 +123,14 @@
           (when-let [problem (cut-problem frame n)]
             (let [{small :steps} (walk/shrink frame (fn [pts] (cut-problem (vec pts) n)))]
               (is false (str "seed " seed ", n " n ": " problem " for " (pr-str (vec small)))))))))))
+
+(def ^:private not-frames
+  [nil () {} [] (with-meta [] {:tick 1}) [[0.5 0.5 1.0 1.0 1.0] [0.6 0.5 1.0 1.0 1.0]]
+   (list [0.0 0.0 1.0 1.0 1.0]) {:x 1} "frame" 42 (object-array [[0.5 0.5 1.0 1.0 1.0]])])
+
+(deftest anything-but-a-frame-sanitizes-to-empty-test
+  (doseq [x not-frames
+          out [(frame-rules/sanitize-frame x) (frame-rules/sanitize-frame x 4) (frame-rules/cut-frame x 4)]]
+    (is (= [] out) (pr-str x))
+    (is (vector? out) (pr-str x))
+    (is (nil? (meta out)) (pr-str x))))
