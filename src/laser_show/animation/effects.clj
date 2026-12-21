@@ -14,7 +14,7 @@
    [laser-show.backend.output-errors :as output-errors]
    [laser-show.animation.param-curves :as curves])
   (:import
-   [clojure.lang AFn Fn IFn IFn$DDLD Indexed ITransientCollection]
+   [clojure.lang AFn Fn IFn IFn$DDLD Indexed ITransientCollection PersistentVector]
    [java.util.concurrent ConcurrentHashMap]
    [java.util.function Supplier]
    [laser_show.animation.kernel PointKernel]))
@@ -546,31 +546,145 @@
   (let [^ITransientCollection out (reduce conj! (transient []) (subvec frame 0 i))]
     (.conj out q)))
 
-(def ^:private ^ThreadLocal scratch
-  (ThreadLocal/withInitial (reify Supplier (get [_] (object-array [(double-array 5) (double-array 5)])))))
+(defn- odd-read
+  ^double [v strict]
+  (if (zero? (long strict))
+    (if (instance? Number v) (.doubleValue ^Number v) (Double/longBitsToDouble k/no-number-bits))
+    (.doubleValue ^Number v)))
+
+(defmacro ^:private read-channel
+  [arr i strict]
+  `(let [v# (aget ~arr ~i)]
+     (if (instance? Double v#) (.doubleValue ^Double v#) (odd-read v# ~strict))))
+
+(defmacro ^:private same?
+  [a i v]
+  `(== (Double/doubleToRawLongBits (aget ~a ~i)) (Double/doubleToRawLongBits ~v)))
+
+(defmacro ^:private boxed
+  [v]
+  `(let [v# ~v]
+     (if (or (== v# 1.0) (== 0 (Double/doubleToRawLongBits v#))) (t/unit-box v#) (Double/valueOf v#))))
+
+(defmacro ^:private out-channel
+  [arr a i v write]
+  `(if (or (zero? ~write) (same? ~a ~i ~v)) (aget ~arr ~i) (boxed (aget ~a ~i))))
+
+(defmacro ^:private run-all!
+  [kernels m a i]
+  `(loop [k# 0]
+     (when (< k# ~m)
+       (.run ^PointKernel (aget ~kernels k#) ~a 0 ~i)
+       (recur (unchecked-inc k#)))))
+
+(defmacro ^:private run-hoisted!
+  [k0 k1 k2 kernels m a i]
+  `(do (.run ~k0 ~a 0 ~i)
+       (when (> ~m 1)
+         (.run ~k1 ~a 0 ~i)
+         (when (> ~m 2)
+           (.run ~k2 ~a 0 ~i)
+           (when (> ~m 3)
+             (loop [k# 3]
+               (when (< k# ~m)
+                 (.run ^PointKernel (aget ~kernels k#) ~a 0 ~i)
+                 (recur (unchecked-inc k#)))))))))
+
+(defn- other-point
+  [pt ^objects kernels plan i]
+  (let [m (alength kernels) i (long i) a (double-array 5) in (double-array 5)]
+    (read-point! pt a (long plan))
+    (System/arraycopy a 0 in 0 5)
+    (run-all! kernels m a i)
+    (written pt a in (long plan))))
+
+(definterface ^:private Run
+  (start [frame ^"[Ljava.lang.Object;" kernels ^long plan])
+  (finish [])
+  (^boolean idle []))
+
+(deftype KernelRun [^:unsynchronized-mutable frame
+                    ^:unsynchronized-mutable ^"[Ljava.lang.Object;" kernels
+                    ^:unsynchronized-mutable ^PointKernel k0
+                    ^:unsynchronized-mutable ^PointKernel k1
+                    ^:unsynchronized-mutable ^PointKernel k2
+                    ^:unsynchronized-mutable ^long m
+                    ^:unsynchronized-mutable ^long plan
+                    ^:unsynchronized-mutable ^long wxy
+                    ^:unsynchronized-mutable ^long wrgb
+                    ^:unsynchronized-mutable ^long sxy
+                    ^:unsynchronized-mutable ^long srgb
+                    ^:unsynchronized-mutable ^long rgb-read
+                    ^:unsynchronized-mutable ^long i
+                    ^:unsynchronized-mutable busy
+                    ^"[D" a]
+  Run
+  (start [this f ks p]
+    (set! frame f)
+    (set! kernels ks)
+    (set! m (long (alength ks)))
+    (set! k0 (aget ks 0))
+    (set! k1 (when (> m 1) (aget ks 1)))
+    (set! k2 (when (> m 2) (aget ks 2)))
+    (set! plan p)
+    (set! wxy (bit-and p touch-xy))
+    (set! wrgb (bit-and p touch-rgb))
+    (set! sxy (bit-and (bit-shift-right p 2) touch-xy))
+    (set! srgb (bit-and (bit-shift-right p 2) touch-rgb))
+    (set! rgb-read (bit-or wrgb srgb))
+    (set! i 0)
+    (set! busy true)
+    this)
+  (idle [_]
+    (nil? busy))
+  (finish [this]
+    (set! frame nil)
+    (set! kernels nil)
+    (set! k0 nil)
+    (set! k1 nil)
+    (set! k2 nil)
+    (set! busy nil)
+    this)
+  IFn
+  (invoke [_ out pt]
+    (let [idx i
+          q (if (and (instance? PersistentVector pt) (== 5 (.count ^PersistentVector pt)))
+              (let [^objects p (.arrayFor ^PersistentVector pt 0)
+                    x (read-channel p 0 sxy)
+                    y (read-channel p 1 sxy)
+                    rgb? (zero? rgb-read)
+                    r (if rgb? 0.0 (read-channel p 2 srgb))
+                    g (if rgb? 0.0 (read-channel p 3 srgb))
+                    b (if rgb? 0.0 (read-channel p 4 srgb))]
+                (aset a 0 x) (aset a 1 y) (aset a 2 r) (aset a 3 g) (aset a 4 b)
+                (run-hoisted! k0 k1 k2 kernels m a idx)
+                (if (and (or (zero? wxy) (and (same? a 0 x) (same? a 1 y)))
+                         (or (zero? wrgb) (and (same? a 2 r) (same? a 3 g) (same? a 4 b))))
+                  pt
+                  [(out-channel p a 0 x wxy) (out-channel p a 1 y wxy)
+                   (out-channel p a 2 r wrgb) (out-channel p a 3 g wrgb) (out-channel p a 4 b wrgb)]))
+              (other-point pt kernels plan idx))]
+      (set! i (unchecked-inc idx))
+      (if (nil? out)
+        (if (identical? q pt) nil (changed-from frame idx q))
+        (.conj ^ITransientCollection out q))))
+  (applyTo [this args]
+    (AFn/applyToHelper this args)))
+
+(def ^:private ^ThreadLocal runs
+  (ThreadLocal/withInitial
+   (reify Supplier
+     (get [_] (KernelRun. nil nil nil nil nil 0 0 0 0 0 0 0 0 nil (double-array 5))))))
 
 (defn- run-kernels
-  [frame ^objects kernels ^long touch]
-  (let [n (count frame)
-        m (alength kernels)
-        ^objects s (.get scratch)
-        ^doubles a (aget s 0)
-        ^doubles in (aget s 1)]
-    (loop [i 0 out nil]
-      (if (< i n)
-        (let [pt (nth frame i)]
-          (read-point! pt a touch)
-          (System/arraycopy a 0 in 0 5)
-          (loop [k 0]
-            (when (< k m)
-              (.run ^PointKernel (aget kernels k) a 0 i)
-              (recur (inc k))))
-          (let [q (written pt a in touch)]
-            (recur (inc i) (cond
-                             (some? out) (.conj ^ITransientCollection out q)
-                             (identical? q pt) nil
-                             :else (changed-from frame i q)))))
-        (if (some? out) (persistent! out) frame)))))
+  [frame ^objects kernels ^long plan]
+  (let [^KernelRun held (.get runs)
+        ^KernelRun run (if (.idle held) held (KernelRun. nil nil nil nil nil 0 0 0 0 0 0 0 0 nil (double-array 5)))]
+    (.start run frame kernels plan)
+    (try
+      (let [out (reduce run nil frame)]
+        (if (nil? out) frame (persistent! out)))
+      (finally (.finish run)))))
 
 (defn run-kernel
   "frame, a vector of points, through one PointKernel touching touches

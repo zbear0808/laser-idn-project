@@ -21,7 +21,9 @@
 
 (defn clamp-unit
   "v clamped to 0..1 as a primitive double, NaN and -0.0 as they are, with
-   nothing boxed."
+   nothing boxed; expanded inline."
+  {:inline (fn [v] `(let [v# (double ~v)] (if (< v# 0.0) 0.0 (if (> v# 1.0) 1.0 v#))))
+   :inline-arities #{1}}
   ^double [^double v]
   (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
 
@@ -94,9 +96,21 @@
 
 (defn bound-xy
   "Coordinate v clamped to -1..1 when clamp? and v is finite, else v
-   itself, so a non-finite one stays for the sanitizer to drop."
+   itself, so a non-finite one stays for the sanitizer to drop; inline."
+  {:inline (fn [v clamp?]
+             `(let [v# (double ~v)]
+                (if ~clamp?
+                  (if (< v# -1.0)
+                    (if (== v# Double/NEGATIVE_INFINITY) v# -1.0)
+                    (if (> v# 1.0) (if (== v# Double/POSITIVE_INFINITY) v# 1.0) v#))
+                  v#)))
+   :inline-arities #{2}}
   ^double [^double v clamp?]
-  (if (and clamp? (Double/isFinite v)) (Math/clamp v -1.0 1.0) v))
+  (if clamp?
+    (if (< v -1.0)
+      (if (== v Double/NEGATIVE_INFINITY) v -1.0)
+      (if (> v 1.0) (if (== v Double/POSITIVE_INFINITY) v 1.0) v))
+    v))
 
 (defn update-point-xy
   "pt at x, y with its colour, each coordinate as bound-xy leaves it,

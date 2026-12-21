@@ -20,12 +20,22 @@
   [^double v]
   (== (Double/doubleToRawLongBits v) no-number-bits))
 
+(defn not-a-number!
+  "Throws the ClassCastException number-read throws. Public for its inline
+   expansion."
+  []
+  (throw (ClassCastException. "A point's channel is not a number")))
+
 (defn number-read
   "Channel value v as a kernel reads it: v, or a ClassCastException when v
-   stands for a channel that isn't a number. Public for macro expansions."
+   stands for a channel that isn't a number. Expanded inline."
+  {:inline (fn [v]
+             `(let [v# (double ~v)]
+                (when (== (Double/doubleToRawLongBits v#) no-number-bits) (not-a-number!))
+                v#))
+   :inline-arities #{1}}
   ^double [^double v]
-  (when (no-number? v)
-    (throw (ClassCastException. "A point's channel is not a number")))
+  (when (no-number? v) (not-a-number!))
   v)
 
 (defn value-read
