@@ -7,6 +7,9 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- descriptor
   [registration]
   (with-meta (u/remove-vals registration fn?) nil))
