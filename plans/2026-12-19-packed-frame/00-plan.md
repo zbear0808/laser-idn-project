@@ -1,9 +1,11 @@
 # Packed frame end to end: accessors, point kernels, the static chain cache, the packed Frame
 
-**Status:** In progress (2026-12-19)   **Last verified against:** f67d202d
+**Status:** Done (2026-12-21): P1 to P6 built; P6 on `packed-frame/docs` (`p6-as-built.md`)   **Last verified against:** 57fe8c25
 **Depends on:** tick-cost-review/D3(a) (landed in f67d202d)   **Supersedes:** plans/2026-12-04-frame-copying phase 6, Q5 and Q8   **Related findings:** 07 M1, M2, L1 A-D, L2, L3; 02 F5, F6; 01 F3; 05
 
 ## Start here
+
+**Done.** Every phase is built: P1 to P5 landed in `2929d1fc`, P6 is on `packed-frame/docs` (`p6-as-built.md`). Its integrator deletes this folder after the land (planning guide rule 11).
 
 Phase 3b of the tick-cost review, as the owner approved it (2026-12-19): D4(c), "packed frame end to end, staged: accessors, then kernels, then the packed frame; effects aren't an add-on surface, so `:apply-transducer` can be replaced outright"; D3(a), whose `:reads-time?` flag landed in `f67d202d` (`effects.clj:58-63`), unlocking 01 F3's static chain cache; and 02 F5's fused kernels (= 07 M2). It **supersedes** `plans/2026-12-04-frame-copying/00-overview.md` phase 6 ("points of five doubles, then frames") and its Q5 and Q8: a deftype point is rejected (§9), the measurement Q5 asked for is the tick-cost review's (`plans/2026-12-19-tick-cost-review/00-overview.md` § Measured), and Q8's "yes on Q1's terms" for the safety list is replaced by P2's and P5's safety gate here. That plan's status should say so when this one lands P1.
 
