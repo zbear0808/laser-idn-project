@@ -853,6 +853,7 @@
           (is (wait-for-senders! 1) "the other projector streams while the open blocks")
           (is (wait-settled!) "the lifecycle thread isn't held up by the open")
           (is (= #{:a :slow} (set (keys (output-runtime/registry)))))
+          (is (dac/wait-for! #(= [[:open]] (mapv (comp vector first) @(:calls rec))) 2000) "the slow open is under way")
           (let [t0 (System/nanoTime)]
             (dispatch! {:event/type :idn/stop-multi-streaming})
             (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000))
