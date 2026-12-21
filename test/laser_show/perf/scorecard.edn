@@ -156,4 +156,8 @@
                   ;; The 10-laser stress tick (tick-cost, macOS arm64,
                   ;; 2026-12-19): 1,698,878 before the preset memo and the
                   ;; effect cuts, measured at 06ef2524
-                  :tick-stress-10 770346}}
+                  :tick-stress-10 770346
+                  ;; The 200-laser stress tick with every rotation a still 30°
+                  ;; (packed-frame P3, macOS arm64, 2026-12-20): 14,199,160
+                  ;; before the chain memo, measured at a3a866d0
+                  :tick-static-200 461855}}
