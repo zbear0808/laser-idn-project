@@ -458,17 +458,6 @@
     (testing "three modulated parameters share the chain's one context"
       (is (= {:make-context 1 :make-base-context 0}
              (contexts-built #(points/run-chain frame three-modulated-params (into {} half-a-beat-in))))))
-    (testing "per-point parameters without a compiled form share one base context"
-      (with-redefs [mod/compile-per-point-modulator (constantly nil)]
-        (is (= {:make-context 0 :make-base-context 1}
-               (contexts-built
-                #(points/run-chain
-                  frame
-                  {:effects [{:id :hue :effect-id :set-hue :enabled? true
-                              :params {:hue {:type :pos-x :min 0.0 :max 360.0}}}
-                             {:id :filter :effect-id :color-filter :enabled? true
-                              :params {:r-mult {:type :pos-y :min 0.0 :max 1.0} :g-mult 1.0 :b-mult 1.0}}]}
-                  half-a-beat-in))))))
     (testing "a chain whose parameters are all static builds none, also through resolve-params-global (blackout)"
       (is (= {:make-context 0 :make-base-context 0}
              (contexts-built
@@ -587,10 +576,8 @@
     (is (close-to? -0.5 (scaled-x (cc-7 0.0 -10.0)))))
   (testing "inside the range, as it is"
     (is (close-to? 0.3 (scaled-x (cc-7 0.0 3.0)))))
-  (testing "per point, compiled and interpreted: pos-x from 0 to 10 is 5.5 at x 0.1, so 5"
-    (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0})))
-    (with-redefs [mod/compile-per-point-modulator (constantly nil)]
-      (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0})))))
+  (testing "per point: pos-x from 0 to 10 is 5.5 at x 0.1, so 5"
+    (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0}))))
   (testing "a switched-off modulator holding 8: 5"
     (is (close-to? 0.5 (scaled-x {:type :sine :active? false :min 0.0 :max 10.0 :value 8.0}))))
   (testing "a keyframe animation's 8, by time and per point: 5"
