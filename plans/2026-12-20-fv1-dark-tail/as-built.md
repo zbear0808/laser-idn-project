@@ -40,7 +40,7 @@ Tests, each run red first (before 94f1a7cf), then green:
 
 ## Results
 
-- TLC (`clj -M:tlc .agents/skills/verify-output-lifecycle`): exit 1, every row as recorded. `DarkAfterLateFrame` is now `holds`, and the other 15 rows are unchanged. OutputEngine has about 348,000 states.
+- TLC (`clj -M:tlc .agents/skills/verify-output-lifecycle`): exit 1, every row as recorded. `DarkAfterLateFrame` is now `holds`, and the other 15 rows are unchanged. The state count printed then was wrong (see the review round).
 - The changed check can still fail. Each check below was made uncommitted and then restored:
   - With the late `[]` removed from both the code and the model, it breaks in 15 steps (27fe08ff, the old trace).
   - With `JoinEnds` allowed past the deadline, it breaks in 16 steps (898eef77).
@@ -64,3 +64,38 @@ Tests, each run red first (before 94f1a7cf), then green:
 - **No new walk step.** The walk's `:block-send` (100 to 1500 ms) already reaches FV1's window, and `:drain` after `:stop` reaches the second stop. The integrator decides whether to add a targeted fault.
 - **Stale wording in C-13.** "A stop whose wait was interrupted" is out of date since H1's fix (an interrupt no longer ends a join). I left it alone.
 - **Before merging, the integrator runs:** `OUTPUT_WALK_SEEDS=200 … output-runtime-walk-test`.
+
+## Review round
+
+1. **The late `[]` could start after `:close!` (C-3).**
+   - **The bug.** The late check read the deadline itself, and a device-paced `:ready?` was polled up to the deadline and sent after a true with no second check.
+   - **Red first.** `late-dark-frame-after-a-slow-ready-goes-nowhere-test` holds the late `:ready?` until `:close!` has begun, then answers true. Red: a `[0 :dark]` after the close and the recorder's C-3.
+   - **The fix (35e27a1c, 449680b4).** The late `[]` must start before `late-by`, which is the deadline less `min(interval/8, LATE_DARK_MARGIN_MS = 2)`. It asks `:ready?` once with no poll, and checks `late?` again after the answer. C-13 says so.
+   - **The review's replay** (`~/scratch-fv1-review/replays/latepaced.clj`) now shows no C-3. Its driver answers no to the one late `:ready?`, so no `[]` goes and the recorder reports C-13. That is FV8's path.
+   - **The model (1dd0b035).**
+     - `TailLate`, `LateReady` and `LateReadyReturns` are separate steps.
+     - `PassLateBy` may happen between a late check and the call it guards; the deadline may not, and the margin covers that gap.
+     - A new invariant, `NoLateDarkAfterClose`, holds.
+     - It can still fail. With no `late?` after the `:ready?` it breaks in 21 steps (df8527df, the review's replay). With the check against the deadline itself it breaks in 17 (74a2e6cc). Both were tried uncommitted and restored.
+   - **What it costs: FV1 is narrowed, not fixed.** `DarkAfterLateFrame` breaks again in 16 steps (4597df05). A lit frame that returns within the margin (2 ms, or an eighth of an interval) of the deadline gets no `[]`. A `[]` there could start after the close.
+   - **FV8's row moved** from 20 steps (5e8cbafe) to 19 (1a62248b): its shortest path is now the late `:ready?` saying no.
+2. **The late-tail tests no longer depend on the test thread's timing (842a1160).** The recorder's `:result` parks until cutoff + 1 ms itself, which leaves about 49 ms before `late-by`.
+3. **A session that was never closed now fails the assertion (842a1160)** instead of throwing on `(long nil)`.
+4. **The skill says where a late `[]` that isn't ready is counted:** under FV8's row, next to FV1's row.
+5. **The state count, from the runner (e5bef696).** The runner read TLC's first "distinct states found", which is the first Progress line. That made the count vary from run to run (334,402, 347,275, 328,588). It now reads the last one, with a test in `tlc_test.clj`. The skill says 8,014,900.
+6. **Sync** moved to 1dd0b035, then 449680b4, each in its own commit.
+
+Results:
+- TLC: exit 1, every row as recorded.
+- These pass:
+  - `streaming-engine-test`, `streaming-engine-pull-test`, `output-lifecycle-test`, `output-runtime-test`, `output-runtime-walk-test`, `show-time-test`
+  - `recording-driver-test`, `docs-test`, `comments-test`
+  - `tlc-test`, `callgraph-test`
+- The walk with `OUTPUT_WALK_SEED=1` and 8 `yes` passed 10 of 10. The late tests under the same load passed 3 of 3.
+- The replays are as before (fv1 and fv2 show no violations).
+- kondo gives 0 warnings, and the reflection check passes.
+- **A slip.** One `-M:…:test -e` call to run the review's replay went through the `:test` alias's main-opts, so the whole unit suite ran once. It passed.
+
+Left:
+- FV1 is narrowed to the margin.
+- FV4 (the in-time tail's `:ready?` outlasting the deadline) is unchanged. The same check after `:ready?` would close it, but that needs its own approval.
