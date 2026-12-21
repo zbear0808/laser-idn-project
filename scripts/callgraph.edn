@@ -21,7 +21,11 @@
         laser-show.animation.kernel/run "PointKernel's method: the runner reaches it by interop, (.run k a base idx)"
         laser-show.animation.effects/start "the kernel runner's method: run-kernels reaches it by interop, (.start run frame kernels plan)"
         laser-show.animation.effects/finish "the kernel runner's method: run-kernels reaches it by interop, (.finish run)"
-        laser-show.animation.effects/idle "the kernel runner's method: run-kernels reaches it by interop, (.idle run)"}
+        laser-show.animation.effects/idle "the kernel runner's method: run-kernels reaches it by interop, (.idle run)"
+        laser-show.animation.safety/room "HoldSink's method: put and the stretch's dwell reach it by interop, (.room this k)"
+        laser-show.animation.safety/put "HoldSink's method: add reaches it by interop, (.put this x y r g b)"
+        laser-show.animation.safety/putDark "HoldSink's method: add, endStretch and build reach it by interop, (.putDark this x y k)"
+        laser-show.animation.safety/endStretch "HoldSink's method: add and build reach it by interop, (.endStretch this boundary)"}
  :staged {"laser-show\\.dmx\\.[a-z-]+/.*" "Art-Net and sACN receive, built before its node: plans/2026-12-09-protocols P3a-4 wires it"
           "laser-show\\.input\\.timecode-hub/.*artnet.*" "Art-Net timecode, fed once the DMX node is: plans/2026-12-09-protocols P3a-9"}
  :keep-public {"laser-show\\.animation\\.types/unit-box" "make-point's :inline expansion calls it"
