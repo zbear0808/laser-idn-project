@@ -411,9 +411,8 @@
             unknown-effect)))))
 
 (defn- effect-stages
-  [chain frame-ctx]
-  (mapv (fn [effect] [effect (make-effect-stage effect frame-ctx)])
-        (chains/flatten-chain (:effects chain))))
+  [instances frame-ctx]
+  (mapv (fn [effect] [effect (make-effect-stage effect frame-ctx)]) instances))
 
 (defn- unknown-step [_ [_ stage]]
   (if (identical? unknown-effect stage) (reduced true) false))
@@ -749,6 +748,38 @@
                     pairs)]
     (if clamp-final? (run-stages out [final-clamp]) out)))
 
+(defn- built-step [_ [_ stage]]
+  (if (identical? failed-to-build stage) (reduced false) true))
+
+(defn- run-chain
+  [frame chain timing-ctx ^objects facts]
+  (if (or (nil? chain) (empty? (:effects chain)))
+    (do (when facts (aset facts 0 true))
+        frame)
+    (let [frame (as-vector frame)
+          frame-ctx (frame-context (count frame) timing-ctx)
+          instances (chains/flatten-chain (:effects chain))
+          pairs (effect-stages instances frame-ctx)]
+      (when facts (aset facts 2 instances))
+      (if (unknown-in? pairs)
+        []
+        (let [deferred? (deferred-xy? pairs)
+              defer-final! (:defer-final-xy! timing-ctx)
+              clamp-final? (and deferred? (not defer-final!))]
+          (when (and deferred? defer-final!)
+            (defer-final!)
+            (when facts (aset facts 1 true)))
+          (try
+            (let [out (run-stages frame (chain-stages pairs clamp-final?))]
+              (when (output-errors/failing?)
+                (doseq [[effect stage] pairs
+                        :when (not (identical? stage failed-to-build))]
+                  (output-errors/ok! (effect-error-key effect))))
+              (when facts (aset facts 0 (reduce built-step true pairs)))
+              out)
+            (catch Throwable _
+              (apply-pairs-one-by-one frame pairs clamp-final?))))))))
+
 (defn apply-effect-chain
   "frame through chain's effects at timing-ctx in one pass per run of kernels,
    or on a throw one at a time, skipping each that throws; [] when one is
@@ -756,26 +787,56 @@
   ([frame chain]
    (apply-effect-chain frame chain nil))
   ([frame chain timing-ctx]
-   (if (or (nil? chain) (empty? (:effects chain)))
-     frame
-     (let [frame (as-vector frame)
-           frame-ctx (frame-context (count frame) timing-ctx)
-           pairs (effect-stages chain frame-ctx)]
-       (if (unknown-in? pairs)
-         []
-         (let [deferred? (deferred-xy? pairs)
-               defer-final! (:defer-final-xy! timing-ctx)
-               clamp-final? (and deferred? (not defer-final!))]
-           (when (and deferred? defer-final!) (defer-final!))
-           (try
-             (let [out (run-stages frame (chain-stages pairs clamp-final?))]
-               (when (output-errors/failing?)
-                 (doseq [[effect stage] pairs
-                         :when (not (identical? stage failed-to-build))]
-                   (output-errors/ok! (effect-error-key effect))))
-               out)
-             (catch Throwable _
-               (apply-pairs-one-by-one frame pairs clamp-final?)))))))))
+   (run-chain frame chain timing-ctx nil)))
+
+(defn chain-run
+  "apply-effect-chain's run and how it went: {:out :clean? (none unknown, failed
+   to build or threw) :deferred? (it called :defer-final-xy!) :instances (the
+   enabled ones it ran, for replay-reports!)}."
+  [frame chain timing-ctx]
+  (let [facts (object-array [false false []])
+        out (run-chain frame chain timing-ctx facts)]
+    {:out out :clean? (aget facts 0) :deferred? (aget facts 1) :instances (aget facts 2)}))
+
+(defn- nan-key-of
+  [effect-instance effect-def]
+  (if-let [^Setup setup (remembered-setup effect-instance effect-def)]
+    (.-nan-key setup)
+    (nan-param effect-instance)))
+
+(defn replay-reports!
+  "The reports a clean chain-run made, made again for a run it stands in
+   for: each instance's NaN parameter reported, or its report cleared, and
+   each instance's failure cleared."
+  [run]
+  (let [instances (:instances run)]
+    (run! (fn [effect]
+            (let [effect-def (get-effect (:effect-id effect))]
+              (report-nan-param! effect effect-def (nan-key-of effect effect-def))))
+          instances)
+    (when (output-errors/failing?)
+      (run! #(output-errors/ok! (effect-error-key %)) instances))))
+
+(defn- modulated-param? [_ _ v]
+  (if (mod/modulator-config? v) (reduced true) false))
+
+(defn- static-instance?
+  [effect-instance timing-ctx]
+  (let [effect-def (get-effect (:effect-id effect-instance))
+        params (:params effect-instance)]
+    (and (some? effect-def)
+         (not (reads-time? effect-def))
+         (= :none (keyframe-kind effect-instance))
+         (not (and (map? params) (reduce-kv modulated-param? false params)))
+         (not (automating? effect-instance timing-ctx))
+         (not (::made-each-tick (meta effect-instance))))))
+
+(defn static-chain?
+  "Do effects (a chain's items) at timing-ctx draw what their input decides: each
+   enabled one (flatten-chain) registered, not reads-time?, no keyframes on, no
+   param a modulator (off too), not automating? at timing-ctx, not made-each-tick?"
+  [effects timing-ctx]
+  (every? #(static-instance? % timing-ctx) (chains/flatten-chain effects)))
 
 (defn resolve-params-global
   "raw-params resolved once, not per point, at time-ms and bpm in a frame

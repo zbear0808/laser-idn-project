@@ -56,10 +56,11 @@
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
 (defn- render
-  [state inputs global runs pulses zone-ctx rec memo]
+  [state inputs global runs pulses zone-ctx rec {:keys [presets chains]}]
   (let [bpm (ex/bpm state)
         render-ctx (assoc (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
-                          :preset-memo memo)
+                          :preset-memo presets
+                          :chain-memo chains)
         recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [audition (shows/audition-at state cell)
@@ -114,16 +115,19 @@
         ms (ms-per-beat state cue)
         wanted (set (map double beats))]
     (loop [runtime (fresh-runtime state)
-           preset-frames nil
+           kept nil
            [b & more] (seq (tick-beats beats ms))]
       (when (some? b)
         (let [now-ms (* (double b) ms)
               runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
           (if (contains? wanted b)
-            (let [memo (frame-service/preset-memo preset-frames)]
+            (let [memo {:presets (frame-service/preset-memo (:presets kept))
+                        :chains (frame-service/chain-memo (:chains kept))}]
               (f b (tick playing runtime inputs now-ms memo))
-              (recur runtime (frame-service/preset-frames memo) more))
-            (recur runtime preset-frames more)))))))
+              (recur runtime {:presets (frame-service/preset-frames (:presets memo))
+                              :chains (frame-service/chain-frames (:chains memo))}
+                     more))
+            (recur runtime kept more)))))))
 
 (defn cue-ticks
   "{beat snapshot} for the cue at playback key k in state, played alone
