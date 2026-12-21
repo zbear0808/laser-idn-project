@@ -76,10 +76,10 @@ clj -M:mac-arm .agents/skills/verify-safety-stage/replay.clj
 
 (use your platform's alias; about 4 s). At the sync commit it prints, for the fixed FS1, 0 lit points under the unknown-effect error; for FS2, that error, and the safety error for a zone with a `:foo` key, while nothing plays; for FS3, 2 lit points and `{:state :streaming}` once the chain is emptied, as when it's disabled. For the fixed FS4, `{:state :streaming}` once Calibrate stops after a bad brightness, once a show with an unreadable zone stops and the zone is fixed, and once a show with an unknown effect stops and its chain is emptied. For the fixed FS5, "zone failed" on every tick of a chase whose frame makes `apply-safety` throw, the ticks that compose nothing too, with one stack in the log, and `{:state :streaming}` once the show stops.
 
-Sync: `e2593a70` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+Sync: `8862e6fe` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
-  `src/laser_show/animation/effects.clj` (make-effect-stage and apply-effect-chain), `src/laser_show/animation/kernel.clj` (what a run reads and sets), `src/laser_show/animation/test_pattern.clj`,
+  `src/laser_show/animation/effects.clj` (make-effect-stage and apply-effect-chain), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,
   `src/laser_show/backend/streaming_engine.clj` (send-provided!), `src/laser_show/backend/output_runtime.clj` (projector-status and status-errors),
   `src/laser_show/services/show_clock.clj` (tick!), `src/laser_show/backend/output_errors.clj`
 
