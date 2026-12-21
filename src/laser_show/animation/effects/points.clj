@@ -31,7 +31,7 @@
   (let [{:keys [kpps fps]} (effects/resolve-params-global params time-ms bpm ctx)
         kpps (cue-timing/finite-in-spec kpps kpps-param)
         fps (cue-timing/finite-in-spec fps fps-param)]
-    (fn [frame] (decimate frame kpps fps))))
+    (effects/on-vectors (fn [frame] (decimate frame kpps fps)))))
 
 (defn chain-decimate
   "{:budget :kpps :fps} of the enabled Decimate in a calibration chain's items

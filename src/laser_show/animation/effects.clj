@@ -2,10 +2,12 @@
   "Effects: each registered with a :point-kernel or :frame-op factory, called
    once a frame. A PointKernel changes one point in place in a double array,
    a frame-op the whole frame; a chain runs consecutive kernels in one pass.
-   A parameter may be a number or a modulator; a kernel reads it at a point
-   with at, with nothing boxed."
+   A Frame's run copies its array once and sweeps each kernel over the copy;
+   a vector's reads each point into scratch. A parameter may be a number or
+   a modulator; a kernel reads it at a point with at, with nothing boxed."
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.frame :as frame]
    [laser-show.animation.kernel :as k]
    [laser-show.animation.modulation :as mod]
    [laser-show.animation.types :as t]
@@ -17,6 +19,7 @@
    [clojure.lang AFn Fn IFn IFn$DDLD Indexed ITransientCollection PersistentVector]
    [java.util.concurrent ConcurrentHashMap]
    [java.util.function Supplier]
+   [laser_show.animation.frame Frame]
    [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
@@ -685,15 +688,55 @@
         (if (nil? out) frame (persistent! out)))
       (finally (.finish run)))))
 
-(defn run-kernel
-  "frame, a vector of points, through one PointKernel touching touches
-   (:xy :rgb :all); frame itself when no point changed. For a frame-op's
-   kernel half."
-  [frame kernel touches]
-  (run-kernels frame (object-array [kernel]) (plan (writes touches) (reads touches))))
+(defn- same-raw-bits?
+  [^doubles a ^doubles b ^long len]
+  (loop [i 0]
+    (cond
+      (>= i len) true
+      (== (Double/doubleToRawLongBits (aget a i)) (Double/doubleToRawLongBits (aget b i))) (recur (inc i))
+      :else false)))
 
-(defn- as-vector [frame]
-  (if (vector? frame) frame (vec frame)))
+(defn- sweep!
+  [^doubles a ^long n ^PointKernel kernel]
+  (loop [i 0 base 0]
+    (when (< i n)
+      (.run kernel a base i)
+      (recur (inc i) (+ base 5)))))
+
+(defn- run-frame-kernels
+  [^Frame f ^objects kernels]
+  (let [n (.-n f)
+        len (* 5 n)
+        in (.-a f)
+        a (double-array len)]
+    (System/arraycopy in 0 a 0 len)
+    (dotimes [k (alength kernels)]
+      (sweep! a n (aget kernels k)))
+    (if (same-raw-bits? a in len) f (frame/of-doubles a n))))
+
+(defn run-kernel
+  "frame through one PointKernel touching touches (:xy :rgb :all); frame
+   itself when no point changed. For a frame-op's kernel half."
+  [frame kernel touches]
+  (if (instance? Frame frame)
+    (run-frame-kernels frame (object-array [kernel]))
+    (run-kernels frame (object-array [kernel]) (plan (writes touches) (reads touches)))))
+
+(defn on-vectors
+  "frame-op op, which reads and returns vectors of [x y r g b] points, as
+   one that takes a Frame too: a Frame read as vectors (frame/->vectors),
+   and what op returns made a Frame again (frame/from-vectors), or the Frame
+   itself when op hands its input back. Any other frame goes to op as it is."
+  [op]
+  (fn [f]
+    (if (instance? Frame f)
+      (let [points (frame/->vectors f)
+            out (op points)]
+        (if (identical? out points) f (frame/from-vectors out)))
+      (op f))))
+
+(defn- as-frame [f]
+  (if (or (instance? Frame f) (vector? f)) f (vec f)))
 
 (defn- run-end
   ^long [stages ^long from]
@@ -714,9 +757,12 @@
     (loop [frame frame i 0]
       (if (< i n)
         (if-let [op (:op (nth stages i))]
-          (recur (as-vector (op frame)) (inc i))
+          (recur (as-frame (op frame)) (inc i))
           (let [j (run-end stages i)]
-            (recur (run-kernels frame (run-of stages i j) (run-plan stages i j)) j)))
+            (recur (if (instance? Frame frame)
+                     (run-frame-kernels frame (run-of stages i j))
+                     (run-kernels frame (run-of stages i j) (run-plan stages i j)))
+                   j)))
         frame))))
 
 (def ^:private final-clamp
@@ -756,8 +802,8 @@
   (if (or (nil? chain) (empty? (:effects chain)))
     (do (when facts (aset facts 0 true))
         frame)
-    (let [frame (as-vector frame)
-          frame-ctx (frame-context (count frame) timing-ctx)
+    (let [frame (as-frame frame)
+          frame-ctx (frame-context (frame/n frame) timing-ctx)
           instances (chains/flatten-chain (:effects chain))
           pairs (effect-stages instances frame-ctx)]
       (when facts (aset facts 2 instances))
@@ -782,8 +828,9 @@
 
 (defn apply-effect-chain
   "frame through chain's effects at timing-ctx in one pass per run of kernels,
-   or on a throw one at a time, skipping each that throws; [] when one is
-   unknown, frame itself when nothing changed. Deferred XY: see :defer-final-xy!."
+   or on a throw one at a time from frame, skipping each that throws; [] when
+   one is unknown, frame itself when nothing changed, and never a write to
+   frame. A Frame comes out a Frame or []. Deferred XY: see :defer-final-xy!."
   ([frame chain]
    (apply-effect-chain frame chain nil))
   ([frame chain timing-ctx]
