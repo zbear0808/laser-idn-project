@@ -315,6 +315,40 @@
 
 (defn- bits [pt] (mapv #(Double/doubleToLongBits (double %)) pt))
 
+(defn- guard-holds
+  [f settings scan-rate why]
+  (let [frame (frame/->vectors f)
+        {guarded-frame :frame fit :fit} (fit-guard/guard f scan-rate settings)
+        out (frame/->vectors guarded-frame)
+        n (count frame)
+        budget (fit-guard/budget scan-rate (:min-fps settings))
+        mask (fit-guard/keep-mask f)
+        kept (filterv #(aget ^booleans mask %) (range n))
+        dimmed? (pos? (:dim-pct fit))]
+    (is (= (count out) (:points fit)) why)
+    (is (= n (:points-in fit)) why)
+    (is (= (pos? n) (frame/frame? guarded-frame)) (str "a Frame for a Frame, [] for []: " why))
+    (if (<= n budget)
+      (is (identical? f guarded-frame) (str "under budget: the same object: " why))
+      (do
+        (is (subsequence? frame out position) (str "a subsequence of its input: " why))
+        (is (subsequence? out (mapv frame kept) position)
+            (str "every blanked point, run end, dwell point and corner stays: " why))
+        (when (and (:reduce-points? settings) (not (:dark? fit)))
+          (let [target (fit-guard/target-points n budget settings)]
+            (is (<= target (count out)) (str "never fewer than the floor's points: " why))
+            (is (= (max target (count kept)) (count out))
+                (str "as few as the floor allows, or every removable point gone: " why))))
+        (if dimmed?
+          (do (is (:dim? settings) (str "dims only when allowed: " why))
+              (is (< (:guard-fps fit) (:min-fps settings)) (str "and only while still low: " why)))
+          (is (subsequence? frame out bits) (str "no colour changes without dimming: " why)))))
+    (when (not-any? #(not (t/blanked? %)) frame)
+      (is (:dark? fit) why)
+      (doseq [low? [true false]]
+        (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
+          (is (= low? (:low? (fit-guard/smooth prev fit))) (str "a frame with no lit point never sets or clears low: " why)))))))
+
 (deftest guard-invariants-test
   (let [rng (java.util.Random. 20261120)]
     (dotimes [_ 2000]
@@ -324,37 +358,8 @@
                                           :point-floor (+ 0.3 (* 0.7 (.nextDouble rng)))
                                           :dim? (.nextBoolean rng)
                                           :dim-floor (+ 0.2 (* 0.8 (.nextDouble rng)))})
-            scan-rate (+ 1000 (.nextInt rng 99001))
-            f (frame/from-vectors frame)
-            {guarded-frame :frame fit :fit} (fit-guard/guard f scan-rate settings)
-            out (frame/->vectors guarded-frame)
-            n (count frame)
-            budget (fit-guard/budget scan-rate (:min-fps settings))
-            mask (fit-guard/keep-mask f)
-            kept (filterv #(aget ^booleans mask %) (range n))
-            dimmed? (pos? (:dim-pct fit))]
-        (is (= (count out) (:points fit)))
-        (is (= n (:points-in fit)))
-        (if (<= n budget)
-          (is (identical? f guarded-frame) "under budget: the same object")
-          (do
-            (is (subsequence? frame out position) "a subsequence of its input")
-            (is (subsequence? out (mapv frame kept) position)
-                "every blanked point, run end, dwell point and corner stays")
-            (when (and (:reduce-points? settings) (not (:dark? fit)))
-              (let [target (fit-guard/target-points n budget settings)]
-                (is (<= target (count out)) "never fewer than the floor's points")
-                (is (= (max target (count kept)) (count out))
-                    "as few as the floor allows, or every removable point gone")))
-            (if dimmed?
-              (do (is (:dim? settings) "dims only when allowed")
-                  (is (< (:guard-fps fit) (:min-fps settings)) "and only while still low"))
-              (is (subsequence? frame out bits) "no colour changes without dimming"))))
-        (when (not-any? #(not (t/blanked? %)) frame)
-          (is (:dark? fit))
-          (doseq [low? [true false]]
-            (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
-              (is (= low? (:low? (fit-guard/smooth prev fit))) "a frame with no lit point never sets or clears low"))))))))
+            scan-rate (+ 1000 (.nextInt rng 99001))]
+        (guard-holds (frame/from-vectors frame) settings scan-rate (str (count frame) " points at " scan-rate))))))
 
 (defn- lit-as-before?
   [p]
@@ -514,14 +519,27 @@
       (println (str "fit-guard: recorded on " arch ", not checked on " (System/getProperty "os.arch")
                     ": Math's sin and cos may differ in the last bit between CPUs")))))
 
+(defn- thin-holds
+  [f k why]
+  (let [frame (frame/->vectors f)
+        n (count frame)
+        mask (fit-guard/keep-mask f)
+        kept (filterv #(aget ^booleans mask %) (range n))
+        removable (count (remove #(or (aget ^booleans mask %) (t/blanked? (frame %))) (range n)))
+        thinned-frame (fit-guard/thin f k)
+        out (frame/->vectors thinned-frame)]
+    (is (= (pos? n) (frame/frame? thinned-frame)) why)
+    (is (= (- n (min (max (long k) 0) removable)) (count out)) (str "k of the removable points go: " why))
+    (is (subsequence? frame out bits) (str "a subsequence of its input, colours and all: " why))
+    (is (subsequence? out (mapv frame kept) bits) (str "every point the mask keeps stays: " why))))
+
 (deftest a-frame-guards-into-a-frame-test
   (doseq [seed (walk/seeds "FIT_GUARD_FUZZ" [20261221])
           {:keys [packed settings scan-rate ks]} (fg-cases seed)
           :let [before (points/frame-bits packed)
                 n (frame/n packed)
-                out (fit-guard/guard packed scan-rate settings)
                 why (pr-str {:seed seed :n n :scan-rate scan-rate :settings settings})]]
-    (is (= (pos? n) (frame/frame? (:frame out))) why)
+    (guard-holds packed settings scan-rate why)
     (doseq [k ks]
-      (is (= (pos? n) (frame/frame? (fit-guard/thin packed k))) (str k " of " why)))
+      (thin-holds packed k (str k " of " why)))
     (is (= before (points/frame-bits packed)) (str "the input as it was: " why))))
