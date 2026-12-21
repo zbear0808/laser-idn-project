@@ -97,6 +97,11 @@
   ^long [f]
   (if (instance? Frame f) (.-n ^Frame f) (count f)))
 
+(defn any-points?
+  "Has frame f a point? nil has none."
+  [f]
+  (pos? (n f)))
+
 (defn x
   "Point i's x in f, -1 (left) to 1 (right). Throws an IndexOutOfBoundsException
    for an i outside f, and on a vector a ClassCastException or
