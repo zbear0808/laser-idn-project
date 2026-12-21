@@ -193,39 +193,24 @@
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
   (.put buf (unchecked-byte (bit-and duration-us 0xFF))))
 
-(defn- write-xy16-c8
-  [^ByteBuffer buf frame ^long i]
-  (.putShort buf (unchecked-short (output-config/xy->16 (frame/x frame i))))
-  (.putShort buf (unchecked-short (output-config/xy->16 (frame/y frame i))))
-  (.put buf (unchecked-byte (output-config/color->8 (frame/r frame i))))
-  (.put buf (unchecked-byte (output-config/color->8 (frame/g frame i))))
-  (.put buf (unchecked-byte (output-config/color->8 (frame/b frame i))))
-  (.put buf (byte 0)))
-
-(defn- write-xy16-c16
-  [^ByteBuffer buf frame ^long i]
-  (.putShort buf (unchecked-short (output-config/xy->16 (frame/x frame i))))
-  (.putShort buf (unchecked-short (output-config/xy->16 (frame/y frame i))))
-  (.putShort buf (unchecked-short (output-config/color->16 (frame/r frame i))))
-  (.putShort buf (unchecked-short (output-config/color->16 (frame/g frame i))))
-  (.putShort buf (unchecked-short (output-config/color->16 (frame/b frame i)))))
-
-(defn- write-xy8-c8
-  [^ByteBuffer buf frame ^long i]
-  (.put buf (unchecked-byte (output-config/xy->8 (frame/x frame i))))
-  (.put buf (unchecked-byte (output-config/xy->8 (frame/y frame i))))
-  (.put buf (unchecked-byte (output-config/color->8 (frame/r frame i))))
-  (.put buf (unchecked-byte (output-config/color->8 (frame/g frame i))))
-  (.put buf (unchecked-byte (output-config/color->8 (frame/b frame i))))
-  (.put buf (byte 0)))
-
-(defn- write-xy8-c16
-  [^ByteBuffer buf frame ^long i]
-  (.put buf (unchecked-byte (output-config/xy->8 (frame/x frame i))))
-  (.put buf (unchecked-byte (output-config/xy->8 (frame/y frame i))))
-  (.putShort buf (unchecked-short (output-config/color->16 (frame/r frame i))))
-  (.putShort buf (unchecked-short (output-config/color->16 (frame/g frame i))))
-  (.putShort buf (unchecked-short (output-config/color->16 (frame/b frame i)))))
+(defmacro ^:private writer
+  [xy color]
+  (let [xy-put (if (= xy 16)
+                 (fn [v] `(.putShort ~'buf (unchecked-short (output-config/xy->16 ~v))))
+                 (fn [v] `(.put ~'buf (unchecked-byte (output-config/xy->8 ~v)))))
+        color-put (if (= color 16)
+                    (fn [v] `(.putShort ~'buf (unchecked-short (output-config/color->16 ~v))))
+                    (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
+        pad? (odd? (+ (* 2 (quot xy 8)) (* 3 (quot color 8))))]
+    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
+       (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/indexed-at ~'frame ~'i)]
+         ~(xy-put `(double (.nth ~'p (int 0))))
+         ~(xy-put `(double (.nth ~'p (int 1))))
+         ~(color-put `(double (.nth ~'p (int 2))))
+         ~(color-put `(double (.nth ~'p (int 3))))
+         ~(color-put `(double (.nth ~'p (int 4))))
+         ~@(when pad? [`(.put ~'buf (byte 0))])
+         ~'buf))))
 
 (defn point-writer
   "The fn [buf frame ^long i] -> buf that puts point i's sample for
@@ -233,8 +218,8 @@
    for any other. Its i is a primitive long: write-message! calls it as one."
   [{:keys [color-bit-depth xy-bit-depth]}]
   (if (= xy-bit-depth output-config/BIT_DEPTH_16)
-    (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy16-c16 write-xy16-c8)
-    (if (= color-bit-depth output-config/BIT_DEPTH_16) write-xy8-c16 write-xy8-c8)))
+    (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 16 16) (writer 16 8))
+    (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 8 16) (writer 8 8))))
 
 (defrecord Encoder
   [write-point
