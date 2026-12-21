@@ -1,0 +1,2 @@
+;; {:arch :seeds {seed [cases hash]}} of the fit guard's cases (laser-show.animation.fit-guard-test).
+{:arch "aarch64", :seeds {20261221 [600 -1992074638]}}

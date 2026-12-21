@@ -1,7 +1,10 @@
 (ns laser-show.routing.compose-test
   "What one laser draws from a tick: the spec's worked examples on real refs, the rules behind them, and
    seeded properties."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.test-support.points :as points]
@@ -754,6 +757,52 @@
     (is (frame/frame? out))
     (is (= (points/frame-bits (compose/fit-region v [-0.25 0.0 0.75])) (points/frame-bits out)))
     (is (= 3 (frame/n out)))))
+
+(defn- compose-cases
+  [seed]
+  (let [rng (java.util.Random. (long seed))]
+    (vec (repeatedly 600
+                     #(let [state (random-state rng)
+                            r (routing state)
+                            refs (into [:all :graphics :crowd :nowhere] (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
+                            pool (conj (vec (repeatedly 4 (fn [] (random-frame rng)))) [])
+                            packed (mapv frame/from-vectors pool)
+                            as-packed (zipmap (map (fn [f] (System/identityHashCode f)) pool) packed)
+                            cues (mapv (fn [i] (random-cue rng refs pool [i 0])) (range (inc (.nextInt rng 3))))
+                            packed-cues (mapv (fn [c] (update c :zone-frames update-vals (fn [f] (get as-packed (System/identityHashCode f))))) cues)]
+                        {:r r :cues cues :packed-cues packed-cues})))))
+
+(defn- compose-digest
+  [cues r]
+  (vec (for [p (keys (:outputs r))]
+         [(compose-packed-result (compose/projector-frame cues r p))
+          (compose-packed-result (frame-service/laser-frame cues r p))
+          (compose/cue-warnings cues (compose/cue-pictures cues r) r)])))
+
+(defn- compose-summary
+  [seed k]
+  (let [digests (mapv (fn [c] (compose-digest (get c k) (:r c))) (compose-cases seed))]
+    [(count digests) (hash digests)]))
+
+(def ^:private compose-golden-file "test/laser_show/routing/compose_golden.edn")
+
+(defn record-compose-golden!
+  "Write compose_golden.edn: the default seed's frame, laser frame and
+   warnings of each laser of each case, hashed."
+  []
+  (with-open [w (io/writer compose-golden-file)]
+    (binding [*out* w]
+      (println ";; {:arch :seeds {seed [cases hash]}} of composed pictures (laser-show.routing.compose-test).")
+      (pprint/pprint {:arch (System/getProperty "os.arch") :seeds {20261221 (compose-summary 20261221 :cues)}}))))
+
+(deftest pictures-compose-as-recorded-test
+  (let [{:keys [arch seeds]} (edn/read-string (slurp (io/resource "laser_show/routing/compose_golden.edn")))]
+    (if (= arch (System/getProperty "os.arch"))
+      (doseq [[seed recorded] seeds]
+        (is (= recorded (compose-summary seed :cues)) (str "seed " seed " composes otherwise than recorded"))
+        (is (= recorded (compose-summary seed :packed-cues)) (str "seed " seed ": Frames compose otherwise than recorded")))
+      (println (str "compose: recorded on " arch ", not checked on " (System/getProperty "os.arch")
+                    ": Math's sin and cos may differ in the last bit between CPUs")))))
 
 (deftest packed-pictures-compose-as-their-vectors-test
   (doseq [seed (walk/seeds "COMPOSE_FUZZ" [20261221])]
