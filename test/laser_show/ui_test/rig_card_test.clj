@@ -5,6 +5,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
@@ -90,9 +91,9 @@
           (is (not-any? #(> % 26) cols) "after its safety zone, which keeps the right half dark"))
         (testing "what it shows is a frame the driver was passed, and returned from"
           (let [frame (get-in (output-runtime/thumbnail-observation :a) [:last-ok :frame])]
-            (is (seq frame))
+            (is (frame/any-points? frame))
             (is (some #(identical? frame %) @(:frames *rec*)))
-            (is (every? (fn [[x]] (<= (double x) 1e-9)) frame) "inside its limit, x up to 0")))))))
+            (is (every? (fn [[x]] (<= (double x) 1e-9)) (frame/->vectors frame)) "inside its limit, x up to 0")))))))
 
 (deftest thumbnail-says-not-streaming-test
   (let [robot (ui/robot)]
