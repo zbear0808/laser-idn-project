@@ -40,8 +40,8 @@
    :effective-beats (+ (double accumulated-beats) (double phase-offset))))
 
 (defn make-base-context
-  "A make-context without its point, made once per frame for
-   with-point-context to assoc each point into."
+  "A make-context without its point, made once per frame for a per-point
+   modulator's compiler."
   [{:keys [time-ms bpm point-count input-values pulses
            accumulated-beats accumulated-ms phase-offset]
     :or {input-values {}
@@ -58,12 +58,6 @@
      :x nil
      :y nil
      :point-index nil)))
-
-(defn with-point-context
-  "Efficiently update a base context with per-point data.
-  Uses assoc instead of creating a new map, much faster than make-context."
-  [base-ctx x y point-index]
-  (assoc base-ctx :x x :y y :point-index point-index))
 
 (def knob-categories
   "The categories of modulator a cue's Speed may follow (knob?): :external,

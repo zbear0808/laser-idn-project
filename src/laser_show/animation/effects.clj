@@ -647,14 +647,9 @@
       (constant-resolver param-val)
       
       (mod/config-requires-per-point? param-val)
-      (if-let [compiled-fn (mod/compile-per-point-modulator
-                            param-val point-count
-                            (when (mod/reads-time-per-point? param-val) (base-context ctx time-ms bpm point-count)))]
-        compiled-fn
-        (let [base-ctx (base-context ctx time-ms bpm point-count)]
-          (fn [x y idx]
-            (let [point-ctx (mod/with-point-context base-ctx x y idx)]
-              (mod/evaluate-modulator param-val point-ctx)))))
+      (mod/compile-per-point-modulator
+       param-val point-count
+       (when (mod/reads-time-per-point? param-val) (base-context ctx time-ms bpm point-count)))
       
       :else
       (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
