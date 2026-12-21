@@ -6,8 +6,7 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
-            [laser-show.common.util :as u])
-  (:import [laser_show.animation.frame Builder]))
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -239,15 +238,6 @@
     6 x
     y))
 
-(defmacro ^:private add-point!
-  [bld rgb x y lit?]
-  `(let [^Builder bld# ~bld
-         x# (t/clamp-coord ~x)
-         y# (t/clamp-coord ~y)]
-     (if ~lit?
-       (.add bld# x# y# (aget ~rgb 0) (aget ~rgb 1) (aget ~rgb 2))
-       (.add bld# x# y# 0.0 0.0 0.0))))
-
 (defn abstraction-frame
   "The Abstraction frame of params at the cue's :time-ms: a blanked lead, then
    the N points; with a mirror, the frame closed dark at both ends and a copy
@@ -264,6 +254,7 @@
         lit (boolean-array n)
         ^doubles m (rotation params seconds)
         rgb (double-array (for [k [:red :green :blue]] (t/clamp-unit (cue-timing/finite-in (get params k) 0.0 1.0 1.0))))
+        dark (double-array 3)
         copies (into [0] (keep-indexed (fn [i [k]] (when (flag? params k) (inc (long i))))) mirror-flags)]
     (dotimes [i n]
       (let [dark? (run-banks! g acc prev (/ (double i) (double n)))
@@ -274,9 +265,10 @@
         (aset lit i (not dark?))))
     (if (= [0] copies)
       (let [bld (frame/builder (inc n))]
-        (add-point! bld rgb (aget xs 0) (aget ys 0) false)
+        (.addClamped bld (aget xs 0) (aget ys 0) 0.0 0.0 0.0)
         (dotimes [i n]
-          (add-point! bld rgb (aget xs i) (aget ys i) (aget lit i)))
+          (let [^doubles c (if (aget lit i) rgb dark)]
+            (.addClamped bld (aget xs i) (aget ys i) (aget c 0) (aget c 1) (aget c 2))))
         (.build bld))
       (let [bld (frame/builder (* (count copies) (inc n)))]
         (doseq [copy copies]
@@ -284,7 +276,8 @@
             (loop [i 0]
               (when (<= i n)
                 (let [j (min i (dec n))
-                      x (aget xs j) y (aget ys j) z (aget zs j)]
-                  (add-point! bld rgb (copy-x c x y z) (copy-y c x y z) (and (< 0 i n) (aget lit j)))
+                      x (aget xs j) y (aget ys j) z (aget zs j)
+                      ^doubles col (if (and (< 0 i n) (aget lit j)) rgb dark)]
+                  (.addClamped bld (copy-x c x y z) (copy-y c x y z) (aget col 0) (aget col 1) (aget col 2))
                   (recur (inc i)))))))
         (.build bld)))))
