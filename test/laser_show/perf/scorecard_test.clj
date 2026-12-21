@@ -61,9 +61,14 @@
 
 (defn- circle-frame
   [n]
-  (vec (for [i (range n)]
-         (let [a (* 2.0 Math/PI (/ i (double n)))]
-           [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) 1.0 0.6 0.2]))))
+  (frame/from-vectors
+   (for [i (range n)]
+     (let [a (* 2.0 Math/PI (/ i (double n)))]
+       [(* 0.8 (Math/cos a)) (* 0.8 (Math/sin a)) 1.0 0.6 0.2]))))
+
+(defn- dark-start
+  [f]
+  (frame/from-vectors (update (frame/->vectors f) 0 #(into (subvec % 0 2) [0.0 0.0 0.0]))))
 
 (defn- drive
   [lo hi]
@@ -93,17 +98,20 @@
     {:bytes (bytes-per-call (fn [_] (effects/apply-effect-chain frame chain ctx)))
      :floor (points-floor (count out))
      :changed? (not= frame out)
+     :frame? (frame/frame? out)
      :errors (output-errors/snapshot)}))
 
 (defn- encode []
-  (let [frame (circle-frame 1000)
+  (let [frame (dark-start (circle-frame 1000))
         enc (stream/encoder output-config/standard-config 0 stream/DEFAULT_SERVICE_ID stream/SERVICE_MODE_GRAPHIC_DISCRETE)
         buf (stream/create-packet-buffer hello/HEADER_SIZE)
+        sanitized? (identical? frame (frame-rules/sanitize-frame frame))
         encode (fn [_]
                  (stream/write-message! buf enc (frame-rules/sanitize-frame frame) hello/HEADER_SIZE 1000 40040 false false false)
                  (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 1))]
     {:bytes (bytes-per-call encode)
-     :floor {:bytes 0 :what "nothing: the session's buffer is written in place"}}))
+     :floor {:bytes 0 :what "nothing: the session's buffer is written in place"}
+     :kept? sanitized?}))
 
 (defn- cue
   [n]
@@ -360,8 +368,9 @@
     {:bytes (bytes-per-call (fn [_] (#'me/projector-frame :p tick)))
      :floor (points-floor (count out))
      :points (count out)
-     :dark (count (filter (fn [[_ _ r g b]] (and (< (double r) 1e-6) (< (double g) 1e-6) (< (double b) 1e-6))) out))
-     :moved? (not= (mapv #(subvec % 0 2) frame) (mapv #(subvec % 0 2) out))
+     :frame? (frame/frame? out)
+     :dark (count (filter (fn [[_ _ r g b]] (and (< (double r) 1e-6) (< (double g) 1e-6) (< (double b) 1e-6))) (frame/->vectors out)))
+     :moved? (not= (mapv #(subvec % 0 2) (frame/->vectors frame)) (mapv #(subvec % 0 2) (frame/->vectors out)))
      :errors (output-errors/snapshot)}))
 
 (defn- scorecard-ghost []
@@ -605,7 +614,10 @@
             (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
             (is (every? (comp effects/get-effect :effect-id) projector-handlers/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
             (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
+            (is (every? :frame? (map by-metric [:chain-1fx :chain-4fx :reveal :clip :chain-spread :chain-knob :calibration :chain-3fx-identity]))
+                "each chain takes a packed Frame and gives one, as a preset's frame is")
             (is (zero? (get-in by-metric [:encode :floor :bytes])) "encode writes the session's buffer in place")
+            (is (true? (get-in by-metric [:encode :kept?])) "encode's frame starts dark, as every preset's does, so the sanitizer hands it back")
             (is (= [1000 1000 1000 1000] (get-in by-metric [:tick :points])) "the tick: four cues of 1,000 points, in one zone each")
             (is (< 0.604 (get-in by-metric [:tick :radius]) 0.606) "the FX set's Scale reached them: 0.5 × 1.21 at CC 7's 0.7")
             (is (= 406 (get-in by-metric [:tick-show-plain :points])) "the show: four 100-point circles in one frame, joined by blanking")
@@ -618,6 +630,8 @@
             (is (true? (get-in by-metric [:tick-show :replays?])) "the recorded show replays")
             (is (= 1000 (get-in by-metric [:tick-show :points])) "its one circle")
             (let [frame-of #(select-keys (get by-metric %) [:points :dark :moved?])]
+              (is (every? :frame? (map by-metric [:projector-frame :projector-frame-blocked :projector-frame-pin :projector-frame-limit]))
+                  "projector-frame takes the cue's packed Frame and gives one")
               (is (= {:points 1000 :dark 0 :moved? false} (frame-of :projector-frame))
                   "projector-frame: the cue's 1,000 lit points, as they are")
               (is (pos? (:dark (frame-of :projector-frame-blocked))) "the blocked area cuts the circle: dark points")
