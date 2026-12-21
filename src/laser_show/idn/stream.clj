@@ -9,6 +9,9 @@
   (:import [clojure.lang IFn$OOLO]
            [java.nio ByteBuffer ByteOrder]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const IDN_PORT
   "The UDP port IDN-Hello and IDN-Stream use."
   7255)
@@ -30,7 +33,7 @@
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
 (defn- color-tag
-  [wavelength-nm]
+  [^long wavelength-nm]
   (bit-or 0x5000 (bit-and wavelength-nm 0x3FF)))
 
 ;; IDN-Stream §3.4.10: the ISP-DB25 wavelengths, in nm
@@ -104,39 +107,39 @@
         scwc (quot (count padded-tags) 2)]
     [scwc padded-tags]))
 
-(def channel-message-header-size
+(def ^:const channel-message-header-size
   "Size of channel message header (without configuration)"
   8)
 
-(def channel-config-header-size
+(def ^:const channel-config-header-size
   "Size of channel configuration header"
   4)
 
 (defn- service-config-size
-  [tags]
+  ^long [tags]
   (* 2 (count tags)))
 
-(def frame-chunk-header-size
+(def ^:const frame-chunk-header-size
   "Size of frame samples data chunk header"
   4)
 
 (defn packet-size-with-config
   "Calculate total IDN message size with channel configuration"
-  [point-count tags output-config]
+  ^long [point-count tags output-config]
   (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
     (+ channel-message-header-size
        channel-config-header-size
        (service-config-size tags)
        frame-chunk-header-size
-       (* bytes-per-pt point-count))))
+       (* bytes-per-pt (long point-count)))))
 
 (defn packet-size-without-config
   "Calculate total IDN message size without channel configuration"
-  [point-count output-config]
+  ^long [point-count output-config]
   (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
     (+ channel-message-header-size
        frame-chunk-header-size
-       (* bytes-per-pt point-count))))
+       (* bytes-per-pt (long point-count)))))
 
 (def ^:const MAX_PACKET_SIZE
   "Maximum IDN message size for buffer pre-allocation (spec limit 0xFF00)."
@@ -167,12 +170,12 @@
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
   (let [channel-msg-bit 0x80
         cclf-bit (if has-config? 0x40 0x00)
-        cnl-byte (bit-or channel-msg-bit cclf-bit (bit-and channel-id 0x3F))]
+        cnl-byte (bit-or channel-msg-bit cclf-bit (bit-and (long channel-id) 0x3F))]
     (.putShort buf (unchecked-short total-size))
     (.put buf (unchecked-byte cnl-byte))
     (.put buf (unchecked-byte chunk-type))
     ;; IDN-Stream §2.1: the timestamp is 32-bit unsigned
-    (.putInt buf (unchecked-int (bit-and timestamp 0xFFFFFFFF)))))
+    (.putInt buf (unchecked-int (bit-and (long timestamp) 0xFFFFFFFF)))))
 
 (defn- write-channel-config-header!
   [^ByteBuffer buf scwc flags service-id service-mode]
@@ -187,7 +190,7 @@
     (.putShort buf (short tag))))
 
 (defn- write-frame-chunk-header!
-  [^ByteBuffer buf flags duration-us]
+  [^ByteBuffer buf flags ^long duration-us]
   (.put buf (unchecked-byte flags))
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 16) 0xFF)))
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
@@ -201,7 +204,7 @@
         color-put (if (= color 16)
                     (fn [v] `(.putShort ~'buf (unchecked-short (output-config/color->16 ~v))))
                     (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
-        pad? (odd? (+ (* 2 (quot xy 8)) (* 3 (quot color 8))))]
+        pad? (odd? (+ (* 2 (quot (long xy) 8)) (* 3 (quot (long color) 8))))]
     `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
        (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
              ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
@@ -268,7 +271,7 @@
     (if (<= point-count max-points)
       frame
       (let [now (System/currentTimeMillis)
-            last-ms @last-truncation-warn-ms]
+            last-ms (long @last-truncation-warn-ms)]
         (when (and (>= (- now last-ms) 5000)
                    (compare-and-set! last-truncation-warn-ms last-ms now))
           (log/warn "Frame exceeds IDN message size limit (0xFF00). Truncating from"
@@ -350,7 +353,7 @@
 (defn frame-duration-us
   "Calculate frame duration in microseconds for given FPS"
   [fps]
-  (long (/ 1000000 fps)))
+  (long (/ 1000000.0 (double fps))))
 
 (def ^:const DEFAULT_SCAN_RATE
   "Points per second a projector draws unless it is set otherwise."

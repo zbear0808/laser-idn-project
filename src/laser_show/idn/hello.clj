@@ -9,6 +9,9 @@
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 ;; IDN-Hello §2.1: commands
 (def ^:const CMD_PING_REQUEST 0x08)
 (def ^:const CMD_PING_RESPONSE 0x09)
@@ -36,7 +39,7 @@
    position: command (0x00-0x7F), client-group (0-15), sequence (0-65535)."
   [^ByteBuffer buf command client-group sequence]
   (.put buf (int 0) (byte command))
-  (.put buf (int 1) (byte (bit-and client-group 0x0F)))
+  (.put buf (int 1) (byte (bit-and (long client-group) 0x0F)))
   (.putShort buf (int 2) (unchecked-short sequence))
   buf)
 
@@ -49,7 +52,7 @@
 (defn bytes-to-hex
   "Convert byte array to hex string for debugging"
   [byte-array]
-  (str/join " " (map #(format "%02X" (bit-and % 0xFF)) byte-array)))
+  (str/join " " (map #(format "%02X" (bit-and (long %) 0xFF)) byte-array)))
 
 (defn create-udp-socket
   "Creates a UDP socket for sending IDN messages.
@@ -143,10 +146,10 @@
   ^String [^bytes data offset length]
   (let [start (long offset)
         end (+ start (long length))
-        stop (loop [i start]
+        stop (long (loop [i start]
                (if (and (< i end) (not (zero? (aget data i))))
                  (recur (inc i))
-                 i))]
+                 i)))]
     (String. data (int start) (int (- stop start)) StandardCharsets/UTF_8)))
 
 (def ^:private ^:const scan-response-size
@@ -220,9 +223,9 @@
         :relay-count relay-count
         :service-count service-count
         :relays (vec (for [i (range relay-count)]
-                       (parse-service-map-entry data (+ header-end (* i entry-size)) entry-size)))
+                       (parse-service-map-entry data (+ header-end (* (long i) entry-size)) entry-size)))
         :services (vec (for [i (range service-count)]
-                         (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
+                         (parse-service-map-entry data (+ relay-table-end (* (long i) entry-size)) entry-size)))}))))
 
 ;; IDN-Stream §1.2: service types
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)

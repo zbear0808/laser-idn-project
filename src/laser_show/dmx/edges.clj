@@ -5,6 +5,9 @@
    are 1-based outside byte arrays."
   (:require [laser-show.dmx.bytes :refer [u8]]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def press-level
   "A channel at this byte value or more is pressed."
   128)
