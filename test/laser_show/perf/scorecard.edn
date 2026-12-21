@@ -24,24 +24,35 @@
 ;; arm64 alone. Packed-frame P4 (2026-12-21: generators, text, SVG and
 ;; ILDA build packed Frames, 40 B a point and no point vectors) lowered tick,
 ;; tick-recording, tick-show, ilda-decode, text-scroll and tick-stress-10,
-;; on macOS arm64 alone, counted on the P4+P5 merge (f572321f).
+;; on macOS arm64 alone, counted on the P4+P5 merge (f572321f). Then the
+;; chain, encode, projector-frame and pictures metrics took a packed Frame,
+;; as the producers now hand on: the kernel chains and Corner Pin copy the
+;; array once and lowered; encode's frame starts dark, as every preset's does,
+;; so the sanitizer hands it back; reveal and clip (frame-ops still read
+;; through frame/->vectors) and the blocked zone (clip, then hold, two
+;; arrays) rose, each noted at its line.
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
 ;; commit.
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
- :bytes-per-call {:chain-1fx 114202
-                  :chain-4fx 187298
+ :bytes-per-call {:chain-1fx 42634
+                  :chain-4fx 45802
                   ;; Reveal at End 0.5, Spread on two waves, and a knob in a
                   ;; Sine's Max (space-time-modulation S1-S3): counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
-                  :reveal 200682
-                  :chain-spread 285274
-                  :chain-knob 111170
+                  ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
+                  ;; reveal and clip are frame-ops over vectors behind
+                  ;; effects/on-vectors, so each call reads the Frame as
+                  ;; vectors and packs the result (200,682 -> 445,906;
+                  ;; clip 90,522 -> 335,498) until they read the array
+                  :reveal 445906
+                  :chain-spread 143922
+                  :chain-knob 44626
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
-                  :clip 90522
+                  :clip 335498
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
@@ -57,7 +68,7 @@
                   :chain-3fx-identity 2394
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
-                  :encode 5914
+                  :encode 226
                   :tick 445950
                   ;; One show of four tracks and 200 clips, no takes:
                   ;; counted on macOS arm64 only, 2026-12-04, before T1 changed anything
@@ -121,11 +132,15 @@
                   ;; pictures fanned out once: 1,144 B each, measured 10,258 ->
                   ;; 9,114 against the code before it)
                   :projector-frame 8186
-                  :projector-frame-blocked 38994
-                  :projector-frame-pin 147642
+                  ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
+                  ;; the blocked area's clip and the dark-jump hold each
+                  ;; build a new array where the vector path shared the
+                  ;; input's points (38,994 -> 137,170)
+                  :projector-frame-blocked 137170
+                  :projector-frame-pin 52354
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
-                  :projector-frame-limit 99458
+                  :projector-frame-limit 74794
                   ;; ILDA clips (the ILDA import, I1): GHOST.ild's largest
                   ;; frame decoded, a kept frame read, and a tick of one
                   ;; cue looping GHOST.ild; counted on macOS arm64
