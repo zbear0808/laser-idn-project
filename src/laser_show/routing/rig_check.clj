@@ -6,6 +6,9 @@
   (:require [laser-show.animation.safety :as safety]
             [laser-show.routing.rig :as rig]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def kinds
   "The kinds of row, in the order a laser's rows come."
   [:audience-in-all :zone-unreadable :zone-never-set :audience-whole-range :test-pattern

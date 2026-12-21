@@ -13,6 +13,9 @@
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.targets :as targets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn enabled?
   "The engines' rule: a missing :enabled? counts as on."
   [p]
@@ -385,7 +388,7 @@
                             (conj (laser-ref id)))])))
           order)))
 
-(def ^:private min-box
+(def ^:private ^:const min-box
   0.05)
 
 (defn region-fits
@@ -394,7 +397,8 @@
    under 0.05 wide or high."
   [limit w]
   (when (and (sequential? limit) (= 4 (count limit)) (every? number? limit))
-    (let [[a b c d] (map double limit)
+    (let [[a b c d] limit
+          a (double a) b (double b) c (double c) d (double d)
           x0 (min a c) x1 (max a c) y0 (min b d) y1 (max b d)
           width (- x1 x0)
           height (- y1 y0)]

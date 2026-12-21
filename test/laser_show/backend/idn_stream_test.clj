@@ -359,7 +359,9 @@
 (deftest utility-functions-test
   (testing "Frame duration calculation"
     (is (= 33333 (stream/frame-duration-us 30)) "30 FPS = ~33333 us")
-    (is (= 16666 (stream/frame-duration-us 60)) "60 FPS = ~16666 us"))
+    (is (= 16666 (stream/frame-duration-us 60)) "60 FPS = ~16666 us")
+    (is (thrown? IllegalArgumentException (stream/frame-duration-us 0)))
+    (is (thrown? IllegalArgumentException (stream/frame-duration-us -5))))
 
   (testing "Packet size calculations with standard config (16-bit XY, 8-bit color)"
     (let [config output-config/standard-config]

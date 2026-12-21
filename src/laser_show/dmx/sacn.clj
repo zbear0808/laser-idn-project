@@ -8,6 +8,9 @@
   (:import [java.nio.charset StandardCharsets]
            [java.util Arrays UUID]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def port 5568) ; ANSI E1.31-2018 Appendix A: ACN_SDT_MULTICAST_PORT 5568
 
 (def discovery-universe 64214) ; ANSI E1.31-2018 Appendix A: E131_DISCOVERY_UNIVERSE 64214

@@ -5,6 +5,9 @@
    second; app state holds only each cue's intent (activate-cue)."
   (:require [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:private ^:const snap-threshold
   0.02)
 
@@ -123,8 +126,8 @@
   (let [phase-offset' (double phase-offset)
         target' (double phase-offset-target)]
     (if last-frame-time
-      (let [delta-ms (- current-time-ms last-frame-time)]
-        (if (> delta-ms 1000)
+      (let [delta-ms (- (double current-time-ms) (double last-frame-time))]
+        (if (> delta-ms 1000.0)
           (assoc gc :last-frame-time current-time-ms)
           (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
                 new-phase (glide-phase phase-offset' target' delta-beats (double resync-rate))
@@ -163,10 +166,10 @@
          (assoc :accumulated-beats (double length))))
 
      :else
-     (let [delta-ms (- current-time-ms last-frame-time)]
-       (if (> delta-ms 1000)
+     (let [delta-ms (- (double current-time-ms) (double last-frame-time))]
+       (if (> delta-ms 1000.0)
          (assoc ct :last-frame-time current-time-ms)
-         (let [delta-beats (* delta-ms (/ bpm 60000.0))
+         (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
                new-phase (if timeline?
                            0.0
                            (glide-phase (double phase-offset)
@@ -174,16 +177,17 @@
                                         delta-beats
                                         (double resync-rate)))
 
-               new-accumulated-beats (+ accumulated-beats delta-beats)
+               new-accumulated-beats (+ (double accumulated-beats) delta-beats)
                loop-start (when enabled? (finite start))
                loop-duration (when loop-start (finite duration))
                looping? (and loop-duration (pos? (double loop-duration)))
                length (:length timeline-cfg)
 
                wrapped-beats (if (and looping?
-                                      (>= new-accumulated-beats (+ loop-start loop-duration)))
-                               (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
-                                 (+ loop-start (u/mod-double overshoot (double loop-duration))))
+                                      (>= new-accumulated-beats (+ (double loop-start) (double loop-duration))))
+                               (let [start (double loop-start)
+                                     overshoot (- new-accumulated-beats (+ start (double loop-duration)))]
+                                 (+ start (u/mod-double overshoot (double loop-duration))))
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
@@ -191,7 +195,7 @@
                              (>= (+ new-accumulated-beats decay-epsilon) (double decay-beats)))]
            (cond-> (assoc ct
                           :accumulated-beats (if at-end? (double length) wrapped-beats)
-                          :accumulated-ms (+ accumulated-ms delta-ms)
+                          :accumulated-ms (+ (double accumulated-ms) delta-ms)
                           :phase-offset new-phase
                           :last-frame-time current-time-ms)
              timeline? (assoc :phase-offset-target 0.0)
@@ -206,7 +210,7 @@
   {:accumulated-beats accumulated-beats
    :accumulated-ms accumulated-ms
    :phase-offset phase-offset
-   :effective-beats (+ accumulated-beats phase-offset)
+   :effective-beats (+ (double accumulated-beats) (double phase-offset))
    :time-ms accumulated-ms
    :bpm bpm})
 

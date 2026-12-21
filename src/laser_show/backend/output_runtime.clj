@@ -18,6 +18,9 @@
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
             TimeUnit]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def STATUS_INTERVAL_MS 250)
 
 (def STUCK_MS
@@ -207,7 +210,7 @@
                (and engine-error busy?) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
        (and running? (= :ended thread)) {:state :error :error "The streaming thread ended"}
-       (zero? frames-sent) {:state :starting}
+       (zero? (long frames-sent)) {:state :starting}
        :else (let [skipped (:message (get errors [:calibration id]))
                    warnings (cond-> []
                               skipped (conj skipped)
