@@ -11,6 +11,9 @@
             [laser-show.output.driver :as driver])
   (:import [java.net Inet4Address InterfaceAddress NetworkInterface SocketException]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const TIMEOUT_MS
   "How long a scan's discoverers listen: IDN's scan time, and the
    :timeout-ms every driver's :discover gets."
@@ -88,7 +91,7 @@
     (some #(not (or (nil? (:name %)) (string? (:name %)))) outputs) "an output's :name isn't text"
     (not-every? #(and (map? (:driver-config %)) (plain? (:driver-config %))) outputs)
     "an output's :driver-config isn't a map of plain data"
-    :else (when-let [[id] (u/seek (fn [[_ n]] (< 1 n)) (frequencies (map :output-id outputs)))]
+    :else (when-let [[id] (u/seek (fn [[_ n]] (< 1 (long n))) (frequencies (map :output-id outputs)))]
             (str "two outputs have :output-id " id))))
 
 (defn- device-problem
@@ -138,8 +141,8 @@
 (defn no-answer-text
   "The warning for a discoverer that missed a scan's timeout-ms deadline: whole
    seconds as \"3 s\", the rest as \"0.2 s\"."
-  [timeout-ms]
-  (str "no answer within " (if (zero? (mod timeout-ms 1000))
+  [^long timeout-ms]
+  (str "no answer within " (if (zero? (rem timeout-ms 1000))
                               (quot timeout-ms 1000) (/ timeout-ms 1000.0)) " s"))
 
 (defn- collect-result [job deadline timeout-ms label]
@@ -162,7 +165,7 @@
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
                           (sort-by :id (driver/registered)))
-        deadline (+ (System/nanoTime) (* 1000000 timeout-ms))
+        deadline (+ (System/nanoTime) (* 1000000 (long timeout-ms)))
         jobs (mapv #(start-discoverer % opts deadline) discoverers)
         results (mapv #(collect-result %1 deadline timeout-ms (:name %2)) jobs discoverers)
         warnings (into [] (mapcat :warnings) results)]
