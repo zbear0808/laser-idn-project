@@ -5,6 +5,9 @@
   (:require [laser-show.common.util :as u]
             [laser-show.routing.zone-remap :as zone-remap]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def parameters
   "The :reroute effect's parameters: its {from to} table of refs, which no
    modulator or keyframe animation changes."
