@@ -151,9 +151,9 @@
    {:run-token 1 :session-token 2 :knowledge :returned
     :last-ok {:frame frame :at-ns (* (long ms) 1000000) :source source}}))
 
-(def ^:private left-line [[-0.8 0.0 1.0 1.0 1.0] [-0.2 0.0 1.0 1.0 1.0]])
+(def ^:private left-line (frame/from-vectors [[-0.8 0.0 1.0 1.0 1.0] [-0.2 0.0 1.0 1.0 1.0]]))
 
-(def ^:private right-line [[0.2 0.0 1.0 1.0 1.0] [0.8 0.0 1.0 1.0 1.0]])
+(def ^:private right-line (frame/from-vectors [[0.2 0.0 1.0 1.0 1.0] [0.8 0.0 1.0 1.0 1.0]]))
 
 (deftest thumbnail-expires-and-recovers-with-a-frozen-tick-test
   (let [robot (ui/robot)
