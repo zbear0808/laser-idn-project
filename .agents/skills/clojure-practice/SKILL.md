@@ -32,13 +32,13 @@ Adapted for the JVM and this repo from jlt-commons/jolt-skills (jolt-debug, jolt
 The per-frame path: effects and generators in `animation/`, `routing/`, `services/frame_service.clj`, `backend/` and the drivers. Most of its garbage came from boxing and seqs, not copying (`plans/2026-12-04-frame-copying/00-overview.md@ce4d3dda` §1.1 and §2, `plans/2026-12-02-encode-garbage.md@ce4d3dda`).
 
 - Walk a frame with `reduce` and `reduced`, or an indexed `loop`, not `every?`, `doseq`, `for` or `map-indexed` per point: `every?` in `sanitize-frame` made a ChunkedSeq per point, 40 B each.
-- A point that doesn't change stays the same object (`t/clamp-point-xy` returns `pt`), and a frame that doesn't change, the same frame, so `identical?` checks downstream skip work.
+- A frame that doesn't change comes back as the same frame (a kernel run whose points keep their bits returns its input), so `identical?` checks downstream skip work.
 - A Clojure fn takes primitives only with at most four arguments hinted `^double` or `^long`; with more, or an unhinted one, every call boxes. No Object helper per point (`u/clamp` takes Objects): `Math/min`, `Math/max` or `Math/clamp` on doubles. A `^double` fn that ends in `cond … :else v` boxes v, since `cond` expands to a final `(if :else v nil)`; use nested `if`s (`unit` in `animation/types.clj`).
 - Hoist configs, colours, lookups and resolvers out of the loop.
 - A helper that returns `[x y]` allocates a vector per call; inline its arithmetic in the hot loop and keep the helper for tests.
-- Points stay `[x y r g b]` vectors (AGENTS.md "Points"): the safety stage and the drivers take them as vectors. Don't change their representation on faith; that is frame-copying phase 6, the owner's decision. GC flags are its phase 7's.
+- A frame is a packed `Frame` (AGENTS.md "Points"): read it with `frame/x f i` … `frame/b`, build one with `frame/builder`, and change points in place only in a kernel's `double[]` (`animation/kernel.clj`). `frame/from-vectors` and `frame/->vectors` make and read `[x y r g b]` vectors for tests and the REPL, never on the per-frame path. GC flags are frame-copying phase 7's.
 - Count bytes first: `clj -M:<platform>:test scorecard` (escape analysis off, so the same every run). Then time A/B/A in fresh JVMs, naming the machine and its load, and report as AGENTS.md "Speed claims" says. Profilers: `docs/PROFILING.md`.
-- `(set! *unchecked-math* :warn-on-boxed)` opts a file in to boxed-math warnings, which `clj -M:<platform>:reflection` fails on, and to unchecked long arithmetic. Most of `animation/` opts in (not `safety.clj`, `frames.clj`, `test_pattern.clj` and ten others), as do `common/timing.clj`, `common/util.clj` and `timeline/replay.clj`; `idn/`, `backend/`, `routing/` and `services/` don't. Opting in a safety-stage file (AGENTS.md "Safety Stage") needs the owner's yes.
+- `(set! *unchecked-math* :warn-on-boxed)` opts a file in to boxed-math warnings, which `clj -M:<platform>:reflection` fails on, and to unchecked long arithmetic. Most of `animation/` opts in (not `safety.clj`, `test_pattern.clj` and thirteen others), as do `common/timing.clj`, `common/util.clj` and `timeline/replay.clj`; `idn/`, `backend/`, `routing/` and `services/` don't. Opting in a safety-stage file (AGENTS.md "Safety Stage") needs the owner's yes.
 
 ## 4. Style drift review
 
