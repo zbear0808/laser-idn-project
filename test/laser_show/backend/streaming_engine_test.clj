@@ -996,6 +996,25 @@
         (is (= [[:send 2] [:send 0]] (take-last 2 (dark-tail-lane-tail @(:calls rec)))))
         (is (= [:close] (peek @(:calls rec))))))))
 
+(defn- ready-once-closed
+  [refs]
+  (fn []
+    (let [{:keys [rec engine]} @refs]
+      (when-not (se/running? engine)
+        (dac/wait-for! #(some #{[:close]} @(:calls rec)) 3000))
+      true)))
+
+(deftest late-dark-frame-after-a-slow-ready-goes-nowhere-test
+  (testing "C-3: the late []'s :ready? that returns after the stop closed the session under it sends nothing"
+    (with-redefs [se/STOP_JOIN_MS 400]
+      (let [{:keys [rec engine] :as held} (late-tail-held-engine ready-once-closed)
+            ^Thread streaming @(:thread engine)
+            stopper (late-tail-stop! held)]
+        (.join ^Thread stopper 3000)
+        (.join streaming 3000)
+        (is (not (.isAlive streaming)))
+        (is (= [:close] (peek (filterv #(not= :ready? (first %)) @(:calls rec)))))))))
+
 (deftest a-second-stop-keeps-the-first-stops-deadline-test
   (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
     (with-redefs [se/STOP_JOIN_MS 400]
