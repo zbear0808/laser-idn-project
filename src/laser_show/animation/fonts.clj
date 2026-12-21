@@ -9,6 +9,9 @@
             [laser-show.animation.fonts.hershey-simplex :as simplex]
             [laser-show.animation.fonts.newstroke :as newstroke]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def fonts
   "Each font id to {:name :cap-height :glyphs}, :glyphs a map of character
    to glyph."

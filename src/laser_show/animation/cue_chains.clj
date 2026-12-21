@@ -9,6 +9,9 @@
    [laser-show.animation.chains :as chains]
    [laser-show.animation.presets :as presets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn create-preset-instance
   "A new instance of preset-id with its default params and no effects; opts
    may give :params, :effects and :enabled?. It has no :target, so it goes
@@ -69,4 +72,4 @@
       (seq name) name
       (nil? first-preset-id) (if timeline? "Timeline" "")
       (= preset-count 1) first-text
-      :else (str first-text " +" (dec preset-count)))))
+      :else (str first-text " +" (dec (long preset-count))))))

@@ -3,6 +3,9 @@
    groups {:id :type :group :name :items [...]}, nesting."
   (:require [laser-show.animation.chains :as chains]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- collect-items-in-order
   [items pred]
   (reduce
