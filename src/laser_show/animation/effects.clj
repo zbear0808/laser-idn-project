@@ -1,11 +1,9 @@
 (ns laser-show.animation.effects
   "Effects: each registered with a :point-kernel or :frame-op factory, called
-   once a frame. A PointKernel changes one point in place in a double array,
-   a frame-op the whole frame; a chain runs consecutive kernels in one pass.
-   A Frame's run reads each point into scratch until one changes, then
-   copies its array once and sweeps each kernel over the rest of the copy;
-   a vector's reads each point into scratch. A parameter may be a number or
-   a modulator; a kernel reads it at a point with at, with nothing boxed."
+   once a frame; a PointKernel changes one point in place in a double array, a
+   frame-op the whole frame. A run of kernels is one pass: on a Frame, scratch
+   until a point changes, then one copy each kernel sweeps; on a vector,
+   scratch a point. A kernel reads a param at a point with at, unboxed."
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.frame :as frame]
@@ -736,10 +734,9 @@
     (run-kernels frame (object-array [kernel]) (plan (writes touches) (reads touches)))))
 
 (defn on-vectors
-  "frame-op op, which reads and returns vectors of [x y r g b] points, as
-   one that takes a Frame too: a Frame read as vectors (frame/->vectors),
-   and what op returns made a Frame again (frame/from-vectors), or the Frame
-   itself when op hands its input back. Any other frame goes to op as it is."
+  "frame-op op, over vectors of [x y r g b] points, for a Frame too: the Frame
+   read as frame/->vectors, op's result made a Frame (frame/from-vectors), or
+   the Frame itself when op hands its input back; a vector goes to op as is."
   [op]
   (fn [f]
     (if (instance? Frame f)
@@ -840,10 +837,9 @@
               (apply-pairs-one-by-one frame pairs clamp-final?))))))))
 
 (defn apply-effect-chain
-  "frame through chain's effects at timing-ctx in one pass per run of kernels,
-   or on a throw one at a time from frame, skipping each that throws; [] when
-   one is unknown, frame itself when nothing changed, and never a write to
-   frame. A Frame comes out a Frame or []. Deferred XY: see :defer-final-xy!."
+  "frame, never written, through chain at timing-ctx, a pass a run of kernels,
+   or on a throw one by one, skipping each that throws; [] when one is unknown,
+   frame when nothing changed, a Frame for a Frame. Deferred XY: :defer-final-xy!."
   ([frame chain]
    (apply-effect-chain frame chain nil))
   ([frame chain timing-ctx]
