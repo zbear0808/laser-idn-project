@@ -2,8 +2,12 @@
   "The test pattern as test_pattern_pin.edn recorded it, bit for bit: its layers at
    every brightness the clamp gives (its edges and a float step either side), and
    projector-frame's pattern in each mode, calibration chain and safety zone, the
-   brightness read through engine-inputs' clamp. A safety test: when it fails, fix
-   the code or stop and report; its cases and golden change only with the owner's yes."
+   brightness read through engine-inputs' clamp. The golden is checked on the CPU
+   it was recorded on; on every CPU, the layers are checked bit for bit against
+   the vector builder they had before they built a Frame, kept here, and every
+   projector-frame case against the same case drawn from that builder's layers.
+   A safety test: when it fails, fix the code or stop and report; its cases and
+   golden change only with the owner's yes."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -15,6 +19,7 @@
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -145,6 +150,77 @@
   []
   (output-errors/clear!)
   (into (sorted-map-by #(compare (pr-str %1) (pr-str %2))) (concat (tp-layer-cases) (tp-projector-cases))))
+
+(defn- tp-white-as-before [brightness]
+  (let [b (double brightness)] [b b b]))
+
+(defn- tp-line-as-before
+  [[ax ay] [bx by] n colour]
+  (into [[(double ax) (double ay) 0.0 0.0 0.0]]
+        (for [i (range (inc n))]
+          (let [f (/ (double i) n)]
+            (into [(+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))] colour)))))
+
+(defn- tp-content-as-before
+  [brightness]
+  (let [colour (tp-white-as-before brightness)
+        ticks [-0.9 -0.45 0.0 0.45 0.9]
+        lines (concat (for [x ticks] (tp-line-as-before [x -0.9] [x 0.9] 32 colour))
+                      (for [y ticks] (tp-line-as-before [-0.9 y] [0.9 y] 32 colour)))
+        circle (let [r 0.1 n 48]
+                 (into [[r 0.0 0.0 0.0 0.0]]
+                       (for [i (range (inc n))]
+                         (let [a (* 2.0 Math/PI (/ (double i) n))]
+                           (into [(* r (Math/cos a)) (* r (Math/sin a))] colour)))))]
+    (into [] cat (concat lines [circle]))))
+
+(defn- tp-outline-as-before
+  [[x0 y0 x1 y1] steps colour dashes?]
+  (let [corners [[x0 y0] [x1 y0] [x1 y1] [x0 y1] [x0 y0]]]
+    (into [[(double x0) (double y0) 0.0 0.0 0.0]]
+          (for [[[ax ay] [bx by]] (partition 2 1 corners)
+                i (range 1 (inc steps))]
+            (let [f (/ (double i) steps)
+                  c (if (and dashes? (odd? (quot (dec i) 2))) [0.0 0.0 0.0] colour)]
+              (into [(+ ax (* f (- bx ax))) (+ ay (* f (- by ay)))] c))))))
+
+(defn- tp-safety-as-before
+  [s brightness]
+  (let [{:keys [limit blocked]} (safety/normalize s)
+        colour (tp-white-as-before brightness)
+        grow (fn [[x0 y0 x1 y1]] [(- x0 0.01) (- y0 0.01) (+ x1 0.01) (+ y1 0.01)])]
+    (into (tp-outline-as-before limit 36 colour false)
+          cat
+          (for [b blocked] (tp-outline-as-before (grow b) 36 colour true)))))
+
+(defn- tp-bits-of-vectors
+  [points]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) points))
+
+(deftest layers-as-the-vector-builder-drew-them-test
+  (doseq [b tp-brightnesses
+          :let [c (test-pattern/clamp-brightness b)]]
+    (testing (str "content at " b)
+      (let [now (test-pattern/content-layer c)]
+        (is (frame/frame? now))
+        (is (= (tp-bits-of-vectors (tp-content-as-before c)) (tp-bits-of-vectors (frame/->vectors now))))))
+    (doseq [[zk zone] (sort-by key tp-zones)
+            :when (not= :unreadable zk)]
+      (testing (str "safety layer of " zk " at " b)
+        (let [now (test-pattern/safety-layer zone c)]
+          (is (frame/frame? now))
+          (is (= (tp-bits-of-vectors (tp-safety-as-before zone c)) (tp-bits-of-vectors (frame/->vectors now)))))))))
+
+(deftest projector-frame-as-drawn-from-the-vector-builder-test
+  (let [now (tp-cases)
+        before (with-redefs [test-pattern/content-layer (comp frame/from-vectors tp-content-as-before)
+                             test-pattern/safety-layer (comp frame/from-vectors tp-safety-as-before)]
+                 (tp-cases))]
+    (is (< 1000 (count now)))
+    (is (= (set (keys before)) (set (keys now))) "the same cases")
+    (doseq [[k v] before]
+      (testing (pr-str k)
+        (is (= v (get now k)) "draws otherwise than from the vector builder's layers")))))
 
 (defn record-test-pattern-golden!
   "Write test_pattern_pin.edn from today's test pattern: only with the
