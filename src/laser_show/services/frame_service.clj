@@ -9,6 +9,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.types :as t]
             [laser-show.animation.show-time :as show-time]
@@ -224,6 +225,14 @@
     effects
     (filterv #(model/active-at? % current-beats) effects)))
 
+(defn- any-points? [f]
+  (pos? (frame/n f)))
+
+(defn- clamp-xy [f]
+  (if (frame/frame? f)
+    (effects/run-kernel f effects/clamp-xy-kernel :xy)
+    (mapv t/clamp-point-xy f)))
+
 (defn- apply-item-effects
   [frame item timing-ctx memo cell zone]
   (let [item-effects (active-effects (:effects item []) (playback/window-beats timing-ctx))]
@@ -264,7 +273,7 @@
             {}
             (if-let [frame (render-preset item timing-ctx)]
               (let [frame-with-fx (apply-item-effects frame item timing-ctx chain-memo cell target)]
-                (if (seq frame-with-fx)
+                (if (any-points? frame-with-fx)
                   {target frame-with-fx}
                   {}))
               {})))
@@ -280,7 +289,7 @@
           (reduce-kv
            (fn [acc zone-id sub-frame]
              (let [processed-frame (apply-item-effects sub-frame item timing-ctx chain-memo cell zone-id)]
-               (if (seq processed-frame)
+               (if (any-points? processed-frame)
                  (assoc acc zone-id processed-frame)
                  acc)))
            {}
@@ -293,7 +302,7 @@
   (let [done (java.util.IdentityHashMap.)]
     (reduce-kv
      (fn [acc zone-id zone-frame]
-       (if (seq zone-frame)
+       (if (any-points? zone-frame)
          (assoc acc zone-id (if (.containsKey done zone-frame)
                               (.get done zone-frame)
                               (let [out (f zone-frame)]
@@ -305,9 +314,9 @@
 
 (defn- without-empty
   [frames-by-key]
-  (if (reduce-kv (fn [_ _ frame] (if (seq frame) true (reduced false))) true frames-by-key)
+  (if (reduce-kv (fn [_ _ frame] (if (any-points? frame) true (reduced false))) true frames-by-key)
     frames-by-key
-    (into {} (filter (comp seq val)) frames-by-key)))
+    (into {} (filter (comp any-points? val)) frames-by-key)))
 
 (defn apply-global-effects-once
   "This cue's pictures without its empty ones, each distinct picture through
@@ -327,7 +336,7 @@
              (if (seq (:effects track))
                (reduce-kv (fn [acc zone-id frame]
                             (let [f (apply-item-effects frame track timing-ctx nil nil nil)]
-                              (if (seq f) (assoc acc zone-id f) acc)))
+                              (if (any-points? f) (assoc acc zone-id f) acc)))
                           {} inner)
                inner)))
          tracks)))
@@ -519,7 +528,7 @@
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
-       @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
+       @needs-xy-clamp? (map-frames-once clamp-xy)
        (or item-points? ts)
        (with-meta (cond-> {}
                     item-points? (assoc :item-points (reduce zone-remap/rekey-item-points

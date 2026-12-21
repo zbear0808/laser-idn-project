@@ -5,6 +5,8 @@
    golden. The rig: Lasers 1-4 (4 off) and Crowd (excluded from All)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [laser-show.animation.frame :as frame]
+            [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.compose :as compose]
@@ -79,8 +81,19 @@
    rounds to the same step). nil for no frame."
   [frame]
   (when frame
-    {:points (count frame)
-     :hash (hash (mapv #(mapv step %) frame))}))
+    {:points (frame/n frame)
+     :hash (hash (mapv #(mapv step %) (frame/->vectors frame)))}))
+
+(defn with-packed-presets
+  "(f) with every preset's frame made a Frame (frame/from-vectors), as a
+   packed producer draws it: the render, joins, fit guard and preview then
+   run on Frames."
+  [f]
+  (let [with-params presets/generate-frame-with-params
+        plain presets/generate-frame]
+    (with-redefs [presets/generate-frame-with-params (fn [id params ctx] (frame/from-vectors (with-params id params ctx)))
+                  presets/generate-frame (fn [id ctx] (frame/from-vectors (plain id ctx)))]
+      (f))))
 
 (defn- lasers
   [snapshot]
@@ -93,7 +106,7 @@
 (defn- preview-cells
   [state snapshot]
   (let [p (some-> (:preview snapshot) deref)]
-    (mapv #(not-empty (preview/cell-points p %)) (get-in state [:config :preview :grid-cells]))))
+    (mapv #(let [f (preview/cell-points p %)] (when (pos? (frame/n f)) f)) (get-in state [:config :preview :grid-cells]))))
 
 (defn golden-frames
   "One tick as the golden holds it before digest: {:lasers {pid {:frame
