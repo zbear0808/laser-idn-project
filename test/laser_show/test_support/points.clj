@@ -1,7 +1,8 @@
 (ns laser-show.test-support.points
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
    compared and scaled, a lit circle, and an effect run over a frame."
-  (:require [laser-show.animation.effects :as effects])
+  (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame])
   (:import [laser_show.animation.kernel PointKernel]))
 
 (defn finite-point?
@@ -23,7 +24,7 @@
   [a b]
   (apply max 0.0 (for [[pos zones] a
                        [zone frame] zones
-                       [p q] (map vector frame (get-in b [pos zone]))
+                       [p q] (map vector (frame/->vectors frame) (frame/->vectors (get-in b [pos zone])))
                        i (range 5)]
                    (Math/abs (- (double (p i)) (double (q i)))))))
 
@@ -38,7 +39,7 @@
                                                   (if rgb?
                                                     [x y (* k cr) (* k cg) (* k cb)]
                                                     [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
-                                                frame)))))))
+                                                (frame/->vectors frame))))))))
 
 (defn snapshot-brightness
   "The sum of every point's r, g and b over the zone frames of a show-clock
@@ -46,7 +47,7 @@
   [snapshot]
   (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot)
                       [_ frame] zone-frames
-                      [_ _ r g b] frame]
+                      [_ _ r g b] (frame/->vectors frame)]
                   (+ r g b))))
 
 (defn run-factory
