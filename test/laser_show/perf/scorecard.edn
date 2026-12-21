@@ -33,7 +33,9 @@
 ;; arrays) rose, each noted at its line. Packed-frame frame-ops
 ;; (2026-12-21): the builder's add and addPoints box nothing (each boxed
 ;; its new length as it returned), which lowered projector-frame-blocked,
-;; projector-frame-limit, ilda-decode and text-scroll, on macOS arm64 alone.
+;; projector-frame-limit, ilda-decode and text-scroll, on macOS arm64 alone;
+;; Reveal and Clip read the Frame's array and build through frame/builder,
+;; which lowered reveal and clip below their vector-era counts.
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
@@ -46,16 +48,17 @@
                   ;; Sine's Max (space-time-modulation S1-S3): counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
                   ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
-                  ;; reveal and clip are frame-ops over vectors behind
-                  ;; effects/on-vectors, so each call reads the Frame as
-                  ;; vectors and packs the result (200,682 -> 445,906;
-                  ;; clip 90,522 -> 335,498) until they read the array
-                  :reveal 445906
+                  ;; reveal and clip read the Frame as vectors and packed the
+                  ;; result (200,682 -> 445,906; clip 90,522 -> 335,498).
+                  ;; Lowered when they read the array (packed-frame
+                  ;; frame-ops, 2026-12-21, macOS arm64): reveal 445,906 ->
+                  ;; 53,234, clip 335,498 -> 44,250
+                  :reveal 53234
                   :chain-spread 143922
                   :chain-knob 44626
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
-                  :clip 335498
+                  :clip 44250
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
