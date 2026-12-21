@@ -121,7 +121,7 @@
     (let [cues (two-cues)
           {:keys [points]} (frame-service/preview-data cues)
           [a b] (map #(frames/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
-      (is (vector? points))
+      (is (= (frame/frame? a) (frame/frame? points)) "the cues' frames' kind")
       (is (= (frames/concatenate-frames [a b]) points))))
   (testing "one join over every cue's zones is each cue's join, joined: a cue of two zones, one empty, one of nothing"
     (let [[c1 c2] (two-cues)
