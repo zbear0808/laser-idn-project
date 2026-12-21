@@ -434,7 +434,7 @@
 (def ^:private blank-lit-kernel
   (reify PointKernel
     (run [_ a base _]
-      (when-not (k/dark? a base)
+      (when-not (frame/dark-at? a base)
         (k/set-rgb! a base 0.0 0.0 0.0)))))
 
 (defn- reveal-op
