@@ -42,12 +42,13 @@
   [r k & {:keys [rgb?]}]
   (let [clamp #(max -1.0 (min 1.0 (double %)))]
     (update-vals r (fn [zones]
-                     (update-vals zones (fn [frame]
-                                          (mapv (fn [[x y cr cg cb]]
-                                                  (if rgb?
-                                                    [x y (* k cr) (* k cg) (* k cb)]
-                                                    [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
-                                                (frame/->vectors frame))))))))
+                     (update-vals zones (fn [f]
+                                          (frame/from-vectors
+                                           (mapv (fn [[x y cr cg cb]]
+                                                   (if rgb?
+                                                     [x y (* k cr) (* k cg) (* k cb)]
+                                                     [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
+                                                 (frame/->vectors f)))))))))
 
 (defn snapshot-brightness
   "The sum of every point's r, g and b over the zone frames of a show-clock
@@ -66,10 +67,9 @@
    (frame/->vectors (effects/apply-effect-chain (frame/from-vectors points) chain ctx))))
 
 (defn run-factory
-  "frame, a Frame, through what effect-def's factory makes of params (as
-   they are) at ctx's :time-ms and :bpm, in frame context frame-ctx: the
-   frame itself for nothing, its kernel run over the frame, or its frame-op
-   applied."
+  "Frame frame through what effect-def's factory makes of params (as they are)
+   at ctx's :time-ms and :bpm in frame context frame-ctx: frame itself for
+   nothing, its kernel run over it, or its frame-op applied."
   [effect-def params frame ctx frame-ctx]
   (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
         made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]

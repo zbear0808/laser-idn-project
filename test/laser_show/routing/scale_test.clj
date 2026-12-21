@@ -3,6 +3,7 @@
    3, 8, 24 and 100, and on a 100-laser rig each shared group reaches its
    lasers whole. ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -17,8 +18,8 @@
 (defn- whole [ks] (mapv (fn [k] [(rigs/pid k) nil nil]) ks))
 
 (defn- circle [n color]
-  (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] (into [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a))] color)))
-        (range n)))
+  (frame/from-vectors (map (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] (into [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a))] color)))
+                           (range n))))
 
 (def ^:private A (circle 33 [0.0 0.0 1.0]))
 (def ^:private B (circle 20 [1.0 0.0 0.0]))
@@ -62,7 +63,7 @@
 (defn- pick [^java.util.Random rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- random-frame [^java.util.Random rng]
-  (vec (repeatedly (inc (.nextInt rng 12))
+  (frame/from-vectors (repeatedly (inc (.nextInt rng 12))
                    #(into [(- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0)]
                           (if (< (.nextDouble rng) 0.8) (pick rng [[1.0 0.0 0.0] [0.0 1.0 0.0] [0.0 0.0 1.0]]) [0.0 0.0 0.0])))))
 

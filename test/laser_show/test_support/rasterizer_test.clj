@@ -9,9 +9,9 @@
 (def ^:private black (unchecked-int 0xFF000000))
 
 (defn- drawn
-  [w h frame]
+  [w h points]
   (let [c (rasterizer/canvas w h)]
-    (rasterizer/draw! c frame)
+    (rasterizer/draw! c (frame/from-vectors points))
     c))
 
 (defn- pixel
@@ -37,7 +37,7 @@
     (is (= BufferedImage/TYPE_INT_ARGB (.getType image)))
     (is (= [8 4] [(.getWidth image) (.getHeight image)]))
     (is (= 32 (alength pixels)))
-    (rasterizer/draw! c [[0.0 0.0 1.0 1.0 1.0]])
+    (rasterizer/draw! c (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]]))
     (is (some #(not= black %) (vec pixels)) "draw! writes the image's own buffer, which :pixels is")
     (is (identical? c (rasterizer/draw! c [])) "draw! returns the canvas")
     (is (all-black? c) "and clears it to opaque black first")))
@@ -74,8 +74,7 @@
 
 (deftest non-finite-points-are-skipped-test
   (let [lone (pixels (drawn 4 4 [[0 0 1 1 1]]))]
-    (doseq [bad [[##NaN 0 1 1 1] [0 ##Inf 1 1 1] [0.5 0.5 ##NaN 1 1] [0.5 0.5 1 1 ##-Inf]
-                 [0.5 0.5 "1" 1 1] [0.5 0.5 nil 1 1] [0.5 0.5 1 1] []]]
+    (doseq [bad [[##NaN 0 1 1 1] [0 ##Inf 1 1 1] [0.5 0.5 ##NaN 1 1] [0.5 0.5 1 1 ##-Inf]]]
       (is (= lone (pixels (drawn 4 4 [bad [0 0 1 1 1]])))
           (str (pr-str bad) " before a lit point: only that point's dot"))
       (is (= lone (pixels (drawn 4 4 [[0 0 1 1 1] bad])))
@@ -106,13 +105,3 @@
     (let [v (.getRGB img 64 8)]
       (is (> 32 (bit-and (bit-shift-right v 16) 0xff)) "on black"))
     (is (> (alength bytes) (alength ^bytes (rasterizer/jpeg c 0.1))) "lower quality, fewer bytes")))
-
-(deftest a-frame-draws-as-its-vectors-test
-  (let [rng (java.util.Random. 20261221)]
-    (dotimes [_ 40]
-      (let [points (vec (repeatedly (.nextInt rng 30)
-                                    #(vector (- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0)
-                                             (if (.nextBoolean rng) 0.0 (.nextDouble rng)) (.nextDouble rng)
-                                             (if (zero? (.nextInt rng 9)) ##NaN (* 1.5 (.nextDouble rng))))))]
-        (is (= (pixels (drawn 16 12 points)) (pixels (drawn 16 12 (frame/from-vectors points))))
-            (pr-str points))))))

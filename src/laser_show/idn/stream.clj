@@ -276,10 +276,9 @@
         (frame/take frame max-points)))))
 
 (defn write-message!
-  "Clear buf and write frame's IDN-Stream message from offset as enc lays it
-   out, frame a Frame or [], with the channel configuration (close? its
-   close flag) when include-config?; buf's position ends after it, points
-   past one message cut."
+  "Clear buf and write frame's (a Frame or []) IDN-Stream message from offset as
+   enc lays it out, with the channel configuration (close? its close flag) when
+   include-config?; buf's position ends after it, points past one message cut."
   [^ByteBuffer buf ^Encoder enc frame offset timestamp-us duration-us include-config? close? single-scan?]
   (let [points (limit-points frame (max-samples enc include-config?))
         total-size (+ (if include-config? (.-configured-overhead enc) (.-plain-overhead enc))
@@ -310,11 +309,9 @@
     result))
 
 (defn frame->packet-with-config
-  "The IDN-Stream message bytes for frame, a Frame or a vector of [x y r g b]
-   points it packs (frame/from-vectors), with its channel configuration;
-   buf is cleared and written, points past one message cut. channel-id 0-63,
-   times in µs. For tests and the REPL. Options: :service-id :service-mode
-   :output-config :close? :single-scan?"
+  "For tests and the REPL: the IDN-Stream message bytes, with its configuration,
+   for frame (a Frame, or [x y r g b] vectors it packs with frame/from-vectors)
+   into buf, cut to one message. Options: :service-id :service-mode :output-config :close? :single-scan?"
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [service-id service-mode output-config close? single-scan?]
                                                                 :or {service-id DEFAULT_SERVICE_ID
                                                                      service-mode SERVICE_MODE_GRAPHIC_DISCRETE

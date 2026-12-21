@@ -4,6 +4,7 @@
    the cell); cue-sheet! sheets a fixture cue as rendered, sent and calibrated,
    writing no event, state, show time or tick."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -65,13 +66,13 @@
 (def ^:private small {:cell 40 :label-width 50})
 
 (def ^:private red-line
-  [[-0.5 0.0 1.0 0.0 0.0] [3.0 0.0 1.0 0.0 0.0]])
+  (frame/from-vectors [[-0.5 0.0 1.0 0.0 0.0] [3.0 0.0 1.0 0.0 0.0]]))
 
 (def ^:private travel
-  [[-0.5 0.5 1.0 0.0 0.0] [-0.5 -0.5 0.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
+  (frame/from-vectors [[-0.5 0.5 1.0 0.0 0.0] [-0.5 -0.5 0.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]))
 
 (def ^:private green-to-red
-  [[-0.5 -0.5 0.0 1.0 0.0] [0.5 -0.5 1.0 0.0 0.0]])
+  (frame/from-vectors [[-0.5 -0.5 0.0 1.0 0.0] [0.5 -0.5 1.0 0.0 0.0]]))
 
 (deftest sheet-draws-each-frame-in-its-cell-test
   (let [path (temp-png "sheet")

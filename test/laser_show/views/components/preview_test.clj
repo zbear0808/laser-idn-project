@@ -1,6 +1,7 @@
 (ns laser-show.views.components.preview-test
   "Unit tests for preview.clj helper functions."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.frame :as frame]
             [clojure.test :refer [deftest testing is]]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
@@ -38,8 +39,8 @@
     (is (= "" (preview/frame-stats-label {})))))
 
 (deftest thumbnail-freshness-boundary-test
-  (let [a [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
-        dark [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]]
+  (let [a (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+        dark (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])
         returned (fn [frame at-ns & {:keys [source] :or {source :normal}}]
                    {:run-token 1 :session-token 2 :knowledge :returned
                     :last-ok {:frame frame :at-ns at-ns :source source}})

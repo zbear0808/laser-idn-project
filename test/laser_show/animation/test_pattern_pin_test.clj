@@ -1,16 +1,9 @@
 (ns laser-show.animation.test-pattern-pin-test
-  "The test pattern as recorded in test_pattern_pin.edn, bit for bit: its
-   content and safety layers at every brightness the clamp can give (its
-   min-brightness and max-brightness edges and a float step either side),
-   and projector-frame's test pattern in each mode (calibrating, Identify's
-   lit and dark flash, E-STOP), calibration chain and safety zone, with the
-   brightness read from state through engine-inputs' clamp. Each case is
-   its point count, the hash of its points' Double/doubleToLongBits, its
-   metadata and what it reported.
-
-   This is a safety test (AGENTS.md, Safety Stage): when it fails, fix the
-   code or stop and report. Its cases and its golden change only with the
-   owner's yes."
+  "The test pattern as test_pattern_pin.edn recorded it, bit for bit: its layers at
+   every brightness the clamp gives (its edges and a float step either side), and
+   projector-frame's pattern in each mode, calibration chain and safety zone, the
+   brightness read through engine-inputs' clamp. A safety test: when it fails, fix
+   the code or stop and report; its cases and golden change only with the owner's yes."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
