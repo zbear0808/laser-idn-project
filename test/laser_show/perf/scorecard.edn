@@ -44,8 +44,11 @@
 ;; commit.
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
- :bytes-per-call {:chain-1fx 42634
-                  :chain-4fx 45802
+ :bytes-per-call {;; Lowered 2026-12-21 (macOS arm64) by sharing the base
+                  ;; context per timing context, as mod-ctx is (-104 a
+                  ;; chain run; chain-spread 143,922 -> 141,626)
+                  :chain-1fx 42506
+                  :chain-4fx 45674
                   ;; Reveal at End 0.5, Spread on two waves, and a knob in a
                   ;; Sine's Max (space-time-modulation S1-S3): counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
@@ -55,12 +58,12 @@
                   ;; Lowered when they read the array (packed-frame
                   ;; frame-ops, 2026-12-21, macOS arm64): reveal 445,906 ->
                   ;; 53,234, clip 335,498 -> 44,250
-                  :reveal 53234
-                  :chain-spread 143922
-                  :chain-knob 44626
+                  :reveal 53106
+                  :chain-spread 141626
+                  :chain-knob 44498
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
-                  :clip 44250
+                  :clip 44090
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
@@ -69,11 +72,11 @@
                   ;; passes points through, and clamp-point-xy boxes nothing)
                   ;; Packed-frame P2 (2026-12-20): the default chain at rest hands
                   ;; back its frame (9,794 -> 3,914)
-                  :calibration 3914
+                  :calibration 3874
                   ;; Scale 1, Rotation 0 and Intensity 1 over 1,000 points
                   ;; (packed-frame P2): counted on macOS arm64 only,
                   ;; 2026-12-20, after the commit that adds the metric
-                  :chain-3fx-identity 2394
+                  :chain-3fx-identity 2354
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
                   ;; Lowered by packed-frame P6 (2026-12-21, macOS arm64): the

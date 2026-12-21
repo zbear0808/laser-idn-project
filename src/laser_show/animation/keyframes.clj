@@ -182,7 +182,8 @@
     (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes
-  "[before after], the keyframes around phase in sorted-keyframes, wrapping."
+  "[before after], the keyframes around phase in sorted-keyframes (a
+   vector), wrapping."
   [sorted-keyframes phase]
   (let [n (count sorted-keyframes)]
     (cond
@@ -195,7 +196,7 @@
           (let [before-idx (if (zero? (long after-idx)) (dec n) (dec (long after-idx)))]
             [(nth sorted-keyframes before-idx)
              (nth sorted-keyframes after-idx)])
-          [(last sorted-keyframes) (first sorted-keyframes)])))))
+          [(peek sorted-keyframes) (first sorted-keyframes)])))))
 
 (defn calculate-interp-factor
   "The factor t in 0..1 of phase between before's and after's positions,
@@ -213,7 +214,8 @@
 
 (defn find-surrounding-keyframes-clamped
  "[before after], the keyframes around position, clamped to the first and
-  last without wrapping: for spatial keyframes."
+  last of sorted-keyframes (a vector) without wrapping: for spatial
+  keyframes."
  [sorted-keyframes ^double position]
  (let [n (count sorted-keyframes)]
    (cond
@@ -223,15 +225,15 @@
      (<= position (double (:position (first sorted-keyframes))))
      [(first sorted-keyframes) (first sorted-keyframes)]
      
-     (>= position (double (:position (last sorted-keyframes))))
-     [(last sorted-keyframes) (last sorted-keyframes)]
+     (>= position (double (:position (peek sorted-keyframes))))
+     [(peek sorted-keyframes) (peek sorted-keyframes)]
      
      :else
      (let [after-idx (u/index-where #(> (double (:position %)) position) sorted-keyframes)]
        (if after-idx
          [(nth sorted-keyframes (dec (long after-idx)))
           (nth sorted-keyframes after-idx)]
-         [(last sorted-keyframes) (last sorted-keyframes)])))))
+         [(peek sorted-keyframes) (peek sorted-keyframes)])))))
 
 (defn eval-keyframe
   "The params map interpolated between config's keyframes at the context's
