@@ -14,9 +14,11 @@
    allowed the light switches only while the beam stands still (edge-dwell).
    The default zone changes nothing: the frame comes back identical?."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t])
   (:import [clojure.lang RT]
-           [java.util Iterator]))
+           [java.util Arrays Iterator]
+           [laser_show.animation.frame Builder Frame]))
 
 (def default-safety
   "The zone that changes nothing: the whole range, nothing blocked."
@@ -183,21 +185,25 @@
           (recur (inc i) o)))
       o)))
 
+(defmacro ^:private parts-of
+  [z w px py qx qy]
+  `(let [px# (double ~px) py# (double ~py)
+         qx# (double ~qx) qy# (double ~qy)
+         dx# (- qx# px#) dy# (- qy# py#)]
+     (if (and (< (Math/abs dx#) eps) (< (Math/abs dy#) eps))
+       (if (z-inside? ~z qx# qy#)
+         (do (aset ~w a-at 0.0) (aset ~w (inc a-at) 1.0) 1)
+         0)
+       (do (aset ~w 0 px#) (aset ~w 1 py#) (aset ~w 2 dx#) (aset ~w 3 dy#)
+           (if (zero? (clip! ~z 0 ~w))
+             0
+             (do (aset ~w a-at (aget ~w 4))
+                 (aset ~w (inc a-at) (aget ~w 5))
+                 (drop-short! ~w (cut-blocked! ~z ~w))))))))
+
 (defn- parts!
   ^long [^doubles z ^doubles w p q]
-  (let [px (double (p t/X)) py (double (p t/Y))
-        qx (double (q t/X)) qy (double (q t/Y))
-        dx (- qx px) dy (- qy py)]
-    (if (and (< (Math/abs dx) eps) (< (Math/abs dy) eps))
-      (if (z-inside? z qx qy)
-        (do (aset w a-at 0.0) (aset w (inc a-at) 1.0) 1)
-        0)
-      (do (aset w 0 px) (aset w 1 py) (aset w 2 dx) (aset w 3 dy)
-          (if (zero? (clip! z 0 w))
-            0
-            (do (aset w a-at (aget w 4))
-                (aset w (inc a-at) (aget w 5))
-                (drop-short! w (cut-blocked! z w))))))))
+  (parts-of z w (p t/X) (p t/Y) (q t/X) (q t/Y)))
 
 (defn intervals
   "The parts [[t0 t1] …] of the move p→q (t from 0 to 1) that are allowed:
@@ -333,21 +339,180 @@
             false))
         true))))
 
+
+(defn- add-dark!
+  [^Builder b ^doubles z ^double x ^double y]
+  (.add b (Math/max (aget z 0) (Math/min (aget z 2) x))
+        (Math/max (aget z 1) (Math/min (aget z 3) y))
+        0.0 0.0 0.0))
+
+(defn- packed-inside?
+  [^doubles z ^Frame f]
+  (let [^doubles a (.-a f)
+        cnt (.-n f)]
+    (loop [i 0]
+      (if (< i cnt)
+        (let [at (* 5 i)]
+          (if (and (frame/finite-at? a at) (in-rect? z 0 (aget a at) (aget a (+ at 1))))
+            (recur (inc i))
+            false))
+        true))))
+
+(defmacro ^:private cut-packed!
+  [z w b a from qa n]
+  `(let [z# ~z w# ~w b# ~b a# ~a from# (long ~from) qa# (long ~qa) n# (long ~n)
+         px# (aget a# from#) py# (aget a# (+ from# 1))
+         qx# (aget a# qa#) qy# (aget a# (+ qa# 1))
+         r# (aget a# (+ qa# 2)) g# (aget a# (+ qa# 3)) bl# (aget a# (+ qa# 4))]
+     (dotimes [k# n#]
+       (let [t0# (aget w# (+ a-at (* 2 k#)))
+             t1# (aget w# (+ a-at (* 2 k#) 1))]
+         (when (> t0# 0.0)
+           (add-dark! b# z# (+ px# (* t0# (- qx# px#))) (+ py# (* t0# (- qy# py#)))))
+         (if (== 1.0 t1#)
+           (.add b# qx# qy# r# g# bl#)
+           (.add b# (Math/max (aget z# 0) (Math/min (aget z# 2) (+ px# (* t1# (- qx# px#)))))
+                 (Math/max (aget z# 1) (Math/min (aget z# 3) (+ py# (* t1# (- qy# py#)))))
+                 r# g# bl#))))
+     (when (or (zero? n#) (< (aget w# (+ a-at (* 2 (dec n#)) 1)) 1.0))
+       (add-dark! b# z# qx# qy#))))
+
+(defn- clip-packed
+  [^doubles z ^doubles w ^Frame f ^Builder b]
+  (let [^doubles a (.-a f)
+        cnt (.-n f)]
+    (loop [i 0 pa -1]
+      (if (< i cnt)
+        (let [qa (* 5 i)
+              qx (aget a qa)
+              qy (aget a (+ qa 1))]
+          (cond
+            (not (frame/finite-at? a qa)) (recur (inc i) pa)
+
+            (frame/dark-at? a qa)
+            (do (if (in-rect? z 0 qx qy) (.addPoints b f i (inc i)) (add-dark! b z qx qy))
+                (recur (inc i) qa))
+
+            :else
+            (let [from (if (neg? pa) qa pa)
+                  n (parts-of z w (aget a from) (aget a (+ from 1)) qx qy)]
+              (if (full? w n) (.addPoints b f i (inc i)) (cut-packed! z w b a from qa n))
+              (recur (inc i) qa))))
+        (.build b)))))
+
+(definterface HeldOut
+  (^void room [^long k])
+  (^void put [^double x ^double y ^double r ^double g ^double b])
+  (^void putDark [^double x ^double y ^long k])
+  (^void endStretch [boundary]))
+
+(deftype HoldSink [^doubles z ^doubles w
+                   ^:unsynchronized-mutable ^doubles a
+                   ^:unsynchronized-mutable ^long at
+                   ^:unsynchronized-mutable lit
+                   ^:unsynchronized-mutable stretch
+                   ^:unsynchronized-mutable held
+                   ^:unsynchronized-mutable ^long sp
+                   ^:unsynchronized-mutable ^double bx
+                   ^:unsynchronized-mutable ^double by
+                   ^:unsynchronized-mutable ^double px
+                   ^:unsynchronized-mutable ^double py]
+  HeldOut
+  (room [_ k]
+    (let [need (+ at (* 5 k))]
+      (when (> need (alength a))
+        (set! a (Arrays/copyOf a (int (max need (* 2 (alength a)))))))
+      nil))
+  (put [this x y r g b]
+    (.room this 1)
+    (aset a at x)
+    (aset a (+ at 1) y)
+    (aset a (+ at 2) r)
+    (aset a (+ at 3) g)
+    (aset a (+ at 4) b)
+    (set! at (+ at 5))
+    nil)
+  (putDark [this x y k]
+    (dotimes [_ k]
+      (.put this x y 0.0 0.0 0.0)))
+  (endStretch [this boundary]
+    (when (or boundary held)
+      (when lit
+        (let [k (* 5 edge-dwell)]
+          (.room this edge-dwell)
+          (System/arraycopy a sp a (+ sp k) (- at sp))
+          (set! at (+ at k))
+          (dotimes [j edge-dwell]
+            (let [d (+ sp (* 5 j))]
+              (aset a d bx)
+              (aset a (+ d 1) by)
+              (aset a (+ d 2) 0.0)
+              (aset a (+ d 3) 0.0)
+              (aset a (+ d 4) 0.0)))))
+      (.putDark this px py edge-dwell))
+    (set! stretch false)
+    nil)
+  Builder
+  (add [this x y r g b]
+    (if (t/blanked-rgb? r g b)
+      (do (cond
+            (not stretch) (do (set! stretch true)
+                              (set! sp at)
+                              (set! held (and lit (not (full? w (parts-of z w bx by x y))))))
+            (not held) (set! held (not (full? w (parts-of z w px py x y)))))
+          (.put this x y r g b)
+          (set! px x)
+          (set! py y))
+      (do (cond
+            stretch (.endStretch this (not lit))
+            (not lit) (.putDark this x y (inc edge-dwell)))
+          (.put this x y r g b)
+          (set! lit true)
+          (set! bx x)
+          (set! by y)))
+    nil)
+  (addClamped [this x y r g b]
+    (.add this (t/clamp-coord x) (t/clamp-coord y) r g b))
+  (addPoints [this f from to]
+    (let [^doubles fa (.-a ^Frame f)]
+      (loop [i from]
+        (when (< i to)
+          (let [k (* 5 i)]
+            (.add this (aget fa k) (aget fa (+ k 1)) (aget fa (+ k 2)) (aget fa (+ k 3)) (aget fa (+ k 4))))
+          (recur (inc i))))))
+  (build [this]
+    (when lit
+      (if stretch
+        (.endStretch this true)
+        (.putDark this bx by edge-dwell)))
+    (frame/of-doubles a (quot at 5))))
+
+(defn- clip-and-hold
+  [^doubles z ^Frame f]
+  (clip-packed z (scratch z) f
+               (HoldSink. z (scratch z) (double-array (* 5 (+ (.-n f) 16))) 0 false false false 0 0.0 0.0 0.0 0.0)))
+
 (defn apply-safety
   "frame inside zone s: lit moves cut to their allowed parts, every
    point moved into the limit, non-finite points dropped, and with blocked
    areas the light switched only where the beam stands still. The default
    zone, or a frame that is already wholly inside a zone with no blocked
-   areas, comes back as it is (identical?)."
+   areas, comes back as it is (identical?). A Frame gives a Frame, or []
+   for no point."
   [s frame]
   (let [{:keys [limit blocked] :as zone} (normalize s)]
     (if (and (= (:limit default-safety) limit) (empty? blocked))
       frame
       (let [z (zone-doubles zone)]
-        (cond
-          (and (empty? blocked) (wholly-inside? z frame)) frame
-          (empty? blocked) (clip-frame z (scratch z) frame)
-          :else (let [w (scratch z)] (hold-dark-jumps z w (clip-frame z w frame))))))))
+        (if (frame/frame? frame)
+          (cond
+            (and (empty? blocked) (packed-inside? z frame)) frame
+            (empty? blocked) (clip-packed z (scratch z) frame (frame/builder (+ (frame/n frame) 8)))
+            :else (clip-and-hold z frame))
+          (cond
+            (and (empty? blocked) (wholly-inside? z frame)) frame
+            (empty? blocked) (clip-frame z (scratch z) frame)
+            :else (let [w (scratch z)] (hold-dark-jumps z w (clip-frame z w frame)))))))))
 
 (defn- contains-rect? [[ox0 oy0 ox1 oy1] [ix0 iy0 ix1 iy1]]
   (let [e 1e-9]

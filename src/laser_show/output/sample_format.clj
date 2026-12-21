@@ -4,6 +4,7 @@
    …]}, and frames are encoded into a java.nio.ByteBuffer, clamped, scaled
    and rounded half away from zero. encode-points! allocates nothing per point."
   (:require [clojure.string :as str]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t])
   (:import [java.nio BufferOverflowException ByteBuffer]))
 
@@ -139,17 +140,18 @@
         ^doubles scales (:scales compiled)
         little (if (:little? compiled) 1 0)
         n-fields (alength sources)
-        n (max 0 (- end start))]
+        n (max 0 (- end start))
+        a (double-array 5)]
     (when (< (.remaining buf) (* n (long (:bytes-per-point compiled))))
       (throw (BufferOverflowException.)))
     (loop [i start]
       (when (< i end)
-        (let [point (nth frame i)
-              x (double (nth point t/X))
-              y (double (nth point t/Y))
-              r (double (nth point t/R))
-              g (double (nth point t/G))
-              b (double (nth point t/B))]
+        (frame/read-point! frame i a)
+        (let [x (aget a 0)
+              y (aget a 1)
+              r (aget a 2)
+              g (aget a 3)
+              b (aget a 4)]
           (loop [j 0]
             (when (< j n-fields)
               (let [scale (aget scales j)
@@ -160,8 +162,8 @@
                         3 (colour-code g scale)
                         4 (colour-code b scale)
                         5 (colour-code (Math/max r (Math/max g b)) scale)
-                        6 (if (t/blanked? point) 1 0)
-                        8 (if (t/blanked? point) 0 1)
+                        6 (if (frame/blanked-at? frame i) 1 0)
+                        8 (if (frame/blanked-at? frame i) 0 1)
                         0)]
                 (put-value! buf v (aget widths j) little)
                 (recur (inc j)))))

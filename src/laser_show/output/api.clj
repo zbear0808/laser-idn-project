@@ -7,7 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
-            [laser-show.animation.types :as t]
+            [laser-show.animation.frame :as frame]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
@@ -15,39 +15,39 @@
 (defn point-count
   "How many points frame has."
   ^long [frame]
-  (count frame))
+  (frame/n frame))
 
 (defn x
   "Point i's x in frame, -1 (left) to 1 (right). Throws an
    IndexOutOfBoundsException for an i outside the frame."
   ^double [frame ^long i]
-  (double (nth (nth frame i) t/X)))
+  (frame/x frame i))
 
 (defn y
   "Point i's y in frame, -1 (down) to 1 (up)."
   ^double [frame ^long i]
-  (double (nth (nth frame i) t/Y)))
+  (frame/y frame i))
 
 (defn r
   "Point i's red in frame, 0 to 1."
   ^double [frame ^long i]
-  (double (nth (nth frame i) t/R)))
+  (frame/r frame i))
 
 (defn g
   "Point i's green in frame, 0 to 1."
   ^double [frame ^long i]
-  (double (nth (nth frame i) t/G)))
+  (frame/g frame i))
 
 (defn b
   "Point i's blue in frame, 0 to 1."
   ^double [frame ^long i]
-  (double (nth (nth frame i) t/B)))
+  (frame/b frame i))
 
 (defn blanked-at?
   "Whether point i of frame is dark: every colour below 1e-6 (a NaN counts
    as dark)."
   [frame ^long i]
-  (t/blanked? (nth frame i)))
+  (frame/blanked-at? frame i))
 
 (defn compile-layout
   "Check a sample layout {:byte-order :fields [[source type] …]} and ready
@@ -88,9 +88,9 @@
   (stream/scan-duration-us n scan-rate))
 
 (defn cut-frame
-  "frame cut to at most n points (C-12): the same vector when it has n or
-   fewer, else its start ending on dark copies of its last kept point, so
-   the beam holds still before it jumps back."
+  "frame cut to at most n points (C-12): the same frame when it has n or
+   fewer, else a frame of its start ending on dark copies of its last kept
+   point, so the beam holds still before it jumps back."
   [frame n]
   (frame-rules/cut-frame frame n))
 

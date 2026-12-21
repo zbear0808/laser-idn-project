@@ -64,7 +64,7 @@
  [:rgb-curves nil] [6 1382153896],
  [:rotation :angle] [84 -1696156169],
  [:rotation :keyframes] [3 1779087955],
- [:rotation nil] [12 -418323351],
+ [:rotation nil] [12 -491223568],
  [:saturation :amount] [42 47880915],
  [:saturation :keyframes] [3 -1684057113],
  [:saturation nil] [6 -575957660],
@@ -101,4 +101,4 @@
  [:translate :keyframes] [3 210815150],
  [:translate :x] [84 -548604001],
  [:translate :y] [84 514029953],
- [:translate nil] [12 -1094232524]}
+ [:translate nil] [12 -491223568]}

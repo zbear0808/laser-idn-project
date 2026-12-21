@@ -5,6 +5,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.multi-engine :as me]
@@ -25,7 +26,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.timeline.playback :as playback]))
+            [laser-show.timeline.playback :as playback])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn setup-test-state
   "Set up test state before each test"
@@ -347,7 +349,7 @@
                             (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
     (let [[engine direct] (tick-and-compare :p)]
-      (is (seq engine))
+      (is (pos? (frame/n engine)))
       (is (= direct engine))))
   (testing "two cues on two zones"
     (state/swap-state! #(-> %
@@ -377,7 +379,7 @@
                             (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :timeline/play :show-id #uuid "00000000-0000-0000-0000-0000000000a0" :from 1.5})
     (let [[engine direct] (tick-and-compare :p)]
-      (is (seq engine))
+      (is (pos? (frame/n engine)))
       (is (= direct engine)))))
 
 (deftest one-laser-draws-left-and-right-halves-test
@@ -391,12 +393,12 @@
           {:auto/keys [left right]} (get-in s [:cues 0 :zone-frames])
           {:keys [L R]} (get-in s [:routing :outputs :p :regions])
           out (#'me/projector-frame :p s)]
-      (is (and (seq left) (seq right)))
+      (is (and (pos? (frame/n left)) (pos? (frame/n right))))
       (is (= (frames/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
           "the circle fitted in the left half, a blanking jump, the wave in the right")
       (is (= (+ (count left) 2 (count right)) (count out)))
-      (is (every? (fn [[x]] (<= -1.0 x 0.5)) (compose/fit-region left L)) "Left is the left 75% of the width")
-      (is (every? (fn [[x]] (<= -0.5 x 1.0)) (compose/fit-region right R)) "Right the right 75%"))))
+      (is (every? (fn [[x]] (<= -1.0 x 0.5)) (frame/->vectors (compose/fit-region left L))) "Left is the left 75% of the width")
+      (is (every? (fn [[x]] (<= -0.5 x 1.0)) (frame/->vectors (compose/fit-region right R))) "Right the right 75%"))))
 
 (deftest stale-snapshot-sends-an-empty-frame-test
   (let [provider (#'me/create-projector-frame-provider :p)
@@ -471,10 +473,11 @@
     (is (zero? @ex-count) "Idle frames should not build exceptions")))
 
 (def ^:private failing-calibration-effects
-  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: corner pin failed" {})))))}
-   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters []
-    :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
+  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base _idx] (throw (ex-info "test: corner pin failed" {})))))}
+   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
 
 (deftest failing-calibration-effect-skips-only-itself-test
   (run! effects/register-effect! failing-calibration-effects)
@@ -646,7 +649,7 @@
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-(defn- lit-points [frame] (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) frame))
+(defn- lit-points [frame] (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) (frame/->vectors frame)))
 
 (deftest test-pattern-shows-with-nothing-playing-test
   (state/swap-state! #(-> %

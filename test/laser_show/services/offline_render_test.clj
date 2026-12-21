@@ -5,6 +5,7 @@
    at a time. That its ticks are the clock's is
    routing.rig-shows-test's (the-contact-sheet-plays-a-cue-as-the-show-clock-does-test)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
@@ -45,8 +46,8 @@
     (let [cut (sent (vec (repeat 70000 lit)))]
       (is (= ilda/max-points (count cut)) "cut to an ILDA frame's 65,535 points")
       (is (t/blanked? (peek cut)) "ending dark"))
-    (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent nil)) "nothing drawn: one blanked point, an ILDA frame's least")
-    (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent [])) "a stage that failed dark: the same")))
+    (is (= [[0.0 0.0 0.0 0.0 0.0]] (frame/->vectors (sent nil))) "nothing drawn: one blanked point, an ILDA frame's least")
+    (is (= [[0.0 0.0 0.0 0.0 0.0]] (frame/->vectors (sent []))) "a stage that failed dark: the same")))
 
 (deftest a-cue-whose-steps-are-saved-huge-renders-test
   (doseq [ts [{:rate 1e300} {:rate -1e300} {:offset 1e19}]]
@@ -77,7 +78,7 @@
   (let [state (export-state)
         data (export-of state {})
         {:keys [frames]} (ilda/index data)
-        points (mapcat #(ilda/decode-frame data %) frames)
+        points (mapcat #(frame/->vectors (ilda/decode-frame data %)) frames)
         [x0 y0 x1 y1] (get-in state [:projectors :p2 :safety :limit])]
     (is (= 30 (count frames)) "2 beats at 120 BPM, at 30 frames a second")
     (is (some (complement t/blanked?) points) "it draws")

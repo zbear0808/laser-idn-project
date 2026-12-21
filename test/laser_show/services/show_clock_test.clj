@@ -9,6 +9,7 @@
             [idn-mock.receiver :as dac]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.test-support.grid :as tg]
             [laser-show.app]
@@ -323,7 +324,7 @@
           (is (= #{"output-streaming-p4"} (into #{} (comp (filter (comp #{:send} first)) (map second)) @(:threads rec)))
               "the recording driver's engine sent on an output-streaming-* thread")
           (is (every? (comp pos? :frames-sent se/get-stats) engines) "every engine sent frames")
-          (is (some seq @(:frames rec)) "the recording driver's engine sent the cue"))
+          (is (some #(pos? (frame/n %)) @(:frames rec)) "the recording driver's engine sent the cue"))
         (finally
           (driver/unregister! :test/recording))))))
 
@@ -342,7 +343,7 @@
           r (get-in @show-time/!runtime [:runs (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0) :run])])]
       (is (true? (:playing? s)))
       (is (= [(tg/ck 0 0)] (map :cell (:cues s))))
-      (is (seq (get-in s [:cues 0 :zone-frames :all])))
+      (is (pos? (frame/n (get-in s [:cues 0 :zone-frames :all]))))
       (is (= (:accumulated-beats r) (get-in s [:projector-ctx :accumulated-beats]))
           "projector effects run at the first cue's timing")
       (is (= 120.0 (get-in s [:projector-ctx :bpm])))
@@ -399,10 +400,10 @@
       (let [s (show-clock/tick! 16666667)
             cells (into {} (for [pid [:p1 :p2]] [pid (get-in @(:preview s) [:projector-frames pid])]))]
         (is (= [] @calls) "nothing composed until asked")
-        (is (seq (:frame @(:p1 cells))) "the preview's cell for Laser L")
+        (is (pos? (frame/n (:frame @(:p1 cells)))) "the preview's cell for Laser L")
         (dotimes [_ 2]
           (doseq [pid [:p1 :p2]]
-            (is (seq (#'me/projector-frame pid s)) (str pid "'s engine, sending and resending the tick"))))
+            (is (pos? (frame/n (#'me/projector-frame pid s))) (str pid "'s engine, sending and resending the tick"))))
         (is (= @(:p2 cells) @(get-in s [:composed :p2])))
         (is (= [:p1 :p2] @calls) "each laser composed once: the preview and both engines share the tick's :composed")
         (testing "a snapshot without :composed works it out, every time"
@@ -548,7 +549,7 @@
     (with-redefs [rig/routing (fn [_] (throw (ex-info "test: resolver failed" {})))]
       (let [s (show-clock/tick! 16666667)]
         (is (identical? good (:routing s)) "the last routing")
-        (is (seq (get-in s [:cues 0 :zone-frames :all])) "and the clock renders on")
+        (is (pos? (frame/n (get-in s [:cues 0 :zone-frames :all]))) "and the clock renders on")
         (is (re-find #"resolver failed" (get-in (output-errors/snapshot) [[:routing] :message])) "reported under [:routing]")))
     (testing "it clears once the resolver works again, and the edit shows"
       (let [s (show-clock/tick! 33333334)]
@@ -570,7 +571,7 @@
                                                             (apply render chain args)))]
       (let [cues (into {} (map (juxt :cell :zone-frames)) (:cues (ticks! 2)))]
         (is (= {} (get cues (tg/ck 1 0))) "the failing cue renders nothing")
-        (is (seq (get-in cues [(tg/ck 0 0) :all])) "the other still renders")
+        (is (pos? (frame/n (get-in cues [(tg/ck 0 0) :all]))) "the other still renders")
         (is (contains? (output-errors/snapshot) [:render (tg/ck 1 0)]))))))
 
 (deftest a-start-forgets-the-runs-that-failed-test
@@ -589,7 +590,7 @@
     (let [s (ticks! 2)
           [a b] (map #(get-in % [:zone-frames :all]) (:cues s))
           zone (get-in @(:preview s) [:ref-frames :all])
-          jump (subvec zone (count a) (+ 2 (count a)))]
+          jump (subvec (frame/->vectors zone) (count a) (+ 2 (count a)))]
       (is (= (+ (count a) 2 (count b)) (count zone)))
       (is (every? (fn [[_ _ r g b]] (= 0.0 r g b)) jump) "dark from the end of one to the start of the next")
       (is (= (frames/concatenate-frames [a b]) zone))
@@ -619,7 +620,7 @@
               second-tick (show-clock/tick! 16666667)]
           (is (= [false false] @seen) "not built when the engines wake")
           (is (not-any? #(realized? (:preview %)) [first-tick second-tick]) "nor after: no mirror builds it")
-          (is (seq (:points @(:preview second-tick))) "forcing it gives the tick's preview"))))))
+          (is (pos? (frame/n (:points @(:preview second-tick)))) "forcing it gives the tick's preview"))))))
 
 (def ^:private status-paths
   [[:backend :timecode] [:backend :streaming :cue-warnings] [:playback :automation]])
@@ -875,7 +876,7 @@
 (defn- punch [lo hi] {:type :envelope :source :hit :min lo :max hi :attack 0.0 :release 1.0 :curve :linear :hold? false})
 
 (defn- width [frame]
-  (let [xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame))]
+  (let [xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame)))]
     (- (apply max xs) (apply min xs))))
 
 (deftest render-context-carries-pulses-test
@@ -1364,7 +1365,7 @@
     (let [lit (ticks! 3 (* 3 16666667))]
       (is (some? (get-in (state/get-raw-state) [:recording :session])) "recording")
       (is (seq (:cues lit)) "the show draws")
-      (is (seq (#'me/projector-frame :p lit)) "and the laser is sent it")
+      (is (pos? (frame/n (#'me/projector-frame :p lit))) "and the laser is sent it")
       (events/event-handler {:event/type :vibe/press :role :blackout})
       (doseq [i (range 6)]
         (let [snapshot (show-clock/tick! (* (+ 6 i) 16666667))]
@@ -1424,7 +1425,7 @@
    :history/gesture-id live-press :interaction/type :drag})
 
 (defn- cue-points [snapshot]
-  (mapv vec (mapcat (comp vals :zone-frames) (:cues snapshot))))
+  (mapv frame/->vectors (mapcat (comp vals :zone-frames) (:cues snapshot))))
 
 (defn- clock-xs [snapshot]
   (keep (fn [[x _ r g b]] (when (pos? (+ (double r) (double g) (double b))) (double x))) (mapcat identity (cue-points snapshot))))
