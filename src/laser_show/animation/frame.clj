@@ -70,6 +70,16 @@
   `(let [a# ~(with-meta a {:tag 'doubles}) at# (long ~at)]
      (t/blanked-rgb? (aget a# (unchecked-add at# 2)) (aget a# (unchecked-add at# 3)) (aget a# (unchecked-add at# 4)))))
 
+(defmacro do-points
+  "Run body for each point index i from from to to (exclusive), with at bound
+   to 5i, where the point's x sits in a Frame's array. A primitive long loop."
+  [[i at from to] & body]
+  `(let [to# (long ~to)]
+     (loop [~i (long ~from)]
+       (when (< ~i to#)
+         (let [~at (* 5 ~i)] ~@body)
+         (recur (unchecked-inc ~i))))))
+
 (defn finite-at?
   "Are x … b of the point at a[at] … a[at+4], a Frame's array, all finite?"
   [^doubles a ^long at]
