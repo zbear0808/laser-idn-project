@@ -1,10 +1,11 @@
 (ns laser-show.animation.abstract-preset-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]))
 
 (defn- abstract-at [params beats]
-  (presets/generate-frame-with-params :abstract params {:effective-beats beats :time-ms 0.0}))
+  (frame/->vectors (presets/generate-frame-with-params :abstract params {:effective-beats beats :time-ms 0.0})))
 
 (defn- abstract-lit [frame]
   (mapv #(subvec % 0 2) (rest frame)))
