@@ -19,6 +19,9 @@
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def initial-runtime
   "The runtime after a reset: no runs, the global clock and the pulse clock
    at 0, no press stamped, no report sent, waiting for the first tick (which
@@ -86,7 +89,7 @@
    often."
   250)
 
-(def report-interval-ms
+(def ^:const report-interval-ms
   "The same report, or status, goes back to app state at most this often
    while app state still differs."
   250.0)
@@ -109,7 +112,7 @@
         request-kinds))
 
 (defn- shift-target [offset timing]
-  (assoc timing :phase-offset-target (+ (double (:phase-offset timing)) offset)))
+  (assoc timing :phase-offset-target (+ (double (:phase-offset timing)) (double offset))))
 
 (defn- apply-request
   [runtime kind request]

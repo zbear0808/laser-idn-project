@@ -27,6 +27,9 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:private grid-color (Color/rgb 40 40 40))
 
 (def ^:private message-color (Color/rgb 80 80 80))
@@ -187,8 +190,8 @@
         age (when (and (int? at-ns) (int? now-ns)) (- (long now-ns) (long at-ns)))
         kind (cond
                (= :off observation) :off
-               (or (not= :returned knowledge) (nil? age) (neg? age)) :unknown
-               (>= age (* RETURN_FRESH_MS 1000000)) :stale
+               (or (not= :returned knowledge) (nil? age) (neg? (long age))) :unknown
+               (>= (long age) (* RETURN_FRESH_MS 1000000)) :stale
                (frame/any-points? frame) :frame
                (= :recovery source) :empty-retry
                :else :empty)]
@@ -345,12 +348,14 @@
   "The px side of each square preview canvas for a cols × rows layout in width × height,
    label-height above each; as if 400×400 before layout."
   [cols rows width height label-height]
-  (let [inner-w (if width (- width (* 2 grid-padding)) 400)
-        inner-h (if height (- height (* 2 grid-padding)) 400)
-        cell-w (/ (- inner-w (* cell-spacing (dec cols))) cols)
-        cell-h (/ (- inner-h (* cell-spacing (dec rows))) rows)]
-    (max 0 (long (Math/floor (double (min (- cell-w (* 2 cell-border))
-                                          (- cell-h label-height (* 2 cell-border)))))))))
+  (let [cols (long cols)
+        rows (long rows)
+        inner-w (if width (- (double width) (* 2 (long grid-padding))) 400.0)
+        inner-h (if height (- (double height) (* 2 (long grid-padding))) 400.0)
+        cell-w (/ (- inner-w (* (long cell-spacing) (dec cols))) cols)
+        cell-h (/ (- inner-h (* (long cell-spacing) (dec rows))) rows)]
+    (max 0 (long (Math/floor (min (- cell-w (* 2 (long cell-border)))
+                                  (- cell-h (long label-height) (* 2 (long cell-border)))))))))
 
 (defn- preview-cell
   [{:keys [fx/context cell-index width height]}]
@@ -367,8 +372,8 @@
         popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
         popup-open? (= popup-open-cell cell-index)
         label-height (if show-labels? zone-label-height 0)
-        canvas-width (- width (* 2 cell-border))
-        canvas-height (- height label-height (* 2 cell-border))]
+        canvas-width (- (long width) (* 2 (long cell-border)))
+        canvas-height (- (long height) (long label-height) (* 2 (long cell-border)))]
     {:fx/type :v-box
      :style (str "-fx-border-color: " zone-color "; -fx-border-width: 2; -fx-background-color: #121212;")
      :children (filterv some?
@@ -409,12 +414,12 @@
                    :alignment :center
                    :children (vec
                               (for [col (range cols)]
-                                (let [idx (+ col (* row cols))]
+                                (let [idx (+ (long col) (* (long row) (long cols)))]
                                   {:fx/type preview-cell
                                    :fx/key idx
                                    :cell-index idx
-                                   :width (+ side (* 2 cell-border))
-                                   :height (+ side label-height (* 2 cell-border))})))}))}))
+                                   :width (+ (long side) (* 2 (long cell-border)))
+                                   :height (+ (long side) (long label-height) (* 2 (long cell-border)))})))}))}))
 
 (defn frame-stats-label
   "Header text for the preview frame stats.

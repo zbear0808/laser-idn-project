@@ -3,6 +3,9 @@
   (:require [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn build-default-modulator
   "A new :active? modulator config of mod-type with its registry defaults,
    its :min and :max from param-spec's when it has them."
