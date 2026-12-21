@@ -122,7 +122,7 @@
 (defn- steps-to
   ^long [^doubles a ^long qa ^double step]
   (if (and (pos? qa)
-           (not (t/blanked-rgb? (aget a (+ qa 2)) (aget a (+ qa 3)) (aget a (+ qa 4))))
+           (not (frame/dark-at? a qa))
            (Double/isFinite (aget a (- qa 5))) (Double/isFinite (aget a (- qa 4)))
            (Double/isFinite (aget a qa)) (Double/isFinite (aget a (inc qa))))
     (segments (- (aget a qa) (aget a (- qa 5))) (- (aget a (inc qa)) (aget a (- qa 4))) step)

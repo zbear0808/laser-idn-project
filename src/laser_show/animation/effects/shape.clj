@@ -14,22 +14,19 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- packed-dark?
-  [^doubles a ^long at]
-  (t/blanked-rgb? (aget a (+ at 2)) (aget a (+ at 3)) (aget a (+ at 4))))
 
 (defn- packed-center
   [^Frame f]
   (let [^doubles a (.-a f)
         n (.-n f)
-        lit-only? (loop [i 0] (and (< i n) (or (not (packed-dark? a (* 5 i))) (recur (inc i)))))
-        first-at (long (loop [i 0] (if (and lit-only? (packed-dark? a (* 5 i))) (recur (inc i)) (* 5 i))))]
+        lit-only? (loop [i 0] (and (< i n) (or (not (frame/dark-at? a (* 5 i))) (recur (inc i)))))
+        first-at (long (loop [i 0] (if (and lit-only? (frame/dark-at? a (* 5 i))) (recur (inc i)) (* 5 i))))]
     (loop [at (+ first-at 5)
            min-x (aget a first-at) max-x min-x
            min-y (aget a (inc first-at)) max-y min-y]
       (cond
         (>= at (* 5 n)) [(* 0.5 (+ min-x max-x)) (* 0.5 (+ min-y max-y))]
-        (and lit-only? (packed-dark? a at)) (recur (+ at 5) min-x max-x min-y max-y)
+        (and lit-only? (frame/dark-at? a at)) (recur (+ at 5) min-x max-x min-y max-y)
         :else (let [x (aget a at)
                     y (aget a (inc at))]
                 (recur (+ at 5)
@@ -459,7 +456,7 @@
     (System/arraycopy in 0 out 0 (* 5 n))
     (dotimes [i n]
       (let [at (* 5 i)
-            on? (not (packed-dark? in at))]
+            on? (not (frame/dark-at? in at))]
         (aset lit i on?)
         (when (pos? i)
           (aset s i (+ (aget s (dec i))
@@ -653,7 +650,7 @@
             qx (aget a qa)
             qy (aget a (inc qa))]
         (cond
-          (packed-dark? a qa)
+          (frame/dark-at? a qa)
           (.addPoints b f i (inc i))
 
           (or (zero? i)

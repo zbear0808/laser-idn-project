@@ -339,9 +339,6 @@
             false))
         true))))
 
-(defn- dark-at?
-  [^doubles a ^long at]
-  (t/blanked-rgb? (aget a (+ at 2)) (aget a (+ at 3)) (aget a (+ at 4))))
 
 (defn- add-dark!
   [^Builder b ^doubles z ^double x ^double y]
@@ -392,7 +389,7 @@
           (cond
             (not (frame/finite-at? a qa)) (recur (inc i) pa)
 
-            (dark-at? a qa)
+            (frame/dark-at? a qa)
             (do (if (in-rect? z 0 qx qy) (.addPoints b f i (inc i)) (add-dark! b z qx qy))
                 (recur (inc i) qa))
 
@@ -474,6 +471,8 @@
           (set! bx x)
           (set! by y)))
     nil)
+  (addClamped [this x y r g b]
+    (.add this (t/clamp-coord x) (t/clamp-coord y) r g b))
   (addPoints [this f from to]
     (let [^doubles fa (.-a ^Frame f)]
       (loop [i from]

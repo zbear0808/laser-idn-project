@@ -44,7 +44,7 @@
   (let [^doubles a (.-a f)]
     (cond
       (<= (.-n f) n) f
-      (t/blanked-rgb? (aget a (- (* 5 n) 3)) (aget a (- (* 5 n) 2)) (aget a (- (* 5 n) 1))) (frame/take f n)
+      (frame/dark-at? a (- (* 5 n) 5)) (frame/take f n)
       :else
       (let [kept (- n safety/edge-dwell)
             at (* 5 (dec kept))
@@ -63,7 +63,7 @@
     (if (zero? good)
       []
       (let [first-at (long (loop [i 0] (if (frame/finite-at? a (* 5 i)) (* 5 i) (recur (inc i)))))
-            lead? (not (t/blanked-rgb? (aget a (+ first-at 2)) (aget a (+ first-at 3)) (aget a (+ first-at 4))))
+            lead? (not (frame/dark-at? a first-at))
             total (if lead? (inc good) good)]
         (if (and (== good cnt) (not lead?) (<= 2 total))
           (if (meta f) (with-meta f nil) f)
