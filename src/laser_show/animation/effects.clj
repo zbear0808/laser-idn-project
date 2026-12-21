@@ -790,10 +790,9 @@
    (run-chain frame chain timing-ctx nil)))
 
 (defn chain-run
-  "apply-effect-chain's run of frame through chain at timing-ctx, and how it
-   went: {:out :clean? (no effect unknown, none failed to build or threw)
-   :deferred? (it called :defer-final-xy!) :instances (the enabled instances
-   it ran, for replay-reports!)}."
+  "apply-effect-chain's run and how it went: {:out :clean? (none unknown, failed
+   to build or threw) :deferred? (it called :defer-final-xy!) :instances (the
+   enabled ones it ran, for replay-reports!)}."
   [frame chain timing-ctx]
   (let [facts (object-array [false false []])
         out (run-chain frame chain timing-ctx facts)]
@@ -833,12 +832,9 @@
          (not (::made-each-tick (meta effect-instance))))))
 
 (defn static-chain?
-  "Does a chain of effects (its items) draw at timing-ctx what its input
-   frame and effects alone decide? True when every enabled instance
-   (chains/flatten-chain) is a registered effect that doesn't reads-time?,
-   with no enabled keyframe modulator, no parameter a modulator (switched off
-   too: a knob may set it), no automation driving it at timing-ctx, and not
-   made-each-tick."
+  "Do effects (a chain's items) at timing-ctx draw what their input decides: each
+   enabled one (flatten-chain) registered, not reads-time?, no keyframes on, no
+   param a modulator (off too), not automating? at timing-ctx, not made-each-tick?"
   [effects timing-ctx]
   (every? #(static-instance? % timing-ctx) (chains/flatten-chain effects)))
 
