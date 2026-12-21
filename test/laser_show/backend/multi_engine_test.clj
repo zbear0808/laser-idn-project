@@ -445,7 +445,7 @@
       (is (empty? (output-errors/snapshot)) "dark on purpose: no error")
       (finally
         (dark-latch/release! (dark-latch/generation))))
-    (is (seq (provider)) "released: the pattern again")))
+    (is (frame/any-points? (provider)) "released: the pattern again")))
 
 (deftest no-snapshot-yet-reports-nothing-test
   (state/swap-state! assoc-in [:projectors :p] {})
@@ -582,8 +582,8 @@
   {:id (random-uuid) :effect-id :corner-pin :enabled? true
    :params {:tl-x -2.0 :tl-y 2.0 :tr-x 2.0 :tr-y 2.0 :bl-x -2.0 :bl-y -2.0 :br-x 2.0 :br-y -2.0}})
 
-(defn- inside-limit? [[x0 y0 x1 y1] frame]
-  (every? (fn [[x y]] (and (<= (- x0 1e-9) x (+ x1 1e-9)) (<= (- y0 1e-9) y (+ y1 1e-9)))) frame))
+(defn- inside-limit? [[x0 y0 x1 y1] f]
+  (every? (fn [[x y]] (and (<= (- x0 1e-9) x (+ x1 1e-9)) (<= (- y0 1e-9) y (+ y1 1e-9)))) (frame/->vectors f)))
 
 (deftest safety-runs-after-projector-effects-test
   (state/swap-state! #(-> %
@@ -692,7 +692,7 @@
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [colours (fn [brightness & {:keys [projector wall-ms] :or {projector :p}}]
                   (state/swap-state! assoc-in [:projector-ui :calibration-brightness] brightness)
-                  (mapcat #(subvec % 2 5) (#'me/projector-frame projector (snapshot [] :playing? false :wall-ms wall-ms))))]
+                  (mapcat #(subvec % 2 5) (frame/->vectors (#'me/projector-frame projector (snapshot [] :playing? false :wall-ms wall-ms)))))]
     (testing "1.0 written straight into state: half power, the handler's ceiling"
       (is (= 0.5 (apply max (colours 1.0))))
       (is (= 0.5 (:brightness (me/engine-inputs (state/get-raw-state) 5)))))
@@ -915,7 +915,7 @@
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [snap (snapshot [] :playing? false)]
-    (is (seq (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
+    (is (frame/any-points? (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
     (is (zero? (count (#'me/projector-frame :p (update snap :engine-inputs dissoc :brightness))))
         "inputs with no brightness: dark, never a brightness of its own")))
 
@@ -1140,7 +1140,7 @@
           one (me/projector-frame :p snap)
           out (me/projector-frame :p snap {:point-budget (* 2 (count one)) :present-at-ns 1 :max-points 100000})]
       (is (<= (* 2 (count one)) (count out)) "the budget counts points before the zone adds its own")
-      (is (= (apply concat (repeat (quot (count out) (count one)) one)) out))
+      (is (= (apply concat (repeat (quot (count out) (count one)) (frame/->vectors one))) (frame/->vectors out)))
       (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))))
   (testing "no request: as before"
     (is (= (me/projector-frame :p (snapshot [] :playing? false))
