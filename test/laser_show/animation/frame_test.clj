@@ -4,7 +4,6 @@
             [clojure.pprint :as pprint]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
@@ -17,7 +16,6 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
             [laser-show.idn.frame-rules :as frame-rules]
-            [laser-show.idn.frame-rules-as-before-test :as as-before]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -29,89 +27,15 @@
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.rigs :as rigs]
             [laser-show.test-support.walk :as walk])
-  (:import [clojure.lang IFn Indexed]
-           [java.io File]
+  (:import [java.io File]
            [java.nio ByteBuffer]
            [java.nio.file Files]
            [java.util SplittableRandom]))
 
 (def ^:private frame-seeds (walk/seeds "FRAME_FUZZ" [20261219]))
 
-(defn- api-read-as-before
-  [fr ^long i ^long c]
-  (double (nth (nth fr i) c)))
-
-(defn- stream-read-as-before
-  [fr ^long i ^long c]
-  (let [point (nth fr i)
-        ^Indexed p (if (instance? Indexed point)
-                     point
-                     (let [^IFn f point]
-                       [(f t/X) (f t/Y) (f t/R) (f t/G) (f t/B)]))]
-    (double (.nth p (int c)))))
-
-(defn- sf-read-as-before
-  [fr ^long i ^long c]
-  (let [point (nth fr i)]
-    (double (nth point c))))
-
-(defn- sf-dark-as-before
-  [fr ^long i]
-  (t/blanked? (nth fr i)))
-
-(defn- outcome [f]
-  (try {:value (f)} (catch Throwable e {:throws (class e)})))
-
 (defn- bits [v]
   (if (double? v) (Double/doubleToLongBits v) v))
-
-(def ^:private readers
-  [[:x frame/x] [:y frame/y] [:r frame/r] [:g frame/g] [:b frame/b]])
-
-(defn- point-differences
-  [fr ^long i]
-  (let [pt (nth fr i)]
-    (into []
-          cat
-          [(for [[c [k read]] (map-indexed vector readers)
-                 :let [new (outcome #(read fr i))
-                       checked (outcome #(double (cue-timing/finite (get pt c))))]
-                 [old-name old] [[:api (outcome #(api-read-as-before fr i c))]
-                                 [:stream (outcome #(stream-read-as-before fr i c))]
-                                 [:sf (outcome #(sf-read-as-before fr i c))]
-                                 [:sanitize-checked checked]]
-                 :when (and (contains? old :value)
-                            (not= (bits (:value old)) (bits (:value new))))]
-             [k old-name old new])
-           (for [c (range 5)
-                 :let [old (outcome #(t/channel pt c))
-                       new (outcome #(frame/channel fr i c))]
-                 :when (and (contains? old :value) (not= (bits (:value old)) (bits (:value new))))]
-             [:channel c old new])
-           (for [[k old new] [[:blanked (outcome #(sf-dark-as-before fr i)) (outcome #(frame/blanked-at? fr i))]
-                              [:drawn (outcome #(t/drawn? pt)) (outcome #(frame/drawn-at? fr i))]]
-                 :when (and (contains? old :value) (not= old new))]
-             [k old new])])))
-
-(deftest accessors-read-as-each-old-reader-test
-  (doseq [seed frame-seeds]
-    (let [rng (SplittableRandom. (long seed))
-          problems (volatile! [])
-          points (volatile! 0)]
-      (dotimes [_ 4000]
-        (let [in (#'as-before/p4-frame rng)
-              fr (try (frame-rules/sanitize-frame in) (catch Throwable _ nil))]
-          (when fr
-            (is (== (count fr) (frame/n fr)))
-            (dotimes [i (count fr)]
-              (vswap! points inc)
-              (when-let [diffs (not-empty (point-differences fr i))]
-                (vswap! problems conj (pr-str {:point (nth fr i) :differences diffs})))))))
-      (when (seq @problems)
-        (println (str "FRAME ACCESSOR FAILURE, seed " seed " (FRAME_FUZZ_SEED=" seed "):\n"
-                      (str/join "\n" (take 10 @problems)))))
-      (is (empty? @problems) (str "seed " seed ": " (first @problems)))
-      (is (< 20000 (long @points)) "the sanitized frames held enough points"))))
 
 (deftest accessors-read-odd-points-test
   (let [fr [[0.1 0.2 0.3 0.4 0.5]

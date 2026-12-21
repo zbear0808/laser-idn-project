@@ -7,6 +7,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.output.addons :as addons]
@@ -378,7 +379,7 @@
           d (driver/lookup :test/sample-stream)
           frames @(ns-resolve (jar/fixture-ns built "sample.driver") 'frames)
           calls @(ns-resolve (jar/fixture-ns built "sample.driver") 'calls)
-          frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]
+          frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
           engine (se/create-driver-engine d {:label "sample"} (constantly frame) :id :addon-test)]
       (is (= :loaded (:state status)))
       (is (not (loaded? built "sample.helper")) "its helper isn't loaded yet")

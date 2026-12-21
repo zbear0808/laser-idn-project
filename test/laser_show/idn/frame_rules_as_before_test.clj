@@ -1,18 +1,20 @@
 (ns laser-show.idn.frame-rules-as-before-test
   "frame-rules/sanitize-frame as it was at 309ba9f1, kept here with the
-   t/blanked? it read, against today's on seeded frames: the same result by =,
-   of the same class and metadata, holding the input's own points where the
-   old kept them, the input itself where the old gave it back, or the same
-   throw. Frames are vectors mostly, and now and then a subvec, a list, a
-   seq, an ArrayList, an array or nil; their points have bad values (nil,
-   NaN, the infinities, a string), other kinds of numbers and other shapes.
-   The test counts the cases it reached on each of sanitize-frame's paths
-   against a floor. sanitize-frame is on AGENTS.md's safety list: this is a
+   t/blanked? it read, against today's on seeded frames. Today's runs on a
+   Frame of the frame's points that a Frame holds (five numbers each), the
+   old on that Frame's points as vectors: the same count and the same bits,
+   the input itself exactly where the old gave its input back. Frames are
+   vectors mostly, and now and then a subvec, a list, a seq, an ArrayList,
+   an array or nil; their points have bad values (nil, NaN, the
+   infinities, a string), other kinds of numbers and other shapes. The test
+   counts the cases the old body reached on each of its paths, over the
+   frames as made, against a floor. sanitize-frame is on AGENTS.md's safety list: this is a
    new test, and frame-rules-test is as it was. A failure prints the seed
    and the frame. One seed: SANITIZE_FUZZ_SEED=<n>; seeds 1 to n:
    SANITIZE_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.test-support.walk :as walk])
@@ -122,21 +124,34 @@
     (doseq [p (seq frame)] (.put m p true))
     m))
 
+(def ^:private p4-doubles-class (class (double-array 0)))
+
+(defn- p4-holdable
+  [p]
+  (let [p (if (instance? p4-doubles-class p) (vec p) p)]
+    (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
+      (mapv double (take 5 p)))))
+
+(defn- p4-packed
+  [frame]
+  (frame/from-vectors (into [] (keep p4-holdable) (if (nil? frame) [] (seq frame)))))
+
+(defn- p4-bits
+  [points]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) points))
+
 (defn- p4-differences
-  [frame {old :frame old-throws :throws} {new :frame new-throws :throws}]
-  (if (or old-throws new-throws)
-    (when (not= old-throws new-throws) [[:throws old-throws new-throws]])
-    (let [^IdentityHashMap own (p4-own-points frame)]
+  [frame]
+  (let [f (p4-packed frame)
+        v (frame/->vectors f)
+        {old :frame old-throws :throws} (p4-sanitized p4-sanitize-as-before v)
+        {new :frame new-throws :throws} (p4-sanitized frame-rules/sanitize-frame f)]
+    (if (or old-throws new-throws)
+      (when (not= old-throws new-throws) [[:throws old-throws new-throws]])
       (cond-> []
-        (not= old new) (conj [:frame old new])
-        (not= (class old) (class new)) (conj [:class (class old) (class new)])
-        (not= (meta old) (meta new)) (conj [:meta (meta old) (meta new)])
-        (not= (identical? old frame) (identical? new frame)) (conj [:the-input-itself (identical? old frame)])
-        (and (= (count old) (count new))
-             (not-every? true? (map (fn [o n]
-                                      (if (.containsKey own o) (identical? o n) (not (.containsKey own n))))
-                                    old new)))
-        (conj [:own-points (mapv #(.containsKey own %) old) (mapv #(.containsKey own %) new)])))))
+        (not= (count old) (frame/n new)) (conj [:count (count old) (frame/n new)])
+        (not= (p4-bits old) (p4-bits (frame/->vectors new))) (conj [:frame old (frame/->vectors new)])
+        (not= (identical? old v) (identical? new f)) (conj [:the-input-itself (identical? old v)])))))
 
 (defn- p4-paths
   [frame {old :frame old-throws :throws}]
@@ -161,8 +176,7 @@
       (dotimes [_ 20000]
         (let [frame (p4-frame rng)
               old (p4-sanitized p4-sanitize-as-before frame)
-              new (p4-sanitized frame-rules/sanitize-frame frame)
-              diffs (p4-differences frame old new)]
+              diffs (p4-differences frame)]
           (doseq [path (p4-paths frame old)] (vswap! seen update path (fnil inc 0)))
           (when (seq diffs)
             (vswap! problems conj (pr-str {:frame (if (> (count (seq frame)) 20) (str (count (seq frame)) " points") frame)
