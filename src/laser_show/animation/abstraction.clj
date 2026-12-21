@@ -4,8 +4,10 @@
    three banks of X, Y, Z generators and a MOD oscillator, then turns in 3-D
    and gains mirror copies, drawn as x, y; times are clock seconds."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
-            [laser-show.common.util :as u]))
+            [laser-show.common.util :as u])
+  (:import [laser_show.animation.frame Builder]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -237,11 +239,14 @@
     6 x
     y))
 
-(defn- point
-  [^doubles rgb ^double x ^double y lit?]
-  (if lit?
-    (t/make-point x y (aget rgb 0) (aget rgb 1) (aget rgb 2))
-    (t/blanked-point x y)))
+(defmacro ^:private add-point!
+  [bld rgb x y lit?]
+  `(let [^Builder bld# ~bld
+         x# (t/clamp-coord ~x)
+         y# (t/clamp-coord ~y)]
+     (if ~lit?
+       (.add bld# x# y# (aget ~rgb 0) (aget ~rgb 1) (aget ~rgb 2))
+       (.add bld# x# y# 0.0 0.0 0.0))))
 
 (defn abstraction-frame
   "The Abstraction frame of params at the cue's :time-ms: a blanked lead, then
@@ -258,7 +263,7 @@
         zs (double-array n)
         lit (boolean-array n)
         ^doubles m (rotation params seconds)
-        rgb (double-array (for [k [:red :green :blue]] (cue-timing/finite-in (get params k) 0.0 1.0 1.0)))
+        rgb (double-array (for [k [:red :green :blue]] (t/clamp-unit (cue-timing/finite-in (get params k) 0.0 1.0 1.0))))
         copies (into [0] (keep-indexed (fn [i [k]] (when (flag? params k) (inc (long i))))) mirror-flags)]
     (dotimes [i n]
       (let [dark? (run-banks! g acc prev (/ (double i) (double n)))
@@ -268,20 +273,18 @@
         (aset zs i (+ (* (aget m 6) x) (* (aget m 7) y) (* (aget m 8) z)))
         (aset lit i (not dark?))))
     (if (= [0] copies)
-      (loop [i 0 out (transient [(t/blanked-point (aget xs 0) (aget ys 0))])]
-        (if (< i n)
-          (recur (inc i) (conj! out (point rgb (aget xs i) (aget ys i) (aget lit i))))
-          (persistent! out)))
-      (persistent!
-       (reduce (fn [out copy]
-                 (let [c (long copy)]
-                   (loop [i 0 out out]
-                     (if (<= i n)
-                       (let [j (min i (dec n))
-                             x (aget xs j) y (aget ys j) z (aget zs j)]
-                         (recur (inc i)
-                                (conj! out (point rgb (copy-x c x y z) (copy-y c x y z)
-                                                  (and (< 0 i n) (aget lit j))))))
-                       out))))
-               (transient [])
-               copies)))))
+      (let [bld (frame/builder (inc n))]
+        (add-point! bld rgb (aget xs 0) (aget ys 0) false)
+        (dotimes [i n]
+          (add-point! bld rgb (aget xs i) (aget ys i) (aget lit i)))
+        (.build bld))
+      (let [bld (frame/builder (* (count copies) (inc n)))]
+        (doseq [copy copies]
+          (let [c (long copy)]
+            (loop [i 0]
+              (when (<= i n)
+                (let [j (min i (dec n))
+                      x (aget xs j) y (aget ys j) z (aget zs j)]
+                  (add-point! bld rgb (copy-x c x y z) (copy-y c x y z) (and (< 0 i n) (aget lit j)))
+                  (recur (inc i)))))))
+        (.build bld)))))
