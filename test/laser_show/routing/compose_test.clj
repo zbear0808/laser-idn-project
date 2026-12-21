@@ -803,10 +803,44 @@
       (println (str "compose: recorded on " arch ", not checked on " (System/getProperty "os.arch")
                     ": Math's sin and cos may differ in the last bit between CPUs")))))
 
+(defn- fitted-as-expected
+  [f [cx cy s]]
+  (mapv (fn [[x y r g b]] [(+ (double cx) (* (double s) (double x))) (+ (double cy) (* (double s) (double y))) r g b])
+        (frame/->vectors f)))
+
+(defn- expected-pieces
+  [{:keys [L whole R]} fits]
+  (if (and (empty? L) (empty? R))
+    (mapv frame/->vectors whole)
+    (let [half (fn [k fs] (when-let [fit (get fits k)] (mapv #(fitted-as-expected % fit) fs)))]
+      (into (or (half :L L) []) cat [(mapv frame/->vectors whole) (half :R R)]))))
+
+(defn- expected-join
+  [pieces]
+  (reduce (fn [out piece]
+            (if (empty? out)
+              piece
+              (let [[px py] (peek out) [nx ny] (first piece)]
+                (into (conj out [px py 0.0 0.0 0.0] [nx ny 0.0 0.0 0.0]) piece))))
+          []
+          (filterv seq pieces)))
+
 (deftest pictures-compose-into-frames-test
   (doseq [seed (walk/seeds "COMPOSE_FUZZ" [20261221])
           {:keys [r cues]} (compose-cases seed)
           p (keys (:outputs r))
-          :let [out (compose/projector-frame cues r p)]
-          :when (pos? (frame/n (:frame out)))]
-    (is (frame/frame? (:frame out)) (pr-str {:seed seed :laser p}))))
+          :let [out (compose/projector-frame cues r p)
+                fits (get-in r [:outputs p :regions])
+                split? (compose/split-sides? cues r p)
+                plans (keep #(compose/cue-plan (:zone-frames %) r p split?) cues)
+                expected (expected-join (into [] (mapcat #(expected-pieces % fits)) plans))
+                points (frame/->vectors (:frame out))
+                why (pr-str {:seed seed :laser p})]
+          :when out]
+    (is (= (pos? (count points)) (frame/frame? (:frame out))) (str "a Frame, or [] for no point: " why))
+    (is (= (count expected) (frame/n (:frame out))) (str "every piece's points and 2 per join: " why))
+    (is (= (points/frame-bits expected) (points/frame-bits points))
+        (str "the cues' pieces in order, each half fitted, a dark lead-in at each join: " why))
+    (is (every? (fn [[x y]] (and (<= -1.0 x 1.0) (<= -1.0 y 1.0))) points) (str "every point inside: " why))
+    (is (= (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R])) (:regions out))
+        (str "the halves drawn: " why))))
