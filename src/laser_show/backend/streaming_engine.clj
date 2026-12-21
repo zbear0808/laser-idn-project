@@ -740,15 +740,16 @@
   (reset! (:busy? engine) false)
   (reset! (:driver-status engine) nil)
   (reset! (:stats engine) initial-stats)
-  (let [run (claim-run! engine)]
-    (locking (:stop-deadline engine)
-      (reset! (:running? engine) true))
+  (let [run (claim-run! engine)
+        {:keys [running? stop-deadline]} engine]
+    (locking stop-deadline
+      (reset! running? true))
     (try
       (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run))]
         (reset! (:thread engine) thread)
         (.start thread))
       (catch Throwable t
-        (reset! (:running? engine) false)
+        (reset! running? false)
         (reset! (:thread engine) nil)
         (retire-run! engine run)
         (throw t))))
