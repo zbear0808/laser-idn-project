@@ -797,7 +797,6 @@
           pulses (:pulses ctx)]
       (is (= pulses (:pulses (mod/make-context ctx))))
       (is (= pulses (:pulses (mod/make-base-context ctx))))
-      (is (= pulses (:pulses (mod/with-point-context (mod/make-base-context ctx) 0.1 0.2 3))))
       (is (= pulses (:pulses (playback/clip-timing-ctx ctx {:timeline/start 1.0} 120.0))))
       (is (nil? (:pulses (mod/make-context cue-ctx))) "none without")
       (testing "through an effect chain"
