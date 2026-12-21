@@ -17,7 +17,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t])
   (:import [clojure.lang RT]
-           [java.util Iterator]
+           [java.util Arrays Iterator]
            [laser_show.animation.frame Builder Frame]))
 
 (def default-safety
@@ -357,11 +357,6 @@
         (Math/max (aget z 1) (Math/min (aget z 3) y))
         0.0 0.0 0.0))
 
-(defn- add-dark-copies!
-  [^Builder b ^doubles a ^long at ^long k]
-  (dotimes [_ k]
-    (.add b (aget a at) (aget a (+ at 1)) 0.0 0.0 0.0)))
-
 (defn- packed-inside?
   [^doubles z ^Frame f]
   (let [^doubles a (.-a f)
@@ -394,10 +389,9 @@
        (add-dark! b# z# qx# qy#))))
 
 (defn- clip-packed
-  [^doubles z ^doubles w ^Frame f]
+  [^doubles z ^doubles w ^Frame f ^Builder b]
   (let [^doubles a (.-a f)
-        cnt (.-n f)
-        b (frame/builder (+ cnt 8))]
+        cnt (.-n f)]
     (loop [i 0 pa -1]
       (if (< i cnt)
         (let [qa (* 5 i)
@@ -417,56 +411,95 @@
               (recur (inc i) qa))))
         (.build b)))))
 
-(defmacro ^:private allowed-at?
-  [z w a pa qa]
-  `(let [pa# (long ~pa) qa# (long ~qa)]
-     (full? ~w (parts-of ~z ~w (aget ~a pa#) (aget ~a (+ pa# 1)) (aget ~a qa#) (aget ~a (+ qa# 1))))))
+(definterface HeldOut
+  (^void room [^long k])
+  (^void put [^double x ^double y ^double r ^double g ^double b])
+  (^void putDark [^double x ^double y ^long k])
+  (^void endStretch [boundary]))
 
-(defn- held-packed?
-  [^doubles z ^doubles w ^doubles a before s0 e]
-  (let [before (long before) s0 (long s0) e (long e)]
-    (or (not (allowed-at? z w a (* 5 before) (* 5 s0)))
-        (loop [j (inc s0)]
-          (cond (>= j e) false
-                (allowed-at? z w a (* 5 (dec j)) (* 5 j)) (recur (inc j))
-                :else true)))))
+(deftype HoldSink [^doubles z ^doubles w
+                   ^:unsynchronized-mutable ^doubles a
+                   ^:unsynchronized-mutable ^long at
+                   ^:unsynchronized-mutable lit
+                   ^:unsynchronized-mutable stretch
+                   ^:unsynchronized-mutable held
+                   ^:unsynchronized-mutable ^long sp
+                   ^:unsynchronized-mutable ^double bx
+                   ^:unsynchronized-mutable ^double by
+                   ^:unsynchronized-mutable ^double px
+                   ^:unsynchronized-mutable ^double py]
+  HeldOut
+  (room [_ k]
+    (let [need (+ at (* 5 k))]
+      (when (> need (alength a))
+        (set! a (Arrays/copyOf a (int (max need (* 2 (alength a)))))))
+      nil))
+  (put [this x y r g b]
+    (.room this 1)
+    (aset a at x)
+    (aset a (+ at 1) y)
+    (aset a (+ at 2) r)
+    (aset a (+ at 3) g)
+    (aset a (+ at 4) b)
+    (set! at (+ at 5))
+    nil)
+  (putDark [this x y k]
+    (dotimes [_ k]
+      (.put this x y 0.0 0.0 0.0)))
+  (endStretch [this boundary]
+    (when (or boundary held)
+      (when lit
+        (let [k (* 5 edge-dwell)]
+          (.room this edge-dwell)
+          (System/arraycopy a sp a (+ sp k) (- at sp))
+          (set! at (+ at k))
+          (dotimes [j edge-dwell]
+            (let [d (+ sp (* 5 j))]
+              (aset a d bx)
+              (aset a (+ d 1) by)
+              (aset a (+ d 2) 0.0)
+              (aset a (+ d 3) 0.0)
+              (aset a (+ d 4) 0.0)))))
+      (.putDark this px py edge-dwell))
+    (set! stretch false)
+    nil)
+  Builder
+  (add [this x y r g b]
+    (if (t/blanked-rgb? r g b)
+      (do (cond
+            (not stretch) (do (set! stretch true)
+                              (set! sp at)
+                              (set! held (and lit (not (full? w (parts-of z w bx by x y))))))
+            (not held) (set! held (not (full? w (parts-of z w px py x y)))))
+          (.put this x y r g b)
+          (set! px x)
+          (set! py y))
+      (do (cond
+            stretch (.endStretch this (not lit))
+            (not lit) (.putDark this x y (inc edge-dwell)))
+          (.put this x y r g b)
+          (set! lit true)
+          (set! bx x)
+          (set! by y)))
+    nil)
+  (addPoints [this f from to]
+    (let [^doubles fa (.-a ^Frame f)]
+      (loop [i from]
+        (when (< i to)
+          (let [k (* 5 i)]
+            (.add this (aget fa k) (aget fa (+ k 1)) (aget fa (+ k 2)) (aget fa (+ k 3)) (aget fa (+ k 4))))
+          (recur (inc i))))))
+  (build [this]
+    (when lit
+      (if stretch
+        (.endStretch this true)
+        (.putDark this bx by edge-dwell)))
+    (frame/of-doubles a (quot at 5))))
 
-(defn- hold-stretch-packed!
-  [^doubles z ^doubles w ^Builder b ^Frame f before s0 e boundary?]
-  (let [^doubles a (.-a f)
-        before (long before) s0 (long s0) e (long e)]
-    (if (or boundary? (held-packed? z w a before s0 e))
-      (do (when-not (neg? before) (add-dark-copies! b a (* 5 before) edge-dwell))
-          (.addPoints b f s0 e)
-          (add-dark-copies! b a (* 5 (dec e)) edge-dwell))
-      (.addPoints b f s0 e))))
-
-(defn- any-lit?
-  [^doubles a ^long cnt]
-  (loop [i 0]
-    (cond (>= i cnt) false
-          (dark-at? a (* 5 i)) (recur (inc i))
-          :else true)))
-
-(defn- hold-packed
-  [^doubles z ^doubles w ^Frame f]
-  (let [^doubles a (.-a f)
-        cnt (.-n f)]
-    (if-not (any-lit? a cnt)
-      f
-      (let [b (frame/builder (+ cnt 16))]
-        (loop [i 0 before -1 s0 -1]
-          (let [end? (== i cnt)]
-            (if (and (not end?) (dark-at? a (* 5 i)))
-              (recur (inc i) before (if (neg? s0) i s0))
-              (do (cond
-                    (>= s0 0) (hold-stretch-packed! z w b f before s0 i (or end? (neg? before)))
-                    end? (add-dark-copies! b a (* 5 before) edge-dwell)
-                    (neg? before) (add-dark-copies! b a (* 5 i) (inc edge-dwell)))
-                  (if end?
-                    (.build b)
-                    (do (.addPoints b f i (inc i))
-                        (recur (inc i) i -1)))))))))))
+(defn- clip-and-hold
+  [^doubles z ^Frame f]
+  (clip-packed z (scratch z) f
+               (HoldSink. z (scratch z) (double-array (* 5 (+ (.-n f) 16))) 0 false false false 0 0.0 0.0 0.0 0.0)))
 
 (defn apply-safety
   "frame inside zone s: lit moves cut to their allowed parts, every
@@ -483,10 +516,8 @@
         (if (frame/frame? frame)
           (cond
             (and (empty? blocked) (packed-inside? z frame)) frame
-            (empty? blocked) (clip-packed z (scratch z) frame)
-            :else (let [w (scratch z)
-                        clipped (clip-packed z w frame)]
-                    (if (frame/frame? clipped) (hold-packed z w clipped) clipped)))
+            (empty? blocked) (clip-packed z (scratch z) frame (frame/builder (+ (frame/n frame) 8)))
+            :else (clip-and-hold z frame))
           (cond
             (and (empty? blocked) (wholly-inside? z frame)) frame
             (empty? blocked) (clip-frame z (scratch z) frame)

@@ -35,7 +35,9 @@
 ;; its new length as it returned), which lowered projector-frame-blocked,
 ;; projector-frame-limit, ilda-decode and text-scroll, on macOS arm64 alone;
 ;; Reveal and Clip read the Frame's array and build through frame/builder,
-;; which lowered reveal and clip below their vector-era counts.
+;; which lowered reveal and clip below their vector-era counts; a blocked
+;; area's clip and dark-jump hold build one array in one pass, which lowered
+;; projector-frame-blocked.
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
@@ -143,8 +145,9 @@
                   ;; build a new array where the vector path shared the
                   ;; input's points (38,994 -> 137,170). Lowered by the
                   ;; builder boxing nothing (packed-frame frame-ops,
-                  ;; 2026-12-21, macOS arm64): 137,170 -> 93,106
-                  :projector-frame-blocked 93106
+                  ;; 2026-12-21, macOS arm64): 137,170 -> 93,106; and by
+                  ;; the clip and the hold built in one pass: 93,106 -> 52,610
+                  :projector-frame-blocked 52610
                   :projector-frame-pin 52354
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04.
