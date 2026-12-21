@@ -6,7 +6,6 @@
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.frame :as frame]
-   [laser-show.animation.kernel :as k]
    [laser-show.animation.kernel-run :as kr]
    [laser-show.animation.modulation :as mod]
    [laser-show.common.util :as u]
@@ -16,7 +15,6 @@
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD]
    [java.util.concurrent ConcurrentHashMap]
-   [laser_show.animation.frame Frame]
    [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
@@ -436,9 +434,6 @@
           (and (false? (:clamp-after? effect)) (:transforms-xy? (get-effect (:effect-id effect)))))
         pairs))
 
-(defn- as-frame [f]
-  (if (or (instance? Frame f) (vector? f)) f (vec f)))
-
 (defn- run-end
   ^long [stages ^long from]
   (let [n (count stages)]
@@ -458,7 +453,7 @@
     (loop [frame frame i 0]
       (if (< i n)
         (if-let [op (:op (nth stages i))]
-          (recur (as-frame (op frame)) (inc i))
+          (recur (op frame) (inc i))
           (let [j (run-end stages i)]
             (recur (kr/run-kernels frame (run-of stages i j) (kr/run-plan stages i j)) j)))
         frame))))
@@ -500,8 +495,7 @@
   (if (or (nil? chain) (empty? (:effects chain)))
     (do (when facts (aset facts 0 true))
         frame)
-    (let [frame (as-frame frame)
-          frame-ctx (frame-context (frame/n frame) timing-ctx)
+    (let [frame-ctx (frame-context (frame/n frame) timing-ctx)
           instances (chains/flatten-chain (:effects chain))
           pairs (effect-stages instances frame-ctx)]
       (when facts (aset facts 2 instances))
@@ -628,15 +622,15 @@
 (defmacro at
   "The value resolver r gives at the point x y (doubles) of index idx as a
    primitive double, unboxed for a number's or a compiled modulator's; x and
-   y are read only when r needs them (kernel/number-read, value-read)."
+   y are read only when r needs them."
   [r x y idx]
   (let [rs (gensym "r") is (gensym "idx")]
     `(let [~rs ~r ~is (long ~idx)]
        (if (instance? ConstantNumber ~rs)
          (.-d ~(with-meta rs {:tag `ConstantNumber}))
          (if (instance? IFn$DDLD ~rs)
-           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (k/number-read ~x) (k/number-read ~y) ~is)
-           (double (~rs (k/value-read ~x) (k/value-read ~y) ~is)))))))
+           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (double ~x) (double ~y) ~is)
+           (double (~rs (double ~x) (double ~y) ~is)))))))
 
 (defn make-param-resolver
   "(fn [x y idx] value) for param-key of params at time-ms and bpm in ctx: a

@@ -11,40 +11,6 @@
 (definterface PointKernel
   (^void run [^doubles a ^long base ^long idx]))
 
-(def ^:const no-number-bits
-  "The bits of the NaN a run puts in a channel whose value isn't a number,
-   when it reads that channel leniently."
-  0x7ff8dead0000beef)
-
-(defn- no-number?
-  [^double v]
-  (== (Double/doubleToRawLongBits v) no-number-bits))
-
-(defn not-a-number!
-  "Throws the ClassCastException number-read throws. Public for its inline
-   expansion."
-  []
-  (throw (ClassCastException. "A point's channel is not a number")))
-
-(defn number-read
-  "Channel value v as a kernel reads it: v, or a ClassCastException when v
-   stands for a channel that isn't a number. Expanded inline."
-  {:inline (fn [v]
-             `(let [v# (double ~v)]
-                (when (== (Double/doubleToRawLongBits v#) no-number-bits) (not-a-number!))
-                v#))
-   :inline-arities #{1}}
-  ^double [^double v]
-  (when (no-number? v) (not-a-number!))
-  v)
-
-(defn value-read
-  "Channel value v as a resolver that takes objects gets it: nil when v
-   stands for a channel that isn't a number, else v. Public for at's
-   expansion."
-  [^double v]
-  (when-not (no-number? v) v))
-
 (defmacro set-xy!
   "Set x and y of the point at a[base], each as t/bound-xy leaves it; nil,
    so a kernel's void run that ends with it boxes no double."
@@ -67,10 +33,9 @@
      nil))
 
 (defmacro dark?
-  "t/blanked-rgb? of the point at a[base], read in its order: a channel it
-   reaches that isn't a number throws (number-read), as t/blanked? does."
+  "t/blanked-rgb? of the point at a[base]."
   [a base]
   `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base)]
-     (t/blanked-rgb? (number-read (aget a# (unchecked-add base# 2)))
-                     (number-read (aget a# (unchecked-add base# 3)))
-                     (number-read (aget a# (unchecked-add base# 4))))))
+     (t/blanked-rgb? (aget a# (unchecked-add base# 2))
+                     (aget a# (unchecked-add base# 3))
+                     (aget a# (unchecked-add base# 4)))))

@@ -250,7 +250,7 @@
 (defn- chain-problem [{:keys [chain frame ctx]}]
   (output-errors/clear!)
   (try
-    (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
+    (let [out (points/run-chain frame {:effects chain} ctx)
           p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points cuts-lit-lines) :effect-id) chain) :thinned-chain :kept))]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
@@ -311,7 +311,7 @@
                       effects/resolve-params-global (fn
                                                       ([raw time-ms bpm] (global raw time-ms bpm nil))
                                                       ([raw time-ms bpm c] (global raw time-ms bpm c)))]
-          (effects/apply-effect-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
+          (points/run-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
         (finally (output-errors/clear!)))
       @read)))
 

@@ -321,14 +321,11 @@
         group {:items [{:id :g :type :group :items [item] :effects (:effects grid-scale)}]}
         render #(get (frame-service/generate-frames-by-zone %1 test-timing-ctx
                                                             {:global-effects %2 :global-ctx grid-ctx}) :all)]
-    (with-redefs [presets/generate-frame (constantly point)]
-      (is (= point (render plain grid-scale)) "the global transform sees x=1.5 from the item")
-      (is (= point (render group nil)) "the parent group's transform sees x=1.5 from its child")
-      (is (= 1.0 (ffirst (render plain nil))) "without another transform the finished picture is still bounded"))
     (with-redefs [presets/generate-frame (constantly (frame/from-vectors point))]
-      (is (= point (frame/->vectors (render plain grid-scale))) "a Frame: the global transform sees x=1.5")
-      (is (= point (frame/->vectors (render group nil))) "and the parent group's")
-      (is (= [[1.0 0.0 1.0 0.0 0.0]] (frame/->vectors (render plain nil))) "a Frame bounded at the end"))))
+      (is (= point (frame/->vectors (render plain grid-scale))) "the global transform sees x=1.5 from the item")
+      (is (= point (frame/->vectors (render group nil))) "the parent group's transform sees x=1.5 from its child")
+      (is (= [[1.0 0.0 1.0 0.0 0.0]] (frame/->vectors (render plain nil)))
+          "without another transform the finished picture is still bounded"))))
 
 (deftest global-effects-run-once-per-distinct-frame-test
   (let [shared (square 0.0)
