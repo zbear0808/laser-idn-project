@@ -173,7 +173,7 @@
         (testing "the routing the fit guard counts with agrees"
           (state/swap-state! assoc-in [:projectors :p] p)
           (state/swap-state! assoc-in [:backend :output :drivers] (driver/descriptors))
-          (let [line (vec (for [i (range 2000)] [(- (/ i 2000.0) 0.5) 0.0 1.0 1.0 1.0]))
+          (let [line (frame/from-vectors (for [i (range 2000)] [(- (/ i 2000.0) 0.5) 0.0 1.0 1.0 1.0]))
                 tick (snapshot [{:cell [0 0] :zone-frames {:all line}}])]
             (is (= 30000 (get-in tick [:routing :outputs :p :scan-rate])))
             (is (= {:scan-rate 30000 :budget 1500}

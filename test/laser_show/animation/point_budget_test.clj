@@ -22,11 +22,11 @@
                                        [200 nil 4096 200 "no budget"]]]
     (testing why
       (let [frame (frame-of n)
-            out (point-budget/fill frame budget cap)]
+            out (point-budget/fill (frame/from-vectors frame) budget cap)]
         (is (= expected (count out)))
-        (is (vector? out))
+        (is (= (pos? n) (frame/frame? out)))
         (when (pos? n)
-          (is (= (apply concat (repeat (quot expected n) frame)) out)))))))
+          (is (= (apply concat (repeat (quot expected n) frame)) (frame/->vectors out))))))))
 
 (deftest fill-adds-no-new-points-test
   (doseq [seed (walk/seeds "POINT_BUDGET_FUZZ" [20261215 3 77])]
@@ -38,14 +38,14 @@
                           (range n))
               budget (.nextInt rng 0 5000)
               cap (.nextInt rng 2 5000)
-              out (point-budget/fill frame budget cap)
+              out (frame/->vectors (point-budget/fill (frame/from-vectors frame) budget cap))
               k (if (pos? n) (quot (count out) n) 0)]
           (is (and (or (zero? n) (and (<= 1 k) (zero? (mod (count out) n))))
                    (= out (vec (apply concat (repeat (max k 1) frame))))
                    (or (= out frame) (<= (count out) cap)))
               (pr-str {:seed seed :n n :budget budget :cap cap :out (count out)})))))))
 
-(deftest a-frame-fills-as-its-vector-test
+(deftest a-frame-fills-whole-copies-test
   (doseq [seed (walk/seeds "POINT_BUDGET_FUZZ" [20261221])]
     (let [rng (SplittableRandom. (long seed))]
       (dotimes [_ 200]
@@ -57,10 +57,10 @@
                        (frame/take (frame/from-vectors (conj points [0.9 0.9 1.0 1.0 1.0])) n))
               budget (.nextInt rng 0 5000)
               cap (.nextInt rng 2 5000)
-              want (point-budget/fill points budget cap)
               out (point-budget/fill packed budget cap)
+              copies (if (< (long budget) n) 1 (max 1 (min (quot (+ budget (dec n)) n) (quot cap n))))
               why (pr-str {:seed seed :n n :budget budget :cap cap})]
           (is (frame/frame? out) why)
-          (is (= (points/frame-bits want) (points/frame-bits out)) why)
-          (when (identical? points want)
+          (is (= (points/frame-bits (vec (apply concat (repeat copies points)))) (points/frame-bits out)) why)
+          (when (== 1 copies)
             (is (identical? packed out) why)))))))
