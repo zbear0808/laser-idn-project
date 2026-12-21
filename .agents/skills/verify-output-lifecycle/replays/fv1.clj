@@ -6,7 +6,7 @@
             [replays.support :as r]))
 
 (defn replay []
-  (println "\n== FV1, DarkAfterLateFrame (15 steps): a lit send stuck across the cutoff, released before the deadline")
+  (println "\n== FV1, DarkAfterLateFrame (16 steps): a lit send stuck across the cutoff, released inside the late margin before the deadline")
   (let [h (r/hold)
         armed (atom false)
         rec (rd/recording-driver {:result (fn [frame] (when (and @armed (seq frame)) (r/hold! h)) nil)})
@@ -24,7 +24,7 @@
       (r/log t0 "7-8. StopSetsDeadline, StopClearsRunning")
       (let [deadline (long @(:stop-deadline e))
             cutoff (- deadline (quot (long (* 1e9 (/ 1 5))) 4))
-            release-at (+ cutoff (quot (- deadline cutoff) 2))]
+            release-at (- deadline 1000000)]
         (r/until! #(>= (System/nanoTime) release-at) 3000)
         (r/log t0 "9. PassCutoff: now is" (long (/ (- deadline (System/nanoTime)) 1e6)) "ms before the deadline")
         (add-watch (:session e) ::close (fn [_ _ old new] (when (and old (nil? new)) (reset! close-at (System/nanoTime)))))
