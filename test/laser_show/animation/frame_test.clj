@@ -161,3 +161,13 @@
         (is (not (frame/drawn-at? [p] 0)) (pr-str p)))
       (is (not (frame/blanked-at? [[nil 0.0 1.0 1.0 1.0]] 0)) "a bad x with lit colours isn't dark")
       (is (frame/blanked-at? [[0.0 0.0 "x" nil nil]] 0) "no colour number is dark"))))
+
+(deftest read-point-reads-as-x-to-b-test
+  (let [a (double-array 5)]
+    (doseq [p [[0.5 -0.5 1.0 0.0 0.25] [1 -1 1 0 0] (with-meta [0.1 0.2 0.3 0.4 0.5] {:m 1}) [0.1 0.2 0.3 0.4 0.5 0.6]
+               (double-array [0.5 -0.5 1.0 0.0 0.25]) {0 0.5 1 -0.5 2 1.0 3 0.0 4 0.25} (vector-of :double 0.1 0.2 0.3 0.4 0.5)]
+            :let [f [[0.0 0.0 0.0 0.0 0.0] p]]]
+      (frame/read-point! f 1 a)
+      (is (= (mapv #(Double/doubleToLongBits %) [(frame/x f 1) (frame/y f 1) (frame/r f 1) (frame/g f 1) (frame/b f 1)])
+             (mapv #(Double/doubleToLongBits %) a))
+          (pr-str p)))))
