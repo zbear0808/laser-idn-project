@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
@@ -51,8 +52,8 @@
      :engine-inputs (me/engine-inputs s (System/currentTimeMillis))}))
 
 (defn- lit-count
-  [frame]
-  (count (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) frame)))
+  [f]
+  (count (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) (frame/->vectors f))))
 
 (deftest emptying-the-chain-clears-its-errors-test
   (let [apply-projector-effects #'me/apply-projector-effects]
