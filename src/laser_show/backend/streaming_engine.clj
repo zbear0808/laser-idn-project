@@ -625,11 +625,15 @@
   (loop [interrupted? (boolean (Thread/interrupted))]
     (let [left (- deadline (System/nanoTime))]
       (if (and (.isAlive thread) (pos? left))
-        (recur (boolean (try
-                          (.join thread (inc (timing/nanos->ms left)))
-                          interrupted?
-                          (catch InterruptedException _
-                            true))))
+        (recur (boolean (let [ms (timing/nanos->ms left)]
+                          (if (pos? ms)
+                            (try
+                              (.join thread ms)
+                              interrupted?
+                              (catch InterruptedException _
+                                true))
+                            (do (LockSupport/parkNanos left)
+                                (or (Thread/interrupted) interrupted?))))))
         interrupted?))))
 
 (defn- restore-interrupt!
