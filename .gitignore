@@ -64,5 +64,3 @@ test-*.log
 /frontend/node_modules/
 /legacy/
 /test-output/
-
-/.local/
