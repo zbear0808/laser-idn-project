@@ -15,6 +15,9 @@
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:private transports
   #{:network :usb :other})
 
@@ -55,7 +58,7 @@
     [":fields must be a vector of field specs"]
     (let [ks (keep #(when (map? %) (:key %)) fields)]
       (into (into [] (comp (map-indexed field-problems) cat) fields)
-            (for [[k n] (frequencies ks) :when (< 1 n)]
+            (for [[k n] (frequencies ks) :when (< 1 (long n))]
               (str "field " k " appears " n " times"))))))
 
 (defn validate
@@ -323,7 +326,7 @@
     (if (= :idn id)
       (let [{:keys [host service-id]} projector
             n (rig/output-number service-id)]
-        [(if (pos? n) (str host " #" n) (str host)) nil])
+        [(if (pos? (compare n 0)) (str host " #" n) (str host)) nil])
       (if-let [d (get descriptors id)]
         (let [values (summary-values (:fields d) (merge (field-defaults (:fields d)) (stored-config projector)))]
           [(display-name d id) (when (seq values) (str/join " · " values))])

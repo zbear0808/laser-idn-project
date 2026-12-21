@@ -12,6 +12,9 @@
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn point-count
   "How many points frame has."
   ^long [frame]
