@@ -7,7 +7,6 @@
   (:require [cljfx.api :as fx]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.animation.types :as t]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.css.core :as css]
@@ -49,16 +48,18 @@
 (defn- draw-lines!
   [^GraphicsContext gc points ^double w ^double h]
   (.setLineWidth gc 2.0)
-  (let [n (frame/n points)]
+  (let [n (frame/n points)
+        a (frame/array points)]
     (loop [i 0
            before? false
            x0 0.0 y0 0.0
            r0 0.0 g0 0.0 b0 0.0
            sr -1.0 sg -1.0 sb -1.0]
       (when (< i n)
-        (let [x (frame/channel points i t/X) y (frame/channel points i t/Y)
-              r (frame/channel points i t/R) g (frame/channel points i t/G) b (frame/channel points i t/B)
-              drawn? (frame/drawn-at? points i)
+        (let [at (* 5 i)
+              x (aget a at) y (aget a (+ at 1))
+              r (aget a (+ at 2)) g (aget a (+ at 3)) b (aget a (+ at 4))
+              drawn? (frame/drawn? x y r g b)
               cx (* (+ x 1.0) 0.5 w)
               cy (* (- 1.0 y) 0.5 h)]
           (if (and drawn? before?)
@@ -72,13 +73,15 @@
 
 (defn- draw-dots!
   [^GraphicsContext gc points ^double w ^double h]
-  (let [n (frame/n points)]
+  (let [n (frame/n points)
+        a (frame/array points)]
     (loop [i 0
            fr -1.0 fg -1.0 fb -1.0]
       (when (< i n)
-        (let [x (frame/channel points i t/X) y (frame/channel points i t/Y)
-              r (frame/channel points i t/R) g (frame/channel points i t/G) b (frame/channel points i t/B)]
-          (if (frame/drawn-at? points i)
+        (let [at (* 5 i)
+              x (aget a at) y (aget a (+ at 1))
+              r (aget a (+ at 2)) g (aget a (+ at 3)) b (aget a (+ at 4))]
+          (if (frame/drawn? x y r g b)
             (let [same? (and (== r fr) (== g fg) (== b fb))]
               (when-not same?
                 (.setFill gc (Color/color (Math/clamp r 0.0 1.0) (Math/clamp g 0.0 1.0) (Math/clamp b 0.0 1.0))))

@@ -208,13 +208,10 @@
 (defn- fit-packed
   [^Frame frame ^double cx ^double cy ^double s]
   (let [n (.-n frame)
-        len (* 5 n)
-        a (Arrays/copyOf ^doubles (.-a frame) (int len))]
-    (loop [at 0]
-      (when (< at len)
-        (aset a at (+ cx (* s (aget a at))))
-        (aset a (inc at) (+ cy (* s (aget a (inc at)))))
-        (recur (+ at 5))))
+        a (Arrays/copyOf ^doubles (.-a frame) (int (* 5 n)))]
+    (frame/do-points [_ at 0 n]
+      (aset a at (+ cx (* s (aget a at))))
+      (aset a (inc at) (+ cy (* s (aget a (inc at))))))
     (frame/of-doubles a n)))
 
 (defn fit-region

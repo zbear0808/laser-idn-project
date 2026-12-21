@@ -6,8 +6,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.idn.output-config :as output-config])
-  (:import [clojure.lang IFn$OOLO]
-           [java.nio ByteBuffer ByteOrder]))
+  (:import [java.nio ByteBuffer ByteOrder]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -205,22 +204,23 @@
                     (fn [v] `(.putShort ~'buf (unchecked-short (output-config/color->16 ~v))))
                     (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
         pad? (odd? (+ (* 2 (quot (long xy) 8)) (* 3 (quot (long color) 8))))]
-    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
-       (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
-             ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
-             ~'at (frame/slot ~'f ~'i 0)]
-         ~(xy-put `(aget ~'a ~'at))
-         ~(xy-put `(aget ~'a (+ ~'at 1)))
-         ~(color-put `(aget ~'a (+ ~'at 2)))
-         ~(color-put `(aget ~'a (+ ~'at 3)))
-         ~(color-put `(aget ~'a (+ ~'at 4))))
-       ~@(when pad? [`(.put ~'buf (byte 0))])
+    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame]
+       (let [n# (frame/n ~'frame)]
+         (when (pos? n#)
+           (let [~(with-meta 'a {:tag 'doubles}) (.-a ~(with-meta 'frame {:tag 'laser_show.animation.frame.Frame}))]
+             (frame/do-points [~'_ ~'at 0 n#]
+               ~(xy-put `(aget ~'a ~'at))
+               ~(xy-put `(aget ~'a (+ ~'at 1)))
+               ~(color-put `(aget ~'a (+ ~'at 2)))
+               ~(color-put `(aget ~'a (+ ~'at 3)))
+               ~(color-put `(aget ~'a (+ ~'at 4)))
+               ~@(when pad? [`(.put ~'buf (byte 0))])))))
        ~'buf)))
 
 (defn point-writer
-  "The fn [buf frame ^long i] -> buf that puts point i's sample for
-   output-config, padded to bytes-per-sample: 16 bits for a depth of 16, 8
-   for any other. Its i is a primitive long: write-message! calls it as one."
+  "The fn [buf frame] -> buf that puts each sample of frame (a Frame or [])
+   for output-config, in order, each padded to bytes-per-sample: 16 bits for
+   a depth of 16, 8 for any other."
   [{:keys [color-bit-depth xy-bit-depth]}]
   (if (= xy-bit-depth output-config/BIT_DEPTH_16)
     (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 16 16) (writer 16 8))
@@ -296,12 +296,7 @@
                                     (.-service-id enc) (.-service-mode enc))
       (write-service-config-tags! buf (.-padded-tags enc)))
     (write-frame-chunk-header! buf chunk-flags duration-us)
-    (let [^IFn$OOLO write (.-write-point enc)
-          n (frame/n points)]
-      (loop [i 0]
-        (when (< i n)
-          (.invokePrim write buf points i)
-          (recur (inc i)))))
+    ((.-write-point enc) buf points)
     buf))
 
 (defn- message-bytes

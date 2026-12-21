@@ -31,11 +31,3 @@
      (aset a# (unchecked-add base# 3) g#)
      (aset a# (unchecked-add base# 4) b#)
      nil))
-
-(defmacro dark?
-  "t/blanked-rgb? of the point at a[base]."
-  [a base]
-  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base)]
-     (t/blanked-rgb? (aget a# (unchecked-add base# 2))
-                     (aget a# (unchecked-add base# 3))
-                     (aget a# (unchecked-add base# 4)))))
