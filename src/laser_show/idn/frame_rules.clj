@@ -11,7 +11,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t])
   (:import [clojure.lang PersistentVector]
-           [laser_show.animation.frame Builder Frame]))
+           [laser_show.animation.frame Frame]))
 
 (set! *warn-on-reflection* true)
 
@@ -74,7 +74,7 @@
             total (if lead? (inc good) good)]
         (if (and (== good cnt) (not lead?) (<= 2 total))
           f
-          (let [^Builder b (frame/builder (max 2 total))]
+          (let [b (frame/builder (max 2 total))]
             (when lead?
               (.add b (aget a first-at) (aget a (+ first-at 1)) 0.0 0.0 0.0))
             (loop [i 0 run -1]
