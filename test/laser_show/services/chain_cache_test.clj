@@ -207,6 +207,16 @@
       (finally
         (swap! effects/!effect-registry dissoc ::boom)))))
 
+(deftest chain-cache-hit-that-throws-is-caught-as-a-run-is-test
+  (let [c {:items [(item 1 [scale-08])]}
+        [_ k1] (cue-tick {[0 0] c} nil)
+        plain {:items [(item 1 [])]}]
+    (with-redefs [effects/replay-reports! (fn [_] (throw (ex-info "boom" {})))]
+      (let [[t2 k2] (cue-tick {[0 0] c} k1)]
+        (is (= (memo-off plain) (get t2 [0 0])) "the item's frame as it came, as guarded-chain hands back")
+        (is (contains? (output-errors/failures) [:item-effects (u 1)]) "reported under the item's chain")
+        (is (= 1 (count (:chains k2))) "still kept")))))
+
 (deftest chain-cache-misses-on-a-new-registry-test
   (let [c {:items [(item 1 [scale-08])]}
         [t1 k1] (cue-tick {[0 0] c} nil)
