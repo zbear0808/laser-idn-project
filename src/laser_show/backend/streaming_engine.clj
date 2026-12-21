@@ -18,6 +18,9 @@
   (:import [java.util.concurrent.atomic AtomicLong]
            [java.util.concurrent.locks LockSupport]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const DEFAULT_FPS 60)
 
 (def ^:const READY_POLL_US
@@ -118,7 +121,7 @@
    :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
-  (let [fps (max fps MIN_FPS)]
+  (let [fps (max (long fps) MIN_FPS)]
     {:id (or id (:id driver))
      :driver-id (:id driver)
      :driver driver
@@ -207,11 +210,11 @@
   (stream/frame-scan-duration-us (count frame) (:scan-rate engine) (:frame-interval-us engine)))
 
 (defn- transfers? [x]
-  (and (integer? x) (not (neg? x))))
+  (and (integer? x) (not (neg? (compare x 0)))))
 
 (defn- duration? [x]
   (when-let [d (cue-timing/finite x)]
-    (not (neg? d))))
+    (not (neg? (double d)))))
 
 (defn- frame-result
   [engine frame result]
@@ -489,7 +492,7 @@
                          (recover! engine session owner e loop-state)
                          nil))]
             (when-let [t @tick]
-              (vswap! seen max (long t)))
+              (vswap! seen (fn [s] (max (long s) (long t)))))
             (let [now (System/nanoTime)]
               (vreset! last-attempt now)
               (when-not sent

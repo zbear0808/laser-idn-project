@@ -18,6 +18,7 @@
            [java.util.concurrent.locks ReentrantLock]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const VERSION 1)
 (def ^:const HEADER_BYTES 24)
@@ -48,7 +49,7 @@
 
 (def ^:private reply-magic (vec (.getBytes "LSPR" "US-ASCII")))
 
-(def ^:private sent-kept 64)
+(def ^:private ^:const sent-kept 64)
 
 (def ^:private reply-join-ms 100)
 
