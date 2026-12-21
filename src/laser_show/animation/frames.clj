@@ -70,10 +70,9 @@
       :else (vec out))))
 
 (defn concatenate-frames
-  "The frames joined into one, with a blanking jump into each after the
-   first, or nil; the only non-empty frame is returned as it is, without its
-   metadata. Frames (and empty ones) join into a Frame; any other non-empty
-   frame among them makes the join a vector."
+  "The frames joined into one, a blanking jump into each after the first, or
+   nil; the only non-empty frame as it is, without metadata. Frames join into
+   a Frame; a vector among them makes the join a vector."
   [frames]
   (if (packed? frames)
     (join-packed frames)

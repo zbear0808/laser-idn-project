@@ -18,10 +18,9 @@
     (frame/of-doubles a (* k n))))
 
 (defn fill
-  "frame repeated whole k ≥ 1 times: the fewest copies with at least budget
-   points, but no more copies than fit in cap. A nil budget or cap is none;
-   an empty frame stays empty, and a frame over cap is left as it is. A
-   Frame's copies are a Frame."
+  "frame repeated whole k ≥ 1 times (a Frame's into a Frame): the fewest copies
+   with at least budget points, but no more than fit in cap. A nil budget or cap
+   is none; an empty frame stays empty, a frame over cap as it is."
   [frame budget cap]
   (let [n (frame/n frame)]
     (if (or (zero? n) (nil? budget) (<= (long budget) n))
