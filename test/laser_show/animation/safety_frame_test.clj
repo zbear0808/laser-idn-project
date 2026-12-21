@@ -75,6 +75,36 @@
   (let [v (frame/->vectors f)]
     (sf-digest v (sf-outcome #(safety/apply-safety s v)))))
 
+(defn- sf-kind
+  [f {:keys [value thrown]}]
+  (cond thrown :thrown
+        (identical? value f) :itself
+        (frame/frame? value) :frame
+        (= [] value) :empty
+        :else (class value)))
+
+(defn- sf-difference
+  [s f]
+  (let [expected (sf-vector-digest s f)
+        before (sf-point-bits f)
+        out (sf-outcome #(safety/apply-safety s f))
+        digest (sf-digest f out)
+        kind (sf-kind f out)
+        written? (not= before (sf-point-bits f))]
+    (when (or (not= expected digest) written?
+              (and (frame/frame? f) (not (#{:thrown :itself :frame :empty} kind))))
+      {:zone s :points (frame/->vectors f) :vector expected :packed digest :kind kind :written? written?})))
+
+(defn- sf-differences
+  [cases]
+  (into [] (keep-indexed (fn [i [s f]] (some-> (sf-difference s f) (assoc :case i)))) cases))
+
+(defn- sf-report!
+  [label differences]
+  (when (seq differences)
+    (println (str "SAFETY FRAME FAILURE, " label ": " (count differences) " cases; the first:\n"
+                  (pr-str (first differences))))))
+
 (defn- sf-run
   [seed]
   (let [rng (Random. (long seed))]
@@ -114,6 +144,13 @@
             :let [cases (sf-run seed)]]
       (when-let [recorded (get-in golden [:clips seed])]
         (testing (str "seed " seed ": the vector path draws as recorded")
-          (is (= recorded (sf-summary cases))))))
-    (testing "the boundary cases' vector path draws as recorded"
-      (is (= (:boundary golden) (sf-summary (sf-boundary-cases)))))))
+          (is (= recorded (sf-summary cases)))))
+      (let [differences (sf-differences cases)]
+        (sf-report! (str "seed " seed " (SAFETY_FRAME_SEED=" seed ")") differences)
+        (is (empty? differences) (str "seed " seed ": a Frame clips otherwise than its vectors"))))
+    (let [cases (sf-boundary-cases)]
+      (testing "the boundary cases' vector path draws as recorded"
+        (is (= (:boundary golden) (sf-summary cases))))
+      (let [differences (sf-differences cases)]
+        (sf-report! "the boundary cases" differences)
+        (is (empty? differences) "a boundary Frame clips otherwise than its vectors")))))
