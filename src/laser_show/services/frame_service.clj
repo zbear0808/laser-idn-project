@@ -193,7 +193,7 @@
   (when-let [entry (when prev (.get prev slot))]
     (when (and (identical? frame (:in entry))
                (identical? registry (:registry entry))
-               (let [v (:effects entry)] (or (identical? v effects) (= v effects))))
+               (= (:effects entry) effects))
       entry)))
 
 (defn- cached-chain
