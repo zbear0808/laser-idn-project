@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.points :as points]
@@ -259,9 +260,11 @@
 
 (defn- preset-problem [{:keys [preset-id params time-ms]}]
   (try
-    (let [frame (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
+    (let [drawn (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
+          frame (frame/->vectors drawn)
           black? (every? #(zero? (double (get params % 1.0))) [:red :green :blue])]
       (when-let [p (cond
+                     (not (or (frame/frame? drawn) (= [] drawn))) (str "drew " (pr-str (type drawn)) ", not a Frame")
                      (and (empty? frame) (not (may-draw-nothing preset-id))) "drew no points"
                      :else (or (points-problem frame)
                                (when (and black? (not-every? t/blanked? frame)) "drawn black, lit a point")))]
