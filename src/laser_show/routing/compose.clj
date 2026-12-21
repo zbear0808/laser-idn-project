@@ -12,6 +12,7 @@
            [laser_show.animation.frame Frame]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn- ref-order [ref]
   (if (keyword? ref)
@@ -199,10 +200,10 @@
    frame's points and 2 per join (frames/concatenate-frames' blanking jump)."
   [plan]
   (let [buckets [(:L plan) (:whole plan) (:R plan)]
-        n (transduce (map count) + 0 buckets)]
+        n (long (transduce (map count) + 0 buckets))]
     (if (zero? n)
       0
-      (+ (transduce (comp cat (map count)) + 0 buckets) (* 2 (dec n))))))
+      (+ (long (transduce (comp cat (map count)) + 0 buckets)) (* 2 (dec n))))))
 
 (defn- fit-packed
   [^Frame frame ^double cx ^double cy ^double s]
@@ -275,8 +276,8 @@
                                  (and halves? (= :both (region-of regions))) 2
                                  :else 1))))]
     (reduce (fn [best [id by-key]]
-              (let [points (reduce-kv (fn [n k p] (+ n (* (long (times k)) (long p)))) 0 by-key)]
-                (if (and (pos? points) (or (nil? best) (> points (:points best))))
+              (let [points (long (reduce-kv (fn [^long n k p] (+ n (* (long (times k)) (long p)))) 0 by-key))]
+                (if (and (pos? points) (or (nil? best) (> points (long (:points best)))))
                   {:id id :points points}
                   best)))
             nil
@@ -296,13 +297,13 @@
   [routing by-pid]
   (->> (:outputs routing)
        (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
-               (let [own (if-let [ps (get by-pid pid)]
-                           (drawn-points ps out)
-                           0)
+               (let [own (long (if-let [ps (get by-pid pid)]
+                                 (drawn-points ps out)
+                                 0))
                      decimated? (and decimate-budget (< (long decimate-budget) own))
                      points (if decimated? (long decimate-budget) own)
                      fps (when (pos? points) (/ (double scan-rate) points))]
-                 (when (and fps (< fps (double (:min-fps fit))))
+                 (when (and fps (< (double fps) (double (:min-fps fit))))
                    (let [settings (when decimated? (decimate-settings out))]
                      (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
                               :scan-rate scan-rate :index index}

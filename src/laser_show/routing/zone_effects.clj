@@ -3,6 +3,9 @@
    per playback session (frame-service's)."
   (:require [clojure.tools.logging :as log]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:private debug-enabled? (atom false))
 (def ^:private !debug-logged-keys (atom #{}))
 
