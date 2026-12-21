@@ -54,6 +54,21 @@ Open `.jfr` files with [JDK Mission Control](https://jdk.java.net/jmc/).
 
 Before changing per-frame code, read the `clojure-practice` skill's "Code on the frame path" (`.agents/skills/clojure-practice/SKILL.md`): count bytes with the scorecard first, then time.
 
+## JVM Flags
+
+The shipped flags (`deps.edn` `:laser-show`, which `build.clj` bakes into the installers) are `-XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:CompileThresholdScaling=0.1`, with the default heap and pause goal. A measured A/B (2026-12-20, at `f67d202d`, before packed frames) found no flag that beats them on both an M1 Mac and a Linux i7. It used the live path of `laser-show.perf.stress-test` at 12 and 200 lasers, 5 reps an arm, each run alone on its machine:
+
+| Flag | Result |
+|---|---|
+| `-Xms4g -Xmx4g`, `+AlwaysPreTouch` | Worse. About 89 % fewer young GCs, but each pause is 30–125 ms, over one 16.7 ms frame, so frames are missed. |
+| `InitiatingHeapOccupancyPercent`, `G1ReservePercent`, `DisableExplicitGC` | Inert: no mixed GC, full GC or `System.gc()` happened for them to act on. |
+| `MaxGCPauseMillis=10` to `50` | Not consistent. At 10 ms, 200 lasers swings between a 1 GB eden and back-to-back marking, depending on whether an early Remark shrinks the heap. |
+| `MaxGCPauseMillis` ≤ 5 | Worse at 200 lasers. |
+
+A young pause can't drop below the time to copy what is alive at that moment: the frames in flight (14–18 MB at 200 lasers, 4–8 ms; 1–3 MB at 12 lasers, 1–2 ms). Thread-stack scanning and safepoint sync are under 1 ms. Below that floor G1 pins young at its minimum, collects three times as often, promotes after one GC, fills the old gen, and starts marking whose Remark ignores the goal (23–35 ms). Cutting the bytes alive per tick lowers every pause; flags don't.
+
+To rerun it, after a change to what a tick allocates: the reports are `plans/2026-12-20-jvm-heap-flags/00-overview.md@caaa4bb8` and the four `results-*.md` beside it. The harness is `plans/2026-12-20-jvm-heap-flags/bench/run.sh@caaa4bb8`: check that commit out in a worktree, merge the code to measure, and run it from the repo root with your platform alias (one fresh JVM per run, a quiet-machine gate). To time a flag in a REPL, include `:laser-show` in its aliases, as above, so it runs the shipped GC flags, and add yours with `-J`.
+
 ## Output Locations
 
 - Flamegraphs: `./profiling-results/clj-async-profiler/results/`
