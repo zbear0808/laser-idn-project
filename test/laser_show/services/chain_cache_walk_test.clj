@@ -48,7 +48,17 @@
    {:kind :edit :chain 1 :at 0 :pick 1 :u 1.0 :nan? false}
    {:kind :clamp :chain 1 :at 0}
    {:kind :add :chain 2 :at 0 :effect-id :scale}
-   {:kind :edit :chain 2 :at 0 :pick 0 :u 0.5 :nan? true}])
+   {:kind :edit :chain 2 :at 0 :pick 0 :u 0.5 :nan? true}
+   {:kind :remove :chain 0 :at 0}
+   {:kind :add :chain 0 :at 0 :effect-id :oklab-hue-shift}
+   {:kind :edit :chain 0 :at 0 :pick 0 :u 0.5 :nan? true}
+   {:kind :add :chain 3 :at 0 :effect-id :scale}
+   {:kind :modulate :chain 3 :at 1 :pick 0 :period 1.0}
+   {:kind :add :chain 7 :at 0 :effect-id :scale}
+   {:kind :keyframes :chain 7 :at 1 :pick 0 :on? true}
+   {:kind :add :chain 6 :at 0 :effect-id :rotation}
+   {:kind :envelope :chain 6 :at 1 :pick 0 :on? true}
+   {:kind :clip}])
 
 (defn- point-effects []
   (vec (sort (keep (fn [d] (when-not (effects/zone-stage-effect? d) (:id d))) (effects/list-effects)))))
@@ -238,8 +248,8 @@
 (defn- walk-seed [seed]
   (let [rng (SplittableRandom. (long seed))
         fx (point-effects)
-        recorded (-> openers
-                     (into (map (fn [c] {:kind :add :chain c :at 0 :effect-id (random-effect rng fx)})) (range (count chain-paths)))
+        recorded (-> (mapv (fn [c] {:kind :add :chain c :at 0 :effect-id (random-effect rng fx)}) (range (count chain-paths)))
+                     (into openers)
                      (into (repeatedly steps #(random-step rng fx))))]
     (assoc (walk recorded) :seed seed :steps recorded)))
 
