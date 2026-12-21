@@ -1,5 +1,6 @@
 (ns laser-show.test-support.starter-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.domains :as domains]
@@ -96,7 +97,7 @@
     (is (< (points/max-diff (points/scaled plain 0.25 :rgb? true) (at 0.25)) 1e-9) "a quarter of the way up: a quarter as bright")
     (is (< (points/max-diff plain (at 1.0)) 1e-9) "all the way up: full")
     (testing "at 0 the show is dark"
-      (is (every? zero? (for [[_ zones] (at 0.0) [_ frame] zones [_ _ r g b] frame v [r g b]] v))))))
+      (is (every? zero? (for [[_ zones] (at 0.0) [_ frame] zones [_ _ r g b] (frame/->vectors frame) v [r g b]] v))))))
 
 (deftest morph-templates-are-neutral-until-moved-test
   (let [plain (render nil {})]
