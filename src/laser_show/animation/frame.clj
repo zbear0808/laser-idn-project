@@ -15,6 +15,7 @@
 
 (definterface Builder
   (^void add [^double x ^double y ^double r ^double g ^double b])
+  (^void addClamped [^double x ^double y ^double r ^double g ^double b])
   (^void addPoints [f ^long from ^long to])
   (build []))
 
@@ -231,6 +232,8 @@
     (aset a (+ at 4) b)
     (set! at (+ at 5))
     nil)
+  (addClamped [this x y r g b]
+    (.add this (t/clamp-coord x) (t/clamp-coord y) r g b))
   (addPoints [this f from to]
     (let [k (- to from)]
       (when (pos? k)
@@ -256,8 +259,9 @@
 
 (defn builder
   "A one-thread Builder for about n points (it grows): add stores five doubles
-   as given (the caller clamps), addPoints copies points from … to (exclusive)
-   of a frame, build returns the Frame, [] for none, once."
+   as given (the caller clamps), addClamped the same with x and y clamped to
+   -1..1 (t/clamp-coord), addPoints copies points from … to (exclusive) of a
+   frame, build returns the Frame, [] for none, once."
   ^laser_show.animation.frame.Builder [n]
   (->FrameBuilder (double-array (* 5 (max 0 (long n)))) 0))
 

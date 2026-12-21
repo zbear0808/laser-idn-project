@@ -7,8 +7,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
-  (:import [clojure.lang IFn$LOO]
-           [laser_show.animation.frame Builder]))
+  (:import [clojure.lang IFn$LOO]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -18,14 +17,6 @@
 (defn- lerp
   ^double [^double a ^double b ^double t]
   (+ a (* (- b a) t)))
-
-(defmacro ^:private lit!
-  [bld x y r g b]
-  `(.add ~(with-meta bld {:tag `Builder}) (t/clamp-coord ~x) (t/clamp-coord ~y) ~r ~g ~b))
-
-(defmacro ^:private dark!
-  [bld x y]
-  `(.add ~(with-meta bld {:tag `Builder}) (t/clamp-coord ~x) (t/clamp-coord ~y) 0.0 0.0 0.0))
 
 (defn- colour
   ^double [v]
@@ -39,10 +30,10 @@
         num-pts (long num-points)
         num-segments (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
-    (dark! bld (+ 0.0 radius') 0.0)
+    (.addClamped bld (+ 0.0 radius') 0.0 0.0 0.0 0.0)
     (dotimes [i num-pts]
       (let [angle (* TWO-PI (/ (double i) num-segments))]
-        (lit! bld (+ 0.0 (* radius' (Math/cos angle))) (+ 0.0 (* radius' (Math/sin angle))) r g b)))
+        (.addClamped bld (+ 0.0 (* radius' (Math/cos angle))) (+ 0.0 (* radius' (Math/sin angle))) r g b)))
     (.build bld)))
 
 (defn- line-frame
@@ -55,10 +46,10 @@
         num-pts (long num-points)
         num-segments (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
-    (dark! bld x1' y1')
+    (.addClamped bld x1' y1' 0.0 0.0 0.0)
     (dotimes [i num-pts]
       (let [t (/ (double i) num-segments)]
-        (lit! bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))
+        (.addClamped bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))
     (.build bld)))
 
 (defn- corners-frame
@@ -69,7 +60,7 @@
         r (colour red) g (colour green) b (colour blue)
         [first-x first-y] (first corners)
         bld (frame/builder (inc (* (dec (count corners)) (max 0 num-pts))))]
-    (dark! bld (double first-x) (double first-y))
+    (.addClamped bld (double first-x) (double first-y) 0.0 0.0 0.0)
     (dotimes [c (dec (count corners))]
       (let [[x1 y1] (corners c)
             [x2 y2] (corners (inc c))
@@ -77,7 +68,7 @@
             x2' (double x2) y2' (double y2)]
         (dotimes [i num-pts]
           (let [t (/ (double i) num-segments)]
-            (lit! bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))))
+            (.addClamped bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))))
     (.build bld)))
 
 (defn square-frame
@@ -110,12 +101,12 @@
         num-pts (long num-points)
         num-segments (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
-    (dark! bld (+ 0.0 start-radius') 0.0)
+    (.addClamped bld (+ 0.0 start-radius') 0.0 0.0 0.0 0.0)
     (dotimes [i num-pts]
       (let [t (/ (double i) num-segments)
             angle (* TWO-PI turns' t)
             radius (lerp start-radius' end-radius' t)]
-        (lit! bld (+ 0.0 (* radius (Math/cos angle))) (+ 0.0 (* radius (Math/sin angle))) r g b)))
+        (.addClamped bld (+ 0.0 (* radius (Math/cos angle))) (+ 0.0 (* radius (Math/sin angle))) r g b)))
     (.build bld)))
 
 (defn star-frame
@@ -152,10 +143,10 @@
         num-pts (max 2 (long num-points))
         divisor (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
-    (dark! bld -0.5 0.0)
+    (.addClamped bld -0.5 0.0 0.0 0.0 0.0)
     (dotimes [i num-pts]
       (let [t (/ (double i) divisor)]
-        (lit! bld (- t 0.5) (* amplitude' (Math/sin (* TWO-PI frequency' t))) r g b)))
+        (.addClamped bld (- t 0.5) (* amplitude' (Math/sin (* TWO-PI frequency' t))) r g b)))
     (.build bld)))
 
 (defn beam-fan-frame
@@ -178,10 +169,10 @@
         bld (frame/builder (* (count all-positions) (+ 2 (max 0 visible-count))))]
     (doseq [x all-positions]
       (let [x (double x)]
-        (dark! bld x y)
+        (.addClamped bld x y 0.0 0.0 0.0)
         (dotimes [_ visible-count]
-          (lit! bld x y r g b))
-        (dark! bld x y)))
+          (.addClamped bld x y r g b))
+        (.addClamped bld x y 0.0 0.0 0.0)))
     (.build bld)))
 
 (defn- abstract-spec [k label type default lo hi]
@@ -251,8 +242,8 @@
                 nil))
         bld (frame/builder (inc (max 0 n)))]
     (.invokePrim ^IFn$LOO xy! 0 xy)
-    (dark! bld (aget xy 0) (aget xy 1))
+    (.addClamped bld (aget xy 0) (aget xy 1) 0.0 0.0 0.0)
     (dotimes [i n]
       (.invokePrim ^IFn$LOO xy! i xy)
-      (lit! bld (aget xy 0) (aget xy 1) r g b))
+      (.addClamped bld (aget xy 0) (aget xy 1) r g b))
     (.build bld)))
