@@ -17,8 +17,11 @@
    nil and false points that end a frame, zones normalize can't read, and
    zones as a file stores them. A first failure prints its seed and its case,
    shrunk (walk/shrink). The 21 paths the old code takes are counted, each
-   against a floor: a generator that stops reaching one tests less than it
-   says. boundary-cases-as-before-test is a table of edges by hand.
+   against a floor, over the points compared: a generator that stops
+   reaching one tests less than it says. :ends-at-nil and :odd-point, a
+   point a Frame can't hold (nil or false, a short point, a map, a
+   non-number), are counted over the frames as made, the only place they
+   are. boundary-cases-as-before-test is a table of edges by hand.
 
    intervals and inside? are compared on zones whose rectangles are four
    numbers each: given anything else they throw, where the old ones could
@@ -236,13 +239,14 @@
                               a b))))))
 
 (defn- apply-safety-differs
-  [s frame]
-  (let [f (packed frame)
-        v (frame/->vectors f)
-        o (outcome #(old/apply-safety s v))
-        n (outcome #(safety/apply-safety s f))]
-    (when-not (same-frame? v o f n)
-      {:kind :apply-safety :zone s :frame frame :old o :new n})))
+  ([s frame]
+   (let [f (packed frame)
+         v (frame/->vectors f)]
+     (apply-safety-differs s frame f v (outcome #(old/apply-safety s v)))))
+  ([s frame f v o]
+   (let [n (outcome #(safety/apply-safety s f))]
+     (when-not (same-frame? v o f n)
+       {:kind :apply-safety :zone s :frame frame :old o :new n}))))
 
 (defn- intervals-differ [s p q]
   (let [o (outcome #(old/intervals s p q))
@@ -297,8 +301,6 @@
       (identical? out frame) (hit! (if (safety/identity? s) :identity-default :identity-inside))
       (seq (:blocked s)) (hit! :with-blocked)
       :else (hit! :limit-only-clipped))
-    (when (some #(or (nil? %) (false? %)) frame) (hit! :ends-at-nil))
-    (when (some #(and (some? %) (not (false? %)) (not (finite-point? %))) frame) (hit! :odd-point))
     (when (seq (:blocked s))
       (doseq [[a b] (partition 2 1 out)
               :when (and (t/blanked? a) (t/blanked? b))]
@@ -310,6 +312,11 @@
             (do (when-not (t/blanked? q) (count-move! hit! s (or p q) q))
                 (recur (next pts) q))
             (recur (next pts) p)))))))
+
+(defn- count-unholdable!
+  [hit! frame]
+  (when (some #(or (nil? %) (false? %)) frame) (hit! :ends-at-nil))
+  (when (some #(and (some? %) (not (false? %)) (empty? (points/holdable-points [%]))) frame) (hit! :odd-point)))
 
 (def ^:private path-floors
   {:identity-default 200 :identity-inside 250 :limit-only-clipped 1200 :with-blocked 3000
@@ -329,9 +336,12 @@
     (dotimes [i cases]
       (let [s (zone rng)
             f (frame rng s)
-            o (outcome #(old/apply-safety s f))]
-        (fail! i (apply-safety-differs s f))
-        (if (contains? o :value) (count-frame! hit! s f (:value o)) (hit! :unreadable))
+            packed-f (packed f)
+            v (frame/->vectors packed-f)
+            o (outcome #(old/apply-safety s v))]
+        (fail! i (apply-safety-differs s f packed-f v o))
+        (if (contains? o :value) (count-frame! hit! s v (:value o)) (hit! :unreadable))
+        (count-unholdable! hit! f)
         (when (direct-zone? s)
           (let [z (if (chance? rng 0.5) s (try (safety/normalize s) (catch Exception _ s)))
                 vs (zone-values s)]
