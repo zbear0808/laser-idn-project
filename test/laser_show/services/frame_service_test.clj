@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.presets :as presets]
@@ -323,7 +324,11 @@
     (with-redefs [presets/generate-frame (constantly point)]
       (is (= point (render plain grid-scale)) "the global transform sees x=1.5 from the item")
       (is (= point (render group nil)) "the parent group's transform sees x=1.5 from its child")
-      (is (= 1.0 (ffirst (render plain nil))) "without another transform the finished picture is still bounded"))))
+      (is (= 1.0 (ffirst (render plain nil))) "without another transform the finished picture is still bounded"))
+    (with-redefs [presets/generate-frame (constantly (frame/from-vectors point))]
+      (is (= point (frame/->vectors (render plain grid-scale))) "a Frame: the global transform sees x=1.5")
+      (is (= point (frame/->vectors (render group nil))) "and the parent group's")
+      (is (= [[1.0 0.0 1.0 0.0 0.0]] (frame/->vectors (render plain nil))) "a Frame bounded at the end"))))
 
 (deftest global-effects-run-once-per-distinct-frame-test
   (let [shared (square 0.0)
@@ -1004,6 +1009,13 @@
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 
+(deftest replay-show-frames-golden-from-packed-presets-test
+  (let [expected (edn/read-string (slurp replay-frames-golden-file))
+        got (rig-shows/with-packed-presets replay-show-frames)]
+    (is (= (sort (keys expected)) (keys got)))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
 (def ^:private s2 #uuid "00000000-0000-4000-8000-0000000c0002")
 (def ^:private e7 #uuid "00000000-0000-4000-8000-0000000c00e7")
 (def ^:private e8 #uuid "00000000-0000-4000-8000-0000000c00e8")
@@ -1135,6 +1147,12 @@
   (let [expected (edn/read-string (slurp automated-frames-golden-file))
         got (recorded-show-automated-frames)]
     (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
+(deftest recorded-show-automated-frames-golden-from-packed-presets-test
+  (let [expected (edn/read-string (slurp automated-frames-golden-file))
+        got (rig-shows/with-packed-presets recorded-show-automated-frames)]
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 
