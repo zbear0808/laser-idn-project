@@ -33,6 +33,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.animation.safety-as-before :as old]
             [laser-show.animation.types :as t]
+            [laser-show.test-support.points :as points]
             [laser-show.test-support.walk :as walk])
   (:import [java.util Random]))
 
@@ -204,14 +205,9 @@
 (defn- same-number? [a b]
   (if (number? a) (and (number? b) (.equals ^Object a b)) (= a b)))
 
-(defn- holdable
-  [p]
-  (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
-    (mapv double (take 5 p))))
-
 (defn- packed
   [f]
-  (frame/from-vectors (into [] (keep holdable) (if (nil? f) [] f))))
+  (frame/from-vectors (points/holdable-points f)))
 
 (defn- outcome
   [f]

@@ -13,6 +13,20 @@
   [f]
   (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (if (frame/frame? f) (frame/->vectors f) f)))
 
+(def ^:private doubles-class (class (double-array 0)))
+
+(defn holdable-points
+  "The points of frame (a seqable, an array or nil) a Frame can hold: each a
+   sequential or double array whose first five values are numbers, as five
+   doubles; the rest left out. Feed them to frame/from-vectors."
+  [frame]
+  (into []
+        (keep (fn [p]
+                (let [p (if (instance? doubles-class p) (vec p) p)]
+                  (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
+                    (mapv double (take 5 p))))))
+        (if (nil? frame) [] frame)))
+
 (defn finite-point?
   "Whether every value of pt is a finite number."
   [pt]

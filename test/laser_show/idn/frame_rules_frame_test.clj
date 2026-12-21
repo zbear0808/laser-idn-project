@@ -41,18 +41,6 @@
 
 (def ^:private fr-samples-golden-file "test/laser_show/idn/sample_layouts_golden.edn")
 
-(def ^:private fr-doubles-class (class (double-array 0)))
-
-(defn- fr-holdable
-  [p]
-  (let [p (if (instance? fr-doubles-class p) (vec p) p)]
-    (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
-      (mapv double (take 5 p)))))
-
-(defn- fr-points
-  [f]
-  (into [] (keep fr-holdable) (if (nil? f) [] (seq f))))
-
 (defn- fr-pack
   [^SplittableRandom rng points]
   (case (.nextInt rng 5)
@@ -92,7 +80,7 @@
   [seed]
   (let [rng (SplittableRandom. (long seed))]
     (vec (repeatedly fr-cases
-                     #(let [f (fr-pack rng (fr-points (fr-frame rng)))]
+                     #(let [f (fr-pack rng (points/holdable-points (fr-frame rng)))]
                         [f (fr-limit rng) (fr-cut rng)])))))
 
 (defn- fr-packed-digest

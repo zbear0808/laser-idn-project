@@ -17,6 +17,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
+            [laser-show.test-support.points :as points]
             [laser-show.test-support.walk :as walk])
   (:import [java.util ArrayList IdentityHashMap SplittableRandom]))
 
@@ -124,17 +125,9 @@
     (doseq [p (seq frame)] (.put m p true))
     m))
 
-(def ^:private p4-doubles-class (class (double-array 0)))
-
-(defn- p4-holdable
-  [p]
-  (let [p (if (instance? p4-doubles-class p) (vec p) p)]
-    (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
-      (mapv double (take 5 p)))))
-
 (defn- p4-packed
   [frame]
-  (frame/from-vectors (into [] (keep p4-holdable) (if (nil? frame) [] (seq frame)))))
+  (frame/from-vectors (points/holdable-points frame)))
 
 (defn- p4-bits
   [points]

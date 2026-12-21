@@ -32,15 +32,6 @@
 (def ^:private sf-boundary-zones @#'before/boundary-zones)
 (def ^:private sf-boundary-frames @#'before/boundary-frames)
 
-(defn- sf-holdable
-  [p]
-  (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
-    (mapv double (take 5 p))))
-
-(defn- sf-points
-  [f]
-  (into [] (keep sf-holdable) (if (nil? f) [] f)))
-
 (defn- sf-pack
   [^Random rng points]
   (case (.nextInt rng 5)
@@ -95,7 +86,7 @@
   (let [rng (Random. (long seed))]
     (vec (repeatedly sf-cases
                      #(let [s (sf-zone rng)
-                            f (sf-pack rng (sf-points (sf-frame rng s)))]
+                            f (sf-pack rng (points/holdable-points (sf-frame rng s)))]
                         [s f])))))
 
 (defn- sf-boundary-cases
@@ -103,7 +94,7 @@
   (let [rng (Random. 20261222)]
     (vec (for [s sf-boundary-zones
                f (sf-boundary-frames s)]
-           [s (sf-pack rng (sf-points f))]))))
+           [s (sf-pack rng (points/holdable-points f))]))))
 
 (defn- sf-summary
   [cases]
