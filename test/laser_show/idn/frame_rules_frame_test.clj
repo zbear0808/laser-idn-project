@@ -99,6 +99,30 @@
      (fr-digest v (fr-outcome #(frame-rules/sanitize-frame v limit)))
      (fr-digest v (fr-outcome #(frame-rules/cut-frame v cut)))]))
 
+(defn- fr-packed-digest
+  [[f limit cut]]
+  (let [before (fr-point-bits f)
+        outcomes [(fr-outcome #(frame-rules/sanitize-frame f))
+                  (fr-outcome #(frame-rules/sanitize-frame f limit))
+                  (fr-outcome #(frame-rules/cut-frame f cut))]]
+    {:digests (mapv #(fr-digest f %) outcomes)
+     :kinds (mapv (fn [{:keys [value]}] (cond (identical? value f) :itself (frame/frame? value) :frame (= [] value) :empty :else (class value)))
+                  outcomes)
+     :written? (not= before (fr-point-bits f))}))
+
+(defn- fr-differences
+  [cases]
+  (into []
+        (keep-indexed
+         (fn [i [f :as c]]
+           (let [expected (fr-vector-digest c)
+                 {:keys [digests kinds written?]} (fr-packed-digest c)]
+             (when (or (not= expected digests) written?
+                       (and (frame/frame? f) (not-every? #{:itself :frame :empty} kinds)))
+               {:case i :points (frame/->vectors f) :limit (second c) :cut (nth c 2)
+                :vector expected :packed digests :kinds kinds :written? written?}))))
+        cases))
+
 (defn- fr-summary
   [cases]
   (let [digests (mapv fr-vector-digest cases)]
@@ -113,23 +137,32 @@
   (mapv #(let [v (* 0.1 (double %))] (if (= 3 %) (fr-lit v v) [v v 0.0 0.0 0.0])) (range 10)))
 
 (deftest packed-sanitizes-as-vectors-test
-  (testing "E11: a NaN point dropped, a dark copy of the first in front"
-    (is (= [[0.1 0.1 0.0 0.0 0.0] [0.1 0.1 1.0 1.0 1.0] [0.2 0.2 1.0 1.0 1.0]]
-           (frame/->vectors (frame-rules/sanitize-frame (frame/->vectors (frame/from-vectors [(fr-lit 0.1 0.1) [##NaN 0.0 1.0 1.0 1.0] (fr-lit 0.2 0.2)])))))))
-  (testing "E12: all good, dark first, two points: the frame itself"
-    (let [v (frame/->vectors (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]]))]
-      (is (identical? v (frame-rules/sanitize-frame v)))))
-  (testing "E13: cut to 4 with the fourth lit: three kept, then a dark copy of the third"
-    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 0.0 0.0 0.0] [0.2 0.2 0.0 0.0 0.0] [0.2 0.2 0.0 0.0 0.0]]
-           (frame/->vectors (frame-rules/cut-frame (frame/->vectors (frame/from-vectors (fr-ten))) 4))))
-    (is (= (frame/->vectors (frame-rules/cut-frame (fr-ten) 4))
-           (frame/->vectors (api/cut-frame (fr-ten) 4)))))
+  (doseq [as [frame/->vectors identity]
+          :let [packed? (= identity as)]]
+    (testing (str (if packed? "a Frame" "its vectors") ", E11: a NaN point dropped, a dark copy of the first in front")
+      (let [out (frame-rules/sanitize-frame (as (frame/from-vectors [(fr-lit 0.1 0.1) [##NaN 0.0 1.0 1.0 1.0] (fr-lit 0.2 0.2)])))]
+        (is (= [[0.1 0.1 0.0 0.0 0.0] [0.1 0.1 1.0 1.0 1.0] [0.2 0.2 1.0 1.0 1.0]] (frame/->vectors out)))
+        (is (= packed? (frame/frame? out)))))
+    (testing (str (if packed? "a Frame" "its vectors") ", E12: all good, dark first, two points: the frame itself")
+      (let [f (as (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]]))]
+        (is (identical? f (frame-rules/sanitize-frame f)))))
+    (testing (str (if packed? "a Frame" "its vectors") ", E13: cut to 4 with the fourth lit: three kept, then a dark copy of the third")
+      (let [out (frame-rules/cut-frame (as (frame/from-vectors (fr-ten))) 4)]
+        (is (= [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 0.0 0.0 0.0] [0.2 0.2 0.0 0.0 0.0] [0.2 0.2 0.0 0.0 0.0]]
+               (frame/->vectors out)))
+        (is (= packed? (frame/frame? out)))
+        (is (= (frame/->vectors out) (frame/->vectors (api/cut-frame (as (frame/from-vectors (fr-ten))) 4)))))))
   (let [golden (fr-golden)]
     (doseq [seed fr-seeds
             :let [cases (fr-run seed)]]
       (when-let [recorded (get-in golden [:sanitize seed])]
         (testing (str "seed " seed ": the vector path sanitizes and cuts as recorded")
-          (is (= recorded (fr-summary cases))))))))
+          (is (= recorded (fr-summary cases)))))
+      (let [differences (fr-differences cases)]
+        (when (seq differences)
+          (println (str "SANITIZE FRAME FAILURE, seed " seed " (SANITIZE_FRAME_SEED=" seed "): "
+                        (count differences) " cases; the first:\n" (pr-str (first differences)))))
+        (is (empty? differences) (str "seed " seed ": a Frame sanitizes or cuts otherwise than its vectors"))))))
 
 (def ^:private fr-configs
   [(output-config/make-config 8 16) (output-config/make-config 16 16)
@@ -187,7 +220,6 @@
           offset [0 hello/HEADER_SIZE]]
       {:label (str (output-config/config-name config) ", frame " i " of " (frame/n f) " points"
                    (when include-config? ", configured") ", at " offset)
-       :fits? (<= (frame/n f) (stream/max-samples enc include-config?))
        :frame f
        :message #(fr-message enc % offset include-config?)})))
 
@@ -209,9 +241,8 @@
 (deftest packed-packets-as-vectors-test
   (testing "IDN-Stream messages: the vector path writes as recorded"
     (is (= (:packets (fr-golden)) (fr-packets-summary))))
-  (testing "IDN-Stream messages: every layout, with and without the configuration, at two offsets"
-    (doseq [{:keys [label fits? frame message]} (fr-packet-cases)
-            :when fits?]
+  (testing "IDN-Stream messages: every layout, with and without the configuration, at two offsets, past one message too"
+    (doseq [{:keys [label frame message]} (fr-packet-cases)]
       (is (= (message (frame/->vectors frame)) (message frame)) label)))
   (testing "sample layouts: every range, and one past the end"
     (doseq [layout fr-layouts
