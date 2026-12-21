@@ -3,6 +3,7 @@
    property that a fill only repeats the frame whole.
    POINT_BUDGET_FUZZ_SEED=<seed> for one seed, POINT_BUDGET_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom]))
@@ -42,3 +43,26 @@
                    (= out (vec (apply concat (repeat (max k 1) frame))))
                    (or (= out frame) (<= (count out) cap)))
               (pr-str {:seed seed :n n :budget budget :cap cap :out (count out)})))))))
+
+(defn- budget-bits [f]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
+
+(deftest a-frame-fills-as-its-vector-test
+  (doseq [seed (walk/seeds "POINT_BUDGET_FUZZ" [20261221])]
+    (let [rng (SplittableRandom. (long seed))]
+      (dotimes [_ 200]
+        (let [n (.nextInt rng 1 300)
+              points (mapv (fn [_] [(.nextDouble rng -1.0 1.0) -0.0 (.nextDouble rng) ##NaN (.nextDouble rng)])
+                           (range n))
+              packed (if (.nextBoolean rng)
+                       (frame/from-vectors points)
+                       (frame/take (frame/from-vectors (conj points [0.9 0.9 1.0 1.0 1.0])) n))
+              budget (.nextInt rng 0 5000)
+              cap (.nextInt rng 2 5000)
+              want (point-budget/fill points budget cap)
+              out (point-budget/fill packed budget cap)
+              why (pr-str {:seed seed :n n :budget budget :cap cap})]
+          (is (frame/frame? out) why)
+          (is (= (budget-bits want) (budget-bits out)) why)
+          (when (identical? points want)
+            (is (identical? packed out) why)))))))
