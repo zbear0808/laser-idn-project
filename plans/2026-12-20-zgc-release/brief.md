@@ -93,6 +93,12 @@ At 200 lasers on Linux, neither collector misses a frame now. Before, G1 missed 
   - the lead used, at p99.99, is 2-3× lower with ZGC.
 - **What it means for Q1:** the brief's reason against ZGC at 200 lasers no longer holds. The trade is now memory for pause-free ticks.
 
+**Tuned on the pull probe (2026-12-21):** `plans/2026-12-21-gc-rerun/zgc-tuning.md` on branch `gc-rerun/bench` has the full tables.
+- **No ZGC knob beats plain `-XX:+UseZGC`** beyond run-to-run noise.
+- **`SoftMaxHeapSize=1g` makes start-up worse** (56-362 ms safepoints), and a 2 GB hard cap brings allocation stalls. That favours A over C.
+- **Leads with ZGC on the i7:** 15 ms up to 64 projectors, and 20-30 ms at 96. G1 needs more than 30 ms at 96.
+- **The first seconds after a rig starts are broken under every collector** (1-2 s ticks): that's warm-up, not GC.
+
 ## Q1. Which collector ships?
 On stage: with G1 a pause can drop a frame on any rig. With ZGC a small rig never drops one to a pause, but a
 200-laser IDN rig on a 4-core laptop drops about twice as many.
