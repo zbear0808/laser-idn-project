@@ -229,7 +229,8 @@
     (aset a (+ at 2) r)
     (aset a (+ at 3) g)
     (aset a (+ at 4) b)
-    (set! at (+ at 5)))
+    (set! at (+ at 5))
+    nil)
   (addPoints [this f from to]
     (let [k (- to from)]
       (when (pos? k)
@@ -241,7 +242,8 @@
             (when (> (+ at len) (alength a))
               (set! a (Arrays/copyOf a (int (max (+ at len) (* 2 (alength a)))))))
             (System/arraycopy (.-a f) (* 5 from) a at len)
-            (set! at (+ at len)))
+            (set! at (+ at len))
+            nil)
           (loop [i from]
             (when (< i to)
               (.add this (x f i) (y f i) (r f i) (g f i) (b f i))
