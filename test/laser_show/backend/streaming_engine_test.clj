@@ -952,6 +952,57 @@
     (test-engines/stop! engine)
     (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
 
+(defn- late-tail-held-engine
+  [hold-ms]
+  (let [armed (atom false)
+        stuck (promise)
+        release (promise)
+        rec (rd/recording-driver {:result (fn [frame]
+                                            (when (and (seq frame) (compare-and-set! armed true false))
+                                              (deliver stuck true)
+                                              (deref release hold-ms nil))
+                                            nil)})
+        engine (start-driver-engine! rec (constantly lit-frame) :fps 5)]
+    {:rec rec :engine engine :armed armed :stuck stuck :release release}))
+
+(defn- late-tail-park-until!
+  [^long at]
+  (loop []
+    (let [left (- at (System/nanoTime))]
+      (when (pos? left)
+        (LockSupport/parkNanos left)
+        (recur)))))
+
+(defn- late-tail-stop!
+  [{:keys [rec engine armed stuck]}]
+  (is (dac/wait-for! #(<= 2 (count (calls-of :send @(:calls rec)))) 2000))
+  (reset! armed true)
+  (is (deref stuck 2000 false) "a lit send is under way")
+  (let [stopper (doto (Thread. ^Runnable #(se/stop-all! [engine]) "output-lifecycle") (.start))]
+    (is (dac/wait-for! #(not (se/running? engine)) 2000))
+    stopper))
+
+(defn- second-run [calls]
+  (rest (drop-while #(not= [:close] %) calls)))
+
+(deftest a-second-stop-keeps-the-first-stops-deadline-test
+  (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
+    (with-redefs [se/STOP_JOIN_MS 400]
+      (let [{:keys [rec engine release] :as held} (late-tail-held-engine 5000)
+            stopper (late-tail-stop! held)
+            deadline @(:stop-deadline engine)]
+        (late-tail-park-until! (+ (System/nanoTime) 5000000))
+        (is (= [] (se/stop-all! [engine])) "the second stop has nothing to stop")
+        (is (= deadline @(:stop-deadline engine)))
+        (deliver release true)
+        (.join stopper 3000)
+        (testing "and a restart's stop gets a deadline of its own"
+          (se/start! engine)
+          (is (dac/wait-for! #(<= 2 (count (calls-of :send (second-run @(:calls rec))))) 2000))
+          (test-engines/stop! engine)
+          (is (< (long deadline) (long @(:stop-deadline engine))))
+          (is (= [[:send 2] [:send 0] [:send 0] [:send 0]] (dark-tail-lane-tail (second-run @(:calls rec))))))))))
+
 (deftest stop-gives-up-at-its-deadline-not-before-test
   (testing "C-4: a stop whose engine still sends closes its session under it at the deadline, never before"
     (with-redefs [se/STOP_JOIN_MS 100]
