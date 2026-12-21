@@ -72,3 +72,45 @@ Not done: `frame.clj`'s private `box` and the runner's are now the same three li
 | `c312b820` | verify-safety-stage Sync → `76ab79a3` (TLC exit 0, every row as recorded, no step moved) |
 
 Scorecard (bytes per call, macOS arm64, escape analysis off): every metric is at or under its baseline. The one exception is `:tick-ilda` (45,758 against 45,290), which master's own code also measures at 45,758 (`057cf760`; the metric runs no effect). Golden and contact sheets (`debug-output/p2-sheets/after-perf/`, 28 files) are identical. Focused namespaces on `c312b820`: 350 tests, 0 failures. kondo, reflection and callgraph-test are clean.
+
+## CPU round (from `caf07325`; the integrator's stage probe: tick 6.5 ms against master's 3.15)
+
+| Commit | What |
+|---|---|
+| `3ce18e53` | A point used to go through about a dozen var calls. Now `t/clamp-unit`, `t/bound-xy` (a comparison chain, bit for bit Math/clamp's) and `kernel/number-read` are inline. A run is a per-thread `KernelRun` that the vector's own reduce feeds: macros read a 5-element vector's channels from its array, the first three kernels sit in fields, and the boxing is done by macros. A point that isn't a 5-element vector takes the old general path. Goldens, scorecard and contact sheets are unchanged |
+| `c868c482` | Lens, Scanner Geometry and Grid Warp move each point as subdivide hands it on, in one pass. Axis Transform gets one kernel per flag set. `[:odd-type :lens]` and `[:odd-type :scanner-geometry]` are master's record again |
+| `09c6950e` | verify-safety-stage Sync → `c868c482` (TLC exit 0, every row as recorded) |
+
+Stage probe (`clj -M:mac-arm:test-timing stage-times-at-200-lasers-test`, Apple M1, every run "Machine: … no other busy JVM", waited for quiet), show clock tick median:
+
+| Code | Runs |
+|---|---|
+| master `057cf760` | 3.15, 3.17, 3.13, 3.16, 3.19, 3.20, 3.10 |
+| `caf07325` (integrator) | 6.59, 6.50 |
+| `c868c482` | 3.30, 3.31, 3.31, 3.51 (load 3.9), 3.65 (load 3.1), 3.31 |
+
+**Not at parity: about +0.15 ms (≈ 5%) on this probe.** Per point, alone over 200 frames of 500 points (default JVM flags, back to back with master):
+
+| Chain | branch ns/pt | master ns/pt |
+|---|---|---|
+| Rotation (sine) | 25.0-25.3 | 24.1-25.6 |
+| default calibration (at rest) | 10.0-12.5 | 15.0-15.2 |
+| RGB Curves | 18.9-20.0 | 35.2-35.4 |
+| Axis Transform, mirror X | 23.3 | 23.1 |
+| Axis Transform, every flag | 24.7 | 25.6 |
+| Corner Pin | 28.5 | 28.5 |
+| Lens | 67.1 | 67.0 |
+| Scanner Geometry | 64.7-68.0 | 63.4-67.9 |
+| Grid Warp | 89.4-90.2 | 85.5-85.7 |
+| Intensity (in a mixed run) | 35.9 | 45.1 |
+| four effects (in a mixed run) | 91 | 140 |
+
+Tried and dropped, with no gain or a loss on the tick harness:
+- an inner kernel loop rather than hoisted fields;
+- specialising the runner per read plan;
+- a manual chunk loop, inline or calling a monomorphic step;
+- a local scratch array;
+- a three-pass kernel-major sweep;
+- dropping the identity compare, the colour zeroing, the 0/1 box sharing or the count check.
+
+What is left is the scratch-array round trip and the compare/boxing work on every point.
