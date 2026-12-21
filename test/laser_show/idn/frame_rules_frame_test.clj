@@ -156,7 +156,7 @@
         (.position buf 0)
         (.get buf out)
         (vec out)))
-    (catch Throwable e [:thrown (class e)])))
+    (catch Throwable e [:thrown (.getName (class e))])))
 
 (def ^:private fr-layouts
   [{:byte-order :big :fields [[:x :s16] [:y :s16] [:r :u8] [:g :u8] [:b :u8]]}
@@ -171,7 +171,7 @@
           k (sf/encode-points! compiled buf f start end)]
       [k (vec (.array buf))])
     (catch BufferOverflowException _ [:overflow])
-    (catch Throwable e [:thrown (class e)])))
+    (catch Throwable e [:thrown (.getName (class e))])))
 
 (defn- fr-long-frame
   [^SplittableRandom rng n]
