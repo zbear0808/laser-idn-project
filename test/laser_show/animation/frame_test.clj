@@ -1,13 +1,38 @@
 (ns laser-show.animation.frame-test
-  (:require [clojure.string :as str]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.animation.presets :as presets]
+            [laser-show.animation.show-time :as show-time]
+            [laser-show.animation.strokes :as strokes]
+            [laser-show.animation.svg :as svg]
             [laser-show.animation.types :as t]
+            [laser-show.backend.multi-engine :as me]
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.events.core :as events]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.frame-rules-as-before-test :as as-before]
+            [laser-show.idn.hello :as hello]
+            [laser-show.idn.output-config :as output-config]
+            [laser-show.idn.stream :as stream]
+            [laser-show.input.store :as store]
+            [laser-show.services.show-clock :as show-clock]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.rig-shows :as rig-shows]
+            [laser-show.test-support.rigs :as rigs]
             [laser-show.test-support.walk :as walk])
   (:import [clojure.lang IFn Indexed]
+           [java.io File]
+           [java.nio ByteBuffer]
+           [java.nio.file Files]
            [java.util SplittableRandom]))
 
 (def ^:private frame-seeds (walk/seeds "FRAME_FUZZ" [20261219]))
@@ -171,3 +196,192 @@
       (is (= (mapv #(Double/doubleToLongBits %) [(frame/x f 1) (frame/y f 1) (frame/r f 1) (frame/g f 1) (frame/b f 1)])
              (mapv #(Double/doubleToLongBits %) a))
           (pr-str p)))))
+
+(defn- packed-number-bits [v]
+  (if (number? v) (Double/doubleToLongBits (double v)) [(some-> (class v) .getName) v]))
+
+(defn- packed-digest
+  [f]
+  (if (nil? f)
+    :none
+    (let [vs (frame/->vectors f)]
+      [(count vs) (hash (mapv #(mapv packed-number-bits %) vs))])))
+
+(def ^:private packed-contexts
+  [{:time-ms 0.0 :effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0}
+   {:time-ms 1234.5 :effective-beats 2.469 :accumulated-beats 2.469 :bpm 120.0}])
+
+(defn- packed-param-variants
+  [preset]
+  (let [defaults (presets/get-default-params (:id preset))]
+    (for [{:keys [key type min max choices]} (:parameters preset)
+          v (case type
+              (:float :int) (when (and (number? min) (number? max))
+                              [(+ (double min) (* 0.37 (- (double max) (double min))))])
+              :choice choices
+              (:bool :boolean) [true false]
+              nil)
+          :when (not= v (get defaults key))]
+      {key v})))
+
+(defn- packed-rig-show-params
+  []
+  (into (sorted-set-by #(compare (pr-str %1) (pr-str %2)))
+        (for [show rig-shows/show-names
+              node (tree-seq coll? seq (rig-shows/show-file show))
+              :when (and (map? node) (keyword? (:preset-id node)) (map? (:params node)))]
+          [(:preset-id node) (:params node)])))
+
+(def ^:private packed-ilda-files
+  ["GHOST.ild" "TEST_12K.ILD" "TEST_30K.ILD" "laser-dac-test.ild"])
+
+(defn- packed-ilda-bytes ^bytes [name]
+  (Files/readAllBytes (.toPath (io/file "test-resources/ilda-files" name))))
+
+(defn- packed-ilda-file!
+  [name]
+  (let [data (packed-ilda-bytes name)
+        sha (ilda-store/sha-256 data)
+        index (ilda/index data)]
+    (ilda-store/put! sha name data index)
+    {:sha sha :name name :frames (count (:frames index))}))
+
+(defn- packed-preset-cases
+  []
+  (let [files (mapv packed-ilda-file! packed-ilda-files)
+        ilda-params (for [file files
+                          extra [{} {:playback :bounce :fps 7.0} {:timing :beats :beats 3.0}]]
+                      (assoc extra :file file))
+        pin-params [{} {:red 1.5 :green -0.2 :blue 0.3} {:red 0.0 :green 0.0 :blue 0.0} {:num-points 7}]
+        text-params [{:text "HI"} {:text "café"} {:fit? false :text "HELLO WORLD"}
+                     {:motion :scroll} {:motion :scroll :window 1.0 :text "HELLO"}]
+        per-preset (fn [preset]
+                     (distinct (concat pin-params
+                                       (packed-param-variants preset)
+                                       (case (:id preset) :text text-params :ilda ilda-params []))))]
+    (concat
+     (for [preset presets/all-presets
+           params (per-preset preset)
+           [ci ctx] (map-indexed vector packed-contexts)]
+       [[:preset (:id preset) params ci] (packed-digest (presets/generate-frame-with-params (:id preset) params ctx))])
+     (for [[preset-id params] (packed-rig-show-params)
+           [ci ctx] (map-indexed vector packed-contexts)]
+       [[:rig-show-preset preset-id params ci] (packed-digest (presets/generate-frame-with-params preset-id params ctx))]))))
+
+(defn- packed-ilda-cases
+  []
+  (for [name packed-ilda-files
+        :let [data (packed-ilda-bytes name)
+              index (ilda/index data)]]
+    [[:ilda name] [(count (:frames index))
+                   (hash (mapv #(packed-digest (ilda/decode-frame data %)) (:frames index)))]]))
+
+(defn- packed-svg-cases
+  []
+  (for [^File f (sort-by #(.getName ^File %) (.listFiles (io/file "test-resources/svg")))
+        :when (str/ends-with? (.getName f) ".svg")]
+    [[:svg (.getName f)]
+     (try (packed-digest (:frame (svg/frame-of (Files/readAllBytes (.toPath f)))))
+          (catch clojure.lang.ExceptionInfo e [:refused (:reason (ex-data e))]))]))
+
+(defn- packed-strokes [& polylines]
+  (mapv #(double-array (mapcat identity %)) polylines))
+
+(defn- packed-stroke-cases
+  []
+  (let [rnd (java.util.Random. 20261219)
+        random (vec (repeatedly 4 (fn [] (vec (repeatedly (inc (.nextInt rnd 6))
+                                                          #(vector (- (* 2.0 (.nextDouble rnd)) 1.0)
+                                                                   (- (* 2.0 (.nextDouble rnd)) 1.0)))))))
+        sets {:two-runs (packed-strokes [[0 0] [1 0]] [[0 1] [0.5 1]])
+              :dot (packed-strokes [[0.2 0.3]])
+              :random (apply packed-strokes random)
+              :vertical (packed-strokes [[0.1 -0.5] [0.1 0.5] [0.4 0.5]])}]
+    (for [[label ss] (sort-by key sets)
+          [wi [scale dx lo hi spacing rgb]] (map-indexed vector
+                                                       [[1.0 0.0 ##-Inf ##Inf 0.25 [1.0 0.0 0.0]]
+                                                        [0.7 0.1 -0.3 0.4 0.05 [0.2 0.6 1.0]]
+                                                        [1.3 -0.6 0.0 0.0 0.1 [1.0 1.0 1.0]]
+                                                        [0.5 0.0 -1.0 1.0 0.013 [0.0 0.5 0.0]]])]
+      [[:strokes label wi] (packed-digest (strokes/draw ss scale dx lo hi spacing rgb))])))
+
+(def ^:private ^:const packed-lasers 8)
+(def ^:private ^:const packed-points 500)
+(def ^:private ^:const packed-tick-ns 16666667)
+
+(defn- packed-stress-play!
+  []
+  (let [rig (rigs/stress-rig packed-lasers)]
+    (state/init-state! (-> (domains/build-initial-state)
+                           (assoc :projectors (:projectors rig) :rig (:rig rig) :zone-groups (:zone-groups rig))
+                           (tg/set-cues {[0 0] {:items (rigs/stress-items packed-lasers packed-points)}})
+                           (assoc-in [:timing :bpm] domains/default-bpm))))
+  (show-time/reset-runtime!)
+  (output-errors/clear!)
+  (store/clear-continuous-values!)
+  (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0}))
+
+(defn- packed-packet-hash
+  [enc f]
+  (let [^ByteBuffer buf (stream/create-packet-buffer hello/HEADER_SIZE)]
+    (stream/write-message! buf enc f hello/HEADER_SIZE 1000 40040 false false false)
+    (let [out (byte-array (.position buf))]
+      (.position buf 0)
+      (.get buf out)
+      (hash (vec out)))))
+
+(defn- packed-stage-cases
+  []
+  (try
+    (packed-stress-play!)
+    (with-redefs [events/dispatch! (fn [_])]
+      (let [enc (stream/encoder output-config/standard-config 0 stream/DEFAULT_SERVICE_ID stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+            ps (mapv rigs/pid (range 1 (inc packed-lasers)))]
+        (vec (for [tick [0 1 30]
+                   :let [snapshot (show-clock/tick! (* (long tick) packed-tick-ns))]
+                   p ps
+                   :let [composed (:frame (some-> (get (:composed snapshot) p) deref))
+                         drawn (me/projector-frame p snapshot)
+                         clean (frame-rules/sanitize-frame drawn)]
+                   [stage digest] [[:tick (packed-digest composed)]
+                                   [:frames (packed-digest drawn)]
+                                   [:sanitize (packed-digest clean)]
+                                   [:packet (packed-packet-hash enc clean)]]]
+               [[:stage stage tick p] digest]))))
+    (finally
+      (show-time/reset-runtime!)
+      (output-errors/clear!)
+      (state/init-state! (domains/build-initial-state)))))
+
+(defn- packed-cases
+  []
+  (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
+        (concat (packed-preset-cases) (packed-ilda-cases) (packed-svg-cases) (packed-stroke-cases)
+                (packed-stage-cases))))
+
+(def ^:private packed-golden-file "test/laser_show/animation/frame_packed_golden.edn")
+
+(defn record-packed-golden!
+  "Write frame_packed_golden.edn from today's producers and the stress cue's
+   stages: only when a producer is meant to draw otherwise, and then only its
+   lines may change."
+  []
+  (let [cases (packed-cases)]
+    (with-open [w (io/writer packed-golden-file)]
+      (binding [*out* w
+                *print-namespace-maps* false]
+        (println ";; {case [points hash]} of every producer's frame and the stress cue's stages, by doubleToLongBits (laser-show.animation.frame-test).")
+        (println "{:arch" (pr-str (System/getProperty "os.arch")))
+        (println " :cases")
+        (pprint/pprint cases)
+        (println "}")))))
+
+(deftest packed-producers-draw-as-before-test
+  (let [{:keys [arch cases]} (edn/read-string (slurp (io/resource "laser_show/animation/frame_packed_golden.edn")))]
+    (if (= arch (System/getProperty "os.arch"))
+      (let [now (packed-cases)]
+        (is (= (set (keys cases)) (set (keys now))) "the same cases")
+        (doseq [[k v] cases]
+          (is (= v (get now k)) (str (pr-str k) " draws otherwise than recorded"))))
+      (println (str "frame-packed: recorded on " arch ", not checked on " (System/getProperty "os.arch")
+                    ": Math's sin, cos and pow may differ in the last bit between CPUs")))))
