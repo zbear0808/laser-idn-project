@@ -159,7 +159,7 @@
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
                      (or (not= value' sent)
-                         (>= (- now-ms (double sent-at-ms)) (.doubleValue ^Double show-time/report-interval-ms))))]
+                         (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
       (output-errors/ok! [:show-clock-status])
       [(update runtime :status assoc
                :value value'
