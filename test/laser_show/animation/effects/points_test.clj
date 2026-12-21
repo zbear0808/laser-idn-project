@@ -12,7 +12,8 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.modulation :as mod]
-            [laser-show.backend.output-errors :as output-errors]))
+            [laser-show.backend.output-errors :as output-errors])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -109,15 +110,17 @@
         "each moved 0.2 to the right")))
 
 (def ^:private failing-effects
-  [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map-indexed (fn [i pt] (if (= 100 i) (throw (ex-info "test: point 100" {})) pt))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: per point" {})))))}])
+  [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base idx] (when (= 100 idx) (throw (ex-info "test: point 100" {}))))))}
+   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base _idx] (throw (ex-info "test: per point" {})))))}])
 
 (defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})
 
 (defn- chain-through-the-fallback [frame chain]
-  (with-redefs-fn {#'effects/compose-pairs (fn [& _] (throw (ex-info "the composed pass fails" {})))}
+  (with-redefs-fn {#'effects/chain-stages (fn [& _] (throw (ex-info "the composed pass fails" {})))}
     #(effects/apply-effect-chain frame chain)))
 
 (deftest decimate-through-the-one-by-one-fallback-test
@@ -144,16 +147,6 @@
     (finally
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))
-
-(deftest decimate-passes-reduced-on-test
-  (let [circle (lit-circle 3000)
-        xf (effects/make-effect-transducer (decimate) {:point-count 3000 :timing-ctx nil})
-        kept (into [] xf circle)]
-    (is (= 833 (count kept)))
-    (is (= (subvec kept 0 10) (into [] (comp xf (take 10)) circle))
-        "an effect after it that stops early stops it: the first 10 points it kept")
-    (is (= (subvec circle 0 10) (into [] (comp (take 10) xf) circle))
-        "one before it that stops early leaves it 10 points, under the budget")))
 
 (defn- at-beat
   [beats]

@@ -17,6 +17,11 @@
 ;; and the effect setup cache), :calibration and :projector-frame (the setup
 ;; cache), the text metrics (shapes' colours boxed once) and :encode (now
 ;; the session's in-place write, 22,554 -> 5,914), on macOS arm64 alone.
+;; Packed-frame P2 (2026-12-20, point kernels fused on vectors: a run boxes
+;; only the channels it changes, and a chain whose points don't change hands
+;; back its frame) lowered chain-4fx, chain-spread, chain-knob, reveal,
+;; calibration, tick and tick-show and added chain-3fx-identity, on macOS
+;; arm64 alone.
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
@@ -24,13 +29,13 @@
 {:jdk 25
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {:chain-1fx 114202
-                  :chain-4fx 505474
+                  :chain-4fx 187298
                   ;; Reveal at End 0.5, Spread on two waves, and a knob in a
                   ;; Sine's Max (space-time-modulation S1-S3): counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
-                  :reveal 212794
-                  :chain-spread 390730
-                  :chain-knob 139762
+                  :reveal 200682
+                  :chain-spread 285274
+                  :chain-knob 111170
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
                   :clip 90522
@@ -40,11 +45,17 @@
                   ;; again by phase 2 (Corner Pin's resolvers unboxed), and by
                   ;; projection-geometry (2026-12-15: Corner Pin at its identity
                   ;; passes points through, and clamp-point-xy boxes nothing)
-                  :calibration 9794
+                  ;; Packed-frame P2 (2026-12-20): the default chain at rest hands
+                  ;; back its frame (9,794 -> 3,914)
+                  :calibration 3914
+                  ;; Scale 1, Rotation 0 and Intensity 1 over 1,000 points
+                  ;; (packed-frame P2): counted on macOS arm64 only,
+                  ;; 2026-12-20, after the commit that adds the metric
+                  :chain-3fx-identity 2394
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
                   :encode 5914
-                  :tick 2345138
+                  :tick 1191511
                   ;; One show of four tracks and 200 clips, no takes:
                   ;; counted on macOS arm64 only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
@@ -89,7 +100,7 @@
                   ;; 2,005,965 -> 1,999,053
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,999,053 -> 743,211: its effects and generators box less)
-                  :tick-show 595061
+                  :tick-show 399171
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it

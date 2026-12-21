@@ -21,7 +21,9 @@
 
 (defn clamp-unit
   "v clamped to 0..1 as a primitive double, NaN and -0.0 as they are, with
-   nothing boxed."
+   nothing boxed; expanded inline."
+  {:inline (fn [v] `(let [v# (double ~v)] (if (< v# 0.0) 0.0 (if (> v# 1.0) 1.0 v#))))
+   :inline-arities #{1}}
   ^double [^double v]
   (if (< v 0.0) 0.0 (if (> v 1.0) 1.0 v)))
 
@@ -63,15 +65,18 @@
   [^double x ^double y]
   [(clamp-coord x) (clamp-coord y) 0.0 0.0 0.0])
 
+(defmacro blanked-rgb?
+  "Is colour r g b dark: no channel at least 1e-6, a NaN counting dark? g
+   is evaluated only when r is dark, and b only when g is."
+  [r g b]
+  `(not (or (>= (double ~r) 1e-6) (>= (double ~g) 1e-6) (>= (double ~b) 1e-6))))
+
 (defn blanked?
   "Check if a point is blanked (invisible).
    A point is blanked when all color channels are zero (or very close to zero).
    A NaN channel counts as dark."
   [point]
-  (let [epsilon 1e-6]
-    (not (or (>= (double (point R)) epsilon)
-             (>= (double (point G)) epsilon)
-             (>= (double (point B)) epsilon)))))
+  (blanked-rgb? (point R) (point G) (point B)))
 
 (defn channel
   "Value i of point p (X…B) as a double, read as a drawing reads a point
@@ -89,14 +94,30 @@
          (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
          (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
 
+(defn bound-xy
+  "Coordinate v clamped to -1..1 when clamp? and v is finite, else v
+   itself, so a non-finite one stays for the sanitizer to drop; inline."
+  {:inline (fn [v clamp?]
+             `(let [v# (double ~v)]
+                (if ~clamp?
+                  (if (< v# -1.0)
+                    (if (== v# Double/NEGATIVE_INFINITY) v# -1.0)
+                    (if (> v# 1.0) (if (== v# Double/POSITIVE_INFINITY) v# 1.0) v#))
+                  v#)))
+   :inline-arities #{2}}
+  ^double [^double v clamp?]
+  (if clamp?
+    (if (< v -1.0)
+      (if (== v Double/NEGATIVE_INFINITY) v -1.0)
+      (if (> v 1.0) (if (== v Double/POSITIVE_INFINITY) v 1.0) v))
+    v))
+
 (defn update-point-xy
-  "pt at x, y with its colour, finite coordinates clamped unless clamp? is
-   false; non-finite ones stay so the sanitizer drops them."
+  "pt at x, y with its colour, each coordinate as bound-xy leaves it,
+   clamp? true unless given."
   ([pt ^double new-x ^double new-y] (update-point-xy pt new-x new-y true))
   ([pt ^double new-x ^double new-y clamp?]
-   [(if (and clamp? (Double/isFinite new-x)) (Math/clamp new-x -1.0 1.0) new-x)
-    (if (and clamp? (Double/isFinite new-y)) (Math/clamp new-y -1.0 1.0) new-y)
-    (pt R) (pt G) (pt B)]))
+   [(bound-xy new-x clamp?) (bound-xy new-y clamp?) (pt R) (pt G) (pt B)]))
 
 (defn clamp-point-xy
   "Final XY bounds for an effect chain with deferred transforms. Keep
@@ -104,12 +125,6 @@
   [pt]
   (let [x (double (pt X)) y (double (pt Y))]
     (if (and (<= -1.0 x) (<= x 1.0) (<= -1.0 y) (<= y 1.0)) pt (update-point-xy pt x y))))
-
-(defn update-point-rgb
- "pt with r, g, b clamped to 0..1, its position kept, boxing nothing but
-  its new numbers."
- [pt ^double new-r ^double new-g ^double new-b]
- [(pt X) (pt Y) (unit-box new-r) (unit-box new-g) (unit-box new-b)])
 
 (defn make-frame
   "Create a LaserFrame (vector of points) from a sequence of points."
