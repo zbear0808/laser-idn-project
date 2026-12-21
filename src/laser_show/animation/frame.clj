@@ -89,7 +89,9 @@
     (instance? Map p) (get p c)
     :else (nth p c nil)))
 
-(defn- slot
+(defn slot
+  "Where channel c (t/X … t/B) of point i sits in Frame f's array; throws
+   an IndexOutOfBoundsException for an i outside f."
   ^long [^Frame f ^long i ^long c]
   (when-not (and (<= 0 i) (< i (.-n f)))
     (throw (IndexOutOfBoundsException. (str "Point " i " of a frame of " (.-n f)))))
