@@ -35,10 +35,9 @@
   500)
 
 (def ^:const DARK_FRAMES
-  "How many [] a stopping projector's streaming thread sends, one frame
-   interval apart, before its :close!, so a lost close still leaves the DAC
-   dark; one, at once, when its last frame came too late for the first to fit
-   before the stop's cutoff (C-13)."
+  "How many [] a stopping projector's streaming thread sends, one frame interval apart, before
+   its :close!, so a lost close still leaves the DAC dark; one, at once, when its last frame came
+   too late for the first to fit before the stop's cutoff (C-13)."
   3)
 
 (defrecord Stats
@@ -781,10 +780,9 @@
   (run! (fn [wake!] (wake!)) (distinct (keep (comp :wake! :frame-signal) engines))))
 
 (defn stop-all!
-  "Stop engines together: clear each running? flag, end each run, wake each :frame-signal's waits,
-   join each thread until one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside it), then
-   close its session. An engine already stopping keeps its first stop's deadline. An interrupt
-   shortens no wait and stays set."
+  "Stop engines together: clear each running? flag (one already stopping keeps its first stop's
+   deadline), end each run, wake each :frame-signal's waits, join each thread until one STOP_JOIN_MS
+   deadline (its dark tail, C-13, fits inside it), close its session. An interrupt shortens no wait and stays set."
   [engines]
   (let [interrupted? (volatile! (Thread/interrupted))
         deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
