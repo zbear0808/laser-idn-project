@@ -14,6 +14,7 @@
            [laser_show.animation.frame Frame]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn- finite-value? [v]
   (if (instance? Double v)
@@ -38,14 +39,6 @@
   [frame]
   (reduce (fn [_ pt] (if (good-point? pt) true (reduced false))) true frame))
 
-(defn- good-at?
-  [^doubles a ^long at]
-  (and (Double/isFinite (aget a at))
-       (Double/isFinite (aget a (+ at 1)))
-       (Double/isFinite (aget a (+ at 2)))
-       (Double/isFinite (aget a (+ at 3)))
-       (Double/isFinite (aget a (+ at 4)))))
-
 (defn- cut-packed
   [^Frame f ^long n]
   (let [^doubles a (.-a f)]
@@ -65,21 +58,21 @@
   [^Frame f]
   (let [^doubles a (.-a f)
         cnt (.-n f)
-        good (loop [i 0 k 0]
-               (if (< i cnt) (recur (inc i) (if (good-at? a (* 5 i)) (inc k) k)) k))]
+        good (long (loop [i 0 k 0]
+                     (if (< i cnt) (recur (inc i) (if (frame/finite-at? a (* 5 i)) (inc k) k)) k)))]
     (if (zero? good)
       []
-      (let [first-at (loop [i 0] (if (good-at? a (* 5 i)) (* 5 i) (recur (inc i))))
+      (let [first-at (long (loop [i 0] (if (frame/finite-at? a (* 5 i)) (* 5 i) (recur (inc i)))))
             lead? (not (t/blanked-rgb? (aget a (+ first-at 2)) (aget a (+ first-at 3)) (aget a (+ first-at 4))))
             total (if lead? (inc good) good)]
         (if (and (== good cnt) (not lead?) (<= 2 total))
-          f
+          (if (meta f) (with-meta f nil) f)
           (let [b (frame/builder (max 2 total))]
             (when lead?
               (.add b (aget a first-at) (aget a (+ first-at 1)) 0.0 0.0 0.0))
             (loop [i 0 run -1]
               (if (< i cnt)
-                (if (good-at? a (* 5 i))
+                (if (frame/finite-at? a (* 5 i))
                   (recur (inc i) (if (neg? run) i run))
                   (do (when-not (neg? run) (.addPoints b f run i))
                       (recur (inc i) -1)))
@@ -112,8 +105,9 @@
   "Drop every point with a nil or non-finite x, y, r, g or b. If the first
    remaining point is lit, put a dark copy of it in front; if only one point
    remains, send it twice. An empty frame stays empty. With max-points (nil:
-   no limit), the result is then cut to it (cut-frame). A Frame gives a
-   Frame, itself when it needs none of this, or [] for no point."
+   no limit), the result is then cut to it (cut-frame). The result has no
+   metadata. A Frame gives a Frame, itself when it needs none of this and
+   has no metadata, or [] for no point."
   ([frame]
    (if (frame/frame? frame)
      (sanitize-packed frame)

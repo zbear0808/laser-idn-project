@@ -449,9 +449,6 @@
         (is (close? (/ 30000.0 1502) (:guard-fps r)) "19.97 fps")
         (is (close? (/ -200.0 1500) (:reduced-pct r)))))))
 
-(defn- guard-bits [f]
-  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
-
 (defn- guard-packed [^java.util.Random rng frame]
   (if (.nextBoolean rng)
     (frame/from-vectors frame)
@@ -463,7 +460,7 @@
       (dotimes [_ 600]
         (let [frame (random-frame rng)
               packed (guard-packed rng frame)
-              before (guard-bits packed)
+              before (points/frame-bits packed)
               n (count frame)
               settings (fit-guard/settings {:min-fps (+ 5 (.nextInt rng 56))
                                             :reduce-points? (< (.nextDouble rng) 0.85)
@@ -475,13 +472,13 @@
               out (fit-guard/guard packed scan-rate settings)
               why (pr-str {:seed seed :n n :scan-rate scan-rate :settings settings})]
           (is (= (:fit want) (:fit out)) why)
-          (is (= (guard-bits (:frame want)) (guard-bits (:frame out))) why)
+          (is (= (points/frame-bits (:frame want)) (points/frame-bits (:frame out))) why)
           (is (= (pos? n) (frame/frame? (:frame out))) why)
           (when (identical? frame (:frame want))
             (is (identical? packed (:frame out)) why))
           (is (= (vec (fit-guard/keep-mask frame)) (vec (fit-guard/keep-mask packed))) why)
           (doseq [k [0 1 (quot n 3) n (.nextInt rng (inc (* 2 n)))]]
             (let [thinned (fit-guard/thin packed k)]
-              (is (= (guard-bits (fit-guard/thin frame k)) (guard-bits thinned)) (str k " of " why))
+              (is (= (points/frame-bits (fit-guard/thin frame k)) (points/frame-bits thinned)) (str k " of " why))
               (is (= (pos? n) (frame/frame? thinned)) (str k " of " why))))
-          (is (= before (guard-bits packed)) (str "the input as it was: " why)))))))
+          (is (= before (points/frame-bits packed)) (str "the input as it was: " why)))))))

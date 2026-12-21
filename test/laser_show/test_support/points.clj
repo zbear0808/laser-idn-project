@@ -2,8 +2,15 @@
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
    compared and scaled, a lit circle, and an effect run over a frame."
   (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.frame :as frame])
   (:import [laser_show.animation.kernel PointKernel]))
+
+(defn frame-bits
+  "Frame f's points, each a vector of its channels' Double/doubleToLongBits:
+   what two runs that should agree bit for bit are compared by."
+  [f]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
 
 (defn finite-point?
   "Whether every value of pt is a finite number."
@@ -59,7 +66,7 @@
         made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]
     (cond
       (nil? made) frame
-      (instance? PointKernel made) (effects/run-kernel frame made (:touches effect-def))
+      (instance? PointKernel made) (kr/run-kernel frame made (:touches effect-def))
       :else (made frame))))
 
 (defn run-effect

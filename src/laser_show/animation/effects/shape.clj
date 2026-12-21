@@ -3,6 +3,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
@@ -76,7 +77,7 @@
 (defn- scale-around-content
   [get-x-scale get-y-scale clamp?]
   (fn [frame]
-    (effects/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy)))
+    (kr/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy)))
 
 (defn- scale-op [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
