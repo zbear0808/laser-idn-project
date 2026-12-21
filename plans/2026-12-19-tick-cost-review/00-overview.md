@@ -22,13 +22,11 @@ Measured alone on an M1 against `06ef2524`, at 200 lasers:
 
 Live, the process went from 3.4 to 1.3–1.6 cores, and tick to send from 6.3 to 2.2–2.4 ms. The scorecard's 10-laser stress tick went from 1.70 to 0.77 MB.
 
-Next is Phase 3b, which needs its own plan:
-- D4: frame accessors, then point kernels (02 F5, 07 M2), then the packed frame (07 L1).
-- D3's static chain cache (01 F3), which reads `:reads-time?`.
-- The identity shortcuts (02 F6, 07 Q1). These need the owner's yes, because they run on the calibration path in the safety stage.
+Phase 3b landed too (2026-12-21), as the packed-frame plan's six phases (`2c67805b`, `fc89ce84`, `2929d1fc`, and P6 after them). A frame is a packed `Frame` end to end, effects are point kernels and frame-ops with identity shortcuts on every chain (calibration too), and static item chains are remembered across ticks. At 200 lasers, alone on an M1, the stage probe's whole tick is about 3.2 ms (from 23.2 ms before this review), the show clock's tick about 1.1 ms (from 8.2 ms), sanitize 0.17 ms (from 3.7 ms) and packet 1.39 ms (from 10.8 ms). FV1 (the dark tail, found while gating) landed in `1c08ad19`, narrowed to a 2 ms margin before the stop's deadline.
 
 Left open:
 - 05 F3(b): normalize a real zone once a frame. Today only the default zone skips the rebuild; doing it for every zone needs a trusted-zone apply step.
+- The 2 ms FV1 window (verify-output-lifecycle `DarkAfterLateFrame`), and FV4's mutual exclusion of the tail's send and `close!`.
 - 06 F3 (D5): virtual threads. Re-measure first.
 - 06 F4: the parallel wake.
 - 04 P5: the cost of the UDP send itself.
