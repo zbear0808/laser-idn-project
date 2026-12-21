@@ -370,14 +370,12 @@
   [nil {:limit [-0.8 -0.9 0.8 0.7] :blocked [[-0.2 -0.2 0.1 0.3]]}])
 
 (defn- bits-projector-run
-  [{:keys [frame zone calibrating] :as setup}]
-  (if (and *bits-packed?* (or zone calibrating))
-    ::skipped
-    (bits-run-input frame
-                    (fn [input]
-                      (let [[out reports] (bits-reporting #(bits-out-check
-                                                            (me/projector-frame :p (bits-snapshot (assoc setup :frame input)))))]
-                        (conj (bits-frame out) reports))))))
+  [{:keys [frame] :as setup}]
+  (bits-run-input frame
+                  (fn [input]
+                    (let [[out reports] (bits-reporting #(bits-out-check
+                                                          (me/projector-frame :p (bits-snapshot (assoc setup :frame input)))))]
+                      (conj (bits-frame out) reports)))))
 
 (defn- bits-calibration-cases
   []
@@ -455,5 +453,5 @@
   (output-errors/clear!)
   (let [{:keys [compared differing]} (bits-packed-against-vectors
                                       #(concat (bits-calibration-cases) (bits-calibration-odd-cases)))]
-    (is (<= (count bits-calibration-chains) (long compared)) "each calibration chain over a Frame")
+    (is (<= (* (count bits-zones) (count bits-calibration-chains)) (long compared)) "each calibration chain over a Frame, in each zone")
     (is (empty? differing) (str (count differing) " calibrations draw otherwise on a Frame: " (pr-str (take 5 differing))))))
