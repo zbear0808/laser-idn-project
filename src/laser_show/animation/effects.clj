@@ -680,8 +680,8 @@
   [frame ^objects kernels ^long plan]
   (let [^KernelRun held (.get runs)
         ^KernelRun run (if (.idle held) held (KernelRun. nil nil nil nil nil 0 0 0 0 0 0 0 0 nil (double-array 5)))]
-    (.start run frame kernels plan)
     (try
+      (.start run frame kernels plan)
       (let [out (reduce run nil frame)]
         (if (nil? out) frame (persistent! out)))
       (finally (.finish run)))))
