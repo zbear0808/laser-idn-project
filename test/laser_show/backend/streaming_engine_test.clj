@@ -953,18 +953,27 @@
     (test-engines/stop! engine)
     (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
 
+(defn- late-tail-cutoff
+  ^long [engine]
+  (- (long @(:stop-deadline engine)) (quot (timing/fps->interval-nanos 5) 4)))
+
 (defn- late-tail-held-engine
-  []
+  [ready-of]
   (let [armed (atom false)
         stuck (promise)
-        release (promise)
-        rec (rd/recording-driver {:result (fn [frame]
-                                            (when (and (seq frame) (compare-and-set! armed true false))
-                                              (deliver stuck true)
-                                              (deref release 5000 nil))
-                                            nil)})
+        refs (promise)
+        rec (rd/recording-driver
+             (cond-> {:result (fn [frame]
+                                (when (and (seq frame) (compare-and-set! armed true false))
+                                  (deliver stuck true)
+                                  (let [e (:engine @refs)]
+                                    (dac/wait-for! #(not (se/running? e)) 2000)
+                                    (park-until! (+ (late-tail-cutoff e) 1000000))))
+                                nil)}
+               ready-of (assoc :ready (ready-of refs))))
         engine (start-driver-engine! rec (constantly lit-frame) :fps 5)]
-    {:rec rec :engine engine :armed armed :stuck stuck :release release}))
+    (deliver refs {:rec rec :engine engine})
+    {:rec rec :engine engine :armed armed :stuck stuck}))
 
 (defn- late-tail-stop!
   [{:keys [rec engine armed stuck]}]
@@ -981,27 +990,22 @@
 (deftest lit-send-late-for-the-tail-gets-one-dark-frame-test
   (testing "C-13: a lit send that returns past the tail's cutoff, while the stop still waits for its deadline, gets one [] at once before the close"
     (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine release] :as held} (late-tail-held-engine)
-            stopper (late-tail-stop! held)
-            deadline (long @(:stop-deadline engine))
-            cutoff (- deadline (quot (timing/fps->interval-nanos 5) 4))]
-        (park-until! (+ cutoff (quot (- deadline cutoff) 2)))
-        (deliver release true)
-        (.join stopper 3000)
+      (let [{:keys [rec] :as held} (late-tail-held-engine nil)
+            stopper (late-tail-stop! held)]
+        (.join ^Thread stopper 3000)
         (is (= [[:send 2] [:send 0]] (take-last 2 (dark-tail-lane-tail @(:calls rec)))))
         (is (= [:close] (peek @(:calls rec))))))))
 
 (deftest a-second-stop-keeps-the-first-stops-deadline-test
   (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
     (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine release] :as held} (late-tail-held-engine)
+      (let [{:keys [rec engine] :as held} (late-tail-held-engine nil)
             stopper (late-tail-stop! held)
             deadline @(:stop-deadline engine)]
         (park-until! (+ (System/nanoTime) 5000000))
         (is (= [] (se/stop-all! [engine])) "the second stop has nothing to stop")
         (is (= deadline @(:stop-deadline engine)))
-        (deliver release true)
-        (.join stopper 3000)
+        (.join ^Thread stopper 3000)
         (testing "and a restart's stop gets a deadline of its own"
           (se/start! engine)
           (is (dac/wait-for! #(<= 2 (count (calls-of :send (second-run @(:calls rec))))) 2000))
@@ -1018,7 +1022,8 @@
         (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
         (add-watch (:session engine) ::closed (fn [_ _ old new] (when (and old (nil? new)) (reset! closed-at (System/nanoTime)))))
         (se/stop-all! [engine])
-        (is (<= (long @(:stop-deadline engine)) (long @closed-at)))))))
+        (is (some? @closed-at) "the stop closed the session")
+        (is (when-let [t @closed-at] (<= (long @(:stop-deadline engine)) (long t))))))))
 
 (defn- until-cancelled
   [seen then]
