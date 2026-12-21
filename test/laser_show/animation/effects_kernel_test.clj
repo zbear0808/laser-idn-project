@@ -235,3 +235,28 @@
             as-vectors (effects/apply-effect-chain (frame/->vectors in) {:effects effects})]
         (is (frame/frame? out) (str label))
         (is (= (kernel-frame-bits (frame/from-vectors as-vectors)) (kernel-frame-bits out)) (str label ": as on vectors"))))))
+
+(deftest a-kernel-changes-only-what-it-declares-on-both-paths-test
+  (let [seen (atom [])
+        writes-x (fn [_ _ _ _] (reify PointKernel (run [_ a base _] (aset a base 0.75))))
+        writes-r (fn [_ _ _ _] (reify PointKernel
+                                 (run [_ a base _]
+                                   (swap! seen conj [(aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4))])
+                                   (aset a (+ base 2) 0.25)
+                                   (aset a base (+ (aget a base) 0.125)))))
+        pts [[0.1 0.2 1.0 0.5 0.3] [-0.3 0.4 0.6 0.7 0.8]]]
+    (try
+      (effects/register-effect! {:id :test-rgb-writes-x :name "R" :category :color :parameters [] :touches :rgb :point-kernel writes-x})
+      (effects/register-effect! {:id :test-xy-writes-r :name "X" :category :shape :parameters [] :touches :xy :point-kernel writes-r})
+      (doseq [[label in] [["a Frame" (frame/from-vectors pts)] ["a vector" pts]]]
+        (testing label
+          (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :test-rgb-writes-x {})]}))
+              "a kernel declared :rgb that writes x changes nothing")
+          (reset! seen [])
+          (let [out (effects/apply-effect-chain in {:effects [(kernel-fx :test-xy-writes-r {})]})]
+            (is (= [[0.0 0.0 0.0] [0.0 0.0 0.0]] @seen) "a kernel declared :xy reads r g b as 0")
+            (is (= [[0.225 0.2 1.0 0.5 0.3] [-0.175 0.4 0.6 0.7 0.8]] (vec (frame/->vectors out)))
+                "and its write to r is dropped"))
+          (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :test-rgb-writes-x {}) (kernel-fx :intensity {:amount 1.0})]}))
+              "in a run of kernels too")))
+      (finally (swap! effects/!effect-registry dissoc :test-rgb-writes-x :test-xy-writes-r)))))
