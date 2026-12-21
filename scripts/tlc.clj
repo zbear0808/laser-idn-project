@@ -231,7 +231,7 @@
   [{:keys [exit out] :as result}]
   (let [lines (str/split-lines out)
         version (some #(second (re-find #"^TLC2 Version (\S+)" %)) lines)
-        states (or (some #(some-> (re-find #"([\d,]+) distinct states? found" %) second parse-long-commas) lines)
+        states (or (last (keep #(some-> (re-find #"([\d,]+) distinct states? found" %) second parse-long-commas) lines))
                    (some #(some-> (re-find #"initial states: ([\d,]+) distinct" %) second parse-long-commas) lines))
         violated? (some #(re-find #"^Error: Invariant \S+ is violated" %) lines)
         violation (when (and violated? (= violation-safety-exit exit)) (read-violation lines))

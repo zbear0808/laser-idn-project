@@ -58,5 +58,5 @@ Mechanical checks only: kondo and `laser-show.comments-test` do the rest. Run it
 ## 5. Interrupts and shutdown
 
 - Stop an executor with `.shutdown`, then `.awaitTermination` with a timeout, then `.shutdownNow` past it. `laser-show.common.worker/stop!` does that, and `laser-show.common.worker` (`daemon-factory`, `execute!`, `close!`, `stop!`) is the shared mechanism for a worker: use it rather than a new one.
-- On `InterruptedException`, finish your own release work, then restore the flag with `(.interrupt (Thread/currentThread))`, so the caller sees it (`join-within` in `backend/streaming_engine.clj`). Only a thread's own top-level loop may end on it without restoring it.
+- On `InterruptedException`, finish your own release work, then restore the flag with `(.interrupt (Thread/currentThread))`, so the caller sees it (`join-until` in `backend/streaming_engine.clj`). Only a thread's own top-level loop may end on it without restoring it.
 - Join a thread with a timeout, then check `.isAlive` and log what was left behind (`close-session!` in the same file).
