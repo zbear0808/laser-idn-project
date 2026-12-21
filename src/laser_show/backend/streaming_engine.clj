@@ -330,8 +330,8 @@
             (long (:underruns stats)))))
 
 (def ^:const LATE_DARK_MARGIN_MS
-  "How long before the stop's deadline, at most, the late [] must start (C-13): an eighth
-   of a frame interval, or this, whichever is less."
+  "The late [] starts at least this long before the stop's deadline, or an eighth of a
+   frame interval when that is less (C-13)."
   2)
 
 (defn- dark-frame!
