@@ -16,6 +16,7 @@
         laser-show.services.show-clock/start! "AGENTS.md: starts the show clock in test mode"
         laser-show.animation.frame/add "Builder's method: callers reach it by interop, (.add b x y r g b)"
         laser-show.animation.frame/build "Builder's method: callers reach it by interop, (.build b)"
+        laser-show.animation.frame/addPoints "Builder's method: callers reach it by interop, (.addPoints b f from to)"
         laser-show.animation.kernel/PointKernel "the interface: effects import it and reify it, by class name"
         laser-show.animation.kernel/run "PointKernel's method: the runner reaches it by interop, (.run k a base idx)"
         laser-show.animation.effects/start "the kernel runner's method: run-kernels reaches it by interop, (.start run frame kernels plan)"

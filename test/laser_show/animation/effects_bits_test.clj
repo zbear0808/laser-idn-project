@@ -8,6 +8,7 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.effects-pin-test :as pin]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
@@ -84,7 +85,31 @@
   (if (sequential? pt) (mapv bits-value pt) [:point (bits-class-name pt)]))
 
 (defn- bits-frame [frame]
-  [(count frame) (mapv bits-point frame)])
+  (let [points (if (frame/frame? frame) (frame/->vectors frame) frame)]
+    [(count points) (mapv bits-point points)]))
+
+(def ^:private ^:dynamic *bits-packed?* false)
+
+(defn- bits-holdable? [frame]
+  (and (vector? frame)
+       (every? (fn [pt] (and (vector? pt) (== 5 (count pt)) (every? #(instance? Double %) pt))) frame)))
+
+(defn- bits-run-input
+  [input run]
+  (cond
+    (not *bits-packed?*) (run input)
+    (not (bits-holdable? input)) ::skipped
+    :else (let [packed (frame/from-vectors input)
+                before (bits-frame packed)
+                out (run packed)]
+            (cond
+              (not= before (bits-frame packed)) [:input-written]
+              :else out))))
+
+(defn- bits-out-check [out]
+  (if (and *bits-packed?* (not (or (frame/frame? out) (= [] out))))
+    [:not-a-frame (bits-class-name out)]
+    out))
 
 (defn- bits-reporting
   [f]
@@ -95,8 +120,10 @@
 
 (defn- bits-chain-run
   [frame effects ctx]
-  (let [[out reports] (bits-reporting #(effects/apply-effect-chain frame {:effects effects} ctx))]
-    (conj (bits-frame out) reports)))
+  (bits-run-input frame
+                  (fn [input]
+                    (let [[out reports] (bits-reporting #(bits-out-check (effects/apply-effect-chain input {:effects effects} ctx)))]
+                      (conj (bits-frame out) reports)))))
 
 (defn- bits-instance
   ([effect-id params] (bits-instance effect-id params 1))
@@ -232,10 +259,13 @@
 
 (defn- bits-staged-run
   [frame effects ctx]
-  (let [deferred (volatile! 0)
-        [out reports] (bits-reporting #(effects/apply-effect-chain frame {:effects effects}
-                                                                   (assoc ctx :defer-final-xy! (fn [] (vswap! deferred inc)))))]
-    (conj (bits-frame out) reports @deferred)))
+  (bits-run-input frame
+                  (fn [input]
+                    (let [deferred (volatile! 0)
+                          [out reports] (bits-reporting #(bits-out-check
+                                                          (effects/apply-effect-chain input {:effects effects}
+                                                                                      (assoc ctx :defer-final-xy! (fn [] (vswap! deferred inc))))))]
+                      (conj (bits-frame out) reports @deferred)))))
 
 (defn- bits-chain-cases
   []
@@ -285,7 +315,7 @@
                          [:rotation-0 [(bits-instance :rotation {:angle 0.0} 1)]]
                          [:translate-0 [(bits-instance :translate {:x 0.0 :y 0.0} 1)]]
                          [:rotation-30 [(bits-instance :rotation {:angle 30.0} 1)]]]]
-    [[:laser-frame label] 0 (bits-laser-frame effects)]))
+    [[:laser-frame label] 0 (if *bits-packed?* ::skipped (bits-laser-frame effects))]))
 
 (defn- bits-group-hashes
   [cases]
@@ -339,15 +369,23 @@
 (def ^:private bits-zones
   [nil {:limit [-0.8 -0.9 0.8 0.7] :blocked [[-0.2 -0.2 0.1 0.3]]}])
 
+(defn- bits-projector-run
+  [{:keys [frame zone calibrating] :as setup}]
+  (if (and *bits-packed?* (or zone calibrating))
+    ::skipped
+    (bits-run-input frame
+                    (fn [input]
+                      (let [[out reports] (bits-reporting #(bits-out-check
+                                                            (me/projector-frame :p (bits-snapshot (assoc setup :frame input)))))]
+                        (conj (bits-frame out) reports))))))
+
 (defn- bits-calibration-cases
   []
   (for [[label items] (sort-by key bits-calibration-chains)
         [zi zone] (map-indexed vector bits-zones)
         [mode calibrating frame] [[:show nil bits-show-frame] [:show-circle nil (first bits-frames)] [:pattern :p nil]]]
     [[:calibration label] [zi mode]
-     (let [[out reports] (bits-reporting #(me/projector-frame :p (bits-snapshot {:items items :zone zone
-                                                                                  :calibrating calibrating :frame frame})))]
-       (conj (bits-frame out) reports))]))
+     (bits-projector-run {:items items :zone zone :calibrating calibrating :frame frame})]))
 
 (defn- bits-calibration-odd-cases
   []
@@ -356,8 +394,7 @@
         [zi zone] (map-indexed vector bits-zones)
         [fi frame] (map-indexed vector frames)]
     [[group label] [zi fi]
-     (let [[out reports] (bits-reporting #(me/projector-frame :p (bits-snapshot {:items items :zone zone :frame frame})))]
-       (conj (bits-frame out) reports))]))
+     (bits-projector-run {:items items :zone zone :frame frame})]))
 
 (def ^:private bits-golden-file "test/laser_show/animation/effects_bits.edn")
 
@@ -396,3 +433,27 @@
 (deftest calibration-chains-bit-for-bit-test
   (output-errors/clear!)
   (bits-compare :calibration #(bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))))
+
+(defn- bits-packed-against-vectors
+  [cases-fn]
+  (let [vectors (cases-fn)
+        packed (binding [*bits-packed?* true] (doall (cases-fn)))
+        by-case (into {} (map (fn [[group k digest]] [[group k] digest])) vectors)
+        compared (remove #(= ::skipped (nth % 2)) packed)]
+    {:compared (count compared)
+     :differing (vec (for [[group k digest] compared
+                           :when (not= (get by-case [group k]) digest)]
+                       [group k]))}))
+
+(deftest effects-bit-for-bit-on-frames-test
+  (output-errors/clear!)
+  (let [{:keys [compared differing]} (bits-packed-against-vectors bits-case-digests)]
+    (is (< 5000 (long compared)) "most cases hold only doubles, so run on a Frame too")
+    (is (empty? differing) (str (count differing) " cases draw otherwise on a Frame: " (pr-str (take 5 differing))))))
+
+(deftest calibration-chains-bit-for-bit-on-frames-test
+  (output-errors/clear!)
+  (let [{:keys [compared differing]} (bits-packed-against-vectors
+                                      #(concat (bits-calibration-cases) (bits-calibration-odd-cases)))]
+    (is (<= (count bits-calibration-chains) (long compared)) "each calibration chain over a Frame")
+    (is (empty? differing) (str (count differing) " calibrations draw otherwise on a Frame: " (pr-str (take 5 differing))))))

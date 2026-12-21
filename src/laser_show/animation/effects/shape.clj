@@ -45,8 +45,9 @@
 
 (defn- scale-around-content
   [get-x-scale get-y-scale clamp?]
-  (fn [frame]
-    (effects/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy)))
+  (effects/on-vectors
+   (fn [frame]
+     (effects/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy))))
 
 (defn- scale-op [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
@@ -424,8 +425,9 @@
       (<= end start) blank-lit-kernel
       :else
       (let [window (window-pieces start end offset)]
-        (fn [frame]
-          (if (pos? (count frame)) (reveal frame window along) frame))))))
+        (effects/on-vectors
+         (fn [frame]
+           (if (pos? (count frame)) (reveal frame window along) frame)))))))
 
 (effects/register-effect!
  {:id :reveal
@@ -527,7 +529,7 @@
       (and none? outside?) nil
       none? blank-lit-kernel
       :else (let [xf (clip-points box outside?)]
-              (fn [frame] (into [] xf frame))))))
+              (effects/on-vectors (fn [frame] (into [] xf frame)))))))
 
 (effects/register-effect!
  {:id :clip
