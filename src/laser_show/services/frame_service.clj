@@ -176,11 +176,9 @@
       frame)))
 
 (defn chain-memo
-  "A tick's memo of static item and group chains' output over prev (the last
-   tick's chain-frames, or nil), by slot [cell item-id zone]: a hit needs the
-   very input frame, equal effects and the same effect registry. Only a
-   clean run of a static-chain? is kept; a slot another took this tick runs
-   its own, so no two slots share a frame. One thread."
+  "A tick's memo of clean static-chain? runs over prev (the last chain-frames, or
+   nil), by [cell item-id zone]; a hit needs the very input, equal effects, the
+   same registry. A slot seen twice a tick runs its own. One thread."
   [prev]
   {:prev prev :next (HashMap.)})
 
@@ -450,10 +448,9 @@
 (declare render-frames)
 
 (defn generate-frames-by-zone
-  "A cue's frames, {target frame}: items as targets/resolve-item sends them (the
-   cue's target at its step), the zone stage, the global point effects; untimed
-   presets' from render-ctx's :preset-memo, static item and group chains'
-   from its :chain-memo. Meta :target-step k from steps."
+  "A cue's frames, {target frame}: items as targets/resolve-item sends them, the
+   zone stage, the global point effects; render-ctx's :preset-memo and
+   :chain-memo keep untimed presets and static chains. Meta :target-step."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)

@@ -1,10 +1,8 @@
 (ns laser-show.services.chain-cache-walk-test
-  "A seeded walk of a cue, in two cells, whose items and groups carry every
-   registered point effect, static and modulated, through edits, NaNs, enable
-   toggles, window edges, keyframes, automation on and off, a deferred clamp
-   and a registry made again: each tick drawn with the preset and chain memos
-   and without, frame for frame by bits, with the same failing keys, and no
-   frame object shared by two places that memo off draws apart.
+  "A seeded walk of a cue in two cells through every point effect, edits, NaNs,
+   toggles, windows, keyframes, automation and a deferred clamp: each tick with
+   the preset and chain memos and without, by bits, with the same failure
+   counts and no frame in two places memo off keeps apart.
    One seed: CHAIN_CACHE_FUZZ_SEED=<n>; 1 to n: CHAIN_CACHE_FUZZ_SEEDS=<n>."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects :as effects]
