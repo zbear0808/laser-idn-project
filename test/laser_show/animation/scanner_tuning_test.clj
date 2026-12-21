@@ -313,3 +313,14 @@
 
 (deftest colour-shift-loses-no-light-test
   (holds! :t8))
+
+(deftest a-frame-tunes-as-its-vectors-test
+  (let [s (st/settings {:color-shift-us 30 :corner-us 60 :line-end-us 50 :jump-hold-us 50 :jump-us 500})]
+    (doseq [[id v] (preset-frames)
+            :let [f (frame/from-vectors v)
+                  out (st/tune f s 30000)]]
+      (is (frame/frame? out) (str id))
+      (is (= (frame/->vectors (frame/from-vectors (st/tune v s 30000))) (frame/->vectors out)) (str id))
+      (is (= (st/added v s 30000) (st/added f s 30000)) (str id)))
+    (let [dark (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])]
+      (is (identical? dark (st/tune dark s 30000)) "nothing lit: the Frame itself"))))
