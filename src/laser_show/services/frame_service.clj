@@ -201,22 +201,22 @@
   (if (or (.containsKey next slot) (not (effects/static-chain? effects timing-ctx)))
     (guarded-chain k frame {:effects effects} timing-ctx)
     (let [registry @effects/!effect-registry]
-      (if-let [entry (chain-hit prev slot frame effects registry)]
-        (let [run (:run entry)]
-          (.put next slot entry)
-          (effects/replay-reports! run)
-          (when (:deferred? run) ((:defer-final-xy! timing-ctx)))
+      (try
+        (let [out (if-let [entry (chain-hit prev slot frame effects registry)]
+                    (let [run (:run entry)]
+                      (.put next slot entry)
+                      (effects/replay-reports! run)
+                      (when (:deferred? run) ((:defer-final-xy! timing-ctx)))
+                      (:out run))
+                    (let [run (effects/chain-run frame {:effects effects} timing-ctx)]
+                      (when (:clean? run)
+                        (.put next slot {:in frame :effects effects :registry registry :run run}))
+                      (:out run)))]
           (output-errors/ok! k)
-          (:out run))
-        (try
-          (let [run (effects/chain-run frame {:effects effects} timing-ctx)]
-            (when (:clean? run)
-              (.put next slot {:in frame :effects effects :registry registry :run run}))
-            (output-errors/ok! k)
-            (:out run))
-          (catch Throwable e
-            (output-errors/report! k e)
-            frame))))))
+          out)
+        (catch Throwable e
+          (output-errors/report! k e)
+          frame)))))
 
 (defn- active-effects
   [effects current-beats]
