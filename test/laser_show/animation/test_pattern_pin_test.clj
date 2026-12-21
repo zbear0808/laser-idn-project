@@ -1,13 +1,9 @@
 (ns laser-show.animation.test-pattern-pin-test
-  "The test pattern as test_pattern_pin.edn recorded it, bit for bit: its layers at
-   every brightness the clamp gives (its edges and a float step either side), and
-   projector-frame's pattern in each mode, calibration chain and safety zone, the
-   brightness read through engine-inputs' clamp. The golden is checked on the CPU
-   it was recorded on; on every CPU, the layers are checked bit for bit against
-   the vector builder they had before they built a Frame, kept here, and every
-   projector-frame case against the same case drawn from that builder's layers.
-   A safety test: when it fails, fix the code or stop and report; its cases and
-   golden change only with the owner's yes."
+  "The test pattern bit for bit, as test_pattern_pin.edn recorded it on its CPU:
+   its layers at the clamp's edges and each projector-frame mode, chain, zone
+   and brightness. On every CPU, the layers against their old vector builder,
+   kept here, and each projector-frame case against that builder's layers. A
+   safety test: fix the code or stop and report; its golden needs the owner's yes."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]

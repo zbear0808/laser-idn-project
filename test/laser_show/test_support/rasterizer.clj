@@ -86,8 +86,8 @@
             (recur (inc i) set-by)))))))
 
 (defn draw!
-  "Clear canvas to opaque black and draw frame on it, a Frame, [[x y r g b]
-   …] or nil, by this namespace's rules. Returns canvas."
+  "Clear canvas to opaque black and draw frame on it, a Frame, [] or nil,
+   by this namespace's rules. Returns canvas."
   [{:keys [^BufferedImage image ^ints pixels] :as canvas} frame]
   (Arrays/fill pixels (int opaque-black))
   (when (pos? (frame/n frame))
