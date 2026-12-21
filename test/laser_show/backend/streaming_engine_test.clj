@@ -952,6 +952,17 @@
     (test-engines/stop! engine)
     (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
 
+(deftest stop-gives-up-at-its-deadline-not-before-test
+  (testing "C-4: a stop whose engine still sends closes its session under it at the deadline, never before"
+    (with-redefs [se/STOP_JOIN_MS 100]
+      (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
+            engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)
+            closed-at (atom nil)]
+        (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
+        (add-watch (:session engine) ::closed (fn [_ _ old new] (when (and old (nil? new)) (reset! closed-at (System/nanoTime)))))
+        (se/stop-all! [engine])
+        (is (<= (long @(:stop-deadline engine)) (long @closed-at)))))))
+
 (defn- until-cancelled
   [seen then]
   (fn [_ _ {:keys [cancelled?]}]
