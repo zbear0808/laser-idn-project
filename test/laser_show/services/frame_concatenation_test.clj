@@ -1,7 +1,10 @@
 (ns laser-show.services.frame-concatenation-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.walk :as walk])
+  (:import [java.util SplittableRandom]))
 
 (def p1 [0.1 0.1 1.0 0.0 0.0])
 (def p2 [0.2 0.2 0.0 1.0 0.0])
@@ -49,3 +52,45 @@
       (is (= 4 (count result)))
       (is (= p1 (first result)))
       (is (= p4 (last result))))))
+
+(defn- joins-bits [f]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
+
+(def ^:private joins-odd-values [0.0 -0.0 1.0 0.5 -1.0 ##NaN ##Inf ##-Inf 1.7 -0.2])
+
+(defn- joins-points [^SplittableRandom rng n]
+  (mapv (fn [_] (vec (repeatedly 5 #(if (< (.nextInt rng 4) 1)
+                                      (nth joins-odd-values (.nextInt rng (count joins-odd-values)))
+                                      (.nextDouble rng -1.0 1.0)))))
+        (range n)))
+
+(defn- joins-packed [^SplittableRandom rng points]
+  (if (empty? points)
+    (nth [[] nil ()] (.nextInt rng 3))
+    (case (.nextInt rng 3)
+      0 (frame/from-vectors points)
+      1 (frame/take (frame/from-vectors (conj points [0.9 0.9 1.0 1.0 1.0])) (count points))
+      2 (with-meta (frame/from-vectors points) {:tick 1}))))
+
+(deftest frames-join-into-one-frame-as-their-vectors-do-test
+  (doseq [seed (walk/seeds "JOINS_FUZZ" [20261221])]
+    (let [rng (SplittableRandom. (long seed))]
+      (dotimes [_ 300]
+        (let [vs (vec (repeatedly (.nextInt rng 0 5) #(joins-points rng (nth [0 1 2 7] (.nextInt rng 4)))))
+              packed (mapv #(joins-packed rng %) vs)
+              lit (filterv #(pos? (frame/n %)) packed)
+              want (frames/concatenate-frames vs)
+              out (frames/concatenate-frames packed)
+              why (pr-str {:seed seed :frames vs})]
+          (cond
+            (empty? lit) (is (nil? out) why)
+            (== 1 (count lit)) (do (is (= (joins-bits (first lit)) (joins-bits out)) why)
+                                   (is (nil? (meta out)) why)
+                                   (when-not (meta (first lit)) (is (identical? (first lit) out) why)))
+            :else (do (is (frame/frame? out) why)
+                      (is (= (joins-bits want) (joins-bits out)) why))))))))
+
+(deftest a-vector-among-frames-joins-as-vectors-test
+  (let [out (frames/concatenate-frames [(frame/from-vectors [p1 p2]) [p3] [] (frame/from-vectors [p4])])]
+    (is (= [p1 p2 [0.2 0.2 0.0 0.0 0.0] [0.3 0.3 0.0 0.0 0.0] p3 [0.3 0.3 0.0 0.0 0.0] [0.4 0.4 0.0 0.0 0.0] p4]
+           (frame/->vectors out)))))
