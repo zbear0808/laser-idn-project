@@ -64,7 +64,7 @@
     (sort (fn [x y] (compare-keys (kf x) (kf y))) coll)
     coll))
 
-(defn- lit? [f]
+(defn- any-points? [f]
   (pos? (frame/n f)))
 
 (defn- region-of
@@ -85,7 +85,7 @@
   [zone-frames routing pid]
   (->> zone-frames
        (keep (fn [[k f]]
-               (when (lit? f)
+               (when (any-points? f)
                  (let [entries (u/mapcatv #(rig/resolve-ref-for routing % pid) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
@@ -105,7 +105,7 @@
    (:outputs routing); lasers nothing reaches are absent."
   [zone-frames routing]
   (let [refs (:refs routing)
-        ordered (in-key-order key (filter #(lit? (val %)) zone-frames))]
+        ordered (in-key-order key (filter #(any-points? (val %)) zone-frames))]
     (persistent!
      (reduce (fn [acc [k f]]
                (let [ks (rig/key-refs k)
