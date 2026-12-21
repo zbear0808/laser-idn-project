@@ -5,10 +5,12 @@
    ! fns move an io double[2] in place, point-kernel runs one per point, and
    mesh-plan caches a mesh's plan. No registry: effects and routing share it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.kernel PointKernel]
+  (:import [laser_show.animation.frame Builder Frame]
+           [laser_show.animation.kernel PointKernel]
            [clojure.lang IFn$OLO]))
 
 (set! *warn-on-reflection* true)
@@ -77,6 +79,10 @@
   [pt]
   (and (Double/isFinite (t/channel pt t/X)) (Double/isFinite (t/channel pt t/Y))))
 
+(defn- segments
+  ^long [^double dx ^double dy ^double step]
+  (Math/min max-segments (long (Math/ceil (/ (Math/hypot dx dy) step)))))
+
 (defn subdivide
   "A transducer adding evenly spaced points, in its colour, before each lit point
    more than step from the one before; a blanked point, the first, and one
@@ -94,7 +100,7 @@
              (if (and p (not (t/blanked? pt)) (finite-xy? p) (finite-xy? pt))
                (let [ax (double (p t/X)) ay (double (p t/Y))
                      dx (- (double (pt t/X)) ax) dy (- (double (pt t/Y)) ay)
-                     n (Math/min max-segments (long (Math/ceil (/ (Math/hypot dx dy) step))))]
+                     n (segments dx dy step)]
                  (loop [i 1 acc result]
                    (cond
                      (reduced? acc) acc
@@ -102,6 +108,54 @@
                                (recur (inc i) (rf acc [(+ ax (* f dx)) (+ ay (* f dy)) (pt t/R) (pt t/G) (pt t/B)])))
                      :else (rf acc pt))))
                (rf result pt)))))))))
+
+(def ^:private ^:const subdivide-room
+  8)
+
+(defmacro ^:private add-moved!
+  [b io move! idx clamp?]
+  `(let [^Builder b# ~b ^"[D" io# ~io clamp?# ~clamp?]
+     (.invokePrim ~(with-meta move! {:tag 'clojure.lang.IFn$OLO}) io# (long ~idx))
+     (.add b# (t/bound-xy (aget io# 0) clamp?#) (t/bound-xy (aget io# 1) clamp?#)
+           (aget io# 2) (aget io# 3) (aget io# 4))))
+
+(defn- steps-to
+  ^long [^doubles a ^long qa ^double step]
+  (if (and (pos? qa)
+           (not (t/blanked-rgb? (aget a (+ qa 2)) (aget a (+ qa 3)) (aget a (+ qa 4))))
+           (Double/isFinite (aget a (- qa 5))) (Double/isFinite (aget a (- qa 4)))
+           (Double/isFinite (aget a qa)) (Double/isFinite (aget a (inc qa))))
+    (segments (- (aget a qa) (aget a (- qa 5))) (- (aget a (inc qa)) (aget a (- qa 4))) step)
+    0))
+
+(defn subdivide-moving
+  "Frame f through subdivide at step, then each point moved by (move! io
+   idx) as point-kernel moves it, idx counting the points out, and bounded
+   as t/update-point-xy bounds it: one pass, built through frame/builder."
+  [^Frame f step move! clamp?]
+  (let [^doubles a (.-a f)
+        n (.-n f)
+        step (double step)
+        io (double-array 5)
+        b (frame/builder (+ n subdivide-room))]
+    (loop [i 0 idx 0]
+      (if (< i n)
+        (let [qa (* 5 i)
+              k (steps-to a qa step)
+              ax (if (pos? k) (aget a (- qa 5)) 0.0)
+              ay (if (pos? k) (aget a (- qa 4)) 0.0)
+              dx (- (aget a qa) ax)
+              dy (- (aget a (inc qa)) ay)]
+          (dotimes [j (dec k)]
+            (let [t (/ (double (inc j)) (double k))]
+              (aset io 0 (+ ax (* t dx)))
+              (aset io 1 (+ ay (* t dy)))
+              (System/arraycopy a (+ qa 2) io 2 3)
+              (add-moved! b io move! (+ idx j) clamp?)))
+          (System/arraycopy a qa io 0 5)
+          (add-moved! b io move! (+ idx (Math/max 0 (dec k))) clamp?)
+          (recur (inc i) (+ idx (Math/max 1 k))))
+        (.build b)))))
 
 (def corner-keys
   "A quad's corners, in the order a corner array holds them."

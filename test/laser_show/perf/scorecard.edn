@@ -30,7 +30,14 @@
 ;; array once and lowered; encode's frame starts dark, as every preset's does,
 ;; so the sanitizer hands it back; reveal and clip (frame-ops still read
 ;; through frame/->vectors) and the blocked zone (clip, then hold, two
-;; arrays) rose, each noted at its line.
+;; arrays) rose, each noted at its line. Packed-frame frame-ops
+;; (2026-12-21): the builder's add and addPoints box nothing (each boxed
+;; its new length as it returned), which lowered projector-frame-blocked,
+;; projector-frame-limit, ilda-decode and text-scroll, on macOS arm64 alone;
+;; Reveal and Clip read the Frame's array and build through frame/builder,
+;; which lowered reveal and clip below their vector-era counts; a blocked
+;; area's clip and dark-jump hold build one array in one pass, which lowered
+;; projector-frame-blocked.
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
@@ -43,16 +50,17 @@
                   ;; Sine's Max (space-time-modulation S1-S3): counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
                   ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
-                  ;; reveal and clip are frame-ops over vectors behind
-                  ;; effects/on-vectors, so each call reads the Frame as
-                  ;; vectors and packs the result (200,682 -> 445,906;
-                  ;; clip 90,522 -> 335,498) until they read the array
-                  :reveal 445906
+                  ;; reveal and clip read the Frame as vectors and packed the
+                  ;; result (200,682 -> 445,906; clip 90,522 -> 335,498).
+                  ;; Lowered when they read the array (packed-frame
+                  ;; frame-ops, 2026-12-21, macOS arm64): reveal 445,906 ->
+                  ;; 53,234, clip 335,498 -> 44,250
+                  :reveal 53234
                   :chain-spread 143922
                   :chain-knob 44626
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
-                  :clip 335498
+                  :clip 44250
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
@@ -135,18 +143,22 @@
                   ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
                   ;; the blocked area's clip and the dark-jump hold each
                   ;; build a new array where the vector path shared the
-                  ;; input's points (38,994 -> 137,170)
-                  :projector-frame-blocked 137170
+                  ;; input's points (38,994 -> 137,170). Lowered by the
+                  ;; builder boxing nothing (packed-frame frame-ops,
+                  ;; 2026-12-21, macOS arm64): 137,170 -> 93,106; and by
+                  ;; the clip and the hold built in one pass: 93,106 -> 52,610
+                  :projector-frame-blocked 52610
                   :projector-frame-pin 52354
                   ;; A limit that clips the frame (frame-copying phase 3):
-                  ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
-                  :projector-frame-limit 74794
+                  ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04.
+                  ;; Lowered by the builder boxing nothing (2026-12-21): 74,794 -> 51,202
+                  :projector-frame-limit 51202
                   ;; ILDA clips (the ILDA import, I1): GHOST.ild's largest
                   ;; frame decoded, a kept frame read, and a tick of one
                   ;; cue looping GHOST.ild; counted on macOS arm64
                   ;; (Homebrew 25.0.5, Apple M1) only, 2026-12-08, in the
                   ;; commit that adds them
-                  :ilda-decode 98506
+                  :ilda-decode 62026
                   :ilda-frame-hit 450
                   :tick-ilda 45290
                   ;; Text cues T1: a still
@@ -156,7 +168,7 @@
                   ;; 25.0.5, Apple M1) only, 2026-12-08, in the commit that
                   ;; adds them
                   :text-still-hit 2738
-                  :text-scroll 15314
+                  :text-scroll 11978
                   ;; A Reroute resolved (effects/resolve-effect-params), the zone
                   ;; stage's per-tick resolve (zone maps removal follow-ups,
                   ;; item 4): counted on macOS arm64 (Homebrew 25.0.5, Apple
