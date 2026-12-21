@@ -4,6 +4,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -743,18 +744,15 @@
               (is (= (draws off r p) (draws cues r p)) (str p)))
             (is (= (warnings-of off r) (warnings-of cues r)))))))))
 
-(defn- compose-bits [f]
-  (when f (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f))))
-
 (defn- compose-packed-result [r]
-  (some-> r (update :frame compose-bits)))
+  (some-> r (update :frame #(when % (points/frame-bits %)))))
 
 (deftest fit-region-of-a-frame-is-a-frame-test
   (let [v [[1.0 1.0 0.1 0.2 0.3] [-1.0 -0.0 0.0 0.0 0.0] [##NaN 0.0 1.0 1.0 1.0]]
         f (frame/take (frame/from-vectors (conj v [0.9 0.9 1.0 1.0 1.0])) 3)
         out (compose/fit-region f [-0.25 0.0 0.75])]
     (is (frame/frame? out))
-    (is (= (compose-bits (compose/fit-region v [-0.25 0.0 0.75])) (compose-bits out)))
+    (is (= (points/frame-bits (compose/fit-region v [-0.25 0.0 0.75])) (points/frame-bits out)))
     (is (= 3 (frame/n out)))))
 
 (deftest packed-pictures-compose-as-their-vectors-test

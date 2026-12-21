@@ -19,6 +19,7 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.frame-rules-as-before-test :as before]
             [laser-show.idn.hello :as hello]
@@ -64,11 +65,6 @@
     2 (let [f (frame/from-vectors points)] (if (frame/frame? f) (with-meta f {:tick 7}) f))
     (frame/from-vectors points)))
 
-(defn- fr-bits [v] (Double/doubleToLongBits (double v)))
-
-(defn- fr-point-bits [f]
-  (mapv #(mapv fr-bits %) (frame/->vectors f)))
-
 (defn- fr-outcome
   [f]
   (try {:value (f)} (catch Throwable e {:thrown (class e)})))
@@ -83,7 +79,7 @@
   [input {:keys [value thrown]}]
   (if thrown
     [:thrown (.getName ^Class thrown)]
-    [(fr-itself? value input) (frame/n value) (hash (fr-point-bits value))]))
+    [(fr-itself? value input) (frame/n value) (hash (points/frame-bits value))]))
 
 (def ^:private fr-limits [nil 0 1 2 3 4 31 32 33 1056])
 
@@ -109,14 +105,14 @@
 
 (defn- fr-packed-digest
   [[f limit cut]]
-  (let [before (fr-point-bits f)
+  (let [before (points/frame-bits f)
         outcomes [(fr-outcome #(frame-rules/sanitize-frame f))
                   (fr-outcome #(frame-rules/sanitize-frame f limit))
                   (fr-outcome #(frame-rules/cut-frame f cut))]]
     {:digests (mapv #(fr-digest f %) outcomes)
      :kinds (mapv (fn [{:keys [value]}] (cond (fr-itself? value f) :itself (frame/frame? value) :frame (= [] value) :empty :else (class value)))
                   outcomes)
-     :written? (not= before (fr-point-bits f))}))
+     :written? (not= before (points/frame-bits f))}))
 
 (defn- fr-differences
   [cases]

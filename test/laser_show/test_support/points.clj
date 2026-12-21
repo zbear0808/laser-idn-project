@@ -6,6 +6,12 @@
             [laser-show.animation.frame :as frame])
   (:import [laser_show.animation.kernel PointKernel]))
 
+(defn frame-bits
+  "Frame f's points, each a vector of its channels' Double/doubleToLongBits:
+   what two runs that should agree bit for bit are compared by."
+  [f]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) (frame/->vectors f)))
+
 (defn finite-point?
   "Whether every value of pt is a finite number."
   [pt]
