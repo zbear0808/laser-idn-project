@@ -7,7 +7,8 @@
             [laser-show.animation.frame :as frame]
             [laser-show.idn.output-config :as output-config])
   (:import [clojure.lang IFn$OOLO]
-           [java.nio ByteBuffer ByteOrder]))
+           [java.nio ByteBuffer ByteOrder]
+           [laser_show.animation.frame Frame]))
 
 (def ^:const IDN_PORT
   "The UDP port IDN-Hello and IDN-Stream use."
@@ -203,14 +204,25 @@
                     (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
         pad? (odd? (+ (* 2 (quot xy 8)) (* 3 (quot color 8))))]
     `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
-       (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/indexed-at ~'frame ~'i)]
-         ~(xy-put `(double (.nth ~'p (int 0))))
-         ~(xy-put `(double (.nth ~'p (int 1))))
-         ~(color-put `(double (.nth ~'p (int 2))))
-         ~(color-put `(double (.nth ~'p (int 3))))
-         ~(color-put `(double (.nth ~'p (int 4))))
-         ~@(when pad? [`(.put ~'buf (byte 0))])
-         ~'buf))))
+       (if (instance? Frame ~'frame)
+         (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
+               ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
+               ~'at (* 5 ~'i)]
+           (when-not (and (<= 0 ~'i) (< ~'i (.-n ~'f)))
+             (throw (IndexOutOfBoundsException. (str "Point " ~'i " of a frame of " (.-n ~'f)))))
+           ~(xy-put `(aget ~'a ~'at))
+           ~(xy-put `(aget ~'a (+ ~'at 1)))
+           ~(color-put `(aget ~'a (+ ~'at 2)))
+           ~(color-put `(aget ~'a (+ ~'at 3)))
+           ~(color-put `(aget ~'a (+ ~'at 4))))
+         (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/indexed-at ~'frame ~'i)]
+           ~(xy-put `(double (.nth ~'p (int 0))))
+           ~(xy-put `(double (.nth ~'p (int 1))))
+           ~(color-put `(double (.nth ~'p (int 2))))
+           ~(color-put `(double (.nth ~'p (int 3))))
+           ~(color-put `(double (.nth ~'p (int 4))))))
+       ~@(when pad? [`(.put ~'buf (byte 0))])
+       ~'buf)))
 
 (defn point-writer
   "The fn [buf frame ^long i] -> buf that puts point i's sample for
@@ -271,7 +283,7 @@
                    (compare-and-set! last-truncation-warn-ms last-ms now))
           (log/warn "Frame exceeds IDN message size limit (0xFF00). Truncating from"
                     point-count "to" max-points "points."))
-        (subvec (vec frame) 0 max-points)))))
+        (frame/take frame max-points)))))
 
 (defn write-message!
   "Clear buf and write frame's IDN-Stream message from offset as enc lays it
