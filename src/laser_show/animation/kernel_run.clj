@@ -295,9 +295,9 @@
       (recur (+ base 5)))))
 
 (defn- zero-rgb!
-  [^doubles a ^long from ^long n]
+  [^doubles a ^long from]
   (loop [base (* 5 from)]
-    (when (< base (* 5 n))
+    (when (< base (alength a))
       (aset a (+ base 2) 0.0)
       (aset a (+ base 3) 0.0)
       (aset a (+ base 4) 0.0)
@@ -316,7 +316,7 @@
       (if (< i n)
         (let [base (* 5 i)]
           (System/arraycopy in base s 0 5)
-          (when (zero? rgb-read) (zero-rgb! s 0 1))
+          (when (zero? rgb-read) (zero-rgb! s 0))
           (dotimes [k m]
             (.run ^PointKernel (aget kernels k) s 0 i))
           (when (zero? wxy) (aset s 0 (aget in base)) (aset s 1 (aget in (+ base 1))))
@@ -327,7 +327,7 @@
                   a (double-array len)]
               (System/arraycopy in 0 a 0 len)
               (System/arraycopy s 0 a base 5)
-              (when (zero? rgb-read) (zero-rgb! a (inc i) n))
+              (when (zero? rgb-read) (zero-rgb! a (inc i)))
               (dotimes [k m]
                 (sweep! a (inc i) n (aget kernels k)))
               (keep-unwritten! a in (inc i) (bit-or wxy wrgb))
