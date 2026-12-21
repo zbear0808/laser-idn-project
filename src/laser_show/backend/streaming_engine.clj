@@ -1,7 +1,7 @@
 (ns laser-show.backend.streaming-engine
   "One projector's streaming thread: it decides when a frame goes out,
    sanitizes it and cuts it to the driver's limit, keeps stats, blanks
-   after an error, and sends DARK_FRAMES [] before a stop's close (C-13).
+   after an error, and sends up to DARK_FRAMES [] before a stop's close (C-13).
    Drivers are called only on that thread and its output-close-<id> thread,
    through driver/with-loader, except :status. Errors go under [:engine id] for the run."
   (:require [clojure.string :as str]
@@ -37,7 +37,8 @@
 (def ^:const DARK_FRAMES
   "How many [] a stopping projector's streaming thread sends, one frame
    interval apart, before its :close!, so a lost close still leaves the DAC
-   dark (C-13)."
+   dark; one, at once, when its last frame came too late for the first to fit
+   before the stop's cutoff (C-13)."
   3)
 
 (defrecord Stats
@@ -344,16 +345,20 @@
 
 (defn- send-dark-tail!
   [engine session owner interval-ns last-sent]
-  (let [cutoff (- (long @(:stop-deadline engine)) (quot (long interval-ns) 4))
-        in-time? (fn [] (and (< (System/nanoTime) cutoff)
-                             (identical? session @(:session engine))))]
+  (let [deadline (long @(:stop-deadline engine))
+        cutoff (- deadline (quot (long interval-ns) 4))
+        held? (fn [] (identical? session @(:session engine)))
+        in-time? (fn [] (and (< (System/nanoTime) cutoff) (held?)))
+        awaited? (fn [] (and (< (System/nanoTime) deadline) (held?)))]
     (loop [i 0
            at (+ (long last-sent) (quot (long interval-ns) 2))]
       (when (< i DARK_FRAMES)
         (timing/park-until (if (< at cutoff) at (System/nanoTime)) in-time?)
         (let [woke (System/nanoTime)]
-          (when (and (in-time?) (dark-frame! engine session owner woke interval-ns in-time?))
-            (recur (inc i) (+ woke (long interval-ns)))))))))
+          (cond
+            (in-time?) (when (dark-frame! engine session owner woke interval-ns in-time?)
+                         (recur (inc i) (+ woke (long interval-ns))))
+            (and (zero? i) (awaited?)) (dark-frame! engine session owner woke interval-ns awaited?)))))))
 
 (defn- session-max-points
   [engine]
