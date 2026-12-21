@@ -175,15 +175,29 @@
            (>= (channel f i t/G) 1e-6)
            (>= (channel f i t/B) 1e-6))))
 
+(defmacro drawn?
+  "Whether the preview and the rasterizer draw the point x y r g b: all
+   finite, with a colour at least 1e-6. A macro, so a per-point check costs
+   no call."
+  [x y r g b]
+  `(let [r# (double ~r) g# (double ~g) b# (double ~b)]
+     (and (Double/isFinite ~x) (Double/isFinite ~y)
+          (Double/isFinite r#) (Double/isFinite g#) (Double/isFinite b#)
+          (or (>= r# 1e-6) (>= g# 1e-6) (>= b# 1e-6)))))
+
 (defn drawn-at?
-  "Whether the preview and the rasterizer draw point i of f: finite x, y and
-   colour by channel, with a colour at least 1e-6. Stricter than
-   (not (blanked-at? f i))."
+  "Whether the preview and the rasterizer draw point i of f: drawn? of its
+   x y r g b. Stricter than (not (blanked-at? f i))."
   [f ^long i]
-  (let [r (channel f i t/R) g (channel f i t/G) b (channel f i t/B)]
-    (and (Double/isFinite (channel f i t/X)) (Double/isFinite (channel f i t/Y))
-         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
-         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
+  (drawn? (channel f i t/X) (channel f i t/Y) (channel f i t/R) (channel f i t/G) (channel f i t/B)))
+
+(def ^:private no-doubles (double-array 0))
+
+(defn array
+  "Frame f's double array, point i's x y r g b at 5i … 5i+4 for i below
+   (n f); an empty array for []. Read it, never write it: f owns it."
+  ^doubles [f]
+  (if (instance? Frame f) (.-a ^Frame f) no-doubles))
 
 (defn point
   "Point i of f as a new [x y r g b] vector, 0.0 and 1.0 boxed as
