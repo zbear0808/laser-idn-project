@@ -304,7 +304,7 @@
 (def ^:private grid-ctx
   {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000 :bpm 120.0})
 
-(defn- square [x] [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]])
+(defn- square [x] (frame/from-vectors [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]]))
 
 (defn- counting-chains
   [f]
@@ -358,7 +358,7 @@
 
 (deftest distinct-frames-are-not-shared-test
   (let [a (square 0.0)
-        b (into [] (square 0.0))
+        b (square 0.0)
         [out calls] (counting-chains #(frame-service/apply-global-effects-once {:auto/left a :auto/right b} grid-scale grid-ctx))]
     (is (= a b))
     (is (= 2 calls) "equal frames that aren't one object are two pictures: no value hashing")
@@ -554,7 +554,7 @@
                             :p2 {:name "Laser B" :host "10.0.0.2" :zone-groups [] :enabled? false}}}
         routing (rig/routing (rig/routing-inputs state))
         a (square 0.0)
-        heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+        heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
         cues [{:cell [0 0] :zone-frames {:auto/left a :auto/right heavy}}]
         {:keys [projector-frames]} (frame-service/preview-data cues (frame-service/laser-frames cues routing))
         frame (get projector-frames :p1)]
