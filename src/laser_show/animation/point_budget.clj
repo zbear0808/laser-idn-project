@@ -18,7 +18,7 @@
     (frame/of-doubles a (* k n))))
 
 (defn fill
-  "frame repeated whole k ≥ 1 times (a Frame's into a Frame): the fewest copies
+  "frame, a Frame or [], repeated whole k ≥ 1 times into a Frame: the fewest copies
    with at least budget points, but no more than fit in cap. A nil budget or cap
    is none; an empty frame stays empty, a frame over cap as it is."
   [frame budget cap]
@@ -27,7 +27,4 @@
       frame
       (let [wanted (quot (+ (long budget) (dec n)) n)
             k (if cap (min wanted (quot (long cap) n)) wanted)]
-        (cond
-          (<= k 1) frame
-          (instance? Frame frame) (repeat-packed frame k)
-          :else (into [] (comp (take k) cat) (repeat frame)))))))
+        (if (<= k 1) frame (repeat-packed frame k))))))

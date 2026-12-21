@@ -12,7 +12,6 @@
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
-            [laser-show.animation.types :as t]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
@@ -227,9 +226,7 @@
     (filterv #(model/active-at? % current-beats) effects)))
 
 (defn- clamp-xy [f]
-  (if (frame/frame? f)
-    (kr/run-kernel f kr/clamp-xy-kernel :xy)
-    (mapv t/clamp-point-xy f)))
+  (kr/run-kernel f kr/clamp-xy-kernel :xy))
 
 (defn- apply-item-effects
   [frame item timing-ctx memo cell zone]

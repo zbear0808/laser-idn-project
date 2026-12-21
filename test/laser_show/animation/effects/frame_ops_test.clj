@@ -1,10 +1,13 @@
 (ns laser-show.animation.effects.frame-ops-test
-  "Reveal, Clip, Smart Scale, Lens, Scanner Geometry and Grid Warp read a
-   Frame's array: on seeded random frames and params each draws, bit for
-   bit, what it draws from the same points as vectors, and never writes its
-   input. FRAME_OPS_FUZZ_SEED=<n> runs one seed, FRAME_OPS_FUZZ_SEEDS=<n>
-   seeds 1 to n."
-  (:require [clojure.test :refer [deftest is]]
+  "Reveal, Clip, Smart Scale, Lens, Scanner Geometry and Grid Warp read a Frame's
+   array: on seeded random frames and params each gives a Frame or [], never writes
+   its input, and draws, bit for bit, what frame_ops_golden.edn recorded for seeds
+   1 to 3 on the vector code. FRAME_OPS_FUZZ_SEED=<n> runs one seed,
+   FRAME_OPS_FUZZ_SEEDS=<n> seeds 1 to n."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.shape]
@@ -88,23 +91,26 @@
                                            (some? clamp-after) (assoc :clamp-after? clamp-after))]}
                               nil))
 
-(defn- frame-ops-difference
+(defn- frame-ops-case
   [^SplittableRandom rng]
   (let [points (frame-ops-points rng)
         [effect-id params] (frame-ops-effect rng)
-        clamp-after (frame-ops-pick rng [nil false])
+        clamp-after (frame-ops-pick rng [nil false])]
+    [points effect-id params clamp-after]))
+
+(defn- frame-ops-difference
+  [^SplittableRandom rng]
+  (let [[points effect-id params clamp-after] (frame-ops-case rng)
         packed (frame/from-vectors points)
         before (frame-ops-bits packed)
-        from-vectors (frame-ops-run points effect-id params clamp-after)
-        from-frame (frame-ops-run packed effect-id params clamp-after)
+        out (frame-ops-run packed effect-id params clamp-after)
         problem (cond
                   (not= before (frame-ops-bits packed)) :input-written
-                  (not (or (frame/frame? from-frame) (= [] from-frame))) :not-a-frame
-                  (not= (frame-ops-bits from-vectors) (frame-ops-bits from-frame)) :draws-otherwise)]
+                  (not (or (frame/frame? out) (= [] out))) :not-a-frame)]
     (when problem
       {:problem problem :effect effect-id :params params :clamp-after clamp-after :points points})))
 
-(deftest frame-ops-draw-on-a-frame-as-on-vectors-test
+(deftest frame-ops-give-a-frame-and-keep-their-input-test
   (doseq [seed frame-ops-seeds]
     (let [rng (SplittableRandom. (long seed))
           found (loop [k 0]
@@ -113,3 +119,28 @@
       (when found
         (println (str "FRAME-OP FAILURE, seed " seed " (FRAME_OPS_FUZZ_SEED=" seed "): " (pr-str found))))
       (is (nil? found) (str "seed " seed ": " (pr-str (dissoc found :points)))))))
+
+(def ^:private frame-ops-golden-file "test/laser_show/animation/effects/frame_ops_golden.edn")
+
+(defn- frame-ops-summary
+  [seed]
+  (let [rng (SplittableRandom. (long seed))
+        digests (vec (repeatedly frame-ops-cases
+                                 #(let [[points effect-id params clamp-after] (frame-ops-case rng)]
+                                    (frame-ops-bits (frame-ops-run (frame/from-vectors points) effect-id params clamp-after)))))]
+    [(count digests) (hash digests)]))
+
+(defn record-frame-ops-golden!
+  "Write frame_ops_golden.edn: each default seed's cases' output bits, hashed."
+  []
+  (with-open [w (io/writer frame-ops-golden-file)]
+    (binding [*out* w]
+      (println ";; {seed [cases hash]} of every frame-op case's output bits (laser-show.animation.effects.frame-ops-test).")
+      (pprint/pprint (into (sorted-map) (map (juxt identity frame-ops-summary)) [1 2 3])))))
+
+(deftest frame-ops-draw-as-recorded-test
+  (let [golden (edn/read-string (slurp (io/resource "laser_show/animation/effects/frame_ops_golden.edn")))]
+    (doseq [seed frame-ops-seeds
+            :let [recorded (get golden seed)]
+            :when recorded]
+      (is (= recorded (frame-ops-summary seed)) (str "seed " seed " draws otherwise than recorded")))))

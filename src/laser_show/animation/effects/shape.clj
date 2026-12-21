@@ -4,7 +4,6 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
             [laser-show.animation.kernel-run :as kr]
-            [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
   (:import [laser_show.animation.effects ConstantNumber]
@@ -33,31 +32,13 @@
                        (Math/min min-x x) (Math/max max-x x)
                        (Math/min min-y y) (Math/max max-y y)))))))
 
-(defn- vector-center
-  [frame]
-  (let [lit (u/removev t/blanked? frame)
-        pts (if (seq lit) lit frame)]
-    (if (empty? pts)
-      [0.0 0.0]
-      (loop [i 1
-             min-x (double ((nth pts 0) t/X)) max-x min-x
-             min-y (double ((nth pts 0) t/Y)) max-y min-y]
-        (if (< i (count pts))
-          (let [pt (nth pts i)
-                x (double (pt t/X))
-                y (double (pt t/Y))]
-            (recur (inc i)
-                   (Math/min min-x x) (Math/max max-x x)
-                   (Math/min min-y y) (Math/max max-y y)))
-          [(* 0.5 (+ min-x max-x)) (* 0.5 (+ min-y max-y))])))))
-
 (defn content-center
   "[cx cy], the centre of the bounding box of frame's lit points, or of all
    its points when none is lit; [0.0 0.0] for an empty frame."
   [frame]
-  (if (instance? Frame frame)
+  (if (frame/any-points? frame)
     (packed-center frame)
-    (vector-center frame)))
+    [0.0 0.0]))
 
 (defn- scale-around
   [get-x-scale get-y-scale [cx cy] clamp?]
@@ -298,20 +279,6 @@
   (let [h (Math/hypot (- qx px) (- qy py))]
     (if (Double/isFinite h) h 0.0)))
 
-(defn- segment-length
-  ^double [p q]
-  (span-length (double (p t/X)) (double (p t/Y)) (double (q t/X)) (double (q t/Y))))
-
-(defn- along-segment
-  [p q ^double f lit-pt]
-  (let [px (double (p t/X))
-        py (double (p t/Y))
-        x (+ px (* f (- (double (q t/X)) px)))
-        y (+ py (* f (- (double (q t/Y)) py)))]
-    (if lit-pt
-      [x y (lit-pt t/R) (lit-pt t/G) (lit-pt t/B)]
-      [x y 0.0 0.0 0.0])))
-
 (defn- window-pieces
   ^doubles [^double start ^double end ^double offset]
   (let [a (u/fmod (+ start offset) 1.0)
@@ -367,31 +334,25 @@
           (recur (inc i) k))))))
 
 (defn- cut-at!
-  [frame out at i f lit?]
+  [^Frame frame ^doubles out at i f lit?]
   (let [at (long at)
         i (long i)
-        f (double f)]
-    (if (instance? Frame frame)
-      (let [^doubles in (.-a ^Frame frame)
-            ^doubles out out
-            pa (* 5 (dec i))
-            qa (* 5 i)
-            oa (* 5 at)
-            px (aget in pa)
-            py (aget in (inc pa))]
-        (aset out oa (+ px (* f (- (aget in qa) px))))
-        (aset out (inc oa) (+ py (* f (- (aget in (inc qa)) py))))
-        (if lit?
-          (System/arraycopy in (+ qa 2) out (+ oa 2) 3)
-          (do (aset out (+ oa 2) 0.0) (aset out (+ oa 3) 0.0) (aset out (+ oa 4) 0.0))))
-      (let [q (nth frame i)]
-        (aset ^objects out at (along-segment (nth frame (dec i)) q f (when lit? q)))))))
+        f (double f)
+        ^doubles in (.-a frame)
+        pa (* 5 (dec i))
+        qa (* 5 i)
+        oa (* 5 at)
+        px (aget in pa)
+        py (aget in (inc pa))]
+    (aset out oa (+ px (* f (- (aget in qa) px))))
+    (aset out (inc oa) (+ py (* f (- (aget in (inc qa)) py))))
+    (if lit?
+      (System/arraycopy in (+ qa 2) out (+ oa 2) 3)
+      (do (aset out (+ oa 2) 0.0) (aset out (+ oa 3) 0.0) (aset out (+ oa 4) 0.0)))))
 
 (defn- keep-at!
-  [frame out ^long at]
-  (if (instance? Frame frame)
-    (System/arraycopy (.-a ^Frame frame) (* 5 at) out (* 5 at) 5)
-    (aset ^objects out at (nth frame at))))
+  [^Frame frame out ^long at]
+  (System/arraycopy (.-a frame) (* 5 at) out (* 5 at) 5))
 
 (defn- cut-segment!
   [frame out ^booleans shown i ^doubles s ^doubles cut]
@@ -470,31 +431,6 @@
           (aset out (+ at 4) 0.0))))
     (frame/of-doubles out n)))
 
-(defn- reveal
-  [frame ^doubles window along]
-  (let [n (count frame)
-        out (object-array frame)
-        lit (boolean-array n)
-        shown (boolean-array n)
-        s (double-array n)]
-    (dotimes [i n]
-      (let [pt (nth frame i)
-            on? (not (t/blanked? pt))]
-        (aset lit i on?)
-        (when (pos? i)
-          (aset s i (+ (aget s (dec i)) (if on? (segment-length (nth frame (dec i)) pt) 0.0))))))
-    (reveal-ranges! frame out lit shown s window along)
-    (into []
-          (map-indexed (fn [i pt]
-                         (if (and (aget lit i) (not (aget shown i)))
-                           [(pt t/X) (pt t/Y) 0.0 0.0 0.0]
-                           pt)))
-          out)))
-
-(defn- blank-lit
-  [pt]
-  (if (t/blanked? pt) pt [(pt t/X) (pt t/Y) 0.0 0.0 0.0]))
-
 (def ^:private blank-lit-kernel
   (reify PointKernel
     (run [_ a base _]
@@ -514,10 +450,9 @@
       :else
       (let [window (window-pieces start end offset)]
         (fn [frame]
-          (cond
-            (instance? Frame frame) (reveal-packed frame window along)
-            (pos? (count frame)) (reveal frame window along)
-            :else frame))))))
+          (if (frame/any-points? frame)
+            (reveal-packed frame window along)
+            frame))))))
 
 (effects/register-effect!
  {:id :reveal
@@ -563,51 +498,6 @@
          (clip-edge! seg dx (- (aget box 1) px))
          (clip-edge! seg (- dy) (- py (aget box 2)))
          (clip-edge! seg dy (- (aget box 3) py)))))
-
-(defn- emit-cut
-  [rf result ^doubles seg p q lit-from lit-to tail]
-  (let [t0 (aget seg 4)
-        t1 (aget seg 5)
-        r (if (> t0 clip-eps) (rf result (along-segment p q t0 lit-from)) result)]
-    (cond
-      (reduced? r) r
-      (< t1 (- 1.0 clip-eps)) (let [r (rf r (along-segment p q t1 lit-to))]
-                                (if (reduced? r) r (rf r tail)))
-      :else (rf r (if lit-to q (blank-lit q))))))
-
-(defn- clip-lit
-  [rf result ^doubles box ^doubles seg outside? p q]
-  (let [qx (double (q t/X))
-        qy (double (q t/Y))]
-    (if (or (nil? p)
-            (not (Double/isFinite (double (p t/X))))
-            (not (Double/isFinite (double (p t/Y))))
-            (and (== qx (double (p t/X))) (== qy (double (p t/Y)))))
-      (rf result (if (= outside? (in-box? box qx qy)) (blank-lit q) q))
-      (do (aset seg 0 (double (p t/X)))
-          (aset seg 1 (double (p t/Y)))
-          (aset seg 2 qx)
-          (aset seg 3 qy)
-          (cond
-            (not (and (box-span! box seg) (> (- (aget seg 5) (aget seg 4)) clip-eps)))
-            (rf result (if outside? q (blank-lit q)))
-            outside? (emit-cut rf result seg p q q nil q)
-            :else (emit-cut rf result seg p q nil q (blank-lit q)))))))
-
-(defn- clip-points
-  [^doubles box outside?]
-  (fn [rf]
-    (let [seg (double-array 6)
-          prev (object-array 1)]
-      (fn
-        ([] (rf))
-        ([result] (rf result))
-        ([result q]
-         (let [p (aget prev 0)]
-           (aset prev 0 q)
-           (if (t/blanked? q)
-             (rf result q)
-             (clip-lit rf result box seg outside? p q))))))))
 
 (defn- add-clip-point!
   [^Builder b ^doubles seg ^double t lit?]
@@ -681,11 +571,10 @@
     (cond
       (and none? outside?) nil
       none? blank-lit-kernel
-      :else (let [xf (clip-points box outside?)]
-              (fn [frame]
-                (if (instance? Frame frame)
-                  (clip-packed box outside? frame)
-                  (into [] xf frame)))))))
+      :else (fn [frame]
+              (if (frame/any-points? frame)
+                (clip-packed box outside? frame)
+                frame)))))
 
 (effects/register-effect!
  {:id :clip

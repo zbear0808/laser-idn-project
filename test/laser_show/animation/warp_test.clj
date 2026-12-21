@@ -1,8 +1,9 @@
 (ns laser-show.animation.warp-test
   "The projection maths: Lens's fitted radial map, a quad's homography
-   (bilinear when it isn't convex), Grid Warp's mesh, and subdivide adding
-   points along long lit lines."
+   (bilinear when it isn't convex), Grid Warp's mesh, and subdivide-moving
+   adding points along long lit lines."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.warp :as warp]
             [laser-show.test-support.points :as points]))
 
@@ -23,37 +24,32 @@
         (is (apply < axis))
         (is (apply < diagonal))))))
 
+(defn- subdivided
+  [step points]
+  (frame/->vectors (warp/subdivide-moving (frame/from-vectors points) step (fn [io ^long _] io) false)))
+
 (deftest subdivide-fills-long-lit-lines-only-test
   (testing "a lit point 0.25 from the one before gets two points between, in its colour"
-    (let [out (into [] (warp/subdivide 0.1) [[0.0 0.0 0.0 0.0 0.0] [0.25 0.0 1.0 1.0 1.0]])]
+    (let [out (subdivided 0.1 [[0.0 0.0 0.0 0.0 0.0] [0.25 0.0 1.0 1.0 1.0]])]
       (is (= 4 (count out)))
       (is (every? true? (map (partial points/numbers-within? 1e-4)
                              [[0 0 0 0 0] [0.0833 0 1 1 1] [0.1667 0 1 1 1] [0.25 0 1 1 1]]
                              out)))))
   (testing "a blanked point gets nothing before it"
     (is (= [[0.0 0.0 1.0 1.0 1.0] [0.9 0.0 0.0 0.0 0.0]]
-           (into [] (warp/subdivide 0.1) [[0.0 0.0 1.0 1.0 1.0] [0.9 0.0 0.0 0.0 0.0]]))))
+           (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [0.9 0.0 0.0 0.0 0.0]]))))
   (testing "a lit point within step of the one before, and the first point, get nothing"
     (is (= [[0.5 0.5 1.0 0.0 0.0] [0.55 0.5 1.0 0.0 0.0]]
-           (into [] (warp/subdivide 0.1) [[0.5 0.5 1.0 0.0 0.0] [0.55 0.5 1.0 0.0 0.0]]))))
+           (subdivided 0.1 [[0.5 0.5 1.0 0.0 0.0] [0.55 0.5 1.0 0.0 0.0]]))))
   (testing "a point that isn't finite gets nothing, and the one after it nothing from it"
     (is (= [[0.0 0.0 1.0 1.0 1.0] [##Inf 0.0 1.0 1.0 1.0] [0.9 0.0 1.0 1.0 1.0]]
-           (into [] (warp/subdivide 0.1) [[0.0 0.0 1.0 1.0 1.0] [##Inf 0.0 1.0 1.0 1.0] [0.9 0.0 1.0 1.0 1.0]]))))
+           (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [##Inf 0.0 1.0 1.0 1.0] [0.9 0.0 1.0 1.0 1.0]]))))
   (testing "the field's diagonal at 0.1: evenly spaced, every gap at most 0.1"
-    (let [out (into [] (warp/subdivide 0.1) [[-1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0]])
+    (let [out (subdivided 0.1 [[-1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0]])
           gaps (map (fn [[ax ay] [bx by]] (Math/hypot (- bx ax) (- by ay))) out (rest out))]
       (is (= 30 (count out)))
       (is (every? #(<= % 0.1) gaps))
       (is (= [1.0 1.0 0.0 1.0 0.0] (peek out))))))
-
-(deftest subdivide-holds-one-point-test
-  (let [rf ((warp/subdivide 0.1) conj)
-        in [[0.0 0.0 1.0 1.0 1.0] [0.3 0.0 1.0 1.0 1.0] [0.3 0.05 0.0 0.0 0.0] [0.3 0.5 1.0 0.0 0.0]]
-        steps (reductions rf [] in)]
-    (testing "each point is passed on as it comes, after the points added before it"
-      (is (= in (map peek (rest steps)))))
-    (is (= [1 4 5 10] (map count (rest steps))))
-    (is (= (last steps) (rf (last steps))) "nothing held back for the end")))
 
 (def ^:private pg-square
   {:tl-x -1.0 :tl-y 1.0 :tr-x 1.0 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})

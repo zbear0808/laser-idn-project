@@ -7,13 +7,15 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.frame :as frame]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.backend.output-errors :as output-errors]))
 
 (use-fixtures :each (fn [f] (output-errors/clear!) (f) (output-errors/clear!)))
 
 (def ^:private ctx {:time-ms 1000 :bpm 120.0 :effective-beats 2.0 :accumulated-beats 2.0})
 
-(def ^:private frame [[0.5 0.0 1.0 1.0 1.0] [0.0 0.5 1.0 0.5 0.0]])
+(def ^:private frame (frame/from-vectors [[0.5 0.0 1.0 1.0 1.0] [0.0 0.5 1.0 0.5 0.0]]))
 
 (defn- fx
   [n id params]
@@ -75,15 +77,16 @@
       (is (= [] (:out run)))
       (is (false? (:clean? run)))))
   (testing "a throw while running: one by one, not clean"
-    (let [run (effects/chain-run [[:x nil 1.0 1.0 1.0]] {:effects [(fx 9 :rotation {:angle 90.0})]} ctx)]
-      (is (= [[:x nil 1.0 1.0 1.0]] (:out run)))
-      (is (false? (:clean? run)))))
+    (with-redefs [kr/run-kernels (fn [& _] (throw (ex-info "boom" {})))]
+      (let [run (effects/chain-run frame {:effects [(fx 9 :rotation {:angle 90.0})]} ctx)]
+        (is (identical? frame (:out run)))
+        (is (false? (:clean? run))))))
   (testing "a factory that throws: skipped, not clean"
     (with-redefs [effects/clamp-after? (fn [_] (throw (ex-info "boom" {})))]
       (is (false? (:clean? (effects/chain-run frame {:effects [scale]} ctx))))))
   (testing "a deferred XY clamp: called, and said"
     (let [called (atom 0)
-          run (effects/chain-run [[0.9 0.0 1.0 1.0 1.0]] {:effects [(assoc (fx 10 :scale {:x-scale 2.0}) :clamp-after? false)]}
+          run (effects/chain-run (frame/from-vectors [[0.9 0.0 1.0 1.0 1.0]]) {:effects [(assoc (fx 10 :scale {:x-scale 2.0}) :clamp-after? false)]}
                                  (assoc ctx :defer-final-xy! #(swap! called inc)))]
       (is (= 1 @called))
       (is (true? (:deferred? run)))

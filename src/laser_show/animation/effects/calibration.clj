@@ -5,14 +5,12 @@
    Grid Warp)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
-            [laser-show.animation.types :as t]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
-  (:import [clojure.lang IFn$OLO]
-           [laser_show.animation.frame Frame]
-           [laser_show.animation.kernel PointKernel]))
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -103,29 +101,12 @@
   :touches :xy
   :point-kernel axis-transform-kernel})
 
-(defn- moved
-  [move! clamp?]
-  (fn [rf]
-    (let [io (double-array 2)
-          i (long-array 1)]
-      (fn
-        ([] (rf))
-        ([result] (rf result))
-        ([result pt]
-         (let [idx (aget i 0)]
-           (aset i 0 (unchecked-inc idx))
-           (aset io 0 (double (pt t/X)))
-           (aset io 1 (double (pt t/Y)))
-           (.invokePrim ^IFn$OLO move! io idx)
-           (rf result (t/update-point-xy pt (aget io 0) (aget io 1) clamp?))))))))
-
 (defn- warped
   [clamp? move!]
-  (let [xf (comp (warp/subdivide warp/max-step) (moved move! clamp?))]
-    (fn [frame]
-      (if (instance? Frame frame)
-        (warp/subdivide-moving frame warp/max-step move! clamp?)
-        (into [] xf frame)))))
+  (fn [frame]
+    (if (frame/any-points? frame)
+      (warp/subdivide-moving frame warp/max-step move! clamp?)
+      frame)))
 
 (def ^:private ^:const lens-limit
   0.15)

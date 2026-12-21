@@ -7,6 +7,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.output.addons :as addons]
@@ -350,7 +351,7 @@
         frames @(ns-resolve (jar/fixture-ns built "sample.driver") 'frames)
         calls @(ns-resolve (jar/fixture-ns built "sample.driver") 'calls)
         session ((:open d) {} {:id :p :scan-rate 30000 :fps 60})
-        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]
+        frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
         on-thread (fn [thread-name f]
                     (let [result (promise)
                           thread (Thread. ^Runnable #(deliver result (try (f) :sent (catch Throwable e e)))
@@ -378,7 +379,7 @@
           d (driver/lookup :test/sample-stream)
           frames @(ns-resolve (jar/fixture-ns built "sample.driver") 'frames)
           calls @(ns-resolve (jar/fixture-ns built "sample.driver") 'calls)
-          frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]
+          frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
           engine (se/create-driver-engine d {:label "sample"} (constantly frame) :id :addon-test)]
       (is (= :loaded (:state status)))
       (is (not (loaded? built "sample.helper")) "its helper isn't loaded yet")
@@ -406,7 +407,7 @@
         buf (byte-array 512)
         packet (DatagramPacket. buf (alength buf))
         session ((:open d) {:host "127.0.0.1" :port (.getLocalPort receiver)} {:id :p :scan-rate 30000 :fps 60})
-        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]]]
+        frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]])]
     (try
       (.setSoTimeout receiver 5000)
       (is (= :loaded (:state status)))

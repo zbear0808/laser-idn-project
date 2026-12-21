@@ -6,6 +6,7 @@
    TAKES_FUZZ_SEED=<n> for one seed, TAKES_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is]]
             [clojure.walk :as cwalk]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.presets :as presets]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.grid :as tg]
@@ -315,7 +316,7 @@
            :when (and src (not= (:target src) (:target n)))]
        (str "a copy's target isn't its source's: " (:id n))))))
 
-(def ^:private point [[0.1 0.2 1.0 1.0 1.0]])
+(def ^:private point (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0]]))
 
 (defn- render [cue b]
   (frame-service/generate-frames-by-zone

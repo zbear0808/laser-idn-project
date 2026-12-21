@@ -217,22 +217,12 @@
     (frame/of-doubles a n)))
 
 (defn fit-region
-  "frame fitted into a half, [cx cy s]: each point (x, y) moves to
-   (cx + s·x, cy + s·y), its colour unchanged; a Frame's is a Frame."
+  "frame, a Frame or [], fitted into a half, [cx cy s]: each point (x, y)
+   moves to (cx + s·x, cy + s·y), its colour unchanged, in a new Frame."
   [frame [cx cy s]]
-  (let [cx (double cx) cy (double cy) s (double s)]
-    (if (instance? Frame frame)
-      (fit-packed frame cx cy s)
-      (let [n (frame/n frame)]
-        (loop [i 0 out (transient [])]
-          (if (< i n)
-            (let [x (+ cx (* s (frame/x frame i)))
-                  y (+ cy (* s (frame/y frame i)))
-                  p (frame/point frame i)]
-              (recur (inc i) (conj! out (if (== 5 (count p))
-                                          [x y (nth p 2) (nth p 3) (nth p 4)]
-                                          (assoc p 0 x 1 y)))))
-            (persistent! out)))))))
+  (if (frame/any-points? frame)
+    (fit-packed frame (double cx) (double cy) (double s))
+    frame))
 
 (defn- pieces
   [plan fits]

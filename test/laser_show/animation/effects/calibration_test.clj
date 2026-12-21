@@ -3,6 +3,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.curves :as curves]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]
             [laser-show.events.handlers.projector :as projector-handlers]
@@ -15,7 +16,7 @@
                        :b-curve-points [[0.0 0.0] [1.0 1.0]]}}]})
 
 (deftest rgb-curves-keep-blanked-points-dark-test
-  (let [[blank lit nan-red] (effects/apply-effect-chain [[0.5 0.5 0.0 0.0 0.0]
+  (let [[blank lit nan-red] (points/run-chain [[0.5 0.5 0.0 0.0 0.0]
                                                          [0.2 0.2 0.0 1.0 0.0]
                                                          [0.3 0.3 ##NaN 1.0 0.0]]
                                                         raised-red)]
@@ -46,17 +47,17 @@
     (let [in (d-grey-ramp)
           chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector-handlers/DEFAULT_PROJECTOR_EFFECTS)}]
       (is (= 1 (count (:effects chain))))
-      (is (= in (effects/apply-effect-chain in chain)))))
+      (is (= in (points/run-chain in chain)))))
   (testing "an identity curve beside one that isn't: its channel is its input, within 1e-12, read through the LUT"
     (let [in (d-grey-ramp)
-          out (effects/apply-effect-chain in {:effects [(d-curves d-identity-points d-identity-points [[0.0 0.2] [1.0 1.0]])]})]
+          out (points/run-chain in {:effects [(d-curves d-identity-points d-identity-points [[0.0 0.2] [1.0 1.0]])]})]
       (is (every? true? (map (fn [[_ _ v] [_ _ r g]] (and (d-within? 1e-12 v r) (d-within? 1e-12 v g))) in out)))
       (is (d-within? 1e-12 0.6 (nth (nth out 5000) 4)) "blue on its raised curve: 0.2 + 0.8 × 0.5"))))
 
 (deftest a-ramp-keeps-its-levels-test
   (let [ramp (mapv (fn [i] [0.0 0.0 (/ i 1000.0) 0.0 0.0]) (range 1001))
         levels (fn [frame] (count (distinct (map #(nth % 2) frame))))
-        through (fn [r] (effects/apply-effect-chain ramp {:effects [(d-curves r d-identity-points [[0.0 0.0] [1.0 0.5]])]}))]
+        through (fn [r] (points/run-chain ramp {:effects [(d-curves r d-identity-points [[0.0 0.0] [1.0 0.5]])]}))]
     (is (= 1001 (levels ramp)))
     (testing "1,001 levels in, 1,001 out: through an identity curve, a gamma, and a raised one"
       (is (= 1001 (levels (through d-identity-points))))
@@ -71,7 +72,7 @@
 (deftest raised-curve-keeps-dark-points-dark-test
   (let [raised [[0.0 0.2] [1.0 1.0]]
         dark [[0.5 0.5 0.0 0.0 0.0] [0.1 0.1 0.0 0.0 0.0] [0.2 0.2 1.0e-7 5.0e-7 0.0] [0.3 0.3 9.0e-7 9.0e-7 9.0e-7]]
-        out (effects/apply-effect-chain (conj dark [0.4 0.4 0.5 0.0 1.0]) {:effects [(d-curves raised raised raised)]})]
+        out (points/run-chain (conj dark [0.4 0.4 0.5 0.0 1.0]) {:effects [(d-curves raised raised raised)]})]
     (testing "every channel lifted to 0.2, and still the points below t/blanked?'s 1e-6 stay as they were"
       (is (= dark (pop out)))
       (is (every? t/blanked? (pop out))))
@@ -100,14 +101,14 @@
         bits (fn [frame] (mapv (fn [pt] (mapv #(Double/doubleToLongBits (double %)) (subvec pt 2))) frame))
         expected (mapv (fn [[_ _ rv gv bv]] [0.0 0.0 (hr-a-curve-as-before r rv) (hr-a-curve-as-before g gv) (hr-a-curve-as-before b bv)])
                        in)
-        through #(effects/apply-effect-chain in {:effects [(d-curves r g b)]})]
+        through #(points/run-chain in {:effects [(d-curves r g b)]})]
     (is (= (bits expected) (bits (through))) "every level, past the ends and NaN, bit for bit")
     (is (= (bits expected) (bits (through))) "the same curves again")))
 
 (deftest rgb-curves-a-saved-nil-or-missing-channel-is-the-identity-test
   (let [g [[0.0 0.1] [0.7 0.4] [1.0 0.9]]
         in (d-grey-ramp)
-        through #(effects/apply-effect-chain in {:effects [%]})
+        through #(points/run-chain in {:effects [%]})
         expected (through (d-curves d-identity-points g d-identity-points))]
     (is (= expected (through (d-curves nil g nil))) "saved nil")
     (is (= expected (through (update (d-curves nil g nil) :params dissoc :r-curve-points :b-curve-points)))
@@ -127,13 +128,13 @@
 
 (defn- pg-chain
   [frame effect-id params]
-  (effects/apply-effect-chain frame {:effects [{:id (random-uuid) :effect-id effect-id :enabled? true :params params}]}))
+  (points/run-chain frame {:effects [{:id (random-uuid) :effect-id effect-id :enabled? true :params params}]}))
 
 (def ^:private pg-frame
   [[0.0 0.0 0.0 0.0 0.0] [1.0 0.0 1.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0] [0.5 0.5 0.0 0.0 0.0] [-0.5 0.0 0.2 0.4 0.6]])
 
 (deftest lens-at-rest-passes-points-through-test
-  (is (identical? pg-frame (effects/apply-effect-chain pg-frame {:effects []})))
+  (is (let [f (frame/from-vectors pg-frame)] (identical? f (effects/apply-effect-chain f {:effects []}))))
   (doseq [params [{} {:amount 0.0} {:amount ##NaN} {:amount "0.1"}]]
     (testing (pr-str params)
       (is (= pg-frame (pg-chain pg-frame :lens params))))))

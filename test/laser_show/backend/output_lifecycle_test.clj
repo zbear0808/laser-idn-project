@@ -9,6 +9,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.app :as app]
@@ -355,7 +356,7 @@
 (deftest status-shows-the-fps-the-projector-draws-test
   (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)})
   (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a])
-        lit (vec (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
+        lit (frame/from-vectors (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
     (with-redefs-fn {#'me/projector-frame (constantly lit)}
       (fn []
         (dispatch! {:event/type :idn/start-multi-streaming})
@@ -370,10 +371,10 @@
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
-          heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+          heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           frames {:a (with-meta thinned {:fit (assoc record :regions 0)})
-                  :b [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}]
+                  :b (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])}]
       (with-redefs-fn {#'me/projector-frame (fn [id _ _] (get frames id))}
         (fn []
           (dispatch! {:event/type :idn/start-multi-streaming})
@@ -400,7 +401,7 @@
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
-          heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+          heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           decimated (effects/apply-effect-chain thinned {:effects [{:id (random-uuid) :effect-id :decimate :enabled? true
                                                                      :params {:kpps 25 :fps 30}}]})
@@ -423,7 +424,7 @@
 (deftest safety-error-shows-in-status-test
   (init-with-projectors! {:a (projector 1 true)})
   (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a])
-        lit [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]]
+        lit (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])]
     (try
       (with-redefs-fn {#'me/projector-frame (constantly lit)}
         (fn []
@@ -996,7 +997,7 @@
 
 (deftest lsps-projector-streams-test
   (let [receiver (rx/start!)
-        lit [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 0.0 0.0]]
+        lit (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 0.0 0.0]])
         projectors {:bridge {:name "Bridge" :driver :lsps
                              :driver-config {:host "127.0.0.1" :port (:port receiver)}
                              :stable-id [:manual :lsps :bridge]

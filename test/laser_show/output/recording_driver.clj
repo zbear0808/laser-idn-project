@@ -61,9 +61,9 @@
 
 (defn- frame-problems
   [f limit]
-  (if-not (or (vector? f) (frame/frame? f))
-    [[:c-1 (str "a frame that isn't a frame: " (pr-str f))]]
-    (let [frame (if (frame/frame? f) (frame/->vectors f) f)
+  (if-not (or (frame/frame? f) (and (vector? f) (empty? f)))
+    [[:c-1 (str "a frame that isn't a Frame or []: " (pr-str f))]]
+    (let [frame (frame/->vectors f)
           n (count frame)
           points? (every? point? frame)]
       (cond-> []
@@ -97,8 +97,8 @@
      (when (and (#{:send :ready? :buffer-state :session-info} call) (seq in))
        [[:c-3 (str "while its " (first in) " runs")]])
      (thread-problems call id thread)
-     (when (and (= :send call) dark-next? (pos? (api/point-count frame)))
-       [[:c-2 (str "sent " (api/point-count frame) " points after a call that threw, not []")]])
+     (when (and (= :send call) dark-next? (pos? (count frame)))
+       [[:c-2 (str "sent " (count frame) " points after a call that threw, not []")]])
      (when (and (= :close call) (zero? (long closes)) (not sender-alive?) (no-dark-tail? session))
        [[:c-13 "closed after a lit frame with no dark tail"]]))))
 
@@ -109,7 +109,7 @@
                #(cond-> %
                   (= :close call) (update :closes inc)
                   (#{:send :ready? :buffer-state :session-info} call) (update :in conj call)
-                  (= :send call) (assoc :dark-next? false :last-lit? (pos? (api/point-count frame)))))
+                  (= :send call) (assoc :dark-next? false :last-lit? (if (frame/frame? frame) (pos? (frame/n frame)) (boolean (seq frame))))))
     state))
 
 (defn- left

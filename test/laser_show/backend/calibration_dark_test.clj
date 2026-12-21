@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
@@ -29,7 +30,7 @@
 (use-fixtures :each calibration-dark-fixture)
 
 (def ^:private dark-frame
-  [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
+  (frame/from-vectors [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]))
 
 (def ^:private unknown-item
   {:id #uuid "00000000-0000-0000-0000-0000000000d1" :effect-id :acme/keystone :enabled? true :params {}})
@@ -45,14 +46,14 @@
   [& {:keys [playing?]}]
   (let [s (state/get-raw-state)]
     {:tick 1 :at-ns (System/nanoTime) :playing? playing?
-     :cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]]}}]
+     :cues [{:cell [0 0] :zone-frames {:all (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]])}}]
      :projector-ctx nil :preview (delay nil)
      :routing (rig/routing (rig/routing-inputs s))
      :engine-inputs (me/engine-inputs s (System/currentTimeMillis))}))
 
 (defn- lit-count
-  [frame]
-  (count (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) frame)))
+  [f]
+  (count (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) (frame/->vectors f))))
 
 (deftest emptying-the-chain-clears-its-errors-test
   (let [apply-projector-effects #'me/apply-projector-effects]

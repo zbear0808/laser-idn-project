@@ -1,8 +1,7 @@
 (ns laser-show.animation.effects-pin-test
   "Every point effect, modulator and preset draws as recorded in
-   effects_pin.edn, to 1/65536 (effects-as-recorded-test); odd and
-   infinite colours pass or fail as they did; util/mod-double is core mod,
-   bit for bit."
+   effects_pin.edn, to 1/65536 (effects-as-recorded-test); infinite colours
+   fail as they did; util/mod-double is core mod, bit for bit."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -91,8 +90,8 @@
   [effect-instance frame ctx]
   (let [failures (volatile! 0)
         out (with-redefs [output-errors/report! (fn [_ _] (vswap! failures inc))]
-              (effects/apply-effect-chain frame {:effects [effect-instance]} ctx))]
-    [out @failures]))
+              (effects/apply-effect-chain (frame/from-vectors frame) {:effects [effect-instance]} ctx))]
+    [(frame/->vectors out) @failures]))
 
 (defn- p2-run [effect-instance frame ctx]
   (let [[out failures] (p2-apply effect-instance frame ctx)]
@@ -156,23 +155,6 @@
     (is (= (set (keys golden)) (set (keys now))) "the same effects, parameters and presets")
     (doseq [[group v] golden]
       (is (= v (get now group)) (str (pr-str group) " draws otherwise than recorded")))))
-
-(deftest odd-points-pass-colour-effects-test
-  (let [frame [[:x nil 0.5 0.4 0.3] [0.1 0.2 0.5 0.4 0.3]]]
-    (doseq [[id params] [[:intensity {:amount 0.5}]
-                         [:threshold {:threshold 0.45}]
-                         [:trace-fade {}]
-                         [:blackout {:enabled true}]
-                         [:hue-shift {:degrees 30.0}]
-                         [:saturation {:amount 0.5}]
-                         [:color-filter {:r-mult 0.5 :g-mult 1.5 :b-mult 1.0}]
-                         [:set-hue {:hue 90.0}]
-                         [:set-color {:red 0.2 :green 0.4 :blue 0.6}]
-                         [:oklab-hue-shift {:degrees 30.0}]]]
-      (testing id
-        (let [[out failures] (p2-apply {:id (java.util.UUID. 9 7) :effect-id id :enabled? true :params params} frame nil)]
-          (is (= [:x nil] (subvec (first out) 0 2)))
-          (is (zero? failures) "the effect ran, not skipped"))))))
 
 (deftest infinite-colours-fail-as-they-did-test
   (let [frame [[0.1 0.2 ##Inf ##Inf 0.5] [0.1 0.2 0.5 0.4 0.3]]]

@@ -11,6 +11,7 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.frame :as frame]
             [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
@@ -48,7 +49,8 @@
              :timing-ctx (cue-timing/get-cue-timing-context
                           {:accumulated-beats (/ (* time-ms bpm) 60000.0) :accumulated-ms time-ms :phase-offset 0.0}
                           bpm)}]
-    (points/run-factory (effects/get-effect effect-id) merged test-frame {:time-ms time-ms :bpm bpm} ctx)))
+    (frame/->vectors (points/run-factory (effects/get-effect effect-id) merged (frame/from-vectors test-frame)
+                                         {:time-ms time-ms :bpm bpm} ctx))))
 
 (defn- candidate-values
   [{:keys [type default min max choices]}]

@@ -1,9 +1,9 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry over -1..1: Lens's radial map, Scanner
-   Geometry's per-axis terms, Grid Warp's mesh, a quad's map (a homography
-   when convex), and subdivide, which adds points along long lit lines. The
-   ! fns move an io double[2] in place, point-kernel runs one per point, and
-   mesh-plan caches a mesh's plan. No registry: effects and routing share it."
+   Geometry's terms, Grid Warp's mesh, a quad's map (a homography when convex),
+   and subdivide-moving, which adds points along long lit lines as it moves
+   them. The ! fns move an io double[2] in place, point-kernel runs one per
+   point, mesh-plan caches a mesh's plan. No registry: effects and routing share it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
@@ -18,7 +18,8 @@
 
 (defn point-kernel
   "A PointKernel moving each point by (move! io idx), io a double[2] holding
-   its x, y in and out and idx its index; clamp? as t/update-point-xy."
+   its x, y in and out and idx its index; each bounded as t/bound-xy with
+   clamp?."
   [move! clamp?]
   (let [io (double-array 2)]
     (reify PointKernel
@@ -75,39 +76,9 @@
 (def ^:private ^:const max-segments
   64)
 
-(defn- finite-xy?
-  [pt]
-  (and (Double/isFinite (t/channel pt t/X)) (Double/isFinite (t/channel pt t/Y))))
-
 (defn- segments
   ^long [^double dx ^double dy ^double step]
   (Math/min max-segments (long (Math/ceil (/ (Math/hypot dx dy) step)))))
-
-(defn subdivide
-  "A transducer adding evenly spaced points, in its colour, before each lit point
-   more than step from the one before; a blanked point, the first, and one
-   beside a non-finite point get none. It holds one point."
-  [step]
-  (let [step (double step)]
-    (fn [rf]
-      (let [prev (volatile! nil)]
-        (fn
-          ([] (rf))
-          ([result] (rf result))
-          ([result pt]
-           (let [p @prev]
-             (vreset! prev pt)
-             (if (and p (not (t/blanked? pt)) (finite-xy? p) (finite-xy? pt))
-               (let [ax (double (p t/X)) ay (double (p t/Y))
-                     dx (- (double (pt t/X)) ax) dy (- (double (pt t/Y)) ay)
-                     n (segments dx dy step)]
-                 (loop [i 1 acc result]
-                   (cond
-                     (reduced? acc) acc
-                     (< i n) (let [f (/ (double i) (double n))]
-                               (recur (inc i) (rf acc [(+ ax (* f dx)) (+ ay (* f dy)) (pt t/R) (pt t/G) (pt t/B)])))
-                     :else (rf acc pt))))
-               (rf result pt)))))))))
 
 (def ^:private ^:const subdivide-room
   8)
@@ -129,9 +100,9 @@
     0))
 
 (defn subdivide-moving
-  "Frame f through subdivide at step, then each point moved by (move! io
-   idx) as point-kernel moves it, idx counting the points out, and bounded
-   as t/update-point-xy bounds it: one pass, built through frame/builder."
+  "Frame f with points, in its colour, every step or less before each lit point
+   far from the one before (none before the first or beside a non-finite x or
+   y), each moved by (move! io idx) as point-kernel moves it: one pass."
   [^Frame f step move! clamp?]
   (let [^doubles a (.-a f)
         n (.-n f)

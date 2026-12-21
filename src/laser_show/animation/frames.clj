@@ -9,22 +9,12 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- blank-at
-  [f ^long i]
-  (let [p (frame/point f i)]
-    [(nth p 0 nil) (nth p 1 nil) 0.0 0.0 0.0]))
-
-(defn- lit-frame? [f]
-  (and (instance? Frame f) (pos? (.-n ^Frame f))))
-
-(defn- packed? [frames]
-  (reduce (fn [_ f] (if (or (instance? Frame f) (zero? (frame/n f))) true (reduced false)))
-          true
-          frames))
-
-(defn- join-packed
+(defn concatenate-frames
+  "The frames, each a Frame or [], joined into one Frame, a blanking jump
+   into each after the first, or nil; the only non-empty frame as it is,
+   without metadata."
   [frames]
-  (let [lit (into [] (filter lit-frame?) frames)
+  (let [lit (filterv frame/any-points? frames)
         k (count lit)]
     (case k
       0 nil
@@ -49,31 +39,3 @@
               (System/arraycopy a 0 out at len)
               (recur (inc i) (+ at len)))))
         (frame/of-doubles out total)))))
-
-(defn- points-of [f]
-  (if (instance? Frame f) (frame/->vectors f) f))
-
-(defn- join-vectors
-  [frames]
-  (let [out (reduce (fn [acc f]
-                      (cond
-                        (zero? (frame/n f)) acc
-                        (nil? acc) f
-                        :else (let [acc (if (instance? clojure.lang.ITransientVector acc) acc (transient (vec (points-of acc))))
-                                    from (blank-at acc (dec (frame/n acc)))]
-                                (reduce conj! (-> acc (conj! from) (conj! (blank-at f 0))) (points-of f)))))
-                    nil
-                    frames)]
-    (cond
-      (nil? out) nil
-      (instance? clojure.lang.ITransientVector out) (persistent! out)
-      :else (vec out))))
-
-(defn concatenate-frames
-  "The frames joined into one, a blanking jump into each after the first, or
-   nil; the only non-empty frame as it is, without metadata. Frames join into
-   a Frame; a vector among them makes the join a vector."
-  [frames]
-  (if (packed? frames)
-    (join-packed frames)
-    (join-vectors frames)))

@@ -5,6 +5,7 @@
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let
                                  laser-show.output.lsps-test/with-session clojure.core/let}}}
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps :as lsps]
@@ -23,7 +24,7 @@
    ((:open lsps/driver) (merge {:host "127.0.0.1" :port (:port receiver)} config)
                         (merge ctx ctx-overrides))))
 
-(defn- send! [session frame] ((:send-frame! lsps/driver) session frame nil))
+(defn- send! [session points] ((:send-frame! lsps/driver) session (frame/from-vectors points) nil))
 
 (defn- close! [session] ((:close! lsps/driver) session))
 
@@ -409,11 +410,11 @@
   (with-receiver [receiver (rx/start!)]
     (with-session [session (open! receiver)]
       (let [now (System/nanoTime)]
-        ((:send-frame! lsps/driver) session (frame-of 3) {:point-budget 900 :present-at-ns (+ now 40000000)
+        ((:send-frame! lsps/driver) session (frame/from-vectors (frame-of 3)) {:point-budget 900 :present-at-ns (+ now 40000000)
                                                           :rendered-at-ns now :tick nil})
-        ((:send-frame! lsps/driver) session (frame-of 300) {:point-budget 300 :present-at-ns (- now 5000000)
+        ((:send-frame! lsps/driver) session (frame/from-vectors (frame-of 300)) {:point-budget 300 :present-at-ns (- now 5000000)
                                                             :rendered-at-ns now :tick nil})
-        ((:send-frame! lsps/driver) session (frame-of 3) {:point-budget nil :present-at-ns now
+        ((:send-frame! lsps/driver) session (frame/from-vectors (frame-of 3)) {:point-budget nil :present-at-ns now
                                                           :rendered-at-ns now :tick nil})
         ((:send-frame! lsps/driver) session [] {:point-budget 900 :present-at-ns (+ now 40000000)
                                                 :rendered-at-ns now :tick nil}))
