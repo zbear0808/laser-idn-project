@@ -7,6 +7,7 @@
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.common.timing :as timing]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
@@ -984,6 +985,22 @@
 
 (defn- second-run [calls]
   (rest (drop-while #(not= [:close] %) calls)))
+
+(defn- before-close [calls]
+  (vec (take-while #(not= [:close] %) calls)))
+
+(deftest lit-send-late-for-the-tail-gets-one-dark-frame-test
+  (testing "C-13: a lit send that returns past the tail's cutoff, while the stop still waits for its deadline, gets one [] at once before the close"
+    (with-redefs [se/STOP_JOIN_MS 400]
+      (let [{:keys [rec engine release] :as held} (late-tail-held-engine 5000)
+            stopper (late-tail-stop! held)
+            deadline (long @(:stop-deadline engine))
+            cutoff (- deadline (quot (timing/fps->interval-nanos 5) 4))]
+        (late-tail-park-until! (+ cutoff (quot (- deadline cutoff) 2)))
+        (deliver release true)
+        (.join stopper 3000)
+        (is (= [[:send 2] [:send 0]] (take-last 2 (before-close @(:calls rec)))))
+        (is (= [:close] (peek @(:calls rec))))))))
 
 (deftest a-second-stop-keeps-the-first-stops-deadline-test
   (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
