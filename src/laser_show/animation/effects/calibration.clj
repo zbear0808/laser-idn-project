@@ -121,7 +121,7 @@
 (defn- warped
   [clamp? move!]
   (let [xf (comp (warp/subdivide warp/max-step) (moved move! clamp?))]
-    (fn [frame] (into [] xf frame))))
+    (effects/on-vectors (fn [frame] (into [] xf frame)))))
 
 (def ^:private ^:const lens-limit
   0.15)
