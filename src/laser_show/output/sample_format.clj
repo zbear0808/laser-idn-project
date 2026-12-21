@@ -9,6 +9,7 @@
   (:import [java.nio BufferOverflowException ByteBuffer]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:private sources
   {:x 0 :y 1 :r 2 :g 3 :b 4 :i 5 :dark? 6 :zero 7 :lit? 8})

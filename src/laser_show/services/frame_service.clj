@@ -40,6 +40,9 @@
             [laser-show.animation.effects.zone])
   (:import [java.util HashMap]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- lit-cells
   [state]
   (let [ks (grid/reading-order state :effects)]

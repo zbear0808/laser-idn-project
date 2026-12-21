@@ -3,6 +3,9 @@
    so a view, a handler and a driver may each require it."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def port
   "A network port field: a whole number 1–65535. A driver adds its
    :default."
@@ -13,8 +16,8 @@
    that is left out or isn't a number is no bound."
   [{lo :min hi :max} x]
   (when (and (int? x)
-             (or (not (number? lo)) (<= lo x))
-             (or (not (number? hi)) (<= x hi)))
+             (or (not (number? lo)) (<= (compare lo x) 0))
+             (or (not (number? hi)) (<= (compare x hi) 0)))
     x))
 
 (def lead-ms
@@ -27,4 +30,4 @@
    number."
   [x]
   (when-let [d (cue-timing/finite x)]
-    (-> (Math/round (double d)) (max (:min lead-ms)) (min (:max lead-ms)))))
+    (-> (Math/round (double d)) (max (long (:min lead-ms))) (min (long (:max lead-ms))))))
