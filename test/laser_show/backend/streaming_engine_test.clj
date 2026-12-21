@@ -954,25 +954,17 @@
     (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
 
 (defn- late-tail-held-engine
-  [hold-ms]
+  []
   (let [armed (atom false)
         stuck (promise)
         release (promise)
         rec (rd/recording-driver {:result (fn [frame]
                                             (when (and (seq frame) (compare-and-set! armed true false))
                                               (deliver stuck true)
-                                              (deref release hold-ms nil))
+                                              (deref release 5000 nil))
                                             nil)})
         engine (start-driver-engine! rec (constantly lit-frame) :fps 5)]
     {:rec rec :engine engine :armed armed :stuck stuck :release release}))
-
-(defn- late-tail-park-until!
-  [^long at]
-  (loop []
-    (let [left (- at (System/nanoTime))]
-      (when (pos? left)
-        (LockSupport/parkNanos left)
-        (recur)))))
 
 (defn- late-tail-stop!
   [{:keys [rec engine armed stuck]}]
@@ -986,29 +978,26 @@
 (defn- second-run [calls]
   (rest (drop-while #(not= [:close] %) calls)))
 
-(defn- before-close [calls]
-  (vec (take-while #(not= [:close] %) calls)))
-
 (deftest lit-send-late-for-the-tail-gets-one-dark-frame-test
   (testing "C-13: a lit send that returns past the tail's cutoff, while the stop still waits for its deadline, gets one [] at once before the close"
     (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine release] :as held} (late-tail-held-engine 5000)
+      (let [{:keys [rec engine release] :as held} (late-tail-held-engine)
             stopper (late-tail-stop! held)
             deadline (long @(:stop-deadline engine))
             cutoff (- deadline (quot (timing/fps->interval-nanos 5) 4))]
-        (late-tail-park-until! (+ cutoff (quot (- deadline cutoff) 2)))
+        (park-until! (+ cutoff (quot (- deadline cutoff) 2)))
         (deliver release true)
         (.join stopper 3000)
-        (is (= [[:send 2] [:send 0]] (take-last 2 (before-close @(:calls rec)))))
+        (is (= [[:send 2] [:send 0]] (take-last 2 (dark-tail-lane-tail @(:calls rec)))))
         (is (= [:close] (peek @(:calls rec))))))))
 
 (deftest a-second-stop-keeps-the-first-stops-deadline-test
   (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
     (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine release] :as held} (late-tail-held-engine 5000)
+      (let [{:keys [rec engine release] :as held} (late-tail-held-engine)
             stopper (late-tail-stop! held)
             deadline @(:stop-deadline engine)]
-        (late-tail-park-until! (+ (System/nanoTime) 5000000))
+        (park-until! (+ (System/nanoTime) 5000000))
         (is (= [] (se/stop-all! [engine])) "the second stop has nothing to stop")
         (is (= deadline @(:stop-deadline engine)))
         (deliver release true)
