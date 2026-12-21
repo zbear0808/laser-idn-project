@@ -1,10 +1,12 @@
 (ns laser-show.animation.safety-as-before-test
   "The pin of the safety stage's clip on primitive locals:
    apply-safety, intervals and inside? against their copies as they
-   were (laser-show.animation.safety-as-before), compared strictly. The same
-   class, count and metadata; every number the same bits (.equals: -0.0 is
-   not 0.0, NaN is NaN); the same input points kept, by identity; the frame
-   itself back where it was; the same exception class where one throws.
+   were (laser-show.animation.safety-as-before), compared strictly.
+   apply-safety runs on a Frame of the frame's points that a Frame holds
+   (five numbers each), the old copy on that Frame's points as vectors: the
+   same count, every number the same bits (-0.0 is not 0.0, NaN is NaN),
+   the frame itself back exactly where the old gave its input back, the
+   same exception class where one throws.
 
    clips-as-before-test runs 20,000 seeded zones and frames a seed, and in
    each zone five moves for intervals and five points for inside?:
@@ -27,11 +29,12 @@
    code or stop and report. Its seed, its 20,000 cases and its floors change
    only with the owner's yes."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.safety-as-before :as old]
             [laser-show.animation.types :as t]
             [laser-show.test-support.walk :as walk])
-  (:import [java.util IdentityHashMap Random]))
+  (:import [java.util Random]))
 
 (def ^:private pin-seeds (walk/seeds "SAFETY_PIN" [20261205]))
 
@@ -201,36 +204,31 @@
 (defn- same-number? [a b]
   (if (number? a) (and (number? b) (.equals ^Object a b)) (= a b)))
 
-(defn- same-point?
-  [a b]
-  (and (= (class a) (class b))
-       (if (sequential? a)
-         (and (= (count a) (count b)) (= (meta a) (meta b))
-              (every? true? (map same-number? a b)))
-         (= a b))))
+(defn- holdable
+  [p]
+  (when (and (sequential? p) (<= 5 (count p)) (every? number? (take 5 p)))
+    (mapv double (take 5 p))))
 
-(defn- sources
-  [frame out]
-  (let [m (IdentityHashMap.)]
-    (doseq [[i p] (map-indexed vector frame)]
-      (when (and p (not (.containsKey m p))) (.put m p i)))
-    (mapv #(if (.containsKey m %) (.get m %) -1) out)))
+(defn- packed
+  [f]
+  (frame/from-vectors (into [] (keep holdable) (if (nil? f) [] f))))
 
 (defn- outcome
   [f]
   (try {:value (f)}
        (catch Throwable e {:thrown (class e) :unreadable (some-> (ex-data e) ::safety/unreadable)})))
 
-(defn- same-frame? [frame o n]
+(defn- point-bits
+  [points]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) points))
+
+(defn- same-frame? [v o f n]
   (if (or (:thrown o) (:thrown n))
     (= (dissoc o :value) (dissoc n :value))
     (let [a (:value o) b (:value n)]
-      (or (and (identical? a frame) (identical? b frame))
-          (and (= (identical? a frame) (identical? b frame))
-               (= (nil? a) (nil? b)) (= (class a) (class b)) (= (meta a) (meta b))
-               (= (count a) (count b))
-               (every? true? (map same-point? a b))
-               (= (sources frame a) (sources frame b)))))))
+      (and (= (identical? a v) (identical? b f))
+           (= (count a) (frame/n b))
+           (= (point-bits a) (point-bits (frame/->vectors b)))))))
 
 (defn- same-parts? [o n]
   (if (or (:thrown o) (:thrown n))
@@ -242,11 +240,13 @@
                               a b))))))
 
 (defn- apply-safety-differs
-  ([s frame] (apply-safety-differs s frame (outcome #(old/apply-safety s frame))))
-  ([s frame o]
-   (let [n (outcome #(safety/apply-safety s frame))]
-     (when-not (same-frame? frame o n)
-       {:kind :apply-safety :zone s :frame frame :old o :new n}))))
+  [s frame]
+  (let [f (packed frame)
+        v (frame/->vectors f)
+        o (outcome #(old/apply-safety s v))
+        n (outcome #(safety/apply-safety s f))]
+    (when-not (same-frame? v o f n)
+      {:kind :apply-safety :zone s :frame frame :old o :new n})))
 
 (defn- intervals-differ [s p q]
   (let [o (outcome #(old/intervals s p q))
@@ -334,7 +334,7 @@
       (let [s (zone rng)
             f (frame rng s)
             o (outcome #(old/apply-safety s f))]
-        (fail! i (apply-safety-differs s f o))
+        (fail! i (apply-safety-differs s f))
         (if (contains? o :value) (count-frame! hit! s f (:value o)) (hit! :unreadable))
         (when (direct-zone? s)
           (let [z (if (chance? rng 0.5) s (try (safety/normalize s) (catch Exception _ s)))

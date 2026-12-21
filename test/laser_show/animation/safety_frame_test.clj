@@ -1,19 +1,18 @@
 (ns laser-show.animation.safety-frame-test
-  "apply-safety on a packed Frame against the vector path on the same
-   points (frame/->vectors), compared by bits. The zones and frames are
-   safety-as-before-test's, each frame packed as a Frame holds it: its points
-   of five numbers, made by from-vectors, the builder, a take of a longer
-   Frame (the array runs on past its points), or with metadata. The vector
-   path's digests are recorded in safety_frame_golden.edn for the default
-   seed. SAFETY_FRAME_SEED=<seed> runs one seed, SAFETY_FRAME_SEEDS=<n>
-   seeds 1 to n.
+  "apply-safety on a packed Frame, compared by bits with what the vector
+   code drew from the same points, recorded in safety_frame_golden.edn for
+   the default seed. The zones and frames are safety-as-before-test's, each
+   frame packed as a Frame holds it: its points of five numbers, made by
+   from-vectors, the builder, a take of a longer Frame (the array runs on
+   past its points), or with metadata. Each case gives a Frame, [] or its
+   input, and never writes its input. SAFETY_FRAME_SEED=<seed> runs one
+   seed, SAFETY_FRAME_SEEDS=<n> seeds 1 to n.
 
    This is a safety test (AGENTS.md, Safety Stage): when it fails, fix the
    code or stop and report. Its seed, its cases and its golden change only
    with the owner's yes."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
             [laser-show.test-support.points :as points]
@@ -32,8 +31,6 @@
 (def ^:private sf-frame @#'before/frame)
 (def ^:private sf-boundary-zones @#'before/boundary-zones)
 (def ^:private sf-boundary-frames @#'before/boundary-frames)
-
-(def ^:private sf-golden-file "test/laser_show/animation/safety_frame_golden.edn")
 
 (defn- sf-holdable
   [p]
@@ -66,11 +63,6 @@
     [:thrown (.getName ^Class thrown) unreadable]
     [(identical? value input) (frame/n value) (hash (points/frame-bits value))]))
 
-(defn- sf-vector-digest
-  [s f]
-  (let [v (frame/->vectors f)]
-    (sf-digest v (sf-outcome #(safety/apply-safety s v)))))
-
 (defn- sf-kind
   [f {:keys [value thrown]}]
   (cond thrown :thrown
@@ -81,15 +73,12 @@
 
 (defn- sf-difference
   [s f]
-  (let [expected (sf-vector-digest s f)
-        before (points/frame-bits f)
+  (let [before (points/frame-bits f)
         out (sf-outcome #(safety/apply-safety s f))
-        digest (sf-digest f out)
         kind (sf-kind f out)
         written? (not= before (points/frame-bits f))]
-    (when (or (not= expected digest) written?
-              (and (frame/frame? f) (not (#{:thrown :itself :frame :empty} kind))))
-      {:zone s :points (frame/->vectors f) :vector expected :packed digest :kind kind :written? written?})))
+    (when (or written? (not (#{:thrown :itself :frame :empty} kind)))
+      {:zone s :points (frame/->vectors f) :kind kind :written? written?})))
 
 (defn- sf-differences
   [cases]
@@ -118,35 +107,25 @@
 
 (defn- sf-summary
   [cases]
-  (let [digests (mapv (fn [[s f]] (sf-vector-digest s f)) cases)]
+  (let [digests (mapv (fn [[s f]] (sf-digest f (sf-outcome #(safety/apply-safety s f)))) cases)]
     [(count digests) (hash digests)]))
-
-(defn record-safety-frame-golden!
-  "Write safety_frame_golden.edn: the vector path's digests over the default
-   seed's cases and the boundary cases, hashed."
-  []
-  (with-open [w (io/writer sf-golden-file)]
-    (binding [*out* w]
-      (println ";; [cases hash] of apply-safety's vector path over each seed's Frames as ->vectors (laser-show.animation.safety-frame-test).")
-      (pprint/pprint {:clips {sf-default-seed (sf-summary (sf-run sf-default-seed))}
-                      :boundary (sf-summary (sf-boundary-cases))}))))
 
 (defn- sf-golden []
   (edn/read-string (slurp (io/resource "laser_show/animation/safety_frame_golden.edn"))))
 
-(deftest packed-clips-as-vectors-test
+(deftest packed-clips-as-recorded-test
   (let [golden (sf-golden)]
     (doseq [seed sf-seeds
             :let [cases (sf-run seed)]]
       (when-let [recorded (get-in golden [:clips seed])]
-        (testing (str "seed " seed ": the vector path draws as recorded")
+        (testing (str "seed " seed ": draws as recorded")
           (is (= recorded (sf-summary cases)))))
       (let [differences (sf-differences cases)]
         (sf-report! (str "seed " seed " (SAFETY_FRAME_SEED=" seed ")") differences)
-        (is (empty? differences) (str "seed " seed ": a Frame clips otherwise than its vectors"))))
+        (is (empty? differences) (str "seed " seed ": a Frame written, or clipped into something not a Frame"))))
     (let [cases (sf-boundary-cases)]
-      (testing "the boundary cases' vector path draws as recorded"
+      (testing "the boundary cases draw as recorded"
         (is (= (:boundary golden) (sf-summary cases))))
       (let [differences (sf-differences cases)]
         (sf-report! "the boundary cases" differences)
-        (is (empty? differences) "a boundary Frame clips otherwise than its vectors")))))
+        (is (empty? differences) "a boundary Frame written, or clipped into something not a Frame")))))

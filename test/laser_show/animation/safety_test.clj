@@ -1,5 +1,6 @@
 (ns laser-show.animation.safety-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
@@ -10,6 +11,8 @@
 
 (def ^:private zone
   {:limit [-0.9 -0.8 0.9 0.95] :blocked [[-0.2 -1.0 0.2 -0.4]]})
+
+(defn- safe [s points] (frame/->vectors (safety/apply-safety s (frame/from-vectors points))))
 
 (deftest normalize-test
   (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (safety/normalize nil)))
@@ -25,7 +28,7 @@
   (testing "a frame through the zone guard-safety normalized from nil reads no rectangle"
     (let [rects (atom 0)
           rect @#'safety/rect
-          frame [(d 0.0 0.0) (w 0.5 0.5)]]
+          frame (frame/from-vectors [(d 0.0 0.0) (w 0.5 0.5)])]
       (with-redefs-fn {#'safety/rect (fn [r what] (swap! rects inc) (rect r what))}
         (fn []
           (is (identical? frame (safety/apply-safety (safety/normalize nil) frame)))
@@ -107,19 +110,19 @@
           (d 0.2 -0.7) (d 0.2 -0.7)
           (w 0.5 -0.7) (d 0.5 -0.7)]
          (mapv (fn [pt] (mapv #(/ (Math/round (* % 1e9)) 1e9) pt))
-               (safety/apply-safety zone [(d -0.5 -0.7) (w 0.5 -0.7)])))))
+               (safe zone [(d -0.5 -0.7) (w 0.5 -0.7)])))))
 
 (deftest identity-returns-the-same-frame-test
-  (let [frame [(d 0.0 0.0) (w 0.95 0.95) (w -0.95 -0.95) [2.0 0.0 1.0 1.0 1.0]]]
+  (let [frame (frame/from-vectors [(d 0.0 0.0) (w 0.95 0.95) (w -0.95 -0.95) [2.0 0.0 1.0 1.0 1.0]])]
     (is (identical? frame (safety/apply-safety nil frame)))
     (is (identical? frame (safety/apply-safety {:limit [-1 -1 1 1] :blocked []} frame))))
   (testing "a frame wholly inside a zone with only a limit comes back as it is"
-    (let [frame [(d -0.4 -0.4) (w 0.4 -0.4) (w 0.4 0.4) (w -0.4 0.4)]]
+    (let [frame (frame/from-vectors [(d -0.4 -0.4) (w 0.4 -0.4) (w 0.4 0.4) (w -0.4 0.4)])]
       (is (identical? frame (safety/apply-safety {:limit [-0.5 -0.5 0.5 0.5]} frame))))))
 
 (deftest non-finite-points-are-dropped-before-clipping-test
-  (let [out (safety/apply-safety {:limit [-0.5 -0.5 0.5 0.5]}
-                                 [(d 0.0 0.0) [##NaN 0.0 1.0 1.0 1.0] (w 0.2 0.0) [0.3 nil 1.0 1.0 1.0] (w 0.3 0.0)])]
+  (let [out (safe {:limit [-0.5 -0.5 0.5 0.5]}
+                  [(d 0.0 0.0) [##NaN 0.0 1.0 1.0 1.0] (w 0.2 0.0) [0.3 ##Inf 1.0 1.0 1.0] (w 0.3 0.0)])]
     (is (= [(d 0.0 0.0) (w 0.2 0.0) (w 0.3 0.0)] out))))
 
 (defn- random-rect [^java.util.Random rng]
@@ -186,7 +189,7 @@
                                     (when (and (#{:fail :error} (:type m)) (nil? @failure))
                                       (vreset! failure m)))]
       (try
-        (check zone frame (safety/apply-safety zone frame))
+        (check zone frame (safe zone frame))
         (catch Throwable e
           (vreset! failure {:type :error :expected nil :actual e}))))
     @failure))
@@ -223,7 +226,7 @@
       (dotimes [i 2000]
         (let [s (safety/normalize (random-zone rng))
               frame (random-frame rng)]
-          (when (and (d-fails? #(check s frame (safety/apply-safety s frame)))
+          (when (and (d-fails? #(check s frame (safe s frame)))
                      (not @shrunk?))
             (vreset! shrunk? true)
             (d-print-shrunk! check seed i s frame)))))))
@@ -275,7 +278,7 @@
 
 (deftest jump-across-a-blocked-area-is-held-at-both-ends-test
   (let [s {:limit [-1 -1 1 1] :blocked [[-0.1 -1.0 0.1 1.0]]}
-        out (safety/apply-safety s [(d -0.6 0.0) (w -0.4 0.0) (d 0.4 0.0) (w 0.6 0.0)])]
+        out (safe s [(d -0.6 0.0) (w -0.4 0.0) (d 0.4 0.0) (w 0.6 0.0)])]
     (is (= [(d -0.6 0.0) (d -0.6 0.0)
             (w -0.4 0.0) (d -0.4 0.0)
             (d 0.4 0.0) (d 0.4 0.0)
@@ -285,16 +288,16 @@
 
 (deftest frame-starts-and-ends-dark-with-blocked-areas-test
   (let [s {:limit [-1 -1 1 1] :blocked [[0.8 0.8 0.9 0.9]]}
-        out (safety/apply-safety s [(w -0.5 0.0) (w 0.0 0.0) (w 0.5 0.0)])]
+        out (safe s [(w -0.5 0.0) (w 0.0 0.0) (w 0.5 0.0)])]
     (is (= [(d -0.5 0.0) (d -0.5 0.0) (w -0.5 0.0) (w 0.0 0.0) (w 0.5 0.0) (d 0.5 0.0)] out)))
   (testing "with only a limit nothing is added"
     (is (= [(w -0.5 0.0) (w 0.5 0.0)]
-           (safety/apply-safety {:limit [-0.9 -0.9 0.9 0.9]} [(w -0.5 0.0) (w 0.5 0.0)])))))
+           (safe {:limit [-0.9 -0.9 0.9 0.9]} [(w -0.5 0.0) (w 0.5 0.0)])))))
 
 (deftest sanitize-changes-nothing-but-a-dark-start-test
   (check-zones!
    (fn [s frame out]
-     (let [sanitized (frame-rules/sanitize-frame out)]
+     (let [sanitized (frame/->vectors (frame-rules/sanitize-frame (frame/from-vectors out)))]
        (is (or (= out sanitized)
                (and (seq out) (= (into [(d ((first out) 0) ((first out) 1))] out) sanitized))
                (and (= 1 (count out)) (= [(first out) (first out)] sanitized)))
