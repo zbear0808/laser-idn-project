@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.idn.stream :as stream]
@@ -410,15 +411,18 @@
   [n y]
   (mapv (fn [i] [(+ -1.0 (/ (* 2.0 i) (dec n))) y 1.0 1.0 1.0]) (range n)))
 
-(def ^:private p1c-frame
+(def ^:private p1c-packed
   (safety/apply-safety {:limit [-1.0 -1.0 1.0 1.0] :blocked [[-0.5 -0.2 0.5 0.2]]}
-                       (into (mapv (fn [[x y r g b]] [(* 0.5 x) y r g b]) (p1c-line 50 -0.5))
-                             (p1c-line 7000 0.5))))
+                       (frame/from-vectors (into (mapv (fn [[x y r g b]] [(* 0.5 x) y r g b]) (p1c-line 50 -0.5))
+                                                 (p1c-line 7000 0.5)))))
+
+(def ^:private p1c-frame
+  (frame/->vectors p1c-packed))
 
 (defn- p1c-frames-on-the-wire
   []
   (let [fake (dac/start! {:keep 12})
-        engine (test-engines/create-engine "127.0.0.1" (constantly p1c-frame) :port (:port fake) :fps 10)]
+        engine (test-engines/create-engine "127.0.0.1" (constantly p1c-packed) :port (:port fake) :fps 10)]
     (try
       (se/start! engine)
       (is (dac/wait-for! #(<= 6 (count (dac/frames fake))) 5000))

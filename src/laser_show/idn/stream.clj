@@ -7,8 +7,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.idn.output-config :as output-config])
   (:import [clojure.lang IFn$OOLO]
-           [java.nio ByteBuffer ByteOrder]
-           [laser_show.animation.frame Frame]))
+           [java.nio ByteBuffer ByteOrder]))
 
 (def ^:const IDN_PORT
   "The UDP port IDN-Hello and IDN-Stream use."
@@ -204,21 +203,14 @@
                     (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
         pad? (odd? (+ (* 2 (quot xy 8)) (* 3 (quot color 8))))]
     `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
-       (if (instance? Frame ~'frame)
-         (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
-               ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
-               ~'at (frame/slot ~'f ~'i 0)]
-           ~(xy-put `(aget ~'a ~'at))
-           ~(xy-put `(aget ~'a (+ ~'at 1)))
-           ~(color-put `(aget ~'a (+ ~'at 2)))
-           ~(color-put `(aget ~'a (+ ~'at 3)))
-           ~(color-put `(aget ~'a (+ ~'at 4))))
-         (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/point ~'frame ~'i)]
-           ~(xy-put `(double (.nth ~'p (int 0))))
-           ~(xy-put `(double (.nth ~'p (int 1))))
-           ~(color-put `(double (.nth ~'p (int 2))))
-           ~(color-put `(double (.nth ~'p (int 3))))
-           ~(color-put `(double (.nth ~'p (int 4))))))
+       (let [~(with-meta 'f {:tag 'laser_show.animation.frame.Frame}) ~'frame
+             ~(with-meta 'a {:tag 'doubles}) (.-a ~'f)
+             ~'at (frame/slot ~'f ~'i 0)]
+         ~(xy-put `(aget ~'a ~'at))
+         ~(xy-put `(aget ~'a (+ ~'at 1)))
+         ~(color-put `(aget ~'a (+ ~'at 2)))
+         ~(color-put `(aget ~'a (+ ~'at 3)))
+         ~(color-put `(aget ~'a (+ ~'at 4))))
        ~@(when pad? [`(.put ~'buf (byte 0))])
        ~'buf)))
 
@@ -284,8 +276,8 @@
         (frame/take frame max-points)))))
 
 (defn write-message!
-  "Clear buf and write frame's IDN-Stream message from offset as enc lays it
-   out, with the channel configuration (close? its close flag) when
+  "Clear buf and write frame's (a Frame or []) IDN-Stream message from offset as
+   enc lays it out, with the channel configuration (close? its close flag) when
    include-config?; buf's position ends after it, points past one message cut."
   [^ByteBuffer buf ^Encoder enc frame offset timestamp-us duration-us include-config? close? single-scan?]
   (let [points (limit-points frame (max-samples enc include-config?))
@@ -317,9 +309,9 @@
     result))
 
 (defn frame->packet-with-config
-  "The IDN-Stream message bytes for frame with its channel configuration;
-   buf is cleared and written, points past one message cut. channel-id 0-63,
-   times in µs. Options: :service-id :service-mode :output-config :close? :single-scan?"
+  "For tests and the REPL: the IDN-Stream message bytes, with its configuration,
+   for frame (a Frame, or [x y r g b] vectors it packs with frame/from-vectors)
+   into buf, cut to one message. Options: :service-id :service-mode :output-config :close? :single-scan?"
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [service-id service-mode output-config close? single-scan?]
                                                                 :or {service-id DEFAULT_SERVICE_ID
                                                                      service-mode SERVICE_MODE_GRAPHIC_DISCRETE
@@ -327,18 +319,18 @@
                                                                      close? false
                                                                      single-scan? false}}]
   (message-bytes (write-message! buf (encoder output-config channel-id service-id service-mode)
-                                 frame 0 timestamp-us duration-us true close? single-scan?)))
+                                 (frame/from-vectors frame) 0 timestamp-us duration-us true close? single-scan?)))
 
 (defn frame->packet
-  "The IDN-Stream message bytes for frame without the channel
-   configuration; buf, the cut, channel-id and times as in
-   frame->packet-with-config. Options: :output-config, :single-scan?."
+  "The IDN-Stream message bytes for frame, as frame->packet-with-config
+   takes it, without the channel configuration; buf, the cut, channel-id
+   and times as there. Options: :output-config, :single-scan?."
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [output-config single-scan?]
                                                                 :or {output-config output-config/default-config
                                                                      single-scan? false}}]
   (message-bytes (write-message! buf (encoder output-config channel-id DEFAULT_SERVICE_ID
                                               SERVICE_MODE_GRAPHIC_DISCRETE)
-                                 frame 0 timestamp-us duration-us false false single-scan?)))
+                                 (frame/from-vectors frame) 0 timestamp-us duration-us false false single-scan?)))
 
 (defn close-channel-packet
   "Create a packet to close a channel.

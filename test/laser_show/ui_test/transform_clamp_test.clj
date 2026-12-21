@@ -1,6 +1,7 @@
 (ns laser-show.ui-test.transform-clamp-test
   (:require [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
@@ -18,7 +19,7 @@
         items #(get-in (state/get-raw-state) items-path)
         first-scale {:id :up :effect-id :scale :enabled? true :params {:x-scale 2.0}}
         half {:id :down :effect-id :scale :enabled? true :params {:x-scale 0.5}}
-        result-x #(ffirst (effects/apply-effect-chain [[0.75 0.0 1.0 0.0 0.0]] {:effects (items)}))
+        result-x #(frame/x (effects/apply-effect-chain (frame/from-vectors [[0.75 0.0 1.0 0.0 0.0]]) {:effects (items)}) 0)
         select! (fn [id] (events/dispatch! {:event/type :list/select-item :item-id id :mode :single
                                              :component-id [:effect-chain 0 3] :items-path items-path}))
         pane "#transform-advanced-up"

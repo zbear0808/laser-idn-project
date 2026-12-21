@@ -39,11 +39,12 @@
 
 (deftest sent-frame-is-what-the-driver-is-sent-test
   (let [lit [0.5 0.5 1.0 1.0 1.0]
-        sent (fn [frame] (with-redefs [me/projector-frame (fn [_ _] frame)] (offline-render/sent-frame :p {})))]
-    (is (= [[0.5 0.5 0.0 0.0 0.0] lit] (sent [lit])) "one lit point: a dark copy first, as the sanitizer sends it")
-    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] (sent [[##NaN 0.0 1.0 1.0 1.0] [0.0 0.0 1.0 1.0 1.0]]))
+        sent (fn [f] (with-redefs [me/projector-frame (fn [_ _] f)] (offline-render/sent-frame :p {})))
+        sent-points (fn [points] (frame/->vectors (sent (frame/from-vectors points))))]
+    (is (= [[0.5 0.5 0.0 0.0 0.0] lit] (sent-points [lit])) "one lit point: a dark copy first, as the sanitizer sends it")
+    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] (sent-points [[##NaN 0.0 1.0 1.0 1.0] [0.0 0.0 1.0 1.0 1.0]]))
         "a point that isn't finite is dropped")
-    (let [cut (sent (vec (repeat 70000 lit)))]
+    (let [cut (sent-points (vec (repeat 70000 lit)))]
       (is (= ilda/max-points (count cut)) "cut to an ILDA frame's 65,535 points")
       (is (t/blanked? (peek cut)) "ending dark"))
     (is (= [[0.0 0.0 0.0 0.0 0.0]] (frame/->vectors (sent nil))) "nothing drawn: one blanked point, an ILDA frame's least")

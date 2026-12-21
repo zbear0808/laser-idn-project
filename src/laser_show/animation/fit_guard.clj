@@ -114,7 +114,7 @@
    run's ends, dwell points (a neighbour's x and y to 1e-6) and corners that
    turn by more than 45°."
   ^booleans [frame]
-  (second (scan (if (instance? Frame frame) frame (vec frame)))))
+  (second (scan frame)))
 
 (defn- removable-runs
   [^booleans lit ^booleans kept]
@@ -183,27 +183,14 @@
         (.build out))
       frame)))
 
-(defn- thin-vector
-  [frame k]
-  (let [frame (vec frame)
-        n (count frame)]
-    (if-let [[^booleans gone] (gone-points frame n k)]
-      (let [it (.iterator ^java.util.List frame)]
-        (loop [i 0 out (transient [])]
-          (if (< i n)
-            (let [p (.next it)]
-              (recur (inc i) (if (aget gone i) out (conj! out p))))
-            (persistent! out))))
-      frame)))
-
 (defn thin
-  "frame with up to k of the points keep-mask doesn't keep taken out, spread
-   evenly along each lit run in proportion to its removable points: always a
-   subsequence of frame, a Frame's a Frame."
+  "frame, a Frame or [], with up to k of the points keep-mask doesn't keep
+   taken out, spread evenly along each lit run in proportion to its
+   removable points: always a subsequence of frame."
   [frame k]
-  (if (instance? Frame frame)
+  (if (frame/any-points? frame)
     (thin-packed frame k)
-    (thin-vector frame k)))
+    frame))
 
 (defn- dim-packed
   [^Frame frame ^double f]
@@ -220,15 +207,9 @@
 
 (defn- dim
   [frame factor]
-  (let [f (double factor)]
-    (if (instance? Frame frame)
-      (dim-packed frame f)
-      (mapv (fn [p]
-            (let [r (* f (double (nth p 2))) g (* f (double (nth p 3))) b (* f (double (nth p 4)))]
-              (if (== 5 (count p))
-                [(nth p 0) (nth p 1) r g b]
-                (assoc p 2 r 3 g 4 b))))
-          frame))))
+  (if (frame/any-points? frame)
+    (dim-packed frame (double factor))
+    frame))
 
 (defn guard
   "{:frame :fit} of frame at scan-rate (pts/s): thinned to the budget (:reduce-points?), dimmed

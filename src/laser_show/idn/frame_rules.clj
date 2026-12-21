@@ -6,38 +6,12 @@
    sample and has at least 2 samples. With a limit it then cuts the frame to
    it (cut-frame), so a frame too long for its
    driver still ends dark. Range clamping stays in the encoder."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.frame :as frame]
-            [laser-show.animation.safety :as safety]
-            [laser-show.animation.types :as t])
-  (:import [clojure.lang PersistentVector]
-           [laser_show.animation.frame Frame]))
+  (:require [laser-show.animation.frame :as frame]
+            [laser-show.animation.safety :as safety])
+  (:import [laser_show.animation.frame Frame]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
-
-(defn- finite-value? [v]
-  (if (instance? Double v)
-    (Double/isFinite (.doubleValue ^Double v))
-    (some? (cue-timing/finite v))))
-
-(defn- good-point? [pt]
-  (if (and (instance? PersistentVector pt) (<= 5 (.count ^PersistentVector pt)))
-    (let [^PersistentVector p pt]
-      (and (finite-value? (.nth p t/X))
-           (finite-value? (.nth p t/Y))
-           (finite-value? (.nth p t/R))
-           (finite-value? (.nth p t/G))
-           (finite-value? (.nth p t/B))))
-    (and (cue-timing/finite (get pt t/X))
-         (cue-timing/finite (get pt t/Y))
-         (cue-timing/finite (get pt t/R))
-         (cue-timing/finite (get pt t/G))
-         (cue-timing/finite (get pt t/B)))))
-
-(defn- all-good?
-  [frame]
-  (reduce (fn [_ pt] (if (good-point? pt) true (reduced false))) true frame))
 
 (defn- cut-packed
   [^Frame f ^long n]
@@ -87,38 +61,25 @@
    first n - edge-dwell points and edge-dwell dark copies of the last of
    those, so the beam is held still, dark, before the jump back to the
    frame's start (safety/edge-dwell). An n below edge-dwell + 1 counts as
-   edge-dwell + 1. A Frame gives a Frame."
+   edge-dwell + 1. A Frame gives a Frame; anything else, [] or not a frame
+   at all, gives []."
   [frame n]
-  (let [n (max (long n) (inc safety/edge-dwell))]
-    (cond
-      (frame/frame? frame) (cut-packed frame n)
-      (<= (count frame) n) frame
-      :else
-      (let [kept (subvec (vec frame) 0 n)]
-        (if (t/blanked? (peek kept))
-          kept
-          (let [lit (subvec kept 0 (- n safety/edge-dwell))
-                last-pt (peek lit)]
-            (into lit (repeat safety/edge-dwell [(get last-pt t/X) (get last-pt t/Y) 0.0 0.0 0.0]))))))))
+  (if (frame/frame? frame)
+    (cut-packed frame (max (long n) (inc safety/edge-dwell)))
+    []))
 
 (defn sanitize-frame
-  "Drop every point with a nil or non-finite x, y, r, g or b. If the first
+  "Drop every point with a non-finite x, y, r, g or b. If the first
    remaining point is lit, put a dark copy of it in front; if only one point
    remains, send it twice. An empty frame stays empty. With max-points (nil:
    no limit), the result is then cut to it (cut-frame). The result has no
    metadata. A Frame gives a Frame, itself when it needs none of this and
-   has no metadata, or [] for no point."
+   has no metadata, or [] for no point; anything else, [] or not a frame at
+   all (nil, a vector of points), gives []."
   ([frame]
    (if (frame/frame? frame)
      (sanitize-packed frame)
-     (let [points (if (all-good? frame) (vec frame) (filterv good-point? frame))
-           first-pt (first points)
-           points (if (and first-pt (not (t/blanked? first-pt)))
-                    (into [[(get first-pt t/X) (get first-pt t/Y) 0.0 0.0 0.0]] points)
-                    points)]
-       (if (= 1 (count points))
-         (conj points (first points))
-         points))))
+     []))
   ([frame max-points]
    (cond-> (sanitize-frame frame)
      max-points (cut-frame max-points))))

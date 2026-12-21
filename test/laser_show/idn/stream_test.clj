@@ -49,10 +49,10 @@
 (def ^:private edge-frame
   (vec (concat
         (mapcat (fn [v] [[v v v v v] [(- v) v (- v) v (- v)]]) edge-values)
-        [[0.5 -0.5 1.0 0.0 0.25 :extra]
-         (vector-of :double 0.25 -0.25 0.5 0.5 0.5)
-         (subvec [9 9 0.75 -0.75 1.0 0.0 0.5] 2)
-         {0 0.5 1 -0.5 2 1.0 3 0.0 4 0.25}])))
+        [[0.5 -0.5 1.0 0.0 0.25]
+         [0.25 -0.25 0.5 0.5 0.5]
+         [0.75 -0.75 1.0 0.0 0.5]
+         [0.5 -0.5 1.0 0.0 0.25]])))
 
 (def ^:private small-frame
   [[-0.5 0.5 0.0 0.0 0.0] [0.5 -0.5 1.0 0.5 0.25]])
@@ -130,7 +130,7 @@
           (try
             (doseq [[ms frame] session-sends]
               (reset! clock (* (long ms) 1000000))
-              (send-frame! session frame nil))
+              (send-frame! session (frame/from-vectors frame) nil))
             (finally
               (close! session)))))
       (let [n (+ 2 (count session-sends))]

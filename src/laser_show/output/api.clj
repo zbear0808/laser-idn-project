@@ -89,8 +89,8 @@
 
 (defn cut-frame
   "frame cut to at most n points (C-12): the same frame when it has n or
-   fewer, else a frame of its start ending on dark copies of its last kept
-   point, so the beam holds still before it jumps back."
+   fewer, else its start ending on dark copies of its last kept point (the
+   beam holds still before it jumps back); [] for anything but a frame."
   [frame n]
   (frame-rules/cut-frame frame n))
 
