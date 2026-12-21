@@ -2,6 +2,7 @@
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
    compared and scaled, a lit circle, and an effect run over a frame."
   (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.frame :as frame])
   (:import [laser_show.animation.kernel PointKernel]))
 
@@ -59,7 +60,7 @@
         made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]
     (cond
       (nil? made) frame
-      (instance? PointKernel made) (effects/run-kernel frame made (:touches effect-def))
+      (instance? PointKernel made) (kr/run-kernel frame made (:touches effect-def))
       :else (made frame))))
 
 (defn run-effect

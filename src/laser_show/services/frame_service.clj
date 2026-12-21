@@ -7,6 +7,7 @@
   (:require [laser-show.state.core :as state]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
@@ -230,7 +231,7 @@
 
 (defn- clamp-xy [f]
   (if (frame/frame? f)
-    (effects/run-kernel f effects/clamp-xy-kernel :xy)
+    (kr/run-kernel f kr/clamp-xy-kernel :xy)
     (mapv t/clamp-point-xy f)))
 
 (defn- apply-item-effects

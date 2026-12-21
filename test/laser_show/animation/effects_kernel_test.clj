@@ -12,6 +12,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.backend.output-errors :as output-errors])
   (:import [laser_show.animation.frame Frame]
            [laser_show.animation.kernel PointKernel]))
@@ -82,8 +83,8 @@
             "at the value that moves nothing: the frame itself, -0.0 and the infinite point's partner kept"))))
   (let [ctx {:point-count 1 :timing-ctx nil}
         stage (fn [id params clamp-after] (effects/make-effect-stage (assoc (kernel-fx id params) :clamp-after? clamp-after) ctx))
-        xy-clamp {:kernel effects/clamp-xy-kernel :touches :xy}
-        rgb-clamp {:kernel effects/clamp-rgb-kernel :touches :rgb}]
+        xy-clamp {:kernel kr/clamp-xy-kernel :touches :xy}
+        rgb-clamp {:kernel kr/clamp-rgb-kernel :touches :rgb}]
     (doseq [id [:rotation :translate :scale]]
       (testing id
         (let [at-rest ({:rotation {:angle 0.0} :translate {:x 0.0 :y 0.0} :scale {:x-scale 1.0 :y-scale 1.0}} id)]
