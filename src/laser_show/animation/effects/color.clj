@@ -3,6 +3,7 @@
    it is (but Color Filter) and clamp the new colour to 0..1."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.colors :as colors]
             [laser-show.animation.types :as t])
   (:import [laser_show.animation.kernel PointKernel]))
@@ -64,7 +65,7 @@
         get-g-mult (effects/make-param-resolver :g-mult params time-ms bpm ctx)
         get-b-mult (effects/make-param-resolver :b-mult params time-ms bpm ctx)]
     (if (and (effects/constant-one? get-r-mult) (effects/constant-one? get-g-mult) (effects/constant-one? get-b-mult))
-      effects/clamp-rgb-kernel
+      kr/clamp-rgb-kernel
       (reify PointKernel
         (run [_ a base idx]
           (let [x (aget a base) y (aget a (inc base))

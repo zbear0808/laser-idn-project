@@ -3,6 +3,8 @@
    seeded properties."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -741,3 +743,40 @@
             (doseq [p [:p1 :p2 :p3]]
               (is (= (draws off r p) (draws cues r p)) (str p)))
             (is (= (warnings-of off r) (warnings-of cues r)))))))))
+
+(defn- compose-packed-result [r]
+  (some-> r (update :frame #(when % (points/frame-bits %)))))
+
+(deftest fit-region-of-a-frame-is-a-frame-test
+  (let [v [[1.0 1.0 0.1 0.2 0.3] [-1.0 -0.0 0.0 0.0 0.0] [##NaN 0.0 1.0 1.0 1.0]]
+        f (frame/take (frame/from-vectors (conj v [0.9 0.9 1.0 1.0 1.0])) 3)
+        out (compose/fit-region f [-0.25 0.0 0.75])]
+    (is (frame/frame? out))
+    (is (= (points/frame-bits (compose/fit-region v [-0.25 0.0 0.75])) (points/frame-bits out)))
+    (is (= 3 (frame/n out)))))
+
+(deftest packed-pictures-compose-as-their-vectors-test
+  (doseq [seed (walk/seeds "COMPOSE_FUZZ" [20261221])]
+    (let [rng (java.util.Random. (long seed))]
+      (dotimes [_ 600]
+        (let [state (random-state rng)
+              r (routing state)
+              refs (into [:all :graphics :crowd :nowhere] (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
+              pool (conj (vec (repeatedly 4 #(random-frame rng))) [])
+              packed (mapv frame/from-vectors pool)
+              as-packed (zipmap (map #(System/identityHashCode %) pool) packed)
+              cues (mapv #(random-cue rng refs pool [% 0]) (range (inc (.nextInt rng 3))))
+              packed-cues (mapv (fn [c] (update c :zone-frames update-vals #(get as-packed (System/identityHashCode %)))) cues)]
+          (doseq [p (keys (:outputs r))]
+            (let [want (compose/projector-frame cues r p)
+                  out (compose/projector-frame packed-cues r p)
+                  why (pr-str {:seed seed :laser p})]
+              (is (= (compose-packed-result want) (compose-packed-result out)) why)
+              (when (pos? (frame/n (:frame out)))
+                (is (frame/frame? (:frame out)) why))
+              (is (= (compose-packed-result (frame-service/laser-frame cues r p))
+                     (compose-packed-result (frame-service/laser-frame packed-cues r p)))
+                  why)
+              (is (= (compose/cue-warnings cues (compose/cue-pictures cues r) r)
+                     (compose/cue-warnings packed-cues (compose/cue-pictures packed-cues r) r))
+                  why))))))))

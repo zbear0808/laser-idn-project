@@ -5,6 +5,7 @@
    deferred clamp made again on a hit."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
@@ -80,7 +81,7 @@
         (is (identical? (get-in t3 [[0 0] :all]) (get-in t4 [[0 0] :all])))))
     (testing "the bits decide: 0.0 and -0.0 miss"
       (let [at (fn [v] {:items [(item 1 [(fx 1 :scale {:x-scale v :y-scale 1.0})])]})
-            bits (fn [frames] (mapv #(mapv (fn [v] (Double/doubleToLongBits v)) %) (get-in frames [[0 0] :all])))
+            bits (fn [frames] (mapv #(mapv (fn [v] (Double/doubleToLongBits v)) %) (frame/->vectors (get-in frames [[0 0] :all]))))
             [z1 kz] (cue-tick {[0 0] (at 0.0)} nil)
             [z2] (cue-tick {[0 0] (at -0.0)} kz)]
         (is (= (bits {[0 0] (memo-off (at 0.0))}) (bits z1)))
@@ -192,7 +193,7 @@
           [t1 k1] (cue-tick {[0 0] c} nil)
           [t2 k2] (cue-tick {[0 0] c} k1)
           off (memo-off c)
-          xs (map first (get-in t2 [[0 0] :all]))]
+          xs (map first (frame/->vectors (get-in t2 [[0 0] :all])))]
       (is (= off (get t1 [0 0]) (get t2 [0 0])))
       (is (= 1 (count (:chains k2))) "kept")
       (is (every? #(<= -1.0 % 1.0) xs))
@@ -239,7 +240,7 @@
         (let [s1 (show-clock/tick! 0)
               s2 (show-clock/tick! 16666667)
               frame (fn [s] (get-in (first (:cues s)) [:zone-frames :all]))]
-          (is (seq (frame s1)))
+          (is (pos? (frame/n (frame s1))))
           (is (identical? (frame s1) (frame s2)) "the very frame of the last tick")
           (is (= 1 (count (:chain-frames @show-time/!runtime))))
           (is (not (contains? s2 :chain-frames)) "not in the snapshot")
@@ -248,6 +249,6 @@
     (testing "an offline render keeps its own"
       (let [ticks (vals (offline-render/cue-ticks state (tg/ck 0 0) [0.0 0.5 1.0] {}))
             frames (map #(get-in % [:cues 0 :zone-frames :all]) ticks)]
-        (is (= 3 (count (filter seq frames))))
+        (is (= 3 (count (filter #(pos? (frame/n %)) frames))))
         (is (every? #(identical? (first frames) %) frames) "one frame, beat after beat")
         (is (every? #(not (contains? % :chain-frames)) ticks))))))

@@ -149,7 +149,7 @@
    centre point when it draws nothing (IDTF §4.2.6: at least one point)."
   [pid tick]
   (let [frame (frame-rules/sanitize-frame (me/projector-frame pid tick) ilda/max-points)]
-    (if (pos? (frame/n frame)) frame dark-frame)))
+    (if (frame/any-points? frame) frame dark-frame)))
 
 (defn frame-beats
   "The beats, from 0, of the frames of the first beats beats of the cue at

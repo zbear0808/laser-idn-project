@@ -4,8 +4,10 @@
    cut; dimming; the smoothed record and its low flag; seeded invariants."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
-            [laser-show.test-support.points :as points]))
+            [laser-show.test-support.points :as points]
+            [laser-show.test-support.walk :as walk]))
 
 (deftest settings-are-clamped-test
   (is (= {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5} (fit-guard/settings nil))
@@ -446,3 +448,37 @@
         (is (= [1500 1502 1502] [(:points-in r) (:points r) (:effect-points r)]))
         (is (close? (/ 30000.0 1502) (:guard-fps r)) "19.97 fps")
         (is (close? (/ -200.0 1500) (:reduced-pct r)))))))
+
+(defn- guard-packed [^java.util.Random rng frame]
+  (if (.nextBoolean rng)
+    (frame/from-vectors frame)
+    (frame/take (frame/from-vectors (conj frame [0.9 0.9 1.0 1.0 1.0])) (count frame))))
+
+(deftest packed-frames-guard-as-their-vectors-test
+  (doseq [seed (walk/seeds "FIT_GUARD_FUZZ" [20261221])]
+    (let [rng (java.util.Random. (long seed))]
+      (dotimes [_ 600]
+        (let [frame (random-frame rng)
+              packed (guard-packed rng frame)
+              before (points/frame-bits packed)
+              n (count frame)
+              settings (fit-guard/settings {:min-fps (+ 5 (.nextInt rng 56))
+                                            :reduce-points? (< (.nextDouble rng) 0.85)
+                                            :point-floor (+ 0.3 (* 0.7 (.nextDouble rng)))
+                                            :dim? (.nextBoolean rng)
+                                            :dim-floor (+ 0.2 (* 0.8 (.nextDouble rng)))})
+              scan-rate (+ 1000 (.nextInt rng 99001))
+              want (fit-guard/guard frame scan-rate settings)
+              out (fit-guard/guard packed scan-rate settings)
+              why (pr-str {:seed seed :n n :scan-rate scan-rate :settings settings})]
+          (is (= (:fit want) (:fit out)) why)
+          (is (= (points/frame-bits (:frame want)) (points/frame-bits (:frame out))) why)
+          (is (= (pos? n) (frame/frame? (:frame out))) why)
+          (when (identical? frame (:frame want))
+            (is (identical? packed (:frame out)) why))
+          (is (= (vec (fit-guard/keep-mask frame)) (vec (fit-guard/keep-mask packed))) why)
+          (doseq [k [0 1 (quot n 3) n (.nextInt rng (inc (* 2 n)))]]
+            (let [thinned (fit-guard/thin packed k)]
+              (is (= (points/frame-bits (fit-guard/thin frame k)) (points/frame-bits thinned)) (str k " of " why))
+              (is (= (pos? n) (frame/frame? thinned)) (str k " of " why))))
+          (is (= before (points/frame-bits packed)) (str "the input as it was: " why)))))))

@@ -5,6 +5,7 @@
    drawn by animation.strokes. Pure."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.strokes :as strokes]
             [laser-show.animation.svg-path :as svg-path])
   (:import [java.awt Shape]
@@ -595,7 +596,7 @@
         note-order))
 
 (defn frame-of
-  "The SVG bytes data as {:frame [LaserPoint …] :notes [{:note …} …]}: at most
+  "The SVG bytes data as {:frame a Frame :notes [{:note …} …]}: at most
    point-budget points, each inside ±0.95. Throws ex-info {:reason} (:compressed
    :not-svg :entities :too-deep :too-detailed :empty) for one it won't draw."
   [^bytes data]
@@ -616,9 +617,10 @@
         (when (empty? runs)
           (refuse! :empty {:notes (notes-of @notes)}))
         (let [{:keys [runs spacing]} (budgeted runs notes)]
-          {:frame (into [] (mapcat (fn [{:keys [xy rgb]}]
-                                     (strokes/draw [xy] 1.0 0.0 Double/NEGATIVE_INFINITY Double/POSITIVE_INFINITY spacing rgb)))
-                        (ordered runs))
+          {:frame (let [bld (frame/builder (total-points runs spacing))]
+                    (doseq [{:keys [xy rgb]} (ordered runs)]
+                      (strokes/draw-into! bld [xy] 1.0 0.0 Double/NEGATIVE_INFINITY Double/POSITIVE_INFINITY spacing rgb))
+                    (.build bld))
            :notes (notes-of @notes)})))))
 
 (defn- grouped [n]

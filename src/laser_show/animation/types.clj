@@ -1,7 +1,9 @@
 (ns laser-show.animation.types
-  "LaserPoint [x y r g b], x and y in -1..1 (+x right, +y up; an effect chain
-   may pass them on the way), r g b in 0..1; a LaserFrame is a vector of
-   them. r = g = b = 0 is blanked. The output driver converts to the wire.")
+  "A LaserPoint [x y r g b]: x and y in -1..1 (+x right, +y up; an effect
+   chain may pass them on the way), r g b in 0..1, blanked when r = g = b =
+   0. The channel indexes, the clamps and the checks on one point; a frame
+   of them is laser-show.animation.frame's. The output driver converts to
+   the wire.")
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -14,8 +16,7 @@
 
 (defn clamp-coord
   "v in -1..1 as u/clamp has a double there: -1.0 below, 1.0 above, else
-   v itself (NaN and -0.0 too). Public because make-point's and
-   point-boxed's inline expansions call it."
+   v itself (NaN and -0.0 too)."
   ^double [^double v]
   (if (< v -1.0) -1.0 (if (> v 1.0) 1.0 v)))
 
@@ -31,39 +32,11 @@
 (def ^:private one (Double/valueOf 1.0))
 
 (defn unit-box
-  "v in 0..1 (clamp-unit) as a Double, 0.0 and 1.0 shared; public for
-   make-point's inline expansion."
+  "v in 0..1 (clamp-unit) as a Double, 0.0 and 1.0 shared: how a channel
+   read off a Frame into a vector is boxed."
   [^double v]
   (let [c (clamp-unit v)]
     (if (== c 1.0) one (if (== (Double/doubleToRawLongBits c) 0) zero c))))
-
-(defn make-point
-  "A LaserPoint of x, y in -1..1 and r, g, b in 0..1, each clamped; expanded
-   inline, so with-redefs never reaches a call."
-  {:inline (fn
-             ([x y] `(make-point ~x ~y 1.0 1.0 1.0))
-             ([x y r g b]
-              `[(clamp-coord ~x) (clamp-coord ~y) (unit-box ~r) (unit-box ~g) (unit-box ~b)]))
-   :inline-arities #{2 5}}
-  ([x y]
-   (make-point x y 1.0 1.0 1.0))
-  ([x y r g b]
-   [(clamp-coord x) (clamp-coord y) (unit-box r) (unit-box g) (unit-box b)]))
-
-(defn point-boxed
-  "A LaserPoint of x, y clamped to -1..1 and r, g, b as they are: colours
-   already in 0..1 and boxed once for a whole frame (unit-box). Expanded
-   inline, so with-redefs never reaches a call."
-  {:inline (fn [x y r g b] `[(clamp-coord ~x) (clamp-coord ~y) ~r ~g ~b])
-   :inline-arities #{5}}
-  [x y r g b]
-  [(clamp-coord x) (clamp-coord y) r g b])
-
-(defn blanked-point
-  "Create a blanked (invisible) point for beam repositioning.
-   Per IDN-Stream spec Section 3.4.11, blanking is done by setting all color intensities to 0."
-  [^double x ^double y]
-  [(clamp-coord x) (clamp-coord y) 0.0 0.0 0.0])
 
 (defmacro blanked-rgb?
   "Is colour r g b dark: no channel at least 1e-6, a NaN counting dark? g
@@ -125,11 +98,6 @@
   [pt]
   (let [x (double (pt X)) y (double (pt Y))]
     (if (and (<= -1.0 x) (<= x 1.0) (<= -1.0 y) (<= y 1.0)) pt (update-point-xy pt x y))))
-
-(defn make-frame
-  "Create a LaserFrame (vector of points) from a sequence of points."
-  [points]
-  (vec points))
 
 (defn empty-frame
   []
