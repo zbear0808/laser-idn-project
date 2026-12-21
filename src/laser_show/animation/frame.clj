@@ -1,11 +1,9 @@
 (ns laser-show.animation.frame
-  "A frame's points read and built here alone. A frame is a Frame, n points
-   of x y r g b packed in a double array (point i at 5i), or [] for none; a
-   Frame is made by builder, of-doubles (an array it then owns), from-vectors
-   or take (the first points of one), and never written once made. Every
-   reader takes a vector of [x y r g b] points too. A Frame is no collection
-   of points: no seq, nth or first, never = to a vector. Pure: x … b,
-   channel and the predicates allocate nothing."
+  "A frame's points read and built here alone: a Frame, n points x y r g b
+   in a double array (point i at 5i), or [] for none. builder, of-doubles,
+   from-vectors and take make one, never written after. Readers take a vector
+   of points too. A Frame is no collection: no seq, nth or first, never = to
+   a vector. Pure: x … b, channel and the predicates allocate nothing."
   (:refer-clojure :exclude [take])
   (:require [laser-show.animation.types :as t])
   (:import [clojure.lang Counted IHashEq IMeta IObj Indexed Murmur3]
@@ -265,9 +263,8 @@
 
 (defn builder
   "A one-thread Builder for about n points (it grows): add stores five doubles
-   as given (the caller clamps), addClamped the same with x and y clamped to
-   -1..1 (t/clamp-coord), addPoints copies points from … to (exclusive) of a
-   frame, build returns the Frame, [] for none, once."
+   as given, addClamped with x and y clamped (t/clamp-coord), addPoints copies
+   points from … to (exclusive) of a frame, build gives the Frame or [] once."
   ^laser_show.animation.frame.Builder [n]
   (->FrameBuilder (double-array (* 5 (max 0 (long n)))) 0))
 

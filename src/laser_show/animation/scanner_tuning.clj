@@ -269,10 +269,9 @@
     0))
 
 (defn tune
-  "frame retimed for a laser's galvos with settings at scan-rate (pts/s),
-   the frame's last point to its first counted as a jump. The same frame
-   (identical?) when no count is set, nothing is lit or a point is bad; a
-   Frame for a Frame."
+  "frame retimed for a laser's galvos with settings at scan-rate (pts/s), its
+   last point to its first a jump; a Frame for a Frame. The same frame when
+   no count is set, nothing is lit or a point is bad."
   [frame settings scan-rate]
   (let [c (counts settings scan-rate)
         p (plan (points-of-frame frame) c)
