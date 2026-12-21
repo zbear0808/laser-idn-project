@@ -67,32 +67,26 @@
 
 (defn- sweep!
   [^doubles a ^long from ^long n ^PointKernel kernel]
-  (loop [i from base (* 5 from)]
-    (when (< i n)
-      (.run kernel a base i)
-      (recur (inc i) (+ base 5)))))
+  (frame/do-points [i base from n]
+    (.run kernel a base i)))
 
 (defn- keep-unwritten!
   [^doubles a ^doubles in ^long from ^long write]
-  (loop [base (* 5 from)]
-    (when (< base (alength a))
-      (when (zero? (bit-and write touch-xy))
-        (aset a base (aget in base))
-        (aset a (+ base 1) (aget in (+ base 1))))
-      (when (zero? (bit-and write touch-rgb))
-        (aset a (+ base 2) (aget in (+ base 2)))
-        (aset a (+ base 3) (aget in (+ base 3)))
-        (aset a (+ base 4) (aget in (+ base 4))))
-      (recur (+ base 5)))))
+  (frame/do-points [_ base from (quot (alength a) 5)]
+    (when (zero? (bit-and write touch-xy))
+      (aset a base (aget in base))
+      (aset a (+ base 1) (aget in (+ base 1))))
+    (when (zero? (bit-and write touch-rgb))
+      (aset a (+ base 2) (aget in (+ base 2)))
+      (aset a (+ base 3) (aget in (+ base 3)))
+      (aset a (+ base 4) (aget in (+ base 4))))))
 
 (defn- zero-rgb!
   [^doubles a ^long from]
-  (loop [base (* 5 from)]
-    (when (< base (alength a))
-      (aset a (+ base 2) 0.0)
-      (aset a (+ base 3) 0.0)
-      (aset a (+ base 4) 0.0)
-      (recur (+ base 5)))))
+  (frame/do-points [_ base from (quot (alength a) 5)]
+    (aset a (+ base 2) 0.0)
+    (aset a (+ base 3) 0.0)
+    (aset a (+ base 4) 0.0)))
 
 (defn- run-frame-kernels
   [^Frame f ^objects kernels ^long plan]
