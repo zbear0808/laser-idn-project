@@ -1,0 +1,2 @@
+;; {:arch :seeds {seed [cases hash]}} of composed pictures (laser-show.routing.compose-test).
+{:arch "aarch64", :seeds {20261221 [600 -423108082]}}

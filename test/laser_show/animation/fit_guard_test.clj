@@ -2,7 +2,10 @@
   "The fit guard: a laser's fit
    settings, clamped; the budget; what thinning keeps and how it spreads the
    cut; dimming; the smoothed record and its low flag; seeded invariants."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
@@ -453,6 +456,53 @@
   (if (.nextBoolean rng)
     (frame/from-vectors frame)
     (frame/take (frame/from-vectors (conj frame [0.9 0.9 1.0 1.0 1.0])) (count frame))))
+
+(defn- fg-cases
+  [seed]
+  (let [rng (java.util.Random. (long seed))]
+    (vec (repeatedly 600
+                     #(let [frame (random-frame rng)
+                            packed (guard-packed rng frame)
+                            n (count frame)
+                            settings (fit-guard/settings {:min-fps (+ 5 (.nextInt rng 56))
+                                                          :reduce-points? (< (.nextDouble rng) 0.85)
+                                                          :point-floor (+ 0.3 (* 0.7 (.nextDouble rng)))
+                                                          :dim? (.nextBoolean rng)
+                                                          :dim-floor (+ 0.2 (* 0.8 (.nextDouble rng)))})
+                            scan-rate (+ 1000 (.nextInt rng 99001))
+                            ks [0 1 (quot n 3) n (.nextInt rng (inc (* 2 n)))]]
+                        {:frame frame :packed packed :settings settings :scan-rate scan-rate :ks ks})))))
+
+(defn- fg-digest
+  [f {:keys [settings scan-rate ks]}]
+  (let [{guarded :frame fit :fit} (fit-guard/guard f scan-rate settings)]
+    [fit (points/frame-bits guarded) (identical? f guarded) (vec (fit-guard/keep-mask f))
+     (mapv #(points/frame-bits (fit-guard/thin f %)) ks)]))
+
+(defn- fg-summary
+  [seed input]
+  (let [digests (mapv #(fg-digest (input %) %) (fg-cases seed))]
+    [(count digests) (hash digests)]))
+
+(def ^:private fg-golden-file "test/laser_show/animation/fit_guard_golden.edn")
+
+(defn record-fit-guard-golden!
+  "Write fit_guard_golden.edn: the default seed's guard, keep-mask and thin
+   of each case, hashed."
+  []
+  (with-open [w (io/writer fg-golden-file)]
+    (binding [*out* w]
+      (println ";; {:arch :seeds {seed [cases hash]}} of the fit guard's cases (laser-show.animation.fit-guard-test).")
+      (pprint/pprint {:arch (System/getProperty "os.arch") :seeds {20261221 (fg-summary 20261221 :frame)}}))))
+
+(deftest guard-as-recorded-test
+  (let [{:keys [arch seeds]} (edn/read-string (slurp (io/resource "laser_show/animation/fit_guard_golden.edn")))]
+    (if (= arch (System/getProperty "os.arch"))
+      (doseq [[seed recorded] seeds]
+        (is (= recorded (fg-summary seed :frame)) (str "seed " seed " guards otherwise than recorded"))
+        (is (= recorded (fg-summary seed :packed)) (str "seed " seed ": a Frame guards otherwise than recorded")))
+      (println (str "fit-guard: recorded on " arch ", not checked on " (System/getProperty "os.arch")
+                    ": Math's sin and cos may differ in the last bit between CPUs")))))
 
 (deftest packed-frames-guard-as-their-vectors-test
   (doseq [seed (walk/seeds "FIT_GUARD_FUZZ" [20261221])]

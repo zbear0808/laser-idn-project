@@ -90,6 +90,8 @@
 
 (def ^:private ^:dynamic *bits-packed?* false)
 
+(def ^:private ^:dynamic *bits-frames?* false)
+
 (defn- bits-holdable? [frame]
   (and (vector? frame)
        (every? (fn [pt] (and (vector? pt) (== 5 (count pt)) (every? #(instance? Double %) pt))) frame)))
@@ -97,6 +99,8 @@
 (defn- bits-run-input
   [input run]
   (cond
+    (and *bits-frames?* (nil? input)) (run input)
+    *bits-frames?* (if (bits-holdable? input) (run (frame/from-vectors input)) ::skipped)
     (not *bits-packed?*) (run input)
     (not (bits-holdable? input)) ::skipped
     :else (let [packed (frame/from-vectors input)
@@ -304,7 +308,8 @@
 
 (defn- bits-laser-frame
   [effects]
-  (let [frame (effects/apply-effect-chain bits-heavy-frame {:effects effects} (first bits-contexts))
+  (let [frame (effects/apply-effect-chain (if *bits-frames?* (frame/from-vectors bits-heavy-frame) bits-heavy-frame)
+                                          {:effects effects} (first bits-contexts))
         cues [{:cell [0 0] :zone-frames {:auto/left frame :auto/right frame}}]
         {:keys [frame] :as fit} (frame-service/laser-frame cues bits-routing :p1)]
     [(bits-frame frame) (pr-str (dissoc fit :frame))]))
@@ -315,7 +320,7 @@
                          [:rotation-0 [(bits-instance :rotation {:angle 0.0} 1)]]
                          [:translate-0 [(bits-instance :translate {:x 0.0 :y 0.0} 1)]]
                          [:rotation-30 [(bits-instance :rotation {:angle 30.0} 1)]]]]
-    [[:laser-frame label] 0 (if *bits-packed?* ::skipped (bits-laser-frame effects))]))
+    [[:laser-frame label] 0 (if (and *bits-packed?* (not *bits-frames?*)) ::skipped (bits-laser-frame effects))]))
 
 (defn- bits-group-hashes
   [cases]
@@ -409,6 +414,38 @@
                       :effects (bits-group-hashes (bits-case-digests))
                       :calibration (bits-group-hashes (concat (bits-calibration-cases) (bits-calibration-odd-cases)))}))))
 
+(def ^:private bits-frames-golden-file "test/laser_show/animation/effects_bits_frames.edn")
+
+(defn- bits-frame-group-hashes
+  [cases]
+  (bits-group-hashes (remove #(= ::skipped (nth % 2)) cases)))
+
+(defn- bits-frame-cases
+  []
+  (binding [*bits-frames?* true]
+    {:effects (doall (bits-case-digests))
+     :calibration (doall (concat (bits-calibration-cases) (bits-calibration-odd-cases)))}))
+
+(defn- bits-whole-groups
+  [cases]
+  (let [skipped (into #{} (comp (filter #(= ::skipped (nth % 2))) (map first)) cases)]
+    (into #{} (comp (map first) (remove skipped)) cases)))
+
+(defn record-frames-golden!
+  "Write effects_bits_frames.edn: every case of effects_bits.edn whose input
+   a Frame can hold (five doubles a point, or none), run on a Frame, its
+   group's [cases hash]."
+  []
+  (output-errors/clear!)
+  (let [{:keys [effects calibration]} (bits-frame-cases)]
+    (with-open [w (io/writer bits-frames-golden-file)]
+      (binding [*out* w
+                *print-namespace-maps* false]
+        (println ";; {group [cases hash]} of effects_bits.edn's cases a Frame can hold, run on a Frame (laser-show.animation.effects-bits-test).")
+        (pprint/pprint {:arch (System/getProperty "os.arch")
+                        :effects (bits-frame-group-hashes effects)
+                        :calibration (bits-frame-group-hashes calibration)})))))
+
 (defn- bits-golden []
   (edn/read-string (slurp (io/resource "laser_show/animation/effects_bits.edn"))))
 
@@ -455,3 +492,22 @@
                                       #(concat (bits-calibration-cases) (bits-calibration-odd-cases)))]
     (is (<= (* (count bits-zones) (count bits-calibration-chains)) (long compared)) "each calibration chain over a Frame, in each zone")
     (is (empty? differing) (str (count differing) " calibrations draw otherwise on a Frame: " (pr-str (take 5 differing))))))
+
+(deftest frames-bit-for-bit-test
+  (output-errors/clear!)
+  (let [frames-golden (edn/read-string (slurp (io/resource "laser_show/animation/effects_bits_frames.edn")))
+        golden (bits-golden)]
+    (if (= (:arch frames-golden) (System/getProperty "os.arch"))
+      (let [cases (bits-frame-cases)]
+        (doseq [k [:effects :calibration]
+                :let [now (bits-frame-group-hashes (get cases k))
+                      whole (bits-whole-groups (get cases k))]]
+          (is (= (set (keys (get frames-golden k))) (set (keys now))) "the same groups")
+          (doseq [[group v] (get frames-golden k)]
+            (is (= v (get now group)) (str (pr-str group) " comes out otherwise than recorded on a Frame")))
+          (when (= :effects k)
+            (is (< 100 (count whole)) "most effect groups hold only doubles"))
+          (doseq [group whole]
+            (is (= (get-in golden [k group]) (get now group))
+                (str (pr-str group) ": every case on a Frame, so as effects_bits.edn recorded it")))))
+      (println (str "effects-bits: frames recorded on " (:arch frames-golden) ", not checked on " (System/getProperty "os.arch"))))))
