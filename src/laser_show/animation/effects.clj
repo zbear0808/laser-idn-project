@@ -702,26 +702,56 @@
       (.run kernel a base i)
       (recur (inc i) (+ base 5)))))
 
+(defn- keep-unwritten!
+  [^doubles a ^doubles in ^long from ^long write]
+  (loop [base (* 5 from)]
+    (when (< base (alength a))
+      (when (zero? (bit-and write touch-xy))
+        (aset a base (aget in base))
+        (aset a (+ base 1) (aget in (+ base 1))))
+      (when (zero? (bit-and write touch-rgb))
+        (aset a (+ base 2) (aget in (+ base 2)))
+        (aset a (+ base 3) (aget in (+ base 3)))
+        (aset a (+ base 4) (aget in (+ base 4))))
+      (recur (+ base 5)))))
+
+(defn- zero-rgb!
+  [^doubles a ^long from ^long n]
+  (loop [base (* 5 from)]
+    (when (< base (* 5 n))
+      (aset a (+ base 2) 0.0)
+      (aset a (+ base 3) 0.0)
+      (aset a (+ base 4) 0.0)
+      (recur (+ base 5)))))
+
 (defn- run-frame-kernels
-  [^Frame f ^objects kernels]
+  [^Frame f ^objects kernels ^long plan]
   (let [n (.-n f)
-        in (.-a f)
+        ^doubles in (.-a f)
         m (alength kernels)
-        s (double-array 5)]
+        s (double-array 5)
+        wxy (bit-and plan touch-xy)
+        wrgb (bit-and plan touch-rgb)
+        rgb-read (bit-or wrgb (bit-and (bit-shift-right plan 2) touch-rgb))]
     (loop [i 0]
       (if (< i n)
         (let [base (* 5 i)]
           (System/arraycopy in base s 0 5)
+          (when (zero? rgb-read) (zero-rgb! s 0 1))
           (dotimes [k m]
             (.run ^PointKernel (aget kernels k) s 0 i))
+          (when (zero? wxy) (aset s 0 (aget in base)) (aset s 1 (aget in (+ base 1))))
+          (when (zero? wrgb) (System/arraycopy in (+ base 2) s 2 3))
           (if (same-point? s in base)
             (recur (inc i))
             (let [len (* 5 n)
                   a (double-array len)]
               (System/arraycopy in 0 a 0 len)
               (System/arraycopy s 0 a base 5)
+              (when (zero? rgb-read) (zero-rgb! a (inc i) n))
               (dotimes [k m]
                 (sweep! a (inc i) n (aget kernels k)))
+              (keep-unwritten! a in (inc i) (bit-or wxy wrgb))
               (frame/of-doubles a n))))
         f))))
 
@@ -729,9 +759,10 @@
   "frame through one PointKernel touching touches (:xy :rgb :all); frame
    itself when no point changed. For a frame-op's kernel half."
   [frame kernel touches]
-  (if (instance? Frame frame)
-    (run-frame-kernels frame (object-array [kernel]))
-    (run-kernels frame (object-array [kernel]) (plan (writes touches) (reads touches)))))
+  (let [p (plan (writes touches) (reads touches))]
+    (if (instance? Frame frame)
+      (run-frame-kernels frame (object-array [kernel]) p)
+      (run-kernels frame (object-array [kernel]) p))))
 
 (defn- as-frame [f]
   (if (or (instance? Frame f) (vector? f)) f (vec f)))
@@ -758,7 +789,7 @@
           (recur (as-frame (op frame)) (inc i))
           (let [j (run-end stages i)]
             (recur (if (instance? Frame frame)
-                     (run-frame-kernels frame (run-of stages i j))
+                     (run-frame-kernels frame (run-of stages i j) (run-plan stages i j))
                      (run-kernels frame (run-of stages i j) (run-plan stages i j)))
                    j)))
         frame))))
