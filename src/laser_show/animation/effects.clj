@@ -295,12 +295,24 @@
         (.set last-mod-context (object-array [timing-ctx d]))
         d))))
 
+(def ^:private ^ThreadLocal last-base-context
+  (ThreadLocal.))
+
+(defn- shared-base-context
+  [timing-ctx ^long point-count]
+  (let [^objects held (.get last-base-context)]
+    (if (and (some? held) (identical? timing-ctx (aget held 0)) (== point-count (long (aget held 1))))
+      (aget held 2)
+      (let [d (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))]
+        (.set last-base-context (object-array [timing-ctx point-count d]))
+        d))))
+
 (defn- frame-context
   [point-count timing-ctx]
   {:point-count point-count
    :timing-ctx timing-ctx
    :mod-ctx (shared-mod-context timing-ctx)
-   :base-ctx (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))})
+   :base-ctx (shared-base-context timing-ctx point-count)})
 
 (defn clamp-after?
   "Does an XY effect bound its points at once? ctx is the frame context its
