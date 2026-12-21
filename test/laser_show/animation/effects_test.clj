@@ -492,6 +492,19 @@
         (is (= expected @drawn)))
       (is (not= (items timing-ctx) (items later))))))
 
+(deftest base-context-is-built-once-per-timing-context-and-point-count-test
+  (let [spread {:effects [{:id :hue :effect-id :hue-shift :enabled? true
+                           :params {:degrees (assoc (sine 0.0 180.0 2.0) :spread 0.5)}}]}
+        timing-ctx (into {} half-a-beat-in)
+        items (fn [frame ctx] (mapv (fn [_] (points/run-chain frame spread ctx)) (range 3)))
+        three (make-test-frame [-0.5 0.0 0.5])
+        two (make-test-frame [-0.5 0.5])]
+    (testing "three items' spread chains at one timing context share one base context"
+      (is (= {:make-context 0 :make-base-context 1} (contexts-built #(items three timing-ctx)))))
+    (testing "another point count gets its own"
+      (is (= {:make-context 0 :make-base-context 2}
+             (contexts-built #(do (items three (into {} timing-ctx)) (items two timing-ctx))))))))
+
 (deftest chain-takes-a-timing-context-test
   (let [frame [[-0.5 0.0 1.0 0.2 0.0] [0.0 0.0 0.0 1.0 0.3] [0.5 0.0 0.4 0.1 0.9]]
         at (fn [timing-ctx] (points/run-chain frame three-modulated-params timing-ctx))]
