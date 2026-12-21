@@ -6,10 +6,12 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.types :as t]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
-  (:import [laser_show.animation.kernel PointKernel]))
+  (:import [clojure.lang IFn$OLO]
+           [laser_show.animation.kernel PointKernel]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -64,22 +66,29 @@
   :touches :rgb
   :point-kernel rgb-curves-kernel})
 
+(defmacro ^:private axis-kernel
+  [mirror-x? mirror-y? swap-axes? clamp?]
+  (let [[a base idx x y c] (repeatedly gensym)
+        x' (if mirror-x? `(- ~x) x)
+        y' (if mirror-y? `(- ~y) y)]
+    `(let [~c ~clamp?]
+       (reify PointKernel
+         (run [_# ~a ~base ~idx]
+           (let [~x (aget ~a ~base) ~y (aget ~a (inc ~base))]
+             (k/set-xy! ~a ~base ~(if swap-axes? y' x') ~(if swap-axes? x' y') ~c)))))))
+
 (defn- axis-transform-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        resolved (effects/resolve-params-global params time-ms bpm ctx)
-        mirror-x? (:mirror-x? resolved)
-        mirror-y? (:mirror-y? resolved)
-        swap-axes? (:swap-axes? resolved)]
-    (if (or mirror-x? mirror-y? swap-axes?)
-      (reify PointKernel
-        (run [_ a base _]
-          (let [x (aget a base) y (aget a (inc base))
-                x' (if mirror-x? (- x) x)
-                y' (if mirror-y? (- y) y)
-                final-x (if swap-axes? y' x')
-                final-y (if swap-axes? x' y')]
-            (k/set-xy! a base final-x final-y clamp?))))
-      (effects/xy-at-rest clamp?))))
+        resolved (effects/resolve-params-global params time-ms bpm ctx)]
+    (case (+ (if (:mirror-x? resolved) 4 0) (if (:mirror-y? resolved) 2 0) (if (:swap-axes? resolved) 1 0))
+      0 (effects/xy-at-rest clamp?)
+      1 (axis-kernel false false true clamp?)
+      2 (axis-kernel false true false clamp?)
+      3 (axis-kernel false true true clamp?)
+      4 (axis-kernel true false false clamp?)
+      5 (axis-kernel true false true clamp?)
+      6 (axis-kernel true true false clamp?)
+      7 (axis-kernel true true true clamp?))))
 
 (effects/register-effect!
  {:id :axis-transform
@@ -93,11 +102,26 @@
   :touches :xy
   :point-kernel axis-transform-kernel})
 
+(defn- moved
+  [move! clamp?]
+  (fn [rf]
+    (let [io (double-array 2)
+          i (long-array 1)]
+      (fn
+        ([] (rf))
+        ([result] (rf result))
+        ([result pt]
+         (let [idx (aget i 0)]
+           (aset i 0 (unchecked-inc idx))
+           (aset io 0 (double (pt t/X)))
+           (aset io 1 (double (pt t/Y)))
+           (.invokePrim ^IFn$OLO move! io idx)
+           (rf result (t/update-point-xy pt (aget io 0) (aget io 1) clamp?))))))))
+
 (defn- warped
   [clamp? move!]
-  (let [subdivide (warp/subdivide warp/max-step)]
-    (fn [frame]
-      (effects/run-kernel (into [] subdivide frame) (warp/point-kernel move! clamp?) :xy))))
+  (let [xf (comp (warp/subdivide warp/max-step) (moved move! clamp?))]
+    (fn [frame] (into [] xf frame))))
 
 (def ^:private ^:const lens-limit
   0.15)
