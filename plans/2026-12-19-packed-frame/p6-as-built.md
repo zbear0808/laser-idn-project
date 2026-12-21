@@ -74,6 +74,6 @@ Branch `packed-frame/docs`, from `origin/master` at `2929d1fc` (P1 to P5 landed)
 ## Deviations and open questions
 
 - `apply-safety` gives a new empty vector for a frame with no points in a zone with blocked areas, as the vector body did, because `safety_frame_golden.edn` records that bit (the input itself or not); the owner kept it and the golden as they are.
-- `projector-frame` throws for a composed value that isn't a collection (its fit count), outside `guard-safety`; the engine reports it and sends that frame dark, which `not-a-frame-dark-test` checks.
+- `projector-frame` throws for a composed value that isn't a collection (its fit count), outside `guard-safety`. In the engine the provider's catch (`multi_engine.clj`, `create-projector-frame-provider`) reports `[:provider id]` and returns nil, which the sanitizer turns into `[]`: dark. `not-a-frame-dark-test` feeds its engine a constant provider, so it doesn't run that catch; the re-review ran it. In an offline export (`offline_render.clj`, which calls `projector-frame` directly) the throw fails the export, with no light.
 - The safety and sanitizer pins lost the cases a Frame can't hold (non-number channels, short and odd-shaped points, nil points that ended a frame): their floors still count those paths in the old copies over the frames as made, but today's code is compared on the holdable points only.
 - The reviewer lenses the safety gate asks for ran in the review round (light, correctness, structure).
