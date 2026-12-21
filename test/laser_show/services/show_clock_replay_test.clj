@@ -10,6 +10,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
@@ -80,7 +81,7 @@
 (defn- frames [snapshot k] (some #(when (= k (:cell %)) (:zone-frames %)) (:cues snapshot)))
 
 (defn- width [frame]
-  (let [xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame))]
+  (let [xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame)))]
     (if (seq xs) (- (apply max xs) (apply min xs)) 0.0)))
 
 (defn- without-presses [show] (update show :items (fn [items] (filterv #(not= :press (:type %)) items))))
@@ -232,7 +233,7 @@
           "with the cell off, f3 plays"))))
 
 (defn- max-channel [frames-by-key]
-  (reduce max 0.0 (for [[_ frame] frames-by-key [_ _ r g b] frame] (max r g b))))
+  (reduce max 0.0 (for [[_ frame] frames-by-key [_ _ r g b] (frame/->vectors frame)] (max r g b))))
 
 (deftest live-master-caps-a-replayed-show-test
   (testing "with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"

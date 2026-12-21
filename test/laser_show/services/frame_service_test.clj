@@ -211,7 +211,7 @@
                                      cue (cond-> {:accumulated-beats 9.0 :effective-beats 9.0 :phase-offset 0.0
                                                   :accumulated-ms 4500.0 :time-ms 4500.0 :bpm 120.0}
                                            pulses (assoc :pulses pulses))))
-                        xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame))]
+                        xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame)))]
                     (- (apply max xs) (apply min xs))))
           hit (fn [beats] {:hit {:count 1 :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}})
           rest-width (width nil)]
@@ -292,7 +292,7 @@
                          frame (get (frame-service/generate-frames-by-zone
                                      cue (cue-timing/get-cue-timing-context t 120.0))
                                     :all)
-                         xs (map first (remove #(every? zero? (subvec % 2 5)) frame))]
+                         xs (map first (remove #(every? zero? (subvec % 2 5)) (frame/->vectors frame)))]
                      (- (apply max xs) (apply min xs))))]
     (is (< (Math/abs (- 1.0 (width-at 0))) 0.01) "at the start the sawtooth is at 1")
     (is (< (Math/abs (- 0.5 (width-at 1000))) 0.01) "2 beats into 4: half")
@@ -886,7 +886,7 @@
     (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
         "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))
 
-(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
+(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame))))
 
 (deftest show-look-runs-between-the-zone-stage-and-the-grid-test
   (testing "the cue's Reroute moves its picture, then the show's look (a translate) runs, then the grid's Scale"

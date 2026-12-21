@@ -78,7 +78,7 @@
   (let [state (export-state)
         data (export-of state {})
         {:keys [frames]} (ilda/index data)
-        points (mapcat #(ilda/decode-frame data %) frames)
+        points (mapcat #(frame/->vectors (ilda/decode-frame data %)) frames)
         [x0 y0 x1 y1] (get-in state [:projectors :p2 :safety :limit])]
     (is (= 30 (count frames)) "2 beats at 120 BPM, at 30 frames a second")
     (is (some (complement t/blanked?) points) "it draws")

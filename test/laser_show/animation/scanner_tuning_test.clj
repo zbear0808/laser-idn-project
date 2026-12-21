@@ -5,6 +5,7 @@
    SCANNER_FUZZ_SEEDS=<n> seeds 1 to n; a failure prints its seed and its
    frame, shrunk."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.scanner-tuning :as st]
@@ -57,11 +58,11 @@
         "holds and the shift at most 64 points; jump time uncapped")))
 
 (defn- preset-frames []
-  (keep #(let [f (presets/generate-frame (:id %) {})] (when (seq f) [(:id %) f])) presets/all-presets))
+  (keep #(let [f (frame/->vectors (presets/generate-frame (:id %) {}))] (when (seq f) [(:id %) f])) presets/all-presets))
 
 (defn- ilda-frames [file-name]
   (let [data (ilda-support/fixture-bytes file-name)]
-    (mapv #(ilda/decode-frame data %) (:frames (ilda/index data)))))
+    (mapv #(frame/->vectors (ilda/decode-frame data %)) (:frames (ilda/index data)))))
 
 (def ^:private ilda-names ["TEST_30K.ILD" "TEST_12K.ILD" "GHOST.ild" "laser-dac-test.ild"])
 
