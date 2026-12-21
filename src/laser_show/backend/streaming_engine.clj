@@ -733,7 +733,8 @@
   (reset! (:driver-status engine) nil)
   (reset! (:stats engine) initial-stats)
   (let [run (claim-run! engine)]
-    (reset! (:running? engine) true)
+    (locking (:stop-deadline engine)
+      (reset! (:running? engine) true))
     (try
       (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run))]
         (reset! (:thread engine) thread)
@@ -758,6 +759,14 @@
   (reset! (:thread engine) nil)
   (log/info "Streaming engine stopped:" (:id engine)))
 
+(defn- stop-engine!
+  [engine deadline]
+  (let [{:keys [running? stop-deadline]} engine]
+    (locking stop-deadline
+      (when @running?
+        (reset! stop-deadline deadline))
+      (compare-and-set! running? true false))))
+
 (defn- wake-waiting!
   [engines]
   (run! (fn [wake!] (wake!)) (distinct (keep (comp :wake! :frame-signal) engines))))
@@ -765,12 +774,12 @@
 (defn stop-all!
   "Stop engines together: clear each running? flag, end each run, wake each :frame-signal's waits,
    join each thread until one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside it), then
-   close its session. An interrupt shortens no wait and stays set."
+   close its session. An engine already stopping keeps its first stop's deadline. An interrupt
+   shortens no wait and stays set."
   [engines]
   (let [interrupted? (volatile! (Thread/interrupted))
         deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
-        _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
-        stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
+        stopping (filterv #(stop-engine! % deadline) engines)]
     (run! revoke-run! stopping)
     (wake-waiting! stopping)
     (try
