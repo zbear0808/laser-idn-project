@@ -177,8 +177,8 @@
 
 (defn chain-memo
   "A tick's memo of clean static-chain? runs over prev (the last chain-frames, or
-   nil), by [cell item-id zone]; a hit needs the very input, equal effects, the
-   same registry. A slot seen twice a tick runs its own. One thread."
+   nil), by [cell item-id zone]; a hit needs the very input, effects equal bit for
+   bit, the same registry. A slot seen twice a tick runs its own. One thread."
   [prev]
   {:prev prev :next (HashMap.)})
 
@@ -193,7 +193,7 @@
   (when-let [entry (when prev (.get prev slot))]
     (when (and (identical? frame (:in entry))
                (identical? registry (:registry entry))
-               (= (:effects entry) effects))
+               (.equals ^Object (:effects entry) effects))
       entry)))
 
 (defn- cached-chain
