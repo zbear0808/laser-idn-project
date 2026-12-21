@@ -1,6 +1,6 @@
 # Ship ZGC instead of G1 (brief)
 
-**Status:** Proposed (2026-12-20; the flag change is the branch's second commit)   **Last verified against:** eaa9be5d
+**Status:** Proposed (2026-12-20; the flag change is the branch's second commit; its evidence predates master's packed frames: re-measure first, see below)   **Last verified against:** eaa9be5d
 **Depends on:** none   **Supersedes:** none   **Related findings:** jvm-heap-flags (branch `jvm-flags/bench`, `c2f10246`)
 
 ## Start here
@@ -37,6 +37,45 @@ ZGC removes every pause over 1 ms. Below about 100 lasers, where this box has sp
 tick and send by 30–50%. Its load barriers make each tick slightly slower, though (p99 +2–23%). At n200 with IDN,
 where every tick runs close to its budget, that slowdown misses more frames than G1's pauses do. It also keeps a
 much larger heap: +2.1 GB RSS at n12 and +2.8 GB at n200.
+
+## Before Q1: evidence from the Mac, and what master changed since (added 2026-12-21 by the tick-cost session)
+
+**Why master ships G1.** The tick-cost review's D1 (commit `22a0a5f9`, landed in `f67d202d`, owner-approved) moved the app from ZGC to G1 with compact headers. It was measured alone on the M1 Mac mini (8 cores, JDK 25.0.5) at `48f07a97`, before any tick-cost cut:
+
+| | G1 | ZGC (the app's flags then) |
+|---|---|---|
+| Stage probe, whole tick, 4 / 20 / 200 lasers | 0.57 / 2.29 / 23.2 ms | 0.76 / 3.21-3.48 / 28.1-29.0 ms |
+| Live 200 lasers, ticks a second | 60.1, 60.1 | 57.2, 50.7 |
+| Live 200, tick median (p95) | 8.94 (14.3), 9.07 (16.8) ms | 11.6 (21.6), 14.9 (25.3) ms |
+| Live 200, tick to send | 3.1-3.2 ms | 4.3-5.1 ms |
+| Live 8 / 40 lasers, tick median | 1.07-1.79 / 3.14-3.65 ms (compact headers: 0.71 / 2.77) | 1.47-1.76 / 3.56-3.82 ms |
+
+- **Why G1 won:** ZGC's barriers cost the mutator about 15-25%. G1's p95 was young pauses, about 5.4 ms median, one every ~18 ticks, driven by 33.5 MB allocated a tick (~2 GB/s) at 200 lasers.
+- **A fixed heap:** 6 GB, with a 4 GB young generation, made G1 much worse: 58-94 ms pauses.
+
+**What changed since this brief's runs (`eaa9be5d`).** Most of that allocation is gone on master (`9deaf82d`):
+- point kernels and the fused effect runner (`fc89ce84`);
+- the static chain cache (`2c67805b`);
+- packed frames end to end, so a frame is one `double[]` and no point is boxed (`2929d1fc`, `9deaf82d`).
+
+Scorecard, bytes per call, escape analysis off:
+
+| Metric | Before | Now |
+|---|---|---|
+| tick | 2,910,637 | 445,950 |
+| tick-stress-10 | 1,698,878 | 303,923 |
+| chain-4fx | 505,474 | 45,802 |
+| static 200-laser tick | 14,199,160 | 461,855 |
+
+Stage probe at 200 lasers, G1, Mac, alone:
+- whole tick 7.2 -> 3.2 ms;
+- show clock's tick 3.4 -> 1.1 ms;
+- sanitize 1.18 -> 0.17 ms;
+- packet 2.1 -> 1.4 ms.
+
+Live 200: 1.25 cores (show clock 0.15). G1's young pauses should now be far fewer and shorter. ZGC's per-read barrier cost doesn't shrink with allocation.
+
+**So:** the Evidence above predates the change that removed most of what made G1 pause. Re-run both workloads at `9deaf82d` or later on both machines, alone on each, with GC logs, before answering Q1. The `jvm-flags/bench` session (agent `40c45433`) offered to rerun its harness with a `zgc` arm next to `base` and `pause10` for exactly this, once it has both machines to itself.
 
 ## Q1. Which collector ships?
 On stage: with G1 a pause can drop a frame on any rig. With ZGC a small rig never drops one to a pause, but a
