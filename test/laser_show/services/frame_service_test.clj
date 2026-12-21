@@ -667,7 +667,7 @@
   [id run-zones f]
   (effects/register-effect! {:id id :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
                              :run-zones run-zones
-                             :apply-transducer (fn [_ _ _ _] identity)})
+                             :frame-op (fn [_ _ _ _] nil)})
   (try
     (f)
     (finally

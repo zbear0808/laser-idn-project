@@ -417,9 +417,8 @@
         frame))
 
 (defn- rotate-directly [frame angle clamp?]
-  (into [] ((:apply-transducer (effects/get-effect :rotation)) 0.0 120.0 {:angle angle}
-            {:point-count (count frame) :clamp-after? clamp?})
-        frame))
+  (points/run-factory (effects/get-effect :rotation) {:angle angle} frame {:time-ms 0.0 :bpm 120.0}
+                      {:point-count (count frame) :clamp-after? clamp?}))
 
 (defn- random-coordinate [^java.util.Random rng]
   (case (.nextInt rng 12)
@@ -447,8 +446,11 @@
             angle (random-angle rng)
             clamp? (.nextBoolean rng)
             expected (rotation-bits (per-point-trig frame angle clamp?))]
-        (is (= expected (rotation-bits (rotate-directly frame angle clamp?)))
-            (str "a constant angle " angle ", clamp? " clamp? ", on " (pr-str frame)))
+        (is (= (if (zero? angle)
+                 (rotation-bits (if clamp? (mapv t/clamp-point-xy frame) frame))
+                 expected)
+               (rotation-bits (rotate-directly frame angle clamp?)))
+            (str "a constant angle " angle " (at 0 only the clamp), clamp? " clamp? ", on " (pr-str frame)))
         (is (= expected (rotation-bits (with-redefs [effects/make-param-resolver (fn [& _] (fn [_ _ _] angle))]
                                          (rotate-directly frame angle clamp?))))
             (str "a per-point angle " angle))))))
