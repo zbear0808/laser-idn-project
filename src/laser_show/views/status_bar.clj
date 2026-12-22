@@ -12,6 +12,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [clj-font-awesome.core :as fa])
   (:import [javafx.scene Node]
+           [javafx.scene.control Labeled]
            [javafx.scene.layout Pane]))
 
 (def ^:private text-size
@@ -99,34 +100,39 @@
      :value text}
     {:fx/type :label :text "" :pref-width 0}))
 
-(defn- format-us
+(defn- format-ms
   [us]
-  (format "%5dµs" (long (or us 0))))
+  (format "%.1f" (/ (double us) 1000.0)))
 
 (def ^:private frame-stat-items
-  [[:base "Base" 56]
-   [:effects "Effects" 56]
-   [:total "Total (avg)" 56]
-   [:p95 "p95" 56]
-   [:max "max" 56]
-   [:send "Send" 245]])
+  [[:render "Render" {:value-width 190}]
+   [:outputs "Outputs" {:shrink? true}]])
+
+(defn- spread-text
+  [{:keys [avg-us p95-us max-us]}]
+  (str (format-ms avg-us) " ms (p95 " (format-ms p95-us) ", max " (format-ms max-us) ")"))
+
+(defn- output-text
+  [{:keys [label total queued-us]}]
+  (str label " " (format-ms (:avg-us total)) " ms"
+       (when queued-us (str " +" (Math/round (/ (double queued-us) 1000.0)) " ms queued"))))
+
+(defn- output-line
+  [{:keys [label projectors sends-per-s total render-us frame-us send-us wait-us queued-us]}]
+  (str label ", " projectors (if (= 1 projectors) " laser, " " lasers, ") (Math/round (double sends-per-s)) " sends/s: "
+       (spread-text total) " = render " (format-ms render-us) " + frame " (format-ms frame-us)
+       " + send " (format-ms send-us) "; the tick waited " (format-ms wait-us) " ms"
+       (when queued-us (str "; " (format-ms queued-us) " ms queued on the device"))))
 
 (defn frame-stats-texts
-  "{:base :effects :total :p95 :max :send} of the show clock's :frame-stats, formatted;
-   :send (every output driver's send times) nil without them; nil without stats."
-  [{:keys [avg-base-us avg-effects-us avg-latency-us
-           p95-latency-us max-latency-us
-           avg-idn-us p95-idn-us max-idn-us]}]
-  (when avg-latency-us
-    {:base (format-us avg-base-us)
-     :effects (format-us avg-effects-us)
-     :total (format-us avg-latency-us)
-     :p95 (format-us p95-latency-us)
-     :max (format-us max-latency-us)
-     :send (when avg-idn-us
-             (str (format-us avg-idn-us)
-                  " (p95: " (format-us p95-idn-us)
-                  ", max: " (format-us max-idn-us) ")"))}))
+  "{:render :outputs :outputs-tooltip} of the show clock's :frame-stats, in ms:
+   the render, and each output driver's total with its device queue (its parts
+   in the tooltip); :outputs nil while nothing sends; nil without stats."
+  [{:keys [render outputs]}]
+  (when render
+    (cond-> {:render (spread-text render)}
+      (seq outputs) (assoc :outputs (str/join " · " (map output-text outputs))
+                           :outputs-tooltip (str/join "\n" (map output-line outputs))))))
 
 (defn- show! [^Node node show?]
   (when (not= show? (.isVisible node))
@@ -140,13 +146,19 @@
     (show! box (some? texts))
     (doseq [[i [k]] (map-indexed vector frame-stat-items)]
       (let [^Pane item (.get items i)
+            ^Labeled value (.get (.getChildren item) 1)
             text (get texts k)]
-        (clock-view/set-text! (.get (.getChildren item) 1) (str text))
+        (clock-view/set-text! value (str text))
+        (when-let [tooltip (.getTooltip value)]
+          (let [tip (str (get texts (keyword (str (name k) "-tooltip")) text))]
+            (when (not= tip (.getText tooltip))
+              (.setText tooltip tip))))
         (show! item (some? text))))))
 
 (defn frame-stats-status
-  "Frame latency and send times drawn from the show clock's newest tick at most every
-   show-time/frame-stats-interval-ms, never app state; hidden while there are none."
+  "How long a frame takes, drawn from the show clock's newest tick at most
+   every show-time/frame-stats-interval-ms, never app state: the render, and
+   each output driver's total; hidden while there are none."
   [_]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-frame-stats!
@@ -156,14 +168,14 @@
           :spacing 16
           :visible false
           :managed false
-          :children (mapv (fn [[k label width]]
-                            {:fx/type status-item
-                             :id (str "status-frame-" (name k))
-                             :label label
-                             :value ""
-                             :value-width width
-                             :monospace? true
-                             :size 11})
+          :children (mapv (fn [[k label opts]]
+                            (merge {:fx/type status-item
+                                    :id (str "status-frame-" (name k))
+                                    :label label
+                                    :value ""
+                                    :monospace? true
+                                    :size 11}
+                                   opts))
                           frame-stat-items)}})
 
 (defn output-health-text
@@ -224,8 +236,8 @@
 
 (defn status-bar
   "Main status bar component: the notice and what plays at the left; the
-   output's health at the right, with the frame times in dev mode."
-  [{:keys [fx/context]}]
+   frame times and the output's health at the right."
+  [_]
   {:fx/type :h-box
    :id "status-bar"
    :style (str "-fx-background-color: " (css/bg-surface) "; "
@@ -234,9 +246,9 @@
                "-fx-border-width: 1 0 0 0;")
    :spacing 24
    :alignment :center-left
-   :children (cond-> [{:fx/type notice-status}
-                      {:fx/type playing-status}
-                      {:fx/type :region :h-box/hgrow :always}]
-               (fx/sub-ctx context subs/dev-mode?) (conj {:fx/type frame-stats-status})
-               true (conj {:fx/type output-health}
-                          {:fx/type project-status}))})
+   :children [{:fx/type notice-status}
+              {:fx/type playing-status}
+              {:fx/type :region :h-box/hgrow :always}
+              {:fx/type frame-stats-status}
+              {:fx/type output-health}
+              {:fx/type project-status}]})
