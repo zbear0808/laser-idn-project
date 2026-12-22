@@ -74,10 +74,10 @@ So the tail is our threads waiting for a CPU, measured rather than inferred: in 
 
 **What the tail is made of: a few episodes, not a steady drizzle.**
 - At N=96, the sends that consumed ≥ 15 ms fall in 3-9 seconds of the 600. At N=64, in at most 1 second. At N=128 in 38-50 seconds. The top 5 seconds hold 58-81% of all ≥ 8 ms outliers at N=96. So p99.99 at N=96 (about 350 sends) is set by how many episodes a run happens to get, which is why reps differ.
-- The bad rep's episode (`e1-n96-r1`, 444.7-445.6 s into the window, 1,364 outliers in 2 s; `/tmp/episodes.py`-style reading of `e1-n96-r1.sched.tsv`):
+- The bad rep's episode (`e1-n96-r1`, about 445 s into the window for 0.6-0.9 s, 1,364 outliers in 2 s; `episodes.py out 20 e1-n96-r1`):
   - every one of the 96 pull threads was runnable and waiting, and the pull loops ran 8 cores' worth (all logical CPUs), against their usual 1.9;
   - the C2 compiler threads ran 0.5-2.8 cores in the following second, against ~0 before;
-  - no safepoint over 3 ms, no ZGC cycle within 0.8 s, foreign CPU normal.
+  - no safepoint over 3 ms, the last ZGC cycle ended 0.5 s before, foreign CPU normal.
   
   That looks like all 96 loops falling into slower code at once, a deoptimization then a recompile, but E1 had no deoptimization log, so it is **unverified**. The log is on from the screen onward (`-Xlog:deoptimization=debug`, async), and the probe now records from the clock's start, so its own code doesn't deoptimize at the window's start (it did, 34 traps in the first smoke).
 - A pool's bearing on that: in an episode the work exceeds the CPUs, so deadline order can't save every send, but K workers leave CPUs free for the compiler, and fewer runnable threads means a shorter run queue.
@@ -85,4 +85,4 @@ So the tail is our threads waiting for a CPU, measured rather than inferred: in 
 **Pilot SD for the rep count (§2a).**
 - Per-run p99.99 at N=96: 54.0, 9.4, 12.3, 8.7 ms. SD 22.1 ms; without the bad rep, 1.9 ms; a robust SD (1.4826 × MAD) is 2.7 ms.
 - A CI half-width ≤ 1.5 ms on the difference of two arms needs about 2 × (1.96 × SD / 1.5)² runs per arm: 26 at SD 2.7 and over 1,000 at SD 22. Both are over the cap, so **every long arm gets the cap, 8 runs**.
-- With 8 runs per arm, the plan's E2 + E3 long runs (sharing one baseline at N=96 and 128, E3 adding N=64) come to about 88 runs, ~17 h. That and E1, the screens and the lost first attempts are ~23 h of the 35 h budget, which leaves about one E4 or E5 block of 4 arms × 1-2 N, not E5's full 12.6 h.
+- With 8 runs per arm, the plan's E2 + E3 long runs (sharing one baseline at N=96 and 128, E3 adding N=64) come to about 104 runs, ~20 h. That and E1, the screens and the lost first attempts are ~26 h of the 35 h budget, which leaves ~9 h: one E4 or E5 block of 2-3 arms, not E5's full 12.6 h, unless the screen drops arms.
