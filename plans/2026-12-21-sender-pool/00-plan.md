@@ -1,6 +1,6 @@
 # Sender pool: fewer sender threads, run in deadline order (find out first)
 
-**Status:** Proposed (2026-12-21)   **Last verified against:** `083aa92a` (host), add-on `76e8135`
+**Status:** Approved for experiments (2026-12-21: E1-E5)   **Last verified against:** `083aa92a` (host), add-on `76e8135`
 **Depends on:** none   **Supersedes:** none   **Related findings:** gc-rerun `stall-research.md` option 5 and 5a, E1, E2, E5; tick-cost-review 06 F3 and D5; stress-200 03 #3; add-on `docs/reviews/2026-12-21-frame-gen-jitter/03-engine-permits.md`
 
 ## Start here
@@ -296,3 +296,12 @@ Replace or refactor (rule 12): **refactor in place.** The loops become turn fns 
   It blocks the add-on phase.
 
 Reply all ★, or name the ids you'd change.
+
+**Answered (the owner, 2026-12-21: "we can start experiments for #4"):**
+- **Q1:** (a) ★. ≥ 3 ms off median p99.99 consumed at N=96 with the CI excluding 0, or the knee +2 steps of 16; no harm at N=64.
+- **Q2:** (a) ★, Linux first; the M1 later, only for E1 and the winner.
+- **Q3:** (a) ★, a new `docs/reviews/2026-12-22-sender-pool/` in the add-on repo, copying the probe.
+- **Q4:** open, decided when E3-E5 report.
+- **Q5:** (a) ★, up to ~35 h of quiet Linux time.
+- **Q6:** open, decided when E3-E5 report.
+- **E2's stagger arm is dropped:** the herd check found the pull loops are not phase-locked (coincidence ratio 0.89-0.95 at N=64/96; `plans/2026-12-21-output-start/00-plan.md` §2a on branch `output-start/plan`).
