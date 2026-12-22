@@ -35,8 +35,12 @@ Call clj-async-profiler directly. `user` wraps only its web UI: `(profiler-ui 80
 
 ```clojure
 (require '[laser-show.profiling.frame-profiler :as fp])
-(fp/get-recent-stats 100)   ; Last 100 frames: average, min, max and p95 render times, and the IDN send times; nil before the first frame
+(fp/recent-stats (System/nanoTime))   ; the last second: the ticks' render, and each output driver's total a frame; nil before the first tick
+(fp/send-samples)                     ; each projector's last 1000 sends, raw
+(fp/tick-samples)                     ; the last 1000 ticks, raw
 ```
+
+The status bar shows the same numbers for every user, every 250 ms: **Render** (the show clock's whole tick, from its start to its publish) and **Outputs**, one total a frame for each output driver (IDN, LSPS, FB3, FB4, an add-on's). A send's total is the render of the tick it drew, plus the projector's **frame** on its streaming thread (compose, calibration, the safety zone), plus the **send**: the sanitizer and the driver's `:send-frame!`, which ends when the OS has the datagram or the TCP bytes, or when a USB bulk transfer has completed. The tooltip gives each part, how long the tick waited before its engine took it (not in the total), and a buffered driver's device queue (the pull step's `:lead-us`), which is most of the light's delay on FB3, FB4 and ILW. Neither the cable nor the DAC's own buffering is counted.
 
 ### JFR Profiling (timeline)
 
@@ -48,7 +52,7 @@ Open `.jfr` files with [JDK Mission Control](https://jdk.java.net/jmc/).
 
 ## Typical Workflow
 
-1. Use frame profiler to detect slow frames: `(fp/get-recent-stats 100)`
+1. Use the frame profiler to find slow frames: `(fp/recent-stats (System/nanoTime))`
 2. Use async-profiler to find hot code: `(prof/profile-for 30)`, then open the flamegraph
 3. Or use JFR for timeline correlation with GC/JIT events
 
