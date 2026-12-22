@@ -82,7 +82,7 @@
         (ui/assert-text! "#streaming-status-label" "Not streaming")))))
 
 (deftest ^:os-specific status-bar-labels-are-never-cut-off-test
-  (with-redefs [dev-config/dev-mode? (constantly true)]
+  (with-redefs [dev-config/dev-mode? (constantly false)]
     (app/start-test!)
     (ui/sync-fx!)
     (ui/set-size! (ui/main-window) 1200 800)
@@ -102,21 +102,32 @@
                                     :c {:state :streaming :fps 60.7}
                                     :d {:state :streaming :fps 60.4}
                                     :e {:state :error :kind :stuck :error "The output driver is not responding"}}}))))
-    (with-redefs [profiler/get-recent-stats (constantly {:avg-base-us 346 :avg-effects-us 0 :avg-total-us 346
-                                                         :p95-total-us 1043 :max-total-us 2221
-                                                         :avg-idn-us 597 :p95-idn-us 1483 :max-idn-us 10230})]
+    (with-redefs [profiler/recent-stats (constantly {:render {:avg-us 346.0 :p95-us 1043.0 :max-us 2221.0}
+                                                     :outputs [{:driver-id :idn :label "IDN" :projectors 4 :sends-per-s 240.0
+                                                                :total {:avg-us 943.0 :p95-us 2526.0 :max-us 12451.0}
+                                                                :render-us 346.0 :frame-us 300.0 :send-us 297.0
+                                                                :wait-us 150.0 :queued-us nil}
+                                                               {:driver-id :pangolin/fb3 :label "FB3" :projectors 1 :sends-per-s 61.0
+                                                                :total {:avg-us 3600.0 :p95-us 5200.0 :max-us 9000.0}
+                                                                :render-us 346.0 :frame-us 700.0 :send-us 2554.0
+                                                                :wait-us 8100.0 :queued-us 29400.0}]})]
       (show-clock/tick! (System/nanoTime)))
-    (ui/wait-for! #(= "  346µs" (ui/node-text "#status-frame-total")))
+    (ui/wait-for! #(= "0.3 ms (p95 1.0, max 2.2)" (ui/node-text "#status-frame-render")))
     (ui/wait-for! #(= "60.4–60.7 fps · 3 errors" (ui/node-text "#status-output-health")))
     (let [labels (ui/on-fx-thread
                   #(vec (filter (fn [n] (and (instance? Labeled n) (.isVisible ^Node n) (seq (.getText ^Labeled n))))
                                 (tree-seq (fn [n] (instance? Parent n))
                                           (fn [^Parent n] (seq (.getChildrenUnmodifiable n)))
                                           (ui/query "#status-bar")))))
-          summary (ui/query "#status-output-health")]
-      (is (<= 12 (count labels)) "Playing, the frame times and Output, each a label and a value")
-      (doseq [^Labeled l labels :when (not= summary l)]
+          summary (ui/query "#status-output-health")
+          outputs (ui/query "#status-frame-outputs")]
+      (is (<= 8 (count labels)) "Playing, the render, the outputs and Output, each a label and a value, for every user")
+      (doseq [^Labeled l labels :when (not (#{summary outputs} l))]
         (is (= (.getText l) (ui/shown-text l)) (str "\"" (.getText l) "\" isn't cut off")))
+      (testing "the outputs' times give way too, each driver's whole line in their tooltip"
+        (is (= "IDN 0.9 ms · FB3 3.6 ms +29 ms queued" (ui/node-text "#status-frame-outputs")))
+        (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled outputs) .getText)))
+                           "FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 0.3 + frame 0.7 + send 2.6")))
       (testing "the output summary gives way first, all of it in its tooltip"
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
                            "60.4–60.7 fps · 3 errors"))
