@@ -35,7 +35,7 @@
   {:jvm-opts ["-Djavafx.enablePreview=true"
               "-Djavafx.suppressPreviewWarning=true"
               "--enable-native-access=ALL-UNNAMED"
-              "-XX:+UseG1GC"
+              "-XX:+UseZGC"
               "-XX:+UseCompactObjectHeaders"
               ;; JIT optimization - compile hot methods earlier for faster warm-up
               "-XX:CompileThresholdScaling=0.1"]
