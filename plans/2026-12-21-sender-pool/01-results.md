@@ -104,7 +104,7 @@ Medians over the 10 runs (range in brackets):
 | per-engine wake-late p99.9 ms (median engine) | 1.42 | 0.76 | 0.99 | 1.71 | 1.42 |
 | show-clock tick p99 / max ms | 12.4 / 23.0 | 11.5 / 15.2 | 11.8 / 15.2 | 11.5 / 18.2 | 11.6 / 18.9 |
 | process cores | 2.86 | 2.81 | 2.81 | 3.00 | 3.17 |
-| engine cores (pull loops, or the carriers) | 1.95 | 1.94 | 1.94 | 2.06 (`s-vt4-n96-r1`) | |
+| engine cores (pull loops, or the carriers) | 1.95 | 1.94 | 1.94 | 2.09 | 2.26 |
 | OS threads | 237 | 237 | 237 | 148 | 151 |
 | engine nonvoluntary switches a second | 507 | 559 | 504 | 596 (4 carriers) | 1,230 (7 carriers) |
 | engine run-queue wait ms a second | 358 | 234 | 278 | 70 | 298 |
@@ -115,7 +115,7 @@ Per-run p99.99, sorted: base 8.2, 8.5, 8.6, 8.7, 9.2, 10.7, 10.7, 12.5, 13.6, 21
 
 **E3 (virtual threads): better on every tail measure at N=96; on to long runs.**
 - p99.99 down ~2.3 ms on the medians (7.6 and 7.9 against 10.0), the max down 3-5 ms, the send call's max halved, no gaps.
-- It costs CPU: +0.14 cores (vt4) and +0.31 (vt7) for the process, ~6% more in the engines themselves.
+- It costs CPU: +0.14 cores (vt4) and +0.31 (vt7) for the process; the engines' own CPU is 7% (vt4) and 16% (vt7) higher.
 - Virtual-thread parks wake on time: the median engine's wake-late p99.9 is 1.71 ms (vt4) and 1.42 (vt7) against 1.42 (base).
 - No pinning: a 60-s `vt4` run with JFR (`smoke2-vt4-n96.jfr`) had no `jdk.VirtualThreadPinned` event (default threshold 20 ms). The JVM showed 5 carrier threads at parallelism 4.
 - Long runs (`e3.plan`): base, vt4 and vt7 × N = 64, 96, 128 × 8 runs × 10 min, blocks of 9 runs with N rotated and the arms in a Williams order, started 23:50, ~13.7 h.
