@@ -1,6 +1,6 @@
 # Worst-case stalls on the buffered path: where they come from, and what could cut them
 
-**Status:** Research, read-only (2026-12-21). Nothing was changed or committed. **Code:** host master `e177082f`, which differs from `9deaf82d`, the build the benchmarks ran, only by boxed-math fixes on the send path. Add-on `3f21e2c`. Line numbers are at those commits.
+**Status:** Reference (2026-12-21): read-only research. **Code:** host master `e177082f`, which differs from `9deaf82d`, the build the benchmarks ran, only by boxed-math fixes on the send path. Add-on `3f21e2c`. Line numbers are at those commits.
 
 **Data:**
 - Linux (`pop-os`, i7-7700HQ 4C/8T, kernel 7.0.11, JDK 25.0.5.1): GC and safepoint logs and the pull probe's EDN in `~/bench/ab-wc/{before,after}-r{1,2}/pull/`, `~/bench/ab-samples/`, `~/bench/zgc-tune/` (6 runs finished by 14:00) and `~/bench/gc-rerun/.local/jvm-flags/linux/gc/`. I only read them, with grep and awk over ssh.
