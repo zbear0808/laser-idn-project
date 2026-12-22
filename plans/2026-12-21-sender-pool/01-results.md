@@ -86,3 +86,38 @@ So the tail is our threads waiting for a CPU, measured rather than inferred: in 
 - Per-run p99.99 at N=96: 54.0, 9.4, 12.3, 8.7 ms. SD 22.1 ms; without the bad rep, 1.9 ms; a robust SD (1.4826 × MAD) is 2.7 ms.
 - A CI half-width ≤ 1.5 ms on the difference of two arms needs about 2 × (1.96 × SD / 1.5)² runs per arm: 26 at SD 2.7 and over 1,000 at SD 22. Both are over the cap, so **every long arm gets the cap, 8 runs**.
 - With 8 runs per arm, the plan's E2 + E3 long runs (sharing one baseline at N=96 and 128, E3 adding N=64) come to about 104 runs, ~20 h. That and E1, the screens and the lost first attempts are ~26 h of the 35 h budget, which leaves ~9 h: one E4 or E5 block of 2-3 arms, not E5's full 12.6 h, unless the screen drops arms.
+
+## Screen: E2 (permits) and E3 (virtual threads), 10 interleaved 60-s runs each at N=96
+
+**Runs:** `s-{base,p4,p7,vt4,vt7}-n96-r{1..10}`, lead 20, 60 s after a 30 s warm-up, the 5 arms rotated per block and every other block reversed (`screen.plan`), 21:58-23:44. One run (`s-p7-n96-r9`) was redone for foreign CPU; the other 49 passed the gate (foreign 0.38-0.42 mean, ≤ 0.52 in the worst 10 s). Arms:
+- `p4`, `p7`: `BENCH_PERMITS` 4 and 7, a fair semaphore around each engine's frame build and, separately, its send (E2);
+- `vt4`, `vt7`: `BENCH_VT=1`, every `output-streaming-*` engine on a virtual thread, with `-Djdk.virtualThreadScheduler.parallelism` 4 and 7 (E3). `fb4-io` stays on platform threads.
+
+Medians over the 10 runs (range in brackets):
+
+| | base | p4 | p7 | vt4 | vt7 |
+|---|---|---|---|---|---|
+| consumed p99.99 ms | 9.96 (8.2-21.9) | 39.6 (26.8-52.2) | 32.5 (16.3-52.3) | **7.63** (5.9-9.5) | **7.87** (5.4-13.1) |
+| consumed max ms | 16.3 | 42.5 | 34.8 | 10.8 | 12.9 |
+| gaps a minute | 0 (0-45) | 1,100 (354-1,484) | 510 (0-882) | 0 (0-1) | 0 (0-1) |
+| send-call p99 / max ms | 0.43 / 11.1 | 3.21 / 22.9 | 1.08 / 19.9 | 0.32 / 5.0 | 0.36 / 7.6 |
+| per-engine wake-late p99.9 ms (median engine) | 1.42 | 0.76 | 0.99 | 1.71 | 1.42 |
+| show-clock tick p99 / max ms | 12.4 / 23.0 | 11.5 / 15.2 | 11.8 / 15.2 | 11.5 / 18.2 | 11.6 / 18.9 |
+| process cores | 2.86 | 2.81 | 2.81 | 3.00 | 3.17 |
+| engine cores (pull loops, or the carriers) | 1.95 | 1.94 | 1.94 | 2.06 (`s-vt4-n96-r1`) | |
+| OS threads | 237 | 237 | 237 | 148 | 151 |
+| engine nonvoluntary switches a second | 507 | 559 | 504 | 596 (4 carriers) | 1,230 (7 carriers) |
+| engine run-queue wait ms a second | 358 | 234 | 278 | 70 | 298 |
+
+Per-run p99.99, sorted: base 8.2, 8.5, 8.6, 8.7, 9.2, 10.7, 10.7, 12.5, 13.6, 21.9; vt4 5.9, 6.9, 6.9, 7.0, 7.2, 8.1, 8.2, 9.1, 9.3, 9.5; vt7 5.4, 5.5, 6.6, 6.9, 7.6, 8.1, 8.4, 9.7, 10.7, 13.1.
+
+**E2 (permits): a loss, as the old A/B found; dropped at the screen.** Both permit counts are 3-4× worse on p99.99 and turn 0 gaps a minute into 500-1,100, though they do shield the show clock (tick max 15 against 23 ms). The semaphore makes the sends queue: a send now waits for a permit behind everyone else's, and the permit sits idle until its parked thread is scheduled. By §2b that kills nothing: a loss moves on to E3. No long runs.
+
+**E3 (virtual threads): better on every tail measure at N=96; on to long runs.**
+- p99.99 down ~2.3 ms on the medians (7.6 and 7.9 against 10.0), the max down 3-5 ms, the send call's max halved, no gaps.
+- It costs CPU: +0.14 cores (vt4) and +0.31 (vt7) for the process, ~6% more in the engines themselves.
+- Virtual-thread parks wake on time: the median engine's wake-late p99.9 is 1.71 ms (vt4) and 1.42 (vt7) against 1.42 (base).
+- No pinning: a 60-s `vt4` run with JFR (`smoke2-vt4-n96.jfr`) had no `jdk.VirtualThreadPinned` event (default threshold 20 ms). The JVM showed 5 carrier threads at parallelism 4.
+- Long runs (`e3.plan`): base, vt4 and vt7 × N = 64, 96, 128 × 8 runs × 10 min, blocks of 9 runs with N rotated and the arms in a Williams order, started 23:50, ~13.7 h.
+
+**What the screen can't say:** a 60-s run catches 0-1 episodes (E1), so the screen speaks for the steady part of the tail. The long runs decide.
