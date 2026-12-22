@@ -142,10 +142,10 @@
 
 (defn- tracking-start!
   [world start!]
-  (fn [engine]
+  (fn [engine open-after-ms]
     (when (some (fn [{e :engine}] (and (= (:id e) (:id engine)) (se/running? e))) @(:engines world))
       (problem! world (str "one engine each: " (:id engine) " started while another of it runs")))
-    (let [started (start! engine)]
+    (let [started (start! engine open-after-ms)]
       (swap! (:engines world) conj {:engine engine :thread @(:thread engine)})
       started)))
 

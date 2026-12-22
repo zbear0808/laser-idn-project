@@ -1208,3 +1208,26 @@
             (show-time/reset-runtime!))))
       (is (= #{0} @provider-args) "provider called with no request")
       (is (= #{:open :send :close} (set (map first @(:calls rec))))))))
+
+(deftest open-waits-for-its-slot-test
+  (let [opened (promise)
+        rec (rd/recording-driver {:id :test/slotted :on-open (fn [_ _ _] (deliver opened (System/nanoTime)))})
+        engine (se/create-driver-engine (:driver rec) {} (constantly []) :id :slotted)
+        t0 (System/nanoTime)]
+    (se/start! engine 200)
+    (try
+      (let [at (deref opened 3000 nil)]
+        (is at "the driver opened")
+        (is (<= 200 (/ (- (long at) t0) 1e6)) "no sooner than its slot"))
+      (finally (se/stop-all! [engine])))))
+
+(deftest stop-during-the-slot-calls-no-driver-test
+  (let [rec (rd/recording-driver {:id :test/slotted})
+        engine (se/create-driver-engine (:driver rec) {} (constantly []) :id :slotted)]
+    (se/start! engine 5000)
+    (Thread/sleep 100)
+    (let [t0 (System/nanoTime)]
+      (se/stop-all! [engine])
+      (is (< (/ (- (System/nanoTime) t0) 1e6) 200) "the stop ends the wait at once"))
+    (is (= [] @(:calls rec)) "no :open, :send-frame! or :close!")
+    (is (not (se/running? engine)))))
