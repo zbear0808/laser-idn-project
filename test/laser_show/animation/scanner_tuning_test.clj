@@ -5,6 +5,7 @@
    SCANNER_FUZZ_SEEDS=<n> seeds 1 to n; a failure prints its seed and its
    frame, shrunk."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.scanner-tuning :as st]
@@ -57,11 +58,11 @@
         "holds and the shift at most 64 points; jump time uncapped")))
 
 (defn- preset-frames []
-  (keep #(let [f (presets/generate-frame (:id %) {})] (when (seq f) [(:id %) f])) presets/all-presets))
+  (keep #(let [f (frame/->vectors (presets/generate-frame (:id %) {}))] (when (seq f) [(:id %) f])) presets/all-presets))
 
 (defn- ilda-frames [file-name]
   (let [data (ilda-support/fixture-bytes file-name)]
-    (mapv #(ilda/decode-frame data %) (:frames (ilda/index data)))))
+    (mapv #(frame/->vectors (ilda/decode-frame data %)) (:frames (ilda/index data)))))
 
 (def ^:private ilda-names ["TEST_30K.ILD" "TEST_12K.ILD" "GHOST.ild" "laser-dac-test.ild"])
 
@@ -312,3 +313,14 @@
 
 (deftest colour-shift-loses-no-light-test
   (holds! :t8))
+
+(deftest a-frame-tunes-as-its-vectors-test
+  (let [s (st/settings {:color-shift-us 30 :corner-us 60 :line-end-us 50 :jump-hold-us 50 :jump-us 500})]
+    (doseq [[id v] (preset-frames)
+            :let [f (frame/from-vectors v)
+                  out (st/tune f s 30000)]]
+      (is (frame/frame? out) (str id))
+      (is (= (frame/->vectors (frame/from-vectors (st/tune v s 30000))) (frame/->vectors out)) (str id))
+      (is (= (st/added v s 30000) (st/added f s 30000)) (str id)))
+    (let [dark (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])]
+      (is (identical? dark (st/tune dark s 30000)) "nothing lit: the Frame itself"))))

@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.presets :as presets]
@@ -120,7 +121,7 @@
     (let [cues (two-cues)
           {:keys [points]} (frame-service/preview-data cues)
           [a b] (map #(frames/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
-      (is (vector? points))
+      (is (= (frame/frame? a) (frame/frame? points)) "the cues' frames' kind")
       (is (= (frames/concatenate-frames [a b]) points))))
   (testing "one join over every cue's zones is each cue's join, joined: a cue of two zones, one empty, one of nothing"
     (let [[c1 c2] (two-cues)
@@ -210,7 +211,7 @@
                                      cue (cond-> {:accumulated-beats 9.0 :effective-beats 9.0 :phase-offset 0.0
                                                   :accumulated-ms 4500.0 :time-ms 4500.0 :bpm 120.0}
                                            pulses (assoc :pulses pulses))))
-                        xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame))]
+                        xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame)))]
                     (- (apply max xs) (apply min xs))))
           hit (fn [beats] {:hit {:count 1 :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}})
           rest-width (width nil)]
@@ -291,7 +292,7 @@
                          frame (get (frame-service/generate-frames-by-zone
                                      cue (cue-timing/get-cue-timing-context t 120.0))
                                     :all)
-                         xs (map first (remove #(every? zero? (subvec % 2 5)) frame))]
+                         xs (map first (remove #(every? zero? (subvec % 2 5)) (frame/->vectors frame)))]
                      (- (apply max xs) (apply min xs))))]
     (is (< (Math/abs (- 1.0 (width-at 0))) 0.01) "at the start the sawtooth is at 1")
     (is (< (Math/abs (- 0.5 (width-at 1000))) 0.01) "2 beats into 4: half")
@@ -303,7 +304,7 @@
 (def ^:private grid-ctx
   {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000 :bpm 120.0})
 
-(defn- square [x] [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]])
+(defn- square [x] (frame/from-vectors [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]]))
 
 (defn- counting-chains
   [f]
@@ -320,10 +321,11 @@
         group {:items [{:id :g :type :group :items [item] :effects (:effects grid-scale)}]}
         render #(get (frame-service/generate-frames-by-zone %1 test-timing-ctx
                                                             {:global-effects %2 :global-ctx grid-ctx}) :all)]
-    (with-redefs [presets/generate-frame (constantly point)]
-      (is (= point (render plain grid-scale)) "the global transform sees x=1.5 from the item")
-      (is (= point (render group nil)) "the parent group's transform sees x=1.5 from its child")
-      (is (= 1.0 (ffirst (render plain nil))) "without another transform the finished picture is still bounded"))))
+    (with-redefs [presets/generate-frame (constantly (frame/from-vectors point))]
+      (is (= point (frame/->vectors (render plain grid-scale))) "the global transform sees x=1.5 from the item")
+      (is (= point (frame/->vectors (render group nil))) "the parent group's transform sees x=1.5 from its child")
+      (is (= [[1.0 0.0 1.0 0.0 0.0]] (frame/->vectors (render plain nil)))
+          "without another transform the finished picture is still bounded"))))
 
 (deftest global-effects-run-once-per-distinct-frame-test
   (let [shared (square 0.0)
@@ -356,7 +358,7 @@
 
 (deftest distinct-frames-are-not-shared-test
   (let [a (square 0.0)
-        b (into [] (square 0.0))
+        b (square 0.0)
         [out calls] (counting-chains #(frame-service/apply-global-effects-once {:auto/left a :auto/right b} grid-scale grid-ctx))]
     (is (= a b))
     (is (= 2 calls) "equal frames that aren't one object are two pictures: no value hashing")
@@ -552,7 +554,7 @@
                             :p2 {:name "Laser B" :host "10.0.0.2" :zone-groups [] :enabled? false}}}
         routing (rig/routing (rig/routing-inputs state))
         a (square 0.0)
-        heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+        heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
         cues [{:cell [0 0] :zone-frames {:auto/left a :auto/right heavy}}]
         {:keys [projector-frames]} (frame-service/preview-data cues (frame-service/laser-frames cues routing))
         frame (get projector-frames :p1)]
@@ -881,7 +883,7 @@
     (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
         "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))
 
-(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
+(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame))))
 
 (deftest show-look-runs-between-the-zone-stage-and-the-grid-test
   (testing "the cue's Reroute moves its picture, then the show's look (a translate) runs, then the grid's Scale"
@@ -1001,6 +1003,13 @@
   (let [expected (edn/read-string (slurp replay-frames-golden-file))
         got (replay-show-frames)]
     (is (= (sort (keys expected)) (keys got)) "every quarter beat from 0 to 16")
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
+(deftest replay-show-frames-golden-from-packed-presets-test
+  (let [expected (edn/read-string (slurp replay-frames-golden-file))
+        got (rig-shows/with-packed-presets replay-show-frames)]
+    (is (= (sort (keys expected)) (keys got)))
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 
@@ -1135,6 +1144,12 @@
   (let [expected (edn/read-string (slurp automated-frames-golden-file))
         got (recorded-show-automated-frames)]
     (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
+(deftest recorded-show-automated-frames-golden-from-packed-presets-test
+  (let [expected (edn/read-string (slurp automated-frames-golden-file))
+        got (rig-shows/with-packed-presets recorded-show-automated-frames)]
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 

@@ -4,6 +4,7 @@
    stopped run's late call reports nothing for the next. Through the real
    registry and streaming loop, with a held recording driver and a fake clock."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
@@ -129,7 +130,7 @@
                       (not (identical? before (:last-ok (observation id))))
                       (= :returned (:knowledge (observation id)))))))
 
-(defn- lit [y] [[0.0 y 0.0 0.0 0.0] [0.5 y 1.0 1.0 1.0]])
+(defn- lit [y] (frame/from-vectors [[0.0 y 0.0 0.0 0.0] [0.5 y 1.0 1.0 1.0]]))
 
 (deftest success-publishes-the-sanitized-argument-test
   (let [{:keys [rec frame pulse!] :as p} (lane :p)
@@ -137,7 +138,7 @@
         release (gate)]
     (with-lanes [p]
       (fn []
-        (reset! frame [[0 0 1 0 0] [##NaN 0 1 0 0] [0.5 0 1 0 0]])
+        (reset! frame (frame/from-vectors [[0 0 1 0 0] [##NaN 0 1 0 0] [0.5 0 1 0 0]]))
         (script! p {:entered entered :gate release})
         (output-runtime/submit-sync! {:p (projector :p)})
         (is (opened! :p))
@@ -152,8 +153,8 @@
         (deliver release true)
         (is (eventually #(= :returned (:knowledge (observation :p)))))
         (let [{passed :frame :keys [at-ns source]} (:last-ok (observation :p))]
-          (is (identical? (first @(:frames rec)) passed) "the very vector the driver was passed")
-          (is (= [[0 0 0.0 0.0 0.0] [0 0 1 0 0] [0.5 0 1 0 0]] passed)
+          (is (identical? (first @(:frames rec)) passed) "the very frame the driver was passed")
+          (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 0.0 0.0] [0.5 0.0 1.0 0.0 0.0]] (frame/->vectors passed))
               "sanitized: the NaN point dropped, a dark copy of the lit first point in front")
           (is (= 25000000 at-ns) "stamped when the call returned, on the observation clock")
           (is (= :normal source))

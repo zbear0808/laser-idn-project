@@ -7,7 +7,12 @@
   (:require [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
             [laser-show.common.util :as u]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig])
+  (:import [java.util Arrays]
+           [laser_show.animation.frame Frame]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn- ref-order [ref]
   (if (keyword? ref)
@@ -78,7 +83,7 @@
   [zone-frames routing pid]
   (->> zone-frames
        (keep (fn [[k f]]
-               (when (seq f)
+               (when (frame/any-points? f)
                  (let [entries (u/mapcatv #(rig/resolve-ref-for routing % pid) (rig/key-refs k))]
                    (when (seq entries)
                      {:keys [k]
@@ -98,7 +103,7 @@
    (:outputs routing); lasers nothing reaches are absent."
   [zone-frames routing]
   (let [refs (:refs routing)
-        ordered (in-key-order key (filter #(seq (val %)) zone-frames))]
+        ordered (in-key-order key (filter #(frame/any-points? (val %)) zone-frames))]
     (persistent!
      (reduce (fn [acc [k f]]
                (let [ks (rig/key-refs k)
@@ -195,26 +200,27 @@
    frame's points and 2 per join (frames/concatenate-frames' blanking jump)."
   [plan]
   (let [buckets [(:L plan) (:whole plan) (:R plan)]
-        n (transduce (map count) + 0 buckets)]
+        n (long (transduce (map count) + 0 buckets))]
     (if (zero? n)
       0
-      (+ (transduce (comp cat (map count)) + 0 buckets) (* 2 (dec n))))))
+      (+ (long (transduce (comp cat (map count)) + 0 buckets)) (* 2 (dec n))))))
+
+(defn- fit-packed
+  [^Frame frame ^double cx ^double cy ^double s]
+  (let [n (.-n frame)
+        a (Arrays/copyOf ^doubles (.-a frame) (int (* 5 n)))]
+    (frame/do-points [_ at 0 n]
+      (aset a at (+ cx (* s (aget a at))))
+      (aset a (inc at) (+ cy (* s (aget a (inc at))))))
+    (frame/of-doubles a n)))
 
 (defn fit-region
-  "frame fitted into a half, [cx cy s]: each point (x, y) moves to
-   (cx + s·x, cy + s·y), its colour unchanged."
+  "frame, a Frame or [], fitted into a half, [cx cy s]: each point (x, y)
+   moves to (cx + s·x, cy + s·y), its colour unchanged, in a new Frame."
   [frame [cx cy s]]
-  (let [cx (double cx) cy (double cy) s (double s)
-        n (frame/n frame)]
-    (loop [i 0 out (transient [])]
-      (if (< i n)
-        (let [x (+ cx (* s (frame/x frame i)))
-              y (+ cy (* s (frame/y frame i)))
-              p (frame/point frame i)]
-          (recur (inc i) (conj! out (if (== 5 (count p))
-                                      [x y (nth p 2) (nth p 3) (nth p 4)]
-                                      (assoc p 0 x 1 y)))))
-        (persistent! out)))))
+  (if (frame/any-points? frame)
+    (fit-packed frame (double cx) (double cy) (double s))
+    frame))
 
 (defn- pieces
   [plan fits]
@@ -267,8 +273,8 @@
                                  (and halves? (= :both (region-of regions))) 2
                                  :else 1))))]
     (reduce (fn [best [id by-key]]
-              (let [points (reduce-kv (fn [n k p] (+ n (* (long (times k)) (long p)))) 0 by-key)]
-                (if (and (pos? points) (or (nil? best) (> points (:points best))))
+              (let [points (long (reduce-kv (fn [^long n k p] (+ n (* (long (times k)) (long p)))) 0 by-key))]
+                (if (and (pos? points) (or (nil? best) (> points (long (:points best)))))
                   {:id id :points points}
                   best)))
             nil
@@ -288,13 +294,13 @@
   [routing by-pid]
   (->> (:outputs routing)
        (keep (fn [[pid {:keys [index scan-rate fit decimate-budget] :as out}]]
-               (let [own (if-let [ps (get by-pid pid)]
-                           (drawn-points ps out)
-                           0)
+               (let [own (long (if-let [ps (get by-pid pid)]
+                                 (drawn-points ps out)
+                                 0))
                      decimated? (and decimate-budget (< (long decimate-budget) own))
                      points (if decimated? (long decimate-budget) own)
                      fps (when (pos? points) (/ (double scan-rate) points))]
-                 (when (and fps (< fps (double (:min-fps fit))))
+                 (when (and fps (< (double fps) (double (:min-fps fit))))
                    (let [settings (when decimated? (decimate-settings out))]
                      (cond-> {:projector pid :points points :fps fps :min-fps (:min-fps fit)
                               :scan-rate scan-rate :index index}

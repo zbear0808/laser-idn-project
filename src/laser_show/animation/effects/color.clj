@@ -3,7 +3,9 @@
    it is (but Color Filter) and clamp the new colour to 0..1."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.colors :as colors]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t])
   (:import [laser_show.animation.kernel PointKernel]))
 
@@ -15,7 +17,7 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (k/dark? a base)
+          (when-not (frame/dark-at? a base)
             (let [degrees (effects/at get-degrees (aget a base) (aget a (inc base)) idx)
                   s (colors/hsv-saturation r g b)
                   v (colors/hsv-value r g b)
@@ -40,7 +42,7 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (k/dark? a base)
+          (when-not (frame/dark-at? a base)
             (let [amount (effects/at get-amount (aget a base) (aget a (inc base)) idx)
                   h (colors/hsv-hue r g b)
                   v (colors/hsv-value r g b)
@@ -64,7 +66,7 @@
         get-g-mult (effects/make-param-resolver :g-mult params time-ms bpm ctx)
         get-b-mult (effects/make-param-resolver :b-mult params time-ms bpm ctx)]
     (if (and (effects/constant-one? get-r-mult) (effects/constant-one? get-g-mult) (effects/constant-one? get-b-mult))
-      effects/clamp-rgb-kernel
+      kr/clamp-rgb-kernel
       (reify PointKernel
         (run [_ a base idx]
           (let [x (aget a base) y (aget a (inc base))
@@ -93,7 +95,7 @@
               _h (colors/hsv-hue r g b)
               s (colors/hsv-saturation r g b)
               v (colors/hsv-value r g b)]
-          (when (and (pos? v) (not (k/dark? a base)))
+          (when (and (pos? v) (not (frame/dark-at? a base)))
             (let [hue (effects/at get-hue (aget a base) (aget a (inc base)) idx)]
               (k/set-rgb! a base
                           (colors/hsv-channel hue s v 0)
@@ -116,7 +118,7 @@
         get-blue (effects/make-param-resolver :blue params time-ms bpm ctx)]
     (reify PointKernel
       (run [_ a base idx]
-        (when-not (k/dark? a base)
+        (when-not (frame/dark-at? a base)
           (let [x (aget a base) y (aget a (inc base))
                 red (effects/at get-red x y idx)
                 green (effects/at get-green x y idx)
@@ -140,7 +142,7 @@
     (reify PointKernel
       (run [_ a base idx]
         (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-          (when-not (k/dark? a base)
+          (when-not (frame/dark-at? a base)
             (let [degrees (effects/at get-degrees (aget a base) (aget a (inc base)) idx)]
               (colors/let-oklab [[L la lb] [r g b]]
                 (colors/let-oklch [[C h] [la lb]]

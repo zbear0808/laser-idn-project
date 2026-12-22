@@ -6,6 +6,7 @@
    One seed: CHAIN_CACHE_FUZZ_SEED=<n>; 1 to n: CHAIN_CACHE_FUZZ_SEEDS=<n>."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.walk :as walk])
@@ -190,7 +191,7 @@
   (if (instance? Double v) (Double/doubleToLongBits v) [(class v) v]))
 
 (defn- digest [frames]
-  (update-vals frames (fn [by-zone] (update-vals by-zone (fn [f] (mapv #(mapv bits %) f))))))
+  (update-vals frames (fn [by-zone] (update-vals by-zone (fn [f] [(frame/frame? f) (mapv #(mapv bits %) (frame/->vectors f))])))))
 
 (defn- places [frames]
   (for [[cell by-zone] frames [zone f] by-zone] [[cell zone] f]))

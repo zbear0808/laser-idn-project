@@ -4,6 +4,9 @@
    both; standard-config is ISP-DB25's 8-bit colour, 16-bit XY."
   (:require [laser-show.animation.types :as t]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const BIT_DEPTH_8 8)
 (def ^:const BIT_DEPTH_16 16)
 
@@ -36,19 +39,19 @@
 
 (defn bytes-per-color
   "Get the number of bytes per color channel for the given config."
-  [{:keys [color-bit-depth]}]
+  ^long [{:keys [color-bit-depth]}]
   (if (= color-bit-depth BIT_DEPTH_16) 2 1))
 
 (defn bytes-per-xy
   "Get the number of bytes per XY coordinate for the given config."
-  [{:keys [xy-bit-depth]}]
+  ^long [{:keys [xy-bit-depth]}]
   (if (= xy-bit-depth BIT_DEPTH_16) 2 1))
 
 (defn bytes-per-sample
   "Bytes per sample for config: X + Y + R + G + B, each 1 or 2 bytes, padded
    to an even count so the tag array keeps 32-bit alignment (IDN-Stream
    §3.4.2)."
-  [config]
+  ^long [config]
   (let [raw (+ (* 2 (bytes-per-xy config))
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))

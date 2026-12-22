@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -72,7 +73,7 @@
 
 (defn- b-check-cut!
   [world id frame]
-  (when (and (= :b id) (= B_MAX_POINTS (count frame)) (b-lit? (peek frame)))
+  (when (and (= :b id) (= B_MAX_POINTS (count frame)) (b-lit? (frame/point frame (dec B_MAX_POINTS))))
     (problem! world (str "inv 8: :b was sent " B_MAX_POINTS " points ending lit: its frames are longer than its limit,"
                          " so this one was cut, and a cut ends dark (C-12)"))))
 
@@ -120,7 +121,7 @@
                           :send-frame! (fn [session frame ctx]
                                          (b-check-cut! world id frame)
                                          (let [result (send-frame! session frame ctx)]
-                                           (when (some b-lit? frame)
+                                           (when (some b-lit? (frame/->vectors frame))
                                              (swap! lit-at assoc (:session (meta session)) (System/nanoTime)))
                                            result))
                           :close! (fn [session]
@@ -207,7 +208,7 @@
      :clock? (.nextBoolean r)}))
 
 (def ^:private b-lit-line
-  (mapv (fn [i] [(- (/ i 49.0) 0.5) 0.0 1.0 1.0 1.0]) (range 50)))
+  (frame/from-vectors (map (fn [i] [(- (/ i 49.0) 0.5) 0.0 1.0 1.0 1.0]) (range 50))))
 
 (defn- b-lit-tick
   [cache]

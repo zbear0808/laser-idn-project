@@ -6,8 +6,10 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.idn.output-config :as output-config])
-  (:import [clojure.lang IFn$OOLO]
-           [java.nio ByteBuffer ByteOrder]))
+  (:import [java.nio ByteBuffer ByteOrder]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const IDN_PORT
   "The UDP port IDN-Hello and IDN-Stream use."
@@ -30,7 +32,7 @@
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
 (defn- color-tag
-  [wavelength-nm]
+  [^long wavelength-nm]
   (bit-or 0x5000 (bit-and wavelength-nm 0x3FF)))
 
 ;; IDN-Stream §3.4.10: the ISP-DB25 wavelengths, in nm
@@ -104,39 +106,39 @@
         scwc (quot (count padded-tags) 2)]
     [scwc padded-tags]))
 
-(def channel-message-header-size
+(def ^:const channel-message-header-size
   "Size of channel message header (without configuration)"
   8)
 
-(def channel-config-header-size
+(def ^:const channel-config-header-size
   "Size of channel configuration header"
   4)
 
 (defn- service-config-size
-  [tags]
+  ^long [tags]
   (* 2 (count tags)))
 
-(def frame-chunk-header-size
+(def ^:const frame-chunk-header-size
   "Size of frame samples data chunk header"
   4)
 
 (defn packet-size-with-config
   "Calculate total IDN message size with channel configuration"
-  [point-count tags output-config]
+  ^long [point-count tags output-config]
   (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
     (+ channel-message-header-size
        channel-config-header-size
        (service-config-size tags)
        frame-chunk-header-size
-       (* bytes-per-pt point-count))))
+       (* bytes-per-pt (long point-count)))))
 
 (defn packet-size-without-config
   "Calculate total IDN message size without channel configuration"
-  [point-count output-config]
+  ^long [point-count output-config]
   (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
     (+ channel-message-header-size
        frame-chunk-header-size
-       (* bytes-per-pt point-count))))
+       (* bytes-per-pt (long point-count)))))
 
 (def ^:const MAX_PACKET_SIZE
   "Maximum IDN message size for buffer pre-allocation (spec limit 0xFF00)."
@@ -167,12 +169,12 @@
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
   (let [channel-msg-bit 0x80
         cclf-bit (if has-config? 0x40 0x00)
-        cnl-byte (bit-or channel-msg-bit cclf-bit (bit-and channel-id 0x3F))]
+        cnl-byte (bit-or channel-msg-bit cclf-bit (bit-and (long channel-id) 0x3F))]
     (.putShort buf (unchecked-short total-size))
     (.put buf (unchecked-byte cnl-byte))
     (.put buf (unchecked-byte chunk-type))
     ;; IDN-Stream §2.1: the timestamp is 32-bit unsigned
-    (.putInt buf (unchecked-int (bit-and timestamp 0xFFFFFFFF)))))
+    (.putInt buf (unchecked-int (bit-and (long timestamp) 0xFFFFFFFF)))))
 
 (defn- write-channel-config-header!
   [^ByteBuffer buf scwc flags service-id service-mode]
@@ -187,7 +189,7 @@
     (.putShort buf (short tag))))
 
 (defn- write-frame-chunk-header!
-  [^ByteBuffer buf flags duration-us]
+  [^ByteBuffer buf flags ^long duration-us]
   (.put buf (unchecked-byte flags))
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 16) 0xFF)))
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
@@ -201,21 +203,24 @@
         color-put (if (= color 16)
                     (fn [v] `(.putShort ~'buf (unchecked-short (output-config/color->16 ~v))))
                     (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
-        pad? (odd? (+ (* 2 (quot xy 8)) (* 3 (quot color 8))))]
-    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame ~(with-meta 'i {:tag 'long})]
-       (let [~(with-meta 'p {:tag 'clojure.lang.Indexed}) (frame/indexed-at ~'frame ~'i)]
-         ~(xy-put `(double (.nth ~'p (int 0))))
-         ~(xy-put `(double (.nth ~'p (int 1))))
-         ~(color-put `(double (.nth ~'p (int 2))))
-         ~(color-put `(double (.nth ~'p (int 3))))
-         ~(color-put `(double (.nth ~'p (int 4))))
-         ~@(when pad? [`(.put ~'buf (byte 0))])
-         ~'buf))))
+        pad? (odd? (+ (* 2 (quot (long xy) 8)) (* 3 (quot (long color) 8))))]
+    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame]
+       (let [n# (frame/n ~'frame)]
+         (when (pos? n#)
+           (let [~(with-meta 'a {:tag 'doubles}) (.-a ~(with-meta 'frame {:tag 'laser_show.animation.frame.Frame}))]
+             (frame/do-points [~'_ ~'at 0 n#]
+               ~(xy-put `(aget ~'a ~'at))
+               ~(xy-put `(aget ~'a (+ ~'at 1)))
+               ~(color-put `(aget ~'a (+ ~'at 2)))
+               ~(color-put `(aget ~'a (+ ~'at 3)))
+               ~(color-put `(aget ~'a (+ ~'at 4)))
+               ~@(when pad? [`(.put ~'buf (byte 0))])))))
+       ~'buf)))
 
 (defn point-writer
-  "The fn [buf frame ^long i] -> buf that puts point i's sample for
-   output-config, padded to bytes-per-sample: 16 bits for a depth of 16, 8
-   for any other. Its i is a primitive long: write-message! calls it as one."
+  "The fn [buf frame] -> buf that puts each sample of frame (a Frame or [])
+   for output-config, in order, each padded to bytes-per-sample: 16 bits for
+   a depth of 16, 8 for any other."
   [{:keys [color-bit-depth xy-bit-depth]}]
   (if (= xy-bit-depth output-config/BIT_DEPTH_16)
     (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 16 16) (writer 16 8))
@@ -266,16 +271,16 @@
     (if (<= point-count max-points)
       frame
       (let [now (System/currentTimeMillis)
-            last-ms @last-truncation-warn-ms]
+            last-ms (long @last-truncation-warn-ms)]
         (when (and (>= (- now last-ms) 5000)
                    (compare-and-set! last-truncation-warn-ms last-ms now))
           (log/warn "Frame exceeds IDN message size limit (0xFF00). Truncating from"
                     point-count "to" max-points "points."))
-        (subvec (vec frame) 0 max-points)))))
+        (frame/take frame max-points)))))
 
 (defn write-message!
-  "Clear buf and write frame's IDN-Stream message from offset as enc lays it
-   out, with the channel configuration (close? its close flag) when
+  "Clear buf and write frame's (a Frame or []) IDN-Stream message from offset as
+   enc lays it out, with the channel configuration (close? its close flag) when
    include-config?; buf's position ends after it, points past one message cut."
   [^ByteBuffer buf ^Encoder enc frame offset timestamp-us duration-us include-config? close? single-scan?]
   (let [points (limit-points frame (max-samples enc include-config?))
@@ -291,12 +296,7 @@
                                     (.-service-id enc) (.-service-mode enc))
       (write-service-config-tags! buf (.-padded-tags enc)))
     (write-frame-chunk-header! buf chunk-flags duration-us)
-    (let [^IFn$OOLO write (.-write-point enc)
-          n (frame/n points)]
-      (loop [i 0]
-        (when (< i n)
-          (.invokePrim write buf points i)
-          (recur (inc i)))))
+    ((.-write-point enc) buf points)
     buf))
 
 (defn- message-bytes
@@ -307,9 +307,9 @@
     result))
 
 (defn frame->packet-with-config
-  "The IDN-Stream message bytes for frame with its channel configuration;
-   buf is cleared and written, points past one message cut. channel-id 0-63,
-   times in µs. Options: :service-id :service-mode :output-config :close? :single-scan?"
+  "For tests and the REPL: the IDN-Stream message bytes, with its configuration,
+   for frame (a Frame, or [x y r g b] vectors it packs with frame/from-vectors)
+   into buf, cut to one message. Options: :service-id :service-mode :output-config :close? :single-scan?"
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [service-id service-mode output-config close? single-scan?]
                                                                 :or {service-id DEFAULT_SERVICE_ID
                                                                      service-mode SERVICE_MODE_GRAPHIC_DISCRETE
@@ -317,18 +317,18 @@
                                                                      close? false
                                                                      single-scan? false}}]
   (message-bytes (write-message! buf (encoder output-config channel-id service-id service-mode)
-                                 frame 0 timestamp-us duration-us true close? single-scan?)))
+                                 (frame/from-vectors frame) 0 timestamp-us duration-us true close? single-scan?)))
 
 (defn frame->packet
-  "The IDN-Stream message bytes for frame without the channel
-   configuration; buf, the cut, channel-id and times as in
-   frame->packet-with-config. Options: :output-config, :single-scan?."
+  "The IDN-Stream message bytes for frame, as frame->packet-with-config
+   takes it, without the channel configuration; buf, the cut, channel-id
+   and times as there. Options: :output-config, :single-scan?."
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [output-config single-scan?]
                                                                 :or {output-config output-config/default-config
                                                                      single-scan? false}}]
   (message-bytes (write-message! buf (encoder output-config channel-id DEFAULT_SERVICE_ID
                                               SERVICE_MODE_GRAPHIC_DISCRETE)
-                                 frame 0 timestamp-us duration-us false false single-scan?)))
+                                 (frame/from-vectors frame) 0 timestamp-us duration-us false false single-scan?)))
 
 (defn close-channel-packet
   "Create a packet to close a channel.
@@ -346,9 +346,13 @@
     (.array buf)))
 
 (defn frame-duration-us
-  "Calculate frame duration in microseconds for given FPS"
+  "Calculate frame duration in microseconds for given FPS. Throws
+  IllegalArgumentException unless fps is positive."
   [fps]
-  (long (/ 1000000 fps)))
+  (let [fps (double fps)]
+    (when-not (pos? fps)
+      (throw (IllegalArgumentException. (str "fps must be positive: " fps))))
+    (long (/ 1000000.0 fps))))
 
 (def ^:const DEFAULT_SCAN_RATE
   "Points per second a projector draws unless it is set otherwise."

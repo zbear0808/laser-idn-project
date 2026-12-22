@@ -3,6 +3,7 @@
    pull-step's table, and the loop
    against the recording driver's fake FIFO."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
@@ -49,7 +50,7 @@
 
 (defn- fill-provider
   [requests]
-  (let [frame (into [[0.0 0.0 0.0 0.0 0.0]] (map (fn [i] [(/ i 40.0) 0.0 1.0 1.0 1.0])) (range 1 20))]
+  (let [frame (frame/from-vectors (into [[0.0 0.0 0.0 0.0 0.0]] (map (fn [i] [(/ i 40.0) 0.0 1.0 1.0 1.0])) (range 1 20)))]
     (fn [request]
       (swap! requests conj request)
       (point-budget/fill frame (:point-budget request) (:max-points request)))))
@@ -228,7 +229,7 @@
 
 (defn- fixed-provider
   [n]
-  (let [frame (into [[0.0 0.0 0.0 0.0 0.0]] (map (fn [i] [(/ (mod i 40) 40.0) 0.0 1.0 1.0 1.0])) (range 1 n))]
+  (let [frame (frame/from-vectors (into [[0.0 0.0 0.0 0.0 0.0]] (map (fn [i] [(/ (mod i 40) 40.0) 0.0 1.0 1.0 1.0])) (range 1 n)))]
     (fn [_] frame)))
 
 (deftest pull-frame-longer-than-room-waits-test

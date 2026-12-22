@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.points :as points]
@@ -35,9 +36,9 @@
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
 
 (def ^:private adds-lit-points
-  {:lens "adds points along long lit lines while it bends them (warp/subdivide)"
-   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide)"
-   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide)"})
+  {:lens "adds points along long lit lines while it bends them (warp/subdivide-moving)"
+   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide-moving)"
+   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide-moving)"})
 
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
@@ -136,7 +137,7 @@
   (let [xy #(case (.nextInt rng 10) 0 -1.0 1 1.0 (uniform rng -1.0 1.0))
         c #(case (.nextInt rng 6) 0 0.0 1 1.0 (uniform rng 0.0 1.0))]
     (if (zero? (.nextInt rng 3))
-      (t/blanked-point (xy) (xy))
+      [(xy) (xy) 0.0 0.0 0.0]
       [(xy) (xy) (c) (c) (c)])))
 
 (defn- random-frame [^SplittableRandom rng]
@@ -249,7 +250,7 @@
 (defn- chain-problem [{:keys [chain frame ctx]}]
   (output-errors/clear!)
   (try
-    (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
+    (let [out (points/run-chain frame {:effects chain} ctx)
           p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points cuts-lit-lines) :effect-id) chain) :thinned-chain :kept))]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
@@ -259,9 +260,11 @@
 
 (defn- preset-problem [{:keys [preset-id params time-ms]}]
   (try
-    (let [frame (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
+    (let [drawn (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
+          frame (frame/->vectors drawn)
           black? (every? #(zero? (double (get params % 1.0))) [:red :green :blue])]
       (when-let [p (cond
+                     (not (or (frame/frame? drawn) (= [] drawn))) (str "drew " (pr-str (type drawn)) ", not a Frame")
                      (and (empty? frame) (not (may-draw-nothing preset-id))) "drew no points"
                      :else (or (points-problem frame)
                                (when (and black? (not-every? t/blanked? frame)) "drawn black, lit a point")))]
@@ -308,7 +311,7 @@
                       effects/resolve-params-global (fn
                                                       ([raw time-ms bpm] (global raw time-ms bpm nil))
                                                       ([raw time-ms bpm c] (global raw time-ms bpm c)))]
-          (effects/apply-effect-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
+          (points/run-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
         (finally (output-errors/clear!)))
       @read)))
 

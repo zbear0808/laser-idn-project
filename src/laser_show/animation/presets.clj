@@ -9,6 +9,9 @@
             [laser-show.animation.text :as text]
             [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- float-param
   [key label default min-val max-val]
   {:key key :label label :type :float :default default :min min-val :max max-val})

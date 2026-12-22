@@ -9,12 +9,14 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [idn-mock.receiver :as dac]
+            [laser-show.animation.frame :as frame]
             [laser-show.common.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream])
-  (:import [java.security MessageDigest]
+  (:import [java.nio ByteBuffer]
+           [java.security MessageDigest]
            [java.util HexFormat Random]))
 
 (def ^:private golden-file "test-resources/idn/encoder-edge-golden.edn")
@@ -47,10 +49,10 @@
 (def ^:private edge-frame
   (vec (concat
         (mapcat (fn [v] [[v v v v v] [(- v) v (- v) v (- v)]]) edge-values)
-        [[0.5 -0.5 1.0 0.0 0.25 :extra]
-         (vector-of :double 0.25 -0.25 0.5 0.5 0.5)
-         (subvec [9 9 0.75 -0.75 1.0 0.0 0.5] 2)
-         {0 0.5 1 -0.5 2 1.0 3 0.0 4 0.25}])))
+        [[0.5 -0.5 1.0 0.0 0.25]
+         [0.25 -0.25 0.5 0.5 0.5]
+         [0.75 -0.75 1.0 0.0 0.5]
+         [0.5 -0.5 1.0 0.0 0.25]])))
 
 (def ^:private small-frame
   [[-0.5 0.5 0.0 0.0 0.0] [0.5 -0.5 1.0 0.5 0.25]])
@@ -128,7 +130,7 @@
           (try
             (doseq [[ms frame] session-sends]
               (reset! clock (* (long ms) 1000000))
-              (send-frame! session frame nil))
+              (send-frame! session (frame/from-vectors frame) nil))
             (finally
               (close! session)))))
       (let [n (+ 2 (count session-sends))]
@@ -176,3 +178,11 @@
       (let [sent (session-datagrams output-config/standard-config)]
         (is (= (+ 2 (count session-sends)) (count sent)) "every frame and the close pair went out")
         (is (= 1 @chosen) "the session's open chose it, and no frame did")))))
+
+(deftest a-point-writer-writes-only-its-frames-points-test
+  (let [f (frame/take (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0] [0.3 0.4 0.0 0.0 0.0] [0.5 0.6 1.0 1.0 1.0]]) 2)]
+    (doseq [config [output-config/standard-config output-config/default-config output-config/compact-config (output-config/make-config 16 8)]
+            :let [write (stream/point-writer config)]]
+      (is (= (* 2 (output-config/bytes-per-sample config)) (.position ^ByteBuffer (write (ByteBuffer/allocate 64) f)))
+          "two samples, the array running on past the frame's two")
+      (is (zero? (.position ^ByteBuffer (write (ByteBuffer/allocate 64) []))) "none for []"))))

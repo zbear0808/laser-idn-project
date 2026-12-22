@@ -5,6 +5,7 @@
    offline-render/cue-ticks sees the same. A mismatch writes a contact sheet to
    test-results/rig-shows/<show>-<col>-<row>.png."
   (:require [clojure.edn :as edn]
+            [laser-show.animation.frame :as frame]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.multi-engine :as me]
@@ -125,6 +126,19 @@
           "the sent row what the engine sends")
       (is (not= (get frames "Laser 3\ncomposed") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
 
+(deftest rig-shows-route-as-recorded-from-packed-presets-test
+  (let [expected (golden)]
+    (rig-shows/with-packed-presets
+     (fn []
+       (doseq [show rig-shows/show-names
+               :let [opened (rig-shows/open-show show)]
+               cell (cue-cells opened)]
+         (testing (str show " " cell)
+           (let [got (rig-shows/digests (rig-shows/play opened cell))]
+             (doseq [b rig-shows/beats]
+               (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers])) (str "every laser at beat " b))
+               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview])) (str "every preview cell at beat " b))))))))))
+
 (def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
 
 (defn- beyond-the-fixtures
@@ -162,7 +176,7 @@
           "what every laser draws, every preview cell shows and every laser is sent at each of beats"))))
 
 (deftest digest-is-the-same-on-every-platform-test
-  (let [digest rig-shows/digest
+  (let [digest (comp rig-shows/digest frame/from-vectors)
         mac [[0.1 0.2 1.0 1.0 1.0] [-0.49899692895349707 -0.0316554086212551 1.0 1.0 1.0]]
         linux [[0.1 0.2 1.0 1.0 1.0] [-0.498996928953497 -0.03165540862125513 1.0 1.0 1.0]]]
     (is (= (digest mac) (digest linux)) "a last-bit difference isn't a different frame")

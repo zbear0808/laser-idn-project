@@ -1,5 +1,6 @@
 (ns laser-show.services.reproduction-test
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.types :as t]
             [laser-show.state.core :as state]
@@ -64,9 +65,10 @@
           full-cue-chain {:items (:items cue-chain) :tracks (:tracks cue-chain)}
 
           frames-by-zone (frame-service/generate-frames-by-zone full-cue-chain timing-ctx)
-          generated-frame (get frames-by-zone :all)]
+          drawn (get frames-by-zone :all)
+          generated-frame (frame/->vectors drawn)]
 
-      (is (vector? generated-frame))
+      (is (frame/frame? drawn))
       (is (seq generated-frame))
 
       (println "Generated frame count:" (count generated-frame))
