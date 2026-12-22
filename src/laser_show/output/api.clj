@@ -1,13 +1,14 @@
 (ns laser-show.output.api
   "The output API for add-on drivers: the only namespace an add-on may
    use. A frame is opaque, read only with point-count, x y r g b,
-   blanked-at?, the point encoder and cut-frame; its Clojure type can change
+   blanked-at?, read-points!, the point encoder and cut-frame; its Clojure type can change
    in any release. The rest re-export the namespaces behind them; nothing
    here reaches app state or events."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
@@ -51,6 +52,25 @@
    as dark)."
   [frame ^long i]
   (frame/blanked-at? frame i))
+
+(defn read-points!
+  "Copy x y r g b of frame's points [from, to) into the doubles dst, five per
+   point from 0, and return how many; an IndexOutOfBoundsException, nothing
+   copied, for a range outside the frame or a dst too short."
+  ^long [frame ^long from ^long to ^doubles dst]
+  (let [n (frame/n frame)
+        len (* 5 (- to from))]
+    (when-not (and (<= 0 from) (<= from to) (<= to n) (<= len (alength dst)))
+      (throw (IndexOutOfBoundsException.
+              (str "Points " from " to " to " of a frame of " n ", into " (alength dst) " doubles"))))
+    (System/arraycopy (frame/array frame) (* 5 from) dst 0 len)
+    (- to from)))
+
+(defn blanked-rgb?
+  "Whether a point of colour r g b is dark, as blanked-at? decides: every
+   colour below 1e-6, a NaN counting as dark."
+  [^double r ^double g ^double b]
+  (t/blanked-rgb? r g b))
 
 (defn compile-layout
   "Check a sample layout {:byte-order :fields [[source type] …]} and ready
