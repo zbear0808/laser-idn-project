@@ -1,6 +1,6 @@
 # Output start: stagger the opens, then decide on a dark pre-roll
 
-**Status:** In progress (2026-12-21): Q1–Q3 answered (all ★); P1 built, P3 to run.   **Tier:** 2 (the driver and engine lifecycle: open).   **Last verified against:** `51610bea`
+**Status:** In progress (2026-12-21): P1 and P3 done; Q4 and Q5 (after P3) open.   **Tier:** 2 (the driver and engine lifecycle: open).   **Last verified against:** `51610bea`
 **Depends on:** none   **Related:**
 - `plans/2026-12-21-gc-rerun/zgc-tuning.md` §3: broken from rig start under every collector.
 - `plans/2026-12-21-gc-rerun/stall-research.md`: options 3 and 5a.
@@ -156,3 +156,39 @@ Answered (the owner, 2026-12-21: "all star"): Q1 A (100 ms), Q2 A (no pre-roll n
 - Q3 needed no UI change: an engine waiting for its slot has sent no frame, so `projector-status` already reads `:starting`, which the rig strip shows as "Starting…" (`views/components/rig_strip.clj:47`). `stuck?` stays false, since neither `:opening-since-ns` nor `:last-attempt-ns` is set before the open.
 - Tests: `streaming-engine-test/open-waits-for-its-slot-test`, `streaming-engine-test/stop-during-the-slot-calls-no-driver-test`, `output-lifecycle-test/projectors-started-together-open-a-stagger-apart-test`. The lifecycle and walk tests' redefs of `se/start!` take the slot.
 - TLC: every row as recorded (exit 1, today's known findings). The model needs no change: the park was already there for a reopen, and time isn't modelled; the step table's `OpenSeesRunning` row says so.
+
+## P3: acceptance through the real start path (2026-12-21)
+The probe started projectors the way the app does, with `output-runtime/open!` and `submit-sync!`, on `45be46cf`. `OPEN_STAGGER_MS` was set per run, with ZGC and the release flags, alone on each machine.
+
+**FB4, N=96, Linux i7.** 30 ms lead, the show clock warm for 20 s first, a 45 s window from the sync:
+
+| stagger | rep | ticks/s | queue ran empty | consumed max ms | longest send ms |
+|---|---|---|---|---|---|
+| 0 | 1, 2 | 54.7, 44.8 | 12,936; 20,462 | 606; 686 | 554; 667 |
+| 25 ms | 1, 2 | 60.6, 60.6 | 0; 246 | 22; 128 | 20; 105 |
+| 50 ms | 1, 2 | 60.6, 60.7 | 1; 0 | 31; 22 | 20; 12 |
+| 100 ms | 1, 2 | 59.0, 60.7 | 106; 0 | 83; 18 | 66; 9 |
+
+At 0 the sync had registered only 58–60 of the 96 engines after 300 ms; every stagger had all 96.
+
+**IDN, 200 lasers, to a loopback sink** (`laser-show.test-support.rigs/stress-rig`, the show clock warm for 20 s):
+
+| machine | stagger | the first seconds | ramp to full sends |
+|---|---|---|---|
+| M1 | 0 | rep 1: clean. Rep 2: 3 s at 52–58 ticks/s, gaps up to 72 ms | 1–3 s |
+| M1 | 100 ms | clean, 60 ticks/s, gaps 18–19 ms | 20 s |
+| Linux | 0 | one 83 ms gap in the first second, then clean | 1 s |
+| Linux | 100 ms | clean, gaps 17–19 ms | 20 s |
+
+**Reading.**
+- Any stagger of 25–100 ms removes the FB4 storm. The differences between them are within rep-to-rep noise.
+- IDN storms much less: at most 1–3 s of 50-odd ticks a second. There the stagger costs mostly ramp time.
+- No run showed slow first-second sends worth a pre-roll.
+
+## 12. Questions after P3
+- **Q4. The stagger.** 50 ms measured as clean as 100 ms on FB4, and halves the ramp: 96 projectors in 4.8 s, 200 in 10 s.
+  - A. 50 ms. ★ Same benefit, half the wait before the whole rig lights.
+  - B. Keep 100 ms.
+- **Q5. The dark pre-roll (Q2 said "decide after P3").**
+  - A. Drop it. ★ With the stagger, no run left a stutter for it to hide.
+  - B. Build it anyway, under the safety-stage rules.
