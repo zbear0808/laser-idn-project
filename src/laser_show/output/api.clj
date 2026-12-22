@@ -54,10 +54,9 @@
   (frame/blanked-at? frame i))
 
 (defn read-points!
-  "Copy x y r g b of frame's points [from, to) into dst, a double array, five
-   per point from index 0, and return how many. Throws an
-   IndexOutOfBoundsException for a range outside the frame or a dst too
-   short, having copied nothing. frame is never written."
+  "Copy x y r g b of frame's points [from, to) into the doubles dst, five per
+   point from 0, and return how many; an IndexOutOfBoundsException, nothing
+   copied, for a range outside the frame or a dst too short."
   ^long [frame ^long from ^long to ^doubles dst]
   (let [n (frame/n frame)
         len (* 5 (- to from))]
