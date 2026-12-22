@@ -291,7 +291,9 @@
   [{:keys [id name version]} fallback]
   (str/join " " (remove str/blank? [(some #(when-not (str/blank? %) %) [name (some-> id str) fallback]) version])))
 
-(defn- display-name
+(defn display-name
+  "What a driver is called where space is short: its :short-name, else its
+   :name, else its id without the colon (\"IDN\", \"FB3\", \"acme/nova\")."
   [descriptor id]
   (or (:short-name descriptor) (:name descriptor) (subs (str id) 1)))
 

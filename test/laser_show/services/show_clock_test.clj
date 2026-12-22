@@ -596,15 +596,19 @@
       (is (= (frames/concatenate-frames [a b]) zone))
       (is (= #{(tg/ck 0 0) (tg/ck 1 0)} (set (keys (:cue-destinations @(:preview s)))))))))
 
-(deftest render-is-timed-test
+(deftest tick-records-its-render-time-test
   (init! {[0 0] (cue :circle)})
-  (let [samples (atom 0)]
-    (with-redefs [profiler/record-frame-timing! (fn [_] (swap! samples inc))]
-      (ticks! 5)
-      (is (= 0 @samples) "nothing renders, nothing is timed")
+  (let [samples (atom [])]
+    (with-redefs [profiler/record-tick! (fn [tick started at] (swap! samples conj [tick started at]))]
       (trigger! 0 0)
-      (ticks! 5 100000000)
-      (is (= 5 @samples) "one sample per rendering tick"))))
+      (let [before (System/nanoTime)
+            snapshot (show-clock/tick! 100000000)
+            after (System/nanoTime)
+            [[tick started at]] @samples]
+        (is (= 1 (count @samples)) "one sample a tick")
+        (is (= (:tick snapshot) tick) "numbered as published, so a send can find its tick")
+        (is (= (:at-ns snapshot) at) "ending when the tick was published")
+        (is (<= before started at after) "beginning on the tick's own clock, not the now-ns it was given")))))
 
 (deftest preview-is-built-after-the-engines-wake-test
   (testing "the snapshot's preview is never joined on the clock thread: the screen forces it (A3)"
@@ -651,25 +655,22 @@
     (is (nil? (get-in (state/get-raw-state) [:backend :streaming :frame-stats])))))
 
 (def ^:private stats-in
-  {:avg-total-us 100 :p95-total-us 120 :max-total-us 150 :avg-base-us 90 :avg-effects-us 10})
-
-(def ^:private stats-out
-  {:avg-latency-us 100 :p95-latency-us 120 :max-latency-us 150 :avg-base-us 90 :avg-effects-us 10})
+  {:render {:avg-us 100.0 :p95-us 120.0 :max-us 150.0} :outputs []})
 
 (deftest snapshot-carries-the-beat-and-the-stats-test
   (let [stats (atom nil)
         tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))]
     (with-redefs [events/dispatch! (fn [_])
-                  profiler/get-recent-stats (fn [_] @stats)
+                  profiler/recent-stats (fn [_] @stats)
                   timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (testing "the beat in the bar, from the tick's global beats (120 BPM)"
         (is (= [0 1 3 0] (mapv (comp :beat-index tick-at) [0 600 1600 2100]))))
       (testing "the frame stats, at most every 250 ms, as the tick last computed them"
         (reset! stats stats-in)
         (is (nil? (:frame-stats (tick-at 2200))) "computed at 2100 ms, so not due")
-        (is (= stats-out (:frame-stats (tick-at 2400))))
+        (is (= stats-in (:frame-stats (tick-at 2400))))
         (reset! stats nil)
-        (is (= stats-out (:frame-stats (tick-at 2500))) "kept between computations"))
+        (is (= stats-in (:frame-stats (tick-at 2500))) "kept between computations"))
       (testing "neither goes to app state"
         (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))
         (is (nil? (get-in (state/get-raw-state) [:backend :streaming :frame-stats])))))))
@@ -684,7 +685,7 @@
                     (mapv :status @sent))
         texts #(map (comp :text :timecode) %)]
     (with-redefs [events/dispatch! #(swap! sent conj %)
-                  profiler/get-recent-stats (constantly stats-in)
+                  profiler/recent-stats (constantly stats-in)
                   timecode-hub/resolve-position (fn [& _] @pos)]
       (testing "app state already holds the status: nothing goes"
         (is (= [] (status-at 0))))
