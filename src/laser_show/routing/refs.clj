@@ -8,6 +8,9 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.reroute :as reroute]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- replaced
   [smap id]
   (if (and (some? id) (contains? smap id))

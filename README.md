@@ -100,7 +100,7 @@ The effect chain editor (**Edit Effect Chain...**) has the effect bank in Shape,
 The laser show uses a frame-based animation system with the following core types:
 
 - **LaserPoint**: Individual point with X/Y coordinates [-1, 1] and RGB color [0, 1.0]
-- **LaserFrame**: Vector of points representing a single frame
+- **Frame**: a single frame's points packed in one array of doubles, read and built through `laser-show.animation.frame`
 
 What you can build a cue from:
 

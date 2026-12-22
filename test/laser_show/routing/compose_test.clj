@@ -1,8 +1,13 @@
 (ns laser-show.routing.compose-test
   "What one laser draws from a tick: the spec's worked examples on real refs, the rules behind them, and
    seeded properties."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -16,12 +21,12 @@
 
 (defn- circle
   [n]
-  (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 0.0 0.0 1.0]))
-        (range n)))
+  (frame/from-vectors (map (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 0.0 0.0 1.0]))
+                           (range n))))
 
 (def ^:private A (circle 33))
 
-(def ^:private B (mapv (fn [i] [(- (/ i 32.0) 1.0) (* 0.5 (Math/sin (* i 0.3))) 1.0 0.0 0.0]) (range 64)))
+(def ^:private B (frame/from-vectors (map (fn [i] [(- (/ i 32.0) 1.0) (* 0.5 (Math/sin (* i 0.3))) 1.0 0.0 0.0]) (range 64))))
 
 (defn- rig-state
   [n & {:keys [middle groups limits excluded]}]
@@ -145,7 +150,7 @@
     (testing "the same object under a half's key and a both-halves key: still once in each half"
       (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue {:auto/left A [:auto/left :auto/right] A})] r :p1))))
     (testing "an equal frame that isn't the same object is another picture"
-      (let [copy (into [] A)]
+      (let [copy (frame/from-vectors (frame/->vectors A))]
         (is (= [(join (fit A L1) (fit copy R1)) 2] (draws [(cue {:auto/left A :auto/right copy})] r :p1)))))
     (testing "the same picture on both sides of a :both middle doesn't split it"
       (let [r3 (routing (rig-state 3 :middle :both))]
@@ -236,7 +241,8 @@
 
 (deftest buckets-go-left-whole-right-in-key-order-test
   (let [r (routing (rig-state 1))
-        [a b c d e f] (map (fn [k] (mapv (fn [[x y]] [x y 0.1 (* 0.1 k) 1.0]) (circle 5))) (range 6))
+        [a b c d e f] (map (fn [k] (frame/from-vectors (mapv (fn [[x y]] [x y 0.1 (* 0.1 k) 1.0]) (frame/->vectors (circle 5)))))
+                           (range 6))
         entries [[:auto/right a] [:auto/even b] [:all c] [:auto/center d] [:auto/left e] [:auto/odd f]]
         expected (join (fit (join e f) L1) (join c d) (fit (join b a) R1))]
     (is (= [expected 2] (draws [(cue (into {} entries))] r :p1))
@@ -273,7 +279,8 @@
 
 (deftest fit-region-test
   (is (= [[0.5 0.75 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [-0.25 0.0 1.0 1.0 1.0]]
-         (compose/fit-region [[1.0 1.0 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] [-0.25 0.0 0.75]))
+         (frame/->vectors (compose/fit-region (frame/from-vectors [[1.0 1.0 0.1 0.2 0.3] [-1.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]])
+                                              [-0.25 0.0 0.75])))
       "(x, y) to (cx + s·x, cy + s·y); colours unchanged")
   (is (= [] (compose/fit-region [] [0.0 0.0 1.0]))))
 
@@ -360,8 +367,8 @@
             new (:frame (compose/projector-frame cues r :p2))]
         (is (= (join A B) old) "its list put Graphics first")
         (is (= (join B A) new) "Crowd before Graphics, by name")
-        (is (= (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) old))
-               (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) new))))
+        (is (= (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) (frame/->vectors old)))
+               (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) (frame/->vectors new)))))
         (is (= (count old) (count new)))))))
 
 (defn- pick [^java.util.Random rng xs] (nth xs (.nextInt rng (count xs))))
@@ -402,7 +409,7 @@
       (let [state (random-state rng)
             r (routing state)
             refs (into [:all :graphics :crowd :nowhere] (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
-            pool (vec (repeatedly 4 #(random-frame rng)))
+            pool (vec (repeatedly 4 #(frame/from-vectors (random-frame rng))))
             cues (mapv #(random-cue rng refs pool [% 0]) (range (inc (.nextInt rng 3))))]
         (doseq [p (keys (:outputs r))]
           (let [result (compose/projector-frame cues r p)
@@ -433,9 +440,9 @@
                 (is (= (if (seq drawn) (+ (reduce + (map (comp count :frame) drawn)) (* 2 (dec (count drawn)))) 0)
                        (count frame))
                     "the distinct pictures' points, and 2 per join")
-                (is (= (merge-with + (frequencies (map #(subvec % 2 5) (mapcat :frame drawn)))
+                (is (= (merge-with + (frequencies (map #(subvec % 2 5) (mapcat (comp frame/->vectors :frame) drawn)))
                                    (when (< 1 (count drawn)) {[0.0 0.0 0.0] (* 2 (dec (count drawn)))}))
-                       (frequencies (map #(subvec % 2 5) frame)))
+                       (frequencies (map #(subvec % 2 5) (frame/->vectors frame))))
                     "no colour changed")
                 (is (= result (compose/projector-frame (mapv #(reordered rng %) cues) r p))
                     "the same frame whatever the order of each cue's keys")))))))))
@@ -670,7 +677,7 @@
 (deftest copy-is-drawn-once-per-laser-test
   (testing "three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
     (let [r (routing (rig-state 3))
-          X (circle 33) P (into [] (circle 33))
+          X (circle 33) P (circle 33)
           frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right)} 0.0 r)]
       (is (= {:auto/left X [:crowd :auto/left] P} frames) "the copy is one frame under Left and Crowd")
       (is (= 68 (compose/plan-points (compose/cue-plan frames r :p1 false))) "p1 draws X and P: 68 points, not 103")
@@ -741,3 +748,99 @@
             (doseq [p [:p1 :p2 :p3]]
               (is (= (draws off r p) (draws cues r p)) (str p)))
             (is (= (warnings-of off r) (warnings-of cues r)))))))))
+
+(defn- compose-packed-result [r]
+  (some-> r (update :frame #(when % (points/frame-bits %)))))
+
+(deftest fit-region-of-a-frame-is-a-frame-test
+  (let [v [[1.0 1.0 0.1 0.2 0.3] [-1.0 -0.0 0.0 0.0 0.0] [##NaN 0.0 1.0 1.0 1.0]]
+        f (frame/take (frame/from-vectors (conj v [0.9 0.9 1.0 1.0 1.0])) 3)
+        out (compose/fit-region f [-0.25 0.0 0.75])]
+    (is (frame/frame? out))
+    (is (= (points/frame-bits (mapv (fn [[x y r g b]] [(+ -0.25 (* 0.75 x)) (+ 0.0 (* 0.75 y)) r g b]) v))
+           (points/frame-bits out)))
+    (is (= 3 (frame/n out)))))
+
+(defn- compose-cases
+  [seed]
+  (let [rng (java.util.Random. (long seed))]
+    (vec (repeatedly 600
+                     #(let [state (random-state rng)
+                            r (routing state)
+                            refs (into [:all :graphics :crowd :nowhere] (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
+                            pool (conj (vec (repeatedly 4 (fn [] (frame/from-vectors (random-frame rng))))) [])
+                            cues (mapv (fn [i] (random-cue rng refs pool [i 0])) (range (inc (.nextInt rng 3))))]
+                        {:r r :cues cues})))))
+
+(defn- compose-digest
+  [cues r]
+  (vec (for [p (keys (:outputs r))]
+         [(compose-packed-result (compose/projector-frame cues r p))
+          (compose-packed-result (frame-service/laser-frame cues r p))
+          (compose/cue-warnings cues (compose/cue-pictures cues r) r)])))
+
+(defn- compose-summary
+  [seed]
+  (let [digests (mapv (fn [c] (compose-digest (:cues c) (:r c))) (compose-cases seed))]
+    [(count digests) (hash digests)]))
+
+(def ^:private compose-golden-file "test/laser_show/routing/compose_golden.edn")
+
+(defn record-compose-golden!
+  "Write compose_golden.edn: the default seed's frame, laser frame and
+   warnings of each laser of each case, hashed."
+  []
+  (with-open [w (io/writer compose-golden-file)]
+    (binding [*out* w]
+      (println ";; {:arch :seeds {seed [cases hash]}} of composed pictures (laser-show.routing.compose-test).")
+      (pprint/pprint {:arch (System/getProperty "os.arch") :seeds {20261221 (compose-summary 20261221)}}))))
+
+(deftest pictures-compose-as-recorded-test
+  (let [{:keys [arch seeds]} (edn/read-string (slurp (io/resource "laser_show/routing/compose_golden.edn")))]
+    (if (= arch (System/getProperty "os.arch"))
+      (doseq [[seed recorded] seeds]
+        (is (= recorded (compose-summary seed)) (str "seed " seed " composes otherwise than recorded")))
+      (println (str "compose: recorded on " arch ", not checked on " (System/getProperty "os.arch")
+                    ": Math's sin and cos may differ in the last bit between CPUs")))))
+
+(defn- fitted-as-expected
+  [f [cx cy s]]
+  (mapv (fn [[x y r g b]] [(+ (double cx) (* (double s) (double x))) (+ (double cy) (* (double s) (double y))) r g b])
+        (frame/->vectors f)))
+
+(defn- expected-pieces
+  [{:keys [L whole R]} fits]
+  (if (and (empty? L) (empty? R))
+    (mapv frame/->vectors whole)
+    (let [half (fn [k fs] (when-let [fit (get fits k)] (mapv #(fitted-as-expected % fit) fs)))]
+      (into (or (half :L L) []) cat [(mapv frame/->vectors whole) (half :R R)]))))
+
+(defn- expected-join
+  [pieces]
+  (reduce (fn [out piece]
+            (if (empty? out)
+              piece
+              (let [[px py] (peek out) [nx ny] (first piece)]
+                (into (conj out [px py 0.0 0.0 0.0] [nx ny 0.0 0.0 0.0]) piece))))
+          []
+          (filterv seq pieces)))
+
+(deftest pictures-compose-into-frames-test
+  (doseq [seed (walk/seeds "COMPOSE_FUZZ" [20261221])
+          {:keys [r cues]} (compose-cases seed)
+          p (keys (:outputs r))
+          :let [out (compose/projector-frame cues r p)
+                fits (get-in r [:outputs p :regions])
+                split? (compose/split-sides? cues r p)
+                plans (keep #(compose/cue-plan (:zone-frames %) r p split?) cues)
+                expected (expected-join (into [] (mapcat #(expected-pieces % fits)) plans))
+                points (frame/->vectors (:frame out))
+                why (pr-str {:seed seed :laser p})]
+          :when out]
+    (is (= (pos? (count points)) (frame/frame? (:frame out))) (str "a Frame, or [] for no point: " why))
+    (is (= (count expected) (frame/n (:frame out))) (str "every piece's points and 2 per join: " why))
+    (is (= (points/frame-bits expected) (points/frame-bits points))
+        (str "the cues' pieces in order, each half fitted, a dark lead-in at each join: " why))
+    (is (every? (fn [[x y]] (and (<= -1.0 x 1.0) (<= -1.0 y 1.0))) points) (str "every point inside: " why))
+    (is (= (count (filter (fn [k] (some #(seq (get % k)) plans)) [:L :R])) (:regions out))
+        (str "the halves drawn: " why))))

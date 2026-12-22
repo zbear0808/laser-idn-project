@@ -14,6 +14,9 @@
   (:import [java.net DatagramPacket DatagramSocket InetAddress]
            [java.nio ByteBuffer]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
 ;; IDN-Stream §2.2: on unreliable links the configuration SHALL be present every 200 or 250 ms
@@ -75,7 +78,7 @@
 
 (defn- get-next-sequence!
   [session]
-  (swap! (:sequence-counter session) #(bit-and (inc %) 0xFFFF)))
+  (swap! (:sequence-counter session) #(bit-and (inc (long %)) 0xFFFF)))
 
 (defn- target-address!
   ^InetAddress [session]
@@ -89,7 +92,7 @@
 
 (defn- log-send!
   [session frame length seq-num]
-  (when (zero? (mod (swap! stream-log-counter inc) STREAM_LOG_INTERVAL))
+  (when (zero? (rem (long (swap! stream-log-counter inc)) STREAM_LOG_INTERVAL))
     (log/debug (format "Streaming [%s:%d svc=%d ch=%d]: frame-points=%d, packets=1, packet-size=%d, seq=%d"
                        (:target-host session) (:target-port session) (:service-id session)
                        (:channel-id session) (count frame) length seq-num))))

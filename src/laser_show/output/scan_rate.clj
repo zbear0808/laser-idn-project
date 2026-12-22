@@ -7,6 +7,9 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.idn.stream :as stream]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- bound
   [b]
   (when-let [b (cue-timing/finite b)]
@@ -25,7 +28,7 @@
   (when-let [r (stream/clamp-scan-rate rate)]
     (let [hi (bound (:max (range-of descriptor)))]
       (cond-> (long r)
-        hi (min hi)))))
+        hi (min (long hi))))))
 
 (defn clamp-to-range
   "What an edit of the setting stores: rate (pts/s) clamped by
@@ -37,8 +40,8 @@
           lo (bound lo)
           hi (bound hi)]
       (cond-> (long r)
-        lo (max lo)
-        hi (min hi)))))
+        lo (max (long lo))
+        hi (min (long hi))))))
 
 (defn of-projector
   "The scan rate a projector set to rate draws at with its driver: rate

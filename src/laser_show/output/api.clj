@@ -12,6 +12,9 @@
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn point-count
   "How many points frame has."
   ^long [frame]
@@ -88,9 +91,9 @@
   (stream/scan-duration-us n scan-rate))
 
 (defn cut-frame
-  "frame cut to at most n points (C-12): the same vector when it has n or
-   fewer, else its start ending on dark copies of its last kept point, so
-   the beam holds still before it jumps back."
+  "frame cut to at most n points (C-12): the same frame when it has n or
+   fewer, else its start ending on dark copies of its last kept point (the
+   beam holds still before it jumps back); [] for anything but a frame."
   [frame n]
   (frame-rules/cut-frame frame n))
 

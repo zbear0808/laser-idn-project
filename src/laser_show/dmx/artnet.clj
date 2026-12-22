@@ -7,12 +7,15 @@
   (:import [java.nio.charset StandardCharsets]
            [java.util Arrays]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def port 6454) ; Art-Net 4 Terminology: Art-Net uses only one port of 0x1936
 
 ;; Art-Net 4 OpCodes: Table 1, transmitted low byte first
 (def op-poll 0x2000)
 (def op-poll-reply 0x2100)
-(def op-dmx 0x5000)
+(def ^:const op-dmx 0x5000)
 (def op-sync 0x5200)
 (def op-time-code 0x9700)
 (def op-trigger 0x9900)

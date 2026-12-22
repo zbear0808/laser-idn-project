@@ -7,6 +7,7 @@
             [clojure.test :refer [deftest is testing]]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.frame :as frame]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
@@ -15,7 +16,7 @@
   (:import [java.util Random]))
 
 (def ^:private lit
-  [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+  (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
 
 (defn- stream-at!
   [ctx times-ms frame-at]
@@ -30,7 +31,7 @@
           (try
             (doseq [t times-ms]
               (reset! clock (Math/round (* (double t) 1e6)))
-              (send-frame! session (frame-at t) nil))
+              (send-frame! session (frame/from-vectors (frame-at t)) nil))
             (finally
               (close! session)))))
       (let [n (+ 2 (count times-ms))]
@@ -87,8 +88,8 @@
             150 ms interval on the wire)"
     (doseq [frame [lit []]]
       (let [sent (stream-at! {:fps 20/3} (range 0 1500 150) (constantly frame))]
-        (is (= (vec (range 10)) (config-frames sent)) (if (seq frame) "lit" "empty"))
-        (is (= [] (wire/check sent :commands fake-dac/app-commands)) (if (seq frame) "lit" "empty")))))
+        (is (= (vec (range 10)) (config-frames sent)) (if (frame/any-points? frame) "lit" "empty"))
+        (is (= [] (wire/check sent :commands fake-dac/app-commands)) (if (frame/any-points? frame) "lit" "empty")))))
   (testing "timeline C: frames at most 120 ms apart, at 0, 80, 199 and 319 ms"
     (let [sent (stream-at! {:fps 25/3} [0 80 199 319] (constantly lit))]
       (is (= [0 1 2 3] (config-frames sent)))

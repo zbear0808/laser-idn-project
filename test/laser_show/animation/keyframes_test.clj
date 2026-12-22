@@ -2,7 +2,6 @@
   (:require
    [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
-   [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.color]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulation :as mod]
@@ -10,6 +9,7 @@
    [laser-show.animation.types :as t]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.points :as points]
    [laser-show.test-support.rig-shows :as rig-shows]))
 
 (deftest new-config-normalizes-as-shown-test
@@ -363,8 +363,8 @@
 
 (defn- kt-reds
   [km beats]
-  (let [frame (t/make-frame (mapv (fn [i] (t/make-point (- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0)) (range 5)))
-        out (effects/apply-effect-chain frame
+  (let [frame (mapv (fn [i] [(- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0]) (range 5))
+        out (points/run-chain frame
                                         {:effects [{:id :c :effect-id :set-color :enabled? true
                                                     :params {:red 1.0 :green 1.0 :blue 1.0}
                                                     :keyframe-modulator (merge {:enabled? true :keyframes kt-palette} km)}]}

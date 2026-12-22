@@ -1,7 +1,7 @@
 (ns laser-show.backend.streaming-engine
   "One projector's streaming thread: it decides when a frame goes out,
    sanitizes it and cuts it to the driver's limit, keeps stats, blanks
-   after an error, and sends DARK_FRAMES [] before a stop's close (C-13).
+   after an error, and sends up to DARK_FRAMES [] before a stop's close (C-13).
    Drivers are called only on that thread and its output-close-<id> thread,
    through driver/with-loader, except :status. Errors go under [:engine id] for the run."
   (:require [clojure.string :as str]
@@ -17,6 +17,8 @@
             [laser-show.profiling.frame-profiler :as profiler])
   (:import [java.util.concurrent.atomic AtomicLong]
            [java.util.concurrent.locks LockSupport]))
+
+(set! *warn-on-reflection* true)
 
 (def ^:const DEFAULT_FPS 60)
 
@@ -35,9 +37,9 @@
   500)
 
 (def ^:const DARK_FRAMES
-  "How many [] a stopping projector's streaming thread sends, one frame
-   interval apart, before its :close!, so a lost close still leaves the DAC
-   dark (C-13)."
+  "How many [] a stopping projector's streaming thread sends, one frame interval apart, before
+   its :close!, so a lost close still leaves the DAC dark; one, at once, when its last frame came
+   too late for the first to fit before the stop's cutoff (C-13)."
   3)
 
 (defrecord Stats
@@ -118,7 +120,7 @@
    :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
-  (let [fps (max fps MIN_FPS)]
+  (let [fps (max (long fps) MIN_FPS)]
     {:id (or id (:id driver))
      :driver-id (:id driver)
      :driver driver
@@ -207,11 +209,11 @@
   (stream/frame-scan-duration-us (count frame) (:scan-rate engine) (:frame-interval-us engine)))
 
 (defn- transfers? [x]
-  (and (integer? x) (not (neg? x))))
+  (and (integer? x) (not (neg? (compare x 0)))))
 
 (defn- duration? [x]
   (when-let [d (cue-timing/finite x)]
-    (not (neg? d))))
+    (not (neg? (double d)))))
 
 (defn- frame-result
   [engine frame result]
@@ -329,31 +331,44 @@
             (:lead-us stats)
             (long (:underruns stats)))))
 
+(def ^:const LATE_DARK_MARGIN_MS
+  "The late [] starts at least this long before the stop's deadline, or an eighth of a
+   frame interval when that is less (C-13)."
+  2)
+
 (defn- dark-frame!
-  [engine session owner woke interval-ns in-time?]
-  (let [driver (:driver engine)]
-    (try
-      (when (or (nil? (:ready? driver))
-                (await-ready! driver session woke interval-ns in-time?))
-        (send-frame! engine (t/empty-frame) session owner :stop (instant-ctx)))
-      true
-      (catch Throwable e
-        (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
-                   (:id engine) "closed; closing it now")
-        false))))
+  [engine session owner ready?]
+  (try
+    (when (ready?)
+      (send-frame! engine (t/empty-frame) session owner :stop (instant-ctx)))
+    true
+    (catch Throwable e
+      (log/debug e "Output driver" (:driver-id engine) "threw from a dark frame before"
+                 (:id engine) "closed; closing it now")
+      false)))
 
 (defn- send-dark-tail!
   [engine session owner interval-ns last-sent]
-  (let [cutoff (- (long @(:stop-deadline engine)) (quot (long interval-ns) 4))
-        in-time? (fn [] (and (< (System/nanoTime) cutoff)
-                             (identical? session @(:session engine))))]
+  (let [{:keys [driver]} engine
+        ready? (:ready? driver)
+        deadline (long @(:stop-deadline engine))
+        cutoff (- deadline (quot (long interval-ns) 4))
+        late-by (- deadline (min (quot (long interval-ns) 8) (timing/ms->nanos LATE_DARK_MARGIN_MS)))
+        held? (fn [] (identical? session @(:session engine)))
+        in-time? (fn [] (and (< (System/nanoTime) cutoff) (held?)))
+        late? (fn [] (and (< (System/nanoTime) late-by) (held?)))
+        late-ready? (fn [] (or (nil? ready?)
+                               (and (driver/with-loader driver #(ready? session)) (late?))))]
     (loop [i 0
            at (+ (long last-sent) (quot (long interval-ns) 2))]
       (when (< i DARK_FRAMES)
         (timing/park-until (if (< at cutoff) at (System/nanoTime)) in-time?)
         (let [woke (System/nanoTime)]
-          (when (and (in-time?) (dark-frame! engine session owner woke interval-ns in-time?))
-            (recur (inc i) (+ woke (long interval-ns)))))))))
+          (cond
+            (in-time?) (when (dark-frame! engine session owner
+                                          #(or (nil? ready?) (await-ready! driver session woke interval-ns in-time?)))
+                         (recur (inc i) (+ woke (long interval-ns))))
+            (and (zero? i) (late?)) (dark-frame! engine session owner late-ready?)))))))
 
 (defn- session-max-points
   [engine]
@@ -476,7 +491,7 @@
                          (recover! engine session owner e loop-state)
                          nil))]
             (when-let [t @tick]
-              (vswap! seen max (long t)))
+              (vswap! seen (fn [s] (max (long s) (long t)))))
             (let [now (System/nanoTime)]
               (vreset! last-attempt now)
               (when-not sent
@@ -615,18 +630,21 @@
   (str (if (= :idn (:driver-id engine)) "idn-streaming-" "output-streaming-")
        (id-name engine)))
 
-(defn- join-within
-  [^Thread thread ms]
-  (let [deadline (+ (System/nanoTime) (timing/ms->nanos ms))]
-    (loop [interrupted? (boolean (Thread/interrupted))]
-      (let [left (timing/nanos->ms (- deadline (System/nanoTime)))]
-        (if (and (.isAlive thread) (pos? left))
-          (recur (boolean (try
-                            (.join thread left)
-                            interrupted?
-                            (catch InterruptedException _
-                              true))))
-          interrupted?)))))
+(defn- join-until
+  [^Thread thread ^long deadline]
+  (loop [interrupted? (boolean (Thread/interrupted))]
+    (let [left (- deadline (System/nanoTime))]
+      (if (and (.isAlive thread) (pos? left))
+        (recur (boolean (let [ms (timing/nanos->ms left)]
+                          (if (pos? ms)
+                            (try
+                              (.join thread ms)
+                              interrupted?
+                              (catch InterruptedException _
+                                true))
+                            (do (LockSupport/parkNanos left)
+                                (or (Thread/interrupted) interrupted?))))))
+        interrupted?))))
 
 (defn- restore-interrupt!
   [interrupted?]
@@ -645,7 +663,7 @@
                                            (log/error e "Output driver" (:driver-id engine)
                                                       "failed to close" (:id engine))))))]
     (.start thread)
-    (restore-interrupt! (join-within thread CLOSE_MS))
+    (restore-interrupt! (join-until thread (+ (System/nanoTime) (timing/ms->nanos CLOSE_MS))))
     (when (.isAlive thread)
       (log/warn "Output driver" (:driver-id engine) "is still closing" (:id engine)
                 "after" CLOSE_MS "ms; leaving it behind"))))
@@ -733,14 +751,16 @@
   (reset! (:busy? engine) false)
   (reset! (:driver-status engine) nil)
   (reset! (:stats engine) initial-stats)
-  (let [run (claim-run! engine)]
-    (reset! (:running? engine) true)
+  (let [run (claim-run! engine)
+        {:keys [running? stop-deadline]} engine]
+    (locking stop-deadline
+      (reset! running? true))
     (try
       (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run))]
         (reset! (:thread engine) thread)
         (.start thread))
       (catch Throwable t
-        (reset! (:running? engine) false)
+        (reset! running? false)
         (reset! (:thread engine) nil)
         (retire-run! engine run)
         (throw t))))
@@ -759,25 +779,32 @@
   (reset! (:thread engine) nil)
   (log/info "Streaming engine stopped:" (:id engine)))
 
+(defn- stop-engine!
+  [engine deadline]
+  (let [{:keys [running? stop-deadline]} engine]
+    (locking stop-deadline
+      (when @running?
+        (reset! stop-deadline deadline))
+      (compare-and-set! running? true false))))
+
 (defn- wake-waiting!
   [engines]
   (run! (fn [wake!] (wake!)) (distinct (keep (comp :wake! :frame-signal) engines))))
 
 (defn stop-all!
-  "Stop engines together: clear each running? flag, end each run, wake each :frame-signal's waits,
-   join each thread within one STOP_JOIN_MS deadline (its dark tail, C-13, fits inside it), then
-   close its session. An interrupt shortens no wait and stays set."
+  "Stop engines together: clear each running? flag (one already stopping keeps its first stop's
+   deadline), end each run, wake each :frame-signal's waits, join each thread until one STOP_JOIN_MS
+   deadline (its dark tail, C-13, fits inside it), close its session. An interrupt shortens no wait and stays set."
   [engines]
   (let [interrupted? (volatile! (Thread/interrupted))
         deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))
-        _ (doseq [engine engines] (reset! (:stop-deadline engine) deadline))
-        stopping (filterv #(compare-and-set! (:running? %) true false) engines)]
+        stopping (filterv #(stop-engine! % deadline) engines)]
     (run! revoke-run! stopping)
     (wake-waiting! stopping)
     (try
       (doseq [engine stopping]
         (when-let [^Thread thread @(:thread engine)]
-          (when (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime)))))
+          (when (join-until thread deadline)
             (vreset! interrupted? true))
           (when (.isAlive thread)
             (log/warn "Streaming engine" (:id engine)

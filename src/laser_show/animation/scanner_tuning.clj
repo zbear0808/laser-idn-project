@@ -5,6 +5,7 @@
    the laser's scan rate; at 0 the frame is the same. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]))
 
 (set! *warn-on-reflection* true)
@@ -185,6 +186,10 @@
        (every? good-point? frame)
        (some lit? frame)))
 
+(defn- points-of-frame
+  [frame]
+  (if (frame/frame? frame) (frame/->vectors frame) frame))
+
 (defn- plan
   [frame {:keys [shift corner line-end jump-hold jump] :as c}]
   (when (tunable? frame c)
@@ -259,20 +264,21 @@
   "How many points tune adds to frame with settings at scan-rate, without
    building the frame: 0 when tune gives the frame back."
   [frame settings scan-rate]
-  (if-let [{:keys [front? ops]} (plan frame (counts settings scan-rate))]
+  (if-let [{:keys [front? ops]} (plan (points-of-frame frame) (counts settings scan-rate))]
     (+ (if front? 1 0) (long (reduce + 0 (map :n ops))))
     0))
 
 (defn tune
-  "frame retimed for a laser's galvos with settings at scan-rate (pts/s),
-   the frame's last point to its first counted as a jump. The same frame
-   (identical?) when no count is set, nothing is lit or a point is bad."
+  "frame retimed for a laser's galvos with settings at scan-rate (pts/s), its
+   last point to its first a jump; a Frame for a Frame. The same frame when
+   no count is set, nothing is lit or a point is bad."
   [frame settings scan-rate]
   (let [c (counts settings scan-rate)
-        p (plan frame c)
+        p (plan (points-of-frame frame) c)
         shift (long (:shift c))]
     (cond
       (nil? p) frame
       (and (not (:front? p)) (empty? (:ops p)) (zero? shift)) frame
       :else (cond-> (build p)
-              (pos? shift) (shifted shift)))))
+              (pos? shift) (shifted shift)
+              (frame/frame? frame) frame/from-vectors))))

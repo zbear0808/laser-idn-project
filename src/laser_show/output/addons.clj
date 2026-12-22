@@ -21,6 +21,9 @@
            [java.util Locale]
            [java.util.jar JarFile]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def descriptor-name
   "The descriptor's name, at the root of an add-on jar."
   "laser-show-addon.edn")

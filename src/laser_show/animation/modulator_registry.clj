@@ -4,6 +4,7 @@
   (:require [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defonce ^{:doc "Registry atom: map from modulator id (keyword) to modulator info map.
    
