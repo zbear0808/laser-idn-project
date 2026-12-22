@@ -84,9 +84,7 @@
 (defn- zero-rgb!
   [^doubles a ^long from]
   (frame/do-points [_ base from (quot (alength a) 5)]
-    (aset a (+ base 2) 0.0)
-    (aset a (+ base 3) 0.0)
-    (aset a (+ base 4) 0.0)))
+    (k/zero-rgb! a base)))
 
 (defn- run-frame-kernels
   [^Frame f ^objects kernels ^long plan]

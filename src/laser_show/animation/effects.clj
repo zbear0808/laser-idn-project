@@ -667,6 +667,44 @@
       (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
         (constant-resolver resolved)))))
 
+(defn on-points
+  "A frame-op's stage: (op frame) for a frame with points, any other frame
+   as it is."
+  [op]
+  (fn [frame]
+    (if (frame/any-points? frame)
+      (op frame)
+      frame)))
+
+(defmacro with-params
+  "Run body with each symbol of syms bound to the resolver
+   (make-param-resolver) of the param keyed by its name, from params at
+   time-ms and bpm in ctx."
+  [[time-ms bpm params ctx] syms & body]
+  `(let [~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~params ~time-ms ~bpm ~ctx)]) syms)]
+     ~@body))
+
+(defmacro kernel
+  "A PointKernel running body over the point at a[base], index idx, with :xy
+   and :rgb bound to its channels and each resolver of :at to its value there
+   under the same name; a dark point skipped when :lit-only?."
+  [[a base idx] {[x y :as xy] :xy [r g b :as rgb] :rgb at-syms :at lit-only? :lit-only?} & body]
+  (let [idx (if (= '_ idx) (gensym "idx") idx)
+        x-at (if xy x `(aget ~a ~base))
+        y-at (if xy y `(aget ~a (unchecked-inc ~base)))
+        point-bindings (concat (when xy [x `(aget ~a ~base) y `(aget ~a (unchecked-inc ~base))])
+                               (when rgb [r `(aget ~a (unchecked-add ~base 2))
+                                          g `(aget ~a (unchecked-add ~base 3))
+                                          b `(aget ~a (unchecked-add ~base 4))]))
+        at-body `(let [~@(mapcat (fn [sym] [sym `(at ~sym ~x-at ~y-at ~idx)]) at-syms)]
+                   ~@body)]
+    `(reify PointKernel
+       (run [_# ~a ~base ~idx]
+         (let [~@point-bindings]
+           ~(if lit-only?
+              `(when-not (frame/dark-at? ~a ~base) ~at-body)
+              at-body))))))
+
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames
    between places (:run-zones), and never touches a point?"
