@@ -36,6 +36,33 @@
     (is (thrown? IndexOutOfBoundsException (api/x frame 2)))
     (is (thrown? IndexOutOfBoundsException (api/blanked-at? frame 2)))))
 
+(deftest read-points-test
+  (let [frame (frame/from-vectors [[0.0 0.5 1.0 0.0 0.0] [0.1 -0.2 0 0 0]])
+        read (fn [f from to size]
+               (let [dst (double-array size)]
+                 [(api/read-points! f from to dst) (vec dst)]))]
+    (is (= [2 [0.0 0.5 1.0 0.0 0.0 0.1 -0.2 0.0 0.0 0.0]] (read frame 0 2 10)))
+    (is (= [1 [0.1 -0.2 0.0 0.0 0.0 9.0]] (let [dst (double-array 6 9.0)]
+                                           [(api/read-points! frame 1 2 dst) (vec dst)]))
+        "from index 0, the rest of dst left as it was")
+    (is (= [0 []] (read [] 0 0 0)))
+    (testing "a range outside the frame, or a dst too short, throws and copies nothing"
+      (doseq [[from to size] [[1 3 10] [-1 1 10] [2 1 10] [0 2 9]]]
+        (let [dst (double-array size 7.0)]
+          (is (thrown? IndexOutOfBoundsException (api/read-points! frame from to dst)) (pr-str [from to size]))
+          (is (every? #(== 7.0 %) dst)))))
+    (testing "the accessors' values, and blanked-rgb? as blanked-at?"
+      (let [f (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.3 0.4 1e-7 0.0 1e-6] [-0.5 0.9 ##NaN 0.0 0.0] [1.0 -1.0 0.2 0.6 0.1]])
+            dst (double-array 20)]
+        (api/read-points! f 0 4 dst)
+        (doseq [i (range 4)
+                :let [at (* 5 i)]]
+          (is (= (mapv #(Double/doubleToLongBits (% f i)) [api/x api/y api/r api/g api/b])
+                 (mapv #(Double/doubleToLongBits %) (take 5 (drop at dst))))
+              "bit for bit, a NaN too")
+          (is (= (api/blanked-at? f i) (api/blanked-rgb? (aget dst (+ at 2)) (aget dst (+ at 3)) (aget dst (+ at 4))))))
+        (is (= [true false true false] (mapv #(api/blanked-at? f %) (range 4))))))))
+
 (deftest api-has-no-point-indexes-test
   (doseq [sym '[X Y R G B blanked?]]
     (is (nil? (ns-resolve 'laser-show.output.api sym)) (str sym " is gone: a frame is read through the accessors"))))
