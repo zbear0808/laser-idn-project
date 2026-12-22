@@ -77,7 +77,7 @@ The reports are `plans/2026-12-21-gc-rerun/`:
 - `zgc-tuning.md` (the lead sweep, the knobs and rig start);
 - `stall-research.md` (where the rest of the worst case comes from).
 
-The harness is `plans/2026-12-21-gc-rerun/bench/run.sh@4078e2ed`, with `probe.clj` and `summarize.clj` beside it. Check that commit out in a worktree, merge the code to measure, and run it from the repo root with your platform alias. It starts one fresh JVM per run and waits for a quiet machine. To time a flag in a REPL, include `:laser-show` in its aliases, as above, so it runs the shipped GC flags, and add yours with `-J`.
+The harness is `plans/2026-12-21-gc-rerun/bench/run.sh@4078e2ed`, with the probe and summarizer beside it. Check that commit out in a worktree, merge the code to measure, and run it from the repo root with your platform alias. It starts one fresh JVM per run and waits for a quiet machine. To time a flag in a REPL, include `:laser-show` in its aliases, as above, so it runs the shipped GC flags, and add yours with `-J`.
 
 ## Output Locations
 
