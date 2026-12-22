@@ -1,9 +1,9 @@
 # GC rerun on master after packed frames: G1 against ZGC
 
-**Status:** Done (2026-12-21). Findings for `plans/2026-12-20-zgc-release` Q1 (branch `perf/zgc-release`).   **Code:** `9deaf82d` (master), harness at `671fbe6d`
+**Status:** Reference (2026-12-21): the A/B that chose ZGC, and the input to the start-up, herd and sender-pool work.   **Code:** `9deaf82d` (master), harness at `671fbe6d`
 
 ## What ran
-- **Workload 1, both machines:** the jvm-flags harness (`bench/`, copied from `c2f10246` with the zgc arms added). Live IDN path, 15 s warm-up, 60 s measured, 3 reps per arm, seed 42.
+- **Workload 1, both machines:** the jvm-flags harness (`plans/2026-12-21-gc-rerun/bench/run.sh@4078e2ed`, copied from `c2f10246` with the zgc arms added). Live IDN path, 15 s warm-up, 60 s measured, 3 reps per arm, seed 42.
   - Mac: arms `base zgc zgcsoft pause10`, 24 runs kept, 1 discarded and redone.
   - Linux: arms `base zgc zgc1 zgcsoft pause10`, 30 runs kept, none discarded.
 - **Stage probe and live 200, Mac:** `clj -M:mac-arm:test-timing stress`, G1 then ZGC, twice, back to back, with the release flags.

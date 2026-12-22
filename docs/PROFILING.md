@@ -56,18 +56,28 @@ Before changing per-frame code, read the `clojure-practice` skill's "Code on the
 
 ## JVM Flags
 
-The shipped flags (`deps.edn` `:laser-show`, which `build.clj` bakes into the installers) are `-XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:CompileThresholdScaling=0.1`, with the default heap and pause goal. A measured A/B (2026-12-20, at `f67d202d`, before packed frames) found no flag that beats them on both an M1 Mac and a Linux i7. It used the live path of `laser-show.perf.stress-test` at 12 and 200 lasers, 5 reps an arm, each run alone on its machine:
+The shipped flags (`deps.edn` `:laser-show`, which `build.clj` bakes into the installers) are `-XX:+UseZGC -XX:+UseCompactObjectHeaders -XX:CompileThresholdScaling=0.1`, with the default heap. They were chosen on master `9deaf82d`, after packed frames, by an A/B run alone on an M1 Mac mini and on a Linux i7-7700HQ (4C/8T). It had two workloads:
+- the live IDN path at 12 and 200 lasers;
+- the Pangolin add-on's FB4 pull probe at 16-128 outputs.
 
-| Flag | Result |
+| Finding | Evidence |
 |---|---|
-| `-Xms4g -Xmx4g`, `+AlwaysPreTouch` | Worse. About 89 % fewer young GCs, but each pause is 30–125 ms, over one 16.7 ms frame, so frames are missed. |
-| `InitiatingHeapOccupancyPercent`, `G1ReservePercent`, `DisableExplicitGC` | Inert: no mixed GC, full GC or `System.gc()` happened for them to act on. |
-| `MaxGCPauseMillis=10` to `50` | Not consistent. At 10 ms, 200 lasers swings between a 1 GB eden and back-to-back marking, depending on whether an early Remark shrinks the heap. |
-| `MaxGCPauseMillis` ≤ 5 | Worse at 200 lasers. |
+| G1's young pauses set the lead a buffered driver needs: 14-23 ms on Linux at every rig size, up to 17.6 ms even at 12 lasers. ZGC's longest safepoint is 1-3 ms | Pull probe, 30 ms lead: the queue ran dry 3-82 times a minute at N=96 and 307-869 at N=128 with G1, against 0 and 2-50 with ZGC |
+| With ZGC, the lead the Linux i7 needs is 15 ms up to 64 outputs and 20-30 ms at 96. G1 needs 20 ms at 64 and more than 30 ms at 96 | Lead sweep of 10, 15, 20 and 30 ms |
+| ZGC misses no more frames than G1 at 200 lasers: none on either | Live IDN, 200 lasers, Linux: ticks over 20 ms late were 3 a minute with ZGC and 7 with G1 |
+| ZGC costs about 20 % of the tick on the M1 (2.9 against 2.45 ms at 200 lasers) and none on Linux. It costs 2-3.3 GB more RSS | Live IDN and the stage probe |
+| No ZGC knob beats the default beyond run-to-run noise: `SoftMaxHeapSize`, a fixed pre-touched heap, `ConcGCThreads`, `ZAllocationSpikeTolerance`, `-ZUncommit`, transparent huge pages | Two reps each at N=96 and N=128, 20 ms lead |
+| Two settings are worse. `SoftMaxHeapSize=1g` adds 56-362 ms safepoints at rig start. A 2 GB hard cap brings allocation stalls of up to 112 ms | Pull probe from rig start |
+| On G1, `MaxGCPauseMillis` and a fixed heap are worse than the defaults | An earlier A/B, `plans/2026-12-20-jvm-heap-flags/00-overview.md@caaa4bb8` |
 
-A young pause can't drop below the time to copy what is alive at that moment: the frames in flight (14–18 MB at 200 lasers, 4–8 ms; 1–3 MB at 12 lasers, 1–2 ms). Thread-stack scanning and safepoint sync are under 1 ms. Below that floor G1 pins young at its minimum, collects three times as often, promotes after one GC, fills the old gen, and starts marking whose Remark ignores the goal (23–35 ms). Cutting the bytes alive per tick lowers every pause; flags don't.
+Under every collector, the first seconds after a rig starts are broken by warm-up (class loading, the JIT, opening sessions): ticks take 1-2 s and about 6 s of ticks are lost in the first minute. A heap flag doesn't fix that. Past about 4 busy cores on the i7 (N=128), the tail is CPU and OS scheduling, not the collector.
 
-To rerun it, after a change to what a tick allocates: the reports are `plans/2026-12-20-jvm-heap-flags/00-overview.md@caaa4bb8` and the four `results-*.md` beside it. The harness is `plans/2026-12-20-jvm-heap-flags/bench/run.sh@caaa4bb8`: check that commit out in a worktree, merge the code to measure, and run it from the repo root with your platform alias (one fresh JVM per run, a quiet-machine gate). To time a flag in a REPL, include `:laser-show` in its aliases, as above, so it runs the shipped GC flags, and add yours with `-J`.
+The reports are `plans/2026-12-21-gc-rerun/`:
+- `results.md` (the A/B);
+- `zgc-tuning.md` (the lead sweep, the knobs and rig start);
+- `stall-research.md` (where the rest of the worst case comes from).
+
+The harness is `plans/2026-12-21-gc-rerun/bench/run.sh@4078e2ed`, with `probe.clj` and `summarize.clj` beside it. Check that commit out in a worktree, merge the code to measure, and run it from the repo root with your platform alias. It starts one fresh JVM per run and waits for a quiet machine. To time a flag in a REPL, include `:laser-show` in its aliases, as above, so it runs the shipped GC flags, and add yours with `-J`.
 
 ## Output Locations
 

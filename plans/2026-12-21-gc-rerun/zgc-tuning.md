@@ -1,6 +1,6 @@
 # ZGC tuning on the Linux pull probe (FB4)
 
-**Status:** Done (2026-12-21).
+**Status:** Reference (2026-12-21).
 - **Machine:** `pop-os`, i7-7700HQ 4C/8T, JDK 25.0.5.1, alone (each run waited for no other busy JVM).
 - **Code:**
   - Add-on `0ebd960`.
