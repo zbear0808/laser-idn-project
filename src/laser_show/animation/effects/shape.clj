@@ -100,7 +100,8 @@
 
 (defmacro ^:private rotate!
   [a base x y cos-a sin-a clamp?]
-  `(k/set-xy! ~a ~base (- (* ~x ~cos-a) (* ~y ~sin-a)) (+ (* ~x ~sin-a) (* ~y ~cos-a)) ~clamp?))
+  `(let [x# (double ~x) y# (double ~y) cos-a# (double ~cos-a) sin-a# (double ~sin-a)]
+     (k/set-xy! ~a ~base (- (* x# cos-a#) (* y# sin-a#)) (+ (* x# sin-a#) (* y# cos-a#)) ~clamp?)))
 
 (defn- rotation-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)]

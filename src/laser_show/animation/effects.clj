@@ -681,14 +681,18 @@
    (make-param-resolver) of the param keyed by its name, from params at
    time-ms and bpm in ctx."
   [[time-ms bpm params ctx] syms & body]
-  `(let [~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~params ~time-ms ~bpm ~ctx)]) syms)]
-     ~@body))
+  (let [[t b p c] (repeatedly gensym)]
+    `(let [~t ~time-ms ~b ~bpm ~p ~params ~c ~ctx
+           ~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~p ~t ~b ~c)]) syms)]
+       ~@body)))
 
 (defmacro kernel
   "A PointKernel running body over the point at a[base], index idx, with :xy
    and :rgb bound to its channels and each resolver of :at to its value there
    under the same name; a dark point skipped when :lit-only?."
-  [[a base idx] {[x y :as xy] :xy [r g b :as rgb] :rgb at-syms :at lit-only? :lit-only?} & body]
+  [[a base idx] {[x y :as xy] :xy [r g b :as rgb] :rgb at-syms :at lit-only? :lit-only? :as opts} & body]
+  (assert (every? #{:xy :rgb :at :lit-only?} (keys opts)) (str "effects/kernel: unknown option in " opts))
+  (assert (and (or (nil? xy) (= 2 (count xy))) (or (nil? rgb) (= 3 (count rgb)))) "effects/kernel: :xy takes 2 symbols, :rgb 3")
   (let [idx (if (= '_ idx) (gensym "idx") idx)
         x-at (if xy x `(aget ~a ~base))
         y-at (if xy y `(aget ~a (unchecked-inc ~base)))
