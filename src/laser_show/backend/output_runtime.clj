@@ -149,7 +149,7 @@
     (swap! !intent update :failed select-keys (keys want))
     (doseq [[k [id fp]] (map-indexed vector fresh)]
       (when-not (closed?)
-        (start-engine! id (get projectors id) fp (* (long k) OPEN_STAGGER_MS))))
+        (start-engine! id (get projectors id) fp (* (long k) (long OPEN_STAGGER_MS)))))
     (when (or (seq stale) (seq fresh))
       (log/info (format "Output: sync stopped %d, started %d; %d engine(s)"
                         (count stale) (count fresh) (count @!registry))))))
