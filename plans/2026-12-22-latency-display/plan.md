@@ -1,17 +1,19 @@
 # Latency display: each output's whole frame time, per driver
 
-**Status:** Proposed (2026-12-22)   **Last verified against:** `f48d2485` (host); laser-show-pangolin-addon `fdba087`
+**Status:** In progress (2026-12-22: approved, Q1-Q5 ★, Q6 B)   **Last verified against:** `f48d2485` (host); laser-show-pangolin-addon `fdba087`
 **Depends on:** none   **Supersedes:** the profiling part of `plans/2026-12-03-improvement-review/04-output-pipeline.md` QW5 (#13: "Effects" always 0, the "Send" ring mixing every driver under an IDN name)   **Related findings:** 04-output-pipeline #13; 2026-12-17-latency-bench §2; 2026-12-21-sender-pool (on branch `sender-pool/plan`, rewrites `streaming-loop` and `pull-loop` into turns)
 
 Tier 2: it edits the engine's send path (`send-provided!`, `streaming-loop`, `pull-loop`), though no byte on any wire changes and no driver API changes.
 
 ## Start here
 
-The owner wants the dev-mode latency numbers to count the whole path of a frame: the show clock rendering it, the projector's frame (compose, calibration, safety zone), and the driver building its packet and handing it to the OS or USB stack. One number per output driver: IDN, FB3, FB4, ILW, LSPS, any add-on's.
+The owner wants the latency numbers to count the whole path of a frame: the show clock rendering it, the projector's frame (compose, calibration, safety zone), and the driver building its packet and handing it to the OS or USB stack. One number per output driver: IDN, FB3, FB4, ILW, LSPS, any add-on's.
 
 Today the status bar's "Total" is only the show clock's cue rendering, and "Send" is one ring that mixes every projector and every driver (§1). This plan times each send in three parts (render, frame, send), keeps a ring per projector, and shows one total per driver, with a buffered driver's device queue next to it.
 
-**Next is** the owner's answers to §11, then P1.
+**Decisions (owner, 2026-12-22):** Q1-Q5 as ★; Q6 **B**: the numbers show for every user, not only in dev mode, in the status bar and the preview header. And: measure what the monitoring itself costs on the frame path (§8 Cost).
+
+**Next is** P1.
 
 ## 1. Current behaviour (file:line)
 
@@ -80,13 +82,14 @@ The timings were added one at a time for the show clock (render) and for IDN (se
   - `frame-stats` (`:117-125`): `(profiler/recent-stats (System/nanoTime))`.
 - `laser-show.output.driver` (existing): `display-name` (`:294`) becomes public, with a docstring.
 
-**P2: show**
+**P2: show** (always, Q6 B)
 - `laser-show.views.status-bar` (existing):
+  - `status-bar` (`:225-244`): `frame-stats-status` for every user, not only under `subs/dev-mode?`. The Outputs value is `:shrink?` (it gives way with the output's health when the bar is narrow, all of it in its tooltip).
   - `frame-stat-items` (`:106-112`): two items, `[:render "Render"]` and `[:outputs "Outputs"]`, ids `status-frame-render` and `status-frame-outputs`.
   - `frame-stats-texts` (`:114-134`): returns `{:render :outputs :outputs-tooltip}` (§7); times in ms with one decimal.
   - `redraw-frame-stats!` (`:136-145`): also sets the outputs value's tooltip text.
   - `format-us` (`:102`): replaced by **NEW** `format-ms`.
-- `laser-show.views.components.preview` (existing): `frame-stats-label` (`:427-433`) per Q3.
+- `laser-show.views.components.preview` (existing): `frame-stats-label` (`:427-433`) per Q3; `preview-grid-header` shows it for every user.
 - `docs/PROFILING.md`: what each part counts, and that the send ends when the OS or USB stack has the bytes.
 
 ## 5. State placement
@@ -159,7 +162,11 @@ None. No event, effect or handler changes: the numbers go from runtime rings to 
 - `laser-show.views.components.preview-test/frame-stats-label-test` (`preview_test.clj:33-39`).
 - `laser-show.ui-test.streaming-status-test/status-bar-labels-are-never-cut-off-test` (`^:os-specific`, `streaming_status_test.clj:84`): redefs the new stats; waits on `#status-frame-outputs`.
 - `test/laser_show/perf/stress_test.clj:232`: reads the per-driver rows.
-- **Cost:** `clj -M:<platform>:test scorecard` before and after P1 (one `System/nanoTime` more per send and per tick, and the sample replaces today's map). No speed claim beyond that.
+- `laser-show.views.status-bar-test/dev-stats-only-in-dev-mode-test` → **NEW** `…/frame-stats-for-everyone-test`; `laser-show.views.components.preview-test/frame-stats-only-in-dev-mode-test` → **NEW** `…/frame-stats-for-everyone-test`.
+
+**Cost** (the owner asked what the monitoring costs; numbers go in "As built"):
+- Allocation: `clj -M:mac-arm:test scorecard` before P1 (at `f48d2485`) and after. The tick metrics run `tick!`, so they see `record-tick!` and the 250 ms `recent-stats`; any rise is explained or removed, not baselined.
+- Time, on a quiet machine (the test runner's `Machine:` line): a probe at the commit before and after, ns per call of what runs per send (old `record-idn-streaming!` against `record-send!` with its added `nanoTime`), per tick (old `record-frame-timing!` against `record-tick!`), and per 250 ms (old `get-recent-stats 60` against `recent-stats` over 4 rings of 1000), set against the 16.7 ms frame.
 
 ## 9. Out of scope / alternatives considered
 
@@ -207,9 +214,8 @@ Before the land: `OUTPUT_WALK_SEEDS=200` walk, `clj -M:tlc .agents/skills/verify
   - ★ **A. Run `verify-safety-stage` with TLC, the existing safety tests and the scorecard;** no `Safety-reviewed:` trailer, since nothing on the light's path changes.
   - B. The full gate: TLC, several reviewers by lens, a timing probe on a quiet machine, and the trailer.
   - Blocks the land.
-- **Q6. Who sees it.**
-  - ★ **A. Dev mode only, as now.**
-  - B. Always: the status bar gets a second line of numbers for every user.
-  - Blocks P2.
+- **Q6. Who sees it.** Answered **B** (owner): every user.
+  - A. Dev mode only, as now.
+  - B. Always.
 
-Reply all ★, or name the ids you'd change.
+All answered (2026-12-22).
