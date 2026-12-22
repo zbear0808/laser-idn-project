@@ -28,6 +28,12 @@
    streaming thread hasn't tried a frame for this long, is \"not responding\"."
   1000)
 
+(def OPEN_STAGGER_MS
+  "How far apart the opens of projectors started by one sync are: the k-th
+   opens k times this after the sync, so a rig's opens and first frames
+   don't all compete for the CPU at once."
+  100)
+
 (def status-path [:backend :streaming :status])
 
 (defn fingerprint
@@ -120,11 +126,11 @@
       (swap! !intent assoc-in [:failed id] (output-errors/message t))
       nil)))
 
-(defn- start-engine! [id projector fp]
+(defn- start-engine! [id projector fp open-after-ms]
   (when-let [e (create-engine id projector)]
     (when (register! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)})
       (try
-        (se/start! e)
+        (se/start! e open-after-ms)
         (swap! !intent update :failed dissoc id)
         (when (closed?) (stop-engines! [id]))
         (catch Throwable t
@@ -141,9 +147,9 @@
         fresh (filter (fn [[id fp]] (not= fp (get-in have [id :fingerprint]))) want)]
     (stop-engines! stale)
     (swap! !intent update :failed select-keys (keys want))
-    (doseq [[id fp] fresh]
+    (doseq [[k [id fp]] (map-indexed vector fresh)]
       (when-not (closed?)
-        (start-engine! id (get projectors id) fp)))
+        (start-engine! id (get projectors id) fp (* (long k) OPEN_STAGGER_MS))))
     (when (or (seq stale) (seq fresh))
       (log/info (format "Output: sync stopped %d, started %d; %d engine(s)"
                         (count stale) (count fresh) (count @!registry))))))

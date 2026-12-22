@@ -726,10 +726,10 @@
   (swap! (:stats engine) assoc :last-attempt-ns nil))
 
 (defn- run-engine
-  [engine run]
+  [engine run open-after-ms]
   (let [stream-loop (if (:buffer-state (:driver engine)) pull-loop streaming-loop)]
     (try
-      (loop [wait-ms 0]
+      (loop [wait-ms (long open-after-ms)]
         (when-let [session (open-session! engine run wait-ms)]
           (let [owner (open-observation! engine run)]
             (when (stream-loop engine session owner)
@@ -739,34 +739,35 @@
         (retire-run! engine run)))))
 
 (defn start!
-  "Start the engine's streaming thread, which opens the driver's session
-   and streams; calls no driver itself, so it never blocks (C-7). Returns
-   the engine, or throws leaving nothing running. Each start is a new run."
-  [engine]
-  (when @(:running? engine)
-    (throw (ex-info "Engine already running" {})))
-  
-  (reset! (:result-warned? engine) false)
-  (reset! (:status-warned? engine) false)
-  (reset! (:busy? engine) false)
-  (reset! (:driver-status engine) nil)
-  (reset! (:stats engine) initial-stats)
-  (let [run (claim-run! engine)
-        {:keys [running? stop-deadline]} engine]
-    (locking stop-deadline
-      (reset! running? true))
-    (try
-      (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run))]
-        (reset! (:thread engine) thread)
-        (.start thread))
-      (catch Throwable t
-        (reset! running? false)
-        (reset! (:thread engine) nil)
-        (retire-run! engine run)
-        (throw t))))
-  
-  (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
-  engine)
+  "Start a new run of the engine's thread, which opens the session open-after-ms
+   later (at once in the 1-arity; a stop before then opens nothing) and streams.
+   Calls no driver, so never blocks (C-7); returns engine, or throws leaving none."
+  ([engine] (start! engine 0))
+  ([engine open-after-ms]
+    (when @(:running? engine)
+      (throw (ex-info "Engine already running" {})))
+
+    (reset! (:result-warned? engine) false)
+    (reset! (:status-warned? engine) false)
+    (reset! (:busy? engine) false)
+    (reset! (:driver-status engine) nil)
+    (reset! (:stats engine) initial-stats)
+    (let [run (claim-run! engine)
+          {:keys [running? stop-deadline]} engine]
+      (locking stop-deadline
+        (reset! running? true))
+      (try
+        (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run open-after-ms))]
+          (reset! (:thread engine) thread)
+          (.start thread))
+        (catch Throwable t
+          (reset! running? false)
+          (reset! (:thread engine) nil)
+          (retire-run! engine run)
+          (throw t))))
+
+    (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
+    engine))
 
 (def STOP_JOIN_MS
   "How long stop-all! waits, in total, for the engines' threads to end."
