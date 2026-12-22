@@ -39,7 +39,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 
 | Action | Step in the code | Covers |
 |---|---|---|
-| `OpenSeesRunning` | `laser-show.backend.streaming-engine/open-session!` reads `@running?` true and calls the driver's `:open` | P2 |
+| `OpenSeesRunning` | `laser-show.backend.streaming-engine/open-session!` reads `@running?` true and calls the driver's `:open`, after its park (the start's `open-after-ms`, a slot of `laser-show.backend.output-runtime/OPEN_STAGGER_MS` per projector started by one sync, or `REOPEN_MS` after a reopen), which only ends early on `@running?` false: time isn't modelled, so the park is any interleaving before this read | P2 |
 | `OpenSeesStopped` | `laser-show.backend.streaming-engine/open-session!` reads `@running?` false: `laser-show.backend.streaming-engine/run-engine` returns and the streaming thread ends | P1 |
 | `OpenReturns` | `:open` returns a session, and `laser-show.backend.streaming-engine/open-session!` does `reset!` of `:session` to it; on to `:session-info` when the driver has one | P2 |
 | `SessionInfoCall` | `laser-show.backend.streaming-engine/open-session!`'s `laser-show.backend.streaming-engine/session-info` calls the driver's `:session-info`, before the second `@running?` | P2 |

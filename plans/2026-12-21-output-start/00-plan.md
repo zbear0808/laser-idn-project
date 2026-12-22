@@ -1,6 +1,6 @@
 # Output start: stagger the opens, then decide on a dark pre-roll
 
-**Status:** Proposed (2026-12-21): Q1–Q3 open.   **Tier:** 2 (the driver and engine lifecycle: open).   **Last verified against:** `51610bea`
+**Status:** In progress (2026-12-21): Q1–Q3 answered (all ★); P1 built, P3 to run.   **Tier:** 2 (the driver and engine lifecycle: open).   **Last verified against:** `51610bea`
 **Depends on:** none   **Related:**
 - `plans/2026-12-21-gc-rerun/zgc-tuning.md` §3: broken from rig start under every collector.
 - `plans/2026-12-21-gc-rerun/stall-research.md`: options 3 and 5a.
@@ -148,4 +148,11 @@ Invariants:
   - A. "Starting…" ★ It is honest, and a 9.5 s ramp would otherwise look like nothing is happening.
   - B. Nothing new: it reads as idle until it opens.
 
-Blocks: P1 waits on Q1 and Q3; P2 on Q2. Reply all ★, or name the ids you'd change.
+Answered (the owner, 2026-12-21: "all star"): Q1 A (100 ms), Q2 A (no pre-roll now; decide after P3), Q3 A ("Starting…").
+
+## As built (P1)
+- `streaming-engine/start!` has a 2-arity `[engine open-after-ms]`; `run-engine`'s first `wait-ms` is it. The 1-arity opens at once.
+- `output-runtime/OPEN_STAGGER_MS` = 100; `sync!` gives the k-th fresh engine `k × OPEN_STAGGER_MS`.
+- Q3 needed no UI change: an engine waiting for its slot has sent no frame, so `projector-status` already reads `:starting`, which the rig strip shows as "Starting…" (`views/components/rig_strip.clj:47`). `stuck?` stays false, since neither `:opening-since-ns` nor `:last-attempt-ns` is set before the open.
+- Tests: `streaming-engine-test/open-waits-for-its-slot-test`, `streaming-engine-test/stop-during-the-slot-calls-no-driver-test`, `output-lifecycle-test/projectors-started-together-open-a-stagger-apart-test`. The lifecycle and walk tests' redefs of `se/start!` take the slot.
+- TLC: every row as recorded (exit 1, today's known findings). The model needs no change: the park was already there for a reopen, and time isn't modelled; the step table's `OpenSeesRunning` row says so.

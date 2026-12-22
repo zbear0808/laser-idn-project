@@ -50,9 +50,9 @@
     (output-runtime/open!)
     (output-errors/clear!)
     (try
-      (with-redefs [se/start! (fn [engine]
-                                (swap! started conj engine)
-                                (start! engine))]
+      (with-redefs [se/start! (fn
+                                ([engine] (swap! started conj engine) (start! engine))
+                                ([engine open-after-ms] (swap! started conj engine) (start! engine open-after-ms)))]
         (binding [*started* started]
           (f)))
       (finally
@@ -103,10 +103,10 @@
 (defn- slowed-start!
   [ms entered]
   (let [start! se/start!]
-    (fn [engine]
+    (fn [engine open-after-ms]
       (deliver entered true)
       (Thread/sleep (long ms))
-      (start! engine))))
+      (start! engine open-after-ms))))
 
 (deftest start-streams-every-enabled-projector-test
   (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 false)})
@@ -155,10 +155,10 @@
   (let [entered (promise)
         go (promise)
         start! se/start!]
-    (with-redefs [se/start! (fn [engine]
+    (with-redefs [se/start! (fn [engine open-after-ms]
                               (deliver entered true)
                               (deref go 3000 nil)
-                              (start! engine))]
+                              (start! engine open-after-ms))]
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (deref entered 3000 false) "the start is under way")
       (is (dac/wait-for! #(not= :checking (get-in (state/get-raw-state) [:rig-ui :reach :a :state])) 3000)
@@ -297,10 +297,10 @@
 (deftest failed-start-is-closed-and-reported-test
   (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
   (let [start! se/start!]
-    (with-redefs [se/start! (fn [engine]
+    (with-redefs [se/start! (fn [engine open-after-ms]
                               (if (= :b (:id engine))
                                 (throw (ex-info "No buffer space available" {}))
-                                (start! engine)))]
+                                (start! engine open-after-ms)))]
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (wait-for-senders! 1))
       (is (wait-settled!))))
@@ -1063,3 +1063,26 @@
               (is (= (set ids) (set (keep (fn [[id {e :engine}]] (when (se/running? e) id))
                                           (output-runtime/registry))))
                   "running, one for each projector"))))))))
+
+(deftest projectors-started-together-open-a-stagger-apart-test
+  (let [opens (atom {})
+        rec (rd/recording-driver {:id :test/staggered
+                                  :on-open (fn [_ _ ctx] (swap! opens assoc (:id ctx) (System/nanoTime)))})]
+    (with-driver rec
+      (fn []
+        (init-with-projectors! {:a (driver-projector :test/staggered {})
+                                :b (driver-projector :test/staggered {})
+                                :c (driver-projector :test/staggered {})})
+        (let [t0 (System/nanoTime)]
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(seq @opens) 3000))
+          (let [waiting (remove (set (keys @opens)) [:a :b :c])]
+            (is (= 2 (count waiting)) (pr-str @opens))
+            (is (every? #(= :starting (:state (get-in (output-runtime/status) [:projectors %]))) waiting)
+                "a projector waiting for its slot reads as starting"))
+          (is (dac/wait-for! #(= 3 (count @opens)) 3000) (pr-str @opens))
+          (let [after (sort (map #(/ (- (long %) t0) 1e6) (vals @opens)))
+                slots (map #(* % output-runtime/OPEN_STAGGER_MS) (range 3))]
+            (is (every? true? (map <= slots after)) (str "opens at " (vec after) " ms"))
+            (is (< (first after) output-runtime/OPEN_STAGGER_MS) "the first opens at once")))
+        (is (stop-streaming!))))))
