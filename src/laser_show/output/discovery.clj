@@ -15,9 +15,11 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const TIMEOUT_MS
-  "How long a scan's discoverers listen: IDN's scan time, and the
-   :timeout-ms every driver's :discover gets."
+  "A scan's deadline, and the :timeout-ms every driver's :discover gets. IDN's
+   own discovery stops listening IDN_MARGIN_MS before it."
   3000)
+
+(def ^:private ^:const IDN_MARGIN_MS 200)
 
 (defn- interface-data [^NetworkInterface ni]
   (try
@@ -64,7 +66,7 @@
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
-                      (hello/discover-devices-with-services addresses timeout-ms 1000))]
+                      (hello/discover-devices-with-services addresses (max 0 (- (long timeout-ms) IDN_MARGIN_MS))))]
     (log/info (format "Found %d IDN device(s)" (count devices)))
     (doseq [device devices]
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))
