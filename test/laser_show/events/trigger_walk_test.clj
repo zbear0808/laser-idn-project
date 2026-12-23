@@ -3,7 +3,7 @@
    I-1 a held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives its
    source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds; I-4 an unbound input changes only
    :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
-   once a rise from 0, so a fader toggles its cue once. TRIGGER_FUZZ_SEED(S)."
+   on each rise from 0 and, until it sends a value between 0 and 1, on each 1; never else. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -141,7 +141,8 @@
   (let [!state (volatile! nil)]
     {:!state !state
      :handler (osc/create-osc-handler router/dispatch! #(deref !state))
-     :levels {}}))
+     :levels {}
+     :faders #{}}))
 
 (defn- c-new-world
   []
@@ -155,7 +156,7 @@
      :axis 0.5
      :pad-baseline {}
      :osc (c-osc-server)
-     :rose #{}
+     :due #{}
      :kb-held {}
      :clicked #{}
      :presses {}
@@ -259,13 +260,17 @@
 (defn- c-osc
   [world {:keys [path args] :as msg}]
   (let [osc-state (get-in (:state world) [:backend :input :osc])
-        {:keys [!state handler levels]} (:osc world)
-        value (first args)]
+        {:keys [!state handler levels faders]} (:osc world)
+        value (first args)
+        presses? (or (nil? value)
+                     (and (pos? value) (not (pos? (get levels path 0.0))))
+                     (and (>= value 1.0) (not (contains? faders path))))]
     (if (and (:enabled? osc-state) (:server-running? osc-state) (= c-osc-port (:listening-port osc-state)))
       (do (vreset! !state osc-state)
           (handler msg)
           (cond-> (assoc-in world [:osc :levels path] (or value 0.0))
-            (or (nil? value) (and (pos? value) (not (pos? (get levels path 0.0))))) (update :rose conj path)))
+            (and value (< 0.0 value 1.0)) (update-in [:osc :faders] conj path)
+            (and presses? (not (contains? (:address-mappings osc-state) path))) (update :due conj path)))
       world)))
 
 (defn- c-pad-sample
@@ -644,13 +649,18 @@
     (str "I-5: " (:event/type event) " started " (pr-str k) " in one-at-a-time column " col
          ", which plays " (pr-str there))))
 
-(defn- c-check-rises
-  [{:keys [trace rose]}]
-  (for [{:keys [event]} trace
-        :let [{:keys [source id] :as input} (:input-event event)]
-        :when (and (= :trigger/input (:event/type event)) (= :osc source) (input-events/trigger? input)
-                   (not (contains? rose id)))]
-    (str "I-6: " (pr-str id) " pressed without a rise from 0")))
+(defn- c-check-osc-presses
+  [before {:keys [trace due]}]
+  (let [pressed (keep (fn [{:keys [event]}]
+                        (let [{:keys [source id] :as input} (:input-event event)]
+                          (when (and (= :trigger/input (:event/type event)) (= :osc source) (input-events/trigger? input))
+                            id)))
+                      trace)
+        learning? (some? (get-in before [:ui :input-learn :active]))]
+    (concat (for [id pressed :when (not (contains? due id))]
+              (str "I-6: " (pr-str id) " pressed with no rise from 0, nor a button's 1"))
+            (for [id due :when (not (or learning? (some #{id} pressed)))]
+              (str "I-6: " (pr-str id) " rose from 0, or sent a button's 1, and didn't press")))))
 
 (defn- c-swaps
   [trace]
@@ -733,7 +743,7 @@
 (defn- c-take-step
   [world step dt]
   (try
-    (let [world (-> world (update :show-ms + dt) (update :wall-ms + dt) (assoc :trace [] :rose #{}))
+    (let [world (-> world (update :show-ms + dt) (update :wall-ms + dt) (assoc :trace [] :due #{}))
           before (:state world)
           unbound? (c-unbound? before step)
           world (c-forget-clicks (c-take world step))
@@ -745,7 +755,7 @@
                (c-check-retires (:trace world) after)
                press-problems
                (c-check-one-at-a-time (:trace world))
-               (c-check-rises world)
+               (c-check-osc-presses before world)
                (c-check-activations presses after)
                (when unbound? (c-check-unbound before after (= :cc (:kind step)))))])
     (catch Throwable e
