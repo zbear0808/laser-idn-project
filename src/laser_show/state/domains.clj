@@ -188,7 +188,7 @@
                        :hazard {:open? false}
                        :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
                                      :format (first ilda/export-formats) :beats 4.0}}
-             :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}
+             :doc "dialog visibility and data states (fields alongside :open?, no nested :data key). An effect editor's holds its :ui-modes and :selected-keyframes, {effect-id the keyframe it edits, by index} (the timeline's under :effect-ui, by :items and :tracks): for the session, reset on New and Open"}
    :preview-visible? {:default true
                       :doc "whether the View menu shows the preview on tabs that support it"}
    :fullscreen? {:default false

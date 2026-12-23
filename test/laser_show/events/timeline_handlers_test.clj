@@ -1468,7 +1468,7 @@
       (is (= #{} (automation/off-keys (get-in s1 (tg/cue-path s1 [1 1]))))))))
 
 (deftest a-keyframe-edit-of-an-automated-param-overrides-it-test
-  (let [kfs {:enabled? true :selected-keyframe 0
+  (let [kfs {:enabled? true
              :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation :linear}
                          {:position 0.5 :params {:x-scale 1.5 :y-scale 1.0} :interpolation :linear}]}
         s0 (update-in (automated-state) [:chains :shows u :items 0 :effects 0] assoc :keyframe-modulator kfs)
