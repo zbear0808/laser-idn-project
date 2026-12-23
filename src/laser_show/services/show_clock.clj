@@ -149,7 +149,7 @@
                   :midi-clock (midi-clock/mirror-status (:midi-clock value) clock now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
-          send? (and (not= value' held)
+          send? (and (or (not= value' held) (some? (midi-clock/new-tempo state (:midi-clock value'))))
                      (or (not= value' sent)
                          (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
       (output-errors/ok! [:show-clock-status])

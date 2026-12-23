@@ -617,6 +617,47 @@
     (events/flush!)
     (is (= (inc before) (sr-undo-count)) "one undo step")))
 
+(deftest a-renamed-row-shows-its-name-test
+  (let [robot (ui/robot)
+        rename-field (in-list ".list-item-name-input")
+        row-names #(set (ui/texts (in-list ".chain-item-name")))
+        rename! #(do (events/dispatch! {:event/type :list/start-rename :component-id [:cue-chain 0 0] :item-id (:id (second (cue-items)))})
+                     (ui/wait-for! (fn [] (instance? javafx.scene.control.TextField (focus-owner ".chain-item")))))
+        shown #(ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.TextField (ui/query rename-field))))]
+    (three-items-second-selected! robot)
+    (ui/wait-for! #(contains? (row-names) "Square [All]"))
+    (testing "the field starts with the item's own name, not where it goes, and Enter without typing changes nothing"
+      (rename!)
+      (is (= "Square" (shown)))
+      (let [before (sr-undo-count)]
+        (ui/press! robot KeyCode/ENTER)
+        (ui/wait-for! #(nil? (ui/query rename-field)))
+        (is (events/flush!))
+        (is (nil? (sr-second-name)))
+        (is (= before (sr-undo-count)))))
+    (testing "a typed name shows on the row, and is what the field starts with next"
+      (rename!)
+      (ui/on-fx-thread #(.setText ^javafx.scene.control.TextField (ui/query rename-field) "Beam"))
+      (ui/press! robot KeyCode/ENTER)
+      (ui/wait-for! #(= "Beam" (sr-second-name)))
+      (is (ui/wait-for! #(contains? (row-names) "Beam [All]")))
+      (rename!)
+      (is (= "Beam" (shown))))
+    (testing "emptied, the row shows its preset's name again"
+      (ui/on-fx-thread #(.setText ^javafx.scene.control.TextField (ui/query rename-field) ""))
+      (ui/press! robot KeyCode/ENTER)
+      (ui/wait-for! #(= "" (sr-second-name)))
+      (is (ui/wait-for! #(contains? (row-names) "Square [All]"))))))
+
+(deftest a-group-renamed-to-nothing-is-a-group-in-its-row-and-panel-test
+  (let [robot (ui/robot)]
+    (events/write-state! tg/assoc-cue-in [0 0] [:items]
+                         [(assoc (chains/create-group [(cue-chains/create-preset-instance :circle)]) :name "")])
+    (open-cue-chain-editor!)
+    (ui/click-node! robot (ui/first-node (in-list ".group-header")))
+    (is (ui/wait-for! #(some #{"Name: Group"} (ui/texts ".group-properties-label"))))
+    (is (= ["Group [All]"] (ui/texts (in-list ".group-name-label"))))))
+
 (deftest a-grouped-presets-keyframed-effect-opens-its-editor-test
   (let [robot (ui/robot)
         corners (fn [x] {:tl-x x :bl-x x :tl-y 0.0 :bl-y 0.0 :tr-x 0.5 :br-x 0.5 :tr-y 0.0 :br-y 0.0})

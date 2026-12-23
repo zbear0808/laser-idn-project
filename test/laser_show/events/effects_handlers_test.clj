@@ -7,7 +7,8 @@
    [laser-show.events.handlers.effects :as effects-handlers]
    [laser-show.events.show-lock :as show-lock]
    [laser-show.state.domains :refer [build-initial-state]]
-   [laser-show.state.history :as history]))
+   [laser-show.state.history :as history]
+   [laser-show.vibes.faders :as faders]))
 
 (defn make-effect
   "Create a test effect with an ID."
@@ -64,6 +65,20 @@
                  :state sample-state}
           result (effects-handlers/handle event)]
       (is (false? (get-in (:state result) (tg/fx-path (:state result) [0 0] :active?)))))))
+
+(deftest a-click-leaves-the-master-on-test
+  (let [run (fn [state event] (:state (effects-handlers/handle (merge {:event/type :effects/toggle-cell :col 1 :row 0 :state state} event))))
+        on? #(get-in % (tg/fx-path % [1 0] :active?))
+        master (faders/master-cell)
+        s0 (tg/with-fx sample-state [1 0] master)]
+    (is (true? (on? (run s0 {}))) "a click")
+    (is (= [1 0] (get-in (run s0 {}) [:effects :selected-cell])) "selects it all the same")
+    (is (false? (on? (run s0 {:fx/event false}))) "the editor's Active box")
+    (is (true? (on? (run (run s0 {:fx/event false}) {}))) "a click switches it on")
+    (is (true? (on? (run (tg/with-fx sample-state [1 0] (update master :items conj (make-effect "4" :scale))) {})))
+        "a cell with another effect beside the Master")
+    (is (false? (on? (run (tg/with-fx sample-state [1 0] (assoc-in master [:items 0 :enabled?] false)) {})))
+        "a disabled Master dims nothing: an ordinary cell")))
 
 (deftest handle-effects-clear-cell-test
   (testing "Clear cell removes effects"

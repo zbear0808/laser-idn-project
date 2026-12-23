@@ -1,6 +1,7 @@
 (ns laser-show.common.util-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.common.util :as u]))
+            [laser-show.common.util :as u]
+            [laser-show.test-support.retained :as retained]))
 
 (deftest seek-test
   (testing "the first match, from a vector, a seq, a map, a range, a Java list and nil"
@@ -85,6 +86,20 @@
     (testing "update-same leaves what isn't a map or vector as it is (file data can be anything)"
       (doseq [bad ["text" 5 :k #{:x}]]
         (is (= bad (u/update-same bad :x (constantly 1))))))))
+
+(deftest last-n-test
+  (testing "the last n, or all of a vector that has no more"
+    (is (= [3 4] (u/last-n [1 2 3 4] 2)))
+    (is (= [] (u/last-n [1 2] 0) (u/last-n [] 3)))
+    (let [v [1 2]]
+      (is (identical? v (u/last-n v 2)))
+      (is (identical? v (u/last-n v 5)))))
+  (testing "a window that keeps moving holds only what it shows"
+    (let [window (reduce #(u/last-n (conj %1 %2) 5) [] (range 1000))]
+      (is (= [995 996 997 998 999] window))
+      (is (= 5 (retained/held window)))
+      (is (< 900 (retained/held (reduce (fn [w x] (let [w (conj w x)] (if (> (count w) 5) (subvec w 1) w))) [] (range 1000))))
+          "a subvec view holds them all, and held says so"))))
 
 (deftest ->map-test
   (let [a 1 b 2]

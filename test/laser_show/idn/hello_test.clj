@@ -264,6 +264,7 @@
         (with-redefs [hello/send-packet (fn [_ data host port & _] (swap! sent conj [host port (fl-hex data)]))
                       hello/receive-packet (fn [& _] (let [[r] @replies] (swap! replies rest) r))]
           (is (= {:state :answering :address "127.0.0.1" :unit-name "TestDAC" :unit-id (str/join " " (repeat 16 "00"))
+                  :status {:malfunction true :offline false :excluded false :occupied true :realtime true}
                   :outputs [{:service-id 1 :name "Laser"}]}
                  (hello/check-unit "127.0.0.1" 7300 50)))
           (is (= [["127.0.0.1" 7300 "10000001"] ["127.0.0.1" 7300 "12000001"]] @sent)))))

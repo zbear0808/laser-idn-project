@@ -7,6 +7,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.modulator :as modulator]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.mtc-test :as mtc-test]
@@ -423,6 +424,51 @@
                 (run! handle! final)
                 (is (= [false {} nil] (transport)) "the end of where it is now")))))))))
 
+(deftest a-modulators-retrigger-restarts-its-own-cue-test
+  (let [a (tg/ck 0 0) b (tg/ck 1 0)
+        retrigger (fn [domain entity-key]
+                    {:event/type :modulator/retrigger :domain domain :entity-key entity-key
+                     :effect-instance-id (random-uuid) :param-key :amount})
+        play! (fn []
+                (init! {[0 0] circle [1 0] circle} {tl (timeline {})})
+                (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+                (handle! {:event/type :grid/trigger-cell :col 1 :row 0})
+                (handle! {:event/type :timeline/play :show-id tl :from 4.0})
+                (run-at (:runtime start) 0.0 500.0 1000.0 1250.0))]
+    (testing "a grid cue: from its first beat, gliding onto the beat as a press's start does"
+      (let [rt (play!)
+            run (run-id a)]
+        (handle! (retrigger :cue-chains (tg/cid 0 0)))
+        (is (= run (run-id a)) "the same run, so what holds it still lets it go")
+        (is (nil? (restart-id)) "nothing asked of the other cues")
+        (let [rt1 (run-at rt 1250.0)]
+          (is (= [0.0 0.0 0.0] ((juxt :accumulated-beats :accumulated-ms :phase-offset) (run-of rt1 a))))
+          (is (close? 0.5 (:phase-offset-target (run-of rt1 a))) "the global clock is half a beat in")
+          (is (close? 2.5 (beats rt1 b)) "the other cue plays on")
+          (is (close? 6.5 (beats rt1 TL)))
+          (is (close? 2.5 (:accumulated-beats (:global rt1))) "and so does the beat")
+          (is (close? 1.0 (beats (run-at rt1 1750.0) a)) "it applies once")
+          (is (= {:restart nil :seek (:id (seek-of a))} (cue-timing/position-ids (:playback (state/get-raw-state)) a))
+              "an end reported before it names another position"))))
+    (testing "a show, from a clip's or a track's effect: from its top"
+      (doseq [domain [:timeline-items :timeline-tracks]]
+        (let [rt (play!)]
+          (handle! (retrigger domain TL))
+          (let [rt1 (run-at rt 1250.0)]
+            (is (= [0.0 0.0 0.0] ((juxt :accumulated-beats :accumulated-ms :phase-offset-target) (run-of rt1 TL))))
+            (is (close? 2.5 (beats rt1 a)))))))
+    (testing "a cue that isn't playing: nothing starts"
+      (play!)
+      (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+      (let [before (state/get-raw-state)]
+        (is (= (:playback before) (:playback (handle! (retrigger :cue-chains (tg/cid 0 0))))))))
+    (testing "an effect cell's or a projector's effects have no cue: everything restarts"
+      (play!)
+      (doseq [[domain k] [[:effect-chains (tg/fid 0 0)] [:projector-effects :p1]]]
+        (is (= {:dispatch {:event/type :transport/retrigger}}
+               (modulator/handle (assoc (retrigger domain k) :state (assoc (state/get-raw-state) :projectors {:p1 {}}))))
+            (str domain))))))
+
 (deftest retrigger-fences-an-end-on-the-same-run-test
   (init! {} {tl short-timeline})
   (handle! {:event/type :timeline/play :show-id tl :from 0.0})
@@ -732,7 +778,29 @@
         (is (close? 11.10 (chase-beats ra)))
         (is (= :running (:state (mtc-at back 160))))
         (is (close? 4.14 (chase-beats rb)) "3,602.07 s")
-        (is (= (chase-id ra (tg/ck 0 0)) (chase-id rb (tg/ck 0 0))))))))
+        (is (= (chase-id ra (tg/ck 0 0)) (chase-id rb (tg/ck 0 0))))))
+    (testing "through that jump, at every tick: one episode, lit; one a press stopped stays stopped"
+      (let [k (tg/ck 0 0)
+            locate [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 0 2 0 0xF7]
+            pieces (mtc-test/qf-bytes {:h 1 :m 0 :s 2 :f 0} 25)
+            jumping (fn [ms-now]
+                      (let [heard (count (filter #(<= (+ 90 (* 10 %)) ms-now) (range 8)))]
+                        (cond-> qf-decoder
+                          (<= 80 ms-now) (mtc/step-full-frame locate (* 80 ms))
+                          (pos? heard) (mtc-test/feed (take heard pieces) 25 (* 90 ms)))))
+            ticks (range 70 200 4)
+            through (fn [rt] (rest (reductions (fn [rt t] (:runtime (step rt (double t) (mtc-at (jumping t) t)))) rt ticks)))
+            lit (through (:runtime start))
+            episode (chase-id (first lit) k)
+            jumped (map chase-beats (drop-while #(> (chase-beats %) 10.0) lit))]
+        (is (some? episode))
+        (is (= #{episode} (set (map #(chase-id % k) lit))))
+        (is (every? some? (map chase-beats lit)))
+        (is (<= 28 (count jumped)))
+        (is (apply <= jumped) "it never steps back after the jump")
+        (is (every? #(<= 4.0 % 4.3) jumped))
+        (state/swap-state! assoc-in [:playback :chase-stopped k] episode)
+        (is (= #{{}} (set (map drawn (through (first lit))))))))))
 
 (deftest non-chasing-cues-ignore-mtc-test
   (init! {} {tl (timeline {:timeline/length 100.0})})

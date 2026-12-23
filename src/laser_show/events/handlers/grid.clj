@@ -16,7 +16,8 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.pointer :as pointer]
-            [clojure.tools.logging :as log]))
+            [clojure.tools.logging :as log])
+  (:import [javafx.scene.input MouseEvent]))
 
 (defn- cue-content?
   [state k]
@@ -77,10 +78,14 @@
     {:state (release-key (update-in state [:trigger-runtime :activations] dissoc (pad-key col row)) k)}
     {}))
 
+(defn- edits?
+  [e]
+  (and (instance? MouseEvent e) (.isAltDown ^MouseEvent e)))
+
 (defn- handle-grid-pointer
   [{:keys [col row state] e :fx/event :as event}]
   (case (pointer/action e)
-    :press (pad-press state col row)
+    :press (if (edits? e) {} (pad-press state col row))
     :release (handle-grid-pad-release event)
     {}))
 

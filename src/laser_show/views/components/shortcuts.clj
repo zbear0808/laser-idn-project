@@ -22,6 +22,11 @@
        (str (when shift? "⇧") "⌘" k)
        (str "Ctrl+" (when shift? "Shift+") k)))))
 
+(defn alt-click-text
+  "An Alt-click as platform (:mac or :other) writes it: \"⌥-click\" or \"Alt-click\"."
+  ([] (alt-click-text this-platform))
+  ([platform] (if (= :mac platform) "⌥-click" "Alt-click")))
+
 (defn shortcut-text-with
   "shortcut-text for this JVM's platform, with its options."
   [key opts]

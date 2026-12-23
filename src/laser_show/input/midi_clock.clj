@@ -3,7 +3,10 @@
    MMC Play, Stop, Pause). The decoder is pure; its runtime atom is stepped
    on the MIDI receiver thread and read by the show clock once a tick. No
    byte becomes an app event; commands are numbered so each applies once."
-  (:require [laser-show.triggers.tap-tempo :as tap]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
+            [laser-show.state.extractors :as ex]
+            [laser-show.triggers.tap-tempo :as tap]))
 
 (def ^:private clocks-per-beat 24) ; MIDI 1.0 System Real Time Messages: Timing Clock is sent at a rate of 24 per quarter note
 
@@ -24,8 +27,7 @@
   [{:keys [clocks pending] :as decoder} now-ns]
   (let [last-ns (peek clocks)
         fresh? (or (nil? last-ns) (>= (- (long now-ns) (long last-ns)) stopped-ns))
-        clocks (conj (if fresh? [] clocks) now-ns)
-        clocks (if (> (count clocks) (inc clocks-per-beat)) (subvec clocks 1) clocks)]
+        clocks (u/last-n (conj (if fresh? [] clocks) now-ns) (inc clocks-per-beat))]
     (cond-> (assoc decoder :clocks clocks)
       pending (number pending))))
 
@@ -82,6 +84,19 @@
         (not= (:command old) (:command pos))
         (>= (- (double now-ms) (double (:at-ms old 0))) 250.0)) (assoc pos :at-ms now-ms)
     :else old))
+
+(defn new-tempo
+  "The BPM clock (a position or its stored status) sets in state now, or nil:
+   the app follows MIDI Clock and not Link, the clock runs, and its tempo
+   isn't the BPM already."
+  [state clock]
+  (let [bpm (cue-timing/tempo (:bpm clock))]
+    (when (and bpm
+               (= :running (:state clock))
+               (ex/following-midi-clock? state)
+               (not (ex/link-sync-enabled? state))
+               (not= bpm (get-in state [:timing :bpm])))
+      bpm)))
 
 (defonce ^:private !state (atom initial-decoder))
 

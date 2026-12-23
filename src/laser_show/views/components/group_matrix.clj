@@ -6,6 +6,7 @@
   (:require [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.domains :as domains]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-chips :as zone-chips]))
@@ -71,9 +72,12 @@
                              :min-width :use-pref-size
                              :style-class ["label-secondary"]}]}]}))
 
+(defn- row-color [row]
+  (or (:color row) (:color domains/new-zone-group)))
+
 (defn- mark-color [row mark]
   (case mark
-    (:whole :left-half :right-half :member) (:color row)
+    (:whole :left-half :right-half :member) (row-color row)
     :excluded (css/red)
     "#707070"))
 
@@ -112,7 +116,7 @@
      :alignment :center-left
      :style "-fx-cursor: hand;"
      :on-mouse-clicked {:event/type :zone-groups/show :group-id show-group}
-     :children (cond-> [{:fx/type :circle :radius 5 :fill (:color row)}
+     :children (cond-> [{:fx/type :circle :radius 5 :fill (row-color row)}
                         (cond-> {:fx/type :label
                                  :text (:name row)
                                  :min-width :use-pref-size

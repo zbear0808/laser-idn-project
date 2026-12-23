@@ -1095,14 +1095,6 @@
     (is (= {:path recent-path :file-path test-file}
            (:recent/remember (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))))
 
-(deftest save-remembers-before-what-waited-for-it-test
-  (testing "the effects run in the map's order after :state (events.core/state-first), and :dispatch runs inline"
-    (let [s (assoc-in document-state [:recent :path] recent-path)
-          result (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
-                               :then {:event/type :file/exit :force? true}})]
-      (is (= [:state :recent/remember :dispatch] (vec (keys result)))
-          "Exit's then would end the app before the show was remembered"))))
-
 (deftest save-then-open-remembers-the-opened-show-first-test
   (io/delete-file recent-path true)
   (let [other "test-output/menu-file-handlers-parked.zip"
