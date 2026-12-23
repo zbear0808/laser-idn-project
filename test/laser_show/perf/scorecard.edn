@@ -40,7 +40,11 @@
 ;; projector-frame-blocked.
 ;; Latency display (2026-12-22): the frame profiler's tick sample is a record in
 ;; a ring, not a map conj'd to a queue, and its stats read at most 120 ticks:
-;; every tick metric that runs tick! fell by about 7.5 KB, on macOS arm64 alone.
+;; against a run of master f48d2485 the same day, every tick metric that runs
+;; tick! fell by about 7.5 KB (tick 447,174 -> 439,604, tick-ilda 46,283 ->
+;; 38,845), on macOS arm64 alone. Each baseline is now the count after it,
+;; so a metric that had drifted below its old baseline fell further from it
+;; (tick-show-param-curves 261,445 -> 241,530, tick-static-200 461,855 -> 437,529).
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the

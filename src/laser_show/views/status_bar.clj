@@ -4,6 +4,7 @@
             [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
+            [laser-show.profiling.latency :as latency]
             [laser-show.subs :as subs]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.subs.shows :as show-subs]
@@ -12,7 +13,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [clj-font-awesome.core :as fa])
   (:import [javafx.scene Node]
-           [javafx.scene.control Labeled]
+           [javafx.scene.control Labeled Tooltip]
            [javafx.scene.layout Pane]))
 
 (def ^:private text-size
@@ -100,29 +101,25 @@
      :value text}
     {:fx/type :label :text "" :pref-width 0}))
 
-(defn- format-ms
-  [us]
-  (format "%.1f" (/ (double us) 1000.0)))
-
 (def ^:private frame-stat-items
-  [[:render "Render" {:value-width 190}]
-   [:outputs "Outputs" {:shrink? true}]])
+  [[:render "Render" nil {:value-width 210}]
+   [:outputs "Latency" :outputs-tooltip {:shrink? true}]])
 
 (defn- spread-text
   [{:keys [avg-us p95-us max-us]}]
-  (str (format-ms avg-us) " ms (p95 " (format-ms p95-us) ", max " (format-ms max-us) ")"))
+  (str (latency/ms-text avg-us) " ms (p95 " (latency/ms-text p95-us) ", max " (latency/ms-text max-us) ")"))
 
 (defn- output-text
   [{:keys [label total queued-us]}]
-  (str label " " (format-ms (:avg-us total)) " ms"
+  (str label " " (latency/ms-text (:avg-us total)) " ms"
        (when queued-us (str " +" (Math/round (/ (double queued-us) 1000.0)) " ms queued"))))
 
 (defn- output-line
   [{:keys [label projectors sends-per-s total render-us frame-us send-us wait-us queued-us]}]
   (str label ", " projectors (if (= 1 projectors) " laser, " " lasers, ") (Math/round (double sends-per-s)) " sends/s: "
-       (spread-text total) " = render " (format-ms render-us) " + frame " (format-ms frame-us)
-       " + send " (format-ms send-us) "; the tick waited " (format-ms wait-us) " ms"
-       (when queued-us (str "; " (format-ms queued-us) " ms queued on the device"))))
+       (spread-text total) " = render " (latency/ms-text render-us) " + frame " (latency/ms-text frame-us)
+       " + send " (latency/ms-text send-us) "; waited " (latency/ms-text wait-us) " ms for its laser's thread"
+       (when queued-us (str "; " (latency/ms-text queued-us) " ms queued on the device"))))
 
 (defn frame-stats-texts
   "{:render :outputs :outputs-tooltip} of the show clock's :frame-stats, in ms:
@@ -144,13 +141,13 @@
   (let [texts (frame-stats-texts (:frame-stats snapshot))
         items (.getChildren box)]
     (show! box (some? texts))
-    (doseq [[i [k]] (map-indexed vector frame-stat-items)]
+    (doseq [[i [k _ tooltip-k]] (map-indexed vector frame-stat-items)]
       (let [^Pane item (.get items i)
             ^Labeled value (.get (.getChildren item) 1)
             text (get texts k)]
         (clock-view/set-text! value (str text))
-        (when-let [tooltip (.getTooltip value)]
-          (let [tip (str (get texts (keyword (str (name k) "-tooltip")) text))]
+        (when-let [^Tooltip tooltip (and tooltip-k (.getTooltip value))]
+          (let [tip (str (get texts tooltip-k))]
             (when (not= tip (.getText tooltip))
               (.setText tooltip tip))))
         (show! item (some? text))))))
@@ -168,7 +165,7 @@
           :spacing 16
           :visible false
           :managed false
-          :children (mapv (fn [[k label opts]]
+          :children (mapv (fn [[k label _ opts]]
                             (merge {:fx/type status-item
                                     :id (str "status-frame-" (name k))
                                     :label label
@@ -199,7 +196,7 @@
                                                 "Starting…")))))
 
 (defn output-health
-  "The output's health (output-health-text): the first thing to give way
+  "The output's health (output-health-text): it gives way with the latency
    when the bar is too narrow (status-item's :shrink?), all of it and the
    errors in its tooltip."
   [{:keys [fx/context]}]

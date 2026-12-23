@@ -598,8 +598,12 @@
 
 (deftest tick-records-its-render-time-test
   (init! {[0 0] (cue :circle)})
-  (let [samples (atom [])]
-    (with-redefs [profiler/record-tick! (fn [tick started at] (swap! samples conj [tick started at]))]
+  (let [samples (atom [])
+        order (atom [])]
+    (with-redefs [profiler/record-tick! (fn [tick started at]
+                                          (swap! order conj :record-tick)
+                                          (swap! samples conj [tick started at]))
+                  profiler/recent-stats (fn [_] (swap! order conj :stats) nil)]
       (trigger! 0 0)
       (let [before (System/nanoTime)
             snapshot (show-clock/tick! 100000000)
@@ -608,7 +612,8 @@
         (is (= 1 (count @samples)) "one sample a tick")
         (is (= (:tick snapshot) tick) "numbered as published, so a send can find its tick")
         (is (= (:at-ns snapshot) at) "ending when the tick was published")
-        (is (<= before started at after) "beginning on the tick's own clock, not the now-ns it was given")))))
+        (is (<= before started at after) "beginning on the tick's own clock, not the now-ns it was given")
+        (is (= [:record-tick :stats] @order) "the profiler's stats run after, so its render never holds their time")))))
 
 (deftest preview-is-built-after-the-engines-wake-test
   (testing "the snapshot's preview is never joined on the clock thread: the screen forces it (A3)"
@@ -665,11 +670,13 @@
                   timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (testing "the beat in the bar, from the tick's global beats (120 BPM)"
         (is (= [0 1 3 0] (mapv (comp :beat-index tick-at) [0 600 1600 2100]))))
-      (testing "the frame stats, at most every 250 ms, as the tick last computed them"
+      (testing "the frame stats, at most every 250 ms, computed after a tick is published (so the
+                profiler's own work is never in the render it times) and carried from the next tick on"
         (reset! stats stats-in)
         (is (nil? (:frame-stats (tick-at 2200))) "computed at 2100 ms, so not due")
-        (is (= stats-in (:frame-stats (tick-at 2400))))
+        (is (nil? (:frame-stats (tick-at 2400))) "computed now, after this tick went out")
         (reset! stats nil)
+        (is (= stats-in (:frame-stats (tick-at 2416))) "the next tick carries them")
         (is (= stats-in (:frame-stats (tick-at 2500))) "kept between computations"))
       (testing "neither goes to app state"
         (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))

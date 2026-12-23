@@ -479,7 +479,9 @@
   (let [sent #(into (mapv (fn [rec] [(count (filter (fn [[kind]] (= :send kind)) @(:calls rec))) @(:c-asks rec)])
                           (vals (:recs world)))
                     (map (comp count deref :received) (:dacs world)))
-        timed #(set (keep (comp :sent-ns peek :samples) (profiler/send-samples)))
+        ids (set (keys (:projectors (state/get-raw-state))))
+        timed #(set (keep (fn [{:keys [projector-id samples]}] (when (ids projector-id) (:sent-ns (peek samples))))
+                          (profiler/send-samples)))
         before (sent)
         timed-before (timed)]
     (Thread/sleep 300)
