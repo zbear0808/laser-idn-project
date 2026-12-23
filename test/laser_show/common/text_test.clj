@@ -13,6 +13,11 @@
   (is (nil? (phrases/whole-long ##Inf)))
   (is (nil? (phrases/whole-long "3"))))
 
+(deftest own-name-test
+  (is (= " Beam " (phrases/own-name {:name " Beam "})))
+  (is (every? nil? (map #(phrases/own-name {:name %}) [nil "" "  " 7 :beam])))
+  (is (nil? (phrases/own-name nil))))
+
 (deftest count-text-test
   (is (= "1 cue" (phrases/count-text 1 "cue" "cues")))
   (is (= "0 cues" (phrases/count-text 0 "cue" "cues")))
