@@ -192,7 +192,8 @@
         click! #(ui/click-node! robot (in-editor "#timeline-tempo-lock"))
         choose! (fn []
                   (let [^CheckMenuItem item (item-by-id (overflow-items) "timeline-overflow-tempo-lock")]
-                    (ui/on-fx-thread #(.setSelected item (not (.isSelected item))))))]
+                    (ui/on-fx-thread #(do (.setSelected item (not (.isSelected item)))
+                                          (.fire item)))))]
     (doseq [locked? [false true]]
       (when (not= locked? (some? (tempo)))
         (click!))
