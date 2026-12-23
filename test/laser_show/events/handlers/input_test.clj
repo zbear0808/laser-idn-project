@@ -180,6 +180,15 @@
     (is (= {} (handle #{})) "no channel would pass, so all MIDI but timecode would go silent: refused")
     (is (= {} (handle [])))))
 
+(deftest a-changed-filter-or-mapping-retires-its-sources-keys-test
+  (doseq [[event source] [[{:event/type :input/midi-set-channel-filter :channels #{1}} :midi]
+                          [{:event/type :input/midi-set-channel-filter :channels nil} :midi]
+                          [{:event/type :input/osc-remove-address-mapping :address "/play"} :osc]
+                          [{:event/type :input/osc-load-default-mappings} :osc]]]
+    (is (= {:event/type :trigger/retire :source source}
+           (:dispatch (input-handlers/handle (assoc event :state (initial-state)))))
+        (str (pr-str event) ": a held key's release may not come in under its key"))))
+
 (defn- shown
   ([] (shown (initial-state)))
   ([state] (-> state persistent/begin-document history/mark-clean)))
