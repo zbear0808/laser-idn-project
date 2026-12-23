@@ -7,7 +7,7 @@
             [clojure.pprint :as pprint]
             [laser-show.common.util :as u])
   (:import [java.util.zip CRC32 Deflater ZipEntry ZipFile ZipOutputStream]
-           [java.io PushbackReader StringReader]
+           [java.io BufferedOutputStream FileOutputStream PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 
@@ -26,13 +26,17 @@
   [edn-str]
   (edn/read-string {:eof ::eof} edn-str))
 
+(defn- force-to-disk!
+  [^FileOutputStream out]
+  (.force (.getChannel out) true))
+
 (defn save-to-zip!
   "Writes a zip at zip-path, in a folder that exists: files {name data}
-   as EDN on one line each, binaries {name bytes} as they are. nil; a failure
-   throws, for the caller to word."
+   as EDN on one line each, binaries {name bytes} as they are; forced to disk
+   before it returns. nil; a failure throws, for the caller to word."
   [zip-path files binaries]
-  (with-open [file-out (io/output-stream zip-path)
-              zip-out (ZipOutputStream. file-out)]
+  (with-open [file-out (FileOutputStream. (io/file zip-path))
+              zip-out (ZipOutputStream. (BufferedOutputStream. file-out))]
     (doseq [[filename data] files]
       (let [entry (ZipEntry. ^String filename)
             edn-str (serialize data)]
@@ -43,7 +47,10 @@
     (doseq [[filename ^bytes data] binaries]
       (.putNextEntry zip-out (ZipEntry. ^String filename))
       (.write zip-out data)
-      (.closeEntry zip-out)))
+      (.closeEntry zip-out))
+    (.finish zip-out)
+    (.flush zip-out)
+    (force-to-disk! file-out))
   nil)
 
 (defn- utf-8-text
