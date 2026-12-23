@@ -7,6 +7,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.modulator :as modulator]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.mtc-test :as mtc-test]
@@ -422,6 +423,51 @@
                 (is (= [(ended a r k1 s4)] final))
                 (run! handle! final)
                 (is (= [false {} nil] (transport)) "the end of where it is now")))))))))
+
+(deftest a-modulators-retrigger-restarts-its-own-cue-test
+  (let [a (tg/ck 0 0) b (tg/ck 1 0)
+        retrigger (fn [domain entity-key]
+                    {:event/type :modulator/retrigger :domain domain :entity-key entity-key
+                     :effect-instance-id (random-uuid) :param-key :amount})
+        play! (fn []
+                (init! {[0 0] circle [1 0] circle} {tl (timeline {})})
+                (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+                (handle! {:event/type :grid/trigger-cell :col 1 :row 0})
+                (handle! {:event/type :timeline/play :show-id tl :from 4.0})
+                (run-at (:runtime start) 0.0 500.0 1000.0 1250.0))]
+    (testing "a grid cue: from its first beat, gliding onto the beat as a press's start does"
+      (let [rt (play!)
+            run (run-id a)]
+        (handle! (retrigger :cue-chains (tg/cid 0 0)))
+        (is (= run (run-id a)) "the same run, so what holds it still lets it go")
+        (is (nil? (restart-id)) "nothing asked of the other cues")
+        (let [rt1 (run-at rt 1250.0)]
+          (is (= [0.0 0.0 0.0] ((juxt :accumulated-beats :accumulated-ms :phase-offset) (run-of rt1 a))))
+          (is (close? 0.5 (:phase-offset-target (run-of rt1 a))) "the global clock is half a beat in")
+          (is (close? 2.5 (beats rt1 b)) "the other cue plays on")
+          (is (close? 6.5 (beats rt1 TL)))
+          (is (close? 2.5 (:accumulated-beats (:global rt1))) "and so does the beat")
+          (is (close? 1.0 (beats (run-at rt1 1750.0) a)) "it applies once")
+          (is (= {:restart nil :seek (:id (seek-of a))} (cue-timing/position-ids (:playback (state/get-raw-state)) a))
+              "an end reported before it names another position"))))
+    (testing "a show, from a clip's or a track's effect: from its top"
+      (doseq [domain [:timeline-items :timeline-tracks]]
+        (let [rt (play!)]
+          (handle! (retrigger domain TL))
+          (let [rt1 (run-at rt 1250.0)]
+            (is (= [0.0 0.0 0.0] ((juxt :accumulated-beats :accumulated-ms :phase-offset-target) (run-of rt1 TL))))
+            (is (close? 2.5 (beats rt1 a)))))))
+    (testing "a cue that isn't playing: nothing starts"
+      (play!)
+      (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+      (let [before (state/get-raw-state)]
+        (is (= (:playback before) (:playback (handle! (retrigger :cue-chains (tg/cid 0 0))))))))
+    (testing "an effect cell's or a projector's effects have no cue: everything restarts"
+      (play!)
+      (doseq [[domain k] [[:effect-chains (tg/fid 0 0)] [:projector-effects :p1]]]
+        (is (= {:dispatch {:event/type :transport/retrigger}}
+               (modulator/handle (assoc (retrigger domain k) :state (assoc (state/get-raw-state) :projectors {:p1 {}}))))
+            (str domain))))))
 
 (deftest retrigger-fences-an-end-on-the-same-run-test
   (init! {} {tl short-timeline})
