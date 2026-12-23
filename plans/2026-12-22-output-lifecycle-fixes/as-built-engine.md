@@ -42,3 +42,18 @@ The owner dropped A2, B, C and F on 2026-12-23, so A1 is where this lane stops.
   - C-8 gains only "The app takes the session off the projector at the throw". The contract's "so no `:status` starts on it after it either" is left out: it was B's promise, and B is dropped.
   - `docs/FORMAL_VERIFICATION.md`'s output-lifecycle section is left for Phase E.
 - **Mistake.** A one-off `clj -A:mac-arm:test -M -e …`, meant to print the walk's steps, ran the unit runner instead. Its 280 s timeout killed it partway; the seeds' steps were then worked out in Python.
+
+## Fix round after the integration review (6c8386e8, sync 6355e745)
+
+- **The reopen take after Stop (threads #1).** A1 took and closed the session on a `{:reopen? true}` throw even after Stop's CAS. Stop's `close!` then found nothing, so `stop-all!` could return while the driver's `:close!` still ran. `mark-dead!` (was `take-dead-session!`) now takes only while `@running?`. After Stop, `dead` is `:left` and Stop closes and waits, as on master. The recovery `[]`'s throw does the same. `:lost` is folded into `:left`.
+  - Red first: `a-reopen-throw-after-stop-leaves-the-close-to-the-stop-test`, with `STOP_JOIN_MS` 300, `CLOSE_MS` 3000, the throw 150 ms after Stop and a 600 ms `:close!`.
+  - Model: the take is `TakeSeesRunning`/`TakeLeaves`, then `TakeSession`'s CAS, so a stop between the read and the CAS is checked (`CloseAtMostOnce` holds). No Recorded cell moved.
+  - A stop landing in that gap leaves the thread's close inside the stop's join, which waits `STOP_JOIN_MS` (1000 ms), longer than `CLOSE_MS` (500 ms). No invariant checks that; it's reasoned, not checked.
+- **The left session (structure #4).** New test: `a-reopen-throw-after-the-stop-gave-up-is-closed-once-test`. A `drop-session!` that closes every dead session fails it and the Phase 0 reopen pin (two closes, C-4). In the model the same change breaks `CloseAtMostOnce` in 16 steps, trace f4b5ff25, recorded in its row.
+- **Words.** `sent?` stays where it is (threads #2, structure #1).
+  - C-13, §1.4's stop row and `LoopEnds` say: a tail goes when Stop came while the first frame was being made; none for a session no frame was made for, which includes one that only got the `[]` after an error.
+  - C-8 and §1.8 limit the take to the loop's own calls while running; a tail's reopen throw just ends the tail.
+  - FORMAL_VERIFICATION trigger 5: the `drain!` example was rerun on bc792e60's OutputRuntime with the jar. Without the waits, P3a holds and P3b breaks in 12 steps, not 14. The join and tail examples lost their counts.
+- **Tests (structure #6, #7).** `stop-test-across-stop!` holds a call until a predicate, stops, and joins; it serves the six tests that held a call across Stop. The slow `:on-error` waits for the close to be recorded. The per-test `rd/violations` checks are gone; the fixture makes them.
+- **fv3, walk-races (#8, #5).** fv3's log line and "Left out" say FV3 is fixed. walk-races §2 names `0724864a`, the last master commit with the old walk generator (identical at facce236), for seeds 86 and 59.
+- **Checks.** Focused namespaces 153 tests, 0 failures; the walk at its default seeds green; TLC every row as recorded, before and after the sync; kondo and reflection clean.
