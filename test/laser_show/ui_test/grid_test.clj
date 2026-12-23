@@ -14,7 +14,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
-            [laser-show.views.components.shortcuts :as shortcuts])
+            [laser-show.views.components.shortcuts :as shortcuts]
+            [laser-show.vibes.faders :as faders])
   (:import [javafx.scene Group Node Scene]
            [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
@@ -894,3 +895,94 @@
       (ui/wait-for! #(not (ui/has-style-class? header "grid-column-header-one")))
       (ui/click! robot "#grid-cell-2-0")
       (ui/wait-for! #(and (one-at-a-time-lit? "#grid-cell-2-0") (one-at-a-time-lit? "#grid-cell-2-1"))))))
+
+(defn- double-click-cell! [^FxRobotInterface robot selector]
+  (ui/assert-visible! selector)
+  (.doubleClickOn robot ^Node (ui/first-node selector) (into-array MouseButton [MouseButton/PRIMARY]))
+  (ui/sync-fx!))
+
+(defn- editor-open? [dialog-id]
+  (true? (get-in (state/get-raw-state) [:ui :dialogs dialog-id :open?])))
+
+(defn- cue-playing? [slot]
+  (contains? (get-in (state/get-raw-state) [:playback :active-cues]) (tg/k slot)))
+
+(defn- fx-on? [slot]
+  (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) slot :active?))))
+
+(deftest double-click-on-a-filled-cell-is-one-click-test
+  (let [robot (ui/robot)]
+    (testing "a cue plays from the first click, and the second neither stops it nor opens its editor"
+      (double-click-cell! robot "#grid-cell-0-0")
+      (ui/wait-for! #(cue-playing? [0 0]))
+      (is (ui/holds-for! 700 #(and (cue-playing? [0 0]) (not (editor-open? :cue-chain-editor))))))
+    (testing "a playing cue stops, and stays stopped"
+      (double-click-cell! robot "#grid-cell-0-0")
+      (ui/wait-for! #(not (cue-playing? [0 0])))
+      (is (ui/holds-for! 700 #(and (not (cue-playing? [0 0])) (not (editor-open? :cue-chain-editor))))))
+    (testing "an empty cell's still opens the editor on a new cue"
+      (double-click-cell! robot "#grid-cell-0-1")
+      (ui/wait-for! #(and (editor-open? :cue-chain-editor)
+                          (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor]))))))
+    (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
+    (testing "an effects cell comes on from the first click"
+      (events/write-state! tg/with-fx [2 0] {:active? false
+                                             :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
+      (ui/click! robot "#effects-tab")
+      (double-click-cell! robot "#effects-cell-2-0")
+      (ui/wait-for! #(fx-on? [2 0]))
+      (is (ui/holds-for! 700 #(and (fx-on? [2 0]) (not (editor-open? :effect-chain-editor))))))))
+
+(deftest ^:os-specific alt-click-edits-a-filled-cell-without-playing-it-test
+  (let [robot (ui/robot)
+        circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
+        started? #(or (true? (get-in (state/get-raw-state) [:playback :playing?]))
+                      (seq (get-in (state/get-raw-state) [:playback :active-cues])))]
+    (testing "a cue: its editor opens and it never plays"
+      (ui/modifier-click-node! robot (ui/first-node "#grid-cell-0-0") KeyCode/ALT)
+      (ui/wait-for! #(editor-open? :cue-chain-editor))
+      (is (events/flush!))
+      (is (not (started?)))
+      (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}))
+    (testing "a While-held cue doesn't play from the press either"
+      (events/write-state! tg/with-cue [2 1] {:items [circle] :trigger-mode :held})
+      (ui/wait-for! #(ui/has-style-class? "#grid-cell-2-1" "grid-cell-content"))
+      (ui/modifier-click-node! robot (ui/first-node "#grid-cell-2-1") KeyCode/ALT)
+      (ui/wait-for! #(and (editor-open? :cue-chain-editor)
+                          (= 2 (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor :col]))))
+      (is (events/flush!))
+      (is (not (started?)))
+      (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}))
+    (testing "an effects cell: its editor opens and it stays off"
+      (events/write-state! tg/with-fx [2 0] {:active? false
+                                             :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
+      (ui/click! robot "#effects-tab")
+      (ui/assert-visible! "#effects-cell-2-0")
+      (ui/modifier-click-node! robot (ui/first-node "#effects-cell-2-0") KeyCode/ALT)
+      (ui/wait-for! #(editor-open? :effect-chain-editor))
+      (is (events/flush!))
+      (is (not (fx-on? [2 0]))))))
+
+(deftest a-click-never-switches-the-master-off-test
+  (let [robot (ui/robot)
+        master [0 3]]
+    (events/write-state! tg/with-fx master (faders/master-cell))
+    (ui/click! robot "#effects-tab")
+    (ui/wait-for! #(ui/has-style-class? "#effects-cell-0-3" "grid-cell-active"))
+    (testing "a click, then a double-click: it stays on, and its tooltip says where to switch it off"
+      (ui/click! robot "#effects-cell-0-3")
+      (ui/wait-for! #(= master (get-in (state/get-raw-state) [:effects :selected-cell])))
+      (is (ui/holds-for! 600 #(fx-on? master)))
+      (double-click-cell! robot "#effects-cell-0-3")
+      (is (ui/holds-for! 600 #(fx-on? master)))
+      (is (str/includes? (cell-tooltip "#effects-cell-0-3") "Active box")))
+    (testing "its editor's Active box switches it off"
+      (handled! {:event/type :effect-chain/open-editor :col 0 :row 3})
+      (ui/wait-for! #(some? (ui/query "#effect-chain-active")))
+      (ui/click! robot "#effect-chain-active")
+      (ui/wait-for! #(not (fx-on? master)))
+      (handled! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
+      (ui/wait-for! #(nil? (ui/first-node "#effect-chain-active"))))
+    (testing "a click switches it back on"
+      (ui/click! robot "#effects-cell-0-3")
+      (ui/wait-for! #(fx-on? master)))))

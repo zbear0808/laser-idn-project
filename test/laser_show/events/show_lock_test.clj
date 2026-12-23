@@ -105,6 +105,67 @@
    {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Front"}}
    {:event/type :vibe/rename :vibe :vibe-1 :name "Warm-up"}])
 
+(def ^:private a1-key {:source :midi :channel 0 :note 60})
+
+(deftest locked-keeps-a-cells-controls-test
+  (let [a1 {:type :trigger-cue :target (tg/ck 0 0)}
+        s0 (-> (starter)
+               (persistent/begin-document)
+               (assoc-in [:config :input :trigger-map a1-key] (assoc a1 :behavior :follow))
+               (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue :behavior :follow})
+               (history/mark-clean))
+        document-id (get-in s0 [:project :document-id])
+        bindings #(get-in % [:config :input :trigger-map])
+        behavior {:event/type :input/update-cell-trigger-action :target-action a1 :document-id document-id
+                  :fx/event :momentary}]
+    (testing "Remove, Clear and a change of behavior are refused"
+      (doseq [[event text] [[{:event/type :input/remove-trigger :trigger-key a1-key} "Remove Control refused"]
+                            [{:event/type :input/clear-cell-triggers :target-action a1} "Clear Control refused"]
+                            [behavior "Change Control Behavior refused"]]]
+        (testing (str (:event/type event))
+          (is (not= (bindings s0) (bindings (run s0 event))) "unlocked, a real edit")
+          (let [effects (handle (lock s0) event)]
+            (is (= (lock s0) (without-notices (:state effects))) "locked, only the notice")
+            (is (= {:text text :event (:event/type event)} (get-in effects [:state :ui :show-lock-notice])))
+            (is (= #{:state :dispatch-later} (set (keys effects))))))))
+    (testing "a behavior chosen for a cell with no control goes through: its first learned control gets it"
+      (let [bare (assoc-in (lock s0) [:config :input :trigger-map] {})
+            after (:state (handle bare behavior))]
+        (is (= :momentary (get-in after [:ui :dialogs :trigger-editor :behavior])))
+        (is (nil? (get-in after [:ui :show-lock-notice])))))
+    (testing "learning a control for a cell goes on"
+      (let [learning (handle (lock s0) {:event/type :input/start-learn :target-action a1 :document-id document-id})]
+        (is (contains? learning :input/sync-learn))
+        (is (nil? (get-in learning [:state :ui :show-lock-notice])))))))
+
+(deftest locked-never-shows-the-test-pattern-but-hides-it-test
+  (let [s0 (-> (starter) (assoc-in [:backend :streaming :running?] true) (history/mark-clean))
+        toggle (fn [id] {:event/type :projectors/toggle-calibration :projector-id id})
+        calibrating #(get-in % [:projector-ui :calibrating-projector-id])
+        on (run s0 (toggle :p1))
+        refused (fn [s event]
+                  (let [effects (handle s event)]
+                    (is (= s (without-notices (:state effects))) "only the notice")
+                    (is (= {:text "Show Test Pattern refused" :event :projectors/toggle-calibration}
+                           (get-in effects [:state :ui :show-lock-notice])))
+                    (is (= #{:state :dispatch-later} (set (keys effects))))))]
+    (is (= :p1 (calibrating on)) "unlocked, it shows")
+    (testing "turning it on is refused, streaming or not, and so is moving it to another laser"
+      (refused (lock s0) (toggle :p1))
+      (refused (lock (assoc-in s0 [:backend :streaming :running?] false)) (toggle :p1))
+      (refused (lock on) (toggle :p2)))
+    (testing "turning it off always goes through, with no notice"
+      (doseq [[label s event] [["its own button" on (toggle :p1)]
+                               ["under E-STOP, another laser's too" (assoc-in on [:vibe-runtime :estop?] true) (toggle :p2)]
+                               ["Stop" on {:event/type :transport/stop}]
+                               ["E-STOP" on {:event/type :vibe/press :role :estop}]]]
+        (testing label
+          (let [off (run (lock s) event)]
+            (is (nil? (calibrating off)))
+            (is (nil? (get-in off [:ui :show-lock-notice])))))))
+    (testing "a laser that isn't there: nothing to refuse"
+      (is (= (lock s0) (run (lock s0) (toggle :nope)))))))
+
 (def ^:private opened-show
   {:open? false :mode :report :file "friday.zip" :chains {} :pins nil
    :hardware {:projectors {:p1 {:name "P1 (friday)" :host "10.0.0.1" :port 7255 :enabled? true :zone-groups []
@@ -283,6 +344,11 @@
                      :cue-chain/set-item-target {:state (tg/assoc-cue-in (starter) [0 0] [:items 0 :id] a1-item)
                                                  :col 0 :row 0 :item-id a1-item :target :auto/right}
                      :cue-chain/set-speed {:state (starter) :col 0 :row 0 :value 2.0}
+                     :input/update-cell-trigger-action
+                     {:state (-> (starter)
+                                 (assoc-in [:project :document-id] grid-session)
+                                 (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0}))
+                      :target-action {:type :trigger-cue :target (tg/ck 0 0)} :document-id grid-session :fx/event :momentary}
                      :file/open-example {:state (starter) :example :sheets-1})]
     (doseq [type show-lock/blocked-events]
       (let [event (get valid type {:state (starter) :file-path "x.zip"})
@@ -872,6 +938,18 @@
         (is (= :bpm (get-in s1 [:ui :shows :editing :column])))
         (is (= "Show tempo or TC start edit refused" (get-in s1 [:ui :show-lock-notice :text]))))
       (is (= 0.0 (double (or (get-in (edit :tc-start "01:00:00:00") [:chains :shows id :timeline/tc-start]) 0.0)))))
+    (testing "the timeline inspector's and toolbar's tempo and TC start too, with the same notice"
+      (doseq [op [{:op :set-tempo :bpm 90.0} {:op :set-tempo :bpm nil} {:op :set-tc-start :seconds 3600.0}]]
+        (let [event {:event/type :timeline/apply-op :show-id id :op op}
+              effects (handle s event)]
+          (is (not= show (get-in (run (assoc-in s [:ui :show-lock?] false) event) [:chains :shows id])) "unlocked, a real edit")
+          (is (= s (without-notices (:state effects))) (pr-str op))
+          (is (= {:text "Show tempo or TC start edit refused" :event :timeline/apply-op}
+                 (get-in effects [:state :ui :show-lock-notice]))))))
+    (testing "the timeline's other edits go through"
+      (let [s1 (run s {:event/type :timeline/apply-op :show-id id :op {:op :set-length :beats 16.0}})]
+        (is (= 16.0 (get-in s1 [:chains :shows id :timeline/length])))
+        (is (nil? (get-in s1 [:ui :show-lock-notice])))))
     (testing "metadata edits, search and sort go through"
       (is (= "deadmau5" (get-in (edit :artist "deadmau5") [:chains :shows id :show/info :artist])))
       (is (= "x" (get-in (run s {:event/type :shows/set-query :text "x"}) [:ui :shows :query]))))

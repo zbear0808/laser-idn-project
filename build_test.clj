@@ -2,6 +2,7 @@
   (:require [build]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :as test :refer [deftest is testing]]))
 
 (deftest package-version-examples-test
@@ -37,6 +38,16 @@
     (is (= (get-in (edn/read-string (slurp "deps.edn")) [:aliases :laser-show :jvm-opts]) opts))
     (is (seq opts))
     (is (not-any? #(re-find #"^-Xmx" %) opts))))
+
+(deftest print-java-options-test
+  (let [printed (with-out-str (build/print-java-options nil))]
+    (is (= (build/release-java-options) (str/split (str/trim-newline printed) #" "))
+        "a shell splits the line into the flags")
+    (is (not (str/includes? printed "\r")) "on Windows too, where println ends a line with CR LF"))
+  (is (thrown? clojure.lang.ExceptionInfo
+               (with-redefs [build/release-java-options (constantly ["-Da=b c"])]
+                 (build/print-java-options nil)))
+      "a flag a shell would split in two"))
 
 (deftest jpackage-args-test
   (let [args (build/jpackage-args :win "msi" "26.12.7")

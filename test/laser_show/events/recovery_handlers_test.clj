@@ -4,6 +4,7 @@
    copy. Every event runs through events/handle-event-pipeline; only the effects
    are looked at, so nothing here writes a file."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -53,6 +54,13 @@
   (let [effects (pipeline/event-effects (rec-dirty) {:event/type :project/mark-clean :file-path "/s/a.zip"})]
     (is (false? (get-in effects [:state :project :dirty?])))
     (is (= {:recovery/clear {:rig-path rig-path}} (rec-keys effects)))))
+
+(deftest save-clears-the-recovery-before-what-waited-for-it-test
+  (let [exit {:event/type :file/exit :force? true}
+        ks (mapv key (events/ordered-pipeline {:event/type :project/mark-clean :file-path "/s/a.zip" :then exit
+                                               :state (assoc-in (rec-dirty) [:recent :path] "/r/recent.edn") :time 1000}))]
+    (is (= :dispatch (peek ks)) "Exit ends the app, so it comes after the rest")
+    (is (= #{:state :recent/remember :recovery/clear} (set (pop ks))))))
 
 (deftest undo-to-the-saved-show-clears-the-recovery-test
   (is (= {:recovery/clear {:rig-path rig-path}}

@@ -1,6 +1,7 @@
 (ns laser-show.state.serialization-test
   (:require
    [clojure.java.io :as io]
+   [clojure.string :as str]
    [clojure.test :refer [deftest is testing]]
    [laser-show.output.jar-builder :as jar]
    [laser-show.state.serialization :as ser]
@@ -31,6 +32,34 @@
     (let [result (ser/deserialize "[1 2 3]")]
       (is (sequential? result))
       (is (= [1 2 3] result)))))
+
+(def ^:private awkward-values
+  {:numbers [0.1 1.0E-300 -0.0 ##Inf ##-Inf 1/3 1.50M 12345678901234567890N Long/MIN_VALUE]
+   :text ["\"quoted\" \\ back" "two\nlines\ttab" "caf\u00e9 \ud83c\udf89" ""]
+   :characters [\newline \space \a \u00e9]
+   :list '(quote a)
+   :symbols ['a 'ns/b]
+   :named {:ns/one 1 :ns/two {[0 1] #{:x "y"}}}
+   :when #inst "2026-12-23T10:00:00.123-00:00"
+   :id #uuid "11111111-1111-1111-1111-111111111111"
+   :nothing {nil nil false true}
+   :deep (nth (iterate vector :end) 40)})
+
+(deftest a-saved-member-is-one-line-and-reads-back-the-same-test
+  (let [^File dir (test-files/temp-dir! "compact-zip")
+        path (str (io/file dir "A.zip"))
+        files {"content.edn" (assoc awkward-values :long (vec (range 200))) "hardware.edn" {}}]
+    (try
+      (doseq [namespace-maps? [true false]]
+        (binding [*print-namespace-maps* namespace-maps?]
+          (ser/save-to-zip! path files {"extra.bin" (byte-array [1 2 3])}))
+        (is (= files (ser/load-from-zip path :filenames #{"content.edn" "hardware.edn"}))
+            "every kind of value, with namespace maps printed or not")
+        (is (= [1 2 3] (vec (get (ser/member-bytes path ["extra.bin"] 10) "extra.bin")))))
+      (is (= 1 (count (str/split-lines (String. ^bytes (get (ser/member-bytes path ["content.edn"] 100000) "content.edn") "UTF-8"))))
+          "printed on one line, not laid out")
+      (finally
+        (test-files/delete-tree! dir)))))
 
 (defn- little-endian
   ^bytes [n size]

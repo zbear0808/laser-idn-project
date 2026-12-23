@@ -281,6 +281,13 @@
       (<= k 0) []
       :else (Frame. (.-a ^Frame f) k nil))))
 
+(defn twin
+  "Another Frame over f's array, = to f but not identical? to it, where what
+   tells pictures apart by identity must see two; [] for []."
+  [f]
+  (let [cnt (n f)]
+    (if (zero? cnt) [] (Frame. (.-a ^Frame f) cnt nil))))
+
 (defmethod print-method Frame [f ^Writer w]
   (.write w "#frame ")
   (print-method (->vectors f) w))

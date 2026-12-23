@@ -9,7 +9,8 @@
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.subs :as subs]
-            [laser-show.subs.input :as input-subs])
+            [laser-show.subs.input :as input-subs]
+            [laser-show.views.components.applied-value :as applied-value])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -181,14 +182,18 @@
        :alignment :center-left
        :children
        [{:fx/type :label :text "Behavior:"}
-        {:fx/type :combo-box
-         :id "trigger-behavior-selector"
+        {:fx/type applied-value/applied-control
+         :property :value
+         :address [:trigger-behavior current-target]
          :value option
-         :items options
-         :converter option-name
-         :on-value-changed {:event/type :input/update-cell-trigger-action
-                            :target-action current-target
-                            :document-id document-id}}]}
+         :on-change (fn [chosen] {:event/type :input/update-cell-trigger-action
+                                  :target-action current-target
+                                  :document-id document-id
+                                  :fx/event chosen})
+         :desc {:fx/type :combo-box
+                :id "trigger-behavior-selector"
+                :items options
+                :converter option-name}}]}
 
       {:fx/type :label
        :id "trigger-behavior-description"

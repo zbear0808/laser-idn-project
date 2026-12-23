@@ -2,7 +2,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
-            [laser-show.test-support.grid :as tg]))
+            [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.retained :as retained]))
 
 (def item-id #uuid "11111111-1111-1111-1111-111111111111")
 (def group-id #uuid "22222222-2222-2222-2222-222222222222")
@@ -286,6 +287,17 @@
       (is (= 2 (count (:undo-stack (-> h0
                                        (history/push-undo-snapshot (snap "a"))
                                        (history/push-undo-snapshot (snap "b"))))))))))
+
+(deftest a-capped-stack-forgets-the-steps-it-drops-test
+  (let [snap #(history/make-snapshot {:state sample-state :description (str %)})
+        pushed (reduce #(history/push-undo-snapshot %1 (snap %2) 5) {:undo-stack [] :redo-stack []} (range 40))
+        redone (reduce (fn [h i] (:history (history/pop-redo (assoc h :redo-stack [(snap i)]) sample-state nil 5)))
+                       pushed
+                       (range 40 60))]
+    (is (= ["35" "36" "37" "38" "39"] (mapv :description (:undo-stack pushed))))
+    (is (= 5 (retained/held (:undo-stack pushed))) "the 35 before them can be collected")
+    (is (= ["55" "56" "57" "58" "59"] (mapv :description (:undo-stack redone))))
+    (is (= 5 (retained/held (:undo-stack redone))) "Redo's push too")))
 
 (def ^:private press-a #uuid "00000000-0000-0000-0000-0000000016a1")
 (def ^:private press-b #uuid "00000000-0000-0000-0000-0000000016b2")
