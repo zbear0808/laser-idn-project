@@ -53,30 +53,15 @@ SyncSeesClosed ==
     /\ lc' = "next"
     /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, st, stopping, drainer>>
 
-RegisterEngine ==
+RegisterAndStart ==
     /\ lc = "register"
     /\ IF runtime = "open"
        THEN /\ registry' = TRUE
-            /\ lc' = "start"
-       ELSE /\ lc' = "next"
-            /\ UNCHANGED registry
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, running, thread, session, dc, st, stopping, drainer>>
-
-StartEngine ==
-    /\ lc = "start"
-    /\ running' = TRUE
-    /\ thread' = "alive"
-    /\ lc' = "recheck"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, session, dc, st, stopping, drainer>>
-
-ClosedRecheck ==
-    /\ lc = "recheck"
-    /\ IF runtime = "closed"
-       THEN /\ lc' = "stopEngines"
-            /\ st' = [st EXCEPT !["lifecycle"] = "find"]
-       ELSE /\ lc' = "next"
-            /\ UNCHANGED st
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, stopping, drainer>>
+            /\ running' = TRUE
+            /\ thread' = "alive"
+       ELSE UNCHANGED <<registry, running, thread>>
+    /\ lc' = "next"
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, session, dc, st, stopping, drainer>>
 
 RunNext ==
     /\ lc = "next" \/ (lc = "idle" /\ queuedStop)
@@ -156,6 +141,8 @@ DrainCloses ==
 
 LifecycleWaits == ~interrupted /\ st["lifecycle"] \in {"join", "closeWait"}
 
+LifecycleStalls == lc \in {"sync", "register", "next"}
+
 DrainWaitEnds ==
     /\ dc \in {"wait", "lastWait"}
     /\ lc = "idle"
@@ -165,7 +152,7 @@ DrainWaitEnds ==
 DrainWaitGivesUp ==
     /\ dc \in {"wait", "lastWait"}
     /\ lc # "idle"
-    /\ (dc = "wait" /\ firstWaitEnds) \/ LifecycleWaits
+    /\ (dc = "wait" /\ firstWaitEnds) \/ LifecycleWaits \/ LifecycleStalls
     /\ dc' = IF dc = "wait" THEN "lastWait" ELSE "stop"
     /\ interrupted' = TRUE
     /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, st, stopping,
@@ -179,7 +166,7 @@ DrainStops ==
 
 Next ==
     \/ SubmitStop
-    \/ SyncSeesOpen \/ SyncSeesClosed \/ RegisterEngine \/ StartEngine \/ ClosedRecheck \/ RunNext
+    \/ SyncSeesOpen \/ SyncSeesClosed \/ RegisterAndStart \/ RunNext
     \/ EngineOpens \/ EngineEnds
     \/ \E t \in Stoppers :
           \/ StopEnginesFinds(t) \/ StopAllCas(t) \/ JoinEnds(t) \/ JoinGivesUp(t)
