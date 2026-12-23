@@ -15,6 +15,7 @@ The effect pipeline is in good shape. Frames are packed end to end, a chain of k
 
 ### 1. The Master doesn't dim effect cells added after a new project's own
 **High** · *Ran* · prior 03 #1, decision 1 (no answer recorded)
+- **Checked ([verify-a](verify-a.md)): confirmed, High, but narrower.** Only effects that write a colour, gain above 1 or apply a threshold escape the Master; Hue Shift and Intensity 0.5 are dimmed. Decision 1 has a recorded yes (`plans/2026-12-02-performance-recording/00-overview.md:302`), so Q1 is not blocked.
 - **Where:** `services/frame_service.clj:46-51` and `:53-70` chain the lit cells in reading order. The Master sits at column 0, row 3, the start of the last row of an 8 × 4 grid.
 - **What's wrong:** `563d8d8e` built the reading-order half of the old fix, not "Master-only cells last". In a new project every free cell (7 of 7, `[1 3]` to `[7 3]`) comes after the Master.
 - **Probe**, default show, an orange frame (1, 0.6, 0.2), one effect put in the first free cell:

@@ -13,6 +13,7 @@ Counts: 1 High, 7 Med, 8 Low.
 ### High
 
 **1. An OSC fader learned as a cue's key flashes the cue on every message.** `input/osc.clj:98-102`, `input/learn.clj:41-49`, `events/handlers/triggers.clj:124-148` · *Ran*
+- **Checked ([verify-b](verify-b.md)): confirmed for toggle cues (the default), lowered to Med.** It shows at once and can be undone. The likely way in is an audio-analysis stream winning a learn. M1 step 1 needs no decision; step 2 must not land without step 3.
 - **Problem:** an unmapped address is a press whenever its first argument is above 0, and a press learn takes any trigger. A toggled cue holds nothing (`still-holds?`), so each press plays as new.
 - **Evidence:** `/1/fader5` bound to a cue, then 8 moves from 0.3 to 0.6: the cue went on, off, on, off, on, off, on, off. `learn/takes?` accepts the fader at 0.37.
 - **Why it matters:** a beam flashing at the controller's message rate. "Learn Next Input" also binds whichever fader, XY pad or `/accxyz` stream moves first.
@@ -33,6 +34,7 @@ Counts: 1 High, 7 Med, 8 Low.
 - **Not hardware-checked:** H18 checks tempo only; add a 10-minute beat check at a fractional tempo.
 
 **4. A clock-driven memory leak: the MIDI Clock window keeps every tick.** `input/midi_clock.clj:27-28` · *Ran*
+- **Checked ([verify-c](verify-c.md)): all three sites confirmed.** LSPS is Med (about 200 MB per projector in 8 h; two numbers an entry, not a frame), undo and MIDI Clock are Low. No other site in `src/`.
 - **Problem:** `(subvec clocks 1)` followed by `conj` grows the vector underneath, and the view keeps all of it alive. It resets only after a 500 ms gap.
 - **Evidence:** one hour at 120 BPM left a 25-entry window over a 172,800-entry vector.
 - **Why it matters:** small here (a few MB an hour), but the same pattern is worse in two places outside this area:

@@ -20,6 +20,8 @@ The pipeline, undo, late-result checks, bad-value handling and New/Open resets a
 **1. ⌘S stops every press until the whole show has been pretty-printed, written, read back and compared.**
 **High** · *Ran* (q)
 
+**Checked ([verify-b](verify-b.md)): confirmed, lowered to Med.** HIT, learned OSC keys, tap tempo and BPM edits wait; BLACKOUT, MIDI faders and the show clock do not. The waits below are upper bounds from a loaded machine. Q1 reads back equal. M1 was once deferred by the owner (`d22f7605`), so it needs asking.
+
 - **Where:** `events/core.clj:204` (`effect-save-project` calls `write-project!` inline), `state/serialization.clj:38` (`:pretty? true` for each zip member), `state/persistent.clj:479` (`write-project!`), `events/handlers/menu.clj:266` (`save-to` also opens the whole show once, to check it, before the write).
 - **Measured.** "Press" is a `:vibe/press` HIT dispatched right after `:file/save-as-result`, timed until it was handled, three runs each:
 
