@@ -31,7 +31,7 @@
                          {:id #uuid "00000000-0000-0000-0000-0000000000b6" :effect-id :intensity :enabled? true
                           :params {:amount 1.0}
                           :keyframe-modulator {:enabled? true :period 4.0 :time-unit :beats :loop-mode :loop
-                                               :selected-keyframe 1 :keyframes kfs}}
+                                               :keyframes kfs}}
                          {:id #uuid "00000000-0000-0000-0000-0000000000b7" :effect-id :translate :enabled? true
                           :params {:x 0.0 :y 0.0}}]})
       (tg/with-fx [0 1] {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000b8" :effect-id :reroute

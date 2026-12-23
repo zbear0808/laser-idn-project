@@ -120,7 +120,7 @@
           x-of (fn [p] (+ 30 (* p 390)))
           s (state-with {:effect-id :intensity :params {:amount 1.0}
                          :keyframe-modulator {:enabled? true :period 4.0 :time-unit :beats :loop-mode :loop
-                                              :selected-keyframe 1 :keyframes kfs}})
+                                              :keyframes kfs}})
           {:keys [preview-value dispatch drag-id]} (drag opts [(x-of 0.4) 34] [(x-of 0.7) 34])]
       (is (= [0.0 0.6 0.7 1.0] (mapv :position preview-value)))
       (is (= 2 drag-id) "the dragged keyframe's index in the preview")

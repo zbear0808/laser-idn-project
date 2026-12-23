@@ -3,6 +3,7 @@
    keyframe modulator panel, the parameters it edits (the keyframe's or the base ones)
    and the events they send, by domain."
   (:require
+   [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
    [laser-show.views.components.effect-param-ui :as effect-param-ui]
@@ -19,8 +20,8 @@
 
 (defn effect-parameter-editor
   "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
-   effect) with the effect's :id is how each edit finds it when handled; :size :compact
-   drops the PARAMETERS title and shares one scroll pane."
+   effect) with the effect's :id is how each edit finds it; :dialog-data, the editor's UI
+   state (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
            effect effect-def dialog-data current-phase size]}]
   (let [dims (sizing/dims size)
@@ -28,8 +29,9 @@
 
         keyframe-mod (:keyframe-modulator effect)
         keyframe-enabled? (:enabled? keyframe-mod false)
-        selected-kf-idx (:selected-keyframe keyframe-mod 0)
         keyframes (:keyframes keyframe-mod [])
+        ui-key (if (some? (:id effect)) (:id effect) full-effect-path)
+        selected-kf-idx (kf/selected-index keyframes (get-in dialog-data [:selected-keyframes ui-key]))
 
         current-params (if (and keyframe-enabled? (seq keyframes))
                          (get-in keyframes [selected-kf-idx :params] {})
@@ -37,7 +39,7 @@
 
         params-map (param-controls/params-vector->map (:parameters effect-def []))
 
-        ui-mode (get-in dialog-data [:ui-modes (if (some? (:id effect)) (:id effect) full-effect-path)])
+        ui-mode (get-in dialog-data [:ui-modes ui-key])
 
         base-event-params (cond-> {:domain domain
                                    :entity-key entity-key
@@ -81,6 +83,7 @@
         keyframes-panel (when (and effect-def (not fixed-only?))
                           {:fx/type keyframe-panel/keyframe-modulator-panel
                            :keyframe-modulator keyframe-mod
+                           :selected-idx selected-kf-idx
                            :effect-keys base-event-params
                            :current-phase current-phase
                            :effect-def effect-def
