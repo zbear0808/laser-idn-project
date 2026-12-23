@@ -74,6 +74,7 @@
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc-in [:config :vibes :settings :rotation] {:mode :auto :seconds 3 :pause-beats 2.0})
       (assoc-in [:config :vibes :settings :max-hold-secs] 10)
+      (assoc-in [:grid :one-at-a-time] #{0 5})
       (history/mark-clean)))
 
 (def ^:private cue-cells (vec (sort (keys (get-in (world-state) [:grid :cues])))))
