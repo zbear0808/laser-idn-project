@@ -22,7 +22,7 @@
    :direction :forward
    :anchor-seconds nil
    :anchor-ns nil
-   :located-ns nil})
+   :located? false})
 
 (def ^:private resync-ns
   (* 1000000 (long (:default status/timecode-freewheel-range))))
@@ -45,12 +45,12 @@
 (defn step-quarter-frame
   "Apply a quarter-frame data byte received at now-ns. Forward, :tc is the
    value + 2 frames and the anchor the value + 1.75 frames; reverse, the
-   value is complete at piece 0."
+   value is complete at piece 0. The first after a locate runs from there."
   [decoder qf-byte now-ns]
   (let [b (long qf-byte)
         piece (bit-and (bit-shift-right b 4) 7)
         value (bit-and b 0x0F)
-        {:keys [last-piece run heard-ns direction]} decoder
+        {:keys [last-piece run heard-ns direction located?]} decoder
         gap? (or (nil? heard-ns) (> (- (long now-ns) (long heard-ns)) resync-ns))
         dir (cond
               (or gap? (nil? last-piece)) direction
@@ -67,7 +67,9 @@
                          :last-piece piece
                          :run run
                          :direction (or dir direction)
-                         :heard-ns now-ns)
+                         :heard-ns now-ns
+                         :located? false)
+            located? (assoc :anchor-ns now-ns)
             (and gap? (:synced? decoder))
             (assoc :synced? false
                    :anchor-seconds (hub/stopped-seconds decoder)
@@ -95,9 +97,9 @@
          (= 0x01 (d 3)))))
 
 (defn step-full-frame
-  "Locate, stopped, to an MTC full-frame's time (sysex-data 7F <dev> 01 01 hh
-   mm ss ff F7), dropping the pieces collected so far: the next eight
-   quarter-frames run it. Ignored when it isn't one."
+  "Locate to an MTC full-frame's time (sysex-data 7F <dev> 01 01 hh mm ss ff
+   F7), dropping the pieces collected so far: :located? holds it there until a
+   quarter-frame comes. Ignored when it isn't one."
   [decoder sysex-data now-ns]
   (if-not (full-frame? sysex-data)
     decoder
@@ -110,12 +112,11 @@
              :pieces (:pieces initial-decoder)
              :last-piece nil
              :run 0
-             :synced? false
              :tc t
              :fps fps
              :anchor-seconds (tc/tc->seconds t fps)
              :anchor-ns now-ns
-             :located-ns now-ns))))
+             :located? true))))
 
 (defonce ^:private !state (atom initial-decoder))
 
