@@ -303,7 +303,7 @@
         pressed (oat-run locked [(oat-click 2 0) (oat-click 5 0) (oat-click 2 1)])]
     (is (contains? show-lock/blocked-events :grid/set-one-at-a-time))
     (is (= #{2} (get-in s [:grid :one-at-a-time])) "refused")
-    (is (= "Show lock is on: One at a time refused. Unlock it on the Perform tab" (get-in s [:ui :notice :text])))
+    (is (= "Show lock is on: Set One at a Time refused. Unlock it on the Perform tab" (get-in s [:ui :notice :text])))
     (is (= #{[2 1] [5 0]} (oat-lit-in pressed)) "the rule still acts under the lock")))
 
 (deftest o15-the-switch-its-undo-and-redo-stop-nothing-test
@@ -312,7 +312,7 @@
         undone (oat-run on [{:event/type :edit/undo}] 3000)
         redone (oat-run undone [{:event/type :edit/redo}] 4000)]
     (is (= [#{2 5} #{2} #{2 5}] (mapv #(get-in % [:grid :one-at-a-time]) [on undone redone])))
-    (is (= ["One at a time"] (pipeline/undo-labels on)))
+    (is (= ["Set One at a Time"] (pipeline/undo-labels on)))
     (doseq [s [on undone redone]]
       (is (= (get-in lit [:playback :active-cues]) (get-in s [:playback :active-cues]))))))
 

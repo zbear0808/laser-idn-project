@@ -19,7 +19,7 @@ Each row is one test in `laser-show.events.one-at-a-time-test` (NEW), run throug
 | O11 | C3 holds a show following timecode, chased as episode 4 | click A3 | `{#a r10}`, `[:playback :chase-stopped]` `{#c 4}`; episode 4 isn't drawn again |
 | O12 | a show `[:show #s]` playing | click A3 | both lit |
 | O13 | A6 lit | click B6 | `{#x r9, #y r13}` (a plain column layers) |
-| O14 | Show Lock on | tick One at a time on column 3 | refused: "Show lock is on: One at a time refused. Unlock it on the Perform tab"; presses as O1–O13 |
+| O14 | Show Lock on | tick One at a time on column 3 | refused: "Show lock is on: Set One at a Time refused. Unlock it on the Perform tab"; presses as O1–O13 |
 | O15 | A3 and B6 lit, column 6 plain | tick One at a time on column 6, Undo, Redo | `#{2 5}`, `#{2}`, `#{2 5}`; `:active-cues` unchanged by all three |
 | O16 | A3 and B3 both lit (column 3 switched on after they started) | nothing; then click C3 | both stay lit; then `{#c …}` |
 | O17 | `#{2}` saved | Save, then Open | `[:grid :one-at-a-time]` `#{2}`; File → New gives `#{}` |
@@ -29,7 +29,7 @@ Each row is one test in `laser-show.events.one-at-a-time-test` (NEW), run throug
 ```clojure
 ;; the switch (P2's menu item)
 {:event/type :grid/set-one-at-a-time :col 2 :on? true}
-;; => [:grid :one-at-a-time] #{2}, history label "One at a time"
+;; => [:grid :one-at-a-time] #{2}, history label "Set One at a Time"
 
 ;; project-metadata.edn, the [:grid] row (grid-addressing's :cues beside it)
 {:grid {:cues {[2 0] #uuid "a…" [2 1] #uuid "b…" [2 2] #uuid "c…" [5 0] #uuid "x…"}
