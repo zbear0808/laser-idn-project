@@ -111,6 +111,16 @@ jobs:
       if: ${{ !cancelled() }}
       run: bash scripts/lanes_test.sh
 
+    # The gate's own scripts: the trailer check on a throwaway repo, and
+    # ci-failures on canned runs, with no call to GitHub.
+    - name: check-trailers sandbox test
+      if: ${{ !cancelled() }}
+      run: bash scripts/check_trailers_test.sh
+
+    - name: ci-failures test
+      if: ${{ !cancelled() }}
+      run: bash scripts/ci_failures_test.sh
+
   # The headless UI suite on macOS, Windows and Linux, so platform-specific
   # input (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
   # Each OS runs it as 4 jobs at once, each with a quarter of the tests

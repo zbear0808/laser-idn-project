@@ -1,0 +1,97 @@
+#!/bin/bash
+# Sandbox test of scripts/check-trailers: a throwaway repo with one commit for each
+# case. Touches nothing outside a mktemp folder.
+# Usage: bash scripts/check_trailers_test.sh   (CHECK_TRAILERS=<script> tests another)
+set -u
+CHECK=${CHECK_TRAILERS:-"$(cd "$(dirname "$0")" && pwd -P)/check-trailers"}
+SB=$(mktemp -d "${TMPDIR:-/tmp}/check-trailers-test.XXXXXX") || exit 2
+trap 'rm -rf "$SB"' EXIT
+export HOME="$SB" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$SB/gitconfig"
+printf '[user]\n  name = t\n  email = t@test.invalid\n[init]\n  defaultBranch = master\n' > "$GIT_CONFIG_GLOBAL"
+unset GITHUB_ACTIONS
+git init -q "$SB/repo" && cd "$SB/repo" || exit 2
+
+FAILS=0
+ORACLE=test-resources/idn-reference/frame.bin
+STAGE=src/laser_show/animation/safety.clj
+
+change() { # file, message
+  mkdir -p "$(dirname "$1")" && echo "$RANDOM$RANDOM" >> "$1" && git add -A && git commit -qm "$2"
+}
+expect() { # what, exit code, warnings, check-trailers' arguments
+  local what=$1 code=$2 warnings=$3 out got n; shift 3
+  out=$(bash "$CHECK" "$@" 2>&1); got=$?
+  n=$(grep -c 'Safety-reviewed trailer missing' <<< "$out")
+  if [ "$got" = "$code" ] && [ "$n" = "$warnings" ]; then echo "ok   $what"
+  else echo "FAIL $what: exit $got (want $code), $n warnings (want $warnings)"; sed 's/^/     /' <<< "$out"; FAILS=$((FAILS+1)); fi
+}
+last() { expect "$1" "$2" "$3" HEAD^ HEAD; }
+
+change README base
+change src/other.clj "Nothing guarded"
+last "a commit that touches neither" 0 0
+
+change $ORACLE "An oracle"
+last "an oracle change without a trailer is an error" 1 0
+change $ORACLE $'An oracle\n\nOracle-change: a newer capture'
+last "an oracle change with its trailer" 0 0
+change $ORACLE $'An oracle\n\nOracle-change:'
+last "a trailer with no reason doesn't count" 1 0
+change $ORACLE $'An oracle\n\nThis needs an\nOracle-change: trailer, which it lacks.'
+last "prose that names the trailer doesn't count" 1 0
+change $ORACLE "Oracle-change: a subject"
+last "a subject isn't a trailer" 1 0
+change $ORACLE $'An oracle\n\nOracle-change: not in the last paragraph\n\nMore prose.'
+last "a trailer before the last paragraph doesn't count" 1 0
+change $ORACLE $'An oracle\n\nOracle-change: a newer capture, whose reason\nwraps over lines that\naren\'t indented (reference-test).'
+last "a wrapped trailer counts" 0 0
+change $ORACLE $'An oracle\n\nOracle-change: a newer capture, whose reason\n  wraps, indented\nCo-authored-by: A <a@test.invalid>'
+last "an indented wrapped trailer counts" 0 0
+
+echo '{:deps {x/idn-mock-receiver {:git/sha "1"}}}' > deps.edn; git add -A; git commit -qm "Pin the decoder"
+last "moving the decoder's pin needs the trailer" 1 0
+
+change $STAGE "The stage"
+last "a safety change without a trailer is a warning" 0 1
+change $STAGE $'The stage\n\nSafety-reviewed: bit for bit the same, for every\nzone and frame (safety-test).'
+last "a wrapped Safety-reviewed trailer counts" 0 0
+
+for f in animation/safety_frame_test.clj animation/safety_as_before_test.clj animation/safety_as_before.clj \
+         animation/safety_frame_golden.edn idn/frame_rules_frame_test.clj idn/frame_rules_as_before_test.clj \
+         idn/frame_rules_frame_golden.edn backend/calibration_dark_test.clj backend/not_a_frame_dark_test.clj \
+         events/safety_guard_test.clj animation/test_pattern_test.clj animation/test_pattern_pin_test.clj \
+         animation/test_pattern_pin.edn animation/safety_test.clj idn/frame_rules_test.clj \
+         ui_test/safety_editor_test.clj; do
+  change "test/laser_show/$f" "Edit $f"
+  last "$f is a safety test" 0 1
+done
+change test/laser_show/backend/dark_latch_test.clj "The kill latch"
+last "dark_latch_test.clj isn't one" 0 0
+
+lane() { # name: a branch with an oracle and a safety change, neither with a trailer
+  git switch -q -c "$1" && change $ORACLE "Oracle on $1" && change $STAGE "Stage on $1" && git switch -q master
+}
+TRAILERS=$'Oracle-change: a newer capture\nSafety-reviewed: read by three reviewers'
+lane one
+git merge -q --no-ff one -m "Merge one"
+expect "a merge without trailers excuses nothing" 1 1 HEAD^1 HEAD
+lane two
+git merge -q --no-ff two -m "Merge two
+
+$TRAILERS"
+expect "a merge's trailers count for what it brought in" 0 0 HEAD^1 HEAD
+expect "and for nothing before it" 1 1 HEAD^1^1 HEAD
+lane three
+printf 'Merge three\n\n%s\n' "$TRAILERS" > "$SB/message"
+expect "a branch before its land" 1 1 master three
+expect "--message counts for the whole range" 0 0 master three --message "$SB/message"
+
+expect "an unknown base is an error" 2 0 0000000000000000000000000000000000000000 HEAD
+export GITHUB_ACTIONS=true
+change $ORACLE "An oracle, 100% new"
+expect "on CI an unknown base checks HEAD alone" 1 0 0000000000000000000000000000000000000000 HEAD
+if grep -q '^::error title=.*100%25 new' <<< "$(bash "$CHECK" HEAD^ HEAD)"; then echo "ok   on CI an error is an annotation"
+else echo "FAIL on CI an error is an annotation"; FAILS=$((FAILS+1)); fi
+
+echo
+if [ $FAILS = 0 ]; then echo "check_trailers_test: all passed"; else echo "check_trailers_test: $FAILS failed"; exit 1; fi
