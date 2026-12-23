@@ -191,7 +191,7 @@
 (defn- handle-grid-set-one-at-a-time
   [{:keys [col on? state]}]
   (if (nat-int? col)
-    {:state (update-in state [:grid :one-at-a-time] (fnil (if on? conj disj) #{}) col)}
+    {:state (update-in state [:grid :one-at-a-time] (if on? conj disj) col)}
     {:state state}))
 
 (defn handle
