@@ -6,7 +6,8 @@
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.idn.stream :as stream])
-  (:import [java.net DatagramSocket DatagramPacket InetAddress]
+  (:import [java.io IOException]
+           [java.net DatagramSocket DatagramPacket InetAddress]
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
@@ -248,11 +249,21 @@
   (filterv #(contains? #{SERVICE_TYPE_LASER_OUTPUT SERVICE_TYPE_LASER_OUTPUT_PRE_REV002} (:service-type %))
            services))
 
+(def ^:private ^:const max-datagram-size 65535)
+
 (defn- receive-before
   [socket deadline-ns]
   (let [left-ms (timing/nanos->ms (- (long deadline-ns) (timing/nanotime)))]
     (when (pos? left-ms)
-      (receive-packet socket 1024 (int left-ms)))))
+      (receive-packet socket max-datagram-size (int left-ms)))))
+
+(defn- next-scan-reply
+  [socket deadline-ns devices]
+  (try
+    (receive-before socket deadline-ns)
+    (catch IOException e
+      (when (empty? devices) (throw e))
+      (log/warn (str "The IDN scan ended early, keeping the units already found: " (.getMessage e))))))
 
 (defn- ask-for-service-map
   [socket {:keys [address port]}]
@@ -276,10 +287,11 @@
 (defn discover-devices-with-services
   "The devices that answer a scan of addresses within timeout-ms (it takes all of
    it): each [unit-id address] once, :services its laser outputs, [] when its map
-   didn't come. Throws the first send's error only when every send fails."
+   didn't come. Throws when every send fails, or a receive does with none found."
   [addresses timeout-ms]
   (let [addresses (into [] (distinct) addresses)
         deadline-ns (+ (timing/nanotime) (timing/ms->nanos timeout-ms))
+        source (juxt :address :port)
         same-unit? (fn [a b] (= ((juxt :unit-id :address) a) ((juxt :unit-id :address) b)))]
     (log/info "Scanning for IDN-Hello devices at" (str/join ", " addresses))
     (with-open [socket (create-udp-socket)]
@@ -287,23 +299,24 @@
       (send-scan-requests socket addresses)
       (loop [devices []
              service-maps {}]
-        (if-let [{:keys [data port] from :address} (receive-before socket deadline-ns)]
+        (if-let [{:keys [data port] from :address} (next-scan-reply socket deadline-ns devices)]
           (let [address (.getHostAddress ^InetAddress from)
                 command (:command (parse-packet-header data))]
             (cond
               (= CMD_SCAN_RESPONSE command)
-              (let [device (scanned-device data address port)]
-                (if (or (nil? device) (some #(same-unit? device %) devices))
-                  (recur devices service-maps)
-                  (do (ask-for-service-map socket device)
-                      (recur (conj devices device) service-maps))))
+              (if-let [device (scanned-device data address port)]
+                (let [known (u/seek #(same-unit? device %) devices)]
+                  (when-not (and known (contains? service-maps (source known)))
+                    (ask-for-service-map socket (or known device)))
+                  (recur (if known devices (conj devices device)) service-maps))
+                (recur devices service-maps))
 
               (= CMD_SERVICE_MAP_RESPONSE command)
               (let [service-map (parse-service-map-response data)]
                 (recur devices (cond-> service-maps service-map (assoc [address port] service-map))))
 
               :else (recur devices service-maps)))
-          (mapv #(with-service-map % (get service-maps [(:address %) (:port %)])) devices))))))
+          (mapv #(with-service-map % (get service-maps (source %))) devices))))))
 
 (defn- await-reply
   [socket ^InetAddress from command deadline-ns]
