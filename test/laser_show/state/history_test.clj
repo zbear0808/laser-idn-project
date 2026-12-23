@@ -125,11 +125,8 @@
       (is (true? (changed? #(assoc-in % [:projectors :proj-1 :enabled?] false))))
       (is (true? (changed? #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}}))))
       (is (true? (changed? #(update-in % [:chains :cue-chains] dissoc (tg/cid 0 0))))))
-    (testing "selected keyframe is live once a keyframe modulator exists"
-      (let [with-mod (tg/assoc-cue-in sample-state [0 0] [:items 0 :keyframe-modulator] {:enabled? true :selected-keyframe 0 :keyframes []})]
-        (is (false? (history/undoable-changed?
-                     (doc with-mod)
-                     (doc (tg/assoc-cue-in with-mod [0 0] [:items 0 :keyframe-modulator :selected-keyframe] 2)))))
+    (testing "all of an effect's keyframe animation is content"
+      (let [with-mod (tg/assoc-cue-in sample-state [0 0] [:items 0 :keyframe-modulator] {:enabled? true :keyframes []})]
         (is (true? (history/undoable-changed?
                     (doc with-mod)
                     (doc (tg/assoc-cue-in with-mod [0 0] [:items 0 :keyframe-modulator :enabled?] false)))))))))
@@ -440,22 +437,6 @@
     (is (not (contains? (history/make-snapshot {:state sample-state}) :effect-owners)) "none, nothing owned")
     (testing "during E-STOP the FX set has no look to come back to"
       (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :estop?] true)}))))))))
-
-(deftest restore-clamps-selected-keyframe-test
-  (let [kf (fn [n sel] {:enabled? true :selected-keyframe sel
-                        :keyframes (vec (for [i (range n)] {:position (/ i 4.0) :params {}}))})
-        with-kf (fn [s m] (tg/assoc-cue-in s [0 0] [:items 0 :keyframe-modulator] m))
-        snapshot-doc (doc (with-kf sample-state (kf 2 0)))]
-    (testing "when the keyframes changed, the snapshot's own selection is used"
-      (let [restored (history/restore-document (with-kf sample-state (kf 4 3)) snapshot-doc)]
-        (is (= 0 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))
-    (testing "an out-of-range selection is clamped"
-      (let [restored (history/restore-document (with-kf sample-state (kf 4 3))
-                                               (doc (with-kf sample-state (kf 2 5))))]
-        (is (= 1 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))
-    (testing "current selection is kept when the keyframes are unchanged"
-      (let [restored (history/restore-document (with-kf sample-state (kf 2 1)) snapshot-doc)]
-        (is (= 1 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))))
 
 (deftest duplicate-ids-keep-snapshot-live-fields-test
   (let [dup [{:id group-id :type :group :collapsed? true :items []}

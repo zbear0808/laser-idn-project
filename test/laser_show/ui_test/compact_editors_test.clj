@@ -337,3 +337,24 @@
           (is (= (= :full size) (:title? r) (:keyframe-header? r))
               (str name " in " host ": the PARAMETERS title and KEYFRAME ANIMATION header only at full size " r)))
         (close-dialogs!)))))
+
+(deftest each-timeline-card-keeps-its-own-selected-keyframe-test
+  (let [[show-id track-id] (open-show-with-track!)
+        keyframed (fn [amounts]
+                    {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
+                     :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
+                                          :keyframes (mapv (fn [p v] {:position p :params {:amount v} :interpolation :linear})
+                                                           [0.0 0.5 1.0] amounts)}})
+        labels #(ui/texts ".tl-device .keyframe-panel-actions .label-secondary")
+        amounts (fn [] (mapv #(mapv (comp :amount :params) (get-in % [:keyframe-modulator :keyframes]))
+                             (:effects (model/find-track (get-in (state/get-raw-state) (conj (shows/show-path show-id) :tracks))
+                                                         track-id))))]
+    (set-track-effects! show-id track-id [(keyframed [0.1 0.2 0.3]) (keyframed [0.4 0.5 0.6])])
+    (is (ui/wait-for! #(= ["Selected: Keyframe 1 @ 0%" "Selected: Keyframe 1 @ 0%"] (labels))))
+    (let [^Node canvas (second (ui/query-all ".keyframe-panel-timeline Canvas"))
+          middle (ui/on-fx-thread #(/ (.getWidth (.getLayoutBounds canvas)) 2.0))]
+      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED middle 34.0)
+      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED middle 34.0))
+    (is (ui/wait-for! #(= ["Selected: Keyframe 1 @ 0%" "Selected: Keyframe 2 @ 50%"] (labels)))
+        "the second card's, not the first's")
+    (is (= [[0.1 0.2 0.3] [0.4 0.5 0.6]] (amounts)))))
