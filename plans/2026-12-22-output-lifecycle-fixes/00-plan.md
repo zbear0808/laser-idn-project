@@ -25,7 +25,10 @@ This plan replaces the "fix plans" item of `plans/2026-12-15-formal-verification
 | B | FV5, FV6 | M | `output-lifecycle-fixes/b` | `poll-driver-status!` and `close-session!`'s handshake (Q3) |
 | C | FV11 | S | `output-lifecycle-fixes/c` | `open-session!`'s `@running?` before `:session-info` |
 | D | FV7 | S | `output-lifecycle-fixes/d` | `start-engine!`'s register and start in one step (Q4) |
+| F | improvement-review 2.2 (04 M2): one hung `:status` freezes every projector's status | M | `output-lifecycle-fixes/f`, after B, C and D meet | `publish-status!`, `poll-driver-status!` (design below) |
 | E | the gate | M | `output-lifecycle-fixes/integration` | TLC, five reviewer lenses, the scorecard and a timing probe, the sweep, the docs' findings text |
+
+**Phase F, added 2026-12-23.** The improvement review (branch `improvement-review/integration`, `04-output-pipeline.md` finding 3 and M2; the owner approved its ★s on 2026-12-23) hands this plan its item 2.2. Today `publish-status!` (`rt:290`) asks each driver's `:status` in turn on the one `output-status` thread, so one that never returns stops every card's status, C-5's stuck check included. The fix: publish on the ticker from what each engine last reported; ask the drivers off that thread, at most one `:status` in flight per engine; one in flight longer than `STUCK_MS` marks that projector "not responding" and isn't asked again until it returns. B's handshake must hold on the new thread. Its first commit writes the design (thread ownership, `drain!`, C-5, C-7 and C-9's words, the model's status thread) into this plan and the contract, before code. Red first: a recording driver whose `:status` blocks, while a second projector's failed send must still reach the status.
 
 ### Evidence at HEAD (853fac6b, the owner's Mac, Apple silicon)
 
