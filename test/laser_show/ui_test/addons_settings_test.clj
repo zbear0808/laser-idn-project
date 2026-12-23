@@ -13,6 +13,7 @@
             [laser-show.input.mapper :as input-mapper]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.link :as link]
+            [laser-show.input.midi :as midi]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
@@ -207,7 +208,8 @@
                         show-clock/start! (fn [])
                         link/connect! (fn [_ _] true)
                         input-mapper/start-mapper! (fn [])
-                        gamepad/start! (fn [& _])]
+                        gamepad/start! (fn [& _])
+                        midi/list-devices (constantly [])]
             (app/start!)
             (ui/sync-fx!))
           (finally

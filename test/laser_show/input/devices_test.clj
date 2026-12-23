@@ -189,13 +189,15 @@
         (reset! listed [keyboard])
         (is (eventually? #(seq (plugged))))
         (is (checked-again?))
-        (is (= [{:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"Keys"} :available-devices ["Keys"]}]
+        (is (= [{:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"Keys"} :pulled-devices #{"Pad"}
+                  :available-devices ["Keys"]}]
                (plugged)))
         (is (= 1 (calls-of calls :close-device))))
       (testing "plugged in again: connected again"
         (reset! listed [pad keyboard])
         (is (eventually? #(= 2 (count (plugged)))))
-        (is (= {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "Keys"} :available-devices ["Pad" "Keys"]}
+        (is (= {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "Keys"} :pulled-devices #{}
+                :available-devices ["Pad" "Keys"]}
                (last (plugged)))))
       (testing "the operator disconnects it while it is out: it stays out"
         (reset! listed [keyboard])
@@ -211,6 +213,38 @@
           (reset! listed [])
           (Thread/sleep 60)
           (is (= n (count @results))))))))
+
+(deftest an-input-back-that-wont-open-is-logged-once-test
+  (let [pad (input-fixtures/midi-source "Pad")
+        listed (atom [pad])
+        listings (atom 0)
+        checked-again? #(let [n @listings] (eventually? (fn [] (<= (+ n 3) @listings))))
+        opens (atom 0)
+        busy? (atom false)
+        open! midi/open-input!
+        results (atom [])
+        warnings #(count (filter (fn [{:keys [level message]}] (and (= :warn level) (re-find #"Could not connect" message))) (log-test/the-log)))]
+    (log-test/with-log
+      (with-redefs [devices/plug-check-ms 10
+                    midi/list-devices #(do (swap! listings inc) (deref listed))
+                    midi/open-input! (fn [& args]
+                                       (swap! opens inc)
+                                       (if @busy? (throw (ex-info "in use" {})) (apply open! args)))]
+        (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad"} #(swap! results conj %))
+        (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))
+        (reset! listed [])
+        (is (eventually? #(= 2 (count @results))))
+        (reset! busy? true)
+        (reset! listed [pad])
+        (is (eventually? #(= 3 (count @results))))
+        (is (checked-again?))
+        (is (< 2 @opens) "it keeps trying")
+        (is (= 1 (warnings)) "and says so once")
+        (is (= {:event/type :input/midi-plugged :gone [] :connected-devices #{} :pulled-devices #{"Pad"} :available-devices ["Pad"]}
+               (last @results)))
+        (is (= 3 (count @results)) "each change is reported once")
+        (reset! busy? false)
+        (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))))))
 
 (deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
   (let [receiver (atom nil)
@@ -358,7 +392,7 @@
           (is (devices/submit! {:op :midi/connect :request-id 1 :auto? true} (submitted results)))
           (is (devices/submit! {:op :osc/start :request-id 2 :port 9000} (submitted results)))
           (is (eventually? #(= 2 (count @results))))
-          (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"}}
+          (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :pulled-devices #{}}
                   {:event/type :input/osc-started :request-id 2 :server-running? true :port 9000}]
                  @results))
           (devices/release! 1000)
@@ -392,9 +426,9 @@
       (is (devices/submit! {:op :midi/connect :request-id 2 :device-name "Keys"} (submitted results)))
       (is (devices/submit! {:op :midi/connect :request-id 3 :device-names ["APC40" "Keys" "Gone"]} (submitted results)))
       (is (eventually? #(= 3 (count @results))))
-      (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :save? true :document-id doc}
-              {:event/type :input/midi-connected :request-id 2 :connected-devices #{"Pad" "Keys"}}
-              {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Pad" "Keys" "APC40"}
+      (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :pulled-devices #{} :save? true :document-id doc}
+              {:event/type :input/midi-connected :request-id 2 :connected-devices #{"Pad" "Keys"} :pulled-devices #{}}
+              {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Pad" "Keys" "APC40"} :pulled-devices #{}
                :error "MIDI input Gone not found"}]
              @results)
           "a request's :save? and :document-id come back with its result")

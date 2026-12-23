@@ -39,7 +39,7 @@ Both findings still held at the base (`34dec829`), except two of finding 5's thr
 
 ## Decisions and deviations
 
-- **Effect cells and held shows have the limit too**, not only cues: 05 M2 says "While-held cells", and a lost release is the same fault. They have no run, so an effect cell clicked off and on again inside the 60 s still goes off at the limit.
+- **Held shows have the limit too**, not only cues. Effect cells had it at first; the fix round took them out.
 - **A pulled input reconnects when it is back.** Not in the brief. Closing it would otherwise leave a controller dead after a cable is knocked, where the open port may have come back by itself.
 - **Files outside the lane's list:** `events/handlers/triggers.clj`, `events/handlers/grid.clj` and `triggers/bindings.clj` hold the activations, and `vibe-step` in `services/show_clock.clj` (clips owns `services/`) asks the watchdog. The last is three changed lines and one new one.
 - **1.9 applies in `persistent/apply-settings`**, not in `:input/sync`: that way the poller, the window and auto-connect never see a default first.
@@ -57,3 +57,31 @@ Both findings still held at the base (`34dec829`), except two of finding 5's thr
 - Manual check H31: whether macOS and Windows drop a pulled input from Java's list, and whether listing every 3 s disturbs MIDI. *Unverified.*
 - The 200-seed trigger walk is the integrator's.
 - 05 #15 is as it was: connecting or disconnecting another input while one is out saves the list without it.
+
+## Fix round (review R3)
+
+| Finding | What changed |
+|---|---|
+| 1 | On macOS `app/start!` lists the MIDI inputs once on the FX thread (`events.effects.async`), asked for before the rig and the add-ons load, and waits up to 2 s for it before `:input/sync`. A throw or a timeout is logged and the worker carries on. Other systems and test mode don't do it |
+| 2 | A While-held effect cell has no limit; its release and a pulled input still end it. Pinned with the Master and an Intensity |
+| 5 | `[:backend :input :midi :pulled-devices]`: a pulled input keeps a row ("Unplugged: connects when it is back", or "Couldn't open it: trying again") whose Disconnect stops the wait, and Disconnect All does too. A failed reconnection is logged once. A waited-for input stays in the saved list when another one is connected or disconnected (part of 05 #15) |
+| 6 | "A1 was held for 60 s: switched off", a warning notice, only when something went off |
+| 3 | Was already fixed on the base |
+
+**Nothing earlier in `start!` touches MIDI:** `javax.sound.midi` is used only by `input/midi.clj`, through `list-devices` and an open; the audio inputs (`input/ltc.clj`) are listed by the same worker, on request. An add-on jar could call it, so the listing is asked for before they load.
+
+**Probe, the real `start!` on this Mac** (JDK 25.0.5, native JavaFX, a virtual CoreMIDI source; the app's files in temp folders, no window, the scan, Link, gamepad and show clock stood in, and only the virtual source opened):
+
+| First listing | Source removed | Source back |
+|---|---|---|
+| On the worker, as before | not noticed in 12 s | – |
+| On the FX thread, as now | noticed after 4.0 s, port closed | connected again after 3.0 s |
+
+**Red runs:** with the FX listing off, both new start tests failed (the threads were `input-devices` only). For the rest, 15 failures in 5 namespaces before the change.
+
+**Green:** the runs are in the commit's body.
+
+**Limits**
+- The start doesn't wait for a hung MIDI system, but the FX thread is inside that call, so the window would stay frozen until it returns. A run loop pumped on the worker before each listing (`CFRunLoopRunInMode`, which R3's probe showed works) would avoid that; it needs a native call through FFM.
+- Nit 4: inputs are compared by name. Pulling one of two with the same name, or a pull and replug between two checks, isn't noticed. Both are in H31.
+- A real cable and Windows are *unverified* (H31).

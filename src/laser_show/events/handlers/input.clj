@@ -92,13 +92,23 @@
     {:state state
      :input/midi-connect (saving {:request-id id :auto? true})}))
 
+(defn- with-midi-inputs
+  [state {:keys [connected-devices pulled-devices]}]
+  (update-in state (status/midi-path) assoc
+             :connected-devices (set connected-devices)
+             :pulled-devices (set pulled-devices)))
+
+(defn- with-saved-inputs
+  [state {:keys [connected-devices pulled-devices] :as event}]
+  (with-saved state :midi :devices (into (set connected-devices) pulled-devices) event))
+
 (defn- handle-midi-connected
-  [{:keys [state connected-devices error] :as event}]
+  [{:keys [state error] :as event}]
   (if (latest? state :midi :connections event)
     (-> state
         (answered :midi :connections)
-        (assoc-in (status/midi-path :connected-devices) (set connected-devices))
-        (with-saved :midi :devices (set connected-devices) event)
+        (with-midi-inputs event)
+        (with-saved-inputs event)
         (with-error error))
     {}))
 
@@ -115,20 +125,20 @@
      :input/midi-disconnect (saving {:request-id id :all? true})}))
 
 (defn- handle-midi-disconnected
-  [{:keys [state connected-devices] :as event}]
+  [{:keys [state] :as event}]
   (if (latest? state :midi :connections event)
     {:state (-> state
                 (answered :midi :connections)
-                (assoc-in (status/midi-path :connected-devices) (set connected-devices))
-                (with-saved :midi :devices (set connected-devices) event))
+                (with-midi-inputs event)
+                (with-saved-inputs event))
      :dispatch {:event/type :trigger/retire :source :midi}}
     {}))
 
 (defn- handle-midi-plugged
-  [{:keys [state gone connected-devices available-devices]}]
-  (let [state (update-in state (status/midi-path) assoc
-                         :connected-devices (set connected-devices)
-                         :available-devices (vec available-devices))]
+  [{:keys [state gone available-devices] :as event}]
+  (let [state (-> state
+                  (with-midi-inputs event)
+                  (assoc-in (status/midi-path :available-devices) (vec available-devices)))]
     (if (seq gone)
       (assoc (notice/show-notice state (str "MIDI input " (str/join ", " gone) " is gone: what it held was let go of") :warning)
              :dispatch-n (mapv (fn [device] {:event/type :trigger/retire :source :midi :device device}) gone))
