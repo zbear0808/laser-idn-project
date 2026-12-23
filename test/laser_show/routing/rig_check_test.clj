@@ -105,6 +105,18 @@
                      (assoc right :host "10.0.0.6") (assoc right :driver :lsps)]]
         (is (= [] (w2d-shared {:a left :b other})) (pr-str other)))
       (is (= [] (w2d-shared {:a (assoc left :host "") :b (assoc right :host "")}))))
+    (testing "an IPv6 address is in brackets before a port"
+      (is (= ["Left and Right both drive [fe80::1]:7300 output 1: each one's safety zone limits only its own picture."]
+             (mapv peek (w2d-shared {:a (at "Left" "fe80::1" 1 :port 7300) :b (at "Right" "fe80::1" 1 :port 7300)}))))
+      (is (= ["Left and Right both drive fe80::1 output 1: each one's safety zone limits only its own picture."]
+             (mapv peek (w2d-shared {:a (at "Left" "fe80::1" 1) :b (at "Right" "fe80::1" 1)})))))
+    (testing "lasers of one name are told apart by their place in the rig"
+      (let [[row] (rig-check/problems (sbd-check-state {:x (sbd-laser "Other") :a (at "Laser" "10.0.0.5" 1)
+                                                        :b (at "Laser" "10.0.0.5" 1) :c (at "Truss" "10.0.0.5" 1)}))]
+        (is (= ["Turn Laser (no. 2 from the left) off" "Turn Laser (no. 3 from the left) off" "Turn Truss off"]
+               (mapv :label (:actions row))))
+        (is (= "Laser (no. 2 from the left), Laser (no. 3 from the left) and Truss all drive 10.0.0.5 output 1: each one's safety zone limits only its own picture."
+               (:text row)))))
     (testing "turning either off is the fix"
       (is (= [["Turn Left off" {:event/type :projectors/set-enabled :projector-id :a :enabled? false}]
               ["Turn Right off" {:event/type :projectors/set-enabled :projector-id :b :enabled? false}]]
