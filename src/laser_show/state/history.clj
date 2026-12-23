@@ -34,10 +34,8 @@
    are none of the document."
   #{:preview :cue})
 
-(def live-item-paths
-  "Paths inside any chain map with an :id that hold view/live state.
-   They are neither undoable nor unsaved changes."
-  [[:collapsed?] [:muted?] [:takes-shown?] [:keyframe-modulator :selected-keyframe]])
+(def ^:private live-item-keys
+  #{:collapsed? :muted? :takes-shown?})
 
 (def ^:private document-roots
   (into [] (comp (filter :document) (map (comp first :path)) (distinct)) domains/document-paths))
@@ -71,23 +69,14 @@
 (defn- chain-item? [x]
   (and (map? x) (contains? x :id)))
 
-(def ^:private live-item-keys
-  (into #{} (comp (filter #(= 1 (count %))) (map first)) live-item-paths))
-(def ^:private live-keyframe-keys #{:selected-keyframe})
-
 (declare equiv-ignoring-live?)
 
 (defn- map-equiv?
   [a b ignore]
-  (let [item? (or (chain-item? a) (chain-item? b))
-        ignore (if item? (into ignore live-item-keys) ignore)
-        child-equiv? (fn [k x y]
-                       (if (and item? (= k :keyframe-modulator) (map? x) (map? y))
-                         (or (identical? x y) (map-equiv? x y live-keyframe-keys))
-                         (equiv-ignoring-live? x y)))]
+  (let [ignore (if (or (chain-item? a) (chain-item? b)) (into ignore live-item-keys) ignore)]
     (and (every? (fn [[k v]]
                    (or (contains? ignore k)
-                       (and (contains? b k) (child-equiv? k v (get b k)))))
+                       (and (contains? b k) (equiv-ignoring-live? v (get b k)))))
                  a)
          (every? (fn [k] (or (contains? ignore k) (contains? a k))) (keys b)))))
 
@@ -195,30 +184,12 @@
         counts (frequencies (map :id items))]
     (into {} (comp (filter #(= 1 (counts (:id %)))) (map (juxt :id identity))) items)))
 
-(defn- clamp-selected-keyframe [kf-mod]
-  (let [n (count (:keyframes kf-mod))
-        sel (:selected-keyframe kf-mod)]
-    (if (and (integer? sel) (or (neg? sel) (>= sel n)))
-      (assoc kf-mod :selected-keyframe (max 0 (dec n)))
-      kf-mod)))
-
 (defn- graft-live-item
   [restored current]
-  (let [item (reduce (fn [m k]
-                       (if (contains? current k) (assoc m k (get current k)) (dissoc m k)))
-                     restored
-                     live-item-keys)
-        r-kf (:keyframe-modulator item)
-        c-kf (:keyframe-modulator current)]
-    (if (map? r-kf)
-      (assoc item :keyframe-modulator
-             (clamp-selected-keyframe
-              (if (and (map? c-kf)
-                       (contains? c-kf :selected-keyframe)
-                       (= (:keyframes c-kf) (:keyframes r-kf)))
-                (assoc r-kf :selected-keyframe (:selected-keyframe c-kf))
-                r-kf)))
-      item)))
+  (reduce (fn [m k]
+            (if (contains? current k) (assoc m k (get current k)) (dissoc m k)))
+          restored
+          live-item-keys))
 
 (defn- graft-live-entry
   [current-entry restored-entry]

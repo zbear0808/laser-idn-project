@@ -1,7 +1,6 @@
 (ns laser-show.views.components.visual-editors.keyframe-timeline
   "The keyframe timeline canvas: diamonds at 0-100 % of the period to drag or select, a
-   click on empty space adds one, right-click deletes (not the last), and the playback
-   position as a line."
+   click on empty space adds one, right-click deletes (not the last)."
   (:require
    [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -69,22 +68,6 @@
         (.strokeLine gc x (- bar-y 2) x (+ bar-y 10))
         (.fillText gc label x (- bar-y 6))))))
 
-(defn- draw-playhead
-  [^GraphicsContext gc ^double width current-phase]
-  (when current-phase
-    (let [x (position-to-x current-phase width)
-          bar-y (+ padding-top 5)
-          top-y (- bar-y 4)
-          bottom-y (+ bar-y 16)]
-      (.setStroke gc cc/kf-playhead)
-      (.setLineWidth gc 2.0)
-      (.strokeLine gc x top-y x bottom-y)
-      (.setFill gc cc/kf-playhead)
-      (.fillPolygon gc
-                    (double-array [(- x 4) x (+ x 4)])
-                    (double-array [top-y (+ top-y 5) top-y])
-                    3))))
-
 (defn- draw-keyframe-marker
   [^GraphicsContext gc x y selected? hover?]
   (let [x (double x)
@@ -149,7 +132,7 @@
 (defn keyframe-timeline
   "The keyframe timeline of :keyframes [{:position :params}]; :on-select, :on-add,
    :on-move and :on-delete get :keyframe-idx, :position or :new-position."
-  [{:keys [width height keyframes selected-idx current-phase
+  [{:keys [width height keyframes selected-idx
            on-select on-add on-move on-delete]}]
 
   (ci/interactive-canvas
@@ -157,7 +140,7 @@
     :height height
     :value keyframes
     :pump? true
-    :draw-key [width height selected-idx current-phase]
+    :draw-key [width height selected-idx]
     :cursor "crosshair"
 
     :render!
@@ -170,7 +153,6 @@
         (draw-keyframe-markers gc width keyframes
                                (if (:dragging? drag-info) (:drag-id drag-info) selected-idx)
                                hover-idx)
-        (draw-playhead gc width current-phase)
         (draw-position-tooltip gc width keyframes hover-idx)))
 
     :on-press

@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.keyframe
   "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
-   :driver :period :time-unit :loop-mode :edge-behavior :normalize? :repeats
-   :selected-keyframe :keyframes [{:position :params}]} drives all its params
-   at once. Events find the chain by :domain :entity-key and the effect by
-   :effect-path; a colour edit names it by instance."
+   :driver :period … :keyframes [{:position :params}]} drives all its params at once.
+   Events find the chain by :domain :entity-key and the effect by :effect-path (a colour
+   edit by instance). Which keyframe is selected is UI state, never the show's: the
+   editor's (chain-paths :ui-path) :selected-keyframes {effect-id index}."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -33,6 +33,16 @@
 (defn- update-keyframe-modulator
   [state config effect-path f & args]
   (apply update-in state (get-keyframe-modulator-path config effect-path) f args))
+
+(defn- selection-path
+  [state config effect-path]
+  (let [id (get-in state (conj (into (:items-path config) effect-path) :id))]
+    (conj (:ui-path config) :selected-keyframes
+          (params/ui-mode-key {:effect-instance-id id :effect-path effect-path}))))
+
+(defn- select-keyframe
+  [state config effect-path keyframe-idx]
+  (assoc-in state (selection-path state config effect-path) keyframe-idx))
 
 (defn- get-effect-params
   [state config effect-path]
@@ -91,11 +101,11 @@
             normalized-params (normalize-params-for-keyframes params)
             new-mod (assoc kf/default-config
                            :enabled? true
-                           :selected-keyframe 0
                            :keyframes (create-default-keyframes normalized-params))]
         (-> state
             (update-effect-params config effect-path deactivate-all-modulators)
-            (set-keyframe-modulator config effect-path new-mod)))
+            (set-keyframe-modulator config effect-path new-mod)
+            (select-keyframe config effect-path 0)))
       (if enabled?
         (-> state
             (update-effect-params config effect-path deactivate-all-modulators)
@@ -113,21 +123,16 @@
     state))
 
 (defn handle-select-keyframe
-  "Select a keyframe for editing."
+  "Selects a keyframe for editing, in the editor's UI state; state as it is
+   when keyframe-idx is no keyframe's."
   [state config effect-path keyframe-idx]
-  (let [keyframe-mod (get-keyframe-modulator state config effect-path)
-        keyframes (:keyframes keyframe-mod [])
-        selected-kf-params (when (and keyframe-idx (< keyframe-idx (count keyframes)))
-                             (get-in keyframes [keyframe-idx :params]))]
-    (log/info "KEYFRAME SELECT - idx:" keyframe-idx
-              "total-keyframes:" (count keyframes)
-              "selected-kf-params:" selected-kf-params)
-    (update-keyframe-modulator state config effect-path
-                               assoc :selected-keyframe keyframe-idx)))
+  (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
+    (select-keyframe state config effect-path keyframe-idx)
+    state))
 
 (defn handle-add-keyframe
-  "Adds a keyframe at position (0..1), :interpolation :linear, with params,
-   or interpolated from its neighbours when nil."
+  "Adds a keyframe at position (0..1) and selects it: with params, or the
+   nearest keyframe's when nil, and that one's :interpolation."
   [state config effect-path position params]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])
@@ -141,13 +146,11 @@
         new-keyframes (sort-keyframes (conj keyframes new-keyframe))
         new-idx (.indexOf ^java.util.List new-keyframes new-keyframe)]
     (-> state
-        (update-keyframe-modulator config effect-path
-                                   assoc
-                                   :keyframes new-keyframes
-                                   :selected-keyframe new-idx))))
+        (update-keyframe-modulator config effect-path assoc :keyframes new-keyframes)
+        (select-keyframe config effect-path new-idx))))
 
 (defn handle-move-keyframe
-  "Move a keyframe to a new position.
+  "Moves a keyframe to a new position and selects it.
    new-position is 0.0-1.0; an invalid index changes nothing."
   [state config effect-path keyframe-idx new-position]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
@@ -159,10 +162,8 @@
                                (assoc keyframes keyframe-idx updated-keyframe))
             new-idx (.indexOf ^java.util.List updated-keyframes updated-keyframe)]
         (-> state
-            (update-keyframe-modulator config effect-path
-                                       assoc
-                                       :keyframes updated-keyframes
-                                       :selected-keyframe new-idx)))
+            (update-keyframe-modulator config effect-path assoc :keyframes updated-keyframes)
+            (select-keyframe config effect-path new-idx)))
       state)))
 
 (defn- moved-keyframe-idx
@@ -172,7 +173,8 @@
     keyframe-idx))
 
 (defn handle-delete-keyframe
-  "Delete a keyframe. Cannot delete if only one keyframe remains."
+  "Deletes a keyframe, but not the only one. The selection stays on its
+   keyframe; when that is the one deleted, it goes to the one before."
   [state config effect-path keyframe-idx]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])]
@@ -180,16 +182,11 @@
              (>= keyframe-idx 0)
              (< keyframe-idx (count keyframes)))
       (let [new-keyframes (u/remove-at keyframes keyframe-idx)
-            selected (:selected-keyframe keyframe-mod 0)
-            new-selected (cond
-                           (< selected keyframe-idx) selected
-                           (>= selected (count new-keyframes)) (dec (count new-keyframes))
-                           :else (max 0 (dec selected)))]
+            selected (kf/selected-index keyframes (get-in state (selection-path state config effect-path)))
+            new-selected (if (< selected keyframe-idx) selected (max 0 (dec selected)))]
         (-> state
-            (update-keyframe-modulator config effect-path
-                                       assoc
-                                       :keyframes new-keyframes
-                                       :selected-keyframe new-selected)))
+            (update-keyframe-modulator config effect-path assoc :keyframes new-keyframes)
+            (select-keyframe config effect-path new-selected)))
       state)))
 
 (defn handle-update-keyframe-param

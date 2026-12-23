@@ -842,7 +842,7 @@
         white {:red 1.0 :green 1.0 :blue 1.0}
         reroute {:id #uuid "0000000a-0000-0000-0000-0000000000c2" :effect-id :reroute :enabled? true :params {:table {}}}
         set-color {:id colour-id :effect-id :set-color :enabled? true :params white
-                   :keyframe-modulator {:enabled? false :selected-keyframe 1
+                   :keyframe-modulator {:enabled? false
                                         :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
         s0 (-> (starter)
                (tg/with-fx [4 2] {:active? false :items [reroute set-color]})
