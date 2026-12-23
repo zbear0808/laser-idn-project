@@ -4,12 +4,12 @@
    rekordbox, projectors, routing, vibes, shows). Pure fns over raw state
    live in laser-show.state.extractors."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.common.build-info :as build-info]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.dev-config :as dev-config]
@@ -466,11 +466,10 @@
 (defn- item-name
   [chain id]
   (when-let [item (u/seek #(= id (:id %)) (:items chain))]
-    (let [n (:name item)]
-      (cond
-        (and (string? n) (not (str/blank? n))) n
-        (:preset-id item) (or (presets/item-name item) (name (:preset-id item)))
-        :else "Group"))))
+    (or (phrases/own-name item)
+        (when (:preset-id item)
+          (or (presets/item-name item) (name (:preset-id item))))
+        "Group")))
 
 (defn key-cue-warning
   "The warning of the cue under play key k while it is too heavy for a

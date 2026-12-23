@@ -7,6 +7,7 @@
             [laser-show.subs.routing :as routing-subs]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
+            [laser-show.common.text :as phrases]
             [laser-show.events.core :as events]
             [laser-show.views.components.list :as list-view]
             [laser-show.views.components.inline-edit :as inline-edit]
@@ -16,7 +17,6 @@
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.modulator-param-control :as mod-param]
-            [laser-show.views.components.text :as text]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
@@ -81,7 +81,7 @@
 
 (defn- cue-chain-item-name
   [item]
-  (or (text/own-name item) (presets/item-name item) "Unknown Preset"))
+  (or (phrases/own-name item) (presets/item-name item) "Unknown Preset"))
 
 (defn- cue-chain-item-label
   [menu-ctx item]
@@ -89,7 +89,7 @@
 
 (defn- cue-chain-group-label
   [menu-ctx group]
-  (routing-label menu-ctx (or (text/own-name group) "Group") group))
+  (routing-label menu-ctx (list-view/group-name group) group))
 
 (defn- item-menu-target
   [context col row item-id]
@@ -166,7 +166,7 @@
                                   :text "GROUP PROPERTIES"
                                   :style-class "header-section"}
                                  {:fx/type :label
-                                  :text (str "Name: " (:name selected-item "Unnamed Group"))
+                                  :text (str "Name: " (list-view/group-name selected-item))
                                   :style-class "group-properties-label"}
                                  {:fx/type :label
                                   :text (str "Items: " (count (:items selected-item [])))
