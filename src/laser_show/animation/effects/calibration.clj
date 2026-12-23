@@ -5,12 +5,10 @@
    Grid Warp)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.warp :as warp]
-            [laser-show.common.util :as u])
-  (:import [laser_show.animation.kernel PointKernel]))
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -47,11 +45,8 @@
         (effects/resolve-params-global params time-ms bpm ctx)]
     (when-not (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
-        (reify PointKernel
-          (run [_ a base _]
-            (let [r (aget a (+ base 2)) g (aget a (+ base 3)) b (aget a (+ base 4))]
-              (when-not (frame/dark-at? a base)
-                (k/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b))))))))))
+        (effects/kernel [a base _] {:rgb [r g b] :lit-only? true}
+          (k/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b)))))))
 
 (effects/register-effect!
  {:id :rgb-curves
@@ -71,10 +66,8 @@
         x' (if mirror-x? `(- ~x) x)
         y' (if mirror-y? `(- ~y) y)]
     `(let [~c ~clamp?]
-       (reify PointKernel
-         (run [_# ~a ~base ~idx]
-           (let [~x (aget ~a ~base) ~y (aget ~a (inc ~base))]
-             (k/set-xy! ~a ~base ~(if swap-axes? y' x') ~(if swap-axes? x' y') ~c)))))))
+       (effects/kernel [~a ~base ~idx] {:xy [~x ~y]}
+         (k/set-xy! ~a ~base ~(if swap-axes? y' x') ~(if swap-axes? x' y') ~c)))))
 
 (defn- axis-transform-kernel [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
@@ -103,10 +96,7 @@
 
 (defn- warped
   [clamp? move!]
-  (fn [frame]
-    (if (frame/any-points? frame)
-      (warp/subdivide-moving frame warp/max-step move! clamp?)
-      frame)))
+  (effects/on-points #(warp/subdivide-moving % warp/max-step move! clamp?)))
 
 (def ^:private ^:const lens-limit
   0.15)
