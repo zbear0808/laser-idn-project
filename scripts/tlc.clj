@@ -402,11 +402,12 @@
                       :untracked ["ls-files" "--others" "--exclude-standard" "--"]}
              answers (when (zero? (:exit check))
                        (into {} (for [[k args] queries] [k (apply git (concat args covers))])))
-             failed (some (fn [[k args]]
-                            (let [{:keys [exit err]} (answers k)]
-                              (when-not (zero? exit)
-                                (str "git " (str/join " " (take 2 args)) " failed (exit " exit "): " (str/trim err)))))
-                          queries)
+             failed (when answers
+                      (some (fn [[k args]]
+                              (let [{:keys [exit err]} (answers k)]
+                                (when-not (zero? exit)
+                                  (str "git " (str/join " " (take 2 args)) " failed (exit " exit "): " (str/trim err)))))
+                            queries))
              lines (fn [k] (vec (remove str/blank? (str/split-lines (:out (answers k))))))]
          (cond
            (not (zero? (:exit check))) {:sync sync :error (str "the sync commit " sync " isn't a commit here")}
@@ -415,6 +416,24 @@
                   :commits (lines :commits)
                   :files (vec (distinct (concat (lines :diff) (lines :untracked))))
                   :gone (vec (remove #(.exists (io/file %)) covers))}))))))
+
+(defn- stale-warning [skill-dir {:keys [sync commits files gone error]}]
+  (let [model (.getName (io/file skill-dir))
+        n (count commits)]
+    (cond
+      error (str "warning: Model not checked: " model ": " error)
+      (or (seq files) (seq gone))
+      (str "warning: Model behind its code: " model ": " (str/join ", " (distinct (concat files gone)))
+           " changed since its sync commit " sync " (" n (if (= 1 n) " commit" " commits") "). "
+           "Read the changes against its step table, run clj -M:tlc " skill-dir
+           ", then move its Sync: line (the maintain-formal-verification-skill skill)"))))
+
+(defn stale-warnings
+  "One line for each of skill-dirs whose covered code differs from its sync commit's, or
+  can't be compared with it, by git as stale takes it."
+  ([skill-dirs] (stale-warnings skill-dirs sh-git))
+  ([skill-dirs git]
+   (vec (keep #(stale-warning % (stale % git)) skill-dirs))))
 
 (defn- fmt-states [n]
   (String/format Locale/ROOT "%,d" (object-array [n])))
@@ -569,13 +588,19 @@
         (print (report runs (labels skill-dir) rows stale-result))
         (exit-code runs rows stale-result)))))
 
+(defn- verify-skills []
+  (sort (for [^File d (.listFiles (io/file ".agents" "skills"))
+              :when (str/starts-with? (.getName d) "verify-")]
+          (.getPath d))))
+
 (defn main-code
   "What clj -M:tlc args prints, and the exit code it ends with."
   [args]
   (try
     (case (first args)
-      nil (do (println "Use: clj -M:tlc <skill dir> | --jar") 2)
+      nil (do (println "Use: clj -M:tlc <skill dir> | --stale | --jar") 2)
       "--jar" (do (println (.getPath ^File (jar-file))) 0)
+      "--stale" (do (run! println (stale-warnings (verify-skills))) 0)
       (run-skill (first args)))
     (catch clojure.lang.ExceptionInfo e
       (println (ex-message e))
@@ -592,7 +617,8 @@
 
 (defn -main
   "clj -M:tlc <skill dir> runs every spec there and prints the report;
-  clj -M:tlc --jar prints the pinned jar's path."
+  clj -M:tlc --stale warns of each verify skill whose covered code changed since its sync
+  commit, by git alone, and exits 0; clj -M:tlc --jar prints the pinned jar's path."
   [& args]
   (let [code (main-code args)]
     (flush)

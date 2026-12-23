@@ -90,6 +90,12 @@ run 30 $BUILD push success
 expect "green build, trailers still running isn't green" 2 "still running" HEAD
 
 commit src/a.clj
+run 35 $BUILD push success; run 36 $TRAILERS push success; run 37 nightly.yml schedule failure
+expect "a red nightly isn't the push's run" 0 "run 35" HEAD
+expect "nor latest's" 0 "run 35"
+expect "its own id reads it" 1 "second missing" 37
+
+commit src/a.clj
 run 40 $BUILD workflow_dispatch success
 expect "a branch's gate run has no trailers run" 0 "green" HEAD
 
