@@ -51,9 +51,10 @@
 (defn- parse-osc-value
   [arg]
   (cond
-    (integer? arg) (/ (double arg) 127.0)
-    (number? arg) (double arg)
-    :else 1.0))
+    (not (number? arg)) nil
+    (contains? #{0 1} arg) (double arg)
+    (integer? arg) (input-events/midi-to-normalized arg)
+    :else (double arg)))
 
 (defn- bad-number?
   [arg]
@@ -66,46 +67,38 @@
     (input-events/trigger? press) (conj evts (-> press (assoc :type :trigger-release :state :released) (dissoc :value)))
     :else evts))
 
+(defn- mapped-events
+  [{:keys [type control second-control note id]} address value second-value]
+  (case type
+    :control-change
+    (cond-> [(assoc (input-events/control-change :osc 0 control value) :path address)]
+      (and second-control second-value)
+      (conj (assoc (input-events/control-change :osc 0 second-control second-value) :path (str address "/y"))))
+
+    :note
+    [(assoc (if (pos? value) (input-events/note-on :osc 0 note value) (input-events/note-off :osc 0 note))
+            :path address)]
+
+    :trigger
+    [(assoc (input-events/trigger :osc id (if (pos? value) :pressed :released)) :path address)]
+
+    []))
+
 (defn- message-events
-  [msg address-mappings]
-  (let [address (:path msg)
-        args (:args msg)
+  [{address :path :keys [args]} address-mappings]
+  (let [value (if (seq args) (parse-osc-value (first args)) 1.0)
         mapping (get address-mappings address)]
-    (if mapping
-      (let [value (parse-osc-value (first args))
-            channel 0]
-        (case (:type mapping)
-          :control-change
-          (let [evts [(assoc (input-events/control-change :osc channel (:control mapping) value)
-                             :path address)]]
-            (if (and (:second-control mapping) (second args))
-              (conj evts (assoc (input-events/control-change :osc channel 
-                                                             (:second-control mapping) 
-                                                             (parse-osc-value (second args)))
-                                :path (str address "/y")))
-              evts))
-          
-          :note
-          (if (pos? value)
-            [(assoc (input-events/note-on :osc channel (:note mapping) value) :path address)]
-            [(assoc (input-events/note-off :osc channel (:note mapping)) :path address)])
-          
-          :trigger
-          [(assoc (input-events/trigger :osc (:id mapping) 
-                                        (if (pos? value) :pressed :released))
-                  :path address)]
-          
-          []))
-      (let [first-arg (first args)
-            value (if (seq args) (parse-osc-value first-arg) 1.0)]
-        [(assoc (input-events/trigger :osc address (if (pos? value) :pressed :released))
-                :path address
-                :value value)]))))
+    (cond
+      (nil? value) []
+      mapping (mapped-events mapping address value (parse-osc-value (second args)))
+      :else [(assoc (input-events/trigger :osc address (if (pos? value) :pressed :released))
+                    :path address
+                    :value value)])))
 
 (defn osc-msg->events
-  "The input events for an OSC message by mappings (pure); none for a
-   non-finite number. A message without arguments presses and releases at
-   once (tap)."
+  "The input events for an OSC message by mappings (pure): integers 0 and 1 are
+   off and on, any other n/127; none for a non-finite number, text or a blob. A
+   message without arguments presses and releases at once (tap)."
   [msg address-mappings]
   (if (some bad-number? (:args msg))
     []
