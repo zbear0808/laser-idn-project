@@ -11,7 +11,10 @@ Six read-only reviews ran in parallel, one per area. Four fresh reviewers then t
 - **Two High findings hold,** both about the Master dimmer or the cell it sits in: a double-click on a filled cell does the click first (01 #1), and the Master doesn't dim some effects added after it (03 #1).
 - **Four others were real but overstated,** and are now Med: presses waiting on Save (02 #1), a buffered DAC overfilled (04 #1), an OSC fader flashing a cue (05 #1), and the trailer check (06 #1).
 - **The owner answered on 2026-12-23:** "You can work on everything with your recommendations. Except for #13". So every D in § 5 is its ★, D10 to D12 (safety) included. D13 is open: 2.1 keeps its place in Phase 2 until it's answered.
-- **Next is** wave 1, five lanes: [brief-wave1.md](brief-wave1.md). Then 1.9, 1.17, 0.4, 0.5 and Phase 2.
+- **Wave 1 is done** (2026-12-23): 1.1 to 1.8, 1.10 to 1.16, 0.1, 0.2 and 0.3. What was built and what is left of each: `as-built-<lane>.md`; its reviews: `review-wave1-*.md`.
+- **Next is** wave 2: 1.9, 1.17, 0.4, 0.5, 2.3, 2.4, 2.6, 3.4, and D19 to D21 once answered. Then 2.7 (safety stage) alone. Measure a save on a quiet machine for D15.
+- **Asked on 2026-12-23, open:** D13; D19, fader 1 has the last word over a cell mixing the Master with other effects and over a show's recorded fader 1 (★ yes; `review-wave1-r3-frames-views.md` S2); D20, a bound key or MIDI button may still switch the Master off (★ yes, as today); D21, SHOW LOCK refuses a learn that takes another cell's control (★ yes).
+- **Tracked:** `events/core.clj` is past 1,000 lines.
 
 ## 1. The six reviews
 
