@@ -417,10 +417,11 @@
                   :files (vec (distinct (concat (lines :diff) (lines :untracked))))
                   :gone (vec (remove #(.exists (io/file %)) covers))}))))))
 
-(defn- stale-warning [skill-dir {:keys [sync commits files gone error]}]
+(defn- stale-warning [skill-dir {:keys [sync commits files gone error] :as stale-result}]
   (let [model (.getName (io/file skill-dir))
         n (count commits)]
     (cond
+      (nil? stale-result) (str "warning: Model not checked: " model ": no Sync: line in its SKILL.md")
       error (str "warning: Model not checked: " model ": " error)
       (or (seq files) (seq gone))
       (str "warning: Model behind its code: " model ": " (str/join ", " (distinct (concat files gone)))
@@ -430,7 +431,7 @@
 
 (defn stale-warnings
   "One line for each of skill-dirs whose covered code differs from its sync commit's, or
-  can't be compared with it, by git as stale takes it."
+  can't be compared with one, by git as stale takes it."
   ([skill-dirs] (stale-warnings skill-dirs sh-git))
   ([skill-dirs git]
    (vec (keep #(stale-warning % (stale % git)) skill-dirs))))
