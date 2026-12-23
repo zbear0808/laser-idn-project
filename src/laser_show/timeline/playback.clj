@@ -41,14 +41,14 @@
   (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
 
 (defn clip-timing-ctx
-  "The cue's timing context local to a clip: beats and ms its own time (beats
-   − start + offset, below 0 before its content), :clip-own-beats for its
-   envelopes, :window-beats the absolute position."
+  "The cue's timing context local to a clip: its beats (− start + offset, below
+   0 before its content), the ms they took (cue-timing/played-ms),
+   :clip-own-beats for its envelopes, :window-beats the absolute position."
   [timing-ctx clip bpm]
   (let [absolute (window-beats timing-ctx)
         local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
                  (takes/clip-offset clip))
-        ms (* local (/ 60000.0 (double bpm)))]
+        ms (cue-timing/played-ms (:tempos timing-ctx) bpm absolute local)]
     (assoc timing-ctx
            :window-beats absolute
            :clip-own-beats local
