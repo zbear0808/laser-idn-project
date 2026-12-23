@@ -26,7 +26,7 @@
                                                    (let [e (se/create-driver-engine (:driver rec) {} (constantly r/lit-frame) :id id :fps 5)]
                                                      (swap! engines conj e)
                                                      e))
-                  se/start! (fn [e] (r/hold! h-start) (let [x (start! e)] (when (= variant :printed) (r/hold! h-started)) x))
+                  se/start! (fn [e & more] (r/hold! h-start) (let [x (apply start! e more)] (when (= variant :printed) (r/hold! h-started)) x))
                   se/stop-all! (fn [es]
                                  (let [x (stop-all! es)]
                                    (when (and (= variant :printed) (= "drainer" (.getName (Thread/currentThread))))

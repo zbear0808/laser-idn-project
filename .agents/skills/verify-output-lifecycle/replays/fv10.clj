@@ -18,7 +18,7 @@
   (let [h (r/hold)
         armed (atom false)
         rec (rd/recording-driver {:result (fn [frame]
-                                            (when (and @armed (seq frame))
+                                            (when (and @armed (pos? (count frame)))
                                               (r/hold! h)
                                               (throw (ex-info "replay: the send fails after Stop" {}))))})
         e (r/engine rec (constantly r/lit-frame) 5)
