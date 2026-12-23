@@ -1,10 +1,8 @@
 (ns laser-show.events.show-lock
-  "The show lock, Perform's session switch ([:ui :show-lock?]): while on,
-   events that would move or remove what the show is built from (cells, vibes,
-   projectors, groups, targets, steps, Reroutes, controls, a show's tempo and
-   timecode start, undo, the file) are refused with a notice, and so is showing
-   the test pattern; what a performer plays, learning a control and hiding the
-   pattern never are. A safety zone edit goes through unless it makes a zone
+  "The show lock, Perform's session switch ([:ui :show-lock?]): while on, events that would move or
+   remove what the show is built from (cells, controls, vibes, the rig, targets, a show's timing, undo,
+   the file) or show the test pattern are refused with a notice; what a performer plays, learning a
+   control and hiding the pattern never are. A safety zone edit goes through unless it makes a zone
    larger. Inside it only timing/wrap-dark."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
