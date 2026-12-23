@@ -17,7 +17,13 @@
 | plan | `ad7ee8c2` | P0 and P1 commits in Status and Start here |
 | P2 | `73f23565` | the menu item, the header's "1×", its mark and tooltip |
 | – | `1560a40f` | deslop |
-| plan | (this note's commit) | as-built note; Status |
+| plan | `a40c047d` | as-built note; Status |
+| fix | `615eca19` | refactor: `state.grid` owns `one-at-a-time?` and `column-cues`; the walk's two scans share `c-column-cues` |
+| fix | `f945efd4` | `:grid/set-one-at-a-time` relies on domains' `#{}` (no `fnil`) |
+| fix | `a93a894e` | undo label "Set One at a Time" |
+| fix | `abdd2e59` | tooltip says its column once; green (`accent-success`) mark; a transparent 2 px border on every header; gallery scene |
+| fix | `7141e015` | O10 and O16 can fail; O11b pins the timecode re-arm; O17 deleted |
+| plan | (this note's commit) | fix round in the note and Status |
 
 ## Red, then green
 
@@ -36,6 +42,17 @@
 - UI gallery (`:ui-gallery`): exit 0. `menu-grid-column.png` shows "One at a time" under Combine. The scene was already there, so the gallery didn't change.
 - Contact sheets: `debug-output/one-at-a-time-before-a1.png` (853fac6b's cue-timing, playback, grid handler, subs and view) and `-after-a1.png` (branch). Both are the starter rig show's A1, and they are byte-identical (same md5): `let-go` changes no frame.
 
+## Fix round (integrator's review, on `d77bcd01`)
+
+- **Red, then green:** O10 fails with `release-pool`'s `forget-stale` taken out (a ghost `{:hold? false}` intent on B3). O16 fails when a move drops the moved cue's intent. O14 and O15 fail on the old label. The UI test's tooltip wait times out on the old tooltip. O11b pins today's behaviour, so it is green from the start.
+- **Focused runs, green at `7141e015`:** one-at-a-time (19 tests), state grid, playback, grid-handlers, history-handlers, show-lock, subs.routing, trigger-walk, dark-contract, engine-fuzz, comments, docs and the css tests. UI: `one-at-a-time-column-swaps-on-click-test` and `zones-test`. kondo `src test scripts` and `dev`: clean.
+- **Gallery:** exit 0. The new `menu-grid-column-one-at-a-time.png` shows column 2 (target and tick), column 3 (tick) and column 4 (target). Their labels sit on the same line as the plain columns', and the green underline is clearly apart from the blue target text.
+- **Tooltip** (a change to Q5's words): the second line reads "Plays one cue at a time: a press stops the others here", so it no longer names the column a second time.
+
+## Question for the owner
+
+- **Timecode re-arm (O11b, the exception to invariant 1).** In a one-at-a-time column, a Toggle on a chase-stopped timecode cue only re-arms it. It stops no column-mate, and the next clock report lights it beside them. That is today's behaviour, now pinned. Should the re-arm let go of the column-mates, as a start does?
+
 ## Deviations, and why
 
 1. **One branch** for P0–P2, as the brief asked. The plan's §10 names a branch per phase.
@@ -46,8 +63,8 @@
    - `test/laser_show/routing/rig_shows/*.edn`: `:one-at-a-time #{}`.
    - `history-test`, `engine-fuzz-test` (columns 0 and 5 on), `open-sweep-test` (bad values), and `dark-contract-test` (a private dynamic var for the every-column run).
 5. **Tooltip:** when on, the Q5 sentence goes on a second line under the target tooltip, so the target text isn't lost.
-6. **Header mark:** `grid-column-header-one` draws a 2 px `accent-info` underline, which doesn't clash with `-set`'s blue text.
-7. **O17** uses `project-files`, `apply-loaded-project` and `default-show-state`. The zip round trip is in `persistent-test/one-at-a-time-round-trips-test`.
+6. **Header mark:** `grid-column-header-one` colours the header's 2 px bottom border `accent-success` (green). The border is transparent on every header, so the label doesn't move.
+7. **O17** was deleted in the fix round: `persistent-test/one-at-a-time-round-trips-test` covers Save, Open and New.
 8. **Invariant 4, Open stops nothing:** not a separate row. Open resets the session as it always has (dark contract R16).
 
 ## For the integrator

@@ -1,6 +1,6 @@
 # One at a time: a grid column that plays one cue
 
-**Status:** Built on `one-at-a-time/build`, awaiting integration: P0 `d6904671`, P1 `2ecc39a9` to `372c620e`, P2 `73f23565`, deslop `1560a40f`; as built: [as-built-p0-p2.md](as-built-p0-p2.md) (owner: all ★, 2026-12-15; go, 2026-12-22)   **Last verified against:** 853fac6b (start path re-checked: it still fits; §1 to §8 cite HEAD)
+**Status:** Built on `one-at-a-time/build`, awaiting integration: P0 `d6904671`, P1 `2ecc39a9` to `372c620e`, P2 `73f23565`, deslop `1560a40f`, review fixes `615eca19` to `7141e015`; as built: [as-built-p0-p2.md](as-built-p0-p2.md) (owner: all ★, 2026-12-15; go, 2026-12-22)   **Last verified against:** 853fac6b (start path re-checked: it still fits; §1 to §8 cite HEAD)
 **Depends on:** none (grid-addressing P1 is on master, `6770f13d`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-7; ux-review 04 LV-11 (`plans/2026-12-03-ux-review/04-live-operation.md:185-189`), its feature 3 sketch (`:263-264`) and Q6 (`:327`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen rows and EDN are in [01-contract.md](01-contract.md).
