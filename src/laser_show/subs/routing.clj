@@ -56,6 +56,11 @@
   [context col]
   (fx/sub-val context get-in [:grid :column-targets col]))
 
+(defn one-at-a-time?
+  "Does column col play one cue at a time ([:grid :one-at-a-time])?"
+  [context col]
+  (contains? (fx/sub-val context get-in [:grid :one-at-a-time]) col))
+
 (defn default-target
   "The show's default target, or nil (All)."
   [context]

@@ -9,6 +9,7 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
+            [laser-show.state.history :as history]
             [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -859,3 +860,36 @@
         (ui/wait-for! #(ui/has-style-class? "#grid-cell-4-3" "grid-cell-content"))
         (is (= "circle" (label-text "#grid-cell-4-3 .grid-cell-label")))
         (ui/wait-for! #(= 5 (row-count)))))))
+
+(defn- one-at-a-time-lit? [cell] (ui/has-style-class? cell "grid-cell-active"))
+
+(deftest one-at-a-time-column-swaps-on-click-test
+  (let [robot (ui/robot)
+        circle {:type :preset :preset-id :circle :enabled? true :params {} :effects []}
+        header "#grid-column-number-2"
+        columns #(get-in (state/get-raw-state) [:grid :one-at-a-time])]
+    (events/write-state! #(-> %
+                              (tg/with-cue [2 0] {:items [(assoc circle :id (random-uuid))] :trigger-mode :toggle})
+                              (tg/with-cue [2 1] {:items [(assoc circle :id (random-uuid))] :trigger-mode :toggle})))
+    (ui/assert-text! header "3")
+    (is (= "   One at a time" (.getText (ui/menu-item header {:id "grid-column-one-2"}))) "after the target rows, unticked")
+    (testing "ticked in the column number's menu: the mark and the tooltip"
+      (ui/fire-menu-item! header {:id "grid-column-one-2"})
+      (ui/wait-for! #(= #{2} (columns)))
+      (ui/assert-text! header "3 · 1×")
+      (ui/wait-for! #(ui/has-style-class? header "grid-column-header-one"))
+      (is (str/ends-with? (ui/tooltip-text header) "Column 3 plays one cue at a time: a press stops the others here"))
+      (ui/wait-for! #(= "✓ One at a time" (.getText (ui/menu-item header {:id "grid-column-one-2"}))))
+      (is (= "One at a time" (history/undo-label (:history (state/get-raw-state))))))
+    (testing "a click on A3, then on B3: B3 alone"
+      (ui/click! robot "#grid-cell-2-0")
+      (ui/wait-for! #(one-at-a-time-lit? "#grid-cell-2-0"))
+      (ui/click! robot "#grid-cell-2-1")
+      (ui/wait-for! #(and (one-at-a-time-lit? "#grid-cell-2-1") (not (one-at-a-time-lit? "#grid-cell-2-0")))))
+    (testing "unticked: two clicks play both"
+      (ui/fire-menu-item! header {:id "grid-column-one-2"})
+      (ui/wait-for! #(= #{} (columns)))
+      (ui/assert-text! header "3")
+      (ui/wait-for! #(not (ui/has-style-class? header "grid-column-header-one")))
+      (ui/click! robot "#grid-cell-2-0")
+      (ui/wait-for! #(and (one-at-a-time-lit? "#grid-cell-2-0") (one-at-a-time-lit? "#grid-cell-2-1"))))))

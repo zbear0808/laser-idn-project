@@ -177,36 +177,47 @@
                  from (conj (cond-> {:fx/type :label :text from :min-width :use-pref-size :style-class ["label" "target-from"]}
                               from-id (assoc :id from-id))))}))
 
-(defn- column-tooltip [names col own show-target]
-  (if own
-    (str "Column " (inc col) ": cues here without a target of their own use "
-         (targets/target-text names own))
-    (str "Column " (inc col) ": no default (cues use the show default: "
-         (or (targets/target-text names show-target) "All") ")")))
+(defn- column-tooltip [names col own show-target one?]
+  (cond-> (if own
+            (str "Column " (inc col) ": cues here without a target of their own use "
+                 (targets/target-text names own))
+            (str "Column " (inc col) ": no default (cues use the show default: "
+                 (or (targets/target-text names show-target) "All") ")"))
+    one? (str "\nColumn " (inc col) " plays one cue at a time: a press stops the others here")))
+
+(defn- one-at-a-time-rows
+  [col on?]
+  [{:kind :separator}
+   {:kind :action :id (str "grid-column-one-" col) :text "One at a time" :checked? on?
+    :event {:event/type :grid/set-one-at-a-time :col col :on? (not on?)}}])
 
 (defn column-target-header
-  "A grid column's number (\"3\", \"3 · L\"), whose click opens the Target menu in the
-   :column scope."
+  "A grid column's number (\"3\", \"3 · L\", \"3 · 1×\" when it plays one cue at a time),
+   whose click opens the Target menu in the :column scope, then One at a time."
   [{:keys [fx/context col id width height font-size]}]
   (let [{:keys [names] :as ctx} (menu-context context)
         own (targets/normalize-target (fx/sub-ctx context routing-subs/column-target col))
+        one? (fx/sub-ctx context routing-subs/one-at-a-time? col)
         show-target (targets/normalize-target (fx/sub-ctx context routing-subs/default-target))
         text (when own (:text (or (targets/badge names #{own}) {:text "All"})))
-        label (str/join " · " (remove nil? [(str (inc col)) text]))]
+        label (str/join " · " (remove nil? [(str (inc col)) text (when one? "1×")]))]
     {:fx/type :menu-button
      :id id
      :text label
      :content-display :graphic-only
      :graphic {:fx/type :label :text label :style-class ["label" "grid-column-header-text"]}
-     :style-class (cond-> ["menu-button" "grid-column-header"] own (conj "grid-column-header-set"))
+     :style-class (cond-> ["menu-button" "grid-column-header"]
+                    own (conj "grid-column-header-set")
+                    one? (conj "grid-column-header-one"))
      :style (str "-fx-font-size: " font-size "px;")
      :focus-traversable false
      :alignment :center
      :min-width width :pref-width width :max-width width
      :min-height height :pref-height height :max-height height
-     :tooltip {:fx/type :tooltip :text (column-tooltip names col own show-target)}
-     :items (menu-items (menu-model (assoc ctx
-                                           :scope :column
-                                           :own own
-                                           :inherited (targets/cue-fallback nil nil show-target)))
+     :tooltip {:fx/type :tooltip :text (column-tooltip names col own show-target one?)}
+     :items (menu-items (into (menu-model (assoc ctx
+                                                 :scope :column
+                                                 :own own
+                                                 :inherited (targets/cue-fallback nil nil show-target)))
+                              (one-at-a-time-rows col one?))
                         {:event/type :grid/set-column-target :col col})}))
