@@ -1,9 +1,9 @@
 (ns laser-show.events.trigger-walk-test
-  "A seeded walk of the trigger layer, every action type bound on every source, each message
-   built as its library builds it and run the app's way. I-1 a held cell or show has a key, a
-   click or a vibe voice holding it; I-2 no activation outlives its source's retire; I-3 a press
-   drops only while its key's last press holds; I-4 an unbound input changes only :held-inputs;
-   I-5 a grid press's cue in a one-at-a-time column is alone there. TRIGGER_FUZZ_SEED(S)."
+  "A seeded walk of the trigger layer, every action type on every source, each message run the app's way.
+   I-1 a held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives its
+   source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds; I-4 an unbound input changes only
+   :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
+   on each rise from 0 and, until it sends a value between 0 and 1, on each 1; never else. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -13,6 +13,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
+            [laser-show.input.learn :as learn]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
@@ -98,6 +99,7 @@
      (k :go) {:type :trigger-cue :target (tg/ck 3 1) :behavior :momentary}
      (k :key-h) {:type :trigger-cue :target (tg/ck 4 1) :behavior :momentary}
      (k :m61) {:type :trigger-cue :target (tg/ck 2 1)}
+     (k :fader) {:type :trigger-cue :target (tg/ck 2 1)}
      (k :push1) {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
      (k :pad-x) {:type :trigger-effect :target (tg/fk 2 3)}
      (k :m64) {:type :toggle-show :target c-show :behavior :momentary}
@@ -134,6 +136,14 @@
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
         (history/mark-clean))))
 
+(defn- c-osc-server
+  []
+  (let [!state (volatile! nil)]
+    {:!state !state
+     :handler (osc/create-osc-handler router/dispatch! #(deref !state))
+     :levels {}
+     :faders #{}}))
+
 (defn- c-new-world
   []
   (let [state (c-world-state)]
@@ -145,6 +155,8 @@
      :controls (update-vals c-controls (constantly {:down? false :lost? false}))
      :axis 0.5
      :pad-baseline {}
+     :osc (c-osc-server)
+     :due #{}
      :kb-held {}
      :clicked #{}
      :presses {}
@@ -191,7 +203,7 @@
      {:learn-id (:learn-id arm)
       :binding? (not= :observe (:capture arm))
       :offer (fn [e]
-               (when (and (nil? @c-caught) (or (input-events/note-on? e) (input-events/trigger? e)))
+               (when (and (nil? @c-caught) (learn/takes? arm e))
                  (vreset! c-caught {:attempt arm :input-event e})))})))
 
 (defn- c-clock
@@ -245,11 +257,21 @@
   [state device msg]
   ((midi/create-midi-handler device router/dispatch! (constantly (get-in state [:backend :input :midi]))) msg))
 
-(defn- c-osc!
-  [state msg]
-  (let [osc-state (get-in state [:backend :input :osc])]
-    (when (and (:server-running? osc-state) (= c-osc-port (:listening-port osc-state)))
-      ((osc/create-osc-handler router/dispatch! (constantly osc-state)) msg))))
+(defn- c-osc
+  [world {:keys [path args] :as msg}]
+  (let [osc-state (get-in (:state world) [:backend :input :osc])
+        {:keys [!state handler levels faders]} (:osc world)
+        value (first args)
+        presses? (or (nil? value)
+                     (and (pos? value) (not (pos? (get levels path 0.0))))
+                     (and (>= value 1.0) (not (contains? faders path))))]
+    (if (and (:enabled? osc-state) (:server-running? osc-state) (= c-osc-port (:listening-port osc-state)))
+      (do (vreset! !state osc-state)
+          (handler msg)
+          (cond-> (assoc-in world [:osc :levels path] (or value 0.0))
+            (and value (< 0.0 value 1.0)) (update-in [:osc :faders] conj path)
+            (and presses? (not (contains? (:address-mappings osc-state) path))) (update :due conj path)))
+      world)))
 
 (defn- c-pad-sample
   [world]
@@ -315,7 +337,7 @@
                                       velocity-0? (input-fixtures/note-on channel note 0)
                                       :else (input-fixtures/note-off channel note)))
                  world)
-       :osc (do (c-osc! state (input-fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
+       :osc (c-osc world (input-fixtures/osc-msg (:id key) (float (if down? 1.0 0.0))))
        :gamepad (c-poll world)
        :keyboard (c-key-filter world (:id key) down?)))))
 
@@ -325,8 +347,7 @@
         down? (get-in world [:controls id :down?])]
     (cond
       (= :bang kind)
-      (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key)))
-          (c-flush world))
+      (c-flush (c-osc world (input-fixtures/osc-msg (:id key))))
 
       (case edge :press true :release false (not down?))
       (-> world
@@ -346,10 +367,9 @@
         down? (pos? value)
         world (assoc-in world [:controls :fader :down?] down?)]
     (cond
-      down? (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key) (float value)))
-                (assoc-in (c-flush world) [:controls :fader :lost?] false))
+      down? (assoc-in (c-flush (c-osc world (input-fixtures/osc-msg (:id key) (float value)))) [:controls :fader :lost?] false)
       lose? (assoc-in world [:controls :fader :lost?] true)
-      :else (let [world (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key) (float value))) (c-flush world))]
+      :else (let [world (c-flush (c-osc world (input-fixtures/osc-msg (:id key) (float value))))]
               (assoc-in world [:controls :fader :lost?] (not (c-released? world key)))))))
 
 (defn- c-cc
@@ -358,7 +378,7 @@
     (c-flush
      (case what
        :midi (do (c-midi! state c-device (input-fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
-       :osc (do (c-osc! state (input-fixtures/osc-msg "/1/fader1" (float value))) world)
+       :osc (c-osc world (input-fixtures/osc-msg "/1/fader1" (float value)))
        :axis (c-poll (assoc world :axis value))))))
 
 (defn- c-tick
@@ -419,10 +439,13 @@
                          (c-flush world))
       :filter-1 (c-handle world {:event/type :input/midi-set-channel-filter :channels #{1}})
       :filter-all (c-handle world {:event/type :input/midi-set-channel-filter :channels nil})
-      :osc-stop (c-answer world {:event/type :input/osc-stop-server} [:backend :input :osc :requests :server]
+      :osc-stop (c-answer (assoc world :osc (c-osc-server)) {:event/type :input/osc-stop-server} [:backend :input :osc :requests :server]
                           {:event/type :input/osc-stopped})
-      :osc-start (osc-at c-osc-port)
+      :osc-start (cond-> (osc-at c-osc-port)
+                   (not= c-osc-port (get-in world [:state :backend :input :osc :listening-port])) (assoc :osc (c-osc-server)))
       :osc-move (osc-at 9100)
+      :osc-map (c-handle world {:event/type :input/osc-load-default-mappings})
+      :osc-unmap (c-handle world {:event/type :input/osc-remove-address-mapping :address "/1/play"})
       :pad-off (c-flush (c-poll (c-handle world {:event/type :input/gamepad-disable})))
       :pad-on (c-flush (c-poll (c-handle world {:event/type :input/gamepad-enable})))
       :keys-off (c-handle world {:event/type :input/keyboard-disable})
@@ -480,12 +503,21 @@
           :when (and on? (not (key-holds? type target)) (not (contains? clicked [grid target])))]
       (str "I-1: " (pr-str target) " plays with no key holding it and no click that started it"))))
 
+(defn- c-cut-source
+  [{:keys [event/type source]}]
+  (case type
+    :trigger/retire source
+    :input/midi-set-channel-filter :midi
+    (:input/osc-remove-address-mapping :input/osc-load-default-mappings) :osc
+    nil))
+
 (defn- c-check-retires
   [trace state]
-  (for [source (distinct (keep (fn [{:keys [event]}] (when (= :trigger/retire (:event/type event)) (:source event))) trace))
+  (for [event (distinct (map :event trace))
+        :let [source (c-cut-source event)]
         [k action] (get-in state [:trigger-runtime :activations])
         :when (= source (:source k))]
-    (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " source "'s retire")))
+    (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " (:event/type event) " of " source)))
 
 (defn- c-held-by
   [{:keys [event/type col row show-id role] :as event}]
@@ -617,6 +649,19 @@
     (str "I-5: " (:event/type event) " started " (pr-str k) " in one-at-a-time column " col
          ", which plays " (pr-str there))))
 
+(defn- c-check-osc-presses
+  [before {:keys [trace due]}]
+  (let [pressed (keep (fn [{:keys [event]}]
+                        (let [{:keys [source id] :as input} (:input-event event)]
+                          (when (and (= :trigger/input (:event/type event)) (= :osc source) (input-events/trigger? input))
+                            id)))
+                      trace)
+        learning? (some? (get-in before [:ui :input-learn :active]))]
+    (concat (for [id pressed :when (not (contains? due id))]
+              (str "I-6: " (pr-str id) " pressed with no rise from 0, nor a button's 1"))
+            (for [id due :when (not (or learning? (some #{id} pressed)))]
+              (str "I-6: " (pr-str id) " rose from 0, or sent a button's 1, and didn't press")))))
+
 (defn- c-swaps
   [trace]
   (count (for [{:keys [event before effects]} trace
@@ -637,7 +682,7 @@
 
 (def ^:private c-device-ops
   [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
-   :osc-stop :osc-start :osc-move :pad-off :pad-on :keys-off :keys-on :focus-lost])
+   :osc-stop :osc-start :osc-move :osc-map :osc-unmap :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
   [state]
@@ -698,7 +743,7 @@
 (defn- c-take-step
   [world step dt]
   (try
-    (let [world (-> world (update :show-ms + dt) (update :wall-ms + dt) (assoc :trace []))
+    (let [world (-> world (update :show-ms + dt) (update :wall-ms + dt) (assoc :trace [] :due #{}))
           before (:state world)
           unbound? (c-unbound? before step)
           world (c-forget-clicks (c-take world step))
@@ -710,6 +755,7 @@
                (c-check-retires (:trace world) after)
                press-problems
                (c-check-one-at-a-time (:trace world))
+               (c-check-osc-presses before world)
                (c-check-activations presses after)
                (when unbound? (c-check-unbound before after (= :cc (:kind step)))))])
     (catch Throwable e
