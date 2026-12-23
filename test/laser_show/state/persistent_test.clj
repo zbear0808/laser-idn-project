@@ -166,13 +166,14 @@
                   (assoc-in [:config :vibes :library :vibe-2 :hit :mode] :sustain)
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
+                  (assoc-in [:grid :one-at-a-time] #{2})
                   (assoc-in [:config :default-target] :auto/center)
                   (tg/assoc-cue-in [0 0] [:reroutes] [reroute])
                   (tg/with-cue [1 0] {:items [] :target-steps steps})
                   (tg/with-fx [2 1] {:active? false :items [cell-reroute]}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
-    (doseq [path [[:timing :bpm] [:grid :column-targets] [:grid :cues] [:grid :effects] [:config :default-target]
+    (doseq [path [[:timing :bpm] [:grid :column-targets] [:grid :one-at-a-time] [:grid :cues] [:grid :effects] [:config :default-target]
                   [:config :vibes] [:config :input :macro-map]
                   (tg/cue-path saved [0 0]) (tg/cue-path saved [1 0]) [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
@@ -206,6 +207,36 @@
         loaded (persistent/apply-loaded-project show without "without.zip")]
     (is (= {} (get-in loaded [:grid :column-targets])))
     (is (nil? (get-in loaded [:config :default-target])))))
+
+(deftest one-at-a-time-round-trips-test
+  (let [saved (-> (test-state) (assoc-in [:grid :one-at-a-time] #{2 5}))
+        _ (is (save! saved test-project-file))
+        loaded (open (domains/build-initial-state) test-project-file)]
+    (is (= #{2 5} (get-in (ser/load-from-zip test-project-file) ["project-metadata.edn" :grid :one-at-a-time]))
+        "in the [:grid] row of project-metadata.edn")
+    (is (= #{2 5} (get-in loaded [:grid :one-at-a-time])))
+    (is (false? (get-in loaded [:project :dirty?])))
+    (is (= #{} (get-in (persistent/default-show-state loaded) [:grid :one-at-a-time])) "File > New: none")
+    (is (= #{} (get-in (persistent/default-show-state loaded nil) [:grid :one-at-a-time])) "an empty show: none")))
+
+(deftest opened-columns-keeps-only-columns-test
+  (let [files (persistent/project-files (test-state))
+        opened (fn [v] (get-in (persistent/apply-loaded-project
+                                (domains/build-initial-state)
+                                (assoc-in files ["project-metadata.edn" :grid :one-at-a-time] v)
+                                test-project-file)
+                               [:grid :one-at-a-time]))]
+    (is (= #{2} (opened #{2 "x" -1 2.5})))
+    (is (= #{2} (opened [2 2])) "any collection opens as a set")
+    (is (= #{} (opened "x")))
+    (is (= #{} (opened nil)))
+    (is (= #{} (opened 3)) "a number is no collection")
+    (is (= #{} (get-in (persistent/apply-loaded-project
+                        (domains/build-initial-state)
+                        (update-in files ["project-metadata.edn" :grid] dissoc :one-at-a-time)
+                        test-project-file)
+                       [:grid :one-at-a-time]))
+        "a file without the key: none")))
 
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
   (let [files (persistent/project-files (test-state))

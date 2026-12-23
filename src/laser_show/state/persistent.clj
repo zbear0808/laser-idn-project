@@ -274,6 +274,10 @@
   [bpm]
   (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
+(defn- opened-columns
+  [cols]
+  (if (coll? cols) (into #{} (filter nat-int?) cols) #{}))
+
 (defn apply-loaded-project
   "state with the show replaced by zip-contents (read-project's; not a show
    throws), clean, with a new identity, on this machine's rig."
@@ -289,6 +293,7 @@
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
+        (update-in [:grid :one-at-a-time] opened-columns)
         (u/update-same :chains kf/filled)
         (library/vibe-role-defaults)
         (rig-file/rename-pins hardware)

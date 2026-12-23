@@ -1,8 +1,9 @@
 (ns laser-show.events.handlers.grid
-  "Grid cell events: triggering and selection (toggle, retrigger, or held from
-   a pad's press to its release), by slot from the views and by cue key from
-   a binding (:grid/*-key); clear and move (the layout only, state.grid); the
-   clipboard; and cue files (state.cell-file), saved from or loaded into a cell."
+  "Grid cell events: triggering and selection (toggle, retrigger, or held; a
+   press goes through playback/press-cue), by slot from the views and by cue
+   key from a binding (:grid/*-key); a column's target and one-at-a-time switch;
+   clear and move (the layout only, state.grid); the clipboard; and cue files
+   (state.cell-file), saved from or loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]
@@ -35,15 +36,15 @@
       (log/debug "Grid cell pressed:" {:key k :trigger-mode mode})
       (case mode
         :toggle (or (h/toggle-chase state k)
-                    (playback/start-cue state k (ex/start-opts state)))
+                    (playback/press-cue state k (ex/start-opts state)))
         :held state
-        (playback/start-cue state k (ex/start-opts state))))
+        (playback/press-cue state k (ex/start-opts state))))
     (selected state k)))
 
 (defn- activate-key
   [state k]
   (if (and (grid/cue-key? k) (cue-content? state k))
-    (playback/start-cue (selected state k) k (ex/start-opts state))
+    (playback/press-cue (selected state k) k (ex/start-opts state))
     state))
 
 (defn- release-key
@@ -187,6 +188,12 @@
       {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
 
+(defn- handle-grid-set-one-at-a-time
+  [{:keys [col on? state]}]
+  (if (nat-int? col)
+    {:state (update-in state [:grid :one-at-a-time] (if on? conj disj) col)}
+    {:state state}))
+
 (defn handle
   "Dispatch grid events to their handlers.
    
@@ -204,6 +211,7 @@
     :grid/paste-cell (handle-grid-paste-cell event)
     :grid/clear-cell (handle-grid-clear-cell event)
     :grid/set-column-target (handle-grid-set-column-target event)
+    :grid/set-one-at-a-time (handle-grid-set-one-at-a-time event)
     :grid/save-cue-to-project (handle-grid-save-cue-to-project event)
     :grid/save-cue-file (handle-grid-save-cue-file event)
     :grid/cue-file-read (handle-grid-cue-file-read event)

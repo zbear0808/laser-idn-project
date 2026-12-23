@@ -42,6 +42,23 @@
     (is (= [:chains :cue-chains id :items] (grid-layout/path [:cue id] :items)))
     (is (nil? (grid-layout/path [0 0])))))
 
+(deftest one-at-a-time-columns-test
+  (let [s (-> (show)
+              (tg/with-cue [0 1] circle)
+              (assoc-in [:grid :one-at-a-time] #{0})
+              (assoc-in [:playback :active-cues] {(tg/ck 0 0) {:run :r1} (tg/ck 0 1) {:run :r2} (tg/ck 1 0) {:run :r3}
+                                                  [:show #uuid "00000000-0000-0000-0000-00000000005e"] {:run :r4}
+                                                  (tg/fk 0 3) {:run :r5}}))]
+    (testing "one-at-a-time? reads the column set"
+      (is (grid-layout/one-at-a-time? s 0))
+      (is (not (grid-layout/one-at-a-time? s 1)))
+      (is (not (grid-layout/one-at-a-time? s nil))))
+    (testing "column-cues: the cue keys active in a column, lit or held; no show, no effect cell"
+      (is (= #{(tg/ck 0 0) (tg/ck 0 1)} (set (grid-layout/column-cues s 0))))
+      (is (= [(tg/ck 1 0)] (grid-layout/column-cues s 1)))
+      (is (= [] (grid-layout/column-cues s 5)))
+      (is (= [] (grid-layout/column-cues s nil))))))
+
 (deftest slots-test
   (is (grid-layout/slot? [0 0]))
   (is (grid-layout/slot? [7 25]) "8 columns, rows A to Z")

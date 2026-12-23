@@ -34,7 +34,7 @@
     :projectors/set-enabled :projectors/set-exclude-from-all :projectors/set-tag
     :rig/set-up-from-show :rig/import-new-lasers :rig/request-use-show-setup :rig/use-show-setup
     :rig/adopt-group :rig/repin :rig/request-forget :rig/forget-projector
-    :grid/set-column-target :zone-groups/set-default-target
+    :grid/set-column-target :grid/set-one-at-a-time :zone-groups/set-default-target
     :cue-chain/set-target :cue-chain/set-item-target :cue-chain/set-speed
     :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
