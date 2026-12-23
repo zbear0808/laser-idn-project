@@ -28,14 +28,14 @@
 
 (defn save-to-zip!
   "Writes a zip at zip-path, in a folder that exists: files {name data}
-   as pretty EDN, binaries {name bytes} as they are. nil; a failure throws,
-   for the caller to word."
+   as EDN on one line each, binaries {name bytes} as they are. nil; a failure
+   throws, for the caller to word."
   [zip-path files binaries]
   (with-open [file-out (io/output-stream zip-path)
               zip-out (ZipOutputStream. file-out)]
     (doseq [[filename data] files]
       (let [entry (ZipEntry. ^String filename)
-            edn-str (serialize data :pretty? true)]
+            edn-str (serialize data)]
         (.putNextEntry zip-out entry)
         (.write zip-out (.getBytes edn-str "UTF-8"))
         (.closeEntry zip-out)))
