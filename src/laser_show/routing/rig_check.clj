@@ -89,6 +89,12 @@
              :actions [{:label "Put it in"
                         :event {:event/type :projectors/toggle-zone-group :projector-id id :zone-group-id :graphics}}]}))))
 
+(defn- address-text [host port]
+  (cond
+    (= stream/IDN_PORT port) host
+    (and (str/includes? host ":") (not (str/starts-with? host "["))) (str "[" host "]:" port)
+    :else (str host ":" port)))
+
 (defn- idn-output
   [id {:keys [host port service-id] :as p}]
   (when (and (rig/enabled? p) (rig/idn? p) (rig/idn-host? host))
@@ -97,7 +103,7 @@
       {:id id
        :laser (rig/display-name p id)
        :unit [(str/lower-case host) port]
-       :address (if (= stream/IDN_PORT port) host (str host ":" port))
+       :address (address-text host port)
        :service (rig/output-number service-id)})))
 
 (defn- shared-row
@@ -127,9 +133,18 @@
                    (lasers-text numbered) (if (= 1 (count numbered)) " drives" " drive"))
               (into defaults numbered)))
 
+(defn- told-apart
+  [outputs order]
+  (let [named (frequencies (map :laser outputs))
+        place (zipmap order (iterate inc 1))]
+    (map (fn [{:keys [id laser] :as output}]
+           (cond-> output
+             (< 1 (long (named laser))) (assoc :laser (str laser " (no. " (place id) " from the left)"))))
+         outputs)))
+
 (defn- shared-output-rows
   [order projectors]
-  (let [outputs (keep #(idn-output % (get projectors %)) order)
+  (let [outputs (told-apart (keep #(idn-output % (get projectors %)) order) order)
         row-of (fn [row [{:keys [id]}]] [id row])]
     (concat
      (for [[_ shared] (group-by (juxt :unit :service) outputs)
