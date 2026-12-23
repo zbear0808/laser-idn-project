@@ -11,6 +11,7 @@
    [laser-show.views.components.file-browser :as file-browser]
    [laser-show.views.components.grid-tab :as grid-tab]
    [laser-show.views.components.grid-cell :as grid-cell]
+   [laser-show.views.components.shortcuts :as shortcuts]
    [laser-show.views.components.target-control :as target-control]))
 
 (defn grid-tab
@@ -28,5 +29,5 @@
                                    :spacing 8
                                    :children [{:fx/type file-browser/toggle-button}]}
                     :header-text "Cue Grid"
-                    :hint-text "Click: play or stop · Double-click or right-click: edit · Drag: move"}}
+                    :hint-text (str "Click: play or stop · Right-click or " (shortcuts/alt-click-text) ": edit · Drag: move")}}
     (fx/sub-ctx context subs/browser-open?) (assoc :left {:fx/type file-browser/file-browser})))

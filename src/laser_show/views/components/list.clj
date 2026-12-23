@@ -15,6 +15,7 @@
    [laser-show.subs :as subs]
    [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
+   [laser-show.views.components.text :as text]
    [laser-show.views.keys :as keys])
   (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
 
@@ -187,12 +188,17 @@
     (send! address :list/commit-rename change-keys
            {:item-id (:item-id (::rename (.getUserData field))) :new-name (.getText field)})))
 
+(defn- finish-rename-in!
+  [^javafx.scene.control.TextField field]
+  (if (= (.getText field) (:shown (::rename (.getUserData field))))
+    (do (rename-done! field)
+        (cancel-rename-in! field))
+    (commit-rename-in! field)))
+
 (defn- rename-blurred!
   [^javafx.scene.control.TextField field]
   (when-not (.get (.getProperties field) ::rename-done)
-    (if (= (.getText field) (:shown (::rename (.getUserData field))))
-      (cancel-rename-in! field)
-      (commit-rename-in! field))))
+    (finish-rename-in! field)))
 
 (defn- rename-text-field
   [{:keys [item-id current-name style-class]}]
@@ -214,7 +220,7 @@
             :style-class style-class
             :user-data {::rename {:item-id item-id :shown shown}}
             :on-action (fn [^javafx.event.ActionEvent e]
-                         (commit-rename-in! (.getSource e)))
+                         (finish-rename-in! (.getSource e)))
             :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                               (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
                                 (rename-done! (.getSource e))
@@ -229,13 +235,20 @@
 (defn- row-text
   [{:keys [get-item-label get-group-label item-id-key item-registry-fn fallback-label]} item]
   (if (chains/group? item)
-    (if get-group-label (call-spec get-group-label item) (or (:name item) "Group"))
+    (if get-group-label (call-spec get-group-label item) (or (text/own-name item) "Group"))
     (cond
       get-item-label (call-spec get-item-label item)
-      (and item-id-key item-registry-fn) (or (:name item)
+      (and item-id-key item-registry-fn) (or (text/own-name item)
                                              (:name (call-spec item-registry-fn (get item item-id-key)))
                                              fallback-label)
-      :else (or (:name item) fallback-label))))
+      :else (or (text/own-name item) fallback-label))))
+
+(defn- rename-text
+  [{:keys [get-item-name]} item label]
+  (cond
+    (chains/group? item) (text/own-name item)
+    get-item-name (call-spec get-item-name item)
+    :else label))
 
 (defn- list-ui
   [{:keys [selected-ids dragging-ids drop-target-id drop-position renaming-id]}]
@@ -269,7 +282,7 @@
     node))
 
 (defn- group-header
-  [{:keys [group label depth selected? dragging? drop-position renaming? parent-disabled?
+  [{:keys [group label rename-from depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
   (let [group-id (:id group)
         enabled? (:enabled? group true)
@@ -312,7 +325,7 @@
                                        (if renaming?
                                          {:fx/type rename-text-field
                                           :item-id group-id
-                                          :current-name (:name group)
+                                          :current-name rename-from
                                           :style-class "group-name-input"}
                                          {:fx/type :label
                                           :text label
@@ -333,7 +346,7 @@
     (with-menu context-menu header-node)))
 
 (defn- list-item-card
-  [{:keys [item label depth selected? dragging? drop-position renaming? parent-disabled?
+  [{:keys [item label rename-from depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
   (let [item-id (:id item)
         enabled? (:enabled? item true)
@@ -367,7 +380,7 @@
                                       (if renaming?
                                         {:fx/type rename-text-field
                                          :item-id item-id
-                                         :current-name label
+                                         :current-name rename-from
                                          :style-class "list-item-name-input"}
                                         {:fx/type :label
                                          :text (or label "Unknown")
@@ -379,23 +392,26 @@
 
 (defn- row
   [{:keys [labels ui show-enable-toggle? menus depth parent-disabled?]} item]
-  (cond-> {:fx/type render-list-item
-           :fx/key (:id item)
-           :item item
-           :depth depth
-           :parent-disabled? parent-disabled?
-           :label (row-text labels item)
-           :ui (ui-within ui (row-ids item))
-           :show-enable-toggle? show-enable-toggle?
-           :menus menus}
-    (chains/group? item) (assoc :labels labels)))
+  (let [label (row-text labels item)]
+    (cond-> {:fx/type render-list-item
+             :fx/key (:id item)
+             :item item
+             :depth depth
+             :parent-disabled? parent-disabled?
+             :label label
+             :rename-from (rename-text labels item label)
+             :ui (ui-within ui (row-ids item))
+             :show-enable-toggle? show-enable-toggle?
+             :menus menus}
+      (chains/group? item) (assoc :labels labels))))
 
 (defn- render-list-item
-  [{:keys [item depth parent-disabled? label ui show-enable-toggle? menus labels]}]
+  [{:keys [item depth parent-disabled? label rename-from ui show-enable-toggle? menus labels]}]
   (let [item-id (:id item)
         {:keys [selected dragging drop renaming]} ui
         own {:depth depth
              :label label
+             :rename-from rename-from
              :selected? (contains? selected item-id)
              :dragging? (contains? dragging item-id)
              :drop-position (when (and drop (= item-id (first drop))) (second drop))
@@ -562,9 +578,10 @@
 
 (defn list-editor
   "The list editor; its selection lives in [:list-ui component-id]. Every label and menu
-   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render."
+   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render.
+   get-item-name: what a rename starts from, for a label that says more than the name."
   [{:keys [items component-id
-           get-item-label get-group-label
+           get-item-label get-item-name get-group-label
            get-context-menu get-group-context-menu
            item-id-key item-registry-fn
            on-change-event on-change-params items-path
@@ -594,6 +611,6 @@
                       compact? scrollable? show-enable-toggle?
                       :fx/type list-sidebar
                       :v-box/vgrow :always
-                      :labels (u/->map get-item-label get-group-label item-id-key item-registry-fn fallback-label)
+                      :labels (u/->map get-item-label get-item-name get-group-label item-id-key item-registry-fn fallback-label)
                       :menus {:item get-context-menu
                               :group (or get-group-context-menu get-context-menu)})]}})

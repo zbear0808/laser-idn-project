@@ -152,3 +152,14 @@
         (let [^Button reset (ui/first-node "#grid-warp-reset")]
           (ui/on-fx-thread #(.fire reset)))
         (is (ui/wait-for! #(= (:params (pg-grid-warp w)) (:params (effect w)))))))))
+
+(deftest a-renamed-calibration-effect-shows-its-name-test
+  (let [id (random-uuid)
+        names #(set (ui/texts ".chain-item-name"))]
+    (show-chain! [(decimate id)] id #(some? (ui/first-node "#param-kpps-field")))
+    (let [default (first (names))]
+      (set-chain! [(assoc (decimate id) :name "Old scanners")])
+      (is (ui/wait-for! #(= #{"Old scanners"} (names))))
+      (is (some #{"Edit: Old scanners"} (ui/texts "#projector-column-right .label-bold")))
+      (set-chain! [(assoc (decimate id) :name " ")])
+      (is (ui/wait-for! #(= #{default} (names))) "a blank name is none"))))
