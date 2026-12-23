@@ -475,9 +475,10 @@
       (is (history/document-roots-identical? s (assoc-in s [:vibe-runtime :current] :vibe-1))))))
 
 (deftest column-targets-are-undoable-test
-  (testing "a grid column's default target and the show's are show content"
+  (testing "a grid column's default target, its one-at-a-time switch and the show's default target are show content"
     (let [clean (history/mark-clean sample-state)]
       (doseq [[label edit] [["a column's default" #(assoc-in % [:grid :column-targets] {2 :auto/left})]
+                            ["a one-at-a-time column" #(assoc-in % [:grid :one-at-a-time] #{2})]
                             ["the show default" #(assoc-in % [:config :default-target] :auto/right)]]]
         (testing label
           (is (true? (history/undoable-changed? (doc clean) (doc (edit clean)))) "undoable")
@@ -485,12 +486,17 @@
           (is (true? (history/derive-dirty clean (edit clean))))))
       (testing "the column defaults sit in the document, and undo puts them back"
         (let [edited (assoc-in clean [:grid :column-targets] {2 :auto/left})]
-          (is (= {:column-targets {2 :auto/left} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc edited))))
-          (is (= {:column-targets {} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc clean))) "none is {}")
+          (is (= {:column-targets {2 :auto/left} :one-at-a-time nil :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc edited))))
+          (is (= {:column-targets {} :one-at-a-time nil :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc clean))) "none is {}")
           (is (= {} (get-in (history/restore-document edited (doc clean)) [:grid :column-targets])))
           (is (= {2 :auto/left} (get-in (history/restore-document clean (doc edited)) [:grid :column-targets])))
           (is (= [0 0] (get-in (history/restore-document edited (doc clean)) [:grid :selected-cell]))
-              "the selection isn't the document's"))))))
+              "the selection isn't the document's")))
+      (testing "undo puts the one-at-a-time columns back"
+        (let [edited (assoc-in clean [:grid :one-at-a-time] #{2})]
+          (is (= #{2} (:one-at-a-time (:grid (doc edited)))))
+          (is (nil? (get-in (history/restore-document edited (doc clean)) [:grid :one-at-a-time])))
+          (is (= #{2} (get-in (history/restore-document clean (doc edited)) [:grid :one-at-a-time]))))))))
 
 (deftest zone-step-press-is-not-undoable-test
   (testing "the Zone step key's presses are live"

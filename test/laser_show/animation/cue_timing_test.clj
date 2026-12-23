@@ -213,6 +213,20 @@
       (is (= {:playing? true :active-cell k :active-cues {k {:run :rk}}}
              (cue-timing/activate-cue {:playing? false :active-cues {}} k :rk {}))))))
 
+(deftest let-go-stops-a-chase-for-its-episode-test
+  (let [a [0 0] s [:show :s] k [2 0]]
+    (testing "each key's intent goes; a chased one is stopped for its episode"
+      (is (= {:playing? true :active-cell a :active-cues {k {:run :rk}} :chase-stopped {s :e}}
+             (cue-timing/let-go {:playing? true :active-cell a
+                                 :active-cues {a {:run :ra} k {:run :rk} s {:chasing? true :timeline? true :chase-id :e}}}
+                                [a s]))))
+    (testing "a chased intent with no episode, and a key that isn't there, stop nothing more"
+      (is (= {:active-cues {}}
+             (cue-timing/let-go {:active-cues {s {:chasing? true}}} [s a]))))
+    (testing "no keys: playback as it was"
+      (is (= {:playing? false :active-cues {a {:run :ra}}}
+             (cue-timing/let-go {:playing? false :active-cues {a {:run :ra}}} []))))))
+
 (deftest start-in-the-dark-joins-the-held-cues-test
   (let [a [0 0] k [2 0]]
     (is (= {:playing? false :active-cell k :active-cues {a {:run :ra} k {:run :rk}}}

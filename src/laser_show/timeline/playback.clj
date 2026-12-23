@@ -1,11 +1,13 @@
 (ns laser-show.timeline.playback
-  "Playback of timeline cues for the show clock and the render, and how a
-   press starts any cue (start-cue). Pure. A timeline locks its own tempo or
-   follows the global BPM; each clip renders in its own time from its own
-   beat 0; one with :timeline/chase follows MIDI timecode or the driving CDJ."
+  "Playback of timeline cues for the show clock and the render, how a press
+   starts any cue (start-cue) and a grid press its cue (press-cue). Pure. A
+   timeline locks its own tempo or follows the global BPM; each clip renders in
+   its own time from its own beat 0; one with :timeline/chase follows MIDI
+   timecode or the driving CDJ."
   (:require [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.djlink.decks :as decks]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -85,6 +87,20 @@
                        {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
                         :decay-beats decay-beats :hold? hold? :dark? dark? :resume? resume?})
          (not dark?) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
+
+(defn- column-mates
+  [state k]
+  (let [col (grid/column state k)]
+    (when (and (grid/cue-key? k) (grid/one-at-a-time? state col))
+      (remove #{k} (grid/column-cues state col)))))
+
+(defn press-cue
+  "A grid press's start-cue of key k: in a one-at-a-time column it first lets go
+   of every other cue there, lit, held or chased (cue-timing/let-go). A show key
+   is in no column; a cue following timecode starts nothing and lets go of none."
+  [state k opts]
+  (let [mates (when-not (chases? (shows/cue-at state k)) (column-mates state k))]
+    (start-cue (cond-> state (seq mates) (update :playback cue-timing/let-go mates)) k opts)))
 
 (defn source-version
   "The version of the cue at playback key k that follows a chase source

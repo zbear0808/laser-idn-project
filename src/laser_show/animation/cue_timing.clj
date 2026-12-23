@@ -277,19 +277,23 @@
              :paused? false)
       base)))
 
-(defn- let-go-of-held
-  [playback cell]
-  (reduce-kv (fn [pb k intent]
-               (cond-> (update pb :active-cues dissoc k)
-                 (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:chase-stopped k] (:chase-id intent))))
-             playback
-             (dissoc (:active-cues playback) cell)))
+(defn let-go
+  "playback with each key of ks's intent let go, a chased one stopped for its
+   episode ([:chase-stopped key] its :chase-id). :playing? and :active-cell
+   stay: the start that follows sets them."
+  [playback ks]
+  (reduce (fn [pb k]
+            (let [intent (get-in pb [:active-cues k])]
+              (cond-> (update pb :active-cues dissoc k)
+                (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:chase-stopped k] (:chase-id intent)))))
+          playback
+          ks))
 
 (defn let-go-all
   "playback with every intent let go (a chased one stopped for its episode)
    and the transport stopped: E-STOP's."
   [playback]
-  (-> (let-go-of-held playback nil)
+  (-> (let-go playback (keys (:active-cues playback)))
       (assoc :playing? false :active-cell nil)))
 
 (defn activate-cue
@@ -299,7 +303,7 @@
   [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark? resume?]}]
   (-> (if (or dark? resume? (true? (:playing? playback)))
         playback
-        (let-go-of-held playback cell))
+        (let-go playback (remove #{cell} (keys (:active-cues playback)))))
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
                                       timeline? (assoc :timeline? true
                                                        :start-beat (double (or start-beat 0.0)))

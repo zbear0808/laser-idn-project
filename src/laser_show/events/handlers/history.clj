@@ -214,6 +214,7 @@
    :effects/drop-file "Load Effects"
    :effects/file-read "Load Effects"
    :grid/set-column-target "Change Column Target"
+   :grid/set-one-at-a-time "Set One at a Time"
    :chain/set-items "Modify Chain"
    :chain/edit-ref-table "Edit Reroute"
    :modulator/toggle "Toggle Modulation"

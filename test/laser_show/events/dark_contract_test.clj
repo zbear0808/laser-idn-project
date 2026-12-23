@@ -11,6 +11,7 @@
             [laser-show.input.keyboard :as keyboard]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.timeline.playback :as playback]
@@ -46,8 +47,11 @@
    :flash {:cue nil :fx [] :solo? false}
    :bed (tg/ck 0 1) :fx [(tg/fk 0 3)]})
 
+(def ^:private ^:dynamic *dc-one-at-a-time* #{})
+
 (defn- dark-contract-world []
   (-> (domains/build-initial-state)
+      (assoc-in [:grid :one-at-a-time] *dc-one-at-a-time*)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:project :document-id] dc-doc)
       (tg/set-cues {[0 0] {:items [dc-circle] :trigger-mode :toggle}
@@ -514,3 +518,14 @@
     (is (not (dc-blackout? s)))
     (is (= (:playback dark) (:playback s)))
     (is (= 42 (get-in s [:vibe-runtime :latch-gen])) "the show clock keeps it until E-STOP is off")))
+
+(deftest every-row-holds-with-every-column-one-at-a-time-test
+  (let [rows (->> (ns-interns 'laser-show.events.dark-contract-test)
+                  (filter #(re-matches #"r\d\d-.*-test" (name (key %))))
+                  (sort-by key)
+                  (map val))]
+    (is (= 23 (count rows)))
+    (binding [*dc-one-at-a-time* (set (range ex/grid-cols))]
+      (doseq [row rows]
+        (testing (str (symbol row) " with every column one at a time")
+          ((:test (meta row))))))))
