@@ -280,7 +280,7 @@
                 [{:fx/type :label
                   :text (if selected-kf
                           (str "Selected: Keyframe " (inc selected-idx)
-                               " @ " (keyframe-timeline/position-text (:position selected-kf)))
+                               " @ " (keyframe-timeline/position-text selected-kf))
                           "Click timeline to select")
                   :style-class "label-secondary"}
                  
