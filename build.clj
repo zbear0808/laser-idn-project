@@ -77,6 +77,16 @@
   []
   (get-in (edn/read-string (slurp "deps.edn")) [:aliases :laser-show :jvm-opts]))
 
+(defn print-java-options
+  "Print the installed app's JVM flags on one line, for a shell to split:
+   clj -T:build print-java-options."
+  [_]
+  (let [opts (release-java-options)]
+    (when-let [split (seq (filter #(re-find #"\s" %) opts))]
+      (throw (ex-info (str "A shell would split " (pr-str split)) {:options split})))
+    (print (str (str/join " " opts) "\n"))
+    (flush)))
+
 (def ^:private display-version-pattern
   #"\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?")
 

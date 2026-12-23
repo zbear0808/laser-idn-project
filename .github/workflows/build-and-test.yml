@@ -372,8 +372,16 @@ jobs:
     # upload, so a jar that fails here can still be downloaded. If the file
     # can't load, clojure.main.report=stderr prints its trace in this log,
     # not in a report file the job doesn't upload.
+    # With the flags the installed app runs with (build.clj print-java-options),
+    # so one the JVM refuses fails here, not on a user's machine. shell: bash
+    # adds pipefail, so a print that fails fails the step.
     - name: Start the JAR
-      run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/laser-show-*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
+      shell: bash
+      run: |
+        flags=$(clojure -T:build print-java-options | tail -n 1)
+        echo "The shipped flags: ${flags:?}"
+        read -ra opts <<< "$flags"
+        java "${opts[@]}" -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/laser-show-*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 
     # What a failing unit test wrote, such as a golden's pictures (agent
     # practices 06 §5.2), as the UI jobs do.
