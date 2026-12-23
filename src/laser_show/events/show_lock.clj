@@ -1,9 +1,11 @@
 (ns laser-show.events.show-lock
   "The show lock, Perform's session switch ([:ui :show-lock?]): while on,
    events that would move or remove what the show is built from (cells, vibes,
-   projectors, groups, targets, steps, Reroutes, undo, the file) are refused with a
-   notice; what a performer plays never is. A safety zone edit goes through
-   unless it makes a zone larger. Inside it only timing/wrap-dark."
+   projectors, groups, targets, steps, Reroutes, controls, a show's tempo and
+   timecode start, undo, the file) are refused with a notice, and so is showing
+   the test pattern; what a performer plays, learning a control and hiding the
+   pattern never are. A safety zone edit goes through unless it makes a zone
+   larger. Inside it only timing/wrap-dark."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -46,6 +48,7 @@
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
     :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
     :step-grid/set-setting :target-steps/add :target-steps/remove
+    :input/remove-trigger :input/clear-cell-triggers :input/update-cell-trigger-action
     :rekordbox-import/apply})
 
 (def ^:private chain-edit-namespaces
@@ -72,9 +75,12 @@
 
 (def ^:private reroute-edit-refused "Reroute edit refused")
 
-(defn- commit-edit-refused?
-  [{:keys [event/type column]}]
-  (and (= :shows/commit-edit type) (contains? #{:bpm :tc-start} column)))
+(defn- show-timing-edit?
+  [{:keys [event/type column op]}]
+  (case type
+    :shows/commit-edit (contains? #{:bpm :tc-start} column)
+    :timeline/apply-op (contains? #{:set-tempo :set-tc-start} (:op op))
+    false))
 
 (def ^:private show-timing-refused "Show tempo or TC start edit refused")
 
@@ -116,6 +122,15 @@
                                             (get-in after [:projectors id :safety])))
                    (keys (:projectors after))))))
 
+(defn- shows-test-pattern?
+  [handler {:keys [event/type state] :as event}]
+  (when (= :projectors/toggle-calibration type)
+    (let [shown #(get-in % [:projector-ui :calibrating-projector-id])
+          after (shown (:state (handler event)))]
+      (and (some? after) (not= after (shown state))))))
+
+(def ^:private test-pattern-refused "Show Test Pattern refused")
+
 (defn- reviewed-widening
   [{:keys [state review-id] :as event}]
   (if (some? review-id)
@@ -143,7 +158,8 @@
       (h/stale-paste? state event) {}
       (contains? blocked-events type) (refuse (answered state event) type (refused-text type))
       (reroute-edit? event) (refuse state type reroute-edit-refused)
-      (commit-edit-refused? event) (refuse state type show-timing-refused)
+      (show-timing-edit? event) (refuse state type show-timing-refused)
+      (shows-test-pattern? handler event) (refuse state type test-pattern-refused)
       (contains? reviewed-edits type) (if-let [from (reviewed-widening event)]
                                         (refuse from type larger-zone-refused)
                                         (handler event))
