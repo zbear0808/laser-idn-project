@@ -88,18 +88,11 @@
                         :decay-beats decay-beats :hold? hold? :dark? dark? :resume? resume?})
          (not dark?) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
 
-(defn one-at-a-time?
-  "Is grid column col one at a time ([:grid :one-at-a-time])? Then a press
-   on a cue there lets go of the others there (press-cue)."
-  [state col]
-  (contains? (get-in state [:grid :one-at-a-time]) col))
-
 (defn- column-mates
   [state k]
   (let [col (grid/column state k)]
-    (when (and (grid/cue-key? k) (one-at-a-time? state col))
-      (filter #(and (not= k %) (grid/cue-key? %) (= col (grid/column state %)))
-              (keys (get-in state [:playback :active-cues]))))))
+    (when (and (grid/cue-key? k) (grid/one-at-a-time? state col))
+      (remove #{k} (grid/column-cues state col)))))
 
 (defn press-cue
   "A grid press's start-cue of key k: in a one-at-a-time column it first lets go
