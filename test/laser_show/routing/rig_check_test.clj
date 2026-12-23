@@ -18,7 +18,7 @@
     calibrating (assoc-in [:projector-ui :calibrating-projector-id] calibrating)))
 
 (defn- sbd-laser [n & {:as more}]
-  (merge {:name n :host "10.0.0.1" :enabled? true :zone-groups [] :tags #{} :exclude-from-all? false :safety sbd-zone}
+  (merge {:name n :host (str n ".local") :enabled? true :zone-groups [] :tags #{} :exclude-from-all? false :safety sbd-zone}
          more))
 
 (defn- kinds-of [state]
@@ -71,6 +71,45 @@
   (testing "Graphics marked but not in the group"
     (is (= [[:graphics-split :info]] (kinds-of (sbd-check-state {:p1 (sbd-laser "Stage Left" :tags #{:graphics})}))))))
 
+(defn- w2d-shared
+  [projectors]
+  (->> (rig-check/problems (sbd-check-state projectors))
+       (filter (comp #{:shared-output :shared-default-output} :kind))
+       (mapv (juxt :id :level :text))))
+
+(deftest lasers-that-share-an-output-test
+  (let [at (fn [n host service & {:as more}] (merge (sbd-laser n :host host :port 7255 :service-id service) more))
+        left (at "Left" "10.0.0.5" 1)
+        right (at "Right" "10.0.0.5" 1)]
+    (testing "two that are on at one host, port and service: one row, on the first in rig order"
+      (is (= [[[:rig :shared-output :a] :warning
+               "Left and Right both drive 10.0.0.5 output 1: each one's safety zone limits only its own picture."]]
+             (w2d-shared {:a left :b right}))))
+    (testing "three"
+      (is (= ["Left, Right and Truss all drive 10.0.0.5 output 1: each one's safety zone limits only its own picture."]
+             (mapv peek (w2d-shared {:a left :b right :c (at "Truss" "10.0.0.5" 1)})))))
+    (testing "the address as it is sent to: no port is 7255, no service is 0, case and spaces don't count"
+      (is (= ["Left and Right both drive DAC.local's default output: each one's safety zone limits only its own picture."]
+             (mapv peek (w2d-shared {:a (at "Left" "DAC.local" 0) :b (at "Right" " dac.LOCAL " nil :port nil)}))))
+      (is (= ["Left and Right both drive 10.0.0.5:7300 output 1: each one's safety zone limits only its own picture."]
+             (mapv peek (w2d-shared {:a (assoc left :port 7300) :b (assoc right :port 7300)})))))
+    (testing "service 0 is the unit's default output, which may be another laser's"
+      (is (= [[[:rig :shared-default-output :b] :warning
+               "Right drives 10.0.0.5's default output, which may be the one Left drives: each one's safety zone limits only its own picture."]]
+             (w2d-shared {:a left :b (assoc right :service-id 0)})))
+      (is (= [[:rig :shared-output :a] [:rig :shared-default-output :a]]
+             (mapv first (w2d-shared {:a (at "A" "10.0.0.5" 0) :b (at "B" "10.0.0.5" 0) :c (at "C" "10.0.0.5" 2)})))
+          "and two on the default are certain"))
+    (testing "no row: one off, another output, port or unit, another driver, no address"
+      (doseq [other [(assoc right :enabled? false) (assoc right :service-id 2) (assoc right :port 7300)
+                     (assoc right :host "10.0.0.6") (assoc right :driver :lsps)]]
+        (is (= [] (w2d-shared {:a left :b other})) (pr-str other)))
+      (is (= [] (w2d-shared {:a (assoc left :host "") :b (assoc right :host "")}))))
+    (testing "turning either off is the fix"
+      (is (= [["Turn Left off" {:event/type :projectors/set-enabled :projector-id :a :enabled? false}]
+              ["Turn Right off" {:event/type :projectors/set-enabled :projector-id :b :enabled? false}]]
+             (mapv (juxt :label :event) (:actions (first (rig-check/problems (sbd-check-state {:a left :b right}))))))))))
+
 (deftest problems-are-ordered-test
   (let [rows (rig-check/problems (sbd-check-state {:a (sbd-laser "A" :tags #{:graphics})
                                                    :b (dissoc (sbd-laser "B") :safety)
@@ -89,7 +128,11 @@
                                 :c (sbd-laser "C" :tags #{:crowd-scanning} :zone-groups [:crowd])
                                 :d (sbd-laser "D" :tags #{:crowd-scanning} :exclude-from-all? true)
                                 :e (sbd-laser "E" :zone-groups [:crowd] :exclude-from-all? true :safety {:limit "x"})
-                                :f (sbd-laser "F")}
+                                :f (sbd-laser "F")
+                                :g (sbd-laser "G" :host "10.0.0.5" :service-id 1)
+                                :h (sbd-laser "H" :host "10.0.0.5" :service-id 1)
+                                :i (sbd-laser "I" :host "10.0.0.6" :service-id 0)
+                                :j (sbd-laser "J" :host "10.0.0.6" :service-id 1)}
                                :running? true :calibrating :f)]
     (doseq [{:keys [id actions go]} (rig-check/problems state)
             {:keys [label event]} (cons {:label "go" :event go} actions)]
