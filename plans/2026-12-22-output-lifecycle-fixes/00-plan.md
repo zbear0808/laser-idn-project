@@ -7,7 +7,7 @@
 
 Tier 2 (planning guide 4 and 5: the engine lifecycle, and the dark tail, which is the safety stage's last word on a stopping projector). The contract and its pin are in `01-contract.md`. Read `.agents/skills/verify-output-lifecycle/SKILL.md` first (its step table names every step below in the code's words), then §1 here, then the contract.
 
-This plan replaces the "fix plans" item of `plans/2026-12-15-formal-verification/00-plan.md` ("Next is the owner's two answers, then one tier-2 fix plan for the findings"), which this branch deletes. It covers every invariant that breaks in the skill's table today, and FV7, which needs a stall the model leaves out. FV2 (`DarkTailOfThree` on a tail `[]` stuck across the cutoff) stays: the owner's Q2 A made it P1b, reported, not promised.
+This plan replaces the "fix plans" item of `plans/2026-12-15-formal-verification/00-plan.md@0afe7b5f` ("Next is the owner's two answers, then one tier-2 fix plan for the findings"), which this branch deletes. It covers every invariant that breaks in the skill's table today, and FV7, which needs a stall the model leaves out. FV2 (`DarkTailOfThree` on a tail `[]` stuck across the cutoff) stays: the owner's Q2 A made it P1b, reported, not promised.
 
 **Owner's answers (2026-12-22):**
 - **(a)** FV9, FV10, and by the same rule FV12: keep C-13's promise. The engine sends the dark tail after a `:send-frame!`, `:ready?` or `:buffer-state` that throws. C-13's exemption is **not** widened to "a send that throws"; it stays "a tail send that throws".
