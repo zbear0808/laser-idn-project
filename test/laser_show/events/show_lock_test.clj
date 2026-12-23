@@ -128,6 +128,11 @@
             (is (= (lock s0) (without-notices (:state effects))) "locked, only the notice")
             (is (= {:text text :event (:event/type event)} (get-in effects [:state :ui :show-lock-notice])))
             (is (= #{:state :dispatch-later} (set (keys effects))))))))
+    (testing "a behavior chosen for a cell with no control goes through: its first learned control gets it"
+      (let [bare (assoc-in (lock s0) [:config :input :trigger-map] {})
+            after (:state (handle bare behavior))]
+        (is (= :momentary (get-in after [:ui :dialogs :trigger-editor :behavior])))
+        (is (nil? (get-in after [:ui :show-lock-notice])))))
     (testing "learning a control for a cell goes on"
       (let [learning (handle (lock s0) {:event/type :input/start-learn :target-action a1 :document-id document-id})]
         (is (contains? learning :input/sync-learn))

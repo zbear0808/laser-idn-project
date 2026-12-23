@@ -46,7 +46,7 @@
     :step-grid/fill-row :step-grid/clear-row :step-grid/clear :step-grid/clear-step
     :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
     :step-grid/set-setting :target-steps/add :target-steps/remove
-    :input/remove-trigger :input/clear-cell-triggers :input/update-cell-trigger-action
+    :input/remove-trigger :input/clear-cell-triggers
     :rekordbox-import/apply})
 
 (def ^:private chain-edit-namespaces
@@ -127,6 +127,13 @@
           after (shown (:state (handler event)))]
       (and (some? after) (not= after (shown state))))))
 
+(defn- changes-a-control?
+  [handler {:keys [event/type state] :as event}]
+  (when (= :input/update-cell-trigger-action type)
+    (let [controls #(get-in % [:config :input :trigger-map])
+          after (:state (handler event))]
+      (and (some? after) (not= (controls after) (controls state))))))
+
 (def ^:private test-pattern-refused "Show Test Pattern refused")
 
 (defn- reviewed-widening
@@ -158,6 +165,7 @@
       (reroute-edit? event) (refuse state type reroute-edit-refused)
       (show-timing-edit? event) (refuse state type show-timing-refused)
       (shows-test-pattern? handler event) (refuse state type test-pattern-refused)
+      (changes-a-control? handler event) (refuse state type (refused-text type))
       (contains? reviewed-edits type) (if-let [from (reviewed-widening event)]
                                         (refuse from type larger-zone-refused)
                                         (handler event))

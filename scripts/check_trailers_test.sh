@@ -86,6 +86,18 @@ printf 'Merge three\n\n%s\n' "$TRAILERS" > "$SB/message"
 expect "a branch before its land" 1 1 master three
 expect "--message counts for the whole range" 0 0 master three --message "$SB/message"
 
+git switch -q -c four && change $ORACLE "Oracle on four
+
+Oracle-change: a newer capture" && git switch -q master
+change $ORACLE $'Another oracle\n\nOracle-change: a newer capture'
+git merge -q --no-ff four -m "Merge four" >/dev/null 2>&1
+echo mine > $ORACLE; git add -A; git commit -qm "Merge four"
+expect "an oracle settled in a merge needs the trailer on the merge" 1 0 HEAD^1 HEAD
+git commit -q --amend -m $'Merge four\n\nOracle-change: both captures, joined'
+expect "and with it passes" 0 0 HEAD^1 HEAD
+change test-resources/ilda-files/größe.ild "A name git quotes"
+last "an oracle with a non-ASCII name" 1 0
+
 expect "an unknown base is an error" 2 0 0000000000000000000000000000000000000000 HEAD
 export GITHUB_ACTIONS=true
 change $ORACLE "An oracle, 100% new"

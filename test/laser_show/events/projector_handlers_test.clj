@@ -2007,8 +2007,8 @@
                       (:occupied status)))]
     (is (true? (occupied? false #{:p :q})) "Stream is off: someone else's")
     (is (true? (occupied? true #{})) "neither laser on it is on")
-    (is (nil? (occupied? true #{:p})) "this laser's stream")
-    (is (nil? (occupied? true #{:q})) "another of ours on the same unit")))
+    (is (= :streaming (occupied? true #{:p})) "this laser's stream, or what keeps it dark")
+    (is (= :streaming (occupied? true #{:q})) "another of ours on the same unit")))
 
 (deftest stream-on-notice-names-the-silent-lasers-test
   (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.5") (fl-with-idn :b "10.0.0.6")

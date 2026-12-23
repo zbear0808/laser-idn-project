@@ -187,7 +187,7 @@
   [[:malfunction "reports a malfunction" "it reports a permanent malfunction, such as a blown fuse"]
    [:offline "isn't ready" "it says it is unavailable: it may be starting up, too hot, or stopped by its E-Stop"]
    [:excluded "is set to refuse this app" "it is set to refuse client group 0, which this app sends in"]
-   [:occupied "another controller is using it" "every connection it takes is in use"]])
+   [:occupied "every connection it takes is in use" "another controller may be using it"]])
 
 (defn- unit-problem
   [status]
@@ -211,7 +211,9 @@
                                         (case (count outputs)
                                           0 "it listed no laser outputs"
                                           1 "1 laser output"
-                                          (str (count outputs) " laser outputs")))
+                                          (str (count outputs) " laser outputs"))
+                                        (when (= :streaming (:occupied status))
+                                          ". Every connection it takes is in use, by this app's stream or by another controller"))
                           :tone nil}))
     :silent {:text (str "No answer from " host)
              :tooltip (if (false? (on-networks? address networks))

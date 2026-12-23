@@ -97,6 +97,9 @@ commit src/a.clj
 run 50 $BUILD push success
 expect "a push without its trailers run isn't green" 2 "no commit-trailers.yml run" HEAD
 
+rm "$RUNS"/*.json; run 50 $BUILD push success
+expect "nor is latest without one" 2 "no commit-trailers.yml run"
+
 commit docs/a.txt
 run 61 $TRAILERS push success
 expect "a docs-only push has only the trailers run" 0 "docs-only" HEAD

@@ -5,7 +5,7 @@ set -eu -o pipefail
 usage() {
   cat <<'USAGE'
 usage: scripts/check-trailers BASE HEAD [--message FILE]
-  Checks every non-merge commit in BASE..HEAD:
+  Checks every commit in BASE..HEAD, a merge only for an oracle it settles itself:
   - one that changes an outside oracle (test-resources/idn-reference/,
     test-resources/ilda-files/, idn/reference_test.clj, or the
     idn-mock-receiver pin in deps.edn) needs an Oracle-change: trailer;
@@ -114,10 +114,11 @@ for c in $commits; do
 done
 
 status=0 count=0
-for c in $(git rev-list --no-merges "${range[@]}"); do
+for c in $commits; do
   count=$((count + 1))
   what=$(git log -1 --format='%h %s' "$c")
-  files=$(git diff-tree --root --no-commit-id --name-only -r "$c")
+  # -c: of a merge, only the files that differ from every parent.
+  files=$(git -c core.quotePath=false diff-tree --root --no-commit-id --name-only -r -c "$c")
   # The decoder the IDN tests check our encoder against is the idn-mock-receiver
   # library: moving its pin in deps.edn moves the oracle.
   moves_decoder=
@@ -129,6 +130,7 @@ for c in $(git rev-list --no-merges "${range[@]}"); do
     say error "Oracle-change trailer missing" "$what changes an outside oracle (test-resources/idn-reference/, test-resources/ilda-files/, idn.reference-test, or the idn-mock-receiver pin in deps.edn), which comes from outside this repo. Don't edit, regenerate or loosen it to make a test pass; if the change is meant, give the reason in an Oracle-change: trailer."
     status=1
   fi
+  ! git rev-parse -q --verify "$c^2" >/dev/null || continue
   touched=$(safety_touched "$c" "$files")
   if [ -n "$touched" ] && ! grep -qxF "$c" "$tmp/Safety-reviewed"; then
     say warning "Safety-reviewed trailer missing" "$what changes the safety stage (${touched//$'\n'/, }). AGENTS.md says ask first; say what changed and why it is safe in a Safety-reviewed: trailer."
