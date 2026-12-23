@@ -170,23 +170,25 @@
         pad (input-fixtures/midi-source "Pad" calls)
         keyboard (input-fixtures/midi-source "Keys")
         listed (atom [pad keyboard])
+        listings (atom 0)
+        checked-again? #(let [n @listings] (eventually? (fn [] (<= (+ n 2) @listings))))
         results (atom [])
         plugged #(filterv (comp #{:input/midi-plugged} :event/type) @results)]
     (with-redefs [devices/plug-check-ms 10
-                  midi/list-devices #(deref listed)]
+                  midi/list-devices #(do (swap! listings inc) (deref listed))]
       (doseq [[id device-name] [[1 "Pad"] [2 "Keys"]]]
         (is (devices/submit! {:op :midi/connect :request-id id :device-name device-name} #(swap! results conj %))))
       (is (eventually? #(= #{"Pad" "Keys"} (:midi (devices/open-ports)))))
-      (Thread/sleep 60)
+      (is (checked-again?))
       (is (= [] (plugged)) "both listed: nothing to say")
       (testing "a listing that failed says nothing about them"
         (reset! listed nil)
-        (Thread/sleep 60)
+        (is (checked-again?))
         (is (= #{"Pad" "Keys"} (:midi (devices/open-ports)))))
       (testing "Pad pulled: closed, and said once"
         (reset! listed [keyboard])
         (is (eventually? #(seq (plugged))))
-        (Thread/sleep 60)
+        (is (checked-again?))
         (is (= [{:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"Keys"} :available-devices ["Keys"]}]
                (plugged)))
         (is (= 1 (calls-of calls :close-device))))
@@ -201,7 +203,7 @@
         (is (devices/submit! {:op :midi/disconnect :request-id 3 :device-name "Pad"} #(swap! results conj %)))
         (is (eventually? #(some (comp #{3} :request-id) @results)))
         (reset! listed [pad keyboard])
-        (Thread/sleep 60)
+        (is (checked-again?))
         (is (= #{"Keys"} (:midi (devices/open-ports)))))
       (testing "after release! nothing is checked"
         (devices/release! 2000)

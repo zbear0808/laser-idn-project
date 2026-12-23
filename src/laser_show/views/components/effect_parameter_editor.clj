@@ -3,6 +3,7 @@
    keyframe modulator panel, the parameters it edits (the keyframe's or the base ones)
    and the events they send, by domain."
   (:require
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
@@ -30,7 +31,7 @@
         keyframe-mod (:keyframe-modulator effect)
         keyframe-enabled? (:enabled? keyframe-mod false)
         keyframes (:keyframes keyframe-mod [])
-        ui-key (if (some? (:id effect)) (:id effect) full-effect-path)
+        ui-key (chain-paths/ui-key {:effect-instance-id (:id effect) :effect-path full-effect-path})
         selected-kf-idx (kf/selected-index keyframes (get-in dialog-data [:selected-keyframes ui-key]))
 
         current-params (if (and keyframe-enabled? (seq keyframes))
