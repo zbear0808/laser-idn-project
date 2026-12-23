@@ -14,13 +14,14 @@
 
 (defn list-devices
   "The MIDI input devices (overtone.midi/midi-sources, :device the
-   javax.sound.midi device). Slow: the device worker calls it."
+   javax.sound.midi device), nil when they can't be listed. Slow: the
+   device worker calls it."
   []
   (try
     (m/midi-sources)
     (catch Exception e
       (log/error "Error listing MIDI devices:" (.getMessage e))
-      [])))
+      nil)))
 
 (defn list-device-names
   []
