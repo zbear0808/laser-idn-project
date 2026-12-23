@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest testing is]]
             [clojure.string :as str]
             [idn-mock.receiver :as dac]
+            [laser-show.common.timing :as timing]
             [laser-show.idn.hello :as hello]
             [laser-show.test-support.alloc :as alloc]))
 
@@ -165,9 +166,9 @@
     (let [from-loopback #(hash-map :data % :address (java.net.InetAddress/getLoopbackAddress) :port 7255)
           replies (atom [(from-loopback (byte-array (concat [0x11 0 0 0] (repeat 36 0))))
                          (from-loopback valid-scan-response)])]
-      (with-redefs [hello/send-scan-request (fn [& _] nil)
+      (with-redefs [hello/send-packet (fn [& _] nil)
                     hello/receive-packet (fn [& _] (let [[r] @replies] (swap! replies rest) r))]
-        (is (= ["TestDAC"] (mapv :host-name (hello/discover-devices "127.255.255.255" 100))))))))
+        (is (= ["TestDAC"] (mapv :host-name (hello/discover-devices-with-services ["127.255.255.255"] 100))))))))
 
 (deftest wrap-channel-message-test
   (testing "Wraps message with header"
@@ -216,7 +217,7 @@
                                       (when (fail? host) (throw (java.net.SocketException. (str "No route to " host))))
                                       (swap! sent conj [host port (fl-hex data)]))
                   hello/receive-packet (fn [& _] (let [[r] @queue] (swap! queue rest) r))]
-      (let [found (hello/discover-devices addresses 100)]
+      (let [found (hello/discover-devices-with-services addresses 100)]
         {:sent @sent :found found}))))
 
 (defn- fl-reply
@@ -224,7 +225,7 @@
   {:data valid-scan-response :address (java.net.InetAddress/getByName address) :port 7255})
 
 (deftest scan-requests-as-before-test
-  (is (= [["255.255.255.255" 7255 "10000001"]] (:sent (fl-scan "255.255.255.255")))
+  (is (= [["255.255.255.255" 7255 "10000001"]] (:sent (fl-scan ["255.255.255.255"])))
       "one address: one scan request to it, on IDN's port (IDN-Hello §4.1.1)"))
 
 (deftest every-address-gets-one-scan-request-test
@@ -242,13 +243,105 @@
   (let [{:keys [sent found]} (fl-scan ["255.255.255.255" "10.0.0.255"]
                                       :fail? #{"10.0.0.255"}
                                       :replies [(fl-reply "192.168.1.50")])]
-    (is (= [["255.255.255.255" 7255 "10000001"]] sent))
+    (is (= [["255.255.255.255" 7255 "10000001"] ["192.168.1.50" 7255 "12000001"]] sent)
+        "the other address is scanned, and the unit that answers is asked for its service map")
     (is (= ["192.168.1.50"] (mapv :address found)) "the scan doesn't fail")))
 
 (deftest every-address-failing-rethrows-test
   (is (thrown-with-msg? java.net.SocketException #"No route to 255.255.255.255"
                         (fl-scan ["255.255.255.255" "10.0.0.255"] :fail? (constantly true)))
       "the first send's exception, as a scan with one address throws it"))
+
+(defn- w2d-scan-reply
+  [n]
+  (let [b (aclone ^bytes valid-scan-response)]
+    (aset-byte b 23 (byte n))
+    b))
+
+(defn- w2d-scan
+  [units budget-ms & {:keys [map-send-fails?]}]
+  (let [clock-ns (atom 0)
+        inboxes (atom {})
+        timeouts (atom [])
+        sent (atom [])
+        ms #(* 1000000 (long %))
+        post! (fn [socket at-ns address data]
+                (swap! inboxes update socket (fnil conj []) {:at at-ns :data data :port 7255
+                                                             :address (java.net.InetAddress/getByName address)}))]
+    (with-redefs [timing/nanotime (fn ^long [] (long @clock-ns))
+                  hello/send-packet
+                  (fn [socket ^bytes data host port & _]
+                    (swap! sent conj [host port (aget data 0)])
+                    (if (= hello/CMD_SCAN_REQUEST (aget data 0))
+                      (doseq [[n {:keys [address scan-at]}] (map-indexed vector units), at scan-at]
+                        (post! socket (ms at) address (w2d-scan-reply (inc n))))
+                      (let [{:keys [address map-after services]} (first (filter #(= host (:address %)) units))]
+                        (when map-send-fails? (throw (java.net.SocketException. "No route to host")))
+                        (when map-after
+                          (post! socket (+ @clock-ns (ms map-after)) address (service-map-reply 24 [] services))))))
+                  hello/receive-packet
+                  (fn [socket _ timeout-ms]
+                    (swap! timeouts conj timeout-ms)
+                    (let [{:keys [at] :as packet} (first (sort-by :at (get @inboxes socket)))
+                          until (+ @clock-ns (ms timeout-ms))]
+                      (if (and at (<= at until))
+                        (do (swap! inboxes update socket (fn [ps] (filterv #(not (identical? packet %)) ps)))
+                            (swap! clock-ns max at)
+                            packet)
+                        (do (reset! clock-ns until) nil))))]
+      (let [found (hello/discover-devices-with-services ["255.255.255.255"] budget-ms)]
+        {:found (mapv (fn [d] [(:address d) (mapv :service-id (:services d))]) found)
+         :relays (mapv :relays found)
+         :took-ms (quot @clock-ns 1000000)
+         :timeouts @timeouts
+         :sent @sent}))))
+
+(def ^:private w2d-one-output [[1 0x80 1 0 "Laser"]])
+
+(deftest units-whose-maps-never-come-are-kept-test
+  (let [{:keys [found relays took-ms]} (w2d-scan (for [n [5 6 7]] {:address (str "10.0.0." n) :scan-at [n]}) 2800)]
+    (is (= [["10.0.0.5" []] ["10.0.0.6" []] ["10.0.0.7" []]] found) "no services: its default one")
+    (is (= [[] [] []] relays))
+    (is (= 2800 took-ms) "three missing maps don't lengthen the scan")))
+
+(deftest slow-service-maps-dont-hide-units-test
+  (let [{:keys [found took-ms]} (w2d-scan [{:address "10.0.0.5" :scan-at [5] :map-after 2600 :services w2d-one-output}
+                                           {:address "10.0.0.6" :scan-at [10] :map-after 2000
+                                            :services [[1 0x80 1 0 "Left"] [2 0x80 0 0 "Right"]]}
+                                           {:address "10.0.0.7" :scan-at [1500] :map-after 5 :services w2d-one-output}
+                                           {:address "10.0.0.8" :scan-at [2790] :map-after 100 :services w2d-one-output}
+                                           {:address "10.0.0.9" :scan-at [2900] :map-after 5 :services w2d-one-output}]
+                                          2800)]
+    (is (= [["10.0.0.5" [1]] ["10.0.0.6" [1 2]] ["10.0.0.7" [1]] ["10.0.0.8" []]] found)
+        "every unit that answered by 2,800 ms, each with its own map if that came too")
+    (is (= 2800 took-ms))))
+
+(deftest a-unit-that-keeps-answering-ends-with-the-scan-test
+  (let [{:keys [found took-ms timeouts sent]}
+        (w2d-scan [{:address "10.0.0.5" :scan-at (range 5 9000 600) :map-after 5 :services w2d-one-output}] 2800)]
+    (is (= [["10.0.0.5" [1]]] found) "listed once")
+    (is (= 2800 took-ms))
+    (is (= [["255.255.255.255" 7255 0x10] ["10.0.0.5" 7255 0x12]] sent) "and asked for its map once")
+    (is (every? pos? timeouts) "a timeout of 0 would wait for ever")))
+
+(deftest a-map-request-that-cant-be-sent-keeps-the-unit-test
+  (is (= [["10.0.0.5" []] ["10.0.0.6" []]]
+         (:found (w2d-scan [{:address "10.0.0.5" :scan-at [5]} {:address "10.0.0.6" :scan-at [6]}] 2800
+                           :map-send-fails? true)))))
+
+(deftest scan-finds-units-over-loopback-test
+  (let [left (dac/start! {:name "Left"})
+        right (dac/start! {:name "Right" :services [{:id 3 :name "A"} {:id 4 :name "B"}]})]
+    (try
+      (with-redefs [hello/send-scan-request (fn [socket _ sequence]
+                                              (doseq [{:keys [port]} [left right]]
+                                                (hello/send-packet socket (hello/create-packet-header hello/CMD_SCAN_REQUEST 0 sequence)
+                                                                   "127.0.0.1" port)))]
+        (is (= {"Left" [(:port left) [1]] "Right" [(:port right) [3 4]]}
+               (into {} (map (juxt :host-name (juxt :port #(mapv :service-id (:services %)))))
+                     (hello/discover-devices-with-services ["127.0.0.1"] 500)))
+            "two units at one address, each asked at the port it answered from"))
+      (finally (dac/stop! left) (dac/stop! right)))))
 
 (defn- fl-service-map-response
   []

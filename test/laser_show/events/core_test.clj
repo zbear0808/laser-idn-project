@@ -1028,7 +1028,7 @@
         "IDN first, then the drivers by id, each device tagged with its :driver")
     (is (= #{:idn :nova :zeta} (set (keys @seen))))
     (is (every? :together? (vals @seen)) "all three ran at once")
-    (is (= [["255.255.255.255" "192.168.1.255" "10.0.0.255"] 3000 1000] (:opts (:idn @seen)))
+    (is (= [["255.255.255.255" "192.168.1.255" "10.0.0.255"] 2800] (:opts (:idn @seen)))
         "IDN's own scan: the limited broadcast and each interface's")
     (is (= {:timeout-ms 3000 :broadcast-address "255.255.255.255" :broadcast-addresses ["192.168.1.255" "10.0.0.255"]}
            (:opts (:nova @seen))
@@ -1146,7 +1146,7 @@
             :devices [idn-found (assoc idn-found :address "10.0.0.6" :host-name "Stage DAC" :port 7300)]
             :warnings []}
            (scan! {:idn idn})))
-    (is (= [[["255.255.255.255" "192.168.1.255" "10.0.0.255"] 3000 1000]] @calls)
+    (is (= [[["255.255.255.255" "192.168.1.255" "10.0.0.255"] 2800]] @calls)
         "IDN's discovery is asked once, for every interface")
     (is (= {:event/type :projectors/scan-complete :devices [] :warnings []} (scan! {})) "nothing found")))
 
