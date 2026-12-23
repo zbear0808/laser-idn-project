@@ -4,6 +4,7 @@
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
@@ -14,7 +15,8 @@
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.output.driver :as driver]
-            [laser-show.output.recording-driver :as rd])
+            [laser-show.output.recording-driver :as rd]
+            [laser-show.profiling.frame-profiler :as profiler])
   (:import [java.net DatagramSocket URL URLClassLoader]
            [java.util.concurrent Semaphore TimeUnit]
            [java.util.concurrent.atomic AtomicLong]
@@ -1231,3 +1233,71 @@
       (is (< (/ (- (System/nanoTime) t0) 1e6) 200) "the stop ends the wait at once"))
     (is (= [] @(:calls rec)) "no :open, :send-frame! or :close!")
     (is (not (se/running? engine)))))
+
+(defn- latency-samples
+  [engine-id]
+  (:samples (first (filter #(= [:test/recording engine-id] [(:driver-id %) (:projector-id %)])
+                           (profiler/send-samples)))))
+
+(defn- park-ms!
+  [ms]
+  (let [until (+ (System/nanoTime) (timing/ms->nanos ms))]
+    (while (< (System/nanoTime) until)
+      (LockSupport/parkNanos (- until (System/nanoTime))))))
+
+(defn- median-of [xs]
+  (nth (sort xs) (quot (count xs) 2)))
+
+(defn- slow-provider
+  [park-ms]
+  (let [n (AtomicLong. 5000000)]
+    (fn provide
+      ([] (provide nil))
+      ([request]
+       (park-ms! park-ms)
+       (with-meta (cond-> (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+                    request (point-budget/fill (:point-budget request) (:max-points request)))
+         {:tick (.incrementAndGet n) :at-ns (System/nanoTime)})))))
+
+(defn- parking-result
+  [park-ms]
+  (fn [_frame]
+    (park-ms! park-ms)
+    nil))
+
+(deftest sends-record-each-part-test
+  (testing "each send records the projector's frame (the provider) and the driver's send apart,
+            the tick it drew, and for a buffered driver its device queue"
+    (doseq [[kind opts id] [[:push {} (keyword (gensym "latency-push-"))]
+                            [:pull {:fifo {:capacity 8192 :scan-rate 30000}} (keyword (gensym "latency-pull-"))]]]
+      (let [rec (rd/recording-driver (assoc opts :result (parking-result 1)))
+            engine (start-driver-engine! rec (slow-provider 6) :id id :lead-ms-of (constantly 20))]
+        (try
+          (is (dac/wait-for! #(<= 5 (:frames-sent (se/get-stats engine))) 3000))
+          (finally
+            (test-engines/stop! engine)))
+        (let [samples (latency-samples id)]
+          (is (= (count samples) (:frames-sent (se/get-stats engine))) (str kind ": one sample a send, and none for the dark tail"))
+          (is (every? #(<= (timing/ms->nanos 1) (:send-ns %)) samples) (str kind ": the driver's 1 ms in the send"))
+          (is (every? #(<= (timing/ms->nanos 6) (:frame-ns %)) samples) (str kind ": the provider's 6 ms in the frame"))
+          (is (< (median-of (map :send-ns samples)) (median-of (map :frame-ns samples)))
+              (str kind ": and not in the send, which holds only the driver's 1 ms"))
+          (is (every? #(< 5000000 (long (:tick %))) samples) (str kind ": the tick its frame drew"))
+          (is (apply < (map :sent-ns samples)))
+          (if (= :pull kind)
+            (is (some #(some? (:queued-us %)) samples) "the device queue the pull step saw")
+            (is (every? #(nil? (:queued-us %)) samples) "a push driver has none")))))))
+
+(deftest recovery-and-dark-frames-record-nothing-test
+  (let [id (keyword (gensym "latency-recover-"))
+        rec (rd/recording-driver {:fail-send? #{0}})
+        engine (start-driver-engine! rec (slow-provider 0) :id id)]
+    (try
+      (is (dac/wait-for! #(<= 3 (:frames-sent (se/get-stats engine))) 2000))
+      (finally
+        (test-engines/stop! engine)
+        (output-errors/clear!)))
+    (is (< (count (latency-samples id)) (count (calls-of :send @(:calls rec))))
+        "the failed send, its blank and the dark tail went out")
+    (is (= (count (latency-samples id)) (:frames-sent (se/get-stats engine)))
+        "and only the sends that returned a frame are timed")))

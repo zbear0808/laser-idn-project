@@ -229,7 +229,7 @@
 
 (defn- report-live!
   [{:keys [secs tick-times gaps fps stats arrived senders cpu process-ns]}]
-  (let [{:keys [avg-idn-us p95-idn-us max-idn-us]} (profiler/get-recent-stats 1000)
+  (let [{:keys [frame-us send-us total]} (first (:outputs (profiler/recent-stats (System/nanoTime))))
         sends (spread fps)
         latency (spread (keep :tick-to-send-us stats))
         cores-of #(/ (double %) (* 1e9 secs))
@@ -243,8 +243,8 @@
                      (:min sends) (:median sends) (:max sends)))
     (println (format "  tick to send, smoothed per engine: min %.2f ms, median %.2f, max %.2f"
                      (/ (:min latency) 1e3) (/ (:median latency) 1e3) (/ (:max latency) 1e3)))
-    (println (format "  an engine's frame and send, last 1,000: mean %.0f µs, p95 %.0f, max %.0f"
-                     avg-idn-us p95-idn-us max-idn-us))
+    (println (format "  a send's render, frame and send, last second: mean %.0f µs (frame %.0f, send %.0f), p95 %.0f, max %.0f"
+                     (:avg-us total) frame-us send-us (:p95-us total) (:max-us total)))
     (println (format "  arrived: %.1f datagrams a laser a second, from %d senders" (/ arrived secs lasers) senders))
     (println (format "  CPU, in cores busy: the process %.2f of %d; show clock %.2f, engines %.2f, sink %.2f, other Java threads %.2f, the JVM's own (GC, JIT) %.2f"
                      (cores-of process-ns) cores (cores-of (:show-clock cpu 0)) (cores-of (:engines cpu 0))

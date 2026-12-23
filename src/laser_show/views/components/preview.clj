@@ -14,6 +14,7 @@
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.common.util :as u]
+            [laser-show.profiling.latency :as latency]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-chips :as zone-chips]
@@ -425,46 +426,48 @@
                                    :height (+ (long side) (long label-height) (* 2 (long cell-border)))})))}))}))
 
 (defn frame-stats-label
-  "Header text for the preview frame stats.
-   Frame stats carry generation latency, not a frame rate, so show that."
-  [{:keys [avg-latency-us]}]
-  (if avg-latency-us
-    (format "%dµs/frame" (long avg-latency-us))
-    ""))
+  "Header text for the preview's frame time: the slowest output driver's
+   total a frame (\"3.6 ms/frame · FB3\"), else the render's while nothing
+   sends; blank without stats."
+  [{:keys [render outputs]}]
+  (if-let [{:keys [label total]} (when (seq outputs) (apply max-key (comp :avg-us :total) outputs))]
+    (str (latency/ms-text (:avg-us total)) " ms/frame · " label)
+    (if render
+      (str (latency/ms-text (:avg-us render)) " ms/frame")
+      "")))
 
 (defn- redraw-frame-stats-label!
   [^Labeled label snapshot _]
   (clock-view/set-text! label (frame-stats-label (:frame-stats snapshot))))
 
 (defn preview-grid-header
-  "Header for the preview grid panel with layout selector, and in dev mode
-   the frame time, drawn from the show clock's newest tick (its
-   :frame-stats) at most every show-time/frame-stats-interval-ms."
+  "Header for the preview grid panel with layout selector and the frame
+   time, drawn from the show clock's newest tick (its :frame-stats) at most
+   every show-time/frame-stats-interval-ms."
   [{:keys [fx/context]}]
-  (let [dev-mode? (fx/sub-ctx context subs/dev-mode?)
-        [cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
+  (let [[cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
     {:fx/type :h-box
      :alignment :center-left
      :spacing 8
      :padding {:left 8 :right 8 :top 4 :bottom 4}
-     :children (cond-> [{:fx/type :label
-                         :text "Preview Grid"
-                         :style "-fx-text-fill: white; -fx-font-size: 12; -fx-font-weight: bold;"}
-                        {:fx/type :region :h-box/hgrow :always}
-                        {:fx/type :combo-box
-                         :id "preview-layout-selector"
-                         :value (str cols "x" rows)
-                         :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
-                         :on-value-changed {:event/type :preview/set-grid-layout}
-                         :pref-width 80
-                         :style "-fx-font-size: 10;"}]
-                 dev-mode? (conj {:fx/type clock-view/ext-clock-redraw
-                                  :redraw! #'redraw-frame-stats-label!
-                                  :every-ms show-time/frame-stats-interval-ms
-                                  :desc {:fx/type :label
-                                         :id "preview-frame-stats"
-                                         :text ""
-                                         :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}}))}))
+     :children [{:fx/type :label
+                 :text "Preview Grid"
+                 :style "-fx-text-fill: white; -fx-font-size: 12; -fx-font-weight: bold;"}
+                {:fx/type :region :h-box/hgrow :always}
+                {:fx/type :combo-box
+                 :id "preview-layout-selector"
+                 :value (str cols "x" rows)
+                 :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
+                 :on-value-changed {:event/type :preview/set-grid-layout}
+                 :pref-width 80
+                 :style "-fx-font-size: 10;"}
+                {:fx/type clock-view/ext-clock-redraw
+                 :redraw! #'redraw-frame-stats-label!
+                 :every-ms show-time/frame-stats-interval-ms
+                 :desc {:fx/type :label
+                        :id "preview-frame-stats"
+                        :text ""
+                        :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}}]}))
 
 (defn preview-grid-panel
   "Complete preview panel with grid header and cells, which fill the space
