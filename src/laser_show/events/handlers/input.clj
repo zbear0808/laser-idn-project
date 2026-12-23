@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.input
   "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
    learn attempt at a time in [:ui :input-learn]. A device action is a request
-   to input.devices with an id; only the latest's result counts. Settings writes
-   the live status and [:config :midi|:osc] (settings.edn's); :input/sync, at
-   start, applies them, never disconnecting or stopping."
+   to input.devices with an id; only the latest's result counts. Settings writes the live
+   status and [:config :midi|:osc|:gamepad|:keyboard] (settings.edn's); :input/sync, at
+   start, applies MIDI's and OSC's, never disconnecting or stopping."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.input.store :as store]
@@ -256,7 +256,7 @@
 
 (defn- set-device-enabled
   [{:keys [state]} device enabled?]
-  {:state (assoc-in state [:backend :input device :enabled?] enabled?)})
+  {:state (with-setting state device :enabled? enabled?)})
 
 (defn- current?
   [state {:keys [learn-id document-id]}]

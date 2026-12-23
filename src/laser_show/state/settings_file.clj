@@ -1,6 +1,6 @@
 (ns laser-show.state.settings-file
   "This computer's settings.edn in the app folder: the MIDI, OSC, CDJ,
-   timecode and window settings (persistent/settings-document), which no
+   Link, gamepad, keyboard, timecode and window settings (persistent/settings-document), which no
    show carries. A file
    of the machine's, like the rig's and recent.edn."
   (:require [clojure.edn :as edn]
