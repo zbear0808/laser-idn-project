@@ -21,15 +21,28 @@ Each commit's body records its red run.
 - **Outside the owned files:** the `laser-show.idn.hello` exemption in `.clj-kondo/config.edn` is gone (its comment said this fix removes it), one line in `docs/OUTPUT_DRIVERS.md` § 1.12, and a Scan step in H1 of `plans/2026-11-25-manual-checks.md`.
 
 ## Limits
-- A unit already in the rig by its numbered outputs, whose map is lost in a later scan, gets a new card for service 0 (off), and its other cards say "Not found in the last scan". It was so before too. The map is asked for once, with no retry. *Read.*
+- A unit already in the rig by its numbered outputs, whose map is lost in a later scan, gets a new card for service 0 (off), and its other cards say "Not found in the last scan". It was so before too. Since the fix round a unit that answers twice without a map is asked twice, so this needs both lost. *Read.*
 - A unit that first answers in the deadline's last 200 ms isn't found.
 - One unit named by its host name on one laser and its IP on another isn't matched: Check rig doesn't look names up.
 - On a unit with several outputs, the "may" row also shows when the default is a different output from the numbered ones.
+
+- After a receive error a scan ends: units that would have answered later aren't found, and a unit whose map hadn't come keeps its default service.
+- Two units behind one address and port (a proxy) both get the last map that comes from there (review finding 4).
+- Check rig doesn't match two spellings of one address: `::1` and `0:0:0:0:0:0:0:1`, or `dac.local` and `dac.local.` (finding 10).
+- Check rig's "Nothing to fix" line doesn't mention shared outputs (finding 10).
+
+## Fix round (review-wave2-r2-rest, 3, 5, 6 and part of 10)
+- **3:** a receive error mid-scan is logged and the scan returns the units it has. With none found it still throws, so the header says why, not "no lasers".
+- **5:** a reply of any size a UDP datagram holds is read (it was 1,024 octets), in the scan and in Check address.
+- **6:** a unit that answers the scan again while its map is missing is asked again.
+- **10:** an IPv6 host with a port reads `[fe80::1]:7300`. Lasers of one name read "Laser (no. 2 from the left)" in the row and on its buttons.
+- **Red first:** `a-receive-error-keeps-the-units-already-found-test` (threw), `the-largest-service-map-is-read-test` (255 relays and 255 services gave no outputs), `a-unit-that-answers-again-without-a-map-is-asked-again-test` (asked once, no outputs), and three assertions of `lasers-that-share-an-output-test`.
 
 ## Checks
 - Unit, focused: `idn.hello`, `idn.reference` (unedited), `routing.rig-check`, `output.discovery`, `events.core`, `subs.projectors`: 110 tests, 641 assertions, green. `docs`, `comments` and `or-defaults`: green.
 - UI, headless: `discovery-drivers-test` (5 tests) and `check-rig` (2 tests, one new): green. The new UI test was written with the unit tests but first run after the fix.
 - kondo on `src test scripts`: 0 errors, 0 warnings. The reflection check passes at its baseline.
+- Fix round: the same unit namespaces with `comments` and `docs`: 132 tests, 766 assertions, green; `check-rig` headless: 2 tests, green; kondo on `src test` and the reflection check: clean.
 - Not run, as the brief says: the full suites and timing tests.
 
 ## Left
