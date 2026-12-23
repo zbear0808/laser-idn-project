@@ -15,6 +15,11 @@
   "How far back recent-stats reads the samples."
   1000000000)
 
+(def ^:private ^:const lookup-ticks
+  "The newest ticks recent-stats reads at most: two windows at 60 Hz, the
+   ticks of the window and those its oldest sends drew."
+  120)
+
 (defrecord TickSample [tick ^long at-ns ^long render-ns])
 
 (defrecord SendSample [tick ^long taken-ns ^long frame-ns ^long send-ns ^long sent-ns queued-us])
@@ -36,6 +41,21 @@
         recorded (.get ^AtomicLong (.-recorded ring))]
     (into [] (keep #(.get slots (int (rem (long %) capacity))))
           (range (- recorded (min recorded capacity)) recorded))))
+
+(defn- samples-since
+  [^Ring ring time-of ^long from-ns ^long most]
+  (let [^AtomicReferenceArray slots (.-slots ring)
+        recorded (.get ^AtomicLong (.-recorded ring))
+        oldest (- recorded (min recorded capacity most))]
+    (loop [i (dec recorded)
+           acc ()]
+      (if (< i oldest)
+        (vec acc)
+        (let [sample (.get slots (int (rem i capacity)))]
+          (cond
+            (nil? sample) (recur (dec i) acc)
+            (< (long (time-of sample)) from-ns) (vec acc)
+            :else (recur (dec i) (conj acc sample))))))))
 
 (defonce ^:private tick-ring
   (new-ring nil nil nil))
@@ -83,6 +103,15 @@
 
 (defn recent-stats
   "The frame stats of the last window-ns before now-ns (latency/summarize),
-   nil with no tick in it."
+   nil with no tick in it. Reads only the window's sends, and at most the
+   newest lookup-ticks ticks."
   [now-ns]
-  (latency/summarize (tick-samples) (send-samples) now-ns window-ns))
+  (let [from (- (long now-ns) (long window-ns))]
+    (latency/summarize (samples-since tick-ring :at-ns (- from (long window-ns)) lookup-ticks)
+                       (mapv (fn [^Ring ring]
+                               {:driver-id (.-driver-id ring)
+                                :projector-id (.-projector-id ring)
+                                :label (.-label ring)
+                                :samples (samples-since ring :sent-ns from capacity)})
+                             (vals @!send-rings))
+                       now-ns window-ns)))
