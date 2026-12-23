@@ -4,13 +4,15 @@
    activation in [:trigger-runtime :activations]; the key's release ends that. A source
    that can't send releases any more, or whose channel filter or mappings changed, retires its
    keys' (:trigger/retire), the hold limit ends one (:trigger/expire); New and Open forget all."
-  (:require [laser-show.common.timing :as timing]
+  (:require [laser-show.common.notice :as notice]
+            [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
-            [laser-show.vibes.engine :as engine]))
+            [laser-show.vibes.engine :as engine]
+            [laser-show.vibes.watchdog :as watchdog]))
 
 (defn- momentary-event
   [{:keys [type target run]} input-event]
@@ -191,19 +193,27 @@
         (cond-> {:state (assoc state :trigger-runtime forgotten)}
           (seq events) (assoc :dispatch-n events))))))
 
-(defn- still-its-own?
+(defn- still-plays?
   [state {:keys [target run]}]
-  (or (nil? run) (= run (get-in state [:playback :active-cues target :run]))))
+  (let [intent (get-in state [:playback :active-cues target])]
+    (and (some? intent) (or (nil? run) (= run (:run intent))))))
+
+(defn- expired-text
+  [state {:keys [type target]}]
+  (str (if (= :toggle-show type)
+         (shows/title (shows/cue-at state target))
+         (grid/label state target))
+       " was held for " (Math/round (watchdog/limit-secs state)) " s: switched off"))
 
 (defn- handle-expire
   [{:keys [state key at] :as event}]
-  (let [held (bindings/activation state key)]
-    (if (and (some? at) (= at (:at held)))
-      (let [release (when (still-its-own? state held)
-                      (release-event key held (timing/current-time-ms event)))]
-        (cond-> {:state (update-in state [:trigger-runtime :activations] dissoc key)}
-          release (assoc :dispatch release)))
-      {})))
+  (let [held (bindings/activation state key)
+        ended (update-in state [:trigger-runtime :activations] dissoc key)]
+    (cond
+      (not (and (some? at) (= at (:at held)))) {}
+      (still-plays? state held) (assoc (notice/show-notice ended (expired-text state held) :warning)
+                                       :dispatch (release-event key held (timing/current-time-ms event)))
+      :else {:state ended})))
 
 (defn- handle-window-focus
   [{focused? :fx/event :as event}]
