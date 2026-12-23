@@ -397,6 +397,24 @@
       (ui/click! robot "#rig-check-close")
       (ui/wait-for! #(nil? (ui/query "#rig-check-panel"))))))
 
+(deftest check-rig-warns-of-a-shared-output-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (events/write-state! #(-> %
+                              (update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
+                              (assoc-in [:projectors :b :host] "10.0.0.1")))
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(= "Check rig (1)" (ui/node-text "#rig-check-button")))
+    (ui/click! robot "#rig-check-button")
+    (ui/wait-for! #(some? (ui/query "#rig-check-row-shared-output-a")))
+    (ui/assert-text! "#rig-check-row-shared-output-a"
+                     "Laser A and Laser B both drive 10.0.0.1 output 1: each one's safety zone limits only its own picture.")
+    (ui/assert-text! "#rig-check-fix-shared-output-a-1" "Turn Laser B off")
+    (ui/click! robot "#rig-check-fix-shared-output-a-1")
+    (ui/wait-for! #(false? (get-in (state/get-raw-state) [:projectors :b :enabled?])))
+    (ui/wait-for! #(nil? (ui/query "#rig-check-row-shared-output-a")))
+    (ui/wait-for! #(= "Check rig" (ui/node-text "#rig-check-button")))))
+
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
         enabled? #(get-in (state/get-raw-state) [:projectors % :enabled?])]
