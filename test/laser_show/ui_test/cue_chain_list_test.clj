@@ -649,6 +649,15 @@
       (ui/wait-for! #(= "" (sr-second-name)))
       (is (ui/wait-for! #(contains? (row-names) "Square [All]"))))))
 
+(deftest a-group-renamed-to-nothing-is-a-group-in-its-row-and-panel-test
+  (let [robot (ui/robot)]
+    (events/write-state! tg/assoc-cue-in [0 0] [:items]
+                         [(assoc (chains/create-group [(cue-chains/create-preset-instance :circle)]) :name "")])
+    (open-cue-chain-editor!)
+    (ui/click-node! robot (ui/first-node (in-list ".group-header")))
+    (is (ui/wait-for! #(some #{"Name: Group"} (ui/texts ".group-properties-label"))))
+    (is (= ["Group [All]"] (ui/texts (in-list ".group-name-label"))))))
+
 (deftest a-grouped-presets-keyframed-effect-opens-its-editor-test
   (let [robot (ui/robot)
         corners (fn [x] {:tl-x x :bl-x x :tl-y 0.0 :bl-y 0.0 :tr-x 0.5 :br-x 0.5 :tr-y 0.0 :br-y 0.0})

@@ -9,13 +9,13 @@
    [clj-font-awesome.core :as fa]
    [cljfx.api :as fx]
    [laser-show.animation.chains :as chains]
+   [laser-show.common.text :as phrases]
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
    [laser-show.subs :as subs]
    [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
-   [laser-show.views.components.text :as text]
    [laser-show.views.keys :as keys])
   (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
 
@@ -232,21 +232,26 @@
     (apply (first spec) (conj (subvec spec 1) x))
     (spec x)))
 
+(defn group-name
+  "What a list calls group: its own name, else \"Group\"."
+  [group]
+  (or (phrases/own-name group) "Group"))
+
 (defn- row-text
   [{:keys [get-item-label get-group-label item-id-key item-registry-fn fallback-label]} item]
   (if (chains/group? item)
-    (if get-group-label (call-spec get-group-label item) (or (text/own-name item) "Group"))
+    (if get-group-label (call-spec get-group-label item) (group-name item))
     (cond
       get-item-label (call-spec get-item-label item)
-      (and item-id-key item-registry-fn) (or (text/own-name item)
+      (and item-id-key item-registry-fn) (or (phrases/own-name item)
                                              (:name (call-spec item-registry-fn (get item item-id-key)))
                                              fallback-label)
-      :else (or (text/own-name item) fallback-label))))
+      :else (or (phrases/own-name item) fallback-label))))
 
 (defn- rename-text
   [{:keys [get-item-name]} item label]
   (cond
-    (chains/group? item) (text/own-name item)
+    (chains/group? item) (phrases/own-name item)
     get-item-name (call-spec get-item-name item)
     :else label))
 

@@ -220,13 +220,19 @@
             :else (apply toolbar-group (unit-id unit) children)))
         units))
 
+(defn- tucked-with
+  [unit item]
+  (if (= applied-value/applied-control (:fx/type item))
+    (update item :desc #(tucked-with unit %))
+    (assoc item :user-data {:tucks (unit-id unit)})))
+
 (defn- overflow-items
   [units]
   (into []
         (mapcat (fn [u]
                   (if (= :separator u)
                     [{:fx/type :separator-menu-item}]
-                    (map #(assoc % :user-data {:tucks (unit-id (:unit u))}) (:items u)))))
+                    (map #(tucked-with (:unit u) %) (:items u)))))
         (remove #(= :spacer %) units)))
 
 (defn- tuck-config

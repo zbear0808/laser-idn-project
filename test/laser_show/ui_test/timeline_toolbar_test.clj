@@ -9,9 +9,10 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control ButtonBase Labeled Menu MenuButton MenuItem SeparatorMenuItem]
+           [javafx.scene.control ButtonBase CheckMenuItem Labeled Menu MenuButton MenuItem SeparatorMenuItem ToggleButton]
            [javafx.scene.input MouseButton]
            [javafx.scene.text Text]
            [javafx.stage Stage Window]
@@ -169,6 +170,40 @@
                                   (fn [] (first (.getValue ^javafx.scene.control.ComboBox
                                                            (in-editor "#timeline-snap-value")))))))))
     (ui/on-fx-thread #(.hide (overflow-button)))))
+
+(deftest a-little-too-narrow-only-zoom-is-in-the-menu-test
+  (open-toolbar-editor-at! 1280)
+  (loop [width 1260]
+    (toolbar-size! width)
+    (ui/sync-fx!)
+    (when (and (empty? (tucked-units)) (> width 960))
+      (recur (- width 20))))
+  (is (= #{"timeline-toolbar-zoom"} (tucked-units)))
+  (assert-overflow-holds-the-tucked!))
+
+(defn- tempo-lock-shown []
+  [(ui/on-fx-thread #(.isSelected ^ToggleButton (in-editor "#timeline-tempo-lock")))
+   (ui/on-fx-thread #(.isSelected ^CheckMenuItem (item-by-id (.getItems (overflow-button)) "timeline-overflow-tempo-lock")))])
+
+(deftest a-refused-tempo-lock-shows-what-applies-test
+  (open-toolbar-editor-at! 1400)
+  (let [robot (ui/robot)
+        tempo #(get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :timeline/tempo-bpm))
+        click! #(ui/click-node! robot (in-editor "#timeline-tempo-lock"))
+        choose! (fn []
+                  (let [^CheckMenuItem item (item-by-id (overflow-items) "timeline-overflow-tempo-lock")]
+                    (ui/on-fx-thread #(.setSelected item (not (.isSelected item))))))]
+    (doseq [locked? [false true]]
+      (when (not= locked? (some? (tempo)))
+        (click!))
+      (ui/wait-for! #(and (= locked? (some? (tempo))) (= [locked? locked?] (tempo-lock-shown))))
+      (show-lock/lock! true)
+      (doseq [[control act!] {"the bar's button" click! "the menu's item" choose!}]
+        (testing (str control ", the tempo " (if locked? "locked" "following"))
+          (show-lock/attempt! :timeline/apply-op act!)
+          (is (ui/wait-for! #(= [locked? locked?] (tempo-lock-shown))))
+          (is (= locked? (some? (tempo))))))
+      (show-lock/lock! false))))
 
 (defn- inspector-toggle-right []
   (nth (ui/scene-bounds (in-editor "#timeline-inspector-toggle")) 2))
