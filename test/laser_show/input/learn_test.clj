@@ -7,6 +7,8 @@
 
 (defn- cc [control v] (input-events/control-change :midi 0 control v))
 
+(defn- osc-press [v] (assoc (input-events/trigger :osc "/a" :pressed) :path "/a" :value v))
+
 (deftest takes-is-a-role-or-pad-learns-rule-test
   (let [press {:capture :press}
         observe {:capture :observe :source :midi}]
@@ -16,6 +18,14 @@
              ["a CC never captures a role's or a pad's learn" press (cc 1 0.9) false]
              ["a note off isn't a press" press (input-events/note-off :midi 0 36) false]
              ["a button let go isn't a press" press (input-events/trigger :osc "/hit" :released) false]
+             ["an OSC address at full, for a press" press (osc-press 1.0) true]
+             ["an OSC address between 0 and 1 is a fader, never a press" press (osc-press 0.37) false]
+             ["nor just above 0" press (osc-press 0.001) false]
+             ["nor just below 1" press (osc-press 0.999) false]
+             ["a note mapped from OSC between 0 and 1: the same" press (input-events/note-on :osc 0 3 0.37) false]
+             ["and at full" press (input-events/note-on :osc 0 3 1.0) true]
+             ["a soft MIDI note is a press" press (input-events/note-on :midi 0 36 0.37) true]
+             ["observe takes an OSC fader" (assoc observe :source :osc) (osc-press 0.37) true]
              ["observe takes anything from its source" observe (cc 1 0.9) true]
              ["but not from another" observe (input-events/control-change :osc 0 1 0.9) false]
              ["a fader's learn is fader-step's, never takes?'s" {:capture :continuous} (cc 1 0.9) false]]]
