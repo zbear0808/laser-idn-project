@@ -144,13 +144,14 @@
 
 (defn- reply-loop
   [^DatagramSocket socket ^InetAddress address reply]
-  (let [data (byte-array REPLY_BYTES)
-        packet (DatagramPacket. data REPLY_BYTES)
+  (let [room (inc REPLY_BYTES)
+        data (byte-array room)
+        packet (DatagramPacket. data room)
         warned? (volatile! false)]
     (loop []
       (when-not (.isClosed socket)
         (try
-          (.setLength packet REPLY_BYTES)
+          (.setLength packet room)
           (.receive socket packet)
           (when (= address (.getAddress packet))
             (when-let [r (read-reply data (.getLength packet))]
