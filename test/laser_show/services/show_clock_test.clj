@@ -853,6 +853,49 @@
       (is (= 120.1 (:bpm (midi-clock/mirror-status old {:state :running :bpm 120.1 :command nil} 1250.0))))
       (is (= [1 :stop] (:command (midi-clock/mirror-status old {:state :running :bpm 120.1 :command [1 :stop]} 1001.0)))))))
 
+(deftest opening-a-show-while-following-midi-clock-gets-the-clocks-tempo-test
+  (let [clock (atom {:state :running :bpm 128.0 :command nil})
+        sent (atom 0)
+        lost? (atom false)
+        event-handler events/event-handler
+        bpm #(get-in (state/get-raw-state) [:timing :bpm])
+        tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))
+        open! (fn []
+                (let [contents (persistent/project-files (assoc-in (domains/build-initial-state) [:timing :bpm] 120.0))]
+                  (state/swap-state! persistent/apply-loaded-project contents "opened.zip")))]
+    (with-redefs [midi-clock/position (fn [& _] @clock)
+                  timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
+                  events/dispatch! (fn [event]
+                                     (when (= :show-clock/status (:event/type event)) (swap! sent inc))
+                                     (when-not @lost? (event-handler event)))]
+      (state/swap-state! assoc-in [:config :midi :clock-follow?] true)
+      (run! tick-at [0 300])
+      (is (= 128.0 (bpm)) "following")
+      (testing "the opened show's BPM gives way to a steady clock's within 250 ms, and then nothing is sent"
+        (open!)
+        (is (= 120.0 (bpm)))
+        (run! tick-at [600 616])
+        (is (= 128.0 (bpm)))
+        (reset! sent 0)
+        (run! tick-at [900 1200])
+        (is (zero? @sent)))
+      (testing "while the write is lost, at most one every 250 ms"
+        (open!)
+        (reset! lost? true)
+        (run! tick-at (range 1500 2500 16))
+        (is (= 4 @sent))
+        (reset! lost? false))
+      (testing "nothing is sent for a tempo the app doesn't follow"
+        (doseq [[what change] [["Follow MIDI Clock off" #(assoc-in % [:config :midi :clock-follow?] false)]
+                               ["Link sync on" #(update-in % [:backend :link] assoc :link-enabled? true :sync-enabled? true)]]]
+          (tick-at 3000)
+          (let [before (state/get-raw-state)]
+            (state/swap-state! (comp change #(assoc-in % [:timing :bpm] 120.0)))
+            (reset! sent 0)
+            (run! tick-at [3300 3600])
+            (is (= [0 120.0] [@sent (bpm)]) what)
+            (state/swap-state! (constantly before))))))))
+
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of
             cues, zones and global effects"

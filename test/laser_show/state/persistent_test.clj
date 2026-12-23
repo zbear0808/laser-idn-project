@@ -939,6 +939,34 @@
       (finally
         (test-files/delete-tree! dir)))))
 
+(deftest a-save-is-forced-to-disk-before-it-replaces-the-show-test
+  (let [^File dir (test-files/temp-dir! "forced-save")
+        path (str (io/file dir "A.zip"))
+        good (persistent/project-files (test-state))
+        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
+        staged #(first (remove #{"A.zip"} (names-in dir)))
+        calls (atom [])
+        force! @#'ser/force-to-disk!
+        publish! @#'persistent/publish-project!]
+    (try
+      (is (:saved? (persistent/write-project! path good)))
+      (testing "the whole zip is forced, then moved"
+        (with-redefs-fn {#'ser/force-to-disk! (fn [out]
+                                                (swap! calls conj [:force (persistent/read-project (str (io/file dir (staged))))])
+                                                (force! out))
+                         #'persistent/publish-project! (fn [from to]
+                                                         (swap! calls conj [:move])
+                                                         (publish! from to))}
+          #(is (= {:saved? true} (persistent/write-project! path newer))))
+        (is (= [[:force newer] [:move]] @calls)))
+      (testing "a disk that can't be forced keeps the old show"
+        (with-redefs-fn {#'ser/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
+          #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path good))))
+        (is (= newer (persistent/read-project path)))
+        (is (= #{"A.zip"} (names-in dir)) "no temporary file left"))
+      (finally
+        (test-files/delete-tree! dir)))))
+
 (deftest write-project-says-why-test
   (let [^File dir (test-files/temp-dir! "says-why")
         path (str (io/file dir "friday.zip"))

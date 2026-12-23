@@ -10,6 +10,7 @@
             [laser-show.common.notice :as notice]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.state.extractors :as ex]
@@ -102,12 +103,9 @@
 
 (defn- follow-clock-tempo
   [state clock]
-  (let [bpm (cue-timing/tempo (:bpm clock))]
-    (if (and bpm (= :running (:state clock))
-             (ex/following-midi-clock? state) (not (ex/link-sync-enabled? state))
-             (not= bpm (get-in state [:timing :bpm])))
-      (assoc-in state [:timing :bpm] bpm)
-      state)))
+  (if-let [bpm (midi-clock/new-tempo state clock)]
+    (assoc-in state [:timing :bpm] bpm)
+    state))
 
 (def ^:private command-switch
   {:start :clock-transport? :continue :clock-transport? :stop :clock-transport?

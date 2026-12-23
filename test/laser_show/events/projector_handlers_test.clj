@@ -1993,6 +1993,23 @@
     (is (nil? (:missing-output (reach [{:service-id 1 :name "Laser"}]))))
     (is (nil? (:missing-output (reach []))) "no service map: nothing to say")))
 
+(deftest a-unit-our-own-stream-occupies-is-not-anothers-test
+  (let [s0 (-> sample-state (fl-with-idn :p "10.0.0.5") (fl-with-idn :q "10.0.0.5") (fl-checking :p :c1 nil))
+        occupied? (fn [running? on]
+                    (let [state (-> (reduce #(assoc-in %1 [:projectors %2 :enabled?] (contains? on %2)) s0 (keys (:projectors s0)))
+                                    (assoc-in [:backend :streaming :running?] running?))
+                          status (:status (fl-check-of (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id :c1
+                                                                   :reach {:state :answering :address "10.0.0.5" :outputs []
+                                                                           :status {:excluded true :occupied true}}
+                                                                   :state state})
+                                                       :p))]
+                      (is (:excluded status) "the other bits stay")
+                      (:occupied status)))]
+    (is (true? (occupied? false #{:p :q})) "Stream is off: someone else's")
+    (is (true? (occupied? true #{})) "neither laser on it is on")
+    (is (= :streaming (occupied? true #{:p})) "this laser's stream, or what keeps it dark")
+    (is (= :streaming (occupied? true #{:q})) "another of ours on the same unit")))
+
 (deftest stream-on-notice-names-the-silent-lasers-test
   (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.5") (fl-with-idn :b "10.0.0.6")
                (assoc-in [:projectors :a :name] "Truss") (assoc-in [:projectors :b :name] "Balcony")

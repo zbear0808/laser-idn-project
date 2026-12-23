@@ -428,6 +428,12 @@
     {:state (assoc-in state [:ui :notice] {:id id :text text :level :warning})
      :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms notice/notice-ms}}))
 
+(defn- streaming-to?
+  [state {:keys [host port]}]
+  (and (get-in state [:backend :streaming :running?])
+       (some #(and (rig/idn? %) (rig/enabled? %) (= [host port] ((juxt :host :port) %)))
+             (vals (:projectors state)))))
+
 (defn- handle-projectors-check-result
   [{:keys [projector-id check-id reach os networks state] :as event}]
   (let [current (get-in state [:rig-ui :reach projector-id])
@@ -436,6 +442,7 @@
       (let [missing (missing-output p reach)
             reach (cond-> (merge (select-keys current [:check-id :batch :host :port]) reach
                                  {:at-ms (timing/current-time-ms event) :os os :networks networks})
+                    (and (get-in reach [:status :occupied]) (streaming-to? state p)) (assoc-in [:status :occupied] :streaming)
                     missing (assoc :missing-output missing))
             new-state (assoc-in state [:rig-ui :reach projector-id] reach)]
         (if (and (:batch reach) (#{:silent :failed} (:state reach)) (get-in state [:backend :streaming :running?]))

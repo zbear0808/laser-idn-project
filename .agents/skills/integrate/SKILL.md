@@ -1,6 +1,6 @@
 ---
 name: integrate
-description: Merge a plan's lanes or a finished branch into master. The checklist for the merges, the gate (every suite locally, plus CI's Linux and Windows jobs on the integration branch; macOS CI doesn't block), master moving during the gate, the exact land and push, and the cleanup after. Use whenever you integrate, land or merge work into master.
+description: Merge a plan's lanes or a finished branch into master. The checklist for the merges, the gate (the trailer check, every suite locally, plus CI's Linux and Windows jobs on the integration branch; macOS CI doesn't block), master moving during the gate, the exact land and push, and the cleanup after. Use whenever you integrate, land or merge work into master.
 ---
 
 # Integrate and land
@@ -27,9 +27,17 @@ Then review the whole diff against master and fix what the review finds, yoursel
 
 ## The gate
 
-Merge master into the branch first (below). Then, on the merged tree, both of these must be green before the land:
+Merge master into the branch first (below). Then, on the merged tree, all three of these must be green before the land:
 
-1. **In CI, Linux and Windows:** push the branch and run the workflow on it. `gh workflow run` can't pick jobs, so the whole workflow runs, macOS too; the gate waits only for the rest (`lint`, `build-and-test`, and the Linux and Windows UI shards: about 10 min, off this machine):
+1. **The trailers,** first, since they take a second and a missing one can't be added after the land without rewriting master:
+
+   ```sh
+   git fetch origin
+   scripts/check-trailers origin/master HEAD --message <message-file>
+   ```
+
+   Write the land's merge message to `<message-file>` now (Land, exactly). A commit that changes an outside oracle needs an `Oracle-change:` trailer or the check exits 1; one that changes the safety stage or its tests gets a warning without `Safety-reviewed:`, and a warning needs an answer too: add the trailer, if the owner approved the change or AGENTS.md § Safety Stage calls it free. The trailer goes in the last paragraph of the commit's own message, or of the merge message, which speaks for every commit the merge brings in; its reason may wrap.
+2. **In CI, Linux and Windows:** push the branch and run the workflow on it. `gh workflow run` can't pick jobs, so the whole workflow runs, macOS too; the gate waits only for the rest (`lint`, `build-and-test`, and the Linux and Windows UI shards: about 10 min, off this machine):
 
    ```sh
    git push -u origin <branch>
@@ -38,7 +46,7 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
    ```
 
    `--no-macos` waits for every job but the macOS ones, summarises them, and prints the macOS jobs' state on one line. Exit 0 is green, 1 red. A red run gets looked at, not re-run (the `targeted-ui-testing` skill's Red CI). By hand: `gh run view <id> --json jobs -q '.jobs[] | [.name, .status, .conclusion] | @tsv'`.
-2. **Locally, the complete set,** one suite at a time on this machine, while CI runs:
+3. **Locally, the complete set,** one suite at a time on this machine, while CI runs:
    - kondo as CI runs it: `clj -M:kondo --lint src test scripts --parallel --fail-level warning`, then `clj -M:kondo --lint dev --parallel --fail-level warning`;
    - the reflection check: `clj -M:<platform>:reflection`;
    - the unit suite: `clj -M:<platform>:test`;
@@ -56,11 +64,18 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
 
 ## Master moved
 
-Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, don't.
+Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, run only the trailer check and the docs test (below).
 
 ## Land, exactly
 
-If the plan is done, delete it (planning guide rule 11) as the branch's last commit: a docs-only commit needs no new gate. Write the merge message to a file: `git merge -F -` doesn't read stdin. Carry any `Safety-reviewed:` or `Oracle-change:` trailer the diff needs (AGENTS.md).
+If the plan is done, delete it (planning guide rule 11) as the branch's last commit. The merge message is the file the gate's trailer check read: `git merge -F -` doesn't read stdin. It carries any `Safety-reviewed:` or `Oracle-change:` trailer the diff needs and its commits lack (AGENTS.md).
+
+A docs-only commit, the plan's deletion included, needs no new gate, but it can break a link that code or a doc holds. After the last commit, whatever it is, run what CI's Commit trailers workflow runs:
+
+```sh
+scripts/check-trailers origin/master HEAD --message <message-file>
+clj -M:<platform>:test -n laser-show.docs-test
+```
 
 ```sh
 sha=$(git rev-parse HEAD)
@@ -75,6 +90,6 @@ In zsh write `${var}:`, never `$var:`: `:r`, `:h` and `:t` are modifiers, even i
 
 ## After
 
-1. `scripts/ci-failures ${land} --watch --no-macos`. A docs-only land (every file under `paths-ignore`) starts no run, so there is none to check: skip this step. A red Linux or Windows job on master gets fixed there before anything else lands. Read the macOS jobs later with `scripts/ci-failures ${land}`: a macOS-only red gets looked at, then fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), and other lands go on.
+1. `scripts/ci-failures ${land} --watch --no-macos`. It reads both of the push's runs, Build and Test and Commit trailers (the trailer check and the docs test), and exits 1 if either is red. A docs-only land (every file under `paths-ignore`) starts only the second, so don't skip this step for one. A red Linux or Windows job on master gets fixed there before anything else lands. Read the macOS jobs later with `scripts/ci-failures ${land}`: a macOS-only red gets looked at, then fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), and other lands go on.
 2. `scripts/lanes --prune <slug>`, read the dry run, then `scripts/lanes --prune --yes <slug>`. It removes merged, clean worktrees and branches (and remote branches merged into `origin/master`) and keeps the rest with a reason. Archive the paseo workspaces it names.
 3. End with AGENTS.md's Where it is line.

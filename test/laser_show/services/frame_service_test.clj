@@ -457,6 +457,35 @@
         (doseq [t [t1 t2]]
           (is (not (identical? (get-in t [[0 0] :auto/left]) (get-in t [[0 0] :auto/right])))))))))
 
+(deftest equal-items-of-a-cached-preset-each-draw-test
+  (let [item (fn [id preset-id params target]
+               {:id id :type :preset :preset-id preset-id :enabled? true :effects [] :params params :target target})
+        routing (rig/routing (rig/routing-inputs {:projectors {:p1 {:name "Laser A" :host "10.0.0.1" :zone-groups []}}}))
+        composed (fn [zone-frames] (:frame (frame-service/laser-frame [{:cell [0 0] :zone-frames zone-frames}] routing :p1)))
+        objects (fn [fs] (count (reduce (fn [acc f] (if (some #(identical? f %) acc) acc (conj acc f))) [] fs)))
+        copied (fn [zone-frames] (update-vals zone-frames (comp frame/from-vectors frame/->vectors)))]
+    (doseq [[preset-id params] [[:text {:text "HI"}]
+                                [:ilda {:file (ilda-support/load-fixture! "GHOST.ild") :playback :loop :timing :fps :fps 30.0}]]]
+      (testing (str preset-id ", one to everyone and one to the left half")
+        (let [cues {[0 0] {:items [(item :a preset-id params :all) (item :b preset-id params :auto/left)]}
+                    [1 0] {:items [(item :c preset-id params :auto/left)]}}
+              [t1 m1] (memo-tick cues nil)
+              [t2 m2] (memo-tick cues m1)
+              frames-of (fn [t] [(get-in t [[0 0] :all]) (get-in t [[0 0] :auto/left]) (get-in t [[1 0] :auto/left])])]
+          (doseq [t [t1 t2]
+                  :let [[a b c :as fs] (frames-of t)]]
+            (is (= a b c) "the same picture")
+            (is (= 3 (objects fs)) "three frame objects")
+            (is (= (composed (copied (get t [0 0]))) (composed (get t [0 0]))) "the laser draws both"))
+          (is (every? true? (map identical? (frames-of t1) (frames-of t2))) "each slot keeps its own")
+          (is (= 2 (count m1) (count m2)) "only the second and third are kept"))))
+    (testing "one item id twice in one cue"
+      (let [twice {:items [(item :a :text {:text "HI"} :all) (item :a :text {:text "HI"} :auto/left) (item :a :text {:text "HI"} :auto/right)]}
+            [t1 m1] (memo-tick {[0 0] twice} nil)
+            [t2] (memo-tick {[0 0] twice} m1)]
+        (doseq [t [t1 t2]]
+          (is (= 3 (objects (vals (get t [0 0]))))))))))
+
 (deftest frame-keys-are-normal-targets-test
   (let [item (fn [id zone] {:id id :type :preset :preset-id :square :enabled? true :effects [] :target zone})
         render #(frame-service/generate-frames-by-zone {:items %} test-timing-ctx)]
@@ -916,6 +945,36 @@
                                     (tg/with-fx [7 0] hue) (tg/with-fx [0 3] rotation) (tg/with-fx [3 3] translate)
                                     (tg/assoc-fx-in [7 0] [:name] "Hue"))))
         "the same cells put in another order, or edited: the same chain")))
+
+(deftest a-master-cell-runs-last-test
+  (let [fx (fn [effect-id params] {:active? true :items [{:id effect-id :effect-id effect-id :enabled? true :params params}]})
+        master (faders/master-cell)
+        orange {:items [{:id :o :type :preset :preset-id :circle :enabled? true :effects []
+                         :params {:red 1.0 :green 0.6 :blue 0.2}}]}
+        state (fn [cells] (tg/with-fxs (domains/build-initial-state) cells))
+        brightest (fn [cells level]
+                    (let [rc (frame-service/render-context (assoc-in (state cells) [:config :input :macro-map] {[:midi 0 7] :slider-1})
+                                                           {[:midi 0 7] level} (show-time/global-clock))]
+                      (reduce max 0.0 (mapcat #(drop 2 %) (frame/->vectors (:all (frame-service/generate-frames-by-zone orange test-timing-ctx rc)))))))
+        close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
+        order (fn [chain] (mapv :effect-id (:effects chain)))]
+    (doseq [[added level] [[(fx :set-color {:red 1.0 :green 1.0 :blue 1.0}) 0.25]
+                           [(fx :intensity {:amount 3.0}) 0.25]
+                           [(fx :color-filter {:r-mult 2.0 :g-mult 2.0 :b-mult 2.0}) 0.25]
+                           [(fx :threshold {:threshold 0.04}) 0.03]]]
+      (is (close? level (brightest {[0 3] master [1 3] added} level))
+          (str (get-in added [:items 0 :effect-id]) " in the cell after the Master, fader 1 at " level)))
+    (testing "the other cells keep their reading order, on the live grid and under a show's own look"
+      (let [s (state {[0 0] master
+                      [2 0] (fx :hue-shift {:degrees 60.0})
+                      [1 1] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})})]
+        (is (= [:hue-shift :set-color :intensity] (order (frame-service/get-active-global-effects s))))
+        (is (= [:hue-shift :set-color :intensity] (order (:global-effects (frame-service/show-grid s)))))))
+    (testing "a cell with more than a Master keeps its place"
+      (is (= [:intensity :scale :set-color]
+             (order (frame-service/get-active-global-effects
+                     (state {[0 3] (update master :items conj {:id :s :effect-id :scale :enabled? true :params {:x-scale 2.0}})
+                             [1 3] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})}))))))))
 
 (deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}

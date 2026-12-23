@@ -4,17 +4,18 @@
    rekordbox, projectors, routing, vibes, shows). Pure fns over raw state
    live in laser-show.state.extractors."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.common.build-info :as build-info]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.rig :as rig]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
@@ -345,6 +346,11 @@
   (boolean (some (fn [[col row]] (fx/sub-ctx context effect-cell-holds-an-effect? col row))
                  (fx/sub-ctx context effect-cells))))
 
+(defn effect-cell-holds-master?
+  "Does the effects cell at [col row] hold a Master (vibes.faders/holds-master?)?"
+  [context col row]
+  (faders/holds-master? {:items (fx/sub-ctx context effect-cell-items col row)}))
+
 (defn effect-cell-display-data
   "The effects cell [col row] as it draws: {:col :row :name :effect-count
    :first-effect-id :effect-ids :active? :selected? :has-effects? :has-content?
@@ -460,11 +466,10 @@
 (defn- item-name
   [chain id]
   (when-let [item (u/seek #(= id (:id %)) (:items chain))]
-    (let [n (:name item)]
-      (cond
-        (and (string? n) (not (str/blank? n))) n
-        (:preset-id item) (or (presets/item-name item) (name (:preset-id item)))
-        :else "Group"))))
+    (or (phrases/own-name item)
+        (when (:preset-id item)
+          (or (presets/item-name item) (name (:preset-id item))))
+        "Group")))
 
 (defn key-cue-warning
   "The warning of the cue under play key k while it is too heavy for a
@@ -499,10 +504,17 @@
   [context dialog-id]
   (dissoc (get (fx/sub-val context ex/dialogs) dialog-id) :open?))
 
+(def ^:private max-preview-side
+  8)
+
 (defn preview-grid-layout
-  "[cols rows]."
+  "The preview's [cols rows], the default when what is stored isn't two whole numbers in
+   1 to 8."
   [context]
-  (get-in (fx/sub-val context :config) [:preview :grid-layout]))
+  (let [stored (get-in (fx/sub-val context :config) [:preview :grid-layout])]
+    (if (and (vector? stored) (= 2 (count stored)) (every? #(and (int? %) (<= 1 (long %) (long max-preview-side))) stored))
+      stored
+      (get-in domains/config-initial [:preview :grid-layout]))))
 
 (defn- preview-grid-cells
   [context]

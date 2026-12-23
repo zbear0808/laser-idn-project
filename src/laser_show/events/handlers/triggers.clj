@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.triggers
-  "Trigger inputs resolved and translated into the domain events (vibe roles
-   → :vibe/*, the Zone step key → :zone-step/press). A press keeps what it played as
-   its key's activation in [:trigger-runtime :activations]; the key's release
-   ends that. A source that can't send releases any more retires its keys'
-   (:trigger/retire; the pads' on the window's blur); New and Open forget every one."
+  "Trigger inputs resolved and translated into the domain events (vibe roles → :vibe/*,
+   the Zone step key → :zone-step/press). A press keeps what it played as its key's
+   activation in [:trigger-runtime :activations]; the key's release ends that. A source
+   that can't send releases any more, or whose channel filter or mappings changed,
+   retires its keys' (:trigger/retire); New and Open forget every one."
   (:require [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]

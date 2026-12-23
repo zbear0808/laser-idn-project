@@ -7,6 +7,7 @@
             [laser-show.subs.routing :as routing-subs]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
+            [laser-show.common.text :as phrases]
             [laser-show.events.core :as events]
             [laser-show.views.components.list :as list-view]
             [laser-show.views.components.inline-edit :as inline-edit]
@@ -44,11 +45,7 @@
 (defn- item-effect-parameter-editor
   [{:keys [fx/context cue-key item-path item selected-effect-ids dialog-data]}]
   (let [item-effects (:effects item [])
-        first-selected-id (first selected-effect-ids)
-        effect-path (when first-selected-id
-                      (chains/find-path-by-id item-effects first-selected-id))
-        selected-effect (when effect-path
-                          (chains/get-item-at-path item-effects effect-path))
+        [effect-path selected-effect] (chains/sole-selected item-effects selected-effect-ids)
         effect-def (when selected-effect
                      (fx/sub-ctx context subs/effect-descriptor (:effect-id selected-effect)))]
     (if selected-effect
@@ -78,17 +75,21 @@
   [{:keys [names explain]} base-name item]
   (let [res (get-in explain [:items (:id item)])
         t (:target res)
-        text (if (or (nil? t) (= :all t)) "All" (targets/target-text names t))
+        where (if (or (nil? t) (= :all t)) "All" (targets/target-text names t))
         from (some-> (targets/from-text res) (str/replace #"^from " ""))]
-    (str base-name " [" text (when from (str " · " from)) "]")))
+    (str base-name " [" where (when from (str " · " from)) "]")))
+
+(defn- cue-chain-item-name
+  [item]
+  (or (phrases/own-name item) (presets/item-name item) "Unknown Preset"))
 
 (defn- cue-chain-item-label
   [menu-ctx item]
-  (routing-label menu-ctx (or (presets/item-name item) (:name item) "Unknown Preset") item))
+  (routing-label menu-ctx (cue-chain-item-name item) item))
 
 (defn- cue-chain-group-label
   [menu-ctx group]
-  (routing-label menu-ctx (or (:name group) "Group") group))
+  (routing-label menu-ctx (list-view/group-name group) group))
 
 (defn- item-menu-target
   [context col row item-id]
@@ -165,7 +166,7 @@
                                   :text "GROUP PROPERTIES"
                                   :style-class "header-section"}
                                  {:fx/type :label
-                                  :text (str "Name: " (:name selected-item "Unnamed Group"))
+                                  :text (str "Name: " (list-view/group-name selected-item))
                                   :style-class "group-properties-label"}
                                  {:fx/type :label
                                   :text (str "Items: " (count (:items selected-item [])))
@@ -246,6 +247,7 @@
                                                      :item-registry-fn presets/presets-by-id
                                                      :fallback-label "Unknown Preset"
                                                      :get-item-label [cue-chain-item-label label-ctx]
+                                                     :get-item-name cue-chain-item-name
                                                      :get-group-label [cue-chain-group-label label-ctx]
                                                      :get-context-menu [cue-chain-context-menu col row]
                                                      :on-change-event :chain/set-items

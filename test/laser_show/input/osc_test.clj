@@ -1,7 +1,9 @@
 (ns laser-show.input.osc-test
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
             [laser-show.input.mapper :as input-mapper]
+            [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as input-fixtures]
+            [laser-show.input.learn :as learn]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]))
@@ -101,3 +103,111 @@
       (is (= [] (events-of "/push/x" bad)) (str "unmapped " bad))
       (is (= [] (events-of "/xy/1" (float 0.5) bad)) (str "an XY pad's y " bad)))
     (is (= [0.5] (mapv :value (events-of "/fader1" (float 0.5)))) "a finite float still reads")))
+
+(defn- heard
+  [msgs mappings]
+  (let [sent (atom [])
+        handler (osc/create-osc-handler #(swap! sent conj %) (constantly {:enabled? true :address-mappings mappings}))]
+    (run! (fn [[path & args]] (handler (apply input-fixtures/osc-msg path args))) msgs)
+    @sent))
+
+(defn- presses-and-releases
+  [events]
+  (filterv #{:trigger :trigger-release} (map :type events)))
+
+(deftest a-fader-presses-on-a-rise-from-0-and-a-button-on-every-1-test
+  (doseq [[what values expected]
+          [["a button that never sends 0" [1.0 1.0] [:trigger :trigger]]
+           ["a button" [1.0 0.0 1.0] [:trigger :trigger-release :trigger]]
+           ["a fader resting at the top" [0.3 0.7 1.0 1.0 0.0] [:trigger :trigger-release]]
+           ["a fader first heard at the top" [1.0 0.6 1.0] [:trigger]]
+           ["a fader back from 0, straight to the top" [0.3 0.0 1.0 1.0] [:trigger :trigger-release :trigger]]]]
+    (is (= expected (presses-and-releases (heard (map #(vector "/x" (float %)) values) {}))) what))
+  (is (= [:trigger :trigger] (presses-and-releases (heard [["/x" (int 1)] ["/x" (int 1)]] {}))) "Companion's /x 1")
+  (testing "the press after a learn took the first"
+    (let [presses (filter input-events/trigger? (heard [["/x" (int 1)] ["/x" (int 1)]] {}))]
+      (is (= [true true] (mapv #(learn/takes? {:capture :press} %) presses))))))
+
+(defn- learned
+  [msgs]
+  (mapv #(learn/takes? {:capture :press} %)
+        (filter #(or (input-events/trigger? %) (input-events/note-on? %)) (heard msgs osc/default-mappings))))
+
+(deftest an-address-presses-only-on-a-rise-from-0-test
+  (testing "a fader's moves above 0 are one press; back at 0 it lets go, and the next rise presses again"
+    (is (= [:trigger :trigger-release :trigger]
+           (presses-and-releases (heard (map #(vector "/1/fader5" (float %)) [0.3 0.4 0.5 1.0 1.0 0.6 0.0 0.2 0.3]) {})))))
+  (testing "each address has its own level"
+    (is (= [:trigger :trigger :trigger-release]
+           (presses-and-releases (heard [["/a" (float 0.3)] ["/b" (float 0.3)] ["/a" (float 0.5)] ["/b" (float 0.0)]] {})))))
+  (testing "a message without arguments is a tap each time, and leaves the address at 0"
+    (is (= [:trigger :trigger-release :trigger :trigger-release :trigger]
+           (presses-and-releases (heard [["/go"] ["/go"] ["/go" (float 1.0)]] {})))))
+  (testing "a number that isn't finite doesn't change the level"
+    (is (= [:trigger] (presses-and-releases (heard [["/a" (float 0.3)] ["/a" Float/NaN] ["/a" (float 0.4)]] {})))))
+  (testing "a new server's handler remembers nothing"
+    (is (= [[:trigger] [:trigger]] (repeatedly 2 #(presses-and-releases (heard [["/a" (float 1.0)]] {})))))))
+
+(deftest a-fader-between-presses-still-writes-its-value-test
+  (input-mapper/set-dispatch-fn! (fn [_]))
+  (input-mapper/start-mapper!)
+  (let [values (mapv (fn [event]
+                       (router/dispatch! event)
+                       (store/get-continuous-value [:osc "/1/fader5"] nil))
+                     (heard (map #(vector "/1/fader5" (float %)) [0.25 0.5 0.75 0.0]) {}))]
+    (is (= [0.25 0.5 0.75 0.0] values))
+    (is (= #{[:osc "/1/fader5"]} (set (keys (store/get-all-continuous-values)))) "under its address only")))
+
+(deftest integers-0-and-1-are-off-and-on-test
+  (let [value-of (fn [path arg] (mapv :value (osc/osc-msg->events (input-fixtures/osc-msg path arg) osc/default-mappings)))]
+    (doseq [[arg expected] [[(int 0) 0.0] [(int 1) 1.0] [(int 127) 1.0] [(int 64) (/ 64 127.0)] [(float 0.37) (double (float 0.37))]]
+            path ["/x" "/fader1"]]
+      (is (= [expected] (value-of path arg)) (str path " " (pr-str arg)))))
+  (testing "so a button that sends integers can be learned, and a fader can't"
+    (doseq [path ["/x" "/grid/1/1" "/play"]]
+      (is (= [[true] [false] [false] [false]]
+             (mapv #(learned (map (fn [v] [path v]) %)) [[(int 1)] [(int 64)] [(float 0.37)] [(float 35)]]))
+          path)
+      (is (= [false false] (learned [[path (float 0.5)] [path (float 0.0)] [path (float 1.0)]]))
+          (str path ": a known fader, straight from 0 to the top")))))
+
+(deftest a-wide-fader-is-a-fader-test
+  (doseq [[what values] [["0 to 100, floats" (map float [0 35 36 37 38])]
+                         ["0 to 127, integers" (map int [0 35 36 127 126])]
+                         ["wider, integers" (map int [0 200 199 198 130])]
+                         ["wider, floats" (map float [0 1000 999.5 1001])]]]
+    (is (= [:trigger] (filterv #{:trigger} (presses-and-releases (heard (map #(vector "/f" %) values) {})))) what)))
+
+(defn- near?
+  [expected got]
+  (and (= (count expected) (count got))
+       (every? #(< (Math/abs (double %)) 1e-9) (map - expected got))))
+
+(deftest an-integer-faders-1-is-one-step-of-its-range-test
+  (let [levels (fn [path values] (mapv #(* 127.0 (:value %)) (heard (map #(vector path (int %)) values) osc/default-mappings)))]
+    (doseq [path ["/x" "/fader1"]]
+      (is (near? [3.0 2.0 1.0 0.0] (levels path [3 2 1 0])) (str path ": a fade to 0 falls steadily"))
+      (is (near? [3.0 0.0 1.0 2.0] (levels path [3 0 1 2])) (str path ": and rises again from 0"))
+      (is (near? [127.0 0.0 127.0] (levels path [1 0 1])) (str path ": only ever 0 and 1: off and on"))))
+  (testing "an XY pad's axes share its range"
+    (is (near? [64.0 1.0] (mapv #(* 127.0 (:value %)) (heard [["/xy/1" (int 64) (int 1)]] osc/default-mappings))))))
+
+(deftest a-mapping-removed-mid-fader-presses-nothing-test
+  (let [sent (atom [])
+        mappings (atom {"/f" {:type :control-change :control 1}})
+        handler (osc/create-osc-handler #(swap! sent conj %) (fn [] {:enabled? true :address-mappings @mappings}))
+        send! #(handler (input-fixtures/osc-msg "/f" (float %)))]
+    (send! 0.5)
+    (reset! mappings {})
+    (run! send! [0.6 0.7])
+    (is (= [:control-change :control-change :control-change] (mapv :type @sent)))
+    (run! send! [0.0 0.2])
+    (is (= [:trigger-release :trigger] (mapv :type (drop 3 @sent))))))
+
+(deftest text-and-blobs-are-no-value-test
+  (doseq [arg ["off" "on" (byte-array [1 2])]
+          path ["/x" "/play" "/grid/1/1" "/fader1"]]
+    (is (= [] (osc/osc-msg->events (input-fixtures/osc-msg path arg) osc/default-mappings)) (str path " " (pr-str arg))))
+  (is (= [:trigger] (mapv :type (osc/osc-msg->events (input-fixtures/osc-msg "/x" (float 1.0) "label") {}))) "after a number, text is ignored")
+  (is (= [20] (mapv :control (osc/osc-msg->events (input-fixtures/osc-msg "/xy/1" (float 0.5) "label") osc/default-mappings)))
+      "an XY pad's y that is text moves only x"))

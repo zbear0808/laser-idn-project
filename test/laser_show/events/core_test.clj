@@ -151,23 +151,22 @@
         (events/event-handler {:event/type :timing/probe}))
       (is (= status (get-in (state/get-raw-state) output-runtime/status-path))))))
 
-(deftest state-first-keeps-the-other-effects-in-order-test
-  (let [others [:dispatch :dispatch-later :multi-engine/refresh :rig/write :output/write-status
+(deftest effects-run-state-first-and-follow-ups-last-test
+  (let [others [:dispatch-n :dispatch :dispatch-later :multi-engine/refresh :rig/write :output/write-status
                 :project/save :fx/show-file-chooser :system/exit]
-        nine (assoc (reduce #(assoc %1 %2 true) (array-map) others) :state 1)
-        ordered (#'events/state-first (constantly nine))]
-    (is (instance? clojure.lang.PersistentHashMap nine) "nine keys: a hash map, in hash order")
-    (is (= (cons :state (keys (dissoc nine :state))) (map key (ordered {}))))
-    (is (= (remove #{:state} (keys nine)) (rest (map key (ordered {})))) "the others in the map's own order")
-    (is (= 1 (val (first (ordered {})))))
-    (let [small (array-map :dispatch 1 :output/write-status 2 :state 3)]
-      (is (= [[:state 3] [:dispatch 1] [:output/write-status 2]]
-             (map (juxt key val) ((#'events/state-first (constantly small)) {})))))
-    (testing "without :state, unchanged"
-      (doseq [m [nil {} {:output/write-status {:engines 0}} (array-map :dispatch 1 :system/exit true)]]
-        (is (identical? m ((#'events/state-first (constantly m)) {})) (pr-str m))))
-    (testing "the handler gets the event"
-      (is (= [[:state {:event/type ::e}]] (map (juxt key val) ((#'events/state-first (fn [e] {:state e})) {:event/type ::e})))))))
+        ten (assoc (reduce #(assoc %1 %2 true) (array-map) others) :state 1)
+        in-order (fn [effects] (mapv (juxt key val) (with-redefs [timing/handle (constantly effects)]
+                                                      (events/ordered-pipeline {:event/type :timing/probe}))))]
+    (is (instance? clojure.lang.PersistentHashMap ten) "ten keys: a hash map, in hash order")
+    (is (= (concat [:state] (remove #{:state :dispatch :dispatch-n} (keys ten)) [:dispatch :dispatch-n])
+           (map first (in-order ten)))
+        "the others in the map's own order")
+    (is (= [[:state 3] [:input/sync-learn 4] [:output/write-status 2] [:dispatch 1]]
+           (in-order (array-map :dispatch 1 :output/write-status 2 :input/sync-learn 4 :state 3))))
+    (testing "without :state too"
+      (is (= [[:rig/flush 2] [:dispatch 1]] (in-order (array-map :dispatch 1 :rig/flush 2)))))
+    (testing "nothing to run"
+      (is (= [] (in-order nil) (in-order {}))))))
 
 (deftest dispatch-later-calls-back-through-the-dispatcher-test
   (let [got (promise)]
@@ -688,7 +687,7 @@
               (state/swap-state! assoc-in [:ui :notice] nil)
               (a-probing {:timing/probe (fn [{:keys [state]}]
                                           (array-map :state state
-                                                     :dispatch {:event/type :timing/probe-2}
+                                                     :project/load {:file-path "/nowhere/gone.zip" :on-failed {:event/type :timing/probe-2}}
                                                      :project/save {:file-path "/nowhere/show.zip" :files {}}))
                           :timing/probe-2 (fn [{:keys [state]}]
                                             {:state state :project/save {:file-path "/nowhere/again.zip" :files {}}})}

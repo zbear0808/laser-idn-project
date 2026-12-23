@@ -2,8 +2,8 @@
   "The modulator editor: the press types and calibration's lack of them, the Fader,
    typed numbers, the keyframe Value and Interp controls, two field edits from one
    render both staying, each slider drag one undo step, ∿ queued behind a reorder, :int
-   fields, the types as published, a wave's Spread and Across, and a spatial
-   animation's Moves."
+   fields, the types as published, a wave's Spread and Across, a spatial animation's
+   Moves, and what Retrigger restarts."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -20,7 +20,7 @@
             [laser-show.views.components.parameter-controls :as param-controls])
   (:import [javafx.event Event]
            [javafx.scene Scene]
-           [javafx.scene.control CheckBox ComboBox Label Slider Spinner TextField ToggleButton]
+           [javafx.scene.control Button CheckBox ComboBox Label Slider Spinner TextField ToggleButton]
            [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage]))
 
@@ -865,3 +865,34 @@
                         :spread {:type :midi :active? true :channel 1 :cc 5 :min -8.0 :max 8.0}})
   (is (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount-spread"))) "Spread follows its knob")
   (is (ui/wait-for! #(= "Points" (shown "#modulator-amount-across"))) "and Across shows, to choose where it spreads"))
+
+(defn- retrigger-button []
+  (let [^Button b (ui/first-node "#retrigger-amount")]
+    (when b (ui/on-fx-thread #(.getText b)))))
+
+(deftest retrigger-says-and-restarts-what-the-editor-edits-test
+  (let [wave {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
+        playback (fn [] (:playback (state/get-raw-state)))
+        seek (fn [slot] (get-in (playback) [:active-cues (tg/ck (first slot) (second slot)) :seek]))]
+    (testing "a cue's own effect: that cue"
+      (events/write-state! #(-> %
+                                (tg/with-cue [0 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
+                                                             :effects [{:id (random-uuid) :effect-id :intensity :enabled? true
+                                                                        :params {:amount wave}}]}]})
+                                (tg/with-cue [1 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
+      (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
+      (events/dispatch! {:event/type :grid/trigger-cell :col 1 :row 0})
+      (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+      (ui/click! (ui/robot) "#list-editor-item-effects-0-0 .chain-item")
+      (is (ui/wait-for! #(= "⟲ Retrigger" (retrigger-button))))
+      (ui/click! (ui/robot) "#retrigger-amount")
+      (is (ui/wait-for! #(some? (seek [0 0]))) "its own cue restarts")
+      (is (nil? (seek [1 0])))
+      (is (nil? (get-in (playback) [:requests :restart])) "and nothing else")
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
+      (is (ui/wait-for! #(nil? (retrigger-button)))))
+    (testing "an effect cell's: everything, and it says so"
+      (open-amount-editor! wave)
+      (is (ui/wait-for! #(= "⟲ Restart all" (retrigger-button))))
+      (ui/click! (ui/robot) "#retrigger-amount")
+      (is (ui/wait-for! #(some? (get-in (playback) [:requests :restart :id])))))))
