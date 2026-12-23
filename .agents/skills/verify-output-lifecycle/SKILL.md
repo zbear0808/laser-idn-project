@@ -133,7 +133,7 @@ The Recorded cell is what the runner compares with. A Recorded break is a known 
 
 **FV7 needs a stall.** `drain!` returns with an engine running only when the lifecycle thread sits between `laser-show.backend.output-runtime/register!` and the `reset!` of `:running?` in `laser-show.backend.streaming-engine/start!` for all of `drain!`'s waits: the rest of the first (`timeout-ms`, 2000 in the app; none for `drain! 0`, the walk's) and all of the second (`CLOSE_MS`, 500 ms; 10 ms in the walk's `drain! 0` with `:interrupt :during`, whose interrupt ends it). No driver call lies in that window (`start!` calls none, C-7), so no driver can cause it; a stop-the-world GC pause stops `drain!`'s thread too, so one pause ends at most the first wait. What can: the OS not scheduling the lifecycle thread while `drain!`'s runs, about 10 ms in the walk on a loaded machine, 2.5 s in the app. With such a stall allowed, or without `stop-lifecycle!`'s second wait, the model breaks P3a again (10 and 9 steps). Rank it low; its fix is cheap.
 
-Sync: `bf5f03c3` (move it only after confirming the models describe the code at the new commit, in a commit of its own)
+Sync: `411be0e9` (move it only after confirming the models describe the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/streaming_engine.clj` (`streaming-loop` and `pull-loop`), `src/laser_show/backend/output_runtime.clj`,
   `docs/OUTPUT_DRIVERS.md` §1.4 and §1.6a and §1.7
