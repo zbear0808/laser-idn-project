@@ -1,6 +1,6 @@
 # Output lifecycle fixes: the model-checked findings FV1, FV3–FV12
 
-**Status:** Proposed (2026-12-22; the owner's answers (a) and (b) are in; Q1–Q4 below are open)   **Last verified against:** 853fac6b
+**Status:** In progress (2026-12-23; every question answered; Phase 0 is being built)   **Last verified against:** 853fac6b
 **Depends on:** none   **Supersedes:** none   **Related findings:** verify-output-lifecycle FV1, FV3, FV4, FV5, FV6, FV7, FV8, FV9, FV10, FV11, FV12; 2026-12-13-real-peers F1; 2026-12-16-walk-races §3
 
 ## Start here
@@ -13,7 +13,9 @@ This plan replaces the "fix plans" item of `plans/2026-12-15-formal-verification
 - **(a)** FV9, FV10, and by the same rule FV12: keep C-13's promise. The engine sends the dark tail after a `:send-frame!`, `:ready?` or `:buffer-state` that throws. C-13's exemption is **not** widened to "a send that throws"; it stays "a tail send that throws".
 - **(b)** The safety yes for changing the dark tail for FV1 (what is left of its 2 ms window, `DarkAfterLateFrame`), FV8 and FV9. Every commit of this plan that changes `src/laser_show/backend/streaming_engine.clj` or a dark-tail test carries the trailer `Safety-reviewed: output-lifecycle-fixes, owner 2026-12-22`, and Phase E runs AGENTS.md § Safety Stage's gate before the land (§8.4).
 
-**Next is** the owner's answers to Q1–Q4 (§11), then Phase 0. Phases A1 → A2 → B → C are one agent on one chain of branches (one function family and one state shape, `streaming_engine.clj`); Phase D is a second lane (`output_runtime.clj`), in parallel; Phase E is the integrator's.
+**Q1–Q4 answered (the owner, 2026-12-23: "All star"):** Q1 A (one decision under the lock), Q2 A (one `[]` at the end without asking), Q3 A (the status handshake), Q4 A (register and start in one step).
+
+**Next is** Phase 0. Phases 0 → A1 → A2 → B → C are one agent on one branch, `output-lifecycle-fixes/engine`, in place of the per-phase branches below (one function family and one state shape, `streaming_engine.clj`); Phase D is a second lane (`output_runtime.clj`), in parallel; Phase E is the integrator's.
 
 | Phase | Findings | Size | Branch | Changes |
 |---|---|---|---|---|
@@ -397,4 +399,4 @@ Blocks B.
 - C. Leave it: it needs a 2.5 s stall.
 Blocks D.
 
-Reply all ★, or name the ids you'd change.
+Answered (the owner, 2026-12-23): all ★.
