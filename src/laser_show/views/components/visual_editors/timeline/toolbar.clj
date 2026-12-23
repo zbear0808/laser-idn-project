@@ -13,6 +13,7 @@
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
+            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.tuck-bar :as tuck-bar]
@@ -219,13 +220,19 @@
             :else (apply toolbar-group (unit-id unit) children)))
         units))
 
+(defn- tucked-with
+  [unit item]
+  (if (= applied-value/applied-control (:fx/type item))
+    (update item :desc #(tucked-with unit %))
+    (assoc item :user-data {:tucks (unit-id unit)})))
+
 (defn- overflow-items
   [units]
   (into []
         (mapcat (fn [u]
                   (if (= :separator u)
                     [{:fx/type :separator-menu-item}]
-                    (map #(assoc % :user-data {:tucks (unit-id (:unit u))}) (:items u)))))
+                    (map #(tucked-with (:unit u) %) (:items u)))))
         (remove #(= :spacer %) units)))
 
 (defn- tuck-config
@@ -268,8 +275,14 @@
         chasing? (playback/chases? cue)
         chase-tip (when chasing? (chase-tooltip context cue))
         time-ruler? (= :time (:mode ruler-opts))
-        lock-tempo {:event/type :timeline/apply-op :show-id show-id
-                    :op {:op :set-tempo :bpm (when-not locked global-bpm)}}
+        tempo-lock (fn [desc]
+                     {:fx/type applied-value/applied-control
+                      :property :selected
+                      :address [:show show-id :tempo-lock]
+                      :value (some? locked)
+                      :on-change (fn [on?] {:event/type :timeline/apply-op :show-id show-id
+                                            :op {:op :set-tempo :bpm (when on? global-bpm)}})
+                      :desc desc})
         ruler-mode (fn [mode] {:event/type :timeline/set-ruler-mode :mode mode})
         add-track {:event/type :timeline/add-track :show-id show-id}
         add-folder {:event/type :timeline/add-folder :show-id show-id}
@@ -307,18 +320,19 @@
                            :id "timeline-tempo"
                            :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
                            :text bpm-text}
-                          {:fx/type :toggle-button
-                           :id "timeline-tempo-lock"
-                           :style-class ["toggle-button" "tl-toggle"]
-                           :focus-traversable false
-                           :selected (some? locked)
-                           :graphic (toolbar-icon (if locked :lock :lock-open))
-                           :tooltip {:fx/type :tooltip
-                                     :text (if locked
-                                             "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
-                                             "Follows the global BPM. Click to lock this timeline at the current tempo.")}
-                           :on-action lock-tempo}]
-               :items [(check-item "timeline-overflow-tempo-lock" (str "Lock tempo (" bpm-text ")") locked lock-tempo)]}
+                          (tempo-lock
+                           {:fx/type :toggle-button
+                            :id "timeline-tempo-lock"
+                            :style-class ["toggle-button" "tl-toggle"]
+                            :focus-traversable false
+                            :graphic (toolbar-icon (if locked :lock :lock-open))
+                            :tooltip {:fx/type :tooltip
+                                      :text (if locked
+                                              "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
+                                              "Follows the global BPM. Click to lock this timeline at the current tempo.")}})]
+               :items [(tempo-lock {:fx/type :check-menu-item
+                                    :id "timeline-overflow-tempo-lock"
+                                    :text (str "Lock tempo (" bpm-text ")")})]}
               {:unit :ruler :tuck 2
                :children [{:fx/type :toggle-button
                            :id "timeline-ruler-bars"

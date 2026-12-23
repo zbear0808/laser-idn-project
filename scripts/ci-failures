@@ -1,14 +1,16 @@
 #!/bin/bash
-# What failed in a Build and Test run, in one call. Read-only on GitHub (gh).
+# What failed in CI (Build and Test, and Commit trailers), in one call. Read-only on GitHub (gh).
 set -u -o pipefail
 
 usage() {
   cat <<'EOF'
 usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--no-macos] [--log-file FILE]
-  RUN       a run id (digits)
-  latest    the newest Build and Test run on master (the default)
+  RUN       a run id (digits), of either workflow: that run alone
+  latest    the newest Build and Test and Commit trailers runs on master (the default)
   SHA       any commit git can resolve (HEAD, a branch, a short sha): its newest
-            run, waiting up to 60 s for it to appear after a push
+            run of each, waiting up to 60 s for them to appear after a push. A
+            docs-only push has only a Commit trailers run, a branch's run none. Only the
+            commit's change from its first parent says docs-only: land with --no-ff
   --watch   wait for the run to finish first, for at most CI_FAILURES_WATCH_MIN
             minutes (default 60; a queued run can wait for a runner for hours),
             then summarise it as it is
@@ -20,12 +22,14 @@ Prints each failed job and step, and each clojure.test FAIL or ERROR block (its
 test, file:line, message, expected and actual, and the decisive stack frames),
 each job's "Ran" line, screenshot paths and artifact names. The run's JSON, the
 failed log, one log per failed job and this summary go to test-results/ci/<run>/.
-Exit: 0 green, 1 red (or cancelled), 2 still running without --watch, or an error.
+Exit: 0 green, 1 red (or cancelled) in either workflow, 2 still running without
+--watch, a run that should be there and isn't, or an error.
 EOF
 }
 
-WORKFLOW=build-and-test.yml
-arg=latest watch=0 logfile= nomac=0
+WORKFLOW=build-and-test.yml TRAILERS=commit-trailers.yml
+FIND_SECS=${CI_FAILURES_FIND_SECS:-60}
+arg=latest watch=0 logfile="" nomac=0
 while [ $# -gt 0 ]; do
   case $1 in
     --watch) watch=1 ;;
@@ -40,22 +44,63 @@ done
 command -v gh >/dev/null && command -v jq >/dev/null || { echo "ci-failures: needs gh and jq" >&2; exit 2; }
 [ -z "$logfile" ] || [ -r "$logfile" ] || { echo "ci-failures: can't read $logfile" >&2; exit 2; }
 
+# The newest run of a workflow (its file's name): "<id> <event>", or nothing.
+newest() { gh run list --workflow "$1" -L 1 --json databaseId,event -q '.[0] // empty | "\(.databaseId) \(.event)"' "${@:2}"; }
+
+# Every file the commit changed from its first parent is one Build and Test ignores.
+docs_only() {
+  local top ignored=()
+  top=$(git rev-parse --show-toplevel) || return 1
+  while IFS= read -r p; do ignored+=(":(top,exclude)$p"); done \
+    < <(sed -n "/paths-ignore: &docs-only/,/^  [a-z]/s/^ *- '\(.*\)'\$/\1/p" "$top/.github/workflows/$WORKFLOW")
+  [ ${#ignored[@]} -gt 0 ] && git diff --quiet "$1^1" "$1" -- ':(top)' "${ignored[@]}" 2>/dev/null
+}
+
+# Each run in a call of its own: 1 if any is red, else 2 if any isn't done or is missing.
+read_runs() { # exit code so far, build run id, trailers run id; either id may be empty
+  local rc=$1 r one flags
+  for r in "$2" "$3"; do
+    [ -n "$r" ] || continue
+    flags=()
+    [ $watch = 0 ] || flags+=(--watch)
+    # The trailers run has no macOS job.
+    [ $nomac = 0 ] || [ "$r" = "$3" ] || flags+=(--no-macos)
+    [ -z "$logfile" ] || [ "$r" = "$3" ] || flags+=(--log-file "$logfile")
+    bash "$0" "$r" ${flags[@]+"${flags[@]}"}; one=$?
+    [ $one = 0 ] || [ "$rc" = 1 ] || rc=$one
+    echo
+  done
+  exit "$rc"
+}
+
 case $arg in
   latest)
-    run=$(gh run list --workflow "$WORKFLOW" --branch master -L 1 --json databaseId -q '.[0].databaseId') || exit 2 ;;
+    build=$(newest "$WORKFLOW" --branch master) && trailers=$(newest "$TRAILERS" --branch master) || exit 2
+    [ -n "$build" ] || { echo "ci-failures: no run found" >&2; exit 2; }
+    rc=0
+    [ -n "$trailers" ] || { echo "ci-failures: no $TRAILERS run on master" >&2; rc=2; }
+    read_runs $rc "${build%% *}" "${trailers%% *}" ;;
   *[!0-9]*|'')
     sha=$(git rev-parse -q --verify "$arg^{commit}") || { echo "ci-failures: not a run id or a commit: $arg" >&2; exit 2; }
     # gh run list --commit matches only a full sha, and a run appears some seconds after its push.
-    end=$((SECONDS + 60))
+    end=$((SECONDS + FIND_SECS))
     while :; do
-      run=$(gh run list --workflow "$WORKFLOW" --commit "$sha" -L 1 --json databaseId -q '.[0].databaseId') || exit 2
-      [ -n "$run" ] || [ $SECONDS -ge $end ] && break
+      build=$(newest "$WORKFLOW" --commit "$sha") && trailers=$(newest "$TRAILERS" --commit "$sha") || exit 2
+      # Only a push has a trailers run: a branch's own run, started by hand, has none.
+      if [ -n "$build" ] && { [ -n "$trailers" ] || [ "${build#* }" != push ]; }; then break; fi
+      [ $SECONDS -lt $end ] || break
       sleep 5
     done
-    [ -n "$run" ] || { echo "ci-failures: no $WORKFLOW run for ${sha:0:8} after 60 s (was it pushed?)" >&2; exit 2; } ;;
+    rc=0
+    if [ -z "$build" ]; then
+      if [ -n "$trailers" ] && docs_only "$sha"; then echo "${sha:0:8} is docs-only: it has no $WORKFLOW run"
+      else echo "ci-failures: no $WORKFLOW run for ${sha:0:8} after $FIND_SECS s (was it pushed?)" >&2; rc=2; fi
+    elif [ -z "$trailers" ] && [ "${build#* }" = push ]; then
+      echo "ci-failures: no $TRAILERS run for ${sha:0:8} after $FIND_SECS s" >&2; rc=2
+    fi
+    read_runs $rc "${build%% *}" "${trailers%% *}" ;;
   *) run=$arg ;;
 esac
-[ -n "$run" ] || { echo "ci-failures: no run found" >&2; exit 2; }
 
 WATCH_MIN=${CI_FAILURES_WATCH_MIN:-60}
 case $WATCH_MIN in ''|*[!0-9]*) echo "ci-failures: CI_FAILURES_WATCH_MIN must be whole minutes" >&2; exit 2 ;; esac
@@ -150,6 +195,7 @@ while IFS= read -r job; do
     l=$(grep -n -m1 '##\[error\]' "$f" | cut -d: -f1); [ -n "$l" ] || l=$(wc -l < "$f" | tr -d ' ')
     s=$(( l > 25 ? l - 25 : 1 ))
     sed -n "${s},${l}p" "$f" | grep -v -E '^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+ \[' | cut -c1-240 | sed 's/^/  /'
+    sed -n "$((l + 1)),\$p" "$f" | grep '##\[error\]' | cut -c1-240 | sed 's/^/  /'
   }
   echo "  full log: $f"
 done <<< "$failed"

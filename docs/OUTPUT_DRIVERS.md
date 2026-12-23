@@ -752,7 +752,7 @@ The reasons a jar fails, in the order they are checked:
 | The jar can't be read | `Can't read acme-nova.jar: zip END header not found` |
 | No descriptor | `No laser-show-addon.edn in acme-nova.jar` |
 | The descriptor isn't EDN, or is empty | `Can't read laser-show-addon.edn in acme-nova.jar: …`, `Bad laser-show-addon.edn in acme-nova.jar: it is empty` |
-| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, `:platforms` that isn't a vector) |
+| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, a `:name` or `:version` that isn't text, such as `:version 1.2`, `:platforms` that isn't a vector) |
 | An unknown platform | `Unknown platform :beos` |
 | It bundles Clojure or Laser Show | see §4.4 |
 | Its `:id` already loaded | `Add-on :acme/nova-bridge is already loaded from …/acme-nova-old.jar` |

@@ -50,6 +50,12 @@
              (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
           (pr-str k bad)))))
 
+(deftest filled-puts-an-unreadable-keyframe-at-the-start-test
+  (let [km (fn [& positions]
+             {:keyframe-modulator (assoc kf/default-config :keyframes (mapv #(hash-map :position % :params {:x 0.5}) positions))})]
+    (doseq [bad [##NaN ##Inf "0.5" nil]]
+      (is (= (km 0.0 1.0) (kf/filled (km bad 1.0))) (pr-str bad)))))
+
 (deftest filled-fills-every-animation-in-the-chains-test
   (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
         fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}

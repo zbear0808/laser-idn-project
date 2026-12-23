@@ -182,11 +182,12 @@
               (assoc :timeline? true :phase-offset 0.0 :phase-offset-target 0.0)
               (:decay-beats intent)
               (assoc :decay-beats (double (:decay-beats intent)) :hold? (boolean (:hold? intent))))
-        {:keys [id beat]} (:seek intent)]
+        {:keys [id beat restart?]} (:seek intent)]
     (if (and (some? id) (not= id (:seek-id run)))
-      (-> run
-          (cue-timing/seek beat)
-          (assoc :seek-id id))
+      (assoc (if restart?
+               (cue-timing/restart run (effective-beats global))
+               (cue-timing/seek run beat))
+             :seek-id id)
       run)))
 
 (defn- reconcile-runs

@@ -58,6 +58,15 @@
     (merge km (select-keys default-config bad))
     km))
 
+(defn- positions-filled
+  [km]
+  (if (vector? (:keyframes km))
+    (u/update-same km :keyframes
+                   (partial u/mapv-same #(if (or (not (map? %)) (cue-timing/finite (:position %)))
+                                           %
+                                           (assoc % :position 0.0))))
+    km))
+
 (defn filled
   "x with every keyframe animation in it given default-config's value for a
    setting it lacks or holds as a value no edit makes: what a saved file
@@ -67,7 +76,7 @@
     (map? x) (let [x (u/update-vals-same x filled)
                    km (:keyframe-modulator x)]
                (if (map? km)
-                 (u/update-same x :keyframe-modulator settings-filled)
+                 (u/update-same x :keyframe-modulator (comp settings-filled positions-filled))
                  x))
     (vector? x) (u/mapv-same filled x)
     :else x))

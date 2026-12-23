@@ -128,7 +128,8 @@
   [{:keys [state channels]}]
   (if (and (some? channels) (empty? channels))
     {}
-    {:state (with-setting state :midi :channel-filter (some-> channels set))}))
+    {:state (with-setting state :midi :channel-filter (some-> channels set))
+     :dispatch {:event/type :trigger/retire :source :midi}}))
 
 (defn- osc-start
   [effects save?]
@@ -184,13 +185,18 @@
     {:state (with-setting state :osc :port port)}
     {}))
 
+(defn- with-mappings
+  [state mappings]
+  {:state (with-setting state :osc :address-mappings mappings)
+   :dispatch {:event/type :trigger/retire :source :osc}})
+
 (defn- handle-osc-remove-address-mapping
   [{:keys [state address]}]
-  {:state (with-setting state :osc :address-mappings (dissoc (get-in state (status/osc-path :address-mappings)) address))})
+  (with-mappings state (dissoc (get-in state (status/osc-path :address-mappings)) address)))
 
 (defn- handle-osc-load-default-mappings
   [{:keys [state]}]
-  {:state (with-setting state :osc :address-mappings osc/default-mappings)})
+  (with-mappings state osc/default-mappings))
 
 (defn- channel?
   [c]

@@ -109,7 +109,7 @@
 (defn- jar-problem
   [d bundles label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
-        {:keys [id drivers platforms]} d]
+        {:keys [id name version drivers platforms]} d]
     (cond
       (not (map? d))
       (str bad "it must be a map")
@@ -119,6 +119,12 @@
 
       (not (and (vector? drivers) (seq drivers) (every? qualified-symbol? drivers)))
       (str bad ":drivers must be a vector of qualified symbols, the vars holding its drivers")
+
+      (not (or (nil? name) (string? name)))
+      (str bad ":name must be text, such as \"Acme DAC\"")
+
+      (not (or (nil? version) (string? version)))
+      (str bad ":version must be text, such as \"1.2\"")
 
       (and (some? platforms) (not (and (vector? platforms) (seq platforms))))
       (str bad ":platforms must be a vector of platforms")
@@ -131,7 +137,7 @@
 (defn- descriptor-keys
   [d]
   (when (map? d)
-    (select-keys d [:id :name :version])))
+    (into (select-keys d [:id]) (filter (comp string? val)) (select-keys d [:name :version]))))
 
 (defn- bundled
   [entry-names]

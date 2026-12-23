@@ -13,6 +13,7 @@
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.warp :as warp]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
@@ -391,7 +392,7 @@
 
 (defn- calibration-effect-label
   [labels item]
-  (get labels (:effect-id item) "Unknown Effect"))
+  (or (phrases/own-name item) (get labels (:effect-id item)) "Unknown Effect"))
 
 (defn- projector-effect-address
   [projector-id effect-path effect]
@@ -419,7 +420,8 @@
   [{:keys [fx/context projector-id effect-path effect ui-state]}]
   (let [{:keys [effect-id params]} effect
         effect-def (when effect-id (fx/sub-ctx context subs/effect-descriptor effect-id))
-        effect-name (or (:name effect-def)
+        effect-name (or (phrases/own-name effect)
+                        (:name effect-def)
                         (when effect-id (name effect-id))
                         "Unknown Effect")
         renderer-type (get-in effect-def [:ui-hints :renderer])

@@ -9,6 +9,7 @@
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene.control ComboBox Labeled]
            [javafx.scene.control.skin ComboBoxListViewSkin]
@@ -212,6 +213,18 @@
     (is (= {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary} (binding)))
     (ui/wait-for! #(= while-held (behavior-shown)))
     (is (= while-held (behavior-shown)))))
+
+(deftest a-refused-behavior-shows-what-applies-test
+  (let [robot (ui/robot)
+        behavior #(get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id :space} :behavior])]
+    (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :space}]
+                         {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
+    (open-trigger-editor! 0 0 :cue)
+    (ui/wait-for! #(= while-held (behavior-shown)))
+    (show-lock/lock! true)
+    (show-lock/attempt! :input/update-cell-trigger-action #(ui/select! robot "#trigger-behavior-selector" follow))
+    (is (ui/wait-for! #(= while-held (behavior-shown))))
+    (is (= :momentary (behavior)))))
 
 (defn- attempt [] (learn-attempt/active-learn (state/get-raw-state)))
 (defn- key-press! [id]

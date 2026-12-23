@@ -4,6 +4,7 @@
    record overlay both draw with these, so a recorded item looks the same before its
    pass is written and after."
   (:require [laser-show.animation.presets :as presets]
+            [laser-show.common.text :as phrases]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
@@ -19,7 +20,7 @@
   (+ (Math/floor (double x)) 0.5))
 
 (defn- clip-label [clip]
-  (or (:name clip)
+  (or (phrases/own-name clip)
       (presets/item-name clip)
       (some-> (:preset-id clip) name)
       ""))

@@ -5,6 +5,7 @@
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.types :as t]
             [laser-show.input.events :as input-events]))
 
 (def default-mappings
@@ -50,9 +51,10 @@
 (defn- parse-osc-value
   [arg]
   (cond
-    (integer? arg) (/ (double arg) 127.0)
-    (number? arg) (double arg)
-    :else 1.0))
+    (not (number? arg)) nil
+    (contains? #{0 1} arg) (double arg)
+    (integer? arg) (input-events/midi-to-normalized arg)
+    :else (double arg)))
 
 (defn- bad-number?
   [arg]
@@ -65,62 +67,94 @@
     (input-events/trigger? press) (conj evts (-> press (assoc :type :trigger-release :state :released) (dissoc :value)))
     :else evts))
 
+(defn- mapped-events
+  [{:keys [type control second-control note id]} address value second-value]
+  (case type
+    :control-change
+    (cond-> [(assoc (input-events/control-change :osc 0 control value) :path address)]
+      (and second-control second-value)
+      (conj (assoc (input-events/control-change :osc 0 second-control second-value) :path (str address "/y"))))
+
+    :note
+    [(assoc (if (pos? value) (input-events/note-on :osc 0 note value) (input-events/note-off :osc 0 note))
+            :path address)]
+
+    :trigger
+    [(assoc (input-events/trigger :osc id (if (pos? value) :pressed :released)) :path address)]
+
+    []))
+
 (defn- message-events
-  [msg address-mappings]
-  (let [address (:path msg)
-        args (:args msg)
+  [{address :path :keys [args]} address-mappings]
+  (let [value (if (seq args) (parse-osc-value (first args)) 1.0)
         mapping (get address-mappings address)]
-    (if mapping
-      (let [value (parse-osc-value (first args))
-            channel 0]
-        (case (:type mapping)
-          :control-change
-          (let [evts [(assoc (input-events/control-change :osc channel (:control mapping) value)
-                             :path address)]]
-            (if (and (:second-control mapping) (second args))
-              (conj evts (assoc (input-events/control-change :osc channel 
-                                                             (:second-control mapping) 
-                                                             (parse-osc-value (second args)))
-                                :path (str address "/y")))
-              evts))
-          
-          :note
-          (if (pos? value)
-            [(assoc (input-events/note-on :osc channel (:note mapping) value) :path address)]
-            [(assoc (input-events/note-off :osc channel (:note mapping)) :path address)])
-          
-          :trigger
-          [(assoc (input-events/trigger :osc (:id mapping) 
-                                        (if (pos? value) :pressed :released))
-                  :path address)]
-          
-          []))
-      (let [first-arg (first args)
-            value (if (seq args) (parse-osc-value first-arg) 1.0)]
-        [(assoc (input-events/trigger :osc address (if (pos? value) :pressed :released))
-                :path address
-                :value value)]))))
+    (cond
+      (nil? value) []
+      mapping (mapped-events mapping address value (parse-osc-value (second args)))
+      :else [(assoc (input-events/trigger :osc address (if (pos? value) :pressed :released))
+                    :path address
+                    :value value)])))
 
 (defn osc-msg->events
-  "The input events for an OSC message by mappings (pure); none for a
-   non-finite number. A message without arguments presses and releases at
-   once (tap)."
+  "The input events for an OSC message by mappings (pure): integers 0 and 1 are
+   off and on, any other n/127; none for a non-finite number, text or a blob. A
+   message without arguments presses and releases at once (tap)."
   [msg address-mappings]
   (if (some bad-number? (:args msg))
     []
     (cond-> (message-events msg address-mappings)
       (empty? (:args msg)) tap)))
 
+(defn- value-only
+  [{:keys [path value timestamp]}]
+  {:type :control-change :source :osc :path path :value (t/clamp-unit value) :timestamp timestamp})
+
+(def ^:private nothing-heard
+  {:raised #{} :faders #{} :wide #{}})
+
+(defn- above?
+  [arg limit]
+  (and (number? arg) (> arg limit)))
+
+(defn- hear
+  [heard {:keys [path args]}]
+  (let [value (first args)]
+    (cond-> (update heard :raised (if (above? value 0) conj disj) path)
+      (and (above? value 0) (not (== value 1))) (update :faders conj path)
+      (some #(above? % 1) args) (update :wide conj path))))
+
+(defn- in-range
+  [{:keys [wide]} {:keys [path] :as msg}]
+  (cond-> msg
+    (contains? wide path) (update :args (partial mapv #(if (and (integer? %) (== % 1)) (input-events/midi-to-normalized %) %)))))
+
+(defn step
+  "One message after heard: [heard' events]. An address that ever sent a value above 0 but
+   1 is a fader (its events say :fader?): unmapped, it presses only on a rise from 0, a
+   button on every 1. After a value above 1, an address's integer 1 is 1/127."
+  [heard {address :path :as msg} address-mappings]
+  (let [heard' (hear heard msg)
+        [event & more :as evts] (osc-msg->events (in-range heard' msg) address-mappings)
+        fader? (contains? (:faders heard') address)]
+    (cond
+      (nil? event) [heard evts]
+      (not fader?) [heard' evts]
+      (and (contains? (:raised heard) address) (not (contains? address-mappings address))
+           (not more) (input-events/trigger? event)) [heard' [(value-only event)]]
+      :else [heard' (mapv #(assoc % :fader? true) evts)])))
+
 (defn create-osc-handler
-  "A handler of raw OSC messages: while (get-state-fn), the OSC state, is
-   enabled, it calls dispatch-fn with each event a message converts to."
+  "A server's handler of raw OSC messages, which remembers what it heard (step):
+   while (get-state-fn), the OSC state, is enabled, it calls dispatch-fn with each
+   event a message converts to."
   [dispatch-fn get-state-fn]
-  (fn [msg]
-    (let [osc-state (get-state-fn)]
-      (when (:enabled? osc-state)
-        (let [evts (osc-msg->events msg (:address-mappings osc-state))]
-          (doseq [event evts]
-            (dispatch-fn event)))))))
+  (let [!heard (atom nothing-heard)]
+    (fn [msg]
+      (let [{:keys [enabled? address-mappings]} (get-state-fn)]
+        (when enabled?
+          (let [[heard evts] (step @!heard msg address-mappings)]
+            (reset! !heard heard)
+            (run! dispatch-fn evts)))))))
 
 (def ^:private listener-key
   :laser-show-handler)
