@@ -5,6 +5,7 @@
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.types :as t]
             [laser-show.input.events :as input-events]))
 
 (def default-mappings
@@ -111,16 +112,34 @@
     (cond-> (message-events msg address-mappings)
       (empty? (:args msg)) tap)))
 
+(defn- value-only
+  [{:keys [path value timestamp]}]
+  {:type :control-change :source :osc :path path :value (t/clamp-unit value) :timestamp timestamp})
+
+(defn step
+  "One message after raised, the unmapped addresses last heard above 0:
+   [raised' events]. Such an address presses on a rise from 0 and releases at 0;
+   between them its value goes out as a control change with only its :path."
+  [raised {address :path :as msg} address-mappings]
+  (let [[event & more :as evts] (osc-msg->events msg address-mappings)]
+    (cond
+      (nil? event) [raised evts]
+      (or (contains? address-mappings address) more (input-events/trigger-release? event)) [(disj raised address) evts]
+      (contains? raised address) [raised [(value-only event)]]
+      :else [(conj raised address) evts])))
+
 (defn create-osc-handler
-  "A handler of raw OSC messages: while (get-state-fn), the OSC state, is
-   enabled, it calls dispatch-fn with each event a message converts to."
+  "A server's handler of raw OSC messages, which remembers its raised addresses
+   (step): while (get-state-fn), the OSC state, is enabled, it calls dispatch-fn
+   with each event a message converts to."
   [dispatch-fn get-state-fn]
-  (fn [msg]
-    (let [osc-state (get-state-fn)]
-      (when (:enabled? osc-state)
-        (let [evts (osc-msg->events msg (:address-mappings osc-state))]
-          (doseq [event evts]
-            (dispatch-fn event)))))))
+  (let [!raised (atom #{})]
+    (fn [msg]
+      (let [{:keys [enabled? address-mappings]} (get-state-fn)]
+        (when enabled?
+          (let [[raised evts] (step @!raised msg address-mappings)]
+            (reset! !raised raised)
+            (run! dispatch-fn evts)))))))
 
 (def ^:private listener-key
   :laser-show-handler)
