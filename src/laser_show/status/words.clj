@@ -183,23 +183,36 @@
   [outputs]
   (str/join ", " (map #(str/trim (str (:service-id %) " " (:name %))) outputs)))
 
+(def ^:private unit-problems
+  [[:malfunction "reports a malfunction" "it reports a permanent malfunction, such as a blown fuse"]
+   [:offline "isn't ready" "it says it is unavailable: it may be starting up, too hot, or stopped by its E-Stop"]
+   [:excluded "is set to refuse this app" "it is set to refuse client group 0, which this app sends in"]
+   [:occupied "another controller is using it" "every connection it takes is in use"]])
+
+(defn- unit-problem
+  [status]
+  (first (filter #(true? (get status (first %))) unit-problems)))
+
 (defn reach-line
   "{:text :tooltip :tone} of an address check ([:rig-ui :reach id], hello/check-unit's
    result), :tone :attention when it needs a look, else nil; nil before any check.
    It never says the laser receives nothing."
-  [{:keys [state host address unit-name outputs missing-output at-ms networks] :as reach}]
+  [{:keys [state host address unit-name status outputs missing-output at-ms networks] :as reach}]
   (case state
     :checking {:text (str "Checking " host "…") :tooltip (str "Asking " host " whether it answers IDN-Hello") :tone nil}
-    :answering (if missing-output
-                 {:text (str "Answers, but has no output " missing-output)
-                  :tooltip (str "Its laser outputs: " (outputs-list outputs)) :tone :attention}
-                 {:text (str "Answers · " (if (str/blank? unit-name) address unit-name))
-                  :tooltip (str address " answered an IDN-Hello check at " (clock-text at-ms) ": "
-                                (case (count outputs)
-                                  0 "it listed no laser outputs"
-                                  1 "1 laser output"
-                                  (str (count outputs) " laser outputs")))
-                  :tone nil})
+    :answering (let [[_ problem detail] (unit-problem status)
+                     answered (str address " answered an IDN-Hello check at " (clock-text at-ms) ": ")]
+                 (cond
+                   problem {:text (str "Answers, but " problem) :tooltip (str answered detail) :tone :attention}
+                   missing-output {:text (str "Answers, but has no output " missing-output)
+                                   :tooltip (str "Its laser outputs: " (outputs-list outputs)) :tone :attention}
+                   :else {:text (str "Answers · " (if (str/blank? unit-name) address unit-name))
+                          :tooltip (str answered
+                                        (case (count outputs)
+                                          0 "it listed no laser outputs"
+                                          1 "1 laser output"
+                                          (str (count outputs) " laser outputs")))
+                          :tone nil}))
     :silent {:text (str "No answer from " host)
              :tooltip (if (false? (on-networks? address networks))
                         (off-networks-text address networks)

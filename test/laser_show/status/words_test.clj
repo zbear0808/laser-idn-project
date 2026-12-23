@@ -128,6 +128,26 @@
            (words/reach-line {:state :failed :host "truss.local" :error "truss.local: nodename nor servname provided"
                               :class "java.net.SocketException"})))))
 
+(deftest reach-line-says-when-a-unit-wont-play-test
+  (let [line (fn [& bits]
+               (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "Truss" :at-ms (at-ms 14 2)
+                                  :outputs [{:service-id 1 :name "Laser"}]
+                                  :status (merge {:malfunction false :offline false :excluded false :occupied false :realtime true}
+                                                 (zipmap bits (repeat true)))}))]
+    (is (= "Answers · Truss" (:text (line))))
+    (doseq [[bit text] {:malfunction "Answers, but reports a malfunction"
+                        :offline "Answers, but isn't ready"
+                        :excluded "Answers, but is set to refuse this app"
+                        :occupied "Answers, but another controller is using it"}]
+      (is (= text (:text (line bit))))
+      (is (= :attention (:tone (line bit))))
+      (is (str/starts-with? (:tooltip (line bit)) "10.0.0.5 answered an IDN-Hello check at 14:02: ")))
+    (is (= "Answers, but reports a malfunction" (:text (line :occupied :malfunction))) "the worst first")
+    (is (= "Answers, but another controller is using it"
+           (:text (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :at-ms (at-ms 14 2)
+                                     :outputs [{:service-id 1 :name "Laser"}] :missing-output 3 :status {:occupied true}})))
+        "before an output it lacks")))
+
 (def ^:private home-networks
   [{:name "lo0" :up? true :loopback? true :broadcasts ["127.255.255.255"] :networks [{:address "127.0.0.1" :prefix 8}]}
    {:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"] :networks [{:address "192.168.1.20" :prefix 24}]}])
