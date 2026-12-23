@@ -250,6 +250,14 @@
              :phase-offset-target 0.0)
       (dissoc :ended? :wrapped?)))
 
+(defn restart
+  "A cue's timing back at its first beat while the others play on: gliding
+   toward global-beats' beat phase, as a started cue does; a timeline doesn't
+   glide."
+  [cue-timing global-beats]
+  (cond-> (reset-cue-timing cue-timing)
+    (not (:timeline? cue-timing)) (assoc :phase-offset-target (u/mod-double (double global-beats) 1.0))))
+
 (defn reset-global-clock
   "Reset global clock accumulators to zero.
    
@@ -331,6 +339,12 @@
    request: the clock applies each id once."
   [intent beat id]
   (assoc intent :seek {:id id :beat (max 0.0 (double beat))}))
+
+(defn request-restart
+  "The intent, asking the show clock to restart its run alone (restart). It
+   takes a request-seek's place, and id names it as a seek's does."
+  [intent id]
+  (assoc intent :seek {:id id :beat 0.0 :restart? true}))
 
 (defn position-ids
   "{:restart :seek}, the ids of the last requests that moved the cue at cell,
