@@ -67,7 +67,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:window/set-fullscreen` | FX thread | true or false | `:view/fullscreen-changed` `{:fullscreen?}` when it isn't what was asked |
 | `:dispatch-later` | timer thread (`events.effects.timers`) | `{:event :delay-ms}` or a vector of them | each event once, after its delay |
 | `:history/gesture-alarm` | timer thread | `{:cancel-id :arm {:gesture-id :delay-ms}}` | `:history/gesture-timeout` |
-| `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` | input-devices worker (`input.devices`) | the request; `:input/ltc-open` `{:device :channel}` | its result; `:timecode/ltc-listed`, `-opened`, `-closed` for LTC |
+| `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` | input-devices worker (`input.devices`) | the request; `:input/ltc-open` `{:device :channel}` | its result; `:timecode/ltc-listed`, `-opened`, `-closed` for LTC; later, `:input/midi-plugged` `{:gone :connected-devices :available-devices}` when a connected MIDI input is pulled out or back |
 | `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
 | `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
 | `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
@@ -107,7 +107,7 @@ An event a trigger dispatched (`:source-trigger`) is never an undo step.
 - **The rig stays:** this machine's projectors, virtual projectors, `[:rig]` and calibration stay as they are (D-30). The zip's copy of the rig is only read, to match the show onto this rig, and the show's pins follow their units to this rig's ids (`rig-file/rename-pins`).
 - **The group copy:** the rig's copy keeps the definitions of the groups its lasers are in that the incoming show doesn't define, as they were; the incoming show's own definitions win, and none goes into the show (`rig-file/with-group-copy`).
 - **Clean on open:** a keyframe animation's or a vibe role's setting that is missing or no edit could make opens as one is made (`keyframes/filled`, `library/vibe-role-defaults`) before the saved baseline is taken, and a tempo that isn't a finite positive number opens as the default (`opened-bpm`), so the show isn't unsaved right after it opens. It gets a new document identity (`reset-session`).
-- **Machine settings stay:** `[:config]`'s `:window`, `:midi`, `:osc`, `:djlink` and `:timecode` are this computer's (`domains/machine-config-keys`, saved in settings.edn by `:settings/write`), so Open and New never change them and send no device sync. The show's own `[:config]` keys are `domains/show-config-keys`; any other key a zip holds is ignored.
+- **Machine settings stay:** `[:config]`'s `:window`, `:midi`, `:osc`, `:djlink`, `:link`, `:gamepad`, `:keyboard`, `:timecode` and `:places` are this computer's (`domains/machine-config-keys`, saved in settings.edn by `:settings/write`), so Open and New never change them and send no device sync. The show's own `[:config]` keys are `domains/show-config-keys`; any other key a zip holds is ignored.
 
 ## Table of Contents
 

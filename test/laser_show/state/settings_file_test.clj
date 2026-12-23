@@ -9,6 +9,7 @@
             [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.handlers.timecode :as timecode-handlers]
+            [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -25,7 +26,10 @@
    :osc {:enabled? true :port 9000 :address-mappings {}}
    :djlink {:enabled? false :latency-ms 0}
    :timecode {:source :ltc :offset-ms 0 :freewheel-ms 500 :ltc {:device "Scarlett 2i2 USB" :channel 0} :mtc-input nil}
-   :places ["/shows/Club" "/shows/Arena"]})
+   :places ["/shows/Club" "/shows/Arena"]
+   :link {:auto-connect? false :sync-enabled? true :beat-sync? false :latency-ms -35}
+   :gamepad {:enabled? false}
+   :keyboard {:enabled? false}})
 
 (defn- sf-names [^File dir] (set (map #(.getName ^File %) (.listFiles dir))))
 
@@ -91,6 +95,36 @@
       (try (show-clock/tick! 100000000) nil
            (catch Throwable e (str "tick: " (.getSimpleName (class e)))))))
 
+(defn- sf-live
+  [doc]
+  (let [{:keys [link input]} (:backend (persistent/apply-settings (domains/build-initial-state) doc))]
+    {:link (select-keys link [:auto-connect? :sync-enabled? :beat-sync? :latency-ms])
+     :gamepad (:gamepad input)
+     :keyboard (:keyboard input)}))
+
+(deftest link-gamepad-and-keyboard-settings-contract-test
+  (let [defaults {:link {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
+                  :gamepad {:enabled? true}
+                  :keyboard {:enabled? true}}
+        saved (select-keys sf-doc [:link :gamepad :keyboard])]
+    (is (= defaults (select-keys (persistent/settings-document (domains/build-initial-state)) [:link :gamepad :keyboard]))
+        "what a new computer's settings.edn says")
+    (is (= saved (sf-live sf-doc)) "the saved values are the live ones")
+    (is (= defaults (sf-live {})))
+    (is (= (assoc-in defaults [:link :beat-sync?] false) (sf-live {:link {:beat-sync? false}})) "a missing key is its default")
+    (testing "bad values"
+      (doseq [bad [##NaN ##Inf ##-Inf "7" nil :x]]
+        (is (= 0 (get-in (sf-live {:link {:latency-ms bad}}) [:link :latency-ms])) (pr-str bad)))
+      (is (= [500 -500 12] (map #(get-in (sf-live {:link {:latency-ms %}}) [:link :latency-ms]) [1e300 -501 12.7])))
+      (is (= defaults (sf-live {:link {:auto-connect? "false" :sync-enabled? 1 :beat-sync? nil}
+                                :gamepad {:enabled? "no"} :keyboard {:enabled? nil}})))
+      (is (= defaults (sf-live {:link 5 :gamepad [false] :keyboard "off"}))))
+    (testing "Auto-connect saved off: the start connects nothing"
+      (let [auto-connect #(timing-handlers/handle {:event/type :timing/carabiner-auto-connect
+                                                   :state (persistent/apply-settings (domains/build-initial-state) %)})]
+        (is (= {} (auto-connect sf-doc)))
+        (is (contains? (auto-connect {}) :link/connect))))))
+
 (deftest every-bad-number-reads-safe-test
   (try
     (test-files/with-temp-dir "settings-file-test"
@@ -98,7 +132,7 @@
         (let [path (str (io/file dir "settings.edn"))
               doc (assoc-in sf-doc [:djlink :enabled?] true)
               paths [[:djlink :latency-ms] [:timecode :offset-ms] [:timecode :freewheel-ms] [:timecode :ltc :channel]
-                     [:osc :port] [:midi :mmc-device-id] [:window :width] [:window :height] [:window :grid-split]]
+                     [:osc :port] [:midi :mmc-device-id] [:link :latency-ms] [:window :width] [:window :height] [:window :grid-split]]
               failures (for [p paths
                              b [##NaN ##Inf "7" nil -1 1e300]
                              :let [_ (settings-file/write! path (assoc-in doc p b))

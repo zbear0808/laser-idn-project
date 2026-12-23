@@ -1,9 +1,9 @@
 (ns laser-show.input.devices
-  "Owns the MIDI inputs, the OSC server and the LTC audio line; app state
-   holds only their status, which comes back as events through the asking
-   effect's dispatch fn. One worker thread (input-devices) runs submit!'s
-   requests one at a time; the registry holds what is open, and whoever takes
-   an entry out closes it. release! closes all and drops requests until open!."
+  "Owns the MIDI inputs, the OSC server and the LTC audio line; app state holds only their status, which
+   comes back as events through the asking effect's dispatch fn. One worker thread (input-devices) runs
+   submit!'s requests one at a time, and lists the inputs every plug-check-ms while a MIDI one is connected.
+   The registry holds what is open, and whoever takes an entry out closes it. release! closes all and
+   drops requests until open!."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
@@ -14,9 +14,15 @@
             [laser-show.input.router :as router]
             [laser-show.input.status :as status]
             [laser-show.state.core :as state])
-  (:import [java.util.concurrent Executors]))
+  (:import [java.util.concurrent RejectedExecutionException ScheduledFuture ScheduledThreadPoolExecutor
+            ThreadFactory TimeUnit]))
 
-(def ^:private nothing-open {:midi {} :osc nil :ltc nil})
+(def plug-check-ms
+  "How often the worker lists the MIDI inputs, while one is connected, to
+   find one pulled out or plugged in again."
+  3000)
+
+(def ^:private nothing-open {:midi {} :osc nil :ltc nil :pulled #{} :plug-check nil})
 
 (defonce ^{:private true}
   !registry
@@ -82,7 +88,9 @@
         (run! midi/close-input! (take-inputs! [input-name]))
         (try
           (let [midi-in (midi/open-input! source on-short on-sysex)]
-            (if (keep! generation #(assoc-in % [:midi input-name] (assoc midi-in :token token)))
+            (if (keep! generation #(-> %
+                                       (assoc-in [:midi input-name] (assoc midi-in :token token))
+                                       (update :pulled disj input-name)))
               (log/info "Connected to MIDI input" input-name)
               (midi/close-input! midi-in))
             nil)
@@ -108,9 +116,39 @@
 
 (defn- disconnect!
   [{:keys [device-name all?]}]
+  (swap! !registry update :pulled #(if all? #{} (disj % device-name)))
   (doseq [midi-in (take-inputs! (when-not all? [device-name]))]
     (midi/close-input! midi-in)
     (log/info "Disconnected from MIDI input" (:name midi-in))))
+
+(defn- check-plugs!
+  [dispatch generation]
+  (when-let [sources (and (worker/current? !runtime generation) (midi/list-devices))]
+    (let [{:keys [midi pulled]} @!registry
+          by-name (into {} (map (juxt :name identity)) (reverse sources))
+          gone (vec (sort (remove by-name (keys midi))))]
+      (when (and (seq gone) (keep! generation #(update % :pulled into gone)))
+        (log/warn "MIDI input gone:" (str/join ", " gone))
+        (run! midi/close-input! (take-inputs! gone)))
+      (run! #(connect-source! % generation) (keep by-name (sort pulled)))
+      (let [connected (:midi (open-ports))]
+        (when (and (not= connected (set (keys midi))) (worker/current? !runtime generation))
+          (dispatch {:event/type :input/midi-plugged :gone gone :connected-devices connected
+                     :available-devices (mapv :name sources)}))))))
+
+(defn- watch-plugs!
+  [^ScheduledThreadPoolExecutor executor dispatch generation]
+  (let [{:keys [midi pulled ^ScheduledFuture plug-check]} @!registry
+        check ^Runnable (bound-fn* #(try
+                                      (check-plugs! dispatch generation)
+                                      (catch Throwable t
+                                        (log/error t "Checking the MIDI inputs failed"))))]
+    (some-> plug-check (.cancel false))
+    (when (or (seq midi) (seq pulled))
+      (try
+        (let [scheduled (.scheduleWithFixedDelay executor check (long plug-check-ms) (long plug-check-ms) TimeUnit/MILLISECONDS)]
+          (keep! generation #(assoc % :plug-check scheduled)))
+        (catch RejectedExecutionException _ nil)))))
 
 (defn- osc-state
   []
@@ -223,10 +261,12 @@
                    (result :timecode/ltc-closed request {} nil))))
 
 (defn- run-request!
-  [request dispatch generation]
+  [{:keys [op] :as request} dispatch generation executor]
   (when (worker/current? !runtime generation)
     (try
       (dispatch (perform request generation))
+      (when (#{:midi/connect :midi/disconnect} op)
+        (watch-plugs! executor dispatch generation))
       (catch Throwable t
         (log/error t "Input device request failed:" (:op request))))))
 
@@ -240,8 +280,10 @@
       (do (log/warn "Input devices are released (the app stopped); dropping" (:op request))
           false)
       (worker/execute! !runtime
-                       #(Executors/newSingleThreadExecutor (worker/daemon-factory "input-devices"))
-                       (fn [generation _] (run-request! request dispatch generation))))))
+                       #(doto (ScheduledThreadPoolExecutor. 1 ^ThreadFactory (worker/daemon-factory "input-devices"))
+                          (.setExecuteExistingDelayedTasksAfterShutdownPolicy false)
+                          (.setRemoveOnCancelPolicy true))
+                       (fn [generation executor] (run-request! request dispatch generation executor))))))
 
 (defn open!
   "Take requests again after release! (app/start!, start-test!): the worker
