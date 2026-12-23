@@ -38,7 +38,7 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.zone])
-  (:import [java.util HashMap]))
+  (:import [java.util HashMap IdentityHashMap]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -151,10 +151,10 @@
 
 (defn preset-memo
   "A tick's memo of :generator presets' frames over prev (the last tick's preset-frames,
-   or nil), by [cell item-id preset-id params], params bit for bit. A slot whose key
-   another took this tick draws its own: no two slots share a frame. One thread."
+   or nil), by [cell item-id preset-id params], params bit for bit. No two slots share a
+   frame: one drawn from another's gets its own, a cached :timed-generator's a twin. One thread."
   [prev]
-  {:prev prev :next (HashMap.)})
+  {:prev prev :next (HashMap.) :drawn (IdentityHashMap.)})
 
 (defn preset-frames
   "The frames memo kept this tick, the next tick's prev: what this tick drew,
@@ -170,6 +170,17 @@
       (.put next k frame)
       frame)))
 
+(defn- own-frame
+  [{:keys [^HashMap prev ^HashMap next ^IdentityHashMap drawn]} k frame]
+  (cond
+    (not (frame/any-points? frame)) frame
+    (nil? (.putIfAbsent drawn frame k)) frame
+    (.containsKey next k) (frame/twin frame)
+    :else (let [was (when prev (.get prev k))
+                kept (if (identical? frame (:of was)) was {:of frame :twin (frame/twin frame)})]
+            (.put next k kept)
+            (:twin kept))))
+
 (defn- preset-renderer
   [memo cell]
   (if memo
@@ -177,7 +188,7 @@
       (let [{:keys [id preset-id params]} item]
         (if (:generator (presets/presets-by-id preset-id))
           (memo-frame memo [cell id preset-id params] #(render-preset-instance item timing-ctx))
-          (render-preset-instance item timing-ctx))))
+          (own-frame memo [cell id preset-id params] (render-preset-instance item timing-ctx)))))
     render-preset-instance))
 
 (defn- guarded-chain
@@ -308,7 +319,7 @@
 
 (defn- map-frames-once
   [frames-by-key f]
-  (let [done (java.util.IdentityHashMap.)]
+  (let [done (IdentityHashMap.)]
     (reduce-kv
      (fn [acc zone-id zone-frame]
        (if (frame/any-points? zone-frame)
