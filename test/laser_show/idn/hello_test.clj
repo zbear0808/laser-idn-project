@@ -259,8 +259,9 @@
     b))
 
 (defn- w2d-scan
-  [units budget-ms & {:keys [map-send-fails?]}]
+  [units budget-ms & {:keys [map-send-fails? receive-fails-at]}]
   (let [clock-ns (atom 0)
+        asked (atom {})
         inboxes (atom {})
         timeouts (atom [])
         sent (atom [])
@@ -275,15 +276,17 @@
                     (if (= hello/CMD_SCAN_REQUEST (aget data 0))
                       (doseq [[n {:keys [address scan-at]}] (map-indexed vector units), at scan-at]
                         (post! socket (ms at) address (w2d-scan-reply (inc n))))
-                      (let [{:keys [address map-after services]} (first (filter #(= host (:address %)) units))]
+                      (let [{:keys [address map-after services lost-requests]} (first (filter #(= host (:address %)) units))]
                         (when map-send-fails? (throw (java.net.SocketException. "No route to host")))
-                        (when map-after
+                        (when (and map-after (< (or lost-requests 0) (get (swap! asked update host (fnil inc 0)) host)))
                           (post! socket (+ @clock-ns (ms map-after)) address (service-map-reply 24 [] services))))))
                   hello/receive-packet
                   (fn [socket _ timeout-ms]
                     (swap! timeouts conj timeout-ms)
                     (let [{:keys [at] :as packet} (first (sort-by :at (get @inboxes socket)))
                           until (+ @clock-ns (ms timeout-ms))]
+                      (when (and receive-fails-at (<= (ms receive-fails-at) (or at until)))
+                        (throw (java.net.SocketException. "Network is down")))
                       (if (and at (<= at until))
                         (do (swap! inboxes update socket (fn [ps] (filterv #(not (identical? packet %)) ps)))
                             (swap! clock-ns max at)
@@ -328,6 +331,38 @@
   (is (= [["10.0.0.5" []] ["10.0.0.6" []]]
          (:found (w2d-scan [{:address "10.0.0.5" :scan-at [5]} {:address "10.0.0.6" :scan-at [6]}] 2800
                            :map-send-fails? true)))))
+
+(deftest a-receive-error-keeps-the-units-already-found-test
+  (is (= [["10.0.0.5" [1]] ["10.0.0.6" []]]
+         (:found (w2d-scan [{:address "10.0.0.5" :scan-at [5] :map-after 5 :services w2d-one-output}
+                            {:address "10.0.0.6" :scan-at [20]}
+                            {:address "10.0.0.7" :scan-at [900]}]
+                           2800 :receive-fails-at 500))))
+  (is (thrown-with-msg? java.net.SocketException #"Network is down"
+                        (w2d-scan [{:address "10.0.0.5" :scan-at [900]}] 2800 :receive-fails-at 500))
+      "with none found the scan says why, not that there are no units"))
+
+(deftest a-unit-that-answers-again-without-a-map-is-asked-again-test
+  (let [{:keys [found sent]} (w2d-scan [{:address "10.0.0.5" :scan-at [5 30 60] :map-after 5 :lost-requests 1
+                                         :services [[1 0x80 1 0 "Left"] [2 0x80 0 0 "Right"]]}]
+                                       2800)]
+    (is (= [["10.0.0.5" [1 2]]] found))
+    (is (= [["255.255.255.255" 7255 0x10] ["10.0.0.5" 7255 0x12] ["10.0.0.5" 7255 0x12]] sent)
+        "again at its second answer, not at its third: the map had come")))
+
+(deftest the-largest-service-map-is-read-test
+  (with-open [unit (java.net.DatagramSocket. 0 (java.net.InetAddress/getLoopbackAddress))]
+    (.setSoTimeout unit 5000)
+    (let [entries (fn [service-type] (for [n (range 1 256)] [n service-type 0 0 (str "Out " n)]))
+          ^bytes service-map (service-map-reply 24 (entries 0) (entries 0x80))
+          answer! (fn [^bytes reply]
+                    (let [request (java.net.DatagramPacket. (byte-array 64) 64)]
+                      (.receive unit request)
+                      (.send unit (java.net.DatagramPacket. reply (alength reply) (.getSocketAddress request)))))
+          answering (future (.setSendBufferSize unit 65535) (answer! valid-scan-response) (answer! service-map))]
+      (is (= 12248 (alength service-map)) "255 relays and 255 services, the most its one-octet counts hold (Hello §4.2.2)")
+      (is (= (range 1 256) (map :service-id (:outputs (hello/check-unit "127.0.0.1" (.getLocalPort unit) 2000)))))
+      @answering)))
 
 (deftest scan-finds-units-over-loopback-test
   (let [left (dac/start! {:name "Left"})
