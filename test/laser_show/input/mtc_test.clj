@@ -93,14 +93,19 @@
               (mtc/step-full-frame [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 5 0 0 0xF7] located-ns))
         at (fn [decoder after-ms] (select-keys (timecode-hub/position decoder (+ located-ns (* after-ms ms)) {:freewheel-ms 5000.0})
                                                [:state :seconds]))]
-    (testing "80 ms after the last quarter-frame: stopped at the locate, for as long as nothing plays"
-      (doseq [after-ms [0 10 240 6000]]
-        (is (= {:state :stopped :seconds 3900.0} (at d after-ms)) (str after-ms " ms"))))
-    (testing "seven quarter-frames from there aren't a time yet; the eighth runs"
+    (testing "80 ms after the last quarter-frame: the located time and never past it, stopped 100 ms after that quarter-frame, with no freewheel"
+      (doseq [[after-ms state] [[0 :running] [10 :running] [19 :running] [20 :stopped] [240 :stopped] [6000 :stopped]]]
+        (is (= {:state state :seconds 3900.0} (at d after-ms)) (str after-ms " ms"))))
+    (testing "played from there 300 ms later: the time runs from the first quarter-frame, not from the locate"
       (let [bytes (qf-bytes {:h 1 :m 5 :s 0 :f 0} fps)
-            from (+ located-ns (* 20 ms))]
-        (is (= {:state :stopped :seconds 3900.0} (at (feed d (take 7 bytes) fps from) 90)))
-        (is (= :running (:state (at (feed d bytes fps from) 90))))))))
+            from (+ located-ns (* 300 ms))
+            close? (fn [expected {:keys [state seconds]}] (and (= :running state) (< (Math/abs (- (double expected) (double seconds))) 1e-6)))]
+        (is (close? 3900.005 (at (feed d (take 1 bytes) fps from) 305)))
+        (is (close? 3900.065 (at (feed d (take 7 bytes) fps from) 365)))
+        (is (close? 3900.075 (at (feed d bytes fps from) 375)))))
+    (testing "a second locate before anything plays moves it again"
+      (is (= {:state :stopped :seconds 3601.0}
+             (at (mtc/step-full-frame d [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 0 1 0 0xF7] (+ located-ns (* 50 ms))) 60))))))
 
 (deftest incomplete-sequence-reports-nothing-test
   (let [bytes (qf-bytes {:h 1 :m 0 :s 5 :f 12} 25)]

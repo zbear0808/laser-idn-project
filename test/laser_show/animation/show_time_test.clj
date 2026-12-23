@@ -778,7 +778,29 @@
         (is (close? 11.10 (chase-beats ra)))
         (is (= :running (:state (mtc-at back 160))))
         (is (close? 4.14 (chase-beats rb)) "3,602.07 s")
-        (is (= (chase-id ra (tg/ck 0 0)) (chase-id rb (tg/ck 0 0))))))))
+        (is (= (chase-id ra (tg/ck 0 0)) (chase-id rb (tg/ck 0 0))))))
+    (testing "through that jump, at every tick: one episode, lit; one a press stopped stays stopped"
+      (let [k (tg/ck 0 0)
+            locate [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 0 2 0 0xF7]
+            pieces (mtc-test/qf-bytes {:h 1 :m 0 :s 2 :f 0} 25)
+            jumping (fn [ms-now]
+                      (let [heard (count (filter #(<= (+ 90 (* 10 %)) ms-now) (range 8)))]
+                        (cond-> qf-decoder
+                          (<= 80 ms-now) (mtc/step-full-frame locate (* 80 ms))
+                          (pos? heard) (mtc-test/feed (take heard pieces) 25 (* 90 ms)))))
+            ticks (range 70 200 4)
+            through (fn [rt] (rest (reductions (fn [rt t] (:runtime (step rt (double t) (mtc-at (jumping t) t)))) rt ticks)))
+            lit (through (:runtime start))
+            episode (chase-id (first lit) k)
+            jumped (map chase-beats (drop-while #(> (chase-beats %) 10.0) lit))]
+        (is (some? episode))
+        (is (= #{episode} (set (map #(chase-id % k) lit))))
+        (is (every? some? (map chase-beats lit)))
+        (is (<= 28 (count jumped)))
+        (is (apply <= jumped) "it never steps back after the jump")
+        (is (every? #(<= 4.0 % 4.3) jumped))
+        (state/swap-state! assoc-in [:playback :chase-stopped k] episode)
+        (is (= #{{}} (set (map drawn (through (first lit))))))))))
 
 (deftest non-chasing-cues-ignore-mtc-test
   (init! {} {tl (timeline {:timeline/length 100.0})})

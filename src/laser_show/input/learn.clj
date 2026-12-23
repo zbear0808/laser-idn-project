@@ -38,20 +38,15 @@
   [gate ms]
   (deref gate ms ::timeout))
 
-(defn- fader-press?
-  [{:keys [source value velocity]}]
-  (let [level (or velocity value)]
-    (and (= :osc source) (some? level) (< 0.0 (double level) 1.0))))
-
 (defn takes?
   "Whether a role's or pad's learn attempt takes event: :observe anything
-   from its :source, :press a note on or a button press, never a CC or an OSC
-   value between 0 and 1 (a fader's). A fader's learn goes by fader-step."
+   from its :source, :press a note on or a button press, never a CC, nor one
+   from an OSC fader (:fader?, input.osc/step). A fader's learn goes by fader-step."
   [{:keys [capture source]} event]
   (case capture
     :observe (= source (:source event))
     :press (and (or (input-events/note-on? event) (input-events/trigger? event))
-                (not (fader-press? event)))
+                (not (:fader? event)))
     false))
 
 (defn fader-step
