@@ -12,3 +12,33 @@ Branch `output-lifecycle-fixes/engine`, from origin/master 0724864a.
   - Green 4 runs out of 4 on today's code.
 - **The replays, all, `clj -M:mac-arm:test:fv-replay`:** exit 0, each red as its row says. `fv1` closed 1 ms *before* the deadline this run (the plan's scratch run: 3 ms after), so the join didn't give up and C-13 fires; that window is within jitter, as the plan says for A2's test. `fv2`: one `[]`, no violation. `fv3`, `fv4`: C-3 `:send`. `fv5`: C-3 `:status`. `fv6`, `fv6-send`: C-8 `:status`. `fv7`: `running? [true]` after `drain!` returned; `fv7-late`: `[true]` 1.5 s later, 8 sends. `fv8`, `fv9`, `fv12`: C-13. `fv10`: no recorder violation, "C-13 as written: closed after a lit frame with no []". `fv11`: C-3 `:session-info`. `h1`: none.
 - **Left alone.** `replays/fv1.clj:26`'s unused `cutoff` binding (a kondo warning on the replays dir, there before this phase).
+
+## Phase A1 (facce236, 4f95ac73), the lane's last phase
+
+The owner dropped A2, B, C and F on 2026-12-23, so A1 is where this lane stops.
+
+- **The recorder (facce236).** `no-dark-tail?` lost its `send-threw?` exemption. No `:dark-threw?` replaced it: a `[]` that threw is the last frame anyway, and `last-lit?` is false after it, so the exemption needs no flag. Red first: `c-13-dark-tail-before-close-test`'s new row "a lit send threw last" gave `[]` and not `[[:c-13 :close]]`. Its `:c-13` docstring ran to four lines, which `comments-test` refuses; 4f95ac73 cuts it to three.
+- **The engine (4f95ac73).**
+  - `new-loop-state` has `:sent?` and `:dead`; `:last-threw` and `:reopen` are gone. `sent?` is set just before each `send-provided!`, in both loops.
+  - `recover!`: a `{:reopen? true}` from `e` or `e2` goes to the new private `take-dead-session!`, running or not; the recovery `[]` goes only `(when @running? …)` after `await-gap!`.
+  - `end-loop!` returns `:taken`/`:lost`, or sends the tail when `sent?`. The tail's first `[]` is at `last-sent + interval/2`, or now; `send-dark-tail!` takes that start (`first-at`) and computes nothing from `last-sent`.
+  - `drop-session!` takes the `dead` value and closes only `:taken`.
+- **The tests** (`streaming-engine-stop-test`, red on the old engine, 16 failures, then green): `a-send-that-throws-after-stop-gets-the-tail-test`, `a-first-send-that-throws-after-stop-gets-the-tail-test`, `a-ready-that-throws-after-stop-gets-the-tail-test` (`:ready?` throws once), `a-buffer-state-that-throws-after-stop-gets-the-tail-test`, `a-slow-on-error-past-the-close-sends-no-recovery-test` (`STOP_JOIN_MS` 300, `:on-error` 800 ms), `a-reopen-throw-takes-the-session-at-once-test`. The first-send test is the path TLC prints for `DarkAfterSendThrew` once `LoopEnds` reads `sent?`.
+- **The model.**
+  - `loopSent` is the code's `sent?`, set in `SendSeesRunning` and `SendSkipped`. The ghost `sent[s]` keeps its own meaning: any send, the recovery `[]` included, so it isn't renamed to the contract's "`LoopEnds` reads `sent`". `lastSent` goes (nothing reads it), and `lastThrew` becomes the ghost `threw`, which only `tailFate` reads.
+  - The reopen take is its own action, `TakeSession`, after the throw's return. The CAS is a shared write that a close or a status read can come between.
+  - Steady gains `take` and `recoverySend`. The Time paragraph in SKILL.md isn't edited: its general rule covers both, and it shares a line with the runtime lane's text.
+- **TLC** (on a loaded machine, 11.2 M states, 396 s): every row as recorded in 4f95ac73's SKILL.md, which has the before and after of each moved cell.
+  - Shown to fail, uncommitted and restored: `NoLoopCallAfterClose` breaks in 17 steps (586be7bf) without `recover!`'s second `@running?`, and `CloseAtMostOnce` breaks in 17 (9c8180b0) with `drop-session!` closing a `:lost` session.
+  - The sync stays at 411be0e9 for the integrator to move.
+- **The walk.** Both new faults are kept: `:slow-on-error {:id :ms (pick [300 1100 1500])}` (2 %, taken from `:block-close`), which wraps `:on-error`, and `:block-buffer-state`'s `:then (pick [nil :plain :reopen])`. They reach FV3 and FV12, both fixed in A1, and the default seeds 1–10 are green. Seeds 1, 5 and 8 take `:slow-on-error`; seeds 4 and 10 take `:block-buffer-state` with a `:then`. No added fault reaches a dropped finding: the walk's recording drivers have no `:ready?` and no `:status`. So nothing that A2's and B's §1 asked for is in the walk: projector `:d`, `:send-until-deadline`, `:ready-no`, `:ready-block`, `:slow-status`, and `:session-info` on `:c`.
+- **The replays** (`clj -M:mac-arm:test:fv-replay`, exit 0):
+  - Fixed: `fv3`, `fv10` and `fv12` print no violation. `fv10` also prints "C-13 as written: kept".
+  - `fv6` and `fv6-send` print no violation too: the take empties `:session` before the held `drop-session!`. The model's FV6 path, a `:status` that read the session before the throw, is still there, and the owner accepted it.
+  - Still red as their rows say: `fv1`, `fv4`, `fv5`, `fv8`, `fv11`, `fv7`/`fv7-late` (the runtime lane), and `fv9`. `fv9` is the every-call form, whose tail `:ready?` throws too.
+  - The docstrings of `fv3`, `fv6`, `fv9`, `fv10` and `fv12` say so.
+- **The docs.**
+  - `docs/OUTPUT_DRIVERS.md` gains C-13's "after a … that threw, too", the error row's "the dark tail is that `[]`", and §1.8's "the streaming thread closes the dead session itself (unless the stop's close took it first)".
+  - C-8 gains only "The app takes the session off the projector at the throw". The contract's "so no `:status` starts on it after it either" is left out: it was B's promise, and B is dropped.
+  - `docs/FORMAL_VERIFICATION.md`'s output-lifecycle section is left for Phase E.
+- **Mistake.** A one-off `clj -A:mac-arm:test -M -e …`, meant to print the walk's steps, ran the unit runner instead. Its 280 s timeout killed it partway; the seeds' steps were then worked out in Python.

@@ -1,6 +1,6 @@
 # Output lifecycle fixes: the model-checked findings FV1, FV3–FV12
 
-**Status:** In progress (2026-12-23; every question answered; Phase 0 done in 1b254d2d on `output-lifecycle-fixes/engine`, as built in `as-built-engine.md`; A1 next)   **Last verified against:** 853fac6b
+**Status:** In progress (2026-12-23): Phase 0 (1b254d2d) and A1 (facce236, 4f95ac73) done on `output-lifecycle-fixes/engine`, as built in `as-built-engine.md`; **A2, B, C and F dropped by the owner on 2026-12-23**; D in its lane; E the integrator's   **Last verified against:** 853fac6b
 **Depends on:** none   **Supersedes:** none   **Related findings:** verify-output-lifecycle FV1, FV3, FV4, FV5, FV6, FV7, FV8, FV9, FV10, FV11, FV12; 2026-12-13-real-peers F1; 2026-12-16-walk-races §3
 
 ## Start here
@@ -15,7 +15,9 @@ This plan replaces the "fix plans" item of `plans/2026-12-15-formal-verification
 
 **Q1–Q4 answered (the owner, 2026-12-23: "All star"):** Q1 A (one decision under the lock), Q2 A (one `[]` at the end without asking), Q3 A (the status handshake), Q4 A (register and start in one step).
 
-**Next is** Phase A1. Phase 0 is done (1b254d2d: the replays' drift fixed, the two pins in `streaming-engine-stop-test`; the sync was already 411be0e9). Phases 0 → A1 → A2 → B → C are one agent on one branch, `output-lifecycle-fixes/engine`, in place of the per-phase branches below (one function family and one state shape, `streaming_engine.clj`); Phase D is a second lane (`output_runtime.clj`), in parallel; Phase E is the integrator's.
+**Dropped (the owner, 2026-12-23): A2, B, C and F.** A DAC goes dark by itself when packets stop, so the rare stop, close and quit orderings left are accepted as known and not worth the code. FV4 and FV8 need a device-paced driver, and no built-in driver or current add-on (ILDAWave, Pangolin FB3 and FB4) has `:ready?`. FV5, FV6 and F's hung `:status`: both add-ons' `:status` reads only the session's memory, no device handle (ILDAWave `src/ildawave/ilw/driver.clj:303`, the session's atoms and the pacer's estimate, which `pacing/buffer-state` updates with a `swap!` on its own atom; Pangolin `fb3/driver.clj:571` and `fb4/driver.clj:712` (its `report`, over `fb4/driver.clj:588` and `fb4/tcp.clj:471`), atoms, an `AtomicLong` and `pacing/estimate`, which writes nothing). FV1 is a 2 ms window before the stop's deadline. FV11 is a `:session-info` that comes just after a close. The skill's invariant table says "accepted" on each of their rows, so nobody plans them again. §1.3–§1.6, §4's A2, B and C items, §8.2's A2, B and C tests and the contract's §2, §3 and its A2, B and C rows are kept as the record of what was weighed, not as work to do.
+
+**Next is** Phase E, for what is left: Phase 0 and A1 on `output-lifecycle-fixes/engine`, D in its lane (`output_runtime.clj`), then the integrator's gate (§8.4, without the A2 and B items). Phases 0 and A1 were one agent on one branch, in place of the per-phase branches below.
 
 | Phase | Findings | Size | Branch | Changes |
 |---|---|---|---|---|
