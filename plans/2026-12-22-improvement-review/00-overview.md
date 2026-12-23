@@ -1,6 +1,6 @@
 # Improvement review 2026-12-22: overview
 
-**Status:** Review (2026-12-22)   **Last verified against:** `853fac6b`
+**Status:** In progress (2026-12-23)   **Last verified against:** `853fac6b`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-03-improvement-review/00-overview.md` (every finding reconciled in § 5 of the area files)
 
 Six read-only reviews ran in parallel, one per area. Four fresh reviewers then tried to refute the High findings. Findings are cited as `NN #n` and proposals by their area's label (`04 M1`). Nothing was tested on hardware, and no speed was measured on a quiet machine.
@@ -10,7 +10,8 @@ Six read-only reviews ran in parallel, one per area. Four fresh reviewers then t
 - **The app is in good shape.** The safety stage has no new hole, both formal models still match the code, the IDN path is sound, and nothing from 2026-12-03 regressed.
 - **Two High findings hold,** both about the Master dimmer or the cell it sits in: a double-click on a filled cell does the click first (01 #1), and the Master doesn't dim some effects added after it (03 #1).
 - **Four others were real but overstated,** and are now Med: presses waiting on Save (02 #1), a buffered DAC overfilled (04 #1), an OSC fader flashing a cue (05 #1), and the trailer check (06 #1).
-- **Next is** Phase 1a, which needs no decision, and the owner's answers in § 5.
+- **The owner answered on 2026-12-23:** "You can work on everything with your recommendations. Except for #13". So every D in § 5 is its ★, D10 to D12 (safety) included. D13 is open: 2.1 keeps its place in Phase 2 until it's answered.
+- **Next is** wave 1, five lanes: [brief-wave1.md](brief-wave1.md). Then 1.9, 1.17, 0.4, 0.5 and Phase 2.
 
 ## 1. The six reviews
 
@@ -136,6 +137,8 @@ Effort is S, M or L. "Needs" names a decision in § 5.
 A and C both edit `events/handlers/input.clj` (1.9 and 1.8), and 1.7 edits `services/show_clock.clj`: A does 1.9 after C merges.
 
 ## 5. Questions for the owner
+
+**Answered 2026-12-23: all ★, except D13, which is open.**
 
 Already answered, so not asked: **the Master runs last.** `plans/2026-12-02-performance-recording/00-overview.md:302` records "Yes (2026-12-04)". It doesn't name who answered, so say so if it wasn't you.
 
