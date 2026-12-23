@@ -70,6 +70,7 @@ In this worktree's `debug-output/` (gitignored), made by `sheets.clj` there:
 - **A track's own effects and a show's Reroutes** still count real seconds since the show was started or restarted. A tempo change never moved them, and a seek or wrap still doesn't. Left alone: D4 is about clips.
 - A show that follows timecode or a CDJ without a locked tempo still jumps when the global tempo changes: its beats jump too.
 - `:tempos` grows by one entry a tempo change, until a seek, restart, wrap or the end. Reading it is a binary search.
+- Left as they are (`review-wave2-r1-clips.md`): a loop switched on behind a paused playhead after a tempo change moves the clip's ms when it resumes; a recorded press still ringing over a loop wrap changes age there; a hand-edited lock of 1e-310 BPM leaves NaN ms until a seek.
 - Nothing here needs hardware.
 
 ## Follow-up: RECORD_FUZZ_SEED=1 (2026-12-23)
