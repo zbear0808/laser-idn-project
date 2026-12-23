@@ -1,6 +1,7 @@
 (ns replays.fv9
-  "FV9 (DarkAfterReadyThrew, P1): a loop :ready? under way at Stop throws
-   after the CAS; last-threw skips the tail, and the close follows a lit frame."
+  "FV9 (DarkAfterReadyThrew, P1), the every-call form: a loop :ready? under
+   way at Stop throws after the CAS and on every call after it, the tail's
+   too, so no [] goes before the close (accepted, not planned)."
   (:require [laser-show.backend.streaming-engine :as se]
             [laser-show.output.recording-driver :as rd]
             [replays.support :as r]))
@@ -23,5 +24,5 @@
       (r/log t0 "12-13. StopSetsDeadline, StopClearsRunning")
       (r/release! h)
       (.join stopper 3000)
-      (r/log t0 "14-18. LoopReadyThrows, LoopEnds (last-threw: no tail), JoinEnds, CloseClearsSession, DriverClose")
+      (r/log t0 "14-18. LoopReadyThrows, LoopEnds, DarkReady throws (no []), JoinEnds, CloseClearsSession, DriverClose")
       (r/report t0 rec e))))

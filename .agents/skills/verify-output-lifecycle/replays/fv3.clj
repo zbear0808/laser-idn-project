@@ -1,9 +1,8 @@
 (ns replays.fv3
-  "FV3 (NoLoopCallAfterClose, P2a): a loop :ready? throws, and its :on-error
-   runs past Stop's deadline; the join runs out, the session is closed, and
-   recover! then sends its [] to the closed session. The lit path FV3 first
-   named (a frame built before Stop, sent after the close) is closed by
-   send-provided!'s @running? before the send."
+  "FV3 (NoLoopCallAfterClose, P2a), fixed: a loop :ready? throws, and its
+   :on-error runs past Stop's deadline; the join runs out and the session is
+   closed. recover! sent its [] to the closed session until it read
+   @running? before it; streaming-engine-stop-test pins the fix."
   (:require [laser-show.backend.streaming-engine :as se]
             [laser-show.output.recording-driver :as rd]
             [replays.support :as r]))

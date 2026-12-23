@@ -1,7 +1,7 @@
 (ns replays.fv10
-  "FV10 (DarkAfterSendThrew, P1 by C-13's text): a loop send under way at
-   Stop throws after the CAS; last-threw skips the tail. C-13 exempts only a
-   tail send that throws; the recording driver's send-threw? exempts any."
+  "FV10 (DarkAfterSendThrew, P1 by C-13's text), fixed: a loop send under
+   way at Stop throws after the CAS, and the tail still goes; it was skipped,
+   which the recording driver didn't report. streaming-engine-stop-test pins it."
   (:require [laser-show.backend.streaming-engine :as se]
             [laser-show.output.recording-driver :as rd]
             [replays.support :as r]))
@@ -33,6 +33,6 @@
       (r/log t0 "7-8. StopSetsDeadline, StopClearsRunning")
       (r/release! h)
       (.join stopper 3000)
-      (r/log t0 "9-13. SendThrows, LoopEnds (last-threw: no tail), JoinEnds, CloseClearsSession, DriverClose")
+      (r/log t0 "9-13. SendThrows, LoopEnds, the tail, JoinEnds, CloseClearsSession, DriverClose")
       (r/report t0 rec e)
       (r/log t0 (c13-text rec)))))
