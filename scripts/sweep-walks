@@ -8,12 +8,13 @@ usage: scripts/sweep-walks PART [--seeds N] [--list]
        scripts/sweep-walks --parts
   Runs every test namespace of PART that has a seeded walk, each walk at seeds 1 to N
   (default 200). A walk is found by its (walk/seeds "AREA" ...) or its
-  (System/getenv "AREA_SEEDS"), so a new one needs no edit here: it runs in the part
+  (System/getenv "AREA_SEEDS"), on one line or more, so a new one needs no edit here: it runs in the part
   its path falls in, below, or in rest. A failure prints its seed; AREA_SEED=<seed>
   runs that one again.
   --list    print each namespace and its areas instead
   --parts   print the parts
-Exit: the tests' own, or 2 for an error.
+Exit: the tests' own, or 2 for an error: a part with no walks, or a walk whose area
+isn't written out.
 USAGE
 }
 
@@ -50,15 +51,27 @@ case $(uname -s)-$(uname -m) in
   *) platform=win ;;
 esac
 
+areas_in() { # file
+  tr '\n' ' ' < "$1" \
+    | grep -oE '\(([a-z.-]+/)?seeds[[:space:]]+"[A-Z0-9_]+"|getenv[[:space:]]+"[A-Z0-9_]+_SEEDS"' \
+    | sed -E 's/^[^"]*"//; s/(_SEEDS)?"$//' | sort -u
+}
+
 run=() vars=()
 while IFS= read -r file; do
   [ "$(part_of "$file")" = "$part" ] || continue
-  areas=$(grep -oE '\(walk/seeds "[A-Z0-9_]+"|getenv "[A-Z0-9_]+_SEEDS"' "$file" | sed -E 's/^[^"]*"//; s/(_SEEDS)?"$//' | sort -u)
+  areas=$(areas_in "$file") || true
+  if [ -z "$areas" ]; then
+    ! grep -qE 'walk/seeds|_SEEDS"' "$file" || { echo "sweep-walks: can't read the area of a walk in $file" >&2; exit 2; }
+    continue
+  fi
   ns=$(sed -E 's|^test/||; s|\.clj$||; s|/|.|g; s|_|-|g' <<< "$file")
-  if [ -n "$list" ]; then echo "$ns ${areas//$'\n'/ }"; continue; fi
   run+=(-n "$ns")
+  if [ -n "$list" ]; then echo "$ns ${areas//$'\n'/ }"; continue; fi
   # A seed left in the shell would win over the sweep.
   for a in $areas; do unset "${a}_SEED"; vars+=("${a}_SEEDS=$seeds"); done
-done < <(grep -rlE '\(walk/seeds |getenv "[A-Z0-9_]+_SEEDS"' test/laser_show --include='*_test.clj' | sort)
+done < <(grep -rlE 'seeds|_SEEDS"' test/laser_show --include='*_test.clj' | sort)
+# With no -n the runner would run the whole unit suite.
+[ ${#run[@]} -gt 0 ] || { echo "sweep-walks: no walk in $part" >&2; exit 2; }
 [ -z "$list" ] || exit 0
 exec env "${vars[@]}" clojure "-M:$platform:test" "${run[@]}"
