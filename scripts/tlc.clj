@@ -3,7 +3,7 @@
   same-named .cfg, tells each trace in the step table's words, compares each result with its
   Recorded cell and lists covered files changed since the sync commit; exit 0 all held, 1
   known breaks only, 3 a result not as recorded, 2 a tool error. clj -M:tlc --jar prints the
-  jar, and --stale warns of every model behind its code. The record it reads, and the codes: the create-formal-verification-skill skill."
+  jar. The record it reads, and the codes: the create-formal-verification-skill skill."
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as sh]
             [clojure.string :as str])
