@@ -32,7 +32,7 @@
   "How far apart the opens of projectors started by one sync are: the k-th
    opens k times this after the sync, so a rig's opens and first frames
    don't all compete for the CPU at once."
-  100)
+  50)
 
 (def status-path [:backend :streaming :status])
 
