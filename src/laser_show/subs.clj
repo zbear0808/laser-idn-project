@@ -15,6 +15,7 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.rig :as rig]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
@@ -504,10 +505,17 @@
   [context dialog-id]
   (dissoc (get (fx/sub-val context ex/dialogs) dialog-id) :open?))
 
+(def ^:private max-preview-side
+  8)
+
 (defn preview-grid-layout
-  "[cols rows]."
+  "The preview's [cols rows], the default when what is stored isn't two whole numbers in
+   1 to 8."
   [context]
-  (get-in (fx/sub-val context :config) [:preview :grid-layout]))
+  (let [stored (get-in (fx/sub-val context :config) [:preview :grid-layout])]
+    (if (and (vector? stored) (= 2 (count stored)) (every? #(and (int? %) (<= 1 (long %) (long max-preview-side))) stored))
+      stored
+      (get-in domains/config-initial [:preview :grid-layout]))))
 
 (defn- preview-grid-cells
   [context]
