@@ -71,3 +71,18 @@ In this worktree's `debug-output/` (gitignored), made by `sheets.clj` there:
 - A show that follows timecode or a CDJ without a locked tempo still jumps when the global tempo changes: its beats jump too.
 - `:tempos` grows by one entry a tempo change, until a seek, restart, wrap or the end. Reading it is a binary search.
 - Nothing here needs hardware.
+
+## Follow-up: RECORD_FUZZ_SEED=1 (2026-12-23)
+**The walk's ledger was wrong, not the recorder.** The shrunk case: Record resumes the show at beat 0, a tap, 26 ticks at 120 BPM, a second tap, then FLASH stamped 300 ms back, which the recorder cuts to 250 ms before the next tick.
+
+| | |
+|---|---|
+| The two taps are 26 × 16.667 = 433.33 ms apart | 60,000 / 433.33 = 138.46 BPM from now on |
+| The show's beat at the press | 433.33 × 120 / 60,000 = 0.86667 |
+| How far back it lands | 250 − 16.667 = 233.33 ms, all of it played at 120 |
+| Recorder | 0.86667 − 233.33 × 120 / 60,000 = **0.4000** |
+| Old ledger | 0.86667 − 233.33 × 138.46 / 60,000 = **0.3282** |
+
+- The recorder keeps the rate each stretch played at (its anchors), so the press lands on the beat that was playing. The ledger took the tempo the tap had just set back over time already played.
+- Fix, test only: the walk keeps the last 20 ticks' tempos and adds up what each played (`played-back`), without reading the recorder's anchors. The tolerance is still 0.05 beats. The shrunk steps are a test of their own, `a-press-dated-back-past-a-tap-is-on-the-beat-that-was-playing-test`.
+- Red before on seed 1 (the shrunk case and the full walk, step 438). Green after: seed 1, the default seeds, and `RECORD_FUZZ_SEEDS=30` (54 presses checked against the ledger); nothing else turned up. kondo on `src test`: 0 warnings.
