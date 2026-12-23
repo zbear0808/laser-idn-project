@@ -457,6 +457,35 @@
         (doseq [t [t1 t2]]
           (is (not (identical? (get-in t [[0 0] :auto/left]) (get-in t [[0 0] :auto/right])))))))))
 
+(deftest equal-items-of-a-cached-preset-each-draw-test
+  (let [item (fn [id preset-id params target]
+               {:id id :type :preset :preset-id preset-id :enabled? true :effects [] :params params :target target})
+        routing (rig/routing (rig/routing-inputs {:projectors {:p1 {:name "Laser A" :host "10.0.0.1" :zone-groups []}}}))
+        composed (fn [zone-frames] (:frame (frame-service/laser-frame [{:cell [0 0] :zone-frames zone-frames}] routing :p1)))
+        objects (fn [fs] (count (reduce (fn [acc f] (if (some #(identical? f %) acc) acc (conj acc f))) [] fs)))
+        copied (fn [zone-frames] (update-vals zone-frames (comp frame/from-vectors frame/->vectors)))]
+    (doseq [[preset-id params] [[:text {:text "HI"}]
+                                [:ilda {:file (ilda-support/load-fixture! "GHOST.ild") :playback :loop :timing :fps :fps 30.0}]]]
+      (testing (str preset-id ", one to everyone and one to the left half")
+        (let [cues {[0 0] {:items [(item :a preset-id params :all) (item :b preset-id params :auto/left)]}
+                    [1 0] {:items [(item :c preset-id params :auto/left)]}}
+              [t1 m1] (memo-tick cues nil)
+              [t2 m2] (memo-tick cues m1)
+              frames-of (fn [t] [(get-in t [[0 0] :all]) (get-in t [[0 0] :auto/left]) (get-in t [[1 0] :auto/left])])]
+          (doseq [t [t1 t2]
+                  :let [[a b c :as fs] (frames-of t)]]
+            (is (= a b c) "the same picture")
+            (is (= 3 (objects fs)) "three frame objects")
+            (is (= (composed (copied (get t [0 0]))) (composed (get t [0 0]))) "the laser draws both"))
+          (is (every? true? (map identical? (frames-of t1) (frames-of t2))) "each slot keeps its own")
+          (is (= 2 (count m1) (count m2)) "only the second and third are kept"))))
+    (testing "one item id twice in one cue"
+      (let [twice {:items [(item :a :text {:text "HI"} :all) (item :a :text {:text "HI"} :auto/left) (item :a :text {:text "HI"} :auto/right)]}
+            [t1 m1] (memo-tick {[0 0] twice} nil)
+            [t2] (memo-tick {[0 0] twice} m1)]
+        (doseq [t [t1 t2]]
+          (is (= 3 (objects (vals (get t [0 0]))))))))))
+
 (deftest frame-keys-are-normal-targets-test
   (let [item (fn [id zone] {:id id :type :preset :preset-id :square :enabled? true :effects [] :target zone})
         render #(frame-service/generate-frames-by-zone {:items %} test-timing-ctx)]

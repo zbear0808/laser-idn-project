@@ -162,6 +162,13 @@
     (is (frame/frame? (frame/take f 2)))
     (is (identical? [] (frame/take [] 3)) "[] has no point to take")))
 
+(deftest twin-is-another-frame-over-the-same-points-test
+  (let [f (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0] [0.3 0.4 0.0 0.0 0.0]])
+        t (frame/twin f)]
+    (is (= f t))
+    (is (not (identical? f t)))
+    (is (identical? [] (frame/twin [])) "[] has no points to tell apart")))
+
 (deftest of-doubles-and-from-vectors-test
   (is (= [] (frame/of-doubles (double-array 10) 0)))
   (is (= [[1.0 2.0 3.0 4.0 5.0]] (frame/->vectors (frame/of-doubles (double-array [1 2 3 4 5 6 7 8 9 10]) 1))))
