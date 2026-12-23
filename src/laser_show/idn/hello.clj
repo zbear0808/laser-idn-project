@@ -369,6 +369,7 @@
                 services (some-> (await-reply socket address CMD_SERVICE_MAP_RESPONSE (+ (System/nanoTime) wait-ns))
                                  :data parse-service-map-response :services filter-laser-services)]
             {:state :answering :address ip :unit-name (:host-name info) :unit-id (:unit-id info)
+             :status (:status info)
              :outputs (mapv #(select-keys % [:service-id :name]) services)})
           {:state :silent :address ip})))
     (catch Exception e

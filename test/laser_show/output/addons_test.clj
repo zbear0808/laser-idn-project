@@ -142,10 +142,14 @@
              [(sample-descriptor {:id :sample}) "Bad laser-show-addon.edn in sample.jar: :id must be a qualified keyword"]
              [(sample-descriptor {:drivers []}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:drivers '[driver]}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
-             [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]]]
+             [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]
+             [(sample-descriptor {:name 'Acme}) "Bad laser-show-addon.edn in sample.jar: :name must be text, such as \"Acme DAC\""]
+             [(sample-descriptor {:version 1.2}) "Bad laser-show-addon.edn in sample.jar: :version must be text, such as \"1.2\""]]]
       (let [dir (temp-dir!)
-            built (jar/build! dir "sample" :descriptor descriptor)]
-        (is (= error (:error (first (load! dir)))) descriptor)
+            built (jar/build! dir "sample" :descriptor descriptor)
+            status (first (load! dir))]
+        (is (= error (:error status)) descriptor)
+        (is (string? (driver/addon-title status "sample.jar")) "Settings can still title its row")
         (is (not (loaded? built "sample.driver")))))))
 
 (deftest unreadable-jar-fails-test
@@ -595,10 +599,12 @@
           dir (temp-dir!)
           notes (io/file staging "notes.txt")
           no-descriptor (jar/build! staging "sample" :file-name "empty.jar" :without ["laser-show-addon.edn"])
-          bundles-clojure (jar/build! staging "bundles-clojure")]
+          bundles-clojure (jar/build! staging "bundles-clojure")
+          bad-version (jar/build! staging "sample" :file-name "acme.jar" :descriptor (sample-descriptor {:version 1.2}))]
       (spit notes "x")
       (doseq [[src message] [[notes "notes.txt is not a .jar file"]
                              [(:file no-descriptor) "No laser-show-addon.edn in empty.jar"]
+                             [(:file bad-version) "Bad laser-show-addon.edn in acme.jar: :version must be text, such as \"1.2\""]
                              [(:file bundles-clojure)
                               "bundles-clojure.jar bundles Clojure; build it with Clojure as a provided dependency"]]]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo (re-pattern (java.util.regex.Pattern/quote message))
