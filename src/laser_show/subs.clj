@@ -345,6 +345,11 @@
   (boolean (some (fn [[col row]] (fx/sub-ctx context effect-cell-holds-an-effect? col row))
                  (fx/sub-ctx context effect-cells))))
 
+(defn effect-cell-holds-master?
+  "Does the effects cell at [col row] hold a Master (vibes.faders/holds-master?)?"
+  [context col row]
+  (faders/holds-master? {:items (fx/sub-ctx context effect-cell-items col row)}))
+
 (defn effect-cell-display-data
   "The effects cell [col row] as it draws: {:col :row :name :effect-count
    :first-effect-id :effect-ids :active? :selected? :has-effects? :has-content?
