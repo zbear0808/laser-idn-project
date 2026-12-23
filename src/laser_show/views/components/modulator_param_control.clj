@@ -228,6 +228,16 @@
                  :on-param-change-event (assoc on-param-change-event :mod-field key)
                  :param-spec knob-range}]}))
 
+(defn- retrigger-words
+  [{:keys [domain entity-key]}]
+  (cond
+    (nil? (chain-paths/play-key-of-edit domain entity-key))
+    {:button "⟲ Restart all" :label "Every cue and the beat"}
+    (chain-paths/show-of-edit domain entity-key)
+    {:button "⟲ Retrigger" :label "Restarts this show"}
+    :else
+    {:button "⟲ Retrigger" :label "Restarts this cue"}))
+
 (defn- modulator-params-editor
   [{:keys [fx/context modulator-config on-param-change-event on-retrigger-event param-spec]}]
   (let [descriptor (get (fx/sub-ctx context subs/modulator-descriptors) (:type modulator-config))
@@ -236,6 +246,8 @@
                       (remove #(= :restart-on (:key %))))
         spreads? (mod/spreads? modulator-config)
         setting? (some? (:mod-field on-param-change-event))
+        restarts (when (and on-retrigger-event (:retrigger? descriptor))
+                   (retrigger-words on-retrigger-event))
         params (into []
                      (keep (fn [param-def]
                              (case (:key param-def)
@@ -249,13 +261,13 @@
      :padding {:top 6 :left 12}
      :children (vec
                 (concat
-                 (when (and on-retrigger-event
-                            (:retrigger? descriptor))
+                 (when restarts
                    [{:fx/type :h-box
                      :spacing 6
                      :alignment :center-left
                      :children [{:fx/type :button
-                                 :text "⟲ Retrigger"
+                                 :id (str "retrigger-" (name (:param-key on-retrigger-event)))
+                                 :text (:button restarts)
                                  :style-class ["retrigger-button"]
                                  :style (str "-fx-font-size: 10; -fx-padding: 2 8; "
                                              "-fx-background-color: #505050; "
@@ -263,7 +275,7 @@
                                              "-fx-cursor: hand;")
                                  :on-action on-retrigger-event}
                                 {:fx/type :label
-                                 :text "Reset modulator phase"
+                                 :text (:label restarts)
                                  :style "-fx-text-fill: #707070; -fx-font-size: 9;"}]}])
                  (for [param-def params
                        :let [current (get modulator-config (:key param-def))

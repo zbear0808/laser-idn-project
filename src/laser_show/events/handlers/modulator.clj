@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.modulator
-  "Modulator events: :modulator/toggle, set-type, update-param and
-   update-static-value, each naming its effect by instance (:domain :entity-key
-   :param-key), with :mod-field the knob or wave in that setting instead. A
-   field edit changes its own field only, so two edits of one render both stay;
-   a gone effect, keyframes on, another kind or bad input do nothing ({})."
+  "Modulator events. toggle, set-type, update-param and update-static-value name
+   their effect by instance (:domain :entity-key :param-key, :mod-field a knob or
+   wave inside it) and change their own field only, so two edits of one render both
+   stay; a gone effect, keyframes on or bad input do nothing ({}). retrigger
+   restarts the cue or show being edited, or all where there is none."
   (:require
    [clojure.string :as str]
    [clojure.tools.logging :as log]
@@ -175,9 +175,13 @@
       {})))
 
 (defn- handle-retrigger
-  [{:keys [param-key] :as _event}]
+  [{:keys [state domain entity-key param-key]}]
   (log/trace "modulator/retrigger - param-key:" param-key)
-  {:dispatch {:event/type :transport/retrigger}})
+  (if-let [k (chain-paths/play-key-of-edit domain entity-key)]
+    (if (get-in state [:playback :active-cues k :run])
+      {:state (update-in state [:playback :active-cues k] cue-timing/request-restart (random-uuid))}
+      {})
+    {:dispatch {:event/type :transport/retrigger}}))
 
 (defn- static-value
   [state {:keys [config effect-path]} {:keys [param-key] :as event}]
