@@ -656,8 +656,11 @@
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
 
 (deftest a-press-dated-back-past-a-tap-is-on-the-beat-that-was-playing-test
-  (is (nil? (replay 1 [[:record] [:pause] [:tick 26] [:record] [:tap] [:tick 26] [:tap] [:press :flash :input 300]]))
-      "233 ms back at the 120 BPM that played, not at the 138.5 the second tap has just set"))
+  (let [press [[:record] [:pause] [:tick 26] [:record] [:tap] [:tick 26] [:tap] [:press :flash :input 300]]]
+    (doseq [[pass steps] {"Stop closes the pass at the press" press
+                          "the pass goes on, and is anchored at the new tempo" (conj press [:tick 3])}]
+      (is (nil? (replay 1 steps))
+          (str pass ": 233 ms back at the 120 BPM that played, not at the 138.5 the second tap has just set")))))
 
 (deftest recording-walk-test
   (let [written (atom 0) automated (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0) paused (atom 0) opens (atom 0) punched (atom 0)]
