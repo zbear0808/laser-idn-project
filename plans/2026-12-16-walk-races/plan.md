@@ -4,7 +4,7 @@
 **Depends on:** none   **Supersedes:** none   **Related findings:** buffered-output As built, fix round 2
 
 ## Start here
-Tier 1 brief. Two rare walk failures surfaced while gating `buffered-output/engine`. Neither comes from that branch. §1 is fixed. Next is reproducing seed 86 or 59 alone on an idle machine.
+Tier 1 brief. Two rare walk failures surfaced while gating `buffered-output/engine`. Neither comes from that branch. §1 is fixed. Next is reproducing seed 86 or 59 alone on an idle machine, at `0724864a` (§2).
 
 ## 1. Seeds 157 and 178: C-13, no dark tail after an interrupted Stop (fixed)
 - Fixed by `4ec8d52e`: an interrupt shortens no join in `stop-all!` or `close-session!`; pinned by `streaming-engine-test/stop-all-interrupted-still-joins-each-engine-test`. The model lost `JoinInterrupted`.
@@ -12,6 +12,7 @@ Tier 1 brief. Two rare walk failures surfaced while gating `buffered-output/engi
 ## 2. Seeds 86 and 59: a fake IDN DAC sees Hello command 0x11 (CMD_SCAN_RESPONSE, `idn/hello.clj:22`)
 - Seed 86: one failure in a 200-seed sweep at 44cf96d0, step 16, on the IDN projector `:i`. Then 4 of 4 passes.
 - Seed 59: one failure in `OUTPUT_WALK_SEEDS=200` on `perf/warn-on-boxed` (fcbef0c7), step 16: fake DAC 1 got `command 0x11` from port 59947, which the walk's sender never sends. `OUTPUT_WALK_SEED=59` then passed 3 times, and a second 200-seed sweep passed; that branch's diff to `idn/hello.clj` is coercions only.
+- The walk's step generator changed in `4f95ac73` (a `:slow-on-error` step, and a `:then` drawn for `:block-buffer-state`), so seeds 86 and 59 now draw other steps. Reproduce them at `0724864a` (master), the last commit with the old generator, or check that a seed still reaches an IDN step before using it.
 - Neither is reproduced. Suspect: a scan response from another socket on loopback (a fake DAC answering a scan, or an ephemeral port reused between a scan or ping sender and a streaming sender) reaching the fake DAC's receive socket, so the check attributes one socket's packets to another. Check how the walk's fake DACs and any scan in the walk pick ports, and whether the fake DAC should filter by sender.
 
 ## Tests
