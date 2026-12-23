@@ -18,7 +18,7 @@ clj -M:tlc .agents/skills/verify-safety-stage
 About 7 s on an Apple-silicon Mac: 586,848 distinct states (the runner's count is TLC's first progress line on a run that prints one), and a rerun for each break. Run it from the repo root. The runner compares each invariant's result with its Recorded cell below, prints `as recorded` or `CHANGED (recorded: …)` on each row, and a trace id beside each break. Its exit code:
 
 - **0**: every invariant holds, as recorded.
-- **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 0: FS1 to FS4 are fixed.
+- **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 0: FS1 to FS5 are fixed.
 - **3**: a result differs from its Recorded cell, or an invariant has no row. This is the one to read.
 - **2**: a tool error (a parse error, a TLC crash, a cut-off trace, an unknown sync commit, a bad jar).
 

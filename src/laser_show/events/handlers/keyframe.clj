@@ -38,7 +38,7 @@
   [state config effect-path]
   (let [id (get-in state (conj (into (:items-path config) effect-path) :id))]
     (conj (:ui-path config) :selected-keyframes
-          (params/ui-mode-key {:effect-instance-id id :effect-path effect-path}))))
+          (chain-paths/ui-key {:effect-instance-id id :effect-path effect-path}))))
 
 (defn- select-keyframe
   [state config effect-path keyframe-idx]
