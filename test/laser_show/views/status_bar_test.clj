@@ -8,19 +8,6 @@
             [laser-show.views.status-bar :as status-bar]
             [clojure.string :as str]))
 
-(def format-us #'laser-show.views.status-bar/format-us)
-
-(deftest format-us-test
-  (testing "formats microseconds with 5-digit width and right alignment"
-    (is (= "    0µs" (format-us 0)))
-    (is (= "    0µs" (format-us nil)))
-    (is (= "   42µs" (format-us 42)))
-    (is (= "  350µs" (format-us 350)))
-    (is (= " 1200µs" (format-us 1200)))
-    (is (= "15000µs" (format-us 15000)))
-    (is (= 7 (count (format-us 42))))
-    (is (= 7 (count (format-us 15000))))))
-
 (deftest status-item-test
   (testing "renders default status-item without fixed width, its label and value never cut off"
     (let [rendered (status-bar/status-item {:label "Test" :value "123"})
@@ -63,28 +50,37 @@
                                           {:id 1 :text "Could not open a.zip" :level :error})
                                 state/cache-factory)})]
       (is (= 13 (font-size (:style (second (:children notice))))))))
-  (testing "the frame times, for developers, stay small"
+  (testing "the frame times stay small"
     (let [items (map #((:fx/type %) %) (get-in (status-bar/frame-stats-status {}) [:desc :children]))]
-      (is (= 6 (count items)))
+      (is (= 2 (count items)))
       (doseq [[label value] (map :children items)]
         (is (= 11 (font-size (:style label))))
         (is (= 11 (font-size (:style value))))))))
 
+(def ^:private two-drivers
+  {:render {:avg-us 2100.0 :p95-us 3400.0 :max-us 6100.0}
+   :outputs [{:driver-id :pangolin/fb3 :label "FB3" :projectors 1 :sends-per-s 61.0
+              :total {:avg-us 3600.0 :p95-us 5200.0 :max-us 9000.0}
+              :render-us 2100.0 :frame-us 700.0 :send-us 800.0 :wait-us 8100.0 :queued-us 29400.0}
+             {:driver-id :idn :label "IDN" :projectors 2 :sends-per-s 120.0
+              :total {:avg-us 3050.0 :p95-us 4100.0 :max-us 7200.0}
+              :render-us 2100.0 :frame-us 610.0 :send-us 340.0 :wait-us 180.0 :queued-us nil}]})
+
 (deftest frame-stats-texts-test
-  (testing "the show clock's frame stats, as the status bar shows them"
-    (is (= {:base "   10µs" :effects "    5µs" :total "   15µs" :p95 "   20µs" :max "   30µs" :send nil}
-           (status-bar/frame-stats-texts {:avg-base-us 10 :avg-effects-us 5 :avg-latency-us 15
-                                          :p95-latency-us 20 :max-latency-us 30}))))
-  (testing "the time to send a frame is the output loop's, for every output driver (IDN, LSPS, an add-on's): not \"IDN\""
-    (is (= " 1479µs (p95:  2897µs, max:  6959µs)"
-           (:send (status-bar/frame-stats-texts {:avg-base-us 10 :avg-effects-us 5 :avg-latency-us 15
-                                                 :p95-latency-us 20 :max-latency-us 30
-                                                 :avg-idn-us 1479 :p95-idn-us 2897 :max-idn-us 6959}))))
-    (is (= ["Base" "Effects" "Total (avg)" "p95" "max" "Send"]
-           (map :label (get-in (status-bar/frame-stats-status {}) [:desc :children])))))
+  (testing "the render, and each output driver's total a frame, in ms"
+    (is (= {:render "2.1 ms (p95 3.4, max 6.1)"
+            :outputs "FB3 3.6 ms +29 ms queued · IDN 3.1 ms"
+            :outputs-tooltip (str "FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 2.1 + frame 0.7 + send 0.8;"
+                                  " waited 8.1 ms for its laser's thread; 29.4 ms queued on the device\n"
+                                  "IDN, 2 lasers, 120 sends/s: 3.1 ms (p95 4.1, max 7.2) = render 2.1 + frame 0.6 + send 0.3;"
+                                  " waited 0.2 ms for its laser's thread")}
+           (status-bar/frame-stats-texts two-drivers))))
+  (testing "nothing sends: the render alone"
+    (is (= {:render "2.1 ms (p95 3.4, max 6.1)"} (status-bar/frame-stats-texts (assoc two-drivers :outputs [])))))
   (testing "no stats yet: nothing to show"
     (is (nil? (status-bar/frame-stats-texts nil)))
-    (is (nil? (status-bar/frame-stats-texts {})))))
+    (is (nil? (status-bar/frame-stats-texts {}))))
+  (is (= ["Render" "Latency"] (map :label (get-in (status-bar/frame-stats-status {}) [:desc :children])))))
 
 (defn- cue
   [col row preset-id preset-count]
@@ -165,20 +161,17 @@
          (map :fx/type)
          set)))
 
-(deftest dev-stats-only-in-dev-mode-test
-  (testing "the frame times are for developers"
-    (is (contains? (status-bar-items true) status-bar/frame-stats-status))
-    (is (not (contains? (status-bar-items false) status-bar/frame-stats-status))))
-  (testing "the output's health shows either way"
-    (is (contains? (status-bar-items false) status-bar/output-health))
-    (is (contains? (status-bar-items true) status-bar/output-health)))
+(deftest frame-stats-for-everyone-test
+  (testing "the frame times and the output's health show in and out of dev mode"
+    (doseq [dev? [true false]]
+      (is (contains? (status-bar-items dev?) status-bar/frame-stats-status))
+      (is (contains? (status-bar-items dev?) status-bar/output-health))))
   (testing "the notice is first, then what plays"
-    (with-redefs [dev-config/dev-mode? (constantly false)]
-      (is (= [status-bar/notice-status status-bar/playing-status]
-             (->> (status-bar/status-bar {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
-                  :children
-                  (take 2)
-                  (map :fx/type)))))))
+    (is (= [status-bar/notice-status status-bar/playing-status]
+           (->> (status-bar/status-bar {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
+                :children
+                (take 2)
+                (map :fx/type))))))
 
 (deftest playing-list-with-shows-test
   (is (= "A1 circle · ♪ One More Time"

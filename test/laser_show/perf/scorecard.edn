@@ -38,6 +38,13 @@
 ;; which lowered reveal and clip below their vector-era counts; a blocked
 ;; area's clip and dark-jump hold build one array in one pass, which lowered
 ;; projector-frame-blocked.
+;; Latency display (2026-12-22): the frame profiler's tick sample is a record in
+;; a ring, not a map conj'd to a queue, and its stats read at most 120 ticks:
+;; against a run of master f48d2485 the same day, every tick metric that runs
+;; tick! fell by about 7.5 KB (tick 447,174 -> 439,604, tick-ilda 46,283 ->
+;; 38,845), on macOS arm64 alone. Each baseline is now the count after it,
+;; so a metric that had drifted below its old baseline fell further from it
+;; (tick-show-param-curves 261,445 -> 241,530, tick-static-200 461,855 -> 437,529).
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
@@ -82,28 +89,28 @@
                   ;; Lowered by packed-frame P6 (2026-12-21, macOS arm64): the
                   ;; IDN writer and frame/n read only a Frame (226 -> 130)
                   :encode 130
-                  :tick 445950
+                  :tick 439604
                   ;; One show of four tracks and 200 clips, no takes:
                   ;; counted on macOS arm64 only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,867 -> 220,527)
-                  :tick-show-plain 154689
+                  :tick-show-plain 144646
                   ;; The plain show with an envelope on two tracks' clips and
                   ;; a :param curve on a third's Scale (parameter automation
                   ;; P1): counted on macOS arm64 only, 2026-12-11, in the
                   ;; commit that adds it
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (807,915 -> 325,885)
-                  :tick-show-param-curves 261445
+                  :tick-show-param-curves 241530
                   ;; The same show with three takes a track: counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (742,625 -> 650,237: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (640,616 -> 244,284)
-                  :tick-show-takes 178446
+                  :tick-show-takes 168401
                   ;; The plain show with a recording session open:
                   ;; counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
@@ -114,7 +121,7 @@
                   ;; changes only its runtime's :last
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (774,300 -> 476,911)
-                  :tick-recording 190080
+                  :tick-recording 182794
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
@@ -127,7 +134,7 @@
                   ;; 2,005,965 -> 1,999,053
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,999,053 -> 743,211: its effects and generators box less)
-                  :tick-show 177425
+                  :tick-show 170054
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
@@ -135,7 +142,7 @@
                   ;; (719,640 -> 626,485: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,866 -> 220,529)
-                  :tick-capture 154689
+                  :tick-capture 144645
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,
@@ -165,7 +172,7 @@
                   ;; commit that adds them
                   :ilda-decode 62026
                   :ilda-frame-hit 450
-                  :tick-ilda 45290
+                  :tick-ilda 38845
                   ;; Text cues T1: a still
                   ;; "HELLO WORLD" from the cache (most of it the preset's
                   ;; params merged over its defaults) and a scrolling one
@@ -191,8 +198,8 @@
                   ;; The 10-laser stress tick (tick-cost, macOS arm64,
                   ;; 2026-12-19): 1,698,878 before the preset memo and the
                   ;; effect cuts, measured at 06ef2524
-                  :tick-stress-10 303923
+                  :tick-stress-10 294775
                   ;; The 200-laser stress tick with every rotation a still 30°
                   ;; (packed-frame P3, macOS arm64, 2026-12-20): 14,199,160
                   ;; before the chain memo, measured at a3a866d0
-                  :tick-static-200 461855}}
+                  :tick-static-200 437529}}

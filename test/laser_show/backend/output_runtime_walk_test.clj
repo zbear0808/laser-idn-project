@@ -20,6 +20,7 @@
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
+            [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains])
@@ -478,13 +479,19 @@
   (let [sent #(into (mapv (fn [rec] [(count (filter (fn [[kind]] (= :send kind)) @(:calls rec))) @(:c-asks rec)])
                           (vals (:recs world)))
                     (map (comp count deref :received) (:dacs world)))
-        before (sent)]
+        ids (set (keys (:projectors (state/get-raw-state))))
+        timed #(set (keep (fn [{:keys [projector-id samples]}] (when (ids projector-id) (:sent-ns (peek samples))))
+                          (profiler/send-samples)))
+        before (sent)
+        timed-before (timed)]
     (Thread/sleep 300)
     (concat
      (when-let [ids (seq (keys (output-runtime/registry)))]
        [(str "inv 1: streaming is off, but the registry holds " (vec ids))])
      (when (not= before (sent))
        [(str "inv 1: streaming is off, but sends or datagrams went from " before " to " (sent) " in 300 ms")])
+     (when (not= timed-before (timed))
+       ["inv 1: streaming is off, but a send was timed in the profiler in 300 ms"])
      (for [[n ports] (unclosed world)]
        (str "inv 1: streaming is off, but fake DAC " n "'s senders " ports " sent no close pair")))))
 

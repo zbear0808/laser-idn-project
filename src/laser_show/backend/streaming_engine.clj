@@ -120,8 +120,9 @@
    :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
                                    :or {fps DEFAULT_FPS}}]
-  (let [fps (max (long fps) MIN_FPS)]
-    {:id (or id (:id driver))
+  (let [fps (max (long fps) MIN_FPS)
+        engine-id (or id (:id driver))]
+    {:id engine-id
      :driver-id (:id driver)
      :driver driver
      :driver-config config
@@ -137,6 +138,7 @@
      :running? (atom false)
      :thread (atom nil)
      :stats (atom initial-stats)
+     :latency (profiler/send-ring (:id driver) engine-id (driver/display-name driver (:id driver)))
      :result-warned? (atom false)
      :busy? (atom false)
      :driver-status (atom nil)
@@ -386,7 +388,7 @@
                      (timing/park-until (+ (long prev) (long gap-ns)) (fn [] @running?))))}))
 
 (defn- send-provided!
-  [engine session owner frame produce-start {:keys [max-points prepare ctx-of target-us tick-to-send-us]}]
+  [engine session owner frame produce-start provided {:keys [max-points prepare ctx-of target-us tick-to-send-us queued-us]}]
   (let [{frame-tick :tick at-ns :at-ns fit :fit} (meta frame)
         frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
         produced (System/nanoTime)
@@ -396,7 +398,10 @@
             [packet-count duration-us] (send-frame! engine frame session owner :normal (ctx-of frame-tick produce-start))
             sent (System/nanoTime)
             tick-to-send (tick-to-send-us frame-tick at-ns sent)]
-        (profiler/record-idn-streaming! (/ (+ (- produced (long produce-start)) (- sent send-start)) 1000.0))
+        (profiler/record-send! (:latency engine) frame-tick produce-start
+                               (- (long provided) (long produce-start))
+                               (+ (- produced (long provided)) (- sent send-start))
+                               sent queued-us)
         (swap! (:stats engine) #(update-stats % sent duration-us packet-count target-us tick-to-send fit))
         sent))))
 
@@ -478,9 +483,10 @@
                              nil)
                          (let [produce-start (System/nanoTime)
                                frame (frame-provider)
+                               provided (System/nanoTime)
                                frame-tick (:tick (meta frame))
                                _ (when frame-tick (vreset! tick frame-tick))
-                               sent (send-provided! engine session owner frame produce-start
+                               sent (send-provided! engine session owner frame produce-start provided
                                                     (if paced? clock-opts self-opts))]
                            (when sent
                              (vreset! last-sent sent)
@@ -559,7 +565,7 @@
         attempted! (fn [] (let [now (System/nanoTime)]
                             (vreset! last-attempt now)
                             (swap! stats assoc :last-attempt-ns now)))
-        send! (fn [budget present-at-ns state keepalive?]
+        send! (fn [budget present-at-ns state keepalive? queued-us]
                 (let [produce-start (System/nanoTime)
                       present-at-ns (max (long present-at-ns) produce-start)
                       static (:max-points info)
@@ -571,9 +577,11 @@
                       over (volatile! 0)
                       frame (frame-provider {:point-budget budget :present-at-ns present-at-ns
                                              :max-points max-points})
-                      sent (send-provided! engine session owner frame produce-start
+                      provided (System/nanoTime)
+                      sent (send-provided! engine session owner frame produce-start provided
                                            (assoc send-opts
                                                   :max-points max-points
+                                                  :queued-us queued-us
                                                   :prepare (fn [f]
                                                              (cond
                                                                (not (and room (> (count f) (long room)))) (do (await-gap!) f)
@@ -609,10 +617,10 @@
               (nil? state)
               (let [push-due (+ (long @last-attempt) interval-ns)]
                 (if (and (>= now push-due) @running?)
-                  (send! nil now nil false)
+                  (send! nil now nil false nil)
                   (timing/park-until push-due keep-running?)))
-              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) state (>= now due-ns))
-              (>= now due-ns) (send! (when step keepalive-budget) now state true)
+              (pos? (long (:budget step 0))) (send! (:budget step) (:present-at-ns step) state (>= now due-ns) (:lead-us step))
+              (>= now due-ns) (send! (when step keepalive-budget) now state true (:lead-us step))
               :else (timing/park-until (min due-ns (long (if step (:wake-at-ns step) (+ now gap-ns))))
                                        keep-running?)))
           (catch Throwable e

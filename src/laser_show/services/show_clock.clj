@@ -70,12 +70,10 @@
 
 (defn- record-render!
   [cues render-ns global-effects]
-  (let [base-time-us (timing/nanos->micros (long render-ns))
-        effect-count (count (:effects global-effects))]
-    (profiler/record-frame-timing! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count})
-    (when (jfr/recording?)
-      (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
-                              :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)}))))
+  (when (jfr/recording?)
+    (jfr/emit-frame-event! {:base-time-us (timing/nanos->micros (long render-ns)) :effects-time-us 0
+                            :effect-count (count (:effects global-effects))
+                            :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)})))
 
 (defn- edited-cells
   [state]
@@ -116,13 +114,7 @@
 
 (defn- frame-stats
   []
-  (when-let [recent (profiler/get-recent-stats TICK_HZ)]
-    (cond-> {:avg-latency-us (:avg-total-us recent)
-             :p95-latency-us (:p95-total-us recent)
-             :max-latency-us (:max-total-us recent)
-             :avg-base-us (:avg-base-us recent)
-             :avg-effects-us (:avg-effects-us recent)}
-      (:avg-idn-us recent) (merge (select-keys recent [:avg-idn-us :p95-idn-us :max-idn-us])))))
+  (profiler/recent-stats (System/nanoTime)))
 
 (defn- cue-warnings
   [snapshot]
@@ -211,7 +203,8 @@
    since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
-   (let [state (state/get-raw-state)
+   (let [started (System/nanoTime)
+         state (state/get-raw-state)
          inputs (faders/tick-inputs (store/get-all-continuous-values)
                                     (get-in state [:config :input :macro-map]))
          input-values (:input-values inputs)
@@ -242,7 +235,6 @@
          runtime (assoc runtime :preset-frames preset-frames :chain-frames chain-frames)
          pictures (delay (compose/cue-pictures cues routing))
          composed (frame-service/laser-frames cues pictures routing)
-         [runtime stats-due?] (stats-step runtime now-ms)
          target-steps (cue-steps cues)
          snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames :chain-frames)
                                                      :at-ns (System/nanoTime)
@@ -262,6 +254,8 @@
                                                      :composed composed
                                                      :preview (delay (frame-service/preview-data cues composed)))
                                         (seq target-steps) (assoc :target-steps target-steps)))
+         _ (profiler/record-tick! (:tick snapshot) started (:at-ns snapshot))
+         [runtime stats-due?] (stats-step runtime now-ms)
          [runtime status] (status-step runtime state snapshot timecode
                                        (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
