@@ -129,6 +129,12 @@ models "not of a head that isn't checked out" no "-M:tlc" HEAD^^ HEAD^
 GITHUB_ACTIONS=true models "nor on CI" no "-M:tlc" HEAD^ HEAD
 clojure_says 'exit 1'
 models "a check that fails says so, and passes" yes "warning: Models not checked" HEAD^ HEAD
+clojure_says "sleep 30 & echo \$! > '$SB/child'; wait"
+export CHECK_TRAILERS_MODELS_SECS=1
+began=$SECONDS
+models "a check that hangs is stopped, says so, and passes" yes "clojure -M:tlc --stale took over 1 s" HEAD^ HEAD
+if [ $((SECONDS - began)) -lt 15 ] && ! kill -0 "$(cat "$SB/child")" 2>/dev/null; then echo "ok   with what it started"
+else echo "FAIL with what it started: $((SECONDS - began)) s, or its child still runs"; FAILS=$((FAILS+1)); fi
 
 echo
 if [ $FAILS = 0 ]; then echo "check_trailers_test: all passed"; else echo "check_trailers_test: $FAILS failed"; exit 1; fi

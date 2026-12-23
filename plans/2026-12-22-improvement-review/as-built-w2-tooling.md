@@ -98,6 +98,19 @@ Nothing here has run on GitHub.
 - **`AGENTS.md`**, § Testing, at the end of "Seeded walks and properties": "`nightly.yml` sweeps every walk at 200 seeds on master (`scripts/sweep-walks`): read a red one with `scripts/ci-failures <run id>`."
 - **`.agents/skills/integrate/SKILL.md`**, the gate's step 1, at the end: "It also warns of each formal model behind its code: when the branch caused it, read the change and move the sync commit before the land (step 3's `clj -M:tlc`)."
 
+## Fix round (review-wave2-r2-rest, 2 and 7 to 9)
+
+| Commit | Finding | What |
+|---|---|---|
+| `2480a96f` | 2 | `sweep_walks_test.sh` lists every file under `test/laser_show` that mentions a walk's seeds, a looser search than the script's, and fails on one in no part. `sweep-walks` reads a call split over lines, or by another alias; a walk whose area it can't read is an error |
+| `2480a96f` | 7 | A part with no walks is an error, with `--list` too |
+| `9142c42e` | 8 | `--stale`: "Model not checked: … no Sync: line in its SKILL.md" |
+| `9142c42e` | 9 | `check-trailers` stops the models' check, and the processes it started, after 60 s (`CHECK_TRAILERS_MODELS_SECS`), warns and goes on |
+
+Red first: 9 checks in `sweep_walks_test.sh`, 2 in `check_trailers_test.sh`, 1 in `tlc-test`; all pass now, with shellcheck at warning level, actionlint and kondo on `scripts`. The parts still hold the same 42 namespaces.
+
+`RECORD_FUZZ_SEED=1` passes on this base: the clips lane fixed the walk's ledger, so the finding above is closed and `rest` has no known bad seed.
+
 ## Left
 
 Nothing in these two items.

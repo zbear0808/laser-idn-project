@@ -12,7 +12,8 @@ usage: scripts/check-trailers BASE HEAD [--message FILE]
   - one that changes the safety stage or its tests should have a
     Safety-reviewed: trailer: without one it gets a warning.
   When HEAD is what's checked out, and not on CI, it also warns of each formal model
-  whose code changed since someone last read the two together (clj -M:tlc --stale).
+  whose code changed since someone last read the two together (clj -M:tlc --stale),
+  and gives up on that after CHECK_TRAILERS_MODELS_SECS seconds (60).
   --message FILE   the message of the merge that will land BASE..HEAD
 
 A trailer is a "Key: reason" line in the message's last paragraph, when that
@@ -73,7 +74,8 @@ shared=(
 )
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+models_pid=''
+trap '[ -z "$models_pid" ] || kill -- "-$models_pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 # Hunk headers name the enclosing (def… form.
 echo '*.clj diff=clj' > "$tmp/attributes"
 
@@ -139,10 +141,31 @@ for c in $commits; do
   fi
 done
 
+# macOS has no timeout(1). set -m gives the job a process group of its own, so the
+# JVMs clojure starts stop with it.
+warn_of_models() {
+  local limit=${CHECK_TRAILERS_MODELS_SECS:-60} end
+  set -m
+  (cd "$top" && exec clojure -M:tlc --stale) < /dev/null > "$tmp/models" 2>&1 &
+  models_pid=$!
+  set +m
+  end=$((SECONDS + limit))
+  while kill -0 "$models_pid" 2>/dev/null; do
+    if [ $SECONDS -ge $end ]; then
+      say warning "Models not checked" "clojure -M:tlc --stale took over $limit s"
+      return
+    fi
+    sleep 0.2
+  done
+  wait "$models_pid" || say warning "Models not checked" "clojure -M:tlc --stale failed"
+  models_pid=''
+  cat "$tmp/models"
+}
+
 top=$(git rev-parse --show-toplevel)
 if [ -z "$on_ci" ] && compgen -G "$top/.agents/skills/verify-*/SKILL.md" >/dev/null \
     && [ "$(git rev-parse "$head^{commit}")" = "$(git rev-parse HEAD)" ]; then
-  (cd "$top" && clojure -M:tlc --stale) || say warning "Models not checked" "clojure -M:tlc --stale failed"
+  warn_of_models
 fi
 echo "Checked $count commits in $base..$head."
 exit $status

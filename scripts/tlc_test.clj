@@ -268,7 +268,16 @@
              (warnings {"log" {:out "abc1234 an edit\ndef5678 another\n"} "diff" {:out "src/a.clj\nsrc/b.clj\n"}}))))
     (testing "a check that can't be made is a warning too"
       (is (= ["warning: Model not checked: tlc-fixture: the sync commit 8bc04d9c isn't a commit here"]
-             (warnings {"rev-parse" {:exit 1}}))))))
+             (warnings {"rev-parse" {:exit 1}}))))
+    (testing "and so is a skill with no Sync: line"
+      (let [dir (temp-dir "tlc-no-sync-test-")]
+        (try
+          (io/make-parents (io/file dir "SKILL.md"))
+          (spit (io/file dir "SKILL.md") "Covers: `src/a.clj`\n")
+          (is (= [(str "warning: Model not checked: " (.getName dir) ": no Sync: line in its SKILL.md")]
+                 (tlc/stale-warnings [dir] (fake-git {}))))
+          (finally
+            (delete-tree! dir)))))))
 
 (deftest stale-never-fails
   (let [code (atom nil)
