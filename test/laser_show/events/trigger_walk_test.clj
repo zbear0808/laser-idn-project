@@ -13,6 +13,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
+            [laser-show.input.learn :as learn]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
@@ -201,7 +202,7 @@
      {:learn-id (:learn-id arm)
       :binding? (not= :observe (:capture arm))
       :offer (fn [e]
-               (when (and (nil? @c-caught) (or (input-events/note-on? e) (input-events/trigger? e)))
+               (when (and (nil? @c-caught) (learn/takes? arm e))
                  (vreset! c-caught {:attempt arm :input-event e})))})))
 
 (defn- c-clock

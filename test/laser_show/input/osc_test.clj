@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
             [laser-show.input.mapper :as input-mapper]
             [laser-show.input.fixtures :as input-fixtures]
+            [laser-show.input.learn :as learn]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]))
@@ -137,3 +138,22 @@
                      (heard (map #(vector "/1/fader5" (float %)) [0.25 0.5 0.75 0.0]) {}))]
     (is (= [0.25 0.5 0.75 0.0] values))
     (is (= #{[:osc "/1/fader5"]} (set (keys (store/get-all-continuous-values)))) "under its address only")))
+
+(deftest integers-0-and-1-are-off-and-on-test
+  (let [value-of (fn [path arg] (mapv :value (osc/osc-msg->events (input-fixtures/osc-msg path arg) osc/default-mappings)))]
+    (doseq [[arg expected] [[(int 0) 0.0] [(int 1) 1.0] [(int 127) 1.0] [(int 64) (/ 64 127.0)] [(float 0.37) (double (float 0.37))]]
+            path ["/x" "/fader1"]]
+      (is (= [expected] (value-of path arg)) (str path " " (pr-str arg)))))
+  (testing "so a button that sends integers can be learned, and a fader can't"
+    (let [learned? (fn [arg] (learn/takes? {:capture :press} (first (osc/osc-msg->events (input-fixtures/osc-msg "/x" arg) {}))))]
+      (is (= [true false false] (mapv learned? [(int 1) (int 64) (float 0.37)])))
+      (is (= [true true] (mapv #(learn/takes? {:capture :press} (first (osc/osc-msg->events (input-fixtures/osc-msg % (int 1)) osc/default-mappings)))
+                               ["/grid/1/1" "/play"]))))))
+
+(deftest text-and-blobs-are-no-value-test
+  (doseq [arg ["off" "on" (byte-array [1 2])]
+          path ["/x" "/play" "/grid/1/1" "/fader1"]]
+    (is (= [] (osc/osc-msg->events (input-fixtures/osc-msg path arg) osc/default-mappings)) (str path " " (pr-str arg))))
+  (is (= [:trigger] (mapv :type (osc/osc-msg->events (input-fixtures/osc-msg "/x" (float 1.0) "label") {}))) "after a number, text is ignored")
+  (is (= [20] (mapv :control (osc/osc-msg->events (input-fixtures/osc-msg "/xy/1" (float 0.5) "label") osc/default-mappings)))
+      "an XY pad's y that is text moves only x"))
