@@ -120,7 +120,7 @@
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
 (defstate grid
-  "The cue grid's selection, column targets and layout (state.grid); cue
+  "The cue grid's selection, column targets, one-at-a-time columns and layout (state.grid); cue
    content is in [:chains :cue-chains] by id, and the grid's size follows
    from the layout (extractors/grid-size)."
   {:selected-cell {:default nil
@@ -130,7 +130,9 @@
    :effects {:default {}
              :doc "{[col row] cell-id}: where each effect cell of [:chains :effect-chains] sits (state.grid). Each cell is placed once. Show content: undoable, unsaved, saved"}
    :column-targets {:default {}
-                    :doc "{col target}: each column's default target (routing.targets), what a cue there without one of its own draws to. Positional: a cue moved to another column follows that one. Show content: undoable, unsaved, saved"}})
+                    :doc "{col target}: each column's default target (routing.targets), what a cue there without one of its own draws to. Positional: a cue moved to another column follows that one. Show content: undoable, unsaved, saved"}
+   :one-at-a-time {:default #{}
+                   :doc "#{col}: the columns that play one cue at a time: a grid press on a cue there lets go of the others there (timeline.playback/press-cue). Switching one on or off stops nothing. Positional, as :column-targets. Show content: undoable, unsaved, saved"}})
 
 (defstate ui
   "UI interaction state including window, preview, and component references."
@@ -497,8 +499,8 @@
     :keys show-config-keys :document show-config-keys}
    {:path [:config] :file :settings :owner :machine :merge-defaults? true :keys machine-config-keys}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
-   {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets :cues :effects]
-    :document [:column-targets :cues :effects] :undo? true}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets :one-at-a-time :cues :effects]
+    :document [:column-targets :one-at-a-time :cues :effects] :undo? true}
    {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}

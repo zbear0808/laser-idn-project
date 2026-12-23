@@ -187,6 +187,12 @@
       {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
 
+(defn- handle-grid-set-one-at-a-time
+  [{:keys [col on? state]}]
+  (if (nat-int? col)
+    {:state (update-in state [:grid :one-at-a-time] (fnil (if on? conj disj) #{}) col)}
+    {:state state}))
+
 (defn handle
   "Dispatch grid events to their handlers.
    
@@ -204,6 +210,7 @@
     :grid/paste-cell (handle-grid-paste-cell event)
     :grid/clear-cell (handle-grid-clear-cell event)
     :grid/set-column-target (handle-grid-set-column-target event)
+    :grid/set-one-at-a-time (handle-grid-set-one-at-a-time event)
     :grid/save-cue-to-project (handle-grid-save-cue-to-project event)
     :grid/save-cue-file (handle-grid-save-cue-file event)
     :grid/cue-file-read (handle-grid-cue-file-read event)
