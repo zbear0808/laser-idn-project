@@ -602,6 +602,25 @@
     (is (= ["Capture" "Record Quantization"] (pipeline/undo-labels s)) "Record Quantization as its own step, the lock on")
     (is (= [10.0 11.0] (lane-presses s)) "9.5 to the beat grid (a half goes up)")))
 
+(deftest capture-with-record-quantization-leaves-the-quantized-show-to-recover-test
+  (let [[state cap] (cap-play (-> (rh-world)
+                                  (assoc-in [:rig-file :path] "/r/rig.edn")
+                                  (assoc-in [:ui :timeline-prefs :quantize :record] 1.0))
+                              (cap-taps 100750 101500))
+        clock (recording-capture/capture-clock {:capture cap :global {:effective-beats (cap-g 102000)} :runs {}})
+        turn (fn turn [[s written] event]
+               (reduce (fn [[s written] [k v]]
+                         (case k
+                           :state [v written]
+                           :recovery/write [s (:files v)]
+                           :dispatch (turn [s written] v)
+                           [s written]))
+                       [s written]
+                       (events/ordered-pipeline (assoc event :state s :time 102000))))
+        [s written] (turn [state nil] {:event/type :recording/capture :show-id s1 :clock clock :input-time 102000})]
+    (is (= [10.0 11.0] (lane-presses s)) "captured, then quantized")
+    (is (= (persistent/project-files s) written) "the last copy handed over is the show as it is now")))
+
 (deftest capture-from-a-learned-control-test
   (let [k {:source :osc :id :capture}
         sc (cap-play (assoc-in (rh-world) [:config :input :trigger-map k] {:type :capture}) (cap-taps 100750 101500))

@@ -9,7 +9,8 @@
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps :as lsps]
-            [laser-show.output.lsps-receiver :as rx :refer [with-receiver]])
+            [laser-show.output.lsps-receiver :as rx :refer [with-receiver]]
+            [laser-show.test-support.retained :as retained])
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException]
            [java.nio ByteBuffer]
            [java.util.concurrent CountDownLatch TimeUnit]
@@ -477,6 +478,14 @@
       (is (= {:scan-rate 30000} (lsps/session-info session)))
       (swap! (:reply session) update :at-ns - (* 1100 1000000))
       (is (nil? (lsps/session-info session)) "a reply older than 1 s gives no scan rate"))))
+
+(deftest a-session-keeps-only-its-last-frames-sent-test
+  (with-receiver [receiver (rx/start!)]
+    (with-session [session (open! receiver)]
+      (dotimes [_ 200] (send! session [[0.0 0.0 1.0 0.0 0.0]]))
+      (let [sent @(:sent session)]
+        (is (= (mapv #(vector % 1) (range 136 200)) sent) "the last 64, by frame number")
+        (is (= 64 (retained/held sent)) "the older ones can be collected")))))
 
 (deftest no-reply-means-push-test
   (with-receiver [receiver (rx/start!)]

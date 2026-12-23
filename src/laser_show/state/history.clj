@@ -376,9 +376,7 @@
 
 (defn- cap-stack
   [stack max-depth]
-  (if (>= (count stack) max-depth)
-    (subvec stack (- (count stack) (dec max-depth)))
-    stack))
+  (u/last-n stack (dec max-depth)))
 
 (defn push-undo-snapshot
   "history-state with snapshot pushed onto undo (capped at max-depth) and

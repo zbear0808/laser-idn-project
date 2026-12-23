@@ -173,6 +173,14 @@
   (let [i (long i)]
     (into (into [] (subvec v 0 i)) (subvec v (unchecked-inc i)))))
 
+(defn last-n
+  "The vector v's last n elements, or v itself when it has no more. A plain
+   vector, not a subvec view that would keep the dropped ones alive."
+  [v n]
+  (let [n (long n)
+        from (- (count v) n)]
+    (if (pos? from) (into [] (subvec v from)) v)))
+
 (defn and-list
   "xs (strings) joined for a sentence: \"a\", \"a and b\", \"a, b and c\";
    \"\" for none."

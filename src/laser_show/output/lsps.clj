@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
@@ -212,9 +213,7 @@
     0))
 
 (defn- record-sent! [session frame-no n]
-  (swap! (:sent session) (fn [sent]
-                           (let [sent (conj sent [frame-no n])]
-                             (if (> (count sent) sent-kept) (subvec sent 1) sent)))))
+  (swap! (:sent session) #(u/last-n (conj % [frame-no n]) sent-kept)))
 
 (defn- send-frame!
   [session frame ctx]

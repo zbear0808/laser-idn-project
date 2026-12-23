@@ -1,6 +1,7 @@
 (ns laser-show.input.midi-clock-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.input.midi-clock :as clock]
+            [laser-show.test-support.retained :as retained]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom]))
 
@@ -35,6 +36,11 @@
       (testing "and clocks after the gap start a new tempo"
         (let [d2 (clocks d 2 25.0 (+ at (* 900 ms)))]
           (is (nil? (:bpm (clock/position d2 (+ at (* 925 ms)))))))))))
+
+(deftest a-clock-that-never-stops-keeps-one-beat-test
+  (let [d (clocks clock/initial-decoder 1000 20.8333 0)]
+    (is (= 120.0 (:bpm (clock/position d (last-clock-ns 1000 20.8333 0)))))
+    (is (= 25 (count (:clocks d)) (retained/held (:clocks d))) "25 ticks, 24 intervals: the older ones can be collected")))
 
 (deftest start-waits-for-the-next-clock-test
   (testing "MIDI 1.0 (Start or Continue): the sequence starts at the next Timing Clock"

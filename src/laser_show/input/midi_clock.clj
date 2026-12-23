@@ -4,6 +4,7 @@
    on the MIDI receiver thread and read by the show clock once a tick. No
    byte becomes an app event; commands are numbered so each applies once."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]
             [laser-show.triggers.tap-tempo :as tap]))
 
@@ -26,8 +27,7 @@
   [{:keys [clocks pending] :as decoder} now-ns]
   (let [last-ns (peek clocks)
         fresh? (or (nil? last-ns) (>= (- (long now-ns) (long last-ns)) stopped-ns))
-        clocks (conj (if fresh? [] clocks) now-ns)
-        clocks (if (> (count clocks) (inc clocks-per-beat)) (subvec clocks 1) clocks)]
+        clocks (u/last-n (conj (if fresh? [] clocks) now-ns) (inc clocks-per-beat))]
     (cond-> (assoc decoder :clocks clocks)
       pending (number pending))))
 
