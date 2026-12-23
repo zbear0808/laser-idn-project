@@ -83,8 +83,8 @@
 
 (defn selected-index
   "Which of keyframes an editor shows and edits for idx, the last one picked:
-   idx itself, the last keyframe when it is past the end (an Undo can take
-   keyframes away), the first when none was picked (nil)."
+   idx itself, the last keyframe when it is past the end, the first when none
+   was picked (nil)."
   [keyframes idx]
   (if (nil? idx)
     0
