@@ -25,7 +25,6 @@
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.playback :as playback]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.vibes.watchdog :as watchdog])
@@ -601,15 +600,19 @@
     (:grid/trigger-key :grid/activate-key) key
     nil))
 
+(defn- c-column-cues
+  [state col]
+  (filterv #(and (grid/cue-key? %) (= col (grid/column state %))) (keys (get-in state [:playback :active-cues]))))
+
 (defn- c-check-one-at-a-time
   [trace]
   (for [{:keys [event before effects]} trace
         :let [k (c-pressed-key before event)
               after (:state effects)
-              col (when k (grid/column before k))
-              active (get-in after [:playback :active-cues])]
-        :when (and (some? col) (playback/one-at-a-time? after col) (contains? active k))
-        :let [there (filterv #(and (grid/cue-key? %) (= col (grid/column after %))) (keys active))]
+              col (when k (grid/column before k))]
+        :when (and (some? col) (grid/one-at-a-time? after col)
+                   (contains? (get-in after [:playback :active-cues]) k))
+        :let [there (c-column-cues after col)]
         :when (not= [k] there)]
     (str "I-5: " (:event/type event) " started " (pr-str k) " in one-at-a-time column " col
          ", which plays " (pr-str there))))
@@ -620,9 +623,8 @@
                :let [k (c-pressed-key before event)
                      after (:state effects)
                      col (when k (grid/column before k))
-                     others (fn [s] (filter #(and (not= k %) (grid/cue-key? %) (= col (grid/column s %)))
-                                            (keys (get-in s [:playback :active-cues]))))]
-               :when (and (some? col) (some? after) (playback/one-at-a-time? after col)
+                     others (fn [s] (remove #{k} (c-column-cues s col)))]
+               :when (and (some? col) (some? after) (grid/one-at-a-time? after col)
                           (contains? (get-in after [:playback :active-cues]) k)
                           (seq (others before)) (empty? (others after)))]
            k)))

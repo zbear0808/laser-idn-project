@@ -307,11 +307,7 @@
     (testing "a press on a cue that follows timecode starts nothing, so it lets go of nothing"
       (let [state (assoc-in (pc-world {a {:run :r1}}) [:chains :cue-chains (tg/cid 2 2)]
                             {:editor-type :timeline :items [] :timeline/chase :mtc :timeline/tc-start 0.0})]
-        (is (= state (playback/press-cue state c {:run :r3})))))
-    (testing "one-at-a-time? reads the column set"
-      (is (playback/one-at-a-time? (pc-world {}) 2))
-      (is (not (playback/one-at-a-time? (pc-world {}) 5)))
-      (is (not (playback/one-at-a-time? (pc-world {}) nil))))))
+        (is (= state (playback/press-cue state c {:run :r3})))))))
 
 (deftest press-cue-in-a-plain-column-is-start-cue-test
   (let [x (tg/ck 5 0) y (tg/ck 5 1) a (tg/ck 2 0)
