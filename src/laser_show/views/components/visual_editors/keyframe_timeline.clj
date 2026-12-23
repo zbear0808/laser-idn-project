@@ -3,6 +3,7 @@
    click on empty space adds one, right-click deletes (not the last), and the playback
    position as a line."
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
@@ -24,11 +25,15 @@
    its enlarged diamond. A timeline's canvas is at least this tall."
   (+ marker-y marker-half 2 selected-pointer))
 
+(defn- position-of
+  ^double [keyframe]
+  (cue-timing/finite-or (:position keyframe) 0.0))
+
 (defn position-text
-  "A keyframe's :position, 0 to 1, as a percent, \"25%\": any number, as a saved
-   show's 0 and 1 read as longs."
-  [position]
-  (format "%.0f%%" (* 100.0 (double position))))
+  "Where keyframe is, 0 to 1, as a percent, \"25%\"; \"0%\" when a file gave it a
+   :position that is no finite number, where the timeline draws it too."
+  [keyframe]
+  (format "%.0f%%" (* 100.0 (position-of keyframe))))
 
 (defn- position-to-x
   ^double [^double position ^double width]
@@ -116,7 +121,7 @@
   [^GraphicsContext gc width keyframes selected-idx hover-idx]
   (let [width (double width)]
     (doseq [[idx kf] (map-indexed vector keyframes)]
-      (let [x (position-to-x (:position kf) width)
+      (let [x (position-to-x (position-of kf) width)
             selected? (= idx selected-idx)
             hover? (= idx hover-idx)]
         (draw-keyframe-marker gc x marker-y selected? hover?)))))
@@ -126,9 +131,9 @@
   (let [width (double width)]
     (when hover-idx
       (when-let [kf (nth keyframes hover-idx nil)]
-        (let [x (position-to-x (:position kf) width)
+        (let [x (position-to-x (position-of kf) width)
               y marker-y
-              text (position-text (:position kf))
+              text (position-text kf)
               tx (+ x 12)
               ty (- y 8)]
           (.setFill gc cc/ve-tooltip-bg-strong)
@@ -143,7 +148,7 @@
   (when (and (seq keyframes)
              (< (Math/abs (- my marker-y)) threshold))
     (ci/nearest-within threshold
-                       (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
+                       (fn [idx] (Math/abs (- mx (position-to-x (position-of (nth keyframes idx)) width))))
                        (range (count keyframes)))))
 
 (defn keyframe-timeline
@@ -202,7 +207,7 @@
             clamped-pos (Math/clamp (x-to-position mx width) 0.0 1.0)]
         (when (and on-move (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
           (let [moved (assoc (nth keyframes keyframe-idx) :position clamped-pos)
-                preview (vec (sort-by :position (assoc keyframes keyframe-idx moved)))]
+                preview (vec (sort-by position-of (assoc keyframes keyframe-idx moved)))]
             {:dispatch (assoc on-move
                               :keyframe (:held drag-info)
                               :new-position clamped-pos)

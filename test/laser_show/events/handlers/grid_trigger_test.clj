@@ -300,6 +300,10 @@
 
 (def ^:private down (mouse MouseEvent/MOUSE_PRESSED))
 
+(def ^:private alt-down
+  (MouseEvent. MouseEvent/MOUSE_PRESSED 10.0 10.0 10.0 10.0 MouseButton/PRIMARY 1 false false true false
+               true false false false false false nil))
+
 (def ^:private up (mouse MouseEvent/MOUSE_RELEASED))
 
 (defn- activations [state] (get-in state [:trigger-runtime :activations]))
@@ -328,6 +332,7 @@
     (testing "a right-click, a Ctrl-click's press, a click or a drag: nothing"
       (doseq [e [(mouse MouseEvent/MOUSE_PRESSED MouseButton/SECONDARY false)
                  (mouse MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY true)
+                 alt-down
                  (mouse MouseEvent/MOUSE_CLICKED)
                  (mouse MouseEvent/MOUSE_DRAGGED)]]
         (is (= s0 (after s0 (pad A e))) (str (.getEventType ^MouseEvent e)))))
