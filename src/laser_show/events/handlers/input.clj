@@ -124,6 +124,16 @@
      :dispatch {:event/type :trigger/retire :source :midi}}
     {}))
 
+(defn- handle-midi-plugged
+  [{:keys [state gone connected-devices available-devices]}]
+  (let [state (update-in state (status/midi-path) assoc
+                         :connected-devices (set connected-devices)
+                         :available-devices (vec available-devices))]
+    (if (seq gone)
+      (assoc (notice/show-notice state (str "MIDI input " (str/join ", " gone) " is gone: what it held was let go of") :warning)
+             :dispatch-n (mapv (fn [device] {:event/type :trigger/retire :source :midi :device device}) gone))
+      {:state state})))
+
 (defn- handle-midi-set-channel-filter
   [{:keys [state channels]}]
   (if (and (some? channels) (empty? channels))
@@ -517,6 +527,7 @@
     :input/midi-listed (handle-midi-listed event)
     :input/midi-connected (handle-midi-connected event)
     :input/midi-disconnected (handle-midi-disconnected event)
+    :input/midi-plugged (handle-midi-plugged event)
 
     :input/osc-start-server (handle-osc-start-server event)
     :input/osc-stop-server (handle-osc-stop-server event)

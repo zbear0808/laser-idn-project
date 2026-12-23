@@ -20,6 +20,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H17 · LTC from a real source](#h17--ltc-from-a-real-source-p2) | A USB audio interface, an LTC generator (ShowKontrol, Reaper, a timecode WAV), a projector; macOS for the permission step | ☐ |
 | P2 | [H18 · MIDI Clock and MMC from a DAW](#h18--midi-clock-and-mmc-from-a-daw-p2) | Ableton Live or Logic sending MIDI Clock and MMC, on macOS and Windows | ☐ |
+| P2 | [H31 · A MIDI cable pulled mid-press](#h31--a-midi-cable-pulled-mid-press-p2) | A USB MIDI pad controller, better two, on macOS and Windows | ☐ |
 | P2 | [H30 · Performance recording on a controller and lasers](#h30--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
@@ -198,6 +199,20 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 7. **A show the CDJs drive** (H9's setup): arm a track on a show that follows a deck and press Record before the deck plays. The Perform tab reads ● REC while it waits, the pass starts with the deck, its presses land on the deck's beats, and Punch doesn't apply.
 
 **If not:** `views/components/visual_editors/timeline/recording.clj` (the overlay, the ●), `timeline/recording.clj` (stamps, passes, Capture), `events/handlers/recording.clj`, `timeline/replay.clj` and `cue-render` in `services/frame_service.clj` (replay), `animation/show_time.clj` (the recording and replay steps).
+
+## H31 · A MIDI cable pulled mid-press (P2)
+
+**Why:** while a MIDI input is connected, the device worker lists the inputs every 3 s and lets go of what a missing one held (`plans/2026-12-22-improvement-review/as-built-w2-inputs.md`, 1.17). The tests pull a fake input. Whether macOS and Windows drop a pulled input from Java's list (`MidiSystem`) while the app runs is *unverified*, and so is whether listing every 3 s disturbs MIDI that is playing.
+
+On macOS and on Windows, with a controller connected in **Settings → MIDI Configuration** and one of its pads learned to a cue as **While held (momentary)**:
+
+1. Hold the pad, and pull the USB cable while holding it. Within about 3 s the cue switches off, the status bar says "MIDI input … is gone", and its row leaves the device list.
+2. Plug it in again. Within about 3 s it is connected, and the pad plays the cue.
+3. With a second controller holding another While-held cue during step 1: that cue stays on.
+4. Hold a pad for over 60 s with the cable in: the cue switches off at 60 s, letting go does nothing, and the next press plays it.
+5. Play fast notes and send MIDI Clock for a minute: no note is late or lost, and the BPM is steady.
+
+**If not:** in step 1, a cue that goes off only at 60 s means the OS or Java keeps the pulled input listed: the 60 s limit is then the only guard on that OS. Note which, and look at `check-plugs!` in `input/devices.clj`. In step 5, raise `plug-check-ms` there.
 
 ## H14 · ILDA test patterns on a projector (P2)
 

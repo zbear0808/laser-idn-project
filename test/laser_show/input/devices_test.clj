@@ -165,6 +165,51 @@
             (input-fixtures/send-midi! pad (note-on 62))
             (is (= [70 62] @notes))))))))
 
+(deftest a-pulled-input-is-closed-and-one-back-connects-again-test
+  (let [calls (atom [])
+        pad (input-fixtures/midi-source "Pad" calls)
+        keyboard (input-fixtures/midi-source "Keys")
+        listed (atom [pad keyboard])
+        results (atom [])
+        plugged #(filterv (comp #{:input/midi-plugged} :event/type) @results)]
+    (with-redefs [devices/plug-check-ms 10
+                  midi/list-devices #(deref listed)]
+      (doseq [[id device-name] [[1 "Pad"] [2 "Keys"]]]
+        (is (devices/submit! {:op :midi/connect :request-id id :device-name device-name} #(swap! results conj %))))
+      (is (eventually? #(= #{"Pad" "Keys"} (:midi (devices/open-ports)))))
+      (Thread/sleep 60)
+      (is (= [] (plugged)) "both listed: nothing to say")
+      (testing "a listing that failed says nothing about them"
+        (reset! listed nil)
+        (Thread/sleep 60)
+        (is (= #{"Pad" "Keys"} (:midi (devices/open-ports)))))
+      (testing "Pad pulled: closed, and said once"
+        (reset! listed [keyboard])
+        (is (eventually? #(seq (plugged))))
+        (Thread/sleep 60)
+        (is (= [{:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"Keys"} :available-devices ["Keys"]}]
+               (plugged)))
+        (is (= 1 (calls-of calls :close-device))))
+      (testing "plugged in again: connected again"
+        (reset! listed [pad keyboard])
+        (is (eventually? #(= 2 (count (plugged)))))
+        (is (= {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "Keys"} :available-devices ["Pad" "Keys"]}
+               (last (plugged)))))
+      (testing "the operator disconnects it while it is out: it stays out"
+        (reset! listed [keyboard])
+        (is (eventually? #(= 3 (count (plugged)))))
+        (is (devices/submit! {:op :midi/disconnect :request-id 3 :device-name "Pad"} #(swap! results conj %)))
+        (is (eventually? #(some (comp #{3} :request-id) @results)))
+        (reset! listed [pad keyboard])
+        (Thread/sleep 60)
+        (is (= #{"Keys"} (:midi (devices/open-ports)))))
+      (testing "after release! nothing is checked"
+        (devices/release! 2000)
+        (let [n (count @results)]
+          (reset! listed [])
+          (Thread/sleep 60)
+          (is (= n (count @results))))))))
+
 (deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
   (let [receiver (atom nil)
         stuck (reify Transmitter

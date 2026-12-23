@@ -454,6 +454,10 @@
       :midi-connect (c-answer world {:event/type :input/midi-connect-device :device-name c-device}
                               [:backend :input :midi :requests :connections]
                               {:event/type :input/midi-connected :connected-devices #{c-device c-device-2}})
+      :midi-pulled (c-handle world {:event/type :input/midi-plugged :gone [c-device] :connected-devices #{c-device-2}
+                                    :available-devices [c-device-2]})
+      :midi-back (c-handle world {:event/type :input/midi-plugged :gone [] :connected-devices #{c-device c-device-2}
+                                  :available-devices [c-device c-device-2]})
       :all-notes-off (do (c-midi! (:state world) c-device (input-fixtures/control-change 0 123 0))
                          (c-flush world))
       :filter-1 (c-handle world {:event/type :input/midi-set-channel-filter :channels #{1}})
@@ -709,7 +713,7 @@
 (def ^:private c-roles [:hit :accent :flash :vibe :blackout])
 
 (def ^:private c-device-ops
-  [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
+  [:midi-off :midi-on :midi-disconnect :midi-connect :midi-pulled :midi-back :all-notes-off :filter-1 :filter-all
    :osc-stop :osc-start :osc-move :osc-map :osc-unmap :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
