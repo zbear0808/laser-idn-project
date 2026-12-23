@@ -1,6 +1,6 @@
 # Output start: stagger the opens, then decide on a dark pre-roll
 
-**Status:** In progress (2026-12-21): P1 and P3 done; Q4 and Q5 (after P3) open.   **Tier:** 2 (the driver and engine lifecycle: open).   **Last verified against:** `51610bea`
+**Status:** Done (2026-12-22): P1, P3 and Q4 (`411be0e9`) done; Q5 dropped the pre-roll.   **Tier:** 2 (the driver and engine lifecycle: open).   **Last verified against:** `51610bea`
 **Depends on:** none   **Related:**
 - `plans/2026-12-21-gc-rerun/zgc-tuning.md` §3: broken from rig start under every collector.
 - `plans/2026-12-21-gc-rerun/stall-research.md`: options 3 and 5a.
@@ -192,3 +192,5 @@ At 0 the sync had registered only 58–60 of the 96 engines after 300 ms; every 
 - **Q5. The dark pre-roll (Q2 said "decide after P3").**
   - A. Drop it. ★ With the stagger, no run left a stutter for it to hide.
   - B. Build it anyway, under the safety-stage rules.
+
+Answered (the owner, 2026-12-22: "go with your recs"): Q4 A, built in `411be0e9` (`OPEN_STAGGER_MS` = 50; `projectors-started-together-open-a-stagger-apart-test` runs its own 250 ms slot, for margin); Q5 A, no pre-roll.
