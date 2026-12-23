@@ -497,6 +497,8 @@
            tracks3 (if (empty? by-track) tracks2 (widen-spans tracks2 items' by-track))]
        (automation/without-stale-off
         (cond-> cue-chain
+          (and (some? (:timeline/length cue-chain)) (nil? (cue-timing/finite (:timeline/length cue-chain))))
+          (dissoc :timeline/length)
           (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
           (not (identical? items items')) (assoc :items items')))))))
 

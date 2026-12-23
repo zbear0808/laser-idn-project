@@ -1,8 +1,7 @@
 (ns laser-show.views.open-render-sweep-test
   "Every number test-support.open-sweep's saved show holds, made ##NaN, ##Inf, text or
    nil, opened as Open opens it, then each screen that shows it mounted with what holds
-   the number selected: no screen may throw. A show's :timeline/length
-   isn't swept. laser-show.services.open-sweep-test plays the same shows."
+   the number selected: no screen may throw. laser-show.services.open-sweep-test plays the same shows."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.registries :as registries]
@@ -85,16 +84,12 @@
          (str (.getSimpleName (class e)) " " (ex-message e) " at "
               (first (filter #(str/includes? (str %) "laser_show") (.getStackTrace e)))))))
 
-(defn- show-length?
-  [[_ _ shows _ field]]
-  (and (= :shows shows) (= :timeline/length field)))
-
 (deftest every-saved-number-made-bad-still-draws-test
   (let [base (desc/run (sweep/base-state) (registries/published-event))
         files (persistent/project-files base)
         opened #(persistent/apply-loaded-project base % "/tmp/x.zip")
         as-saved (opened files)
-        swept (into {} (remove (comp show-length? val)) (sweep/swept-paths files))
+        swept (sweep/swept-paths files)
         screens (into {} (map (juxt identity #(screens-of as-saved %))) (vals swept))
         failures (for [p (vals swept) b sweep/bad-values
                        :let [state (opened (assoc-in files p b))]
