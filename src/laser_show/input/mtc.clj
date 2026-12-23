@@ -95,8 +95,9 @@
          (= 0x01 (d 3)))))
 
 (defn step-full-frame
-  "Locate to an MTC full-frame's time (sysex-data 7F <dev> 01 01 hh mm ss
-   ff F7), dropping the pieces collected so far. Ignored when it isn't one."
+  "Locate, stopped, to an MTC full-frame's time (sysex-data 7F <dev> 01 01 hh
+   mm ss ff F7), dropping the pieces collected so far: the next eight
+   quarter-frames run it. Ignored when it isn't one."
   [decoder sysex-data now-ns]
   (if-not (full-frame? sysex-data)
     decoder
@@ -109,6 +110,7 @@
              :pieces (:pieces initial-decoder)
              :last-piece nil
              :run 0
+             :synced? false
              :tc t
              :fps fps
              :anchor-seconds (tc/tc->seconds t fps)

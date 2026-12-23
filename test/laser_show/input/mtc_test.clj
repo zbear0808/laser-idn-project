@@ -86,6 +86,22 @@
     (testing "other SysEx is ignored"
       (is (= mtc/initial-decoder (mtc/step-full-frame mtc/initial-decoder [0x7E 0x7F 0x06 0x01 0xF7] 0))))))
 
+(deftest a-locate-just-after-a-stop-doesnt-play-on-test
+  (let [fps 25
+        located-ns (+ (* 7 (qf-ns fps)) (* 80 ms))
+        d (-> (feed mtc/initial-decoder (qf-bytes {:h 1 :m 0 :s 5 :f 12} fps) fps 0)
+              (mtc/step-full-frame [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 5 0 0 0xF7] located-ns))
+        at (fn [decoder after-ms] (select-keys (timecode-hub/position decoder (+ located-ns (* after-ms ms)) {:freewheel-ms 5000.0})
+                                               [:state :seconds]))]
+    (testing "80 ms after the last quarter-frame: stopped at the locate, for as long as nothing plays"
+      (doseq [after-ms [0 10 240 6000]]
+        (is (= {:state :stopped :seconds 3900.0} (at d after-ms)) (str after-ms " ms"))))
+    (testing "seven quarter-frames from there aren't a time yet; the eighth runs"
+      (let [bytes (qf-bytes {:h 1 :m 5 :s 0 :f 0} fps)
+            from (+ located-ns (* 20 ms))]
+        (is (= {:state :stopped :seconds 3900.0} (at (feed d (take 7 bytes) fps from) 90)))
+        (is (= :running (:state (at (feed d bytes fps from) 90))))))))
+
 (deftest incomplete-sequence-reports-nothing-test
   (let [bytes (qf-bytes {:h 1 :m 0 :s 5 :f 12} 25)]
     (is (nil? (:seconds (timecode-hub/position (feed mtc/initial-decoder (take 7 bytes) 25 0) 0 {:freewheel-ms 500.0}))))
