@@ -1,6 +1,6 @@
 # Output walk: two pre-existing races found by the 200-seed sweep
 
-**Status:** In progress: seeds 157 and 178 fixed (`4ec8d52e`); seeds 86 and 59 open (§2, one symptom); §3's model findings planned in `2026-12-22-output-lifecycle-fixes`   **Last verified against:** 5ad5a88d
+**Status:** In progress: seeds 157 and 178 fixed (`4ec8d52e`); seeds 86 and 59 open (§2, one symptom); §3's model findings fixed or accepted (2026-12-23)   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** buffered-output As built, fix round 2
 
 ## Start here
@@ -17,9 +17,5 @@ Tier 1 brief. Two rare walk failures surfaced while gating `buffered-output/engi
 ## Tests
 `laser-show.backend.output-runtime-walk-test/output-runtime-walk-test` at each seed, alone on the machine, then `OUTPUT_WALK_SEEDS=200`.
 
-## 3. Lifecycle findings from the model (verify-output-lifecycle, sync cee7a22c)
-Planned in `plans/2026-12-22-output-lifecycle-fixes`, with every other finding the model breaks on: FV3 in §1.2 (Phase A1), FV4 in §1.4 (A2), FV11 in §1.6 (C), FV12 in §1.1 (A1). The owner gave the dark tail's safety yes on 2026-12-22. Each has a replay (`clj -M:mac-arm:test:fv-replay`).
-- **FV3** `NoLoopCallAfterClose`: an `:on-error` slower than Stop's 1 s join, then the recovery `[]` is sent to the closed session (`replays/fv3.clj`).
-- **FV4** `NoTailCallAfterClose`: a dark-tail `:ready?` that outlasts the join answers true after close, and its `[]` goes to the closed session (`replays/fv4.clj`).
-- **FV11** `NoSessionInfoAfterClose`: `:open` returns as the join runs out, Stop closes, then `:session-info` runs on the closed session (`replays/fv11.clj`; from cb1b9d37).
-- **FV12** `DarkAfterBufferStateThrew`: a `:buffer-state` call in flight at Stop throws after `running?` clears, so no dark tail before close (FV9 for buffered drivers; `replays/fv12.clj`).
+## 3. Lifecycle findings from the model (closed)
+FV3 and FV12 are fixed (`4f95ac73`). The owner accepted FV4 and FV11 on 2026-12-23: too rare to be worth the code. The skill's invariant table says why.
