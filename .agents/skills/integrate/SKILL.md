@@ -36,6 +36,8 @@ Merge master into the branch first (below). Then, on the merged tree, all three 
    scripts/check-trailers origin/master HEAD --message <message-file>
    ```
 
+   It also warns of each formal model behind its code: when the branch caused it, read the change and move the sync commit before the land (`clj -M:tlc`, below).
+
    Write the land's merge message to `<message-file>` now (Land, exactly). A commit that changes an outside oracle needs an `Oracle-change:` trailer or the check exits 1; one that changes the safety stage or its tests gets a warning without `Safety-reviewed:`, and a warning needs an answer too: add the trailer, if the owner approved the change or AGENTS.md § Safety Stage calls it free. The trailer goes in the last paragraph of the commit's own message, or of the merge message, which speaks for every commit the merge brings in; its reason may wrap.
 2. **In CI, Linux and Windows:** push the branch and run the workflow on it. `gh workflow run` can't pick jobs, so the whole workflow runs, macOS too; the gate waits only for the rest (`lint`, `build-and-test`, and the Linux and Windows UI shards: about 10 min, off this machine):
 
