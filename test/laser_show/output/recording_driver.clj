@@ -9,10 +9,9 @@
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def clauses
-  "The driver contract's clauses a recording driver checks, the
-   keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
-   [] after a failed call, :c-13 a dark frame last before a stop's close (a
-   [] that threw counts: C-13 exempts a tail send that throws, not a lit one)."
+  "The driver contract's clauses a recording driver checks, the keys of :unchecked: :c-1 is a frame's
+   shape and finite numbers, :c-2 the [] after a failed call, :c-13 a dark frame last before a stop's
+   close (a [] that threw counts; a lit send that threw doesn't)."
   #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers
