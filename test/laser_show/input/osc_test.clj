@@ -101,3 +101,39 @@
       (is (= [] (events-of "/push/x" bad)) (str "unmapped " bad))
       (is (= [] (events-of "/xy/1" (float 0.5) bad)) (str "an XY pad's y " bad)))
     (is (= [0.5] (mapv :value (events-of "/fader1" (float 0.5)))) "a finite float still reads")))
+
+(defn- heard
+  [msgs mappings]
+  (let [sent (atom [])
+        handler (osc/create-osc-handler #(swap! sent conj %) (constantly {:enabled? true :address-mappings mappings}))]
+    (run! (fn [[path & args]] (handler (apply input-fixtures/osc-msg path args))) msgs)
+    @sent))
+
+(defn- presses-and-releases
+  [events]
+  (filterv #{:trigger :trigger-release} (map :type events)))
+
+(deftest an-address-presses-only-on-a-rise-from-0-test
+  (testing "a fader's moves above 0 are one press; back at 0 it lets go, and the next rise presses again"
+    (is (= [:trigger :trigger-release :trigger]
+           (presses-and-releases (heard (map #(vector "/1/fader5" (float %)) [0.3 0.4 0.5 1.0 1.0 0.6 0.0 0.2 0.3]) {})))))
+  (testing "each address has its own level"
+    (is (= [:trigger :trigger :trigger-release]
+           (presses-and-releases (heard [["/a" (float 0.3)] ["/b" (float 0.3)] ["/a" (float 0.5)] ["/b" (float 0.0)]] {})))))
+  (testing "a message without arguments is a tap each time, and leaves the address at 0"
+    (is (= [:trigger :trigger-release :trigger :trigger-release :trigger]
+           (presses-and-releases (heard [["/go"] ["/go"] ["/go" (float 1.0)]] {})))))
+  (testing "a number that isn't finite doesn't change the level"
+    (is (= [:trigger] (presses-and-releases (heard [["/a" (float 0.3)] ["/a" Float/NaN] ["/a" (float 0.4)]] {})))))
+  (testing "a new server's handler remembers nothing"
+    (is (= [[:trigger] [:trigger]] (repeatedly 2 #(presses-and-releases (heard [["/a" (float 1.0)]] {})))))))
+
+(deftest a-fader-between-presses-still-writes-its-value-test
+  (input-mapper/set-dispatch-fn! (fn [_]))
+  (input-mapper/start-mapper!)
+  (let [values (mapv (fn [event]
+                       (router/dispatch! event)
+                       (store/get-continuous-value [:osc "/1/fader5"] nil))
+                     (heard (map #(vector "/1/fader5" (float %)) [0.25 0.5 0.75 0.0]) {}))]
+    (is (= [0.25 0.5 0.75 0.0] values))
+    (is (= #{[:osc "/1/fader5"]} (set (keys (store/get-all-continuous-values)))) "under its address only")))
