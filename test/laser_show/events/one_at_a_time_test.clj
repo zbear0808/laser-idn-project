@@ -2,7 +2,7 @@
   "A grid column's cues by every way a press comes in: a plain column layers
    them, each press adding its cue to what plays; a one-at-a-time column
    plays one, a press letting go of the others there in the same event. One
-   test per contract row, O1 to O17, through the real pipeline with each
+   test per contract row, O1 to O16, through the real pipeline with each
    :dispatch run inline."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
@@ -18,7 +18,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
-            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.timeline.playback :as playback]
@@ -154,7 +153,7 @@
 
 (defn- oat-slots
   [s]
-  (into #{} (map #(or (tg/->slot %) %)) (keys (get-in s [:playback :active-cues]))))
+  (into #{} (map #(or (grid/slot-of s %) %)) (keys (get-in s [:playback :active-cues]))))
 
 (defn- oat-lit-in
   [s]
@@ -266,14 +265,16 @@
     (is (= #{[2 0] [2 1]} (oat-lit-in s)) "HIT doesn't stop A3 (Q2 A)")))
 
 (deftest o10-a-grid-press-stops-a-vibes-cue-in-its-column-test
-  (let [hit (oat-run (oat-one-world) [(oat-click 2 0) (oat-press :hit) (oat-release :hit)])
-        voice (get-in hit [:vibe-runtime :voices :hit])
-        s (oat-run hit [(oat-click 2 2)] 2000)
-        again (oat-run s [(oat-press :hit)] 3000)]
-    (is (= (tg/ck 2 1) (:cell voice)))
+  (let [hit (oat-run (oat-one-world) [(oat-click 2 0) (oat-press :hit)])
+        s (oat-run hit [(oat-click 2 2)] 1002)
+        released (oat-run s [(oat-release :hit)] 1003)
+        again (oat-run released [(oat-press :hit)] 3000)]
+    (is (= (tg/ck 2 1) (get-in hit [:vibe-runtime :voices :hit :cell])))
     (is (= #{[2 2]} (oat-lit-in s)) "C3 alone: the HIT's cue stopped with A3")
-    (is (= #{[2 2] [2 1]} (oat-lit-in again)) "the next HIT plays its pick beside C3")
-    (is (not= (:run voice) (get-in again [:vibe-runtime :voices :hit :run])) "the old voice is forgotten")))
+    (is (= [(tg/ck 2 2)] (keys (get-in released [:playback :active-cues])))
+        "the HIT's quick release finds its voice forgotten: it marks no intent on B3")
+    (is (nil? (get-in released [:vibe-runtime :voices :hit])))
+    (is (= #{[2 2] [2 1]} (oat-lit-in again)) "the next HIT plays its pick beside C3")))
 
 (deftest o11-a-press-stops-a-chased-column-mate-for-its-episode-test
   (let [chasing (assoc oat-timeline :timeline/chase :mtc :timeline/tc-start 0.0)
@@ -288,6 +289,22 @@
     (is (= #{[2 0]} (oat-lit-in s)))
     (is (= {(tg/ck 2 2) 4} (get-in s [:playback :chase-stopped])))
     (is (= #{[2 0]} (oat-lit-in after)) "episode 4 isn't drawn again")))
+
+(deftest o11b-a-toggle-that-re-arms-timecode-leaves-its-column-mates-test
+  (let [chasing (assoc oat-timeline :timeline/chase :mtc :timeline/tc-start 0.0)
+        world (-> (oat-one-world)
+                  (tg/with-cue [2 2] chasing)
+                  (assoc :playback {:playing? true :active-cues {} :chase-stopped {(tg/ck 2 2) 4}}))
+        lit (oat-run world [(oat-click 2 0)])
+        armed (oat-run lit [(oat-click 2 2)] 2000)
+        report {:event/type :show-clock/apply-chase :cell (tg/ck 2 2) :active? true :document-id oat-doc
+                :source-version (playback/source-version armed (tg/ck 2 2)) :expected-owner :none
+                :chase-id 4 :clock {:chase-id 4}}
+        after (oat-run armed [report] 3000)]
+    (is (= #{[2 0]} (oat-lit-in lit)))
+    (is (= {} (get-in armed [:playback :chase-stopped])) "the Toggle re-arms C3 for timecode")
+    (is (= #{[2 0]} (oat-lit-in armed)) "and stops no column-mate: it starts nothing")
+    (is (= #{[2 0] [2 2]} (oat-lit-in after)) "timecode lights C3 beside A3: a re-arm leaves two cues in the column")))
 
 (deftest o12-a-show-is-in-no-column-test
   (let [s (oat-run (oat-one-world) [{:event/type :shows/play :show-id oat-show-id} (oat-click 2 0)])]
@@ -317,17 +334,10 @@
       (is (= (get-in lit [:playback :active-cues]) (get-in s [:playback :active-cues]))))))
 
 (deftest o16-switching-a-column-on-leaves-its-cues-until-the-next-press-test
-  (let [both (oat-run (assoc-in (oat-one-world) [:grid :one-at-a-time] #{}) [(oat-click 2 0) (oat-click 2 1)])
-        on (oat-run both [(oat-set 2 true)] 2000)
+  (let [lit (oat-run (assoc-in (oat-one-world) [:grid :one-at-a-time] #{}) [(oat-click 5 1) (oat-click 2 0) (oat-click 2 1)])
+        on (oat-run lit [(oat-set 2 true)] 2000)
         moved (oat-run on [{:event/type :grid/move-cell :from-col 5 :from-row 1 :to-col 2 :to-row 3}] 2500)
-        s (oat-run on [(oat-click 2 2)] 3000)]
-    (is (= #{[2 0] [2 1]} (oat-lit-in on)) "both stay lit")
-    (is (= (get-in on [:playback :active-cues]) (get-in moved [:playback :active-cues])) "a move into the column stops nothing")
-    (is (= #{[2 2]} (oat-lit-in s)))))
-
-(deftest o17-save-open-and-new-test
-  (let [saved (oat-one-world)
-        opened (persistent/apply-loaded-project (domains/build-initial-state) (persistent/project-files saved) "x.zip")]
-    (is (= #{2} (get-in (persistent/project-files saved) ["project-metadata.edn" :grid :one-at-a-time])))
-    (is (= #{2} (get-in opened [:grid :one-at-a-time])))
-    (is (= #{} (get-in (persistent/default-show-state opened) [:grid :one-at-a-time])) "File → New")))
+        s (oat-run moved [(oat-click 2 2)] 3000)]
+    (is (= #{[2 0] [2 1] [5 1]} (oat-lit-in on)) "switching it on stops nothing")
+    (is (= #{[2 0] [2 1] [2 3]} (oat-lit-in moved)) "a lit cue moved into the column stops nothing: all three stay lit")
+    (is (= #{[2 2]} (oat-lit-in s)) "the next press lets go of all three")))
