@@ -30,14 +30,14 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 
 1. A view or a service dispatches an event map; `dispatch!` queues it and returns. Both pass through `events.latching` first, on the dispatching thread: an E-STOP or BLACKOUT press, or Stop streaming, engages the kill latch there, and every engine sends dark while it's engaged, whatever the event thread is doing. BLACKOUT's is released by the show clock once it has published a tick drawn from the dark state.
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
-3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
+3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order, and the follow-ups (`:dispatch`, then `:dispatch-n`) last: a follow-up's `:recovery/write` or `:rig/write` is newer than the event's own, and one that ends the app (Save, then Exit) leaves nothing undone. The atom's watch re-renders on the FX thread.
 
 **Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, `:show-clock/read`, a save's `:project/mark-clean`, a load's `:on-loaded`) runs its follow-up in the same turn (`run-inline`). The effects marked *event thread* below do their work there, synchronously. Every other effect does only its side effect on its own thread and sends its reply back through the dispatch fn it was given, which queues it behind the current event:
 
 | Effect | Runs on | Payload | Reply |
 |---|---|---|---|
 | `:state` | event thread, first | the new state | none |
-| `:dispatch`, `:dispatch-n` | event thread, inline | an event, or a vector of them, run in order | the events, this turn |
+| `:dispatch`, `:dispatch-n` | event thread, inline, last | an event, or a vector of them, run in order | the events, this turn |
 | `:show-clock/read` | event thread, inline | `{:on-read e}`, with `:chase-cell` or `:capture?` | `:on-read` with `:clock`: `{:beats :running? :now-ms}`, `{:chase-id}` for `:chase-cell`, the recording clock for `:capture?` |
 | `:input/sync-learn` | event thread, right after `:state` | the learn slot's change (`input.learn/sync!`) | its waiter dispatches the capture or the attempt's end (a future) |
 | `:project/save` | event thread, inline | `{:file-path :files :on-saved :on-failed}` | `:project/mark-clean` (`:then` is `:on-saved`), or `:on-failed` with `:file-path` and `save-problem`'s `:reason` |

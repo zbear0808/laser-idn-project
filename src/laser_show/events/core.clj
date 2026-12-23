@@ -757,19 +757,23 @@
 (def ^:private leading-effects
   [:state :input/sync-learn])
 
-(defn- state-first
+(def ^:private follow-ups
+  [:dispatch :dispatch-n])
+
+(defn- in-effect-order
   [handler]
   (fn [event]
     (let [result (handler event)]
-      (if (find result :state)
+      (if (some #(find result %) (into leading-effects follow-ups))
         (concat (keep #(find result %) leading-effects)
-                (apply dissoc result leading-effects))
+                (apply dissoc result (into leading-effects follow-ups))
+                (keep #(find result %) follow-ups))
         result))))
 
 (defn- with-handler-errors
   [handler]
-  (let [notice (state-first (wrap-lost-update-check (fn [{:keys [event/type] :as event}]
-                                                      (failure-notice (:state event) type))))]
+  (let [notice (in-effect-order (wrap-lost-update-check (fn [{:keys [event/type] :as event}]
+                                                          (failure-notice (:state event) type))))]
     (fn [event]
       (.set turn-type (:event/type event))
       (try
@@ -781,10 +785,11 @@
             (notice event)))))))
 
 (def ordered-pipeline
-  "handle-event-pipeline with :state first and a throw said on the status
-   bar (outermost); under strict events the throw goes on. event-handler's and
-   a live app's pipeline."
-  (with-handler-errors (state-first handle-event-pipeline)))
+  "handle-event-pipeline with :state first, the :dispatch and :dispatch-n
+   follow-ups last (the event's snapshot effects are older than theirs), and
+   a throw said on the status bar (outermost); under strict events the throw
+   goes on. event-handler's and a live app's pipeline."
+  (with-handler-errors (in-effect-order handle-event-pipeline)))
 
 (def co-effects
   "Co-effects injected into every event:
