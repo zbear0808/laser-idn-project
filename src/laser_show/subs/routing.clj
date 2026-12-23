@@ -12,6 +12,7 @@
             [laser-show.state.grid :as grid]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
+            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
 
 (defn- virtual-projectors-list
@@ -57,9 +58,9 @@
   (fx/sub-val context get-in [:grid :column-targets col]))
 
 (defn one-at-a-time?
-  "Does column col play one cue at a time ([:grid :one-at-a-time])?"
+  "Does grid column col play one cue at a time (playback/one-at-a-time?)?"
   [context col]
-  (contains? (fx/sub-val context get-in [:grid :one-at-a-time]) col))
+  (fx/sub-val context playback/one-at-a-time? col))
 
 (defn default-target
   "The show's default target, or nil (All)."

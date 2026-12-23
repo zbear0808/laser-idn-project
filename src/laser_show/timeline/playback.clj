@@ -1,8 +1,9 @@
 (ns laser-show.timeline.playback
   "Playback of timeline cues for the show clock and the render, how a press
-   starts any cue (start-cue), and a grid press's cue (press-cue). Pure. A timeline locks its own tempo or
-   follows the global BPM; each clip renders in its own time from its own
-   beat 0; one with :timeline/chase follows MIDI timecode or the driving CDJ."
+   starts any cue (start-cue) and a grid press its cue (press-cue). Pure. A
+   timeline locks its own tempo or follows the global BPM; each clip renders in
+   its own time from its own beat 0; one with :timeline/chase follows MIDI
+   timecode or the driving CDJ."
   (:require [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.djlink.decks :as decks]
@@ -96,7 +97,7 @@
 (defn- column-mates
   [state k]
   (let [col (grid/column state k)]
-    (when (and (grid/cue-key? k) (some? col) (one-at-a-time? state col))
+    (when (and (grid/cue-key? k) (one-at-a-time? state col))
       (filter #(and (not= k %) (grid/cue-key? %) (= col (grid/column state %)))
               (keys (get-in state [:playback :active-cues]))))))
 
