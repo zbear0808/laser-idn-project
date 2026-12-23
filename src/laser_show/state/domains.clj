@@ -62,7 +62,7 @@
   {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
-                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
+                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). A While-held one carries :at, its press (ms), and a cue's :run, the run it started (triggers.bindings/hold); held :max-hold-secs, it ends as if released (:trigger/expire, vibes.watchdog), and a cue some other press started since plays on. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
 
 (defstate recording
   "Recording the vibe pads into a show (timeline.recording). Session only:
@@ -284,7 +284,7 @@
                                 :hit-taps-tempo? true
                                 :rotation {:mode :off :seconds 45 :pause-beats 2.0}
                                 :max-hold-secs 60}}
-           :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link sync is on); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key (laser-show.vibes.watchdog). Saved, undoable content"}})
+           :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link sync is on); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key, and so is a While-held cell (laser-show.vibes.watchdog). Saved, undoable content"}})
 
 (defstate projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
