@@ -88,6 +88,7 @@
                (update :zone-groups merge (:zone-groups rig))
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
+               (assoc-in [:grid :one-at-a-time] #{0 2})
                (tg/with-cue [0 1]
                          {:items [(cue-chains/create-preset-instance
                                    :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :reveal
@@ -274,6 +275,14 @@
                           :when r]
                       [b r]))
             "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
+        (is (empty? (for [b [#{##NaN ##Inf "7" nil -1 2.5 2} [##NaN 2] "x" 7 ##NaN nil {2 true}]
+                          :let [r (try (trouble (play (persistent/apply-loaded-project
+                                                       base (assoc-in files ["project-metadata.edn" :grid :one-at-a-time] b)
+                                                       "/tmp/x.zip")))
+                                       (catch Exception e (str "Open: " (.getSimpleName (class e)))))]
+                          :when r]
+                      [b r]))
+            "one-at-a-time columns made bad, whole or in part, cost nothing")
         (is (empty? (for [b [nil 7 ##NaN "simplex" :comic {:font :simplex} ["A"]]
                           :let [r (trouble (play (persistent/apply-loaded-project
                                                   base (assoc-in files ["content.edn" :chains :cue-chains (tg/cid 6 5) :items 0 :params :font] b)
