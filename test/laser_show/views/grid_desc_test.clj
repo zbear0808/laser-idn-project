@@ -22,9 +22,9 @@
     (testing "the Effects tab, while no cell has an effect but a new project's Master: what they are, and how to start"
       (is (= "Master" (get-in s0 (tg/fx-path s0 [0 3] :name))))
       (is (= (str "Click: on or off · Right-click or " (shortcuts/alt-click-text) ": edit · Drag: move") (hint s0 :effects "grid-hint")))
-      (is (= "Effect cells change every playing cue. Double-click one to start" (hint s0 :effects "grid-empty-hint"))))
+      (is (= "Effect cells change every playing cue, and the Master always runs last. Double-click an empty one to start" (hint s0 :effects "grid-empty-hint"))))
     (testing "an empty grid too"
-      (is (= "Effect cells change every playing cue. Double-click one to start"
+      (is (= "Effect cells change every playing cue, and the Master always runs last. Double-click an empty one to start"
              (hint (assoc-in s0 [:chains :effect-chains] {}) :effects "grid-empty-hint"))))
     (testing "once a cell has one, the line goes"
       (let [s (tg/with-fx s0 [3 1] {:active? false

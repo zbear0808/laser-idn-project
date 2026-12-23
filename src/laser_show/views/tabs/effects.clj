@@ -24,5 +24,5 @@
                     :header-text "Effects Grid"
                     :hint-text (str "Click: on or off · Right-click or " (shortcuts/alt-click-text) ": edit · Drag: move")
                     :empty-hint (when (fx/sub-ctx context subs/effects-grid-empty?)
-                                  "Effect cells change every playing cue. Double-click one to start")}}
+                                  "Effect cells change every playing cue, and the Master always runs last. Double-click an empty one to start")}}
     (fx/sub-ctx context subs/browser-open?) (assoc :left {:fx/type file-browser/file-browser})))
