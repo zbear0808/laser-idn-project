@@ -164,6 +164,12 @@
      :about "Right-click on the empty cell B3"}
     {:file "menu-grid-column" :shot :popup :tab :grid :setup #(click! "#grid-column-number-0")
      :about "The menu under column 1's number"}
+    {:file "menu-grid-column-one-at-a-time" :shot :popup :tab :grid
+     :setup #(do (events/write-state! update :grid assoc
+                                      :column-targets {1 :auto/left 3 :auto/right}
+                                      :one-at-a-time #{1 2})
+                 (click! "#grid-column-number-1"))
+     :about "Column 2's menu: 2 has a target and plays one cue at a time, 3 only one at a time, 4 only a target"}
     {:file "menu-trigger-mode" :shot :popup :setup #(click! "#trigger-mode-selector")
      :about "The toolbar's trigger mode list"}
     {:file "dialog-effect-chain-editor" :shot :dialog :dialog-id :effect-chain-editor

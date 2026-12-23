@@ -11,7 +11,7 @@
 (def zones
   "Zone, target, Reroute and steps styles."
   (css/register ::zones
-    (let [{:keys [bg-interactive text-primary text-secondary text-muted accent-info]} theme/semantic-colors
+    (let [{:keys [bg-interactive text-primary text-secondary text-muted accent-success]} theme/semantic-colors
           {:keys [blue orange red border]} theme/base-colors]
       {".target-chip"
        {:-fx-background-radius 9
@@ -70,7 +70,8 @@
        {:-fx-background-color "transparent"
         :-fx-background-insets 0
         :-fx-background-radius 4
-        :-fx-border-width 0
+        :-fx-border-color "transparent"
+        :-fx-border-width [0 0 2 0]
         :-fx-padding 0
         :-fx-text-fill text-secondary
         :-fx-cursor "hand"}
@@ -81,8 +82,7 @@
        ".grid-column-header.grid-column-header-set .grid-column-header-text"
        {:-fx-text-fill blue}
        ".grid-column-header.grid-column-header-one"
-       {:-fx-border-color ["transparent" "transparent" accent-info "transparent"]
-        :-fx-border-width [0 0 2 0]}
+       {:-fx-border-color ["transparent" "transparent" accent-success "transparent"]}
        ".grid-column-header .arrow-button"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
