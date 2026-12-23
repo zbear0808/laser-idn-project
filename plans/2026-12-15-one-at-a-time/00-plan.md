@@ -100,7 +100,7 @@ No new namespace. `press-cue` belongs beside `start-cue`, which is documented as
   - NEW `:grid/set-one-at-a-time {:col :on?}`. It refuses a `:col` that isn't a nat-int. It never starts or stops a cue.
 - `laser-show.state.domains`: `grid` (`:122-133`) gains `:one-at-a-time {:default #{}}`, with its doc. The `[:grid]` row's `:keys` and `:document` gain it (`:500-501`).
 - `laser-show.state.history`: `restore-document` (`:293-310`) restores `[:grid :one-at-a-time]` beside `:column-targets` (`:302`).
-- `laser-show.events.handlers.history`: label `:grid/set-one-at-a-time "One at a time"` in `event-descriptions` (`:204-216`).
+- `laser-show.events.handlers.history`: label `:grid/set-one-at-a-time "Set One at a Time"` in `event-descriptions` (`:204-216`).
 - `laser-show.events.show-lock`: `:grid/set-one-at-a-time` joins `blocked-events` (`:15-47`). Presses aren't refused, so the rule still acts under the lock.
 - `laser-show.state.persistent`: NEW private `opened-columns` in `apply-loaded-project` (`:277-297`). It keeps the nat-ints of a saved collection as a set, and anything else opens as `#{}`. A column with no cues in it does nothing.
 
@@ -115,7 +115,7 @@ No new namespace. `press-cue` belongs beside `start-cue`, which is documented as
 
 | Key / path | Lives in | Written by | Undo/dirty? |
 |---|---|---|---|
-| `[:grid :one-at-a-time]` `#{col …}` NEW | document (`project-metadata.edn`, `[:grid]` row) | `:grid/set-one-at-a-time`; Open (`opened-columns`); New (the default `#{}`) | yes, "One at a time" |
+| `[:grid :one-at-a-time]` `#{col …}` NEW | document (`project-metadata.edn`, `[:grid]` row) | `:grid/set-one-at-a-time`; Open (`opened-columns`); New (the default `#{}`) | yes, "Set One at a Time" |
 | `[:playback :active-cues]` | session | `press-cue` removes column-mates (P1); otherwise as today | no |
 | `[:playback :chase-stopped]` | session | `let-go`, for a chased column-mate | no |
 | the column header's checked state | UI, derived | `subs.routing/one-at-a-time?` | – |

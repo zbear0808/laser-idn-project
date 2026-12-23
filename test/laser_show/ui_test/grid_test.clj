@@ -880,7 +880,7 @@
       (ui/wait-for! #(ui/has-style-class? header "grid-column-header-one"))
       (is (str/ends-with? (ui/tooltip-text header) "Column 3 plays one cue at a time: a press stops the others here"))
       (ui/wait-for! #(= "✓ One at a time" (.getText (ui/menu-item header {:id "grid-column-one-2"}))))
-      (is (= "One at a time" (history/undo-label (:history (state/get-raw-state))))))
+      (is (= "Set One at a Time" (history/undo-label (:history (state/get-raw-state))))))
     (testing "a click on A3, then on B3: B3 alone"
       (ui/click! robot "#grid-cell-2-0")
       (ui/wait-for! #(one-at-a-time-lit? "#grid-cell-2-0"))
