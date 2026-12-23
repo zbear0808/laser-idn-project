@@ -15,7 +15,7 @@
   "How far back recent-stats reads the samples."
   1000000000)
 
-(def ^:private ^:const lookup-ticks
+(def ^:const lookup-ticks
   "The newest ticks recent-stats reads at most: two windows at 60 Hz, the
    ticks of the window and those its oldest sends drew."
   120)
