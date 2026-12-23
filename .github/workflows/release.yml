@@ -4,6 +4,11 @@ on:
   release:
     types: [created]
   workflow_dispatch:
+  # Weekly, on master, Mondays at 11:00 UTC: the installers and the launcher
+  # smoke run nowhere else, so what breaks them shows within a week, not on
+  # release day. It uploads artifacts and never touches a release.
+  schedule:
+    - cron: '0 11 * * 1'
 
 permissions:
   contents: read
@@ -164,8 +169,13 @@ jobs:
 
       # Starts the app from the jar, headless, and checks the manifest, the
       # licence files and the JavaFX modules left out (dev/jar_smoke.clj).
+      # With the flags the installed app runs with, on each OS.
       - name: Start the jar
-        run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
+        run: |
+          flags=$(clojure -T:build print-java-options | tail -n 1)
+          echo "The shipped flags: ${flags:?}"
+          read -ra opts <<< "$flags"
+          java "${opts[@]}" -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 
       - name: Package the installer
         run: clojure -T:build package :platform :${{ matrix.platform }} :type '"${{ matrix.type }}"' :package-version '"${{ needs.version.outputs.package }}"'
