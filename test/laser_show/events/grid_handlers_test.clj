@@ -248,6 +248,21 @@
     (is (history/derive-dirty sample-state-with-content (:state (set-target {:col 2 :target :auto/left}))))
     (is (= {:state sample-state-with-content} (set-target {})) "no column: nothing")))
 
+(deftest set-one-at-a-time-test
+  (let [set-one #(grid/handle (merge {:event/type :grid/set-one-at-a-time} %))
+        columns #(get-in % [:state :grid :one-at-a-time])
+        lit (-> sample-state-with-content
+                (assoc :playback {:playing? true :active-cues {(tg/ck 0 0) {:run :r1} (tg/ck 1 1) {:run :r2}}}))
+        on (:state (set-one {:col 2 :on? true :state lit}))]
+    (is (= #{2} (columns {:state on})) "on")
+    (is (= #{2 0} (columns (set-one {:col 0 :on? true :state on}))))
+    (is (= #{} (columns (set-one {:col 2 :on? false :state on}))) "off")
+    (is (= on (:state (set-one {:col 2 :on? true :state on}))) "a repeat changes nothing")
+    (is (= (:playback lit) (:playback on)) "it starts and stops no cue")
+    (is (history/derive-dirty lit on))
+    (doseq [bad [nil -1 2.5 "2" :c]]
+      (is (= {:state lit} (set-one {:col bad :on? true :state lit})) (str "a bad column: " (pr-str bad))))))
+
 (deftest paste-cell-regenerates-ids-test
   (let [i-id #uuid "00000000-0000-0000-0000-0000000000b1"
         e-id #uuid "00000000-0000-0000-0000-0000000000b2"
