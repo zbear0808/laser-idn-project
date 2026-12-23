@@ -228,7 +228,7 @@
   (MouseEvent. type 0.0 0.0 0.0 0.0 MouseButton/PRIMARY 1 false false false false true false false false false false nil))
 
 (deftest o05-a-held-cues-pad-replaces-then-its-release-darkens-the-column-test
-  (let [world (assoc-in (oat-one-world) (tg/cue-path (oat-one-world) [2 0] :trigger-mode) :held)
+  (let [world (tg/assoc-cue-in (oat-one-world) [2 0] [:trigger-mode] :held)
         lit (oat-run world [(oat-click 2 2)])
         pointer (fn [type] {:event/type :grid/pointer :col 2 :row 0 :fx/event (oat-mouse type)})
         on (oat-run lit [(pointer MouseEvent/MOUSE_PRESSED)] 2000)
@@ -278,7 +278,7 @@
 (deftest o11-a-press-stops-a-chased-column-mate-for-its-episode-test
   (let [chasing (assoc oat-timeline :timeline/chase :mtc :timeline/tc-start 0.0)
         world (-> (oat-one-world)
-                  (assoc-in (tg/cue-path (oat-one-world) [2 2]) chasing)
+                  (tg/with-cue [2 2] chasing)
                   (assoc :playback {:playing? true :active-cues {(tg/ck 2 2) {:chasing? true :timeline? true :chase-id 4}}}))
         s (oat-run world [(oat-click 2 0)])
         report {:event/type :show-clock/apply-chase :cell (tg/ck 2 2) :active? true :document-id oat-doc

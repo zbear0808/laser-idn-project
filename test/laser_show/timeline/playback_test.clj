@@ -305,9 +305,8 @@
         (is (= {a {:run :r10}} (get-in s [:playback :active-cues])))
         (is (= {c 4} (get-in s [:playback :chase-stopped])))))
     (testing "a press on a cue that follows timecode starts nothing, so it lets go of nothing"
-      (let [state (-> (pc-world {a {:run :r1}})
-                      (assoc-in [:chains :cue-chains (tg/cid 2 2)]
-                                {:editor-type :timeline :items [] :timeline/chase :mtc :timeline/tc-start 0.0}))]
+      (let [state (assoc-in (pc-world {a {:run :r1}}) [:chains :cue-chains (tg/cid 2 2)]
+                            {:editor-type :timeline :items [] :timeline/chase :mtc :timeline/tc-start 0.0})]
         (is (= state (playback/press-cue state c {:run :r3})))))
     (testing "one-at-a-time? reads the column set"
       (is (playback/one-at-a-time? (pc-world {}) 2))
@@ -321,8 +320,7 @@
     (is (= {x {:run :r9} a {:run :r1} y {:run :r13}} (get-in (playback/press-cue state y {:run :r13}) [:playback :active-cues])))
     (testing "a cue placed nowhere is in no column"
       (let [stray (tg/ck 7 25)
-            state (-> state
-                      (assoc-in [:chains :cue-chains (tg/cid 7 25)] pc-circle))]
+            state (assoc-in state [:chains :cue-chains (tg/cid 7 25)] pc-circle)]
         (is (= (playback/start-cue state stray {:run :r}) (playback/press-cue state stray {:run :r})))))))
 
 (deftest press-cue-never-touches-a-show-test

@@ -251,8 +251,8 @@
 (deftest set-one-at-a-time-test
   (let [set-one #(grid/handle (merge {:event/type :grid/set-one-at-a-time} %))
         columns #(get-in % [:state :grid :one-at-a-time])
-        lit (-> sample-state-with-content
-                (assoc :playback {:playing? true :active-cues {(tg/ck 0 0) {:run :r1} (tg/ck 1 1) {:run :r2}}}))
+        lit (assoc sample-state-with-content
+                   :playback {:playing? true :active-cues {(tg/ck 0 0) {:run :r1} (tg/ck 1 1) {:run :r2}}})
         on (:state (set-one {:col 2 :on? true :state lit}))]
     (is (= #{2} (columns {:state on})) "on")
     (is (= #{2 0} (columns (set-one {:col 0 :on? true :state on}))))

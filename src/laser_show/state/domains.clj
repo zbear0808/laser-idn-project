@@ -120,9 +120,9 @@
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
 (defstate grid
-  "The cue grid's selection, column targets, one-at-a-time columns and layout (state.grid); cue
-   content is in [:chains :cue-chains] by id, and the grid's size follows
-   from the layout (extractors/grid-size)."
+  "The cue grid's selection, column targets, one-at-a-time columns and layout
+   (state.grid); cue content is in [:chains :cue-chains] by id, and the grid's
+   size follows from the layout (extractors/grid-size)."
   {:selected-cell {:default nil
                    :doc "[col row] of selected cell for editing"}
    :cues {:default {}
