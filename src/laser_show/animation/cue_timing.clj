@@ -146,10 +146,49 @@
              :phase-offset-target target'
              :effective-beats (double accumulated-beats)))))
 
+(defn- one-tempo
+  [bpm]
+  [{:beat 0.0 :ms 0.0 :ms-per-beat (/ 60000.0 (double bpm))}])
+
+(defn- tempo-at
+  [tempos ^double beat]
+  (loop [lo 0 hi (dec (count tempos))]
+    (if (< lo hi)
+      (let [mid (quot (+ lo hi 1) 2)]
+        (if (<= (double (:beat (nth tempos mid))) beat) (recur mid hi) (recur lo (dec mid))))
+      (nth tempos lo))))
+
+(defn- ms-at
+  ^double [{from :beat :keys [ms ms-per-beat]} ^double beat]
+  (+ (double ms) (* (- beat (double from)) (double ms-per-beat))))
+
+(defn- tempos-with
+  [tempos ^double beat ^double bpm]
+  (let [now (peek tempos)
+        ms-per-beat (/ 60000.0 bpm)]
+    (cond
+      (nil? now) (one-tempo bpm)
+      (== ms-per-beat (double (:ms-per-beat now))) tempos
+      :else (conj tempos {:beat beat :ms (ms-at now beat) :ms-per-beat ms-per-beat}))))
+
+(defn played-ms
+  "How long, in ms, a timeline's ago beats up to beat took: each at the one
+   of tempos (update-cue-timing's) it played at, the first one's before them
+   all; at bpm throughout when tempos is nil."
+  ^double [tempos ^double bpm ^double beat ^double ago]
+  (if (nil? tempos)
+    (* ago (/ 60000.0 bpm))
+    (let [from (- beat ago)
+          now (tempo-at tempos beat)
+          then (tempo-at tempos from)]
+      (if (identical? now then)
+        (* ago (double (:ms-per-beat now)))
+        (- (ms-at now beat) (ms-at then from))))))
+
 (defn update-cue-timing
   "ct moved to current-time-ms at bpm, phase glide decaying at resync-rate. A timeline cue
-   doesn't glide, holds while :paused?, wraps in loop-config (:wrapped?; off unless start and
-   duration are finite) or ends at :length (:ended?); any cue ends at :decay-beats if not :hold?."
+   doesn't glide, holds while :paused?, wraps in a finite loop-config (:wrapped?) or ends at :length
+   (:ended?), and keeps its :tempos since a wrap or seek; any ends at :decay-beats if not :hold?."
   ([ct current-time-ms bpm resync-rate loop-config]
    (update-cue-timing ct current-time-ms bpm resync-rate loop-config nil))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target
@@ -162,8 +201,10 @@
      (or paused? (:ended? ct))
      (let [length (:length timeline-cfg)]
        (cond-> (assoc ct :last-frame-time current-time-ms)
+         (and timeline? (nil? (:tempos ct)))
+         (assoc :tempos (one-tempo bpm))
          (and timeline? (number? length) (> (double accumulated-beats) (double length)))
-         (assoc :accumulated-beats (double length))))
+         (assoc :accumulated-beats (double length) :tempos (one-tempo bpm))))
 
      :else
      (let [delta-ms (- (double current-time-ms) (double last-frame-time))]
@@ -191,6 +232,10 @@
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
+               tempos (when timeline?
+                        (if (= wrapped-beats new-accumulated-beats)
+                          (tempos-with (:tempos ct) (double accumulated-beats) (double bpm))
+                          (one-tempo bpm)))
                decayed? (and decay-beats (not hold?)
                              (>= (+ new-accumulated-beats decay-epsilon) (double decay-beats)))]
            (cond-> (assoc ct
@@ -199,20 +244,22 @@
                           :phase-offset new-phase
                           :last-frame-time current-time-ms)
              timeline? (assoc :phase-offset-target 0.0)
+             tempos (assoc :tempos tempos)
              (not= wrapped-beats new-accumulated-beats) (assoc :wrapped? true)
              (or at-end? decayed?) (assoc :ended? true))))))))
 
 (defn get-cue-timing-context
-  "The timing context modulators read from a cue's timing state:
-   :accumulated-beats, :accumulated-ms (also :time-ms), :phase-offset,
-   :effective-beats (their sum) and :bpm; relative time only."
-  [{:keys [accumulated-beats accumulated-ms phase-offset]} bpm]
-  {:accumulated-beats accumulated-beats
-   :accumulated-ms accumulated-ms
-   :phase-offset phase-offset
-   :effective-beats (+ (double accumulated-beats) (double phase-offset))
-   :time-ms accumulated-ms
-   :bpm bpm})
+  "The timing context modulators read from a cue's timing state: relative
+   beats and ms (:accumulated-ms, also :time-ms), :effective-beats with the
+   phase offset added, :bpm and a timeline's :tempos (played-ms)."
+  [{:keys [accumulated-beats accumulated-ms phase-offset tempos]} bpm]
+  (cond-> {:accumulated-beats accumulated-beats
+           :accumulated-ms accumulated-ms
+           :phase-offset phase-offset
+           :effective-beats (+ (double accumulated-beats) (double phase-offset))
+           :time-ms accumulated-ms
+           :bpm bpm}
+    tempos (assoc :tempos tempos)))
 
 (defn get-global-timing-context
   "The timing context of the global clock, as get-cue-timing-context's for a
@@ -248,7 +295,7 @@
              :accumulated-ms 0.0
              :phase-offset 0.0
              :phase-offset-target 0.0)
-      (dissoc :ended? :wrapped?)))
+      (dissoc :ended? :wrapped? :tempos)))
 
 (defn restart
   "A cue's timing back at its first beat while the others play on: gliding
@@ -355,8 +402,8 @@
    :seek (get-in playback [:active-cues cell :seek :id])})
 
 (defn seek
-  "Move a cue's position to beat (clears :ended? and :wrapped?)."
+  "Move a cue's position to beat (clears :ended?, :wrapped? and :tempos)."
   [cue-timing beat]
   (-> cue-timing
       (assoc :accumulated-beats (max 0.0 (double beat)))
-      (dissoc :ended? :wrapped?)))
+      (dissoc :ended? :wrapped? :tempos)))

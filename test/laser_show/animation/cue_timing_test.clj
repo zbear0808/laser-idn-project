@@ -313,3 +313,13 @@
   (let [w (assoc (timeline-at 1.0) :wrapped? true)]
     (is (nil? (:wrapped? (cue-timing/seek w 2.0))))
     (is (nil? (:wrapped? (cue-timing/reset-cue-timing w))))))
+
+(deftest played-ms-test
+  (let [tempos [{:beat 0.0 :ms 0.0 :ms-per-beat 500.0}
+                {:beat 8.0 :ms 4000.0 :ms-per-beat 1000.0}
+                {:beat 10.0 :ms 6000.0 :ms-per-beat 250.0}]]
+    (doseq [[expected beat ago] [[1000.0 4.0 2.0] [3000.0 4.0 6.0] [4000.0 8.0 8.0] [1000.0 9.0 1.0]
+                                 [2000.0 9.0 3.0] [3000.0 12.0 5.0] [6500.0 12.0 12.0] [0.0 8.0 0.0]
+                                 [-250.0 12.0 -1.0] [-500.0 2.0 -1.0]]]
+      (is (= expected (cue-timing/played-ms tempos 99.0 beat ago)) (str ago " beats up to beat " beat))))
+  (is (= 1500.0 (cue-timing/played-ms nil 120.0 12.0 3.0)) "no tempos kept: bpm throughout"))
