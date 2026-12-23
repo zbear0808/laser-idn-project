@@ -1,7 +1,7 @@
 (ns laser-show.events.trigger-walk-test
   "A seeded walk of the trigger layer, every action type on every source, each message run the app's way.
    I-1 a held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives its
-   source's retire; I-3 a press drops only while its key's last press holds; I-4 an unbound input changes only
+   source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds; I-4 an unbound input changes only
    :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
    once a rise from 0, so a fader toggles its cue once. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
@@ -438,6 +438,8 @@
       :osc-start (cond-> (osc-at c-osc-port)
                    (not= c-osc-port (get-in world [:state :backend :input :osc :listening-port])) (assoc :osc (c-osc-server)))
       :osc-move (osc-at 9100)
+      :osc-map (c-handle world {:event/type :input/osc-load-default-mappings})
+      :osc-unmap (c-handle world {:event/type :input/osc-remove-address-mapping :address "/1/play"})
       :pad-off (c-flush (c-poll (c-handle world {:event/type :input/gamepad-disable})))
       :pad-on (c-flush (c-poll (c-handle world {:event/type :input/gamepad-enable})))
       :keys-off (c-handle world {:event/type :input/keyboard-disable})
@@ -495,12 +497,21 @@
           :when (and on? (not (key-holds? type target)) (not (contains? clicked [grid target])))]
       (str "I-1: " (pr-str target) " plays with no key holding it and no click that started it"))))
 
+(defn- c-cut-source
+  [{:keys [event/type source]}]
+  (case type
+    :trigger/retire source
+    :input/midi-set-channel-filter :midi
+    (:input/osc-remove-address-mapping :input/osc-load-default-mappings) :osc
+    nil))
+
 (defn- c-check-retires
   [trace state]
-  (for [source (distinct (keep (fn [{:keys [event]}] (when (= :trigger/retire (:event/type event)) (:source event))) trace))
+  (for [event (distinct (map :event trace))
+        :let [source (c-cut-source event)]
         [k action] (get-in state [:trigger-runtime :activations])
         :when (= source (:source k))]
-    (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " source "'s retire")))
+    (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " (:event/type event) " of " source)))
 
 (defn- c-held-by
   [{:keys [event/type col row show-id role] :as event}]
@@ -660,7 +671,7 @@
 
 (def ^:private c-device-ops
   [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
-   :osc-stop :osc-start :osc-move :pad-off :pad-on :keys-off :keys-on :focus-lost])
+   :osc-stop :osc-start :osc-move :osc-map :osc-unmap :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
   [state]
