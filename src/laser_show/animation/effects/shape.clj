@@ -7,8 +7,7 @@
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u])
   (:import [laser_show.animation.effects ConstantNumber]
-           [laser_show.animation.frame Builder Frame]
-           [laser_show.animation.kernel PointKernel]))
+           [laser_show.animation.frame Builder Frame]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -41,39 +40,29 @@
     [0.0 0.0]))
 
 (defn- scale-around
-  [get-x-scale get-y-scale [cx cy] clamp?]
+  [x-scale y-scale [cx cy] clamp?]
   (let [cx (double cx)
         cy (double cy)]
-    (reify PointKernel
-      (run [_ a base idx]
-        (let [px (aget a base)
-              py (aget a (inc base))
-              x-scale (effects/at get-x-scale px py idx)
-              y-scale (effects/at get-y-scale px py idx)]
-          (k/set-xy! a base (+ cx (* (- px cx) x-scale)) (+ cy (* (- py cy) y-scale)) clamp?))))))
+    (effects/kernel [a base idx] {:xy [px py] :at [x-scale y-scale]}
+      (k/set-xy! a base (+ cx (* (- px cx) x-scale)) (+ cy (* (- py cy) y-scale)) clamp?))))
 
 (defn- scale-around-content
-  [get-x-scale get-y-scale clamp?]
+  [x-scale y-scale clamp?]
   (fn [frame]
-    (kr/run-kernel frame (scale-around get-x-scale get-y-scale (content-center frame) clamp?) :xy)))
+    (kr/run-kernel frame (scale-around x-scale y-scale (content-center frame) clamp?) :xy)))
 
 (defn- scale-op [time-ms bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        get-x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
-        get-y-scale (if (true? (:uniform? params))
-                      get-x-scale
-                      (effects/make-param-resolver :y-scale params time-ms bpm ctx))]
+        x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
+        y-scale (if (true? (:uniform? params))
+                  x-scale
+                  (effects/make-param-resolver :y-scale params time-ms bpm ctx))]
     (cond
-      (true? (:smart? params)) (scale-around-content get-x-scale get-y-scale clamp?)
-      (and (effects/constant-one? get-x-scale) (effects/constant-one? get-y-scale)) (effects/xy-at-rest clamp?)
+      (true? (:smart? params)) (scale-around-content x-scale y-scale clamp?)
+      (and (effects/constant-one? x-scale) (effects/constant-one? y-scale)) (effects/xy-at-rest clamp?)
       :else
-      (reify PointKernel
-        (run [_ a base idx]
-          (let [px (aget a base)
-                py (aget a (inc base))
-                x-scale (effects/at get-x-scale px py idx)
-                y-scale (effects/at get-y-scale px py idx)]
-            (k/set-xy! a base (* px x-scale) (* py y-scale) clamp?)))))))
+      (effects/kernel [a base idx] {:xy [px py] :at [x-scale y-scale]}
+        (k/set-xy! a base (* px x-scale) (* py y-scale) clamp?)))))
 
 (effects/register-effect!
  {:id :scale
@@ -90,18 +79,12 @@
   :frame-op scale-op})
 
 (defn- translate-kernel [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-x (effects/make-param-resolver :x params time-ms bpm ctx)
-        get-y (effects/make-param-resolver :y params time-ms bpm ctx)]
-    (if (and (effects/constant-zero? get-x) (effects/constant-zero? get-y))
-      (effects/xy-at-rest clamp?)
-      (reify PointKernel
-        (run [_ a base idx]
-          (let [px (aget a base)
-                py (aget a (inc base))
-                dx (effects/at get-x px py idx)
-                dy (effects/at get-y px py idx)]
-            (k/set-xy! a base (+ px dx) (+ py dy) clamp?)))))))
+  (let [clamp? (effects/clamp-after? ctx)]
+    (effects/with-params [time-ms bpm params ctx] [x y]
+      (if (and (effects/constant-zero? x) (effects/constant-zero? y))
+        (effects/xy-at-rest clamp?)
+        (effects/kernel [a base idx] {:xy [px py] :at [x y]}
+          (k/set-xy! a base (+ px x) (+ py y) clamp?))))))
 
 (effects/register-effect!
  {:id :translate
@@ -115,30 +98,26 @@
   :touches :xy
   :point-kernel translate-kernel})
 
+(defmacro ^:private rotate!
+  [a base x y cos-a sin-a clamp?]
+  `(let [x# (double ~x) y# (double ~y) cos-a# (double ~cos-a) sin-a# (double ~sin-a)]
+     (k/set-xy! ~a ~base (- (* x# cos-a#) (* y# sin-a#)) (+ (* x# sin-a#) (* y# cos-a#)) ~clamp?)))
+
 (defn- rotation-kernel [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-angle (effects/make-param-resolver :angle params time-ms bpm ctx)]
-    (cond
-      (effects/constant-zero? get-angle) (effects/xy-at-rest clamp?)
-      (instance? ConstantNumber get-angle)
-      (let [radians (Math/toRadians (.-d ^ConstantNumber get-angle))
-            cos-a (Math/cos radians)
-            sin-a (Math/sin radians)]
-        (reify PointKernel
-          (run [_ a base _]
-            (let [x (aget a base)
-                  y (aget a (inc base))]
-              (k/set-xy! a base (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)))))
-      :else
-      (reify PointKernel
-        (run [_ a base idx]
-          (let [x (aget a base)
-                y (aget a (inc base))
-                angle (effects/at get-angle x y idx)
-                radians (Math/toRadians angle)
-                cos-a (Math/cos radians)
-                sin-a (Math/sin radians)]
-            (k/set-xy! a base (- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a)) clamp?)))))))
+  (let [clamp? (effects/clamp-after? ctx)]
+    (effects/with-params [time-ms bpm params ctx] [angle]
+      (cond
+        (effects/constant-zero? angle) (effects/xy-at-rest clamp?)
+        (instance? ConstantNumber angle)
+        (let [radians (Math/toRadians (.-d ^ConstantNumber angle))
+              cos-a (Math/cos radians)
+              sin-a (Math/sin radians)]
+          (effects/kernel [a base _] {:xy [x y]}
+            (rotate! a base x y cos-a sin-a clamp?)))
+        :else
+        (effects/kernel [a base idx] {:xy [x y] :at [angle]}
+          (let [radians (Math/toRadians angle)]
+            (rotate! a base x y (Math/cos radians) (Math/sin radians) clamp?)))))))
 
 (effects/register-effect!
  {:id :rotation
@@ -236,18 +215,12 @@
 
 (defn- bend-kernel
   [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)
-        get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)
-        get-squareness (effects/make-param-resolver :squareness params time-ms bpm ctx)]
-    (if (and (effects/constant-zero? get-amount) (effects/constant-zero? get-squareness))
-      (effects/xy-at-rest clamp?)
-      (reify PointKernel
-        (run [_ a base idx]
-          (let [x (aget a base)
-                y (aget a (inc base))
-                amount (effects/at get-amount x y idx)
-                squareness (effects/at get-squareness x y idx)]
-            (k/set-xy! a base (bent-x x squareness) (bent-y x y amount) clamp?)))))))
+  (let [clamp? (effects/clamp-after? ctx)]
+    (effects/with-params [time-ms bpm params ctx] [amount squareness]
+      (if (and (effects/constant-zero? amount) (effects/constant-zero? squareness))
+        (effects/xy-at-rest clamp?)
+        (effects/kernel [a base idx] {:xy [x y] :at [amount squareness]}
+          (k/set-xy! a base (bent-x x squareness) (bent-y x y amount) clamp?))))))
 
 (effects/register-effect!
  {:id :bend
@@ -348,7 +321,7 @@
     (aset out (inc oa) (+ py (* f (- (aget in (inc qa)) py))))
     (if lit?
       (System/arraycopy in (+ qa 2) out (+ oa 2) 3)
-      (do (aset out (+ oa 2) 0.0) (aset out (+ oa 3) 0.0) (aset out (+ oa 4) 0.0)))))
+      (k/zero-rgb! out oa))))
 
 (defn- keep-at!
   [^Frame frame out ^long at]
@@ -424,16 +397,12 @@
     (reveal-ranges! f out lit shown s window along)
     (frame/do-points [i at 0 n]
       (when (and (aget lit i) (not (aget shown i)))
-        (aset out (+ at 2) 0.0)
-        (aset out (+ at 3) 0.0)
-        (aset out (+ at 4) 0.0)))
+        (k/zero-rgb! out at)))
     (frame/of-doubles out n)))
 
 (def ^:private blank-lit-kernel
-  (reify PointKernel
-    (run [_ a base _]
-      (when-not (frame/dark-at? a base)
-        (k/set-rgb! a base 0.0 0.0 0.0)))))
+  (effects/kernel [a base _] {:lit-only? true}
+    (k/zero-rgb! a base)))
 
 (defn- reveal-op
   [time-ms bpm params ctx]
@@ -447,10 +416,7 @@
       (<= end start) blank-lit-kernel
       :else
       (let [window (window-pieces start end offset)]
-        (fn [frame]
-          (if (frame/any-points? frame)
-            (reveal-packed frame window along)
-            frame))))))
+        (effects/on-points #(reveal-packed % window along))))))
 
 (effects/register-effect!
  {:id :reveal
@@ -568,10 +534,7 @@
     (cond
       (and none? outside?) nil
       none? blank-lit-kernel
-      :else (fn [frame]
-              (if (frame/any-points? frame)
-                (clip-packed box outside? frame)
-                frame)))))
+      :else (effects/on-points #(clip-packed box outside? %)))))
 
 (effects/register-effect!
  {:id :clip
