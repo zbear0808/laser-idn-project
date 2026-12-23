@@ -1,6 +1,7 @@
 (ns laser-show.input.osc-test
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
             [laser-show.input.mapper :as input-mapper]
+            [laser-show.input.events :as input-events]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.learn :as learn]
             [laser-show.input.osc :as osc]
@@ -113,6 +114,19 @@
 (defn- presses-and-releases
   [events]
   (filterv #{:trigger :trigger-release} (map :type events)))
+
+(deftest a-fader-presses-on-a-rise-from-0-and-a-button-on-every-1-test
+  (doseq [[what values expected]
+          [["a button that never sends 0" [1.0 1.0] [:trigger :trigger]]
+           ["a button" [1.0 0.0 1.0] [:trigger :trigger-release :trigger]]
+           ["a fader resting at the top" [0.3 0.7 1.0 1.0 0.0] [:trigger :trigger-release]]
+           ["a fader first heard at the top" [1.0 0.6 1.0] [:trigger]]
+           ["a fader back from 0, straight to the top" [0.3 0.0 1.0 1.0] [:trigger :trigger-release :trigger]]]]
+    (is (= expected (presses-and-releases (heard (map #(vector "/x" (float %)) values) {}))) what))
+  (is (= [:trigger :trigger] (presses-and-releases (heard [["/x" (int 1)] ["/x" (int 1)]] {}))) "Companion's /x 1")
+  (testing "the press after a learn took the first"
+    (let [presses (filter input-events/trigger? (heard [["/x" (int 1)] ["/x" (int 1)]] {}))]
+      (is (= [true true] (mapv #(learn/takes? {:capture :press} %) presses))))))
 
 (deftest an-address-presses-only-on-a-rise-from-0-test
   (testing "a fader's moves above 0 are one press; back at 0 it lets go, and the next rise presses again"

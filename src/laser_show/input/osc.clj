@@ -109,29 +109,34 @@
   [{:keys [path value timestamp]}]
   {:type :control-change :source :osc :path path :value (t/clamp-unit value) :timestamp timestamp})
 
+(def ^:private nothing-heard
+  {:raised #{} :faders #{}})
+
 (defn step
-  "One message after raised, the unmapped addresses last heard above 0:
-   [raised' events]. Such an address presses on a rise from 0 and releases at 0;
-   between them its value goes out as a control change with only its :path."
-  [raised {address :path :as msg} address-mappings]
-  (let [[event & more :as evts] (osc-msg->events msg address-mappings)]
+  "One message after heard, {:raised, the unmapped addresses above 0, :faders, those
+   that ever sent a value between 0 and 1}: [heard' events]. A rise from 0 presses, and
+   so does a non-fader's every 1; any other value above 0 is a control change by :path."
+  [{:keys [raised faders] :as heard} {address :path :as msg} address-mappings]
+  (let [[{:keys [value] :as event} & more :as evts] (osc-msg->events msg address-mappings)]
     (cond
-      (nil? event) [raised evts]
-      (or (contains? address-mappings address) more (input-events/trigger-release? event)) [(disj raised address) evts]
-      (contains? raised address) [raised [(value-only event)]]
-      :else [(conj raised address) evts])))
+      (nil? event) [heard evts]
+      (or (contains? address-mappings address) more (input-events/trigger-release? event)) [(update heard :raised disj address) evts]
+      :else (let [fader? (or (< value 1.0) (contains? faders address))]
+              [(cond-> (update heard :raised conj address)
+                 fader? (update :faders conj address))
+               (if (and fader? (contains? raised address)) [(value-only event)] evts)]))))
 
 (defn create-osc-handler
-  "A server's handler of raw OSC messages, which remembers its raised addresses
-   (step): while (get-state-fn), the OSC state, is enabled, it calls dispatch-fn
-   with each event a message converts to."
+  "A server's handler of raw OSC messages, which remembers what it heard (step):
+   while (get-state-fn), the OSC state, is enabled, it calls dispatch-fn with each
+   event a message converts to."
   [dispatch-fn get-state-fn]
-  (let [!raised (atom #{})]
+  (let [!heard (atom nothing-heard)]
     (fn [msg]
       (let [{:keys [enabled? address-mappings]} (get-state-fn)]
         (when enabled?
-          (let [[raised evts] (step @!raised msg address-mappings)]
-            (reset! !raised raised)
+          (let [[heard evts] (step @!heard msg address-mappings)]
+            (reset! !heard heard)
             (run! dispatch-fn evts)))))))
 
 (def ^:private listener-key
