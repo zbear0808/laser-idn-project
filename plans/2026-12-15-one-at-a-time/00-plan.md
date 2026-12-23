@@ -14,7 +14,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 - **This app's version.** A column can be set to **One at a time**, from the column number's menu, where its target is set. A press on a cue in that column then stops every other cue in that column, in the same event that starts the pressed one. The show clock's next frame draws the new cue and not the old one, so there's no gap and no doubled frame. With a column target (column 1 → Left), it's also "one cue on Left at a time".
 - **Tier 2:** a new saved key in the show (the `[:grid]` row of `project-metadata.edn`, `persistent-state-mapping`), and it changes what a start does to held cues under BLACKOUT and E-STOP (tier 2 item 5). It only ever stops cues. It never lights one.
 - **Phases:** P0 pins today's layering. P1 is the rule, the saved switch, Show Lock, undo, Save and Open. P2 is the menu item and the header's mark. P3 exists only if Q4 isn't ★.
-- **Built:** P0 `d6904671` (the pin). P1 `2ecc39a9` (`let-go`), `2d3b930b` (`press-cue`), `673af2d2` (the saved switch, undo, Show Lock, Open), `2169dc13` (the handlers, O1–O17), `199bef93` (dark contract, open sweep, trigger walk I-5, vibe walk), `372c620e` (rig shows, history-test). P2 `73f23565` (the menu item and the header mark), deslop `1560a40f`. **Next is** the integrator: the full suites, the 200-seed trigger and vibe sweeps, CI (as-built note). P0–P2 were built in order by one agent on one branch `one-at-a-time/build` (from 853fac6b). The start path (`grid.clj`, `cue_timing.clj`) was re-read at 853fac6b and still fits: since 113fbdec a cue's own `:held` mode plays while its pad or key is held, through `activate-key`, so `press-cue` there covers it too.
+- **Built:** P0 `d6904671` (the pin). P1 `2ecc39a9` (`let-go`), `2d3b930b` (`press-cue`), `673af2d2` (the saved switch, undo, Show Lock, Open), `2169dc13` (the handlers, O1–O17; O17 later folded into persistent-test), `199bef93` (dark contract, open sweep, trigger walk I-5, vibe walk), `372c620e` (rig shows, history-test). P2 `73f23565` (the menu item and the header mark), deslop `1560a40f`. **Next is** the integrator: the full suites, the 200-seed trigger and vibe sweeps, CI (as-built note). P0–P2 were built in order by one agent on one branch `one-at-a-time/build` (from 853fac6b). The start path (`grid.clj`, `cue_timing.clj`) was re-read at 853fac6b and still fits: since 113fbdec a cue's own `:held` mode plays while its pad or key is held, through `activate-key`, so `press-cue` there covers it too.
 
 ### Questions for the owner (rule 13)
 
@@ -153,7 +153,7 @@ The fixture: column 2 (on screen "3") is one at a time. A3 = `[2 0]` holds `#a` 
 | `{#x r9}` | click B6 (plain column) | `{#x r9, #y r13}`: layers, as today |
 
 **Invariants** (each one a test):
-1. Right after a grid press (a click, or a cue's key, note, OSC address or button) on a cue in a One at a time column, that column holds exactly one intent, the pressed cue's, or none after a Toggle stop or a While held release.
+1. Right after a grid press (a click, or a cue's key, note, OSC address or button) on a cue in a One at a time column, that column holds exactly one intent, the pressed cue's, or none after a Toggle stop or a While held release. **Exception (timecode re-arm):** a Toggle on a chase-stopped cue that follows timecode only re-arms it (`toggle-chase`), starts nothing and stops no column-mate; the next clock report lights it beside them (O11b, an open question for the owner in the as-built note).
 2. The rule only removes intents. It never adds one, never sets `:playing?` itself, and never touches a `[:show id]` key, so a recording's take (a show key) never ends by it.
 3. A press in a plain column, a vibe key, a show start and timecode do exactly what they do today.
 4. Ticking or unticking the switch, an undo or redo of it, a move into the column and Open stop nothing. The next press acts.
@@ -168,7 +168,7 @@ The fixture: column 2 (on screen "3") is one at a time. A3 = `[2 0]` holds `#a` 
 **P1:**
 - NEW `laser-show.animation.cue-timing-test/let-go-stops-a-chase-for-its-episode-test`.
 - NEW in `laser-show.timeline.playback-test`: `press-cue-lets-go-of-its-column-test`, `press-cue-in-a-plain-column-is-start-cue-test`, `press-cue-never-touches-a-show-test`, `press-cue-retrigger-restarts-alone-test`.
-- NEW `laser-show.events.one-at-a-time-test`: one deftest per contract row, O1–O17 (the §7 rows, Show Lock, undo, a column switched on with two cues already lit, Save and Open).
+- NEW `laser-show.events.one-at-a-time-test`: one deftest per contract row, O1–O16 and O11b (the §7 rows, Show Lock, undo, a column switched on with cues already lit; Save and Open are persistent-test's).
 - NEW `laser-show.events.grid-handlers-test/set-one-at-a-time-test`: on, off, a repeat, a bad `:col`.
 - Changed on purpose: `laser-show.state.document-paths-test/project-zip-mapping-test` (`:13`) and `undo-document-test` (`:50`).
 - NEW `laser-show.state.persistent-test/one-at-a-time-round-trips-test` and `opened-columns-keeps-only-columns-test` (`#{2 "x" -1 2.5}` → `#{2}`; `"x"` → `#{}`; `[2 2]` → `#{2}`).
