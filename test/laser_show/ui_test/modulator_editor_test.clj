@@ -434,13 +434,15 @@
       (click-timeline! MouseButton/SECONDARY 1.0)
       (is (shows-keyframe? 2 50 "0.50"))
       (is (= [0.0 0.5] (positions))))
-    (testing "Undo brings it back and keeps the selection"
+    (testing "Undo brings it back, selected; Redo takes both away"
       (events/dispatch! {:event/type :edit/undo})
-      (is (ui/wait-for! #(= [0.0 0.5 1.0] (positions))))
-      (is (shows-keyframe? 2 50 "0.50")))
-    (testing "a click on empty space adds a keyframe and selects it; its Undo leaves the last one selected"
-      (click-timeline! MouseButton/PRIMARY 1.0)
       (is (shows-keyframe? 3 100 "0.90"))
+      (is (= [0.0 0.5 1.0] (positions)))
+      (events/dispatch! {:event/type :edit/redo})
+      (is (shows-keyframe? 2 50 "0.50"))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (shows-keyframe? 3 100 "0.90")))
+    (testing "a click on empty space adds a keyframe and selects it; its Undo selects the one before it was added"
       (click-timeline! MouseButton/PRIMARY 0.75)
       (is (ui/wait-for! #(= "Selected: Keyframe 3 @ 75%" (selection-text))))
       (click-timeline! MouseButton/PRIMARY 1.0)
@@ -454,12 +456,18 @@
 
 (deftest a-dragged-keyframe-is-the-selected-one-test
   (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
-  (is (shows-keyframe? 1 0 "0.20"))
+  (click-timeline! MouseButton/PRIMARY 1.0)
+  (is (shows-keyframe? 3 100 "0.90"))
   (fire-on-timeline! MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY 0.0)
   (fire-on-timeline! MouseEvent/MOUSE_DRAGGED MouseButton/PRIMARY 0.75)
   (fire-on-timeline! MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY 0.75)
   (is (shows-keyframe? 2 75 "0.20") "past the one at 50%, it is the second now")
-  (is (= [0.5 0.2 0.9] (mapv (comp :amount :params) (frames)))))
+  (is (= [0.5 0.2 0.9] (mapv (comp :amount :params) (frames))))
+  (testing "Undo: the dragged one still, back at 0%, so what is typed next is its own"
+    (events/dispatch! {:event/type :edit/undo})
+    (is (shows-keyframe? 1 0 "0.20"))
+    (enter! (ui/robot) "0.7")
+    (is (ui/wait-for! #(= [0.7 0.5 0.9] (mapv (comp :amount :params) (frames)))))))
 
 (deftest each-effect-and-each-editor-keeps-its-own-selected-keyframe-test
   (let [[a b c p] (repeatedly random-uuid)
