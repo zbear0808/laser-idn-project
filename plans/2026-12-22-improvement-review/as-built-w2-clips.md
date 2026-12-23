@@ -1,6 +1,6 @@
 # As built: the clips lane of wave 2 (2.4, D4 A)
 
-**Branch:** `improvement-review/w2-clips`, from `34dec829`
+**Status:** Done, not integrated (2026-12-23)   **Branch:** `improvement-review/w2-clips`, from `34dec829`
 
 ## Brief: what a clip's time is
 
@@ -30,3 +30,44 @@ A clip's time in seconds is the real time its show has played since the clip's f
 - **Recorded presses.** A press's age in ms is the real time since it, by the same rule.
 - **Offline render.** It steps the same clock at one tempo, so its frames are the clock's.
 - **How.** The run keeps the tempos it has played at since the last seek, restart or wrap (`:tempos`: the beat each began at, its ms there, ms a beat). A clip's time is the difference of two reads of that line.
+
+## What changed
+- `cue_timing.clj`: `:tempos` on a timeline's run, `played-ms` (NEW); `seek` and `reset-cue-timing` forget the tempos, and so does a paused show cut shorter than its playhead. The timing context carries them.
+- `playback/clip-timing-ctx`, `replay/look-ctx`, `replay/pulses-at`: ms from `played-ms`. `frame_service.clj` hands `pulses-at` the tempos.
+- `show_time.clj` and `offline_render.clj` needed no change: both go through `update-cue-timing`.
+
+## Red runs
+- Before the fix, 16 assertions failed: tempo set mid-clip, Link nudges, a changed lock, pause, seek while paused, wrap, a moved clip, the look clock, a recorded press's age. The taps case was not seen red: my test didn't deliver the taps until after the fix.
+- Green before and after, as guards: locked show, timecode with and without a lock, Retrigger, offline render against the clock, beats and one-tempo seconds bit for bit.
+
+## Checks
+- Focused unit: 27 namespaces named (show time, cue timing, playback, replay, frame service, show clock, offline render, open sweep, recording, transport and takes walks, rig shows, comments): 546 tests, 1 failure, two docstrings a line too long. Fixed; comments and playback re-run green.
+- kondo on `src test`: 0 warnings (before that docstring fix; the touched directories again after it). Reflection check passed, baseline unchanged.
+- Not run: full suites, sweeps, timings, UI tests (no view changed).
+
+## Allocation scorecard (bytes per call, macOS arm64)
+
+| Metric | Before | After |
+|---|---|---|
+| tick | 437,703 | 437,702 |
+| tick-show-plain | 142,750 | 143,311 |
+| tick-show-param-curves | 239,586 | 240,174 |
+| tick-show-takes | 166,505 | 167,065 |
+| tick-recording | 181,371 | 181,876 |
+| tick-show | 169,152 | 170,920 |
+| tick-capture | 142,749 | 143,310 |
+| tick-ilda | 37,182 | 37,182 |
+
+A show's tick costs about 560 bytes more, 1,770 with a look. All within the baselines, which stay. No timing was measured.
+
+## Contact sheets
+In this worktree's `debug-output/` (gitignored), made by `sheets.clj` there:
+- `tempo-change-before.png`, `-after.png`: 120 to 240 BPM at beat 8. Before, the ILDA clip, the seconds rotation and the seconds look jump back at beat 8; after, they go on from beat 7.75. The rotation in beats is the same in both.
+- `one-tempo-*.png` (the same shows at 120) and `offline-*.png` (`cue-sheet!` of the ILDA show): byte for byte the same before and after.
+
+## Decisions and limits
+- **A look's seconds now follow the playhead.** Before, they counted since the show was started, so a seek or a loop wrap left them running on. Now both set them from the beats, as a clip's and as under timecode.
+- **A track's own effects and a show's Reroutes** still count real seconds since the show was started or restarted. A tempo change never moved them, and a seek or wrap still doesn't. Left alone: D4 is about clips.
+- A show that follows timecode or a CDJ without a locked tempo still jumps when the global tempo changes: its beats jump too.
+- `:tempos` grows by one entry a tempo change, until a seek, restart, wrap or the end. Reading it is a binary search.
+- Nothing here needs hardware.
