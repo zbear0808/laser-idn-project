@@ -121,6 +121,12 @@ jobs:
       if: ${{ !cancelled() }}
       run: bash scripts/ci_failures_test.sh
 
+    # What the nightly sweeps (nightly.yml): every seeded walk, each in one
+    # of its jobs. Runs no walk.
+    - name: sweep-walks test
+      if: ${{ !cancelled() }}
+      run: bash scripts/sweep_walks_test.sh
+
   # The headless UI suite on macOS, Windows and Linux, so platform-specific
   # input (Cmd vs Ctrl shortcuts) and native JavaFX libraries are covered.
   # Each OS runs it as 4 jobs at once, each with a quarter of the tests

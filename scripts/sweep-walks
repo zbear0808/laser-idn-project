@@ -1,0 +1,64 @@
+#!/bin/bash
+# Runs the seeded walks at many seeds, in parts of about the same length.
+set -eu -o pipefail
+
+usage() {
+  cat <<'USAGE'
+usage: scripts/sweep-walks PART [--seeds N] [--list]
+       scripts/sweep-walks --parts
+  Runs every test namespace of PART that has a seeded walk, each walk at seeds 1 to N
+  (default 200). A walk is found by its (walk/seeds "AREA" ...) or its
+  (System/getenv "AREA_SEEDS"), so a new one needs no edit here: it runs in the part
+  its path falls in, below, or in rest. A failure prints its seed; AREA_SEED=<seed>
+  runs that one again.
+  --list    print each namespace and its areas instead
+  --parts   print the parts
+Exit: the tests' own, or 2 for an error.
+USAGE
+}
+
+parts=(output safety safety-pins frames rest)
+part_of() {
+  case $1 in
+    test/laser_show/backend/*) echo output ;;
+    test/laser_show/animation/safety_test.clj) echo safety ;;
+    test/laser_show/animation/safety_*) echo safety-pins ;;
+    test/laser_show/animation/*|test/laser_show/idn/*) echo frames ;;
+    *) echo rest ;;
+  esac
+}
+
+part='' seeds=200 list=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --parts) printf '%s\n' "${parts[@]}"; exit 0 ;;
+    --list) list=yes ;;
+    --seeds) [ $# -ge 2 ] || { usage >&2; exit 2; }; seeds=$2; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) [ -z "$part" ] || { usage >&2; exit 2; }; part=$1 ;;
+  esac
+  shift
+done
+case " ${parts[*]} " in *" ${part:-none} "*) ;; *) usage >&2; exit 2 ;; esac
+[[ $seeds =~ ^[1-9][0-9]*$ ]] || { echo "sweep-walks: not a number of seeds: $seeds" >&2; exit 2; }
+
+cd "$(dirname "$0")/.."
+case $(uname -s)-$(uname -m) in
+  Linux-*) platform=linux ;;
+  Darwin-arm64) platform=mac-arm ;;
+  Darwin-*) platform=mac ;;
+  *) platform=win ;;
+esac
+
+run=() vars=()
+while IFS= read -r file; do
+  [ "$(part_of "$file")" = "$part" ] || continue
+  areas=$(grep -oE '\(walk/seeds "[A-Z0-9_]+"|getenv "[A-Z0-9_]+_SEEDS"' "$file" | sed -E 's/^[^"]*"//; s/(_SEEDS)?"$//' | sort -u)
+  ns=$(sed -E 's|^test/||; s|\.clj$||; s|/|.|g; s|_|-|g' <<< "$file")
+  if [ -n "$list" ]; then echo "$ns ${areas//$'\n'/ }"; continue; fi
+  run+=(-n "$ns")
+  # A seed left in the shell would win over the sweep.
+  for a in $areas; do unset "${a}_SEED"; vars+=("${a}_SEEDS=$seeds"); done
+done < <(grep -rlE '\(walk/seeds |getenv "[A-Z0-9_]+_SEEDS"' test/laser_show --include='*_test.clj' | sort)
+[ -z "$list" ] || exit 0
+exec env "${vars[@]}" clojure "-M:$platform:test" "${run[@]}"
