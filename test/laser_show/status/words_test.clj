@@ -138,12 +138,18 @@
     (doseq [[bit text] {:malfunction "Answers, but reports a malfunction"
                         :offline "Answers, but isn't ready"
                         :excluded "Answers, but is set to refuse this app"
-                        :occupied "Answers, but another controller is using it"}]
+                        :occupied "Answers, but every connection it takes is in use"}]
       (is (= text (:text (line bit))))
       (is (= :attention (:tone (line bit))))
       (is (str/starts-with? (:tooltip (line bit)) "10.0.0.5 answered an IDN-Hello check at 14:02: ")))
     (is (= "Answers, but reports a malfunction" (:text (line :occupied :malfunction))) "the worst first")
-    (is (= "Answers, but another controller is using it"
+    (is (= {:text "Answers · Truss" :tone nil
+            :tooltip (str "10.0.0.5 answered an IDN-Hello check at 14:02: 1 laser output. "
+                          "Every connection it takes is in use, by this app's stream or by another controller")}
+           (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "Truss" :at-ms (at-ms 14 2)
+                              :outputs [{:service-id 1 :name "Laser"}] :status {:occupied :streaming}}))
+        "while one of our lasers streams to it")
+    (is (= "Answers, but every connection it takes is in use"
            (:text (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :at-ms (at-ms 14 2)
                                      :outputs [{:service-id 1 :name "Laser"}] :missing-output 3 :status {:occupied true}})))
         "before an output it lacks")))

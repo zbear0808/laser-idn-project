@@ -442,7 +442,7 @@
       (let [missing (missing-output p reach)
             reach (cond-> (merge (select-keys current [:check-id :batch :host :port]) reach
                                  {:at-ms (timing/current-time-ms event) :os os :networks networks})
-                    (and (:status reach) (streaming-to? state p)) (update :status dissoc :occupied)
+                    (and (get-in reach [:status :occupied]) (streaming-to? state p)) (assoc-in [:status :occupied] :streaming)
                     missing (assoc :missing-output missing))
             new-state (assoc-in state [:rig-ui :reach projector-id] reach)]
         (if (and (:batch reach) (#{:silent :failed} (:state reach)) (get-in state [:backend :streaming :running?]))
