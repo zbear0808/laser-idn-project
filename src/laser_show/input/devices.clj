@@ -22,7 +22,7 @@
    find one pulled out or plugged in again."
   3000)
 
-(def ^:private nothing-open {:midi {} :osc nil :ltc nil :pulled #{} :plug-check nil})
+(def ^:private nothing-open {:midi {} :osc nil :ltc nil :pulled #{} :refused #{} :plug-check nil})
 
 (defonce ^{:private true}
   !registry
@@ -78,6 +78,11 @@
     [(midi/create-midi-handler input-name #(router/dispatch! %) midi-state)
      (midi/create-sysex-handler input-name midi-state)]))
 
+(defn- midi-inputs
+  []
+  (let [{:keys [midi pulled]} @!registry]
+    {:connected-devices (set (keys midi)) :pulled-devices pulled}))
+
 (defn- connect-source!
   [source generation]
   (let [input-name (:name source)]
@@ -95,7 +100,8 @@
               (midi/close-input! midi-in))
             nil)
           (catch Exception e
-            (log/warn "Could not connect to MIDI input" input-name ":" (ex-message e))
+            (when-not (contains? (:refused @!registry) input-name)
+              (log/warn "Could not connect to MIDI input" input-name ":" (ex-message e)))
             (str "Could not connect to MIDI input " input-name)))))))
 
 (defn- connect-named!
@@ -116,7 +122,8 @@
 
 (defn- disconnect!
   [{:keys [device-name all?]}]
-  (swap! !registry update :pulled #(if all? #{} (disj % device-name)))
+  (let [without #(if all? #{} (disj % device-name))]
+    (swap! !registry #(-> % (update :pulled without) (update :refused without))))
   (doseq [midi-in (take-inputs! (when-not all? [device-name]))]
     (midi/close-input! midi-in)
     (log/info "Disconnected from MIDI input" (:name midi-in))))
@@ -124,17 +131,17 @@
 (defn- check-plugs!
   [dispatch generation]
   (when-let [sources (and (worker/current? !runtime generation) (midi/list-devices))]
-    (let [{:keys [midi pulled]} @!registry
+    (let [{:keys [midi pulled] :as before} @!registry
           by-name (into {} (map (juxt :name identity)) (reverse sources))
           gone (vec (sort (remove by-name (keys midi))))]
       (when (and (seq gone) (keep! generation #(update % :pulled into gone)))
         (log/warn "MIDI input gone:" (str/join ", " gone))
         (run! midi/close-input! (take-inputs! gone)))
-      (run! #(connect-source! % generation) (keep by-name (sort pulled)))
-      (let [connected (:midi (open-ports))]
-        (when (and (not= connected (set (keys midi))) (worker/current? !runtime generation))
-          (dispatch {:event/type :input/midi-plugged :gone gone :connected-devices connected
-                     :available-devices (mapv :name sources)}))))))
+      (let [refused (into #{} (filter #(connect-source! (by-name %) generation)) (filter by-name (sort pulled)))]
+        (when (and (keep! generation #(assoc % :refused refused))
+                   (or (seq gone) (not= refused (:refused before)) (not= pulled (:pulled @!registry))))
+          (dispatch (merge {:event/type :input/midi-plugged :gone gone :available-devices (mapv :name sources)}
+                           (midi-inputs))))))))
 
 (defn- watch-plugs!
   [^ScheduledThreadPoolExecutor executor dispatch generation]
@@ -242,9 +249,9 @@
   (case op
     :midi/list (result :input/midi-listed request {:available-devices (midi/list-device-names)} nil)
     :midi/connect (let [error (connect! request generation)]
-                    (result :input/midi-connected request {:connected-devices (:midi (open-ports))} error))
+                    (result :input/midi-connected request (midi-inputs) error))
     :midi/disconnect (do (disconnect! request)
-                         (result :input/midi-disconnected request {:connected-devices (:midi (open-ports))} nil))
+                         (result :input/midi-disconnected request (midi-inputs) nil))
     :osc/start (let [error (start-server! request generation)
                      port (:osc (open-ports))]
                  (result :input/osc-started request

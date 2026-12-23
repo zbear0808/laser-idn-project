@@ -43,3 +43,25 @@
       (is (= {:event/type :input/midi-enable} (change true)))
       (is (= {:event/type :input/midi-disable} (change false))
           "a second click before a render turns MIDI off, never on again"))))
+
+(def ^:private row-type @#'midi-settings/midi-device-row)
+
+(defn- rows
+  [midi]
+  (for [d (desc/descs (card midi)) :when (= row-type (:fx/type d))]
+    (let [row (desc/descs (row-type d))]
+      [(:device-name d)
+       (some #(when (= :button (:fx/type %)) [(:text %) (get-in % [:on-action :event/type])]) row)
+       (mapv :text (filter #(= :label (:fx/type %)) row))])))
+
+(deftest a-pulled-input-has-a-row-that-can-stop-the-wait-test
+  (is (= [["APC40" ["Disconnect" :input/midi-disconnect-device] ["APC40" "Unplugged: connects when it is back"]]
+          ["Keys" ["Connect" :input/midi-connect-device] ["Keys"]]
+          ["Pad" ["Disconnect" :input/midi-disconnect-device] ["Pad"]]]
+         (sort (rows {:available-devices ["Keys" "Pad"] :connected-devices #{"Pad"} :pulled-devices #{"APC40"}}))))
+  (testing "back, but it won't open"
+    (is (= [["APC40" ["Disconnect" :input/midi-disconnect-device] ["APC40" "Couldn't open it: trying again"]]]
+           (rows {:available-devices ["APC40"] :connected-devices #{} :pulled-devices #{"APC40"}}))))
+  (testing "Disconnect All stops the wait too"
+    (doseq [[pulled off?] [[#{"APC40"} false] [#{} true]]]
+      (is (= off? (:disable (desc/by-id (card {:pulled-devices pulled}) "midi-disconnect-all-button")))))))
