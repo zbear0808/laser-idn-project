@@ -50,21 +50,32 @@
       []
       (into [] (keep (fn [k] (let [chain (grid/chain state k)] (when (:active? chain) [k chain])))) ks))))
 
+(defn- masters-last
+  [chains]
+  (if (< (count chains) 2)
+    chains
+    (into (filterv (complement faders/master-only?) chains)
+          (filter faders/master-only?)
+          chains)))
+
 (defn- global-effects
   [lit except]
   (when (seq lit)
     (let [active-effects (effects/point-effects
                           (into []
-                                (comp (remove (fn [[k]] (contains? except k)))
-                                      (mapcat (comp :items second)))
-                                lit))]
+                                (mapcat :items)
+                                (masters-last
+                                 (into []
+                                       (comp (remove (fn [[k]] (contains? except k)))
+                                             (map second))
+                                       lit))))]
       (when (seq active-effects)
         {:effects active-effects}))))
 
 (defn get-active-global-effects
-  "The effects grid's active point effects in state as one chain, in reading
-   order (row, then column), or nil; without the cell keys in the set except.
-   Reroutes aren't point effects (get-active-zone-effects)."
+  "The effects grid's active point effects (no Reroutes) as one chain, or nil:
+   in reading order (row, then column), but faders/master-only? cells last;
+   without the cell keys in the set except."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (global-effects (lit-cells state) except)))

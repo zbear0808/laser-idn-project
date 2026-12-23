@@ -917,6 +917,36 @@
                                     (tg/assoc-fx-in [7 0] [:name] "Hue"))))
         "the same cells put in another order, or edited: the same chain")))
 
+(deftest a-master-cell-runs-last-test
+  (let [fx (fn [effect-id params] {:active? true :items [{:id effect-id :effect-id effect-id :enabled? true :params params}]})
+        master (faders/master-cell)
+        orange {:items [{:id :o :type :preset :preset-id :circle :enabled? true :effects []
+                         :params {:red 1.0 :green 0.6 :blue 0.2}}]}
+        state (fn [cells] (tg/with-fxs (domains/build-initial-state) cells))
+        brightest (fn [cells level]
+                    (let [rc (frame-service/render-context (assoc-in (state cells) [:config :input :macro-map] {[:midi 0 7] :slider-1})
+                                                           {[:midi 0 7] level} (show-time/global-clock))]
+                      (reduce max 0.0 (mapcat #(drop 2 %) (frame/->vectors (:all (frame-service/generate-frames-by-zone orange test-timing-ctx rc)))))))
+        close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
+        order (fn [chain] (mapv :effect-id (:effects chain)))]
+    (doseq [[added level] [[(fx :set-color {:red 1.0 :green 1.0 :blue 1.0}) 0.25]
+                           [(fx :intensity {:amount 3.0}) 0.25]
+                           [(fx :color-filter {:r-mult 2.0 :g-mult 2.0 :b-mult 2.0}) 0.25]
+                           [(fx :threshold {:threshold 0.04}) 0.03]]]
+      (is (close? level (brightest {[0 3] master [1 3] added} level))
+          (str (get-in added [:items 0 :effect-id]) " in the cell after the Master, fader 1 at " level)))
+    (testing "the other cells keep their reading order, on the live grid and under a show's own look"
+      (let [s (state {[0 0] master
+                      [2 0] (fx :hue-shift {:degrees 60.0})
+                      [1 1] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})})]
+        (is (= [:hue-shift :set-color :intensity] (order (frame-service/get-active-global-effects s))))
+        (is (= [:hue-shift :set-color :intensity] (order (:global-effects (frame-service/show-grid s)))))))
+    (testing "a cell with more than a Master keeps its place"
+      (is (= [:intensity :scale :set-color]
+             (order (frame-service/get-active-global-effects
+                     (state {[0 3] (update master :items conj {:id :s :effect-id :scale :enabled? true :params {:x-scale 2.0}})
+                             [1 3] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})}))))))))
+
 (deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
         master (assoc (faders/master-cell) :active? true)
