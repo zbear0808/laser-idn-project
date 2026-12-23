@@ -760,13 +760,16 @@
 (def ^:private follow-ups
   [:dispatch :dispatch-n])
 
+(def ^:private placed-effects
+  (into leading-effects follow-ups))
+
 (defn- in-effect-order
   [handler]
   (fn [event]
     (let [result (handler event)]
-      (if (some #(find result %) (into leading-effects follow-ups))
+      (if (some #(find result %) placed-effects)
         (concat (keep #(find result %) leading-effects)
-                (apply dissoc result (into leading-effects follow-ups))
+                (apply dissoc result placed-effects)
                 (keep #(find result %) follow-ups))
         result))))
 
@@ -785,10 +788,9 @@
             (notice event)))))))
 
 (def ordered-pipeline
-  "handle-event-pipeline with :state first, the :dispatch and :dispatch-n
-   follow-ups last (the event's snapshot effects are older than theirs), and
-   a throw said on the status bar (outermost); under strict events the throw
-   goes on. event-handler's and a live app's pipeline."
+  "handle-event-pipeline with :state first and the :dispatch and :dispatch-n follow-ups last (their
+   snapshot effects are the newer ones), and a throw said on the status bar (outermost); under strict
+   events the throw goes on. event-handler's and a live app's pipeline."
   (with-handler-errors (in-effect-order handle-event-pipeline)))
 
 (def co-effects
