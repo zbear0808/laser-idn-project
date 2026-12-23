@@ -113,3 +113,14 @@
       (is (events/flush!))
       (is (= [square-before] (items)) "Square, in Circle's place, exactly as it was")
       (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other"))))
+
+(deftest several-selected-effects-show-no-editor-test
+  (let [{:keys [a b]} (open-on-circle!)
+        placeholder? #(boolean (some #{"Select an effect from the chain"} (ui/texts ".dialog-placeholder-text")))
+        select! (fn [id mode] (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id id :mode mode}))]
+    (is (not (placeholder?)))
+    (select! b :ctrl)
+    (ui/wait-for! #(= #{a b} (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :selected-ids])))
+    (is (ui/wait-for! #(and (placeholder?) (nil? (ui/first-node "#param-amount-field")))) "two selected: neither's values")
+    (select! b :single)
+    (is (ui/wait-for! #(and (not (placeholder?)) (some? (ui/first-node "#param-amount-field")))) "one again: its editor")))
