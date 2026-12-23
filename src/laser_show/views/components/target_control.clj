@@ -183,7 +183,7 @@
                  (targets/target-text names own))
             (str "Column " (inc col) ": no default (cues use the show default: "
                  (or (targets/target-text names show-target) "All") ")"))
-    one? (str "\nColumn " (inc col) " plays one cue at a time: a press stops the others here")))
+    one? (str "\nPlays one cue at a time: a press stops the others here")))
 
 (defn- one-at-a-time-rows
   [col on?]

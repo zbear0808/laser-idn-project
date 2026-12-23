@@ -878,7 +878,8 @@
       (ui/wait-for! #(= #{2} (columns)))
       (ui/assert-text! header "3 · 1×")
       (ui/wait-for! #(ui/has-style-class? header "grid-column-header-one"))
-      (is (str/ends-with? (ui/tooltip-text header) "Column 3 plays one cue at a time: a press stops the others here"))
+      (ui/wait-for! #(= "Column 3: no default (cues use the show default: All)\nPlays one cue at a time: a press stops the others here"
+                        (ui/tooltip-text header)))
       (ui/wait-for! #(= "✓ One at a time" (.getText (ui/menu-item header {:id "grid-column-one-2"}))))
       (is (= "Set One at a Time" (history/undo-label (:history (state/get-raw-state))))))
     (testing "a click on A3, then on B3: B3 alone"
@@ -886,7 +887,7 @@
       (ui/wait-for! #(one-at-a-time-lit? "#grid-cell-2-0"))
       (ui/click! robot "#grid-cell-2-1")
       (ui/wait-for! #(and (one-at-a-time-lit? "#grid-cell-2-1") (not (one-at-a-time-lit? "#grid-cell-2-0")))))
-    (testing "unticked: two clicks play both"
+    (testing "unticked: a click on A3 plays it beside B3"
       (ui/fire-menu-item! header {:id "grid-column-one-2"})
       (ui/wait-for! #(= #{} (columns)))
       (ui/assert-text! header "3")
