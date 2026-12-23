@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.input
   "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
    learn attempt at a time in [:ui :input-learn]. A device action is a request
-   to input.devices with an id; only the latest's result counts. Settings writes
-   the live status and [:config :midi|:osc] (settings.edn's); :input/sync, at
-   start, applies them, never disconnecting or stopping."
+   to input.devices with an id; only the latest's result counts. Settings writes the live
+   status and [:config :midi|:osc|:gamepad|:keyboard] (settings.edn's); :input/sync, at
+   start, applies MIDI's and OSC's, never disconnecting or stopping."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.input.store :as store]
@@ -123,6 +123,16 @@
                 (with-saved :midi :devices (set connected-devices) event))
      :dispatch {:event/type :trigger/retire :source :midi}}
     {}))
+
+(defn- handle-midi-plugged
+  [{:keys [state gone connected-devices available-devices]}]
+  (let [state (update-in state (status/midi-path) assoc
+                         :connected-devices (set connected-devices)
+                         :available-devices (vec available-devices))]
+    (if (seq gone)
+      (assoc (notice/show-notice state (str "MIDI input " (str/join ", " gone) " is gone: what it held was let go of") :warning)
+             :dispatch-n (mapv (fn [device] {:event/type :trigger/retire :source :midi :device device}) gone))
+      {:state state})))
 
 (defn- handle-midi-set-channel-filter
   [{:keys [state channels]}]
@@ -256,7 +266,7 @@
 
 (defn- set-device-enabled
   [{:keys [state]} device enabled?]
-  {:state (assoc-in state [:backend :input device :enabled?] enabled?)})
+  {:state (with-setting state device :enabled? enabled?)})
 
 (defn- current?
   [state {:keys [learn-id document-id]}]
@@ -517,6 +527,7 @@
     :input/midi-listed (handle-midi-listed event)
     :input/midi-connected (handle-midi-connected event)
     :input/midi-disconnected (handle-midi-disconnected event)
+    :input/midi-plugged (handle-midi-plugged event)
 
     :input/osc-start-server (handle-osc-start-server event)
     :input/osc-stop-server (handle-osc-stop-server event)

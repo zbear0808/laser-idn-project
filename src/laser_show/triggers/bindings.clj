@@ -47,6 +47,21 @@
   [state key]
   (get-in state [:trigger-runtime :activations key]))
 
+(defn while-held?
+  "Does action play a cue, an effect cell or a show only while its key is
+   held?"
+  [{:keys [type behavior]}]
+  (and (= :momentary behavior) (contains? #{:trigger-cue :trigger-effect :toggle-show} type)))
+
+(defn hold
+  "action as its press at t (ms) keeps it: a while-held? one with :at t, which
+   names the press to the hold limit (vibes.watchdog), and a cue's with :run,
+   the run it starts."
+  [{:keys [type] :as action} t]
+  (cond-> action
+    (while-held? action) (assoc :at t)
+    (and (while-held? action) (= :trigger-cue type)) (assoc :run (random-uuid))))
+
 (defn- resolve-action
   [state input-event]
   (if (released? input-event)
