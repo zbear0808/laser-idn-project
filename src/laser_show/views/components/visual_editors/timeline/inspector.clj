@@ -78,7 +78,7 @@
       :else {:kind :timeline})))
 
 (defn- clip-name [clip]
-  (or (:name clip) (presets/item-name clip) "Clip"))
+  (or (text/own-name clip) (presets/item-name clip) "Clip"))
 
 (defn target-name
   "Short label for a selection-target."

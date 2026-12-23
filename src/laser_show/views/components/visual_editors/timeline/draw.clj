@@ -8,7 +8,8 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.takes :as takes])
+            [laser-show.timeline.takes :as takes]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene.canvas GraphicsContext]
            [javafx.scene.paint Color]
            [javafx.scene.text TextAlignment]))
@@ -19,7 +20,7 @@
   (+ (Math/floor (double x)) 0.5))
 
 (defn- clip-label [clip]
-  (or (:name clip)
+  (or (text/own-name clip)
       (presets/item-name clip)
       (some-> (:preset-id clip) name)
       ""))

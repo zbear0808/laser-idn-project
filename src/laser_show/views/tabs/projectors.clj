@@ -391,7 +391,7 @@
 
 (defn- calibration-effect-label
   [labels item]
-  (get labels (:effect-id item) "Unknown Effect"))
+  (or (text/own-name item) (get labels (:effect-id item)) "Unknown Effect"))
 
 (defn- projector-effect-address
   [projector-id effect-path effect]
@@ -419,7 +419,8 @@
   [{:keys [fx/context projector-id effect-path effect ui-state]}]
   (let [{:keys [effect-id params]} effect
         effect-def (when effect-id (fx/sub-ctx context subs/effect-descriptor effect-id))
-        effect-name (or (:name effect-def)
+        effect-name (or (text/own-name effect)
+                        (:name effect-def)
                         (when effect-id (name effect-id))
                         "Unknown Effect")
         renderer-type (get-in effect-def [:ui-hints :renderer])
