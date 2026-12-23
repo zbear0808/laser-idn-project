@@ -105,5 +105,30 @@ expect "on CI an unknown base checks HEAD alone" 1 0 000000000000000000000000000
 if grep -q '^::error title=.*100%25 new' <<< "$(bash "$CHECK" HEAD^ HEAD)"; then echo "ok   on CI an error is an annotation"
 else echo "FAIL on CI an error is an annotation"; FAILS=$((FAILS+1)); fi
 
+unset GITHUB_ACTIONS
+
+# The models' warning, against a fake clojure.
+mkdir -p "$SB/bin" && export PATH="$SB/bin:$PATH"
+clojure_says() { printf '#!/bin/bash\necho "$* in $PWD"\n%s\n' "$1" > "$SB/bin/clojure"; chmod +x "$SB/bin/clojure"; }
+models() { # what, whether the output has the text, the text, check-trailers' arguments
+  local what=$1 want=$2 text=$3 out got has=no; shift 3
+  out=$(bash "$CHECK" "$@" 2>&1); got=$?
+  if grep -qF -- "$text" <<< "$out"; then has=yes; fi
+  if [ $got = 0 ] && [ $has = "$want" ]; then echo "ok   $what"
+  else echo "FAIL $what: exit $got (want 0), \"$text\": $has (want $want)"; sed 's/^/     /' <<< "$out"; FAILS=$((FAILS+1)); fi
+}
+clojure_says 'echo "warning: Model behind its code: verify-a"'
+change src/other.clj "Nothing guarded"
+models "a repo without models asks nothing" no "-M:tlc" HEAD^ HEAD
+change .agents/skills/verify-a/SKILL.md "A model"
+models "a model behind its code is a warning" yes "warning: Model behind its code: verify-a" HEAD^ HEAD
+cd src || exit 2
+models "asked from the repo's root, wherever this runs" yes "-M:tlc --stale in $(git rev-parse --show-toplevel)" HEAD^ HEAD
+cd .. || exit 2
+models "not of a head that isn't checked out" no "-M:tlc" HEAD^^ HEAD^
+GITHUB_ACTIONS=true models "nor on CI" no "-M:tlc" HEAD^ HEAD
+clojure_says 'exit 1'
+models "a check that fails says so, and passes" yes "warning: Models not checked" HEAD^ HEAD
+
 echo
 if [ $FAILS = 0 ]; then echo "check_trailers_test: all passed"; else echo "check_trailers_test: $FAILS failed"; exit 1; fi
