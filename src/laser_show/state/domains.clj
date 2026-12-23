@@ -262,6 +262,12 @@
           :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. This machine's settings.edn, never a show's: Open and New keep it"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up); :latency-ms, added to a deck's position when a show follows it (-500 to 500). This machine's settings.edn, never a show's: Open and New keep it"}
+   :link {:default {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
+          :doc "Ableton Link's settings: :auto-connect?, connect to Carabiner at start; :sync-enabled?, Link's tempo sets the BPM once Link is on; :beat-sync?, the beats line up with Link's; :latency-ms, how far they run ahead (-500 to 500, input.status/link-latency). Settings writes them with the live copy ([:backend :link]), and the start applies them (persistent/apply-settings). This machine's settings.edn, never a show's: Open and New keep it"}
+   :gamepad {:default {:enabled? true}
+             :doc "The gamepad switch, written with the live copy ([:backend :input :gamepad]) and applied at start (persistent/apply-settings). This machine's settings.edn, never a show's"}
+   :keyboard {:default {:enabled? true}
+              :doc "The keyboard triggers' switch, written with the live copy ([:backend :input :keyboard]) and applied at start (persistent/apply-settings). This machine's settings.edn, never a show's"}
    :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
               :doc "Where a show following timecode (:timeline/chase :mtc) takes it from: :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. This machine's settings.edn, never a show's: Open and New keep it"}
    :input {:default {:trigger-map {} :macro-map {}}
@@ -408,7 +414,7 @@
                      :gamepad {:enabled? true}
                      :keyboard {:enabled? true}
                      :values {}}
-           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's and OSC's settings here are the live copy of the show's [:config :midi] and [:config :osc]; [:ltc] is the LTC audio input (events/handlers/timecode.clj: :devices [{:name :channels}] listed, :open {:device :channel} or nil, :requests, :error); [:midi :clock] is the incoming MIDI Clock from the show clock's status (input.midi-clock/mirror-status: :state, :bpm, :command [n kind]); never saved"}
+           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's, OSC's, the gamepad's and the keyboard's settings here are the live copy of [:config :midi], [:config :osc], [:config :gamepad] and [:config :keyboard]; [:ltc] is the LTC audio input (events/handlers/timecode.clj: :devices [{:name :channels}] listed, :open {:device :channel} or nil, :requests, :error); [:midi :clock] is the incoming MIDI Clock from the show clock's status (input.midi-clock/mirror-status: :state, :bpm, :command [n kind]); never saved"}
    :timecode {:default {:source :mtc :state :stopped :fps nil :text nil :level nil}
               :doc "The timecode readout, from the show clock's status (input.timecode-hub/mirror-status): :source, the one Settings picks; :state :running, :freewheel or :stopped; :fps; :text, the timecode shown, nil when stopped; :level, LTC's signal (:none :low :ok :clip), nil for the other sources; :at-ms, when it was written. Never saved"}
    :link {:default {:carabiner-connected? false
@@ -420,7 +426,7 @@
                     :link-bpm nil
                     :link-peers 0
                     :connecting nil}
-          :doc "Ableton Link state. Carabiner auto-connects on startup. Button toggles Link sync mode. Plain data: the connection and its status listener belong to their owner (laser-show.input.link), which reports their status back as events"}
+          :doc "Ableton Link state. :auto-connect? :sync-enabled? :beat-sync? and :latency-ms are the live copy of [:config :link]; the rest is the session's. Button toggles Link sync mode. Plain data: the connection and its status listener belong to their owner (laser-show.input.link), which reports their status back as events"}
    :djlink {:default {:state :offline
                       :error nil
                       :warning nil
@@ -489,7 +495,7 @@
 
 (def machine-config-keys
   "The [:config] keys this machine's settings.edn carries, never a show."
-  [:window :midi :osc :djlink :timecode :places])
+  [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard])
 
 (def document-paths
   "Each saved path, in write order, the one place one is named: {:path :file (a

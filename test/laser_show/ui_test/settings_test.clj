@@ -90,6 +90,16 @@
     (ui/wait-for! #(true? (enabled?)))
     (ui/wait-for! #(ui/selected? switch))))
 
+(deftest link-auto-connect-is-saved-test
+  (open-settings!)
+  (let [switch "#link-auto-connect"
+        saved #(get-in (state/get-raw-state) [:config :link :auto-connect?])]
+    (ui/assert-selected! switch)
+    (ui/scroll-into-view! switch)
+    (ui/click! (ui/robot) switch)
+    (ui/wait-for! #(false? (saved)))
+    (ui/wait-for! #(not (ui/selected? switch)))))
+
 (deftest keyboard-card-lists-overridden-shortcuts-test
   (open-settings!)
   (ui/assert-text! "#keyboard-overrides" "No built-in shortcuts overridden.")

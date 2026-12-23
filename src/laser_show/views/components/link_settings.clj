@@ -4,6 +4,7 @@
    Auto-connect, and the latency (how far aligned beats run ahead)."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
+            [laser-show.input.status :as input-status]
             [laser-show.subs.input :as input-subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.status-dot :as status-dot]))
@@ -100,8 +101,8 @@
                :pref-width 100
                :style-class ["spinner"]
                :value-factory {:fx/type :integer-spinner-value-factory
-                               :min -500
-                               :max 500
+                               :min (:lo input-status/link-latency-range)
+                               :max (:hi input-status/link-latency-range)
                                :value latency-ms
                                :amount-to-step-by 5}
                :on-value-changed {:event/type :timing/link-set-latency}}
@@ -157,6 +158,7 @@
                    :style (str "-fx-text-fill: " (css/text-secondary) ";")}
                   
                   {:fx/type setting-row
+                   :id "link-auto-connect"
                    :label "Auto-connect Carabiner on startup"
                    :description "Automatically connect to Carabiner daemon when the app starts"
                    :checked? auto-connect?
