@@ -87,7 +87,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, which dims whatever the other cells do, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 

@@ -35,7 +35,7 @@
                  :doc "Map of key -> intent, a key a cue [:cue id] (state.grid/cue-key) or a
                        show [:show id] (timeline.shows/play-key), with no position:
                        {:run uuid :timeline? bool :start-beat double
-                        :paused? bool :seek {:id uuid :beat double}
+                        :paused? bool :seek {:id uuid :beat double :restart? bool}
                         :decay-beats double :hold? bool}
                        or {:chasing? true :timeline? true :chase-id k} for a
                        timeline following MIDI timecode, k the show clock's
