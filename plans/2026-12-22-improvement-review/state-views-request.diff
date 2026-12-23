@@ -1,0 +1,101 @@
+diff --git a/src/laser_show/views/components/trigger_bank.clj b/src/laser_show/views/components/trigger_bank.clj
+index ce4cbbd3..70813cf0 100644
+--- a/src/laser_show/views/components/trigger_bank.clj
++++ b/src/laser_show/views/components/trigger_bank.clj
+@@ -9,7 +9,8 @@
+             [laser-show.input.keyboard :as keyboard]
+             [laser-show.input.learn-attempt :as learn-attempt]
+             [laser-show.subs :as subs]
+-            [laser-show.subs.input :as input-subs])
++            [laser-show.subs.input :as input-subs]
++            [laser-show.views.components.applied-value :as applied-value])
+   (:import [javafx.util StringConverter]))
+ 
+ (def ^:private option-name
+@@ -181,14 +182,18 @@
+        :alignment :center-left
+        :children
+        [{:fx/type :label :text "Behavior:"}
+-        {:fx/type :combo-box
+-         :id "trigger-behavior-selector"
++        {:fx/type applied-value/applied-control
++         :property :value
++         :address [:trigger-behavior current-target]
+          :value option
+-         :items options
+-         :converter option-name
+-         :on-value-changed {:event/type :input/update-cell-trigger-action
+-                            :target-action current-target
+-                            :document-id document-id}}]}
++         :on-change (fn [chosen] {:event/type :input/update-cell-trigger-action
++                                  :target-action current-target
++                                  :document-id document-id
++                                  :fx/event chosen})
++         :desc {:fx/type :combo-box
++                :id "trigger-behavior-selector"
++                :items options
++                :converter option-name}}]}
+ 
+       {:fx/type :label
+        :id "trigger-behavior-description"
+diff --git a/src/laser_show/views/components/visual_editors/timeline/toolbar.clj b/src/laser_show/views/components/visual_editors/timeline/toolbar.clj
+index 02a52617..efec514e 100644
+--- a/src/laser_show/views/components/visual_editors/timeline/toolbar.clj
++++ b/src/laser_show/views/components/visual_editors/timeline/toolbar.clj
+@@ -13,6 +13,7 @@
+             [laser-show.timeline.recording :as recording]
+             [laser-show.timeline.shows :as shows]
+             [laser-show.timeline.timecode :as tc]
++            [laser-show.views.components.applied-value :as applied-value]
+             [laser-show.views.components.clock-view :as clock-view]
+             [laser-show.views.components.shortcuts :as shortcuts]
+             [laser-show.views.components.tuck-bar :as tuck-bar]
+@@ -268,8 +269,14 @@
+         chasing? (playback/chases? cue)
+         chase-tip (when chasing? (chase-tooltip context cue))
+         time-ruler? (= :time (:mode ruler-opts))
+-        lock-tempo {:event/type :timeline/apply-op :show-id show-id
+-                    :op {:op :set-tempo :bpm (when-not locked global-bpm)}}
++        tempo-lock (fn [desc]
++                     {:fx/type applied-value/applied-control
++                      :property :selected
++                      :address [:show show-id :tempo-lock]
++                      :value (some? locked)
++                      :on-change (fn [on?] {:event/type :timeline/apply-op :show-id show-id
++                                            :op {:op :set-tempo :bpm (when on? global-bpm)}})
++                      :desc desc})
+         ruler-mode (fn [mode] {:event/type :timeline/set-ruler-mode :mode mode})
+         add-track {:event/type :timeline/add-track :show-id show-id}
+         add-folder {:event/type :timeline/add-folder :show-id show-id}
+@@ -307,18 +314,19 @@
+                            :id "timeline-tempo"
+                            :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
+                            :text bpm-text}
+-                          {:fx/type :toggle-button
+-                           :id "timeline-tempo-lock"
+-                           :style-class ["toggle-button" "tl-toggle"]
+-                           :focus-traversable false
+-                           :selected (some? locked)
+-                           :graphic (toolbar-icon (if locked :lock :lock-open))
+-                           :tooltip {:fx/type :tooltip
+-                                     :text (if locked
+-                                             "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
+-                                             "Follows the global BPM. Click to lock this timeline at the current tempo.")}
+-                           :on-action lock-tempo}]
+-               :items [(check-item "timeline-overflow-tempo-lock" (str "Lock tempo (" bpm-text ")") locked lock-tempo)]}
++                          (tempo-lock
++                           {:fx/type :toggle-button
++                            :id "timeline-tempo-lock"
++                            :style-class ["toggle-button" "tl-toggle"]
++                            :focus-traversable false
++                            :graphic (toolbar-icon (if locked :lock :lock-open))
++                            :tooltip {:fx/type :tooltip
++                                      :text (if locked
++                                              "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
++                                              "Follows the global BPM. Click to lock this timeline at the current tempo.")}})]
++               :items [(tempo-lock {:fx/type :check-menu-item
++                                    :id "timeline-overflow-tempo-lock"
++                                    :text (str "Lock tempo (" bpm-text ")")})]}
+               {:unit :ruler :tuck 2
+                :children [{:fx/type :toggle-button
+                            :id "timeline-ruler-bars"
